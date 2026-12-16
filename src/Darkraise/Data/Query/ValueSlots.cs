@@ -412,6 +412,15 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// </summary>
     public int PaddedLength { get; init; }
 
+    /// <summary>
+    /// For a collection written as one packed parameter, the dialect that packs it (<see cref="SqlDialect.PackList"/>);
+    /// null for any other.
+    /// </summary>
+    public SqlDialect? PackedBy { get; init; }
+
+    /// <summary>The <see cref="PackedList.Groups"/> the text of a packed collection was written for.</summary>
+    public int PackedGroups { get; init; }
+
     /// <summary>The <see cref="DateTimeKind"/> the compared column takes; null when the value is compared with no column.</summary>
     public DateTimeKind? ColumnKind { get; init; }
 
@@ -565,6 +574,13 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         object? value = ValueOf(slotValues);
         if (Entity is { } entity && value is not null)
             entity.WriteProperty(value, Property, writer);
+        else if (IsCollection && PackedBy is { } dialect)
+        {
+            PackedList packed = Pack(dialect, slotValues, sensitive);
+            if (packed.Groups != PackedGroups)
+                throw ChangedLength();
+            writer.Add(packed.Text);
+        }
         else if (IsCollection && PaddedLength > 0)
             WritePadded(writer, AsCollection(value), sensitive);
         else if (IsCollection)
@@ -588,6 +604,22 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
                 length++;
         }
         return length;
+    }
+
+    /// <summary>The collection's non-null elements as one list of <paramref name="dialect"/>'s.</summary>
+    /// <param name="dialect">A dialect whose <see cref="SqlDialect.PackList"/> is not null.</param>
+    /// <param name="slotValues">The query's slot values.</param>
+    /// <param name="sensitive">Whether a message may quote a value, as for <see cref="Check"/>.</param>
+    public PackedList Pack(SqlDialect dialect, ReadOnlySpan<object?> slotValues, bool sensitive)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+        PackedList packed = dialect.PackList() ?? throw new InvalidOperationException("The dialect packs no list.");
+        foreach (object? item in AsCollection(ValueOf(slotValues)))
+        {
+            if (item is not null)
+                ToScalar(Apply(item, sensitive)).WriteTo(packed);
+        }
+        return packed;
     }
 
     private void WritePadded(ParameterWriter writer, IEnumerable items, bool sensitive)

@@ -9,7 +9,8 @@ namespace Darkraise.Data.Query;
 /// The texts of a template whose lists are written as one placeholder per element (owner decision 5, spec A18-A19): each
 /// list padded to the next power of two, its extra places repeating its last value, so a shape has few texts and the
 /// server few prepared statements. A text whose padded lists would pass the placeholder limit is written at the exact
-/// lengths; one whose exact lengths pass it is refused before any I/O.
+/// lengths; one whose exact lengths pass it sends its longest lists as one parameter each, where the dialect can
+/// (<see cref="SqlDialect.PackList"/>), and is refused before any I/O otherwise.
 /// </summary>
 [Experimental("DRDATA001")]
 internal static class PaddedLists
@@ -93,7 +94,9 @@ internal static class PaddedLists
         for (int i = 0; i < lists.Count; i++)
             exact[i] = parameters[lists[i].Placeholder].Length(slots);
         long needed = Placeholders(parameters.Count, lists, exact);
-        if (needed > dialect.MaxPlaceholders)
+        if (needed > dialect.MaxPlaceholders && dialect.PackList() is not null)
+            Pack(parameters, lists, slots, dialect, exact);
+        if (Placeholders(parameters.Count, lists, exact) > dialect.MaxPlaceholders)
         {
             throw new NotSupportedException(
                 string.Create(
@@ -102,8 +105,30 @@ internal static class PaddedLists
                 )
             );
         }
-        int[] padded = [.. exact.Select(length => length == 0 ? 0 : (int)BitOperations.RoundUpToPowerOf2((uint)length))];
+        int[] padded = [.. exact.Select(length => length <= 0 ? length : (int)BitOperations.RoundUpToPowerOf2((uint)length))];
         return Placeholders(parameters.Count, lists, padded) <= dialect.MaxPlaceholders ? padded : exact;
+    }
+
+    // Replaces the longest lists' lengths by their groups, negated, until the statement fits.
+    private static void Pack(
+        IReadOnlyList<ParameterPlan> parameters,
+        IReadOnlyList<SqlListHole> lists,
+        ReadOnlySpan<object?> slots,
+        SqlDialect dialect,
+        int[] lengths
+    )
+    {
+        while (Placeholders(parameters.Count, lists, lengths) > dialect.MaxPlaceholders && lengths.Max() > 1)
+        {
+            int placeholder = lists[Array.IndexOf(lengths, lengths.Max())].Placeholder;
+            // The parameters were checked already, so no value is refused here for a reason a message would quote.
+            int groups = parameters[placeholder].Pack(dialect, slots, sensitive: false).Groups;
+            for (int i = 0; i < lengths.Length; i++)
+            {
+                if (lists[i].Placeholder == placeholder)
+                    lengths[i] = -groups;
+            }
+        }
     }
 
     private static long Placeholders(int count, IReadOnlyList<SqlListHole> lists, int[] lengths)
@@ -112,7 +137,10 @@ internal static class PaddedLists
         // A numbered list that the text reads twice is one parameter list.
         HashSet<int> counted = [];
         for (int i = 0; i < lists.Count; i++)
-            total += !counted.Add(lists[i].Placeholder) ? 0 : lengths[i] - 1 - (lengths[i] == 0 ? lists[i].ItemHoles : 0);
+        {
+            if (counted.Add(lists[i].Placeholder))
+                total += lengths[i] < 0 ? 0 : lengths[i] - 1 - (lengths[i] == 0 ? lists[i].ItemHoles : 0);
+        }
         return total;
     }
 
@@ -133,6 +161,11 @@ internal static class PaddedLists
             if (lengths[i] > 0)
             {
                 plans[list.Placeholder] = parameters[list.Placeholder] with { PaddedLength = lengths[i] };
+                continue;
+            }
+            if (lengths[i] < 0)
+            {
+                plans[list.Placeholder] = parameters[list.Placeholder] with { PackedBy = dialect, PackedGroups = -lengths[i] };
                 continue;
             }
             for (int hole = list.Placeholder - list.ItemHoles; hole <= list.Placeholder; hole++)

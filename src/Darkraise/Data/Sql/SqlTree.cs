@@ -465,6 +465,9 @@ internal sealed record SqlListHole(int Placeholder, int ItemHoles)
 {
     /// <summary>The item's column, or an expression's store type, on a dialect whose placeholders are numbered.</summary>
     public SqlColumn Item { get; init; }
+
+    /// <summary>The kind of the list's values, on a dialect whose placeholders are numbered.</summary>
+    public ScalarKind Kind { get; init; }
 }
 
 /// <summary>Questions about a SQL tree's nodes.</summary>
@@ -485,8 +488,12 @@ internal static class SqlNodes
     public static bool ReadsRow(SqlExpression node) =>
         Holds(node, static part => part is SqlColumnRef or SqlAggregate or SqlRowNumber or SqlExists or SqlScalarSubquery);
 
-    /// <summary>Whether <paramref name="node"/> is or holds a subquery.</summary>
-    public static bool HoldsSubquery(SqlExpression node) => Holds(node, static part => part is SqlExists or SqlScalarSubquery);
+    /// <summary>
+    /// Whether <paramref name="node"/> is or holds a subquery, or a list <c>Contains</c>, which a long list turns into one
+    /// (<see cref="SqlDialect.PackList"/>).
+    /// </summary>
+    public static bool HoldsSubquery(SqlExpression node) =>
+        Holds(node, static part => part is SqlExists or SqlScalarSubquery or SqlAny);
 
     /// <summary>Whether <paramref name="test"/> holds for <paramref name="node"/> or a node under it; a subquery is not entered.</summary>
     public static bool Holds(SqlExpression node, Func<SqlExpression, bool> test) =>

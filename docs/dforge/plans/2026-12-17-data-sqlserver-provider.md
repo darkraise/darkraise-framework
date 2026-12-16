@@ -90,7 +90,7 @@ Delivers: asked 1 · Changes: saving paths, SQL Server rows
 - Own row counts, `OUTPUT`, explicit identity values, `rowversion` and the counter, triggers, savepoints, lost transactions, retried deadlocks.
 - Check: the saving, transaction, savepoint and concurrency rows on both versions.
 
-### Phase 5: Queries
+### Phase 5: Queries (done)
 Delivers: asked 1 · Changes: query paths, SQL Server rows
 - The query, projection, relationship, grouping, set, collection and date rows; `Contains` up to and above 2,098 values.
 - Check: the query rows on `sqlserver-2025`; both versions in the background.
@@ -168,3 +168,8 @@ No parallel phases: one worktree, and each phase builds on the one before. Memor
 - 2026-12-17, phase 4: `READ_COMMITTED_SNAPSHOT` is off in the test databases, so the four rows that read an open transaction's table from another session go through `ServerScope.UnseenElsewhereAsync`, which on SQL Server checks that a read that may not wait fails on the lock (1222).
 - 2026-12-17, phase 4: a bulk statement cancelled after it committed (A5) is tested against the scripted TDS server (`SqlServerSaveTests`), because a real server leaves no moment between the commit and the count to cancel in.
 - 2026-12-17, phase 4: the neutral models declare their triggers with `HasTrigger` for every provider, which also shows that PostgreSQL and MySQL ignore it. Most rows of phase 5 left the pending list here, once the seeds could insert.
+- 2026-12-17, phase 5: a packed list is an array of groups, one per type its values are read in: text up to 4,000 characters and longer (`OPENJSON` cuts a value to its type without an error), bytes likewise, and a decimal as `decimal(38,9)`, `(38,18)` or `(38,28)`, because no one type holds C#'s range. Which groups a list has is part of its text's cache key.
+- 2026-12-17, phase 5: a list `Contains` counts as a subquery when a grouping key or an aggregate's argument is judged, for short lists too: the template is written before the length is known, and T-SQL refuses the long form there.
+- 2026-12-17, phase 5: a packed list refuses a NaN, infinite or subnormal floating-point value before any I/O: the server reads a subnormal's text as 0, which would match a row that holds 0.
+- 2026-12-17, phase 5: the driver maps 512 (a subquery with a second row) to `21000`, its standard code, which the neutral rows expect.
+- 2026-12-17, phase 5: the `Save_graph_Severed` rows are not excluded: on SQL Server they assert error 1785, then create the table without the cascade, since the save severs the row itself.

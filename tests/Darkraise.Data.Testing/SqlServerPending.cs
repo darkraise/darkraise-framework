@@ -27,11 +27,7 @@ internal static class SqlServerPending
             "Jobs_registration_wires_retries_and_the_two_loggers",
             "Jobs_sixteen_fetchers_claim_each_job_once",
             "Jobs_without_auto_create_runs_no_ddl",
-            "Query_subqueries_OneElement",
-            "Save_graph_Severed",
-            "Save_graph_Severed_round_trip",
             "Script_sums_and_holes_are_one_statement",
-            "a11_single_in_a_subquery_fails_with_21000_on_a_second_row",
             "a3_no_hole_value_appears_in_the_command_text_of_any_raw_api",
         ];
 }

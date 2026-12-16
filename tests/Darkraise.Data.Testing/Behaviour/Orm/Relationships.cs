@@ -428,27 +428,51 @@ public static class Relationships
             Check.Equal(1L, await CountAsync(scope, "\"Order\"", cancellation).ConfigureAwait(false), "orders left");
         }
 
-        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
+        await SeveredOptionalAsync(server, chained, cancellation).ConfigureAwait(false);
+    }
+
+    private static async Task SeveredOptionalAsync(DatabaseServer server, bool chained, CancellationToken cancellation)
+    {
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        var child = new Rel.Folder();
+        await using (var seed = new CascadeTree(Options<CascadeTree>(scope, chained)))
         {
-            var child = new Rel.Folder();
-            await using (var seed = new CascadeTree(Options<CascadeTree>(scope, chained)))
+            if (scope.By(postgres: true, mysql: true, sqlserver: false))
             {
                 await seed.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
-                seed.Add(new Rel.Folder { Children = { child } });
-                await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
             }
-            await using var context = new CascadeTree(Options<CascadeTree>(scope, chained));
-            List<Rel.Folder> folders = await context.Set<Rel.Folder>().ToListAsync(cancellation).ConfigureAwait(false);
-            Rel.Folder root = folders.Single(f => f.ParentId is null);
-            root.Children.Remove(folders.Single(f => f.Id == child.Id));
-            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
-            Check.Equal(
-                1L,
-                await CountAsync(scope, $"\"Folder\" WHERE \"Id\" = {child.Id} AND \"ParentId\" IS NULL", cancellation)
-                    .ConfigureAwait(false),
-                "an optional Cascade severing keeps the dependent with a NULL foreign key"
-            );
+            else
+            {
+                // SQL Server refuses a cascade from a table to itself, so the table is created without one: the save
+                // severs the folder itself and never relies on the server's cascade.
+                DatabaseServerException refused = await Check
+                    .ThrowsAsync<DatabaseServerException>(
+                        () => seed.Database.EnsureCreatedAsync(cancellation),
+                        "the creation of a self-referencing cascade"
+                    )
+                    .ConfigureAwait(false);
+                Check.Equal(1785, refused.ErrorNumber, "the error of a self-referencing cascade");
+                await scope
+                    .ExecuteAsync(
+                        "CREATE TABLE [Folder] ([Id] int IDENTITY(1,1) PRIMARY KEY, [ParentId] int NULL REFERENCES [Folder] ([Id]))",
+                        cancellation
+                    )
+                    .ConfigureAwait(false);
+            }
+            seed.Add(new Rel.Folder { Children = { child } });
+            await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
         }
+        await using var context = new CascadeTree(Options<CascadeTree>(scope, chained));
+        List<Rel.Folder> folders = await context.Set<Rel.Folder>().ToListAsync(cancellation).ConfigureAwait(false);
+        Rel.Folder root = folders.Single(f => f.ParentId is null);
+        root.Children.Remove(folders.Single(f => f.Id == child.Id));
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            1L,
+            await CountAsync(scope, $"\"Folder\" WHERE \"Id\" = {child.Id} AND \"ParentId\" IS NULL", cancellation)
+                .ConfigureAwait(false),
+            "an optional Cascade severing keeps the dependent with a NULL foreign key"
+        );
     }
 
     // A11: a required cycle fails before any I/O; an optional cycle, a three-level tree and a one-to-one swap save.

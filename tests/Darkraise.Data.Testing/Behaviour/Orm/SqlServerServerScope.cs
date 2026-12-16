@@ -154,6 +154,7 @@ public sealed class SqlServerServerScope : ServerScope
         options.Password = Password;
         options.MaxPoolSize = settings.MaximumPoolSize;
         options.IncludeErrorDetail = settings.IncludeErrorDetail;
+        options.CurrentLanguage = settings.Language;
         return options;
     }
 

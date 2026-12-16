@@ -87,6 +87,7 @@ internal static class ServerErrors
             Deadlock or SnapshotConflict => "40001",
             2628 or 8152 => "22001",
             8115 => "22003",
+            512 => "21000",
             245 => "22018",
             8134 => "22012",
             _ => GeneralSqlState,

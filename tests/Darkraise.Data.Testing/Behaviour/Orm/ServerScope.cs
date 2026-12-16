@@ -241,5 +241,8 @@ public sealed class SourceSettings
 
     /// <summary>Whether server error details reach the exception.</summary>
     public bool IncludeErrorDetail { get; set; }
+
+    /// <summary>The sessions' language, on SQL Server alone; the login's when null.</summary>
+    public string? Language { get; set; }
 }
 #endif

@@ -258,6 +258,28 @@ internal abstract class SqlDialect
     private protected virtual string AnyOf(SqlColumn column, string item, IReadOnlyList<string> placeholders) =>
         Any(item, string.Join(", ", placeholders));
 
+    /// <summary>
+    /// A new list that sends all its values as one parameter, for a statement whose lists need more placeholders than it
+    /// takes; null where the database has no such form, and the statement is refused.
+    /// </summary>
+    public virtual PackedList? PackList() => null;
+
+    /// <summary>
+    /// As <see cref="AnyOf"/>, over the one parameter a <see cref="PackList"/> list is sent as.
+    /// </summary>
+    /// <param name="column">The item's column, or the store type of an expression with no name.</param>
+    /// <param name="item">The item's text, already parenthesised as a comparison's operand.</param>
+    /// <param name="placeholder">The list's placeholder.</param>
+    /// <param name="kind">The kind of the list's values.</param>
+    /// <param name="groups">The list's <see cref="PackedList.Groups"/>.</param>
+    private protected virtual string AnyOfPacked(
+        SqlColumn column,
+        string item,
+        string placeholder,
+        ScalarKind kind,
+        int groups
+    ) => throw new NotSupportedException("This database reads no list from one parameter.");
+
     // Private-use characters that mark a list in a template; GeneratedText refuses a text in which they occur elsewhere.
     private const char ListOpen = '\uE000';
     private const char ListClose = '\uE001';
@@ -271,7 +293,10 @@ internal abstract class SqlDialect
     /// </summary>
     /// <param name="sql">The template's text.</param>
     /// <param name="lists">The template's lists.</param>
-    /// <param name="lengths">Each list's length, in the order of <paramref name="lists"/>.</param>
+    /// <param name="lengths">
+    /// Each list's length, in the order of <paramref name="lists"/>; for a list packed in one parameter its
+    /// <see cref="PackedList.Groups"/>, negated.
+    /// </param>
     /// <returns>The text to send.</returns>
     public string FinishLists(string sql, IReadOnlyList<SqlListHole> lists, ReadOnlySpan<int> lengths)
     {
@@ -289,7 +314,7 @@ internal abstract class SqlDialect
         foreach ((int placeholder, int length) in elements)
         {
             first[placeholder] = next;
-            next += length;
+            next += length < 0 ? 1 : length;
         }
 
         var text = new StringBuilder(sql.Length);
@@ -308,10 +333,17 @@ internal abstract class SqlDialect
                 text.Append(ConstantCondition(false));
                 continue;
             }
+            string item = sql[(indexEnd + 1)..close];
+            if (length < 0)
+            {
+                string packed = Placeholder(first[hole.Placeholder] + 1);
+                text.Append(AnyOfPacked(hole.Item, item, packed, hole.Kind, -length));
+                continue;
+            }
             var placeholders = new string[length];
             for (int i = 0; i < length; i++)
                 placeholders[i] = Placeholder(first[hole.Placeholder] + i + 1);
-            text.Append(AnyOf(hole.Item, sql[(indexEnd + 1)..close], placeholders));
+            text.Append(AnyOf(hole.Item, item, placeholders));
         }
         return text.Append(sql, at, sql.Length - at).ToString();
     }
@@ -1347,7 +1379,7 @@ internal abstract class SqlDialect
                         at = listParameters.Count;
                         listParameters.Add(list);
                     }
-                    Lists.Add(new SqlListHole(at, 0) { Item = ColumnOf(any.Item) });
+                    Lists.Add(new SqlListHole(at, 0) { Item = ColumnOf(any.Item), Kind = list.Kind });
                     string index = (Lists.Count - 1).ToString(CultureInfo.InvariantCulture);
                     return ListOpen + index + ListIndexEnd + item + ListClose;
                 }

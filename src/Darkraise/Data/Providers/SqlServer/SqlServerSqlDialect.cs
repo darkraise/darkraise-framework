@@ -197,6 +197,35 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     protected override string Any(string item, string array) => item + " IN (" + array + ")";
 
     /// <inheritdoc/>
+    public override PackedList PackList() => new SqlServerJsonList();
+
+    /// <inheritdoc/>
+    private protected override string AnyOfPacked(SqlColumn column, string item, string placeholder, ScalarKind kind, int groups)
+    {
+        string? legacy = LegacyDateTime(column.StoreType);
+        string exact = OneOf(value => legacy is null ? value : Cast(value, legacy));
+        return IsCollatedAnsi(column)
+            ? "(" + OneOf(value => InCollation(value, column.Collation!)) + " AND " + exact + ")"
+            : exact;
+
+        string OneOf(Func<string, string> read)
+        {
+            string[] tests =
+            [
+                .. SqlServerJsonList
+                    .Reads(kind, groups)
+                    .Select(group =>
+                        Any(
+                            item,
+                            $"SELECT {read("[v]")} FROM OPENJSON({placeholder}, '{group.Path}') WITH ([v] {group.Type} '$')"
+                        )
+                    ),
+            ];
+            return tests.Length == 1 ? tests[0] : "(" + string.Join(" OR ", tests) + ")";
+        }
+    }
+
+    /// <inheritdoc/>
     private protected override bool PagesWithTop => true;
 
     /// <inheritdoc/>
