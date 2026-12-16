@@ -183,6 +183,14 @@ finding to `repros/<kind>-<sha256 first 12>`. It replaces `corpus/` with the art
 that is at most 8 MiB, and otherwise says so and leaves the store's corpus unchanged. Commit the result. A repro
 belongs in the same commit as the decoder fix it proves.
 
+## Inputs removed from a corpus
+
+- `jpeg-decode`, `b6d2554ba060a9beebac12e585b1e5b3666879b4` (removed 2026-12-14): 99 bytes, a JFIF header followed
+  by an APP13 segment of declared length 0. That is the shape of the MS04-028 GDI+ exploit, so ESET reports the file
+  as `Win32/Exploit.MS04-028 trojan` and deletes it from the working tree each time git restores it. It holds no
+  code. If a later campaign's merge brings back an input an antivirus removes, delete it from `corpus/` before
+  committing the take and add its line here.
+
 ## Triaging an `unconfirmed` finding
 
 libFuzzer saved a `crash-`, `timeout-` or `oom-` input, but the uninstrumented replay passed. The report carries the

@@ -11,7 +11,13 @@ internal interface ISceneHost
 
     void Unmount();
 
+    // Scripted hosts may supply a completed sample directly from Paint.
+    void BeginStep(int index) { }
+
     void Advance(TimeSpan duration);
 
     FrameTimings? Paint();
+
+    // Why the frame just painted cannot count (input reached the window), or null.
+    string? Interference() => null;
 }

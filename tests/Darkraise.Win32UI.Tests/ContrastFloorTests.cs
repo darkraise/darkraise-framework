@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 using Color = Darkraise.Win32UI.Graphics.Color;
@@ -67,6 +68,71 @@ public class ContrastFloorTests
     [MemberData(nameof(AllPalettes))]
     public void ForegroundTokens_ClearBodyTextFloor_Light(SurfacePalette palette) =>
         AssertForegroundFloors(AppTheme.Light, palette);
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void StandardHintPaintAndFocusRules(SurfacePalette palette)
+    {
+        try
+        {
+            foreach (var mode in new[] { AppTheme.Dark, AppTheme.Light })
+            foreach (var preset in new[] { ThemePreset.Default, ThemePreset.Flat })
+            {
+                ThemeManager.Initialize(mode, surface: palette, preset: preset);
+                using var field = new Controls.TextBox
+                {
+                    Placeholder = "Hint",
+                    Width = 260,
+                    Height = 36,
+                };
+                var ctx = new RecordingDrawingContext();
+                var bounds = new Rectangle(0, 0, 250, 32);
+                field.OnPaintContent(ctx, bounds);
+                var hint = Assert.Single(ctx.Texts, text => text.Text == "Hint");
+                Color fill = field.CurrentBoxStyle.Background ?? throw new InvalidOperationException("Missing fill");
+                AssertContrastAtLeast(hint.Color, fill, 4.5, $"{preset}/{mode}/{palette}");
+                Assert.Equal(ThemeManager.Current.ForegroundMuted, hint.Color);
+                foreach (
+                    var state in new[]
+                    {
+                        (Enabled: false, Flat: false, Inline: false),
+                        (Enabled: true, Flat: true, Inline: false),
+                        (Enabled: true, Flat: false, Inline: true),
+                    }
+                )
+                {
+                    using var exempt = new Controls.TextBox
+                    {
+                        Placeholder = "Hint",
+                        Width = 260,
+                        Height = 36,
+                        Enabled = state.Enabled,
+                        Flat = state.Flat,
+                        InlineHost = state.Inline,
+                    };
+                    var other = new RecordingDrawingContext();
+                    exempt.OnPaintContent(other, bounds);
+                    Assert.Equal(ThemeManager.Current.ForegroundSubtle, Assert.Single(other.Texts, t => t.Text == "Hint").Color);
+                }
+                field.OnGotFocus();
+                Assert.False(field.PlaceholderVisible);
+                field.PlaceholderWhileFocused = true;
+                Assert.True(field.PlaceholderVisible);
+                field.Text = "value";
+                Assert.False(field.PlaceholderVisible);
+                field.Text = "";
+                Assert.True(field.PlaceholderVisible);
+                field.PlaceholderWhileFocused = false;
+                Assert.False(field.PlaceholderVisible);
+                field.OnLostFocus();
+                Assert.True(field.PlaceholderVisible);
+            }
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 
     private static void AssertForegroundFloors(AppTheme mode, SurfacePalette palette)
     {

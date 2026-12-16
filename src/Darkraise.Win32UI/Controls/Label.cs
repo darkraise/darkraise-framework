@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -27,6 +28,7 @@ public class Label : Control
         {
             if (_text == value)
                 return;
+            _lastText = null;
             _text = value;
             InvalidateAndRelayout();
         }
@@ -91,6 +93,7 @@ public class Label : Control
         {
             if (_wrap == value)
                 return;
+            _lastText = null;
             _wrap = value;
             InvalidateAndRelayout(naturalSizeMayHold: false);
         }
@@ -150,6 +153,11 @@ public class Label : Control
     // null while wrapping, where the size depends on the offered width.
     private Size? _naturalSize;
 
+    // Intrinsic metrics can be updated by a setter. Only MeasureOverride commits the natural size above.
+    private readonly record struct MeasureKey(string Text, string Family, float Size, int Weight, float Scale, IntPtr Collection);
+
+    private (MeasureKey Key, float Width, float Height)? _lastText;
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     private string ResolvedFontFamily => Mono ? ThemeTokens.FontFamilyMono : Tokens.FontFamily;
@@ -192,6 +200,44 @@ public class Label : Control
             };
     }
 
+    [ThreadStatic]
+    internal static Action<Label>? NativeLayoutObserved;
+
+    [ThreadStatic]
+    internal static bool BypassMeasureCache;
+
+    private (float Width, float Height) MeasureNative(float size, float width)
+    {
+        var observer = NativeLayoutObserved;
+        if (observer is null)
+            return ThemeRenderer.MeasureText(Text, ResolvedFontFamily, size, FontWeight, width, wordWrap: Wrap);
+        var previous = DWriteTextMeasurer.LayoutCreatedForTest;
+        DWriteTextMeasurer.LayoutCreatedForTest = () => observer(this);
+        try
+        {
+            return ThemeRenderer.MeasureText(Text, ResolvedFontFamily, size, FontWeight, width, wordWrap: Wrap);
+        }
+        finally
+        {
+            DWriteTextMeasurer.LayoutCreatedForTest = previous;
+        }
+    }
+
+    // Only unwrapped text has a constant layout width (10000). Resolve the collection even on a hit
+    // because late font registration can change it without changing the family name.
+    private (float Width, float Height) IntrinsicText(float size, float width)
+    {
+        if (Wrap || BypassMeasureCache)
+            return MeasureNative(size, width);
+        var family = FontRegistry.ResolveMonoFallback(ResolvedFontFamily);
+        var key = new MeasureKey(Text, family, size, FontWeight, OwnerWindow?.DpiScale ?? 1f, FontRegistry.CollectionFor(family));
+        if (_lastText is { } hit && hit.Key == key)
+            return (hit.Width, hit.Height);
+        var result = MeasureNative(size, width);
+        _lastText = (key, result.Width, result.Height);
+        return result;
+    }
+
     private Size MeasureUnclamped(int availableWidth)
     {
         var fontSize = ResolveFontSize(FontSizeKind);
@@ -212,7 +258,7 @@ public class Label : Control
         // as regular and clip the wider bold glyphs on the trailing edge. The
         // family must match the draw for the same reason: measuring a mono label
         // with the proportional UI font under-measures the wider mono glyphs.
-        var (tw, th) = ThemeRenderer.MeasureText(Text, ResolvedFontFamily, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
+        var (tw, th) = IntrinsicText(fontSize, maxWidth);
 
         return new Size(
             HasExplicitWidth ? AuthoredWidth : (int)Math.Ceiling(tw) + 2 + insets.Width,

@@ -1094,6 +1094,19 @@ public partial class Window : ContainerControl
     private void ArrangeClientArea(int clientW, int clientH)
     {
         using var layoutScope = FrameTimer.EnterLayout(this);
+        try
+        {
+            ArrangeClientAreaCore(clientW, clientH);
+        }
+        finally
+        {
+            // A pass of the window absorbs its pending host layout request, early returns included.
+            PendingHostLayout.Clear(this);
+        }
+    }
+
+    private void ArrangeClientAreaCore(int clientW, int clientH)
+    {
         LastLayoutClientSize = (clientW, clientH);
 
         if (Children.Count == 0)
@@ -1138,6 +1151,7 @@ public partial class Window : ContainerControl
     internal int InvalidateVisualCountForTest { get; private set; }
 
     private Rectangle? _pendingDirty;
+    private bool _checkSparseUpdate;
     private bool _pendingWholeWindow;
 
     /// <summary>The logical client size the last window-level layout ran at, or null before one ran.</summary>
@@ -1151,6 +1165,9 @@ public partial class Window : ContainerControl
     internal Rectangle? PendingDirtyForTest => _pendingDirty;
 
     internal bool PendingWholeWindowForTest => _pendingWholeWindow;
+
+    /// <summary>Whether the pending invalidations include one apart from the rest, so the next paint checks the update region.</summary>
+    internal bool SeparatedInvalidationsForTest => _checkSparseUpdate;
 
     /// <summary>Invalidate the window's contents. Visual-node children call this to repaint.</summary>
     internal void InvalidateVisual()
@@ -1188,6 +1205,8 @@ public partial class Window : ContainerControl
 
         if (_pendingDirty is { } pending)
         {
+            // A hint only. Windows can add damage unrelated to the visual tree.
+            _checkSparseUpdate |= left > pending.Right || right < pending.Left || top > pending.Bottom || bottom < pending.Top;
             left = Math.Min(left, pending.Left);
             top = Math.Min(top, pending.Top);
             right = Math.Max(right, pending.Right);
@@ -1211,6 +1230,7 @@ public partial class Window : ContainerControl
     internal (Rectangle? Dirty, bool WholeWindow) TakePendingInvalidation()
     {
         var taken = (_pendingDirty, _pendingWholeWindow);
+        _checkSparseUpdate = false;
         _pendingDirty = null;
         _pendingWholeWindow = false;
         return taken;
@@ -2751,6 +2771,19 @@ public partial class Window : ContainerControl
 
     private void HandleRetainedPaint()
     {
+        FlushPendingLayoutBeforePaint();
+
+        // BeginPaint consumes the system update region. Sample it first, only
+        // for separated invalidations on a target with retained pixels.
+        var region = MaySplitPaint(
+            _checkSparseUpdate,
+            _pendingWholeWindow,
+            LastPaintDrewBlur,
+            _d2dManager is { ContentValid: true },
+            PartialRepaint.Enabled
+        )
+            ? UpdateRegion.ReadWindow(Handle)
+            : default;
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
         // Logical dimensions: the render target's DPI maps them back to physical pixels.
@@ -2771,7 +2804,8 @@ public partial class Window : ContainerControl
             }
 
             timed = _frameTimed is not null;
-            isPartial = kind == PaintKind.Partial;
+            bool split = SplitsPaint(pendingWhole, _d2dManager.ContentValid, region, ps.rcPaint);
+            isPartial = split || kind == PaintKind.Partial;
             var rt = _d2dManager.RenderTarget;
             if (timed)
                 FrameTimer.BeginPaint();
@@ -2779,7 +2813,9 @@ public partial class Window : ContainerControl
             _d2dContext.BeginFrame();
             using (Graphics.OffscreenRenderScope.Suspend())
             {
-                if (kind == PaintKind.Whole)
+                if (split)
+                    RenderSeparatedRegions(_d2dContext, w, h, region, _dpiScale);
+                else if (kind == PaintKind.Whole)
                     RenderFrame(_d2dContext, w, h, null, null, WholePaintCauseOf(pendingWhole, _d2dManager.ContentValid));
                 else
                     RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
@@ -2790,10 +2826,7 @@ public partial class Window : ContainerControl
             int hr = rt.EndDraw(out _, out _);
             if (timed)
                 FrameTimer.EndPresent();
-            if (D2DErrors.RenderFailed(hr))
-                _d2dManager.ContentValid = false;
-            else if (kind == PaintKind.Whole)
-                _d2dManager.ContentValid = true;
+            _d2dManager.ContentValid = ContentValidAfter(_d2dManager.ContentValid, D2DErrors.RenderFailed(hr), isPartial);
 
             if (D2DRenderTargetManager.CheckDeviceLost(hr))
             {
@@ -2814,6 +2847,12 @@ public partial class Window : ContainerControl
         var timings = FrameTimer.CompleteFrame(isPartial);
         _frameTimed?.Invoke(timings);
     }
+
+    /// <summary>
+    /// The paint-entry flush: lays this window out now when it awaits a pending host layout, so the
+    /// invalidations that pass makes belong to the paint about to read the update region.
+    /// </summary>
+    internal void FlushPendingLayoutBeforePaint() => PendingHostLayout.FlushFor(this);
 
     internal void TimeFrameForTest(bool isPartial)
     {
@@ -2898,6 +2937,13 @@ public partial class Window : ContainerControl
         }
     }
 
+    // Two disjoint aliased clips share the same BeginDraw/EndDraw pair.
+    internal void RenderSeparatedRegions(IDrawingContext ctx, int w, int h, UpdateRegion region, float scale)
+    {
+        RenderFrame(ctx, w, h, PaintClipDip(region.First, scale), CullSeedOf(region.First, scale), null);
+        RenderFrame(ctx, w, h, PaintClipDip(region.Second, scale), CullSeedOf(region.Second, scale), null);
+    }
+
     internal void RenderRegionForTest(IDrawingContext context, int width, int height, Rectangle? dirty) =>
         RenderFrame(
             context,
@@ -2907,6 +2953,30 @@ public partial class Window : ContainerControl
             dirty,
             "pending"
         );
+
+    /// <summary>
+    /// Whether a paint may read the system update region, to repaint two separated rectangles in
+    /// place of their bounding box: only after separated invalidations, with no request for the
+    /// whole window, no backdrop blur in the last paint (it samples pixels outside the rectangles)
+    /// and a target that still holds the last frame.
+    /// </summary>
+    internal static bool MaySplitPaint(
+        bool separatedInvalidations,
+        bool pendingWhole,
+        bool lastPaintDrewBlur,
+        bool contentValid,
+        bool partialRepaint
+    ) => separatedInvalidations && !pendingWhole && !lastPaintDrewBlur && contentValid && partialRepaint;
+
+    /// <summary>Whether this paint repaints the two rectangles of <paramref name="region"/> and nothing between them.</summary>
+    internal static bool SplitsPaint(bool pendingWhole, bool contentValid, UpdateRegion region, RECT rcPaint) =>
+        !pendingWhole && contentValid && region.CanSplit(rcPaint);
+
+    /// <summary>
+    /// Whether the target holds a complete frame after a paint: a failed draw loses it, a whole paint
+    /// gains it, and a partial paint leaves it as it was.
+    /// </summary>
+    internal static bool ContentValidAfter(bool before, bool renderFailed, bool partial) => !renderFailed && (before || !partial);
 
     internal static PaintKind DecidePaint(
         bool pendingWhole,

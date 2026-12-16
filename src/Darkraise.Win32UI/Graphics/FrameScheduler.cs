@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Graphics;
 
+using System.Buffers;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
@@ -104,11 +105,34 @@ internal sealed class FrameScheduler
 
     private readonly HashSet<Control> _changedThisStep = [];
 
+    // A tick may unregister itself, register another control or re-enter the scheduler.
+    // Each invocation owns a separate snapshot until its callbacks have returned.
+    private readonly ref struct TickSnapshot
+    {
+        private readonly Control[]? _buffer;
+        internal ReadOnlySpan<Control> Items { get; }
+
+        internal TickSnapshot(HashSet<Control> source)
+        {
+            if (source.Count == 0)
+                return;
+            _buffer = ArrayPool<Control>.Shared.Rent(source.Count);
+            source.CopyTo(_buffer);
+            Items = _buffer.AsSpan(0, source.Count);
+        }
+
+        public void Dispose()
+        {
+            if (_buffer is not null)
+                ArrayPool<Control>.Shared.Return(_buffer, clearArray: true);
+        }
+    }
+
     private void StepAll(float deltaMs)
     {
         // Transition-based controls (finite animations)
-        var snapshot = _transitionControls.ToArray();
-        foreach (var control in snapshot)
+        using var transitions = new TickSnapshot(_transitionControls);
+        foreach (var control in transitions.Items)
         {
             if (control.BoxTransition is not { IsAnimating: true })
             {
@@ -124,7 +148,8 @@ internal sealed class FrameScheduler
         }
 
         // Continuous controls (e.g., Animate spin/bounce/pulse/ping)
-        foreach (var control in _continuousControls.ToArray())
+        using var continuous = new TickSnapshot(_continuousControls);
+        foreach (var control in continuous.Items)
         {
             // Defensive: remove orphaned controls (OwnerWindow cleared by Remove/Dispose)
             if (control.OwnerWindow is null)

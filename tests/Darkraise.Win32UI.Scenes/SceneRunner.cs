@@ -55,8 +55,13 @@ internal static class SceneRunner
             int controls = SceneTree.Count(built.Root);
             host.Mount(built.Root);
             mounted = true;
+            host.BeginStep(-1);
             host.Advance(SettleAdvance);
-            long? previous = host.Paint()?.FrameNumber;
+            if (host.Paint() is not { } settled)
+                return SceneResult.Failure(scene.Id, "settling redraw did not yield one valid FrameTimings sample");
+            if (host.Interference() is { } settleInterference)
+                return Failure(scene, $"settling redraw: {settleInterference}");
+            long previous = settled.FrameNumber;
 
             List<FrameTimings> frames = new(measured);
             List<TimeSpan> actions = new(measured);
@@ -67,6 +72,7 @@ internal static class SceneRunner
                     return Failure(scene, $"stopped after {frames.Count} frames and {elapsed.Elapsed.TotalSeconds:0.0} seconds");
                 }
 
+                host.BeginStep(index);
                 long beforeStep = Stopwatch.GetTimestamp();
                 built.Step(index);
                 long beforeAdvance = Stopwatch.GetTimestamp();
@@ -74,11 +80,15 @@ internal static class SceneRunner
                 long afterAdvance = Stopwatch.GetTimestamp();
 
                 if (host.Paint() is not { } timings)
-                    return Failure(scene, $"frame {index} raised no FrameTimings");
+                    return Failure(scene, $"frame {index} did not yield one valid FrameTimings sample during synchronous redraw");
+                if (host.Interference() is { } interference)
+                    return Failure(scene, $"frame {index}: {interference}");
+                if (timings.FrameNumber != previous + 1)
+                    return Failure(scene, $"frame {index} has FrameNumber {timings.FrameNumber} after {previous}");
 
                 if (index >= options.Warmup)
                 {
-                    if (Fault(timings, previous) is { } fault)
+                    if (Fault(timings) is { } fault)
                         return Failure(scene, $"frame {index} {fault}");
                     frames.Add(timings);
                     actions.Add(
@@ -108,10 +118,8 @@ internal static class SceneRunner
         }
     }
 
-    private static string? Fault(FrameTimings timings, long? previous)
+    private static string? Fault(FrameTimings timings)
     {
-        if (previous is { } before && timings.FrameNumber != before + 1)
-            return FormattableString.Invariant($"has FrameNumber {timings.FrameNumber} after {before}");
         if (timings.Paint <= TimeSpan.Zero)
             return "has no Paint time";
         if (timings.Present <= TimeSpan.Zero)
