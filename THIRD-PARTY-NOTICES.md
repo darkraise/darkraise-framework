@@ -448,7 +448,7 @@ litigation is filed.
 
 ## libaom
 
-The AV1 encoder's files under `src/Darkraise/Imaging/Codecs/Avif/` that open with an origin header are ported to C#
+The AV1 encoder's and decoder's files under `src/Darkraise/Imaging/Codecs/Avif/` that open with an origin header are ported to C#
 from [libaom](https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1) 3.14.1, the Alliance for Open Media's AV1
 library. libaom is distributed under this licence (its `LICENSE` file):
 

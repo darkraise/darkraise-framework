@@ -43,6 +43,8 @@ public sealed class PortedFileHeaderTests
 
     private const string LibAvif = "https://github.com/AOMediaCodec/libavif/blob/v1.4.2/src/";
 
+    private const string LibAom = "https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 ";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -91,6 +93,12 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/WebP/Vp8Frame.cs", LibWebP + "dec/frame_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Upsampler.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Upsampler.Vector.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/Avif/Av1/Bitstream/BitReader.cs", LibAom + "aom_dsp/bitreader_buffer.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Avif/Av1/Bitstream/ObuReader.cs", LibAom + "av1/common/obu_util.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Avif/Av1/Bitstream/SequenceHeaderReader.cs", LibAom + "av1/decoder/obu.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Avif/Av1/Bitstream/FrameHeader.cs", LibAom + "av1/decoder/decodeframe.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Avif/Av1/Bitstream/FrameHeaderReader.cs", LibAom + "av1/decoder/decodeframe.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Avif/Av1/Entropy/RangeDecoder.cs", LibAom + "aom_dsp/entdec.c", "libaom 3.14.1"),
         ("Imaging/Codecs/Heif/YuvToRgb.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/YuvToRgb.Vector.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/HeifImageReader.cs", LibAvif + "read.c", "libavif 1.4.2"),

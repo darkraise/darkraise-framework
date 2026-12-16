@@ -758,7 +758,11 @@ libaom 3.14.1's own functions on seeded inputs, for the AVIF encoder's ported ke
 `Av1Vectors.Load(kernel)`. `tools/conformance/av1_vectors.c` computes them, built by `avif_build.py` against the pins
 of `avif_tools.json` (its header lists each kernel's input and output fields), and
 `python3 tools/conformance/av1_vectors.py <kernel>...` writes them, one case per line, refusing a file above 2 MiB.
-`entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation.
+`entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation, and
+`RangeDecoderTests` decodes each case's bytes back to its operations. `av1-headers` runs no libaom: it is
+`av1_headers.py`'s record of every `av1-streams` case (with the case's SHA-256, or the tool's refusal as `error`),
+which `Av1HeaderTests` holds the decoder's OBU, sequence header and frame header readers to;
+`python3 tools/conformance/av1_vectors.py av1-headers` rewrites it after the corpus changes.
 `obu-header` is the sequence header OBU libaom writes after one all-intra frame, over depths, layouts, ranges, CICP
 values (sRGB identity included), still and sequence headers, speeds 6 and 9 and sizes up to level 6.0.
 Every kernel that encodes runs libaom with deltaq-mode=0 and enable-cdef=1, as the encoder codes, unless it turns

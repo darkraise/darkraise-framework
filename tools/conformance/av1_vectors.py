@@ -4,20 +4,30 @@ avif_build.py) and writes <kernel>.json, one case per line, into the output dire
     python3 tools/conformance/av1_vectors.py <kernel>... [--out DIR]
 
 DIR defaults to tests/assets/verification/av1-vectors. A file is refused above 2 MiB, or when its kernel or libaom
-version is not the requested one and the pinned one."""
+version is not the requested one and the pinned one.
+
+The kernel av1-headers runs no libaom: it is av1_headers.py's record of every case of the av1-streams conformance
+corpus, each with the case's SHA-256 so a test can tell a stale record from a changed case. A case whose headers
+av1_headers.py refuses carries the refusal as "error"."""
 
 import argparse
+import hashlib
 import json
 import os
+import struct
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import av1_headers  # noqa: E402
 import avif_build  # noqa: E402
 
 DEFAULT_OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "assets", "verification", "av1-vectors")
+HEADER_KERNEL = "av1-headers"
+HEADER_SOURCE = "conformance/av1-streams"
+HEADER_CORPUS = os.path.join(os.path.dirname(DEFAULT_OUT), *HEADER_SOURCE.split("/"))
 MAX_BYTES = 2 * 1024 * 1024
 TIMEOUT_SECONDS = 3600
 
@@ -101,16 +111,42 @@ RD_MATH_UNREACHED = {
 KERNEL_SITES = {"rd-math": RD_MATH_SITES}
 
 
+def header_records(corpus):
+    """The av1-headers vectors: av1_headers.py's record of each case of a conformance corpus directory."""
+    with open(os.path.join(corpus, "cases.json"), encoding="utf-8") as f:
+        cases = json.load(f)["cases"]
+    out = []
+    for case in cases:
+        path = os.path.join(corpus, case["file"])
+        with open(path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        if digest != case["sha256"]:
+            raise VectorError(f"{path} does not have the SHA-256 cases.json gives (an LFS pointer? git lfs pull)")
+        entry = {"id": case["id"], "sha256": case["sha256"]}
+        try:
+            entry["record"] = av1_headers.read_record(path)
+        except (av1_headers.HeaderError, KeyError, IndexError, struct.error) as error:
+            entry["error"] = str(error)
+        out.append(entry)
+    return {"kernel": HEADER_KERNEL, "source": HEADER_SOURCE, "cases": out}
+
+
 def render(vectors):
-    lines = [json.dumps(case, separators=(", ", ": ")) for case in vectors["cases"]]
-    head = {"kernel": vectors["kernel"], "libaom": vectors["libaom"]}
+    headers = vectors["kernel"] == HEADER_KERNEL
+    lines = [json.dumps(case, separators=(", ", ": "), sort_keys=headers) for case in vectors["cases"]]
+    if headers:
+        head = {"kernel": vectors["kernel"], "source": vectors["source"]}
+    else:
+        head = {"kernel": vectors["kernel"], "libaom": vectors["libaom"]}
     if vectors["kernel"] in KERNEL_SITES:
         head["sites"] = {name: {"tolerance": site["tolerance"]} for name, site in KERNEL_SITES[vectors["kernel"]].items()}
     return json.dumps(head)[:-1] + ', "cases": [\n' + ",\n".join(lines) + "\n]}\n"
 
 
-def generate(kernel, out_dir, pins=None):
+def generate(kernel, out_dir, pins=None, corpus=HEADER_CORPUS):
     """Runs one kernel and writes its file; returns the path."""
+    if kernel == HEADER_KERNEL:
+        return write(kernel, header_records(corpus), out_dir)
     pins = pins or avif_build.load_pins()
     problems = avif_build.check(pins)
     if problems:
@@ -130,6 +166,10 @@ def generate(kernel, out_dir, pins=None):
         if printed != set(KERNEL_SITES[kernel]):
             raise VectorError(f"av1_vectors {kernel} printed sites {sorted(printed)}, the site table names "
                               f"{sorted(KERNEL_SITES[kernel])}")
+    return write(kernel, vectors, out_dir)
+
+
+def write(kernel, vectors, out_dir):
     text = render(vectors)
     if len(text.encode()) > MAX_BYTES:
         raise VectorError(f"{kernel}.json would be {len(text.encode())} bytes, above {MAX_BYTES}")

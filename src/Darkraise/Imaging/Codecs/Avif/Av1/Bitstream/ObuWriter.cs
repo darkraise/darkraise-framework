@@ -11,7 +11,21 @@ internal static class ObuType
 {
     internal const int SequenceHeader = 1;
 
+    internal const int TemporalDelimiter = 2;
+
+    internal const int FrameHeader = 3;
+
+    internal const int TileGroup = 4;
+
+    internal const int Metadata = 5;
+
     internal const int Frame = 6;
+
+    internal const int RedundantFrameHeader = 7;
+
+    internal const int TileList = 8;
+
+    internal const int Padding = 15;
 }
 
 // av1_write_obu_header with no extension (a single operating point) and obu_has_size_field 1, followed by the payload

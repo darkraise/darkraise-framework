@@ -353,7 +353,7 @@ Delivers: asked 2, 3, 12 · Changes: `Codecs/Heif/` (reader, description, nodes,
 - Then the session writes the branch commit that holds the layer into both Logs (D7).
 - Check: `<f> "FullyQualifiedName~Codecs.Heif|FullyQualifiedName~Aot"`
 
-### Phase 4: OBUs, headers and the symbol decoder
+### Phase 4: OBUs, headers and the symbol decoder (done)
 Delivers: asked 1 · Changes: `Av1/Bitstream/` readers, `Av1/Entropy/RangeDecoder.cs`, tests (a test-only IVF reader)
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1Header|FullyQualifiedName~Codecs.Avif.RangeDecoder"` — every case's
   headers equal `av1_headers.py`'s record; every `entenc` vector decodes back to its symbols.
@@ -596,3 +596,17 @@ may each take two sessions, split at the handoff.
   to orientation 2, the HEIF 2017 wording; HEIF 2022 and libavif's `avif.h` make axis 0 exchange top and bottom
   (orientation 4). The layer follows libavif; the metadata reader's mapping is for the owner.
 - 2026-12-16 · phase 3 · D7: the branch commit that holds the shared HEIF layer is `058cf3c03` on `feat/imaging-wave-a`; the HEIC precondition tests it with `git merge-base --is-ancestor 058cf3c03 HEAD`. From here a change to the D7 files is a `heif-layer:` commit of its own.
+- 2026-12-16 · phase 4 · The check's header records are a new `av1-vectors/av1-headers.json`, which
+  `av1_vectors.py av1-headers` writes from `av1_headers.py read` over every `av1-streams` case with the case's SHA-256
+  (no libaom run; register provenance and the conformance README say so), so `Av1HeaderTests` needs no Python and a
+  stale record fails on the hash. The test's record walk (`Av1HeaderRecord`) stops at the first inter frame: the reader
+  leaves an inter frame's refresh flags unread, so a later `show_existing_frame` would meet a stale slot and libaom's
+  showability check, which `av1_headers.py` does not make (two `colors-animated` tracks).
+- 2026-12-16 · phase 4 · Where libaom and `av1_headers.py` differ the readers follow libaom (D2, D3): an OBU without
+  `obu_size` is `UnsupportedFormatException` (libaom outside Annex B; the tool and dav1d accept a sizeless last OBU),
+  and superres clamps the downscaled width to at least `min(16, UpscaledWidth)`; no corpus case reaches either.
+  `FrameHeaderState` keeps the slots' header-level state (frame type, showability, film grain, frame id, order hint)
+  for `show_existing_frame` and frame ids; phase 8's decoder keeps the pictures beside it. Tile groups are read by
+  `FrameHeaderReader.ReadTileGroup` with each tile's data range (libaom's `get_tile_buffers`). The range decoder uses
+  libaom's 32-bit `od_ec_window`. No tool test was added for the `av1-headers` kernel: the committed file and the C#
+  theory exercise it.

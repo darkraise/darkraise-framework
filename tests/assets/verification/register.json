@@ -1080,7 +1080,7 @@
       "pathGlob": "av1-vectors/**",
       "storage": "git",
       "gate": "commit",
-      "provenance": "av1_vectors.py: kernel vectors from libaom 3.14.1's own functions on seeded inputs (tools/conformance/av1_vectors.c, built by avif_build.py against the pins of avif_tools.json); one <kernel>.json per kernel, at most 2 MiB each",
+      "provenance": "av1_vectors.py: kernel vectors from libaom 3.14.1's own functions on seeded inputs (tools/conformance/av1_vectors.c, built by avif_build.py against the pins of avif_tools.json); one <kernel>.json per kernel, at most 2 MiB each; av1-headers.json is av1_headers.py's record of each conformance/av1-streams case",
       "passCriteriaRef": "av1-vectors"
     },
     {

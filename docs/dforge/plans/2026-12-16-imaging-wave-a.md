@@ -42,7 +42,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 3 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 3 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 4: AVIF phase 4 — OBUs, headers and the symbol decoder
+### Phase 4: AVIF phase 4 — OBUs, headers and the symbol decoder (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 4 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 4 as written there (D2).
 - Check: that phase's Check.
