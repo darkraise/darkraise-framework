@@ -1,0 +1,491 @@
+# AVIF decode
+
+**Written 2026-12-16.** M8 epic #1 of the portable media stack, requirement R24 of
+`docs/dforge/specs/2026-11-24-portable-media-stack-design.md`; wave A, lane 1 of four (with HEIC decode, JPEG XL decode
+and text shaping) in `docs/dforge/plans/2026-12-16-portable-media-stack.md`. Waits for nothing.
+**Asked:** 1. Decode AV1 intra frames at 8, 10 and 12 bits, with film grain applied by default and a request option to
+skip it 2. Alpha 3. Grids 4. Image sequences, delivered as frames 5. Untrusted input is safe: caps checked before
+allocation, cancellation per row or block, only the documented failure types (R2) 6. A fuzz target (R3) 7. Output
+matches the reference decoder on a public corpus, bit-exact for the AV1 planes (R5) 8. Origin headers and notices for
+ported code (R6) 9. XML documentation and a README section with a runnable sample (R7) 10. NativeAOT checks, and every
+SIMD kernel with a scalar and an Arm path beside x86 (R58) 11. Cancellation checks in HeifMeta's `iloc`, `ipma` and
+item-data loops and IsoTrack's `stts`, `stsc` and `ctts` loops (the carried M1 finding,
+`docs/dforge/registers/2026-11-24-m8-modern-formats.md` row 7, moved here from the HEIC lane) 12. The shared HEIF image
+layer the HEIC lane builds on, merged early, with its contract tested (session rulings 2026-12-16) — under the owner's
+2026-12-14 rescope (vector tests, fuzz campaigns batched in the nightly, an Opus review in Verify)
+**Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 22
+confirmed and fixed (F2 in part), 0 refuted; round 2 design, verification: 12 confirmed and fixed; final round (design,
+feasibility): 10 findings applied, not judged
+**Approved:** filled at approval
+**Closed:** filled when the owner accepts the report or gives the plan up
+
+## What reading the code found
+
+- **The codec only encodes.** `Codecs/Avif/AvifCodec.cs` sniffs `avif`/`avis`, throws `NotSupportedException` from
+  `Identify` and `Decode`, and is in `CodecRegistry.CreateDefault()`; `AvifCodecTests`, acceptance A18 and A32,
+  `ServeRobustnessTests` and `CodecRegistryOperationTests` pin that. - **Normative AV1 parts are ported** from libaom
+  3.14.1 for the encoder's reconstruction (`InverseTransform`, `Av1/Intra/`, `Deblock`, `Cdef`, `DefaultCdfs`,
+  `Av1Picture` with 16-bit planes via `AllocationHook.Allocate<ushort>`); their SIMD kernels use only
+  `Vector128`/`Vector256`, so the 128-bit path is the Arm path `SimdGuardTests` accepts. They are shaped for the
+  encoder's subset (key frames, one tile group, no superres, screen content, segmentation, delta q or restoration;
+  `Deblock` at one level per plane with 64x64 superblocks; `EnableIntraEdgeFilter` a constant), so decoding changes
+  kernels the encoder's bit-exactness rests on (D3).
+- **Containers:** `HeifItem.cs` keeps `auxC` as `HeifAuxC(string AuxType)` (no subtype bytes) and `av1C`, `hvcC`,
+  `a1op`, `lsel` as `HeifOtherProperty(IsoBox)`, a position only, with `HeifMeta`'s reader private. The `iinf` and
+  `iref` loops already cancel (`ReadPayload` reaches `IsoBmffReader.ReadExactly`); `iloc`, `ipma`, `ReadItemData` and
+  IsoTrack's `stts`, `stsc`, `ctts` loops do not. Item counts are weighed against a chain length the codecs fill from
+  `MaxFrames`. Tests: `tests/Darkraise.Core.Tests/IO/Containers/`.
+- **Contracts:** `DecodeRequest` has no codec option; `ImageInfo` has no CICP; `CodecBuffers` rents `byte[]` only;
+  `WebPCheckpoints` is the cancellation pattern.
+- **Tooling:** `avif_tools.json` pins libavif 1.4.2, libaom 3.14.1 (with screen-content tools edited off) and dav1d
+  1.5.3; `avif_build.py` builds one libaom.
+- **Sizes and licences:** libavif's 54 `tests/data` files are 50.1 MB as RGBA16; its README gives
+  `arc_triomphe_extent1000_nullbyte_extent1310.avif` CC BY-NC 2.5 and `seine_sdr_gainmap_big_srgb.avif` no licence.
+- **Serving and AOT:** `ServingDecoderTable` has no `avif` row and `ServingTarget` serves 4096x4096, 64 frames; the AOT
+  check count is pinned at 159 in four workflow lines (`AotWorkflowTests`).
+
+## Design decisions
+
+- **D1 Module.** The decoder stays in `Darkraise.Imaging.Codecs.Avif`, beside the encoder: `Av1/Bitstream/` gains the
+  readers (`BitReader`, `ObuReader`, `SequenceHeaderReader`, `FrameHeaderReader`), `Av1/Entropy/RangeDecoder.cs`, a new
+  `Av1/Decoding/` (`Av1Decoder`, `TileDecoder`, `ModeInfoReader`, `CoefficientReader`, `Dequantizer`, `Palette`,
+  `IntraBlockCopy`, `Av1ItemDecoder`), `Av1/Filters/` gains `LoopRestoration`, `SuperResolution`, `FilmGrain`, and
+  `Container/` gains `AvifReader` (`av1C`, `a1op`) and `AvifTrackReader`. The shared layer of D6 is `Codecs/Heif`
+  (internal, `Darkraise.Imaging.Codecs.Heif`). Tests: `tests/Darkraise.Tests/Imaging/Codecs/Avif` and `.../Heif`, in the
+  CI shards with `DARKRAISE_CONFORMANCE_GATES=commit`.
+- **D2 Port origin (R6).** The AV1 decoder from libaom 3.14.1's decoder (`av1/decoder/decodeframe.c`, `decodemv.c`,
+  `decodetxb.c`, `obu.c`, `aom_dsp/entdec.c`, `aom_dsp/grain_synthesis.c`, `av1/common/restoration.c`, `resize.c`,
+  `quant_common.c`, `cfl.c`, `reconintra.c`, `av1_loopfilter.c`, `cdef.c`), the release the reused kernels came from, so
+  shared code keeps one origin (dav1d is faster, but its C is shaped around its assembly). Container semantics,
+  conversion and alpha from libavif 1.4.2 (`src/read.c`, `reformat.c`, `alpha.c`, `avif.c`). Both licences are in the
+  notices; each phase extends their file lists and adds `PortedFileHeaderTests` rows for its ported files.
+  `AvifPortOriginTests` lists every `.cs` file under `Codecs/Avif` and `Codecs/Heif`: each opens with the origin header
+  or stands in its `Original` table with a one-line reason, so a new file without either fails the push run.
+- **D3 What the AV1 decoder decodes.** Key frames and intra-only frames with every tool AV1 allows there: all
+  partitions, 64x64 and 128x128 superblocks, every intra mode, chroma from luma, filter intra, palette, intra block
+  copy, segmentation, delta q and delta loop filter, quantizer matrices, lossless, every transform, tiles and tile
+  groups, deblocking with per-block levels, CDEF, loop restoration, superres, film grain; profiles 0-2 at 8, 10 and 12
+  bits in 4:0:0, 4:2:0, 4:2:2 and 4:4:4. Eight reference slots hold intra frames, so hidden intra-only frames and
+  `show_existing_frame` work. An inter frame, a large-scale tile list and an operating point with more than one spatial
+  layer are `UnsupportedFormatException`. OBUs outside the operating point (`a1op`, else 0) are dropped. Malformed
+  verdicts follow libaom; where dav1d differs the case is excluded with its reason. The reused `Deblock`, `Cdef`, intra
+  edge and transform code is generalised in place (per-block levels from segmentation and delta loop filter, non-default
+  deltas, 128x128 superblocks, the sequence's intra-edge flag, chroma sizes from decoded mode info); every phase that
+  touches it runs the encoder's own tests in its check, so the encoder stays bit-exact.
+- **D4 Film grain.** Applied by default after reconstruction, as libavif does. `DecodeRequest` gains `public bool
+  ApplyFilmGrain { get; init; } = true;`, documented generally so JPEG XL's noise can use it. Grain is bit-exact; the
+  generator stops if libaom and dav1d ever differ.
+- **D5 Pixels to the sink.** 8-bit images go out as `Rgb8`, `Rgba8`, `Gray8` or `GrayAlpha8`; 10 and 12-bit images as
+  the 16-bit formats, scaled to the full range as libavif's 16-bit RGB output does, with `BitsPerSample` 10 or 12;
+  monochrome as gray; alpha straight (a premultiplied image is unpremultiplied as libavif does). RGB stays in the file's
+  own colour space (decision 2 covers how CICP is reported). Orientation comes from `irot`/`imir` only; EXIF orientation
+  is ignored, as libavif, browsers and the HEIF specification do (decision 4 covers our encoder, which writes
+  orientation only in EXIF).
+- **D6 The shared HEIF image layer** (session rulings 1-19 of 2026-12-16; the HEIC plan cites this and does not
+  restate it). Its points are numbered C1-C14; `HeifLayerContractTests` holds one test per point, each with
+  `[Trait("Contract", "C<n>")]`, and `HeifLayerContractGuardTests` fails when a point of the table
+  `HeifLayerContract.Points` (C1-C14, one line each, copied from this list) has no test or a test names a point the
+  table lacks. Tests drive synthetic items through a fake `IHeifCodedImageDecoder`.
+  - C1 Types, all internal in `Codecs/Heif`:
+    ```csharp
+    static class HeifImageReader {
+        static HeifImageDescription Read(IByteSource source, HeifDecodeBudget budget,
+            IReadOnlySet<string> understoodProperties, CancellationToken ct); }
+    sealed class HeifDecodeBudget(DecodeLimits limits) {                 // one per call (C14)
+        DecodeLimits Limits { get; }
+        T[] Allocate<T>(long count, string what); void Release<T>(T[] buffer); }
+    sealed record HeifImageDescription(HeifMeta Meta, HeifImageNode Primary, HeifAuxiliaryItem? Alpha,
+        IReadOnlyList<HeifAuxiliaryItem> Auxiliaries, HeifTransforms Transforms, CicpColour? Nclx, byte[]? IccProfile,
+        byte[]? Exif, byte[]? Xmp, IReadOnlyList<DecodeWarning> Warnings);
+    abstract record HeifImageNode(uint ItemId, SizeI Size);
+    // HeifCodedNode(HeifItem Item, IReadOnlyList<HeifPropertyAssociation> Properties, byte[] Configuration),
+    // HeifGridNode(HeifGrid Grid, IReadOnlyList<HeifImageNode> Tiles), HeifIdentityNode(HeifImageNode Source)
+    sealed record HeifTransforms(RectI? CleanAperture, int Orientation);
+    sealed record HeifAuxiliaryItem(uint ItemId, string Urn, byte[] Subtype, SizeI Size, HeifTransforms Transforms,
+        uint BelongsTo, HeifImageNode Image, bool Premultiplied);
+    interface IHeifCodedImageDecoder {
+        YuvHeader ReadHeader(HeifItem item, ReadOnlyMemory<byte> data, ReadOnlyMemory<byte> configuration,
+            IReadOnlyList<HeifPropertyAssociation> properties, HeifDecodeBudget budget, CancellationToken ct);
+        YuvPlanes Decode(HeifItem item, ReadOnlyMemory<byte> data, ReadOnlyMemory<byte> configuration,
+            IReadOnlyList<HeifPropertyAssociation> properties, HeifDecodeBudget budget, CancellationToken ct); }
+    sealed record YuvHeader(int Width, int Height, YuvLayout Layout, int LumaDepth, int ChromaDepth,
+        CicpColour? BitstreamColour, bool FullRange);                    // without decoding samples
+    sealed record YuvPlanes(int Width, int Height, YuvLayout Layout, int LumaDepth, int ChromaDepth,
+        ushort[] Y, ushort[]? U, ushort[]? V, CicpColour? BitstreamColour, bool FullRange);
+    enum YuvLayout { Mono, Y420, Y422, Y444 }
+    sealed class HeifImageComposer(HeifImageDescription description, IHeifCodedImageDecoder decoder,
+            HeifDecodeBudget budget) {
+        ImageInfo Identify(CancellationToken ct);                       // what Compose reports, without decoding
+        ImageInfo Compose(DecodeRequest request, IPixelSink sink, CancellationToken ct);          // primary, alpha joined
+        AuxiliaryInfo ComposeAuxiliary(HeifAuxiliaryItem item, IPixelSink graySink, CancellationToken ct);
+        ComposedPlanes ComposePlanes(HeifImageNode node, RectI? region, CancellationToken ct); }
+    sealed record AuxiliaryInfo(SizeI StoredSize, RectI? CleanAperture, SizeI DeliveredSize, int Depth,
+        bool FullRange, int Orientation, PixelFormat Format);
+    sealed record ComposedPlanes(YuvPlanes Planes, PointI Origin);       // Origin: the planes' top-left in the node
+    static class YuvToRgb { static void Convert(YuvPlanes planes, YuvPlanes? alpha, bool premultiplied,
+        CicpColour colourDescription, HeifTransforms transforms, RectI? region, IPixelSink sink, CancellationToken ct); }
+    ```
+  - C2 Decoder input: the layer reads each coded item's data and its configuration property's payload (`av1C`,
+    `hvcC`) through the reader's budget and limits, and the decoder receives both with the item's property
+    associations; `HeifItem`/`HeifMeta` keep the payload bytes of `av1C`, `hvcC` and `auxC`. No codec re-reads the
+    source.
+  - C3 Planes: `YuvPlanes` carries a depth per plane, any of the four layouts, and the bitstream's colour description,
+    which may be absent (`BitstreamColour` null).
+  - C4 Mixed depths: when luma and chroma depths differ, chroma is brought to the luma depth before the matrix, by a
+    left shift when shallower and by `(c + (1 << (d - 1))) >> d` when deeper by `d` bits; conversion then proceeds at
+    the luma depth as libavif's does. The generator computes these vectors by applying that formula and then libavif's
+    reformat at equal depths, since libavif cannot take unequal ones.
+  - C5 Auxiliary items: every one is listed with id, `auxC` URN, subtype bytes, `ispe`, its own transforms and the item
+    it belongs to. Alpha is recognised by `urn:mpeg:mpegB:cicp:systems:auxiliary:alpha` and
+    `urn:mpeg:hevc:2015:auxid:1`. When each colour tile has its own alpha and no alpha grid exists, the layer assembles
+    an alpha grid in the colour grid's layout, as libavif does (`color_grid_alpha_nogrid.avif`).
+  - C6 `ComposeAuxiliary` composes one auxiliary, coded or derived, alone: at its stored size, then cropped by its own
+    `clap` (gray samples need no conversion, so the crop is direct), into a gray sink; samples unscaled and unrescaled
+    (`Gray8` up to 8 bits, else `Gray16` holding the native values); `AuxiliaryInfo` reports stored and delivered size,
+    depth, range and its own orientation, so a depth representation applies to the delivered samples. Only alpha is
+    rescaled (C10). `ComposePlanes` returns the region's planes with their origin in the node, the region rounded
+    outward to the chroma grid.
+  - C7 Colour: the `colr` nclx box, else the bitstream's description, else matrix BT.601 with the bitstream's range
+    flag, primaries and transfer reported unspecified, and warning `heif.colour-unspecified`.
+  - C8 Derivation: `grid` and `iden` resolve recursively with a cycle check (`MalformedFileException`) and a depth cap
+    of `MaxNestingDepth` (`ImageLimitExceededException`); tiles share size and layout, and MIAF's rule that they
+    overhang the output by less than one tile bounds the work; a region decodes only the tiles it touches; `iovl` is
+    `UnsupportedFormatException`; a grid naming one tile twice in `dimg` is `MalformedFileException` and a tile shared
+    by two grids `UnsupportedFormatException`, as libavif rules them.
+  - C9 Transforms: `clap` is applied after conversion, on the RGB image (libavif's `avif.h`: a crop of subsampled chroma
+    needs the upsampled image); a `clap` that `avifCropRectFromCleanApertureBox` refuses is `MalformedFileException`;
+    `irot`/`imir` are reported as `ImageInfo.Orientation`, never applied; transformative properties associated in an
+    order other than MIAF's (`clap`, `irot`, `imir`) are `UnsupportedFormatException`, and so are transforms on a grid
+    tile or an `iden` source; a region request is in the cropped image's coordinates.
+  - C10 Alpha: alpha without transform properties of its own while its colour item has `clap`/`irot`/`imir` takes
+    the colour item's transforms, as libavif does for files libavif up to 1.3.0 wrote; alpha with different transforms
+    of its own, of a different size (HEIF 6.9.1 says resize; an accepted risk, decision 5) or of a different bit depth
+    is `UnsupportedFormatException`; limited-range alpha is rescaled to full range as `avifImageLimitedToFullAlpha`
+    does, after the planes reference comparisons use; a premultiplied image is unpremultiplied.
+  - C11 Limits: `DecodeLimits` gains `MaxItems` (10,000, as `MetadataLimits.MaxItems`), `MaxAuxiliaryItems` (64) and
+    `MaxItemBytes` (one item's data or one kept property payload, 268,435,456); all item data read in one call is
+    capped by `MaxInputBytes`, overlapping extents counting each time they are read; the layer's `ContainerLimits` come
+    from these and `MaxNestingDepth`, never from `MaxFrames`, which counts only frames shown to the caller (ruling 12,
+    both codecs).
+  - C12 Oracles: reference decoders are oracles for planes only, compared exactly; `YuvToRgb` is proven by the
+    `yuv-to-rgb` vectors (libavif's reformat, and C4's formula); RGB(A) is checked through the conversion, never
+    against a second library's RGB; transform cases' references are this rule applied to the reference's planes. A
+    case where the reference library decodes otherwise than a point here rules is listed in `source.json` with the
+    difference, and the test holds the ruling's verdict.
+  - C13 Essential properties: an item with an `essential` property neither the layer nor its codec understands is
+    `UnsupportedFormatException` (libheif's rule); `Read` takes the codec's set of understood property types. Transform
+    properties not marked essential are accepted, as libheif accepts them, not refused as libavif's strict mode does.
+  - C14 One budget per call: each decode call carries one `HeifDecodeBudget` through the layer and the codec; every
+    plane, canvas, reference slot and auxiliary canvas is charged to it against `MaxDecompressedBytes` once per
+    allocation, and released buffers of the same size (grid tiles, sequence frames) are reused rather than charged
+    again. `Identify` reads headers only (`ReadHeader`), and gives the pixel format and resolved colour `Compose`
+    will, by the same code. Serving's decoder row for a HEIF codec counts the canvases.
+- **D7 Ownership and the early merge** (settled by the session 2026-12-16). Phases 1-3 are merged into `master` on
+  `feat/heif-images` before phase 4 starts, with phase 1's corpus. Phase 3 writes the `master` commit that contains the
+  layer (the merge commit, or the tip on a fast-forward) into this plan's Log and into a Log line of
+  `docs/dforge/plans/2026-12-16-portable-media-stack.md`; the HEIC precondition tests it with `git merge-base
+  --is-ancestor`. After that merge, any change to `Codecs/Heif`, `HeifMeta.cs`, `HeifItem.cs`, `IsoTrack.cs`,
+  `ContainerCheckpoints.cs`, `HeifLayerContractTests.cs` (with its guard and table) or the new `DecodeLimits` members,
+  by either lane, is made on a short `feat/heif-images-<n>` branch cut from `master`, merged with the early merge's
+  gates and then merged into both lanes; neither epic branch edits those files. Defects phase 10 finds go that way.
+- **D8 Container cancellation (asked 11).** `HeifMeta`'s `iloc` and `ipma` loops and `ReadItemData`'s extent loop, and
+  `IsoTrack`'s `stts`, `stsc` and `ctts` loops, check the reader's token every 4,096 entries (every extent), through a
+  new `ContainerCheckpoints.Check(name, index, token)` with a thread-static test hook, as `CodecCheckpoints` has. Each
+  test feeds a table of three strides and asserts the hook fired inside that loop at the expected indexes and that a
+  token cancelled at the second firing stops the read there, so it fails without the change.
+- **D9 AVIF items, grids, alpha, sequences.** `Av1ItemDecoder` implements `IHeifCodedImageDecoder` for `av01` items,
+  reading `av1C` from the configuration bytes; grid tiles must also share `av1C`, as libavif requires. The source
+  follows libavif 1.4.2's automatic choice (`src/read.c`): major brand `avis` with a track decodes the track, `avif` the
+  primary item, and any other major brand the track when one exists, else the primary item. Frames come from the
+  samples, alpha from the `auxl` track, delays from `stts`, the loop count from `edts`/`elst` as libavif reads it.
+  `Sniff` declines a file whose major brand is HEIC's (`heic`, `heix`, `heim`, `heis`, `hevc`, `hevx`), so a file with
+  both brands reaches the codec its major brand names; a primary item that is not `av01` is
+  `UnsupportedFormatException`. `Identify` goes through `HeifImageComposer.Identify` (`av1C` and the sequence header, no
+  decoding) and reports a track as an animation only when every sample is a sync sample (`IsoSample.IsSync`); otherwise
+  decision 1 applies, and `Identify` and `DecodeFrames` always agree on the frame count. The codec gains `Decode |
+  MultiFrameDecode`; `TargetSize` is ignored.
+- **D10 Untrusted input (R2, gate 7).** Each cap is checked before the allocation it sizes: `ispe`, the sequence
+  header's maximum frame size, each frame and superres width (`CheckImage`); grid output, C11's caps, shown frames
+  (`MaxFrames`), `MaxInputBytes`, nesting. Each frame's planes, reference slots, mode-info grid and filter buffers are
+  charged to the call's `HeifDecodeBudget` first (C14); byte buffers come from `CodecBuffers`, 16-bit planes from
+  `AllocationHook.Allocate<ushort>` as `Av1Picture` does, both seen by the fuzz oracle. Work budget: an item or sample
+  may hold at most eight frame headers (one temporal unit; eight is the number of reference slots, so an intra decoder
+  has no use for more hidden frames); with `MaxFrames` on shown frames and `MaxItems` on tiles and auxiliaries, decode
+  work is bounded by those caps times eight frames of `MaxPixels`. AV1's own bounds (4,096 tiles, OBU and tile sizes
+  within the bytes left, 32 operating points) are checked as read; offsets are `long`. Failures:
+  `MalformedFileException`, `UnsupportedFormatException`, `ImageLimitExceededException`, nothing else. Cancellation
+  (`AvifCheckpoints`): per superblock row in each tile and in each loop filter, CDEF, restoration and superres pass, per
+  32-row film-grain band, per converted band, per grid tile, per frame.
+- **D11 SIMD (R58).** New kernels where decode time goes beyond the reused ones: Wiener and self-guided filters, film
+  grain blending, YUV-to-RGB rows. Each has a scalar path and portable `Vector128`/`Vector256` paths (the 128-bit path
+  is AdvSimd on Arm) and a `simd <Type>.<Method>` check in `SimdChecks.Avif.cs` or `SimdChecks.Heif.cs`.
+- **D12 Fidelity (R5) as vectors.** Four directories with `source.json` and `cases.json` (no `manifest.json`, as
+  `fonts`): references are hashes, never images, so the commit set holds only the coded files.
+  - `avif-decode` (gate `commit`, LFS, under 25 MB): libavif 1.4.2's `tests/data` AVIF files and the AOMedia `av1-avif`
+    `testFiles` at a pinned commit, each placed by its licence (D13), and generated cases: each tool forced at 8, 10 and
+    12 bits and each layout, alpha (full and limited range, premultiplied), grids (with alpha, overhang, `iden`),
+    `clap`/`irot`/`imir` (a wrong order, transforms on a tile, alpha with other transforms), libavif's
+    `sofa_grid1x5_420_reversed_dimg_order.avif`, `color_grid_alpha_nogrid.avif`, `abc_color_irot_alpha_NOirot.avif`,
+    `clap_irot_imir_non_essential.avif`, `clop_irot_imor.avif`, generated `grid-repeated-dimg`, `grid-shared-tile` and
+    `alpha-depth-mismatch`, major brands `avis`, `avif` and `mif1` each with a track, all-intra sequences with alpha and
+    loops, an inter sequence, malformed and unsupported files. Palette and intra block copy come from a second libaom
+    3.14.1 build without the screen-content edit (`avif_tools.json` build key `libaom-screen`, driven by a new
+    `tools/conformance/avif_decode_encode.c`), so the `avif-encode` corpus's pinned build is unchanged.
+  - `av1-streams` (gate `commit`, LFS): the libaom 3.14.1 test vectors' small 8 and 10-bit streams with the per-frame
+    MD5s of their `.md5` files (the generator confirms that layout before using it), up to each stream's first inter
+    frame; and composed streams in which `av1_headers.py --compose` turns key-frame OBUs into hidden intra-only frames
+    refreshing slots, `show_existing_frame` of them, a key frame after hidden frames, a sample over the eight-frame
+    cap, non-default loop filter deltas and segment features that change no parsing (`ALT_Q`, `ALT_LF`; segment skip
+    is left to Argon, since no intra encoder writes it and a header rewrite cannot add it); and, as rows of their own,
+    the OBU payloads of every `avif-decode` item and sample (`cases/items/`), so phases 7-9 meet superres, 12 bits,
+    4:2:2, 4:4:4 and every forced tool before the codec exists.
+  - `avif-decode-full` and `av1-streams-full` (gate `nightly`, `generated`): larger files, every test vector, and
+    Argon's profile 0-2 streams if their licence permits use in tests.
+  - Each reference holds, per item or frame, the plane MD5s (alpha before rescaling) with grain on and off from dav1d,
+    cross-checked against libaom's decoder (any difference stops the generator); for each grid and `iden`, the MD5s of
+    its assembled planes from libavif before alpha rescaling (ruling 14), so tile order and overhang have an oracle of
+    their own; the container facts libavif parses (grid, alpha, crop, orientation, CICP, frame count, delays, loop
+    count); the expected exception for a refusal; and each tool's use count. Block counts (palette, intra block copy,
+    chroma from luma, filter intra, delta q and loop filter, each transform type including skipped blocks, each
+    restoration type) come from libaom's inspection API in a third build of the same release (`avif_tools.json` key
+    `libaom-inspect`: `CONFIG_INSPECTION=1`, examples on, and a pinned edit to `av1/decoder/inspection.c` adding filter
+    intra, delta loop filter, restoration type, quantizer-matrix level and every block's transform type), whose
+    `examples/inspect.c` reads IVF files the generator writes from the payloads; frame-level features (segment
+    features, quantizer matrices, superres, restoration enables, filter deltas) come from `av1_headers.py`.
+    `generate.py --materialize` learns `cases.json` directories.
+  - Theories: `Av1StreamConformanceTests` (planes per frame), `AvifConformanceTests` (planes and facts through
+    `AvifCodec`, and the sink's RGBA equal to `YuvToRgb` over those planes, so wiring between planes and sink is held),
+    `AvifRoundTripDecodeTests` (each `avif-encode` case decodes to the encoder's reconstruction), `AvifCorpusFloorTests`
+    (each case class listed here has a case, and each tool a commit-gate case whose use count is above zero), and the
+    `yuv-to-rgb` vector tests (exact; a vector that needs one step, from libavif's floating point, is listed with its
+    reason).
+- **D13 Corpus licences.** `source.json` names each file's licence; a file is committed only if its licence allows
+  redistribution and commercial use, so a non-commercial, missing or unknown licence (the three libavif files above
+  included) goes to a `generated` directory or is left out with its reason. `AvifCorpusLicenceTests` fails on a
+  committed file without a licence entry, on a licence outside the allowlist in `source.json`, and on a licence
+  `THIRD-PARTY-NOTICES.md`'s "AVIF conformance corpus" section does not name.
+- **D14 Fuzz (R3).** `fuzz.avif-decode` (through `AvifCodec.DecodeFrames`; limits `MaxPixels` 1,048,576, `MaxFrames`
+  4, `MaxItems` 64, `MaxItemBytes` 1 MiB, `MaxInputBytes` 1 MiB, `MaxDecompressedBytes` 64 MiB) and `fuzz.av1-frame` (a
+  sequence header and frame OBUs straight into `Av1Decoder`, the target rewriting each OBU size to its real length so a
+  mutation reaches the frame decoder). Each store follows the fuzz README (`seeds/fuzz-worst.<ext>` with its peak-input
+  test, small corpus cases as seeds, a starting `corpus/`), and `ci.yml` gets a seed line and an LFS include line per
+  target. `ServingTarget` serves an AVIF source under the same limits, so its runs stay inside the deadline.
+- **D15 Documentation and NativeAOT (R7, R58).** XML docs on every public member; the `avif` section of
+  `src/Darkraise/Imaging/README.md` gains decoding, held by a new `ReadmeAvifDecodeTests` (not
+  `CodecDocumentationTests`, which other lanes edit). `AvifChecks` gains decode checks over embedded files of a few KB;
+  `HeifChecks` covers `Codecs/Heif`; the four pinned counts rise in each phase that adds checks.
+- **Serving.** AVIF becomes a source: phase 10 adds an `avif` variant to `MemoryProbeTests`' `Variants` (encoded by
+  `AvifCodec`, 1024x768 RGB, speed 9), measures its `serving-memory.json` row with that probe, copies it into
+  `ServingDecoderTable`, and drops AVIF from the tests that expect it unsupported.
+- **Shared with the other lanes:** the early merge carries every shared public change (`DecodeLimits.cs`,
+  `DecodeRequest.cs`, `CicpColour.cs`, `ImageInfo.cs`), voiding the codec targets' campaigns once; D7's files follow D7;
+  `KnownSignatures.cs` is untouched; `CodecRegistry.cs` changes one doc line; `ci.yml` lines go before `png-decode`'s;
+  pinned AOT counts take `CheckRegistry.All.Count` after any merge; notices change inside the libaom and libavif
+  sections plus a corpus section after libavif; registers and tables take entries in path order; CLAUDE.md last.
+- **Out of scope:** inter frames (R60); layered AVIF (`a1lx`, `lsel` other than the default); large-scale tile; gain
+  maps; `sato`; `iovl`; depth decoding (the HEIC lane's); `clli`/`mdcv`; colour management; multithreading; scaled
+  decode; encoder changes other than decision 4.
+- **Rules:** CLAUDE.md, R2's failure types, `docs/dforge/gates.md`, the conformance and fuzz READMEs,
+  `tests/Darkraise.AotTests/README.md`, the session rulings of 2026-12-16 on the shared layer.
+
+## Decisions for the owner
+
+1. **Inter-coded sequences.** Most animated AVIF files code every frame after the first as an inter frame, which R24's
+   "intra frames" does not cover. Recommended: intra only now; such a file is reported and decoded as a still (its
+   primary item, else the track's first sample) with warning `avif.inter-sequence`, so `Identify` and `DecodeFrames`
+   agree and Serving falls back to a still; R60 adds inter prediction to this decoder in M11. Building it here would
+   add about half again to the epic.
+2. **How CICP colour is reported.** Recommended: a public `CicpColour(Primaries, Transfer, Matrix, FullRange)` and
+   `ImageInfo.Cicp`, reported and never applied, added in phase 2 and reused by the HEIC and JPEG XL lanes; otherwise
+   `CicpColour` stays internal and a file without ICC whose nclx is not sRGB gets warning `avif.colour-unmanaged`.
+3. **Benchmark row.** R4 names dav1d, but it is not asked. Recommended: one row, `avif.decode` against libavif with
+   dav1d on one thread, measured and not gated (M13 judges R4), as asked item 13 in phase 11, to learn whether more
+   SIMD is needed before R60; expect a miss against dav1d's assembly.
+4. **Our encoder's orientation** (new, from the panel). `AvifPushSession` stamps orientation into EXIF only, while
+   libavif writes `irot`/`imir` from it; under D5 our own rotated files lose their orientation on decode. Recommended:
+   fix the encoder in phase 10 to write `irot`/`imir` as libavif's `src/exif.c` does (the `avif-encode` file hashes
+   change, the reconstructions do not), because every AVIF reader ignores EXIF orientation.
+5. **Accepted risks** (from the final panel round, which was not judged). Recommended: accept each.
+   - Alpha of a different size from its colour item is refused, where HEIF 6.9.1 says to resize it (libheif does); no
+     file in the corpora needs it, and resizing would put a resampler inside the shared layer.
+   - `clap`, `irot` or `imir` on a grid tile or an `iden` source is refused, stricter than libavif and libheif; such
+     cases are listed in `source.json` with the difference (C12).
+   - A file whose major brand is neither codec's (`mif1`) but whose primary item is `hvc1` while `avif` is among its
+     brands reaches `AvifCodec` and fails with `UnsupportedFormatException` instead of decoding through HEIC.
+   - Segment skip has no commit-gate case (only Argon, nightly, if its licence allows), and the libaom vectors'
+     per-frame `.md5` layout and Argon's licence are confirmed only in phase 1.
+
+## Phases
+
+Checks run with the commit corpora fetched from LFS and `<f>` = `DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh
+--project core`, so a pointer file fails instead of skipping. Theories gain rows by feature tag as tools land.
+
+### Phase 1: Corpus and references
+Delivers: asked 7, 8 and the evidence for 1-4 · Changes: `tools/conformance/avif_build.py` (three libaom builds),
+`tools/conformance/avif_decode_generate.py`,
+`tools/conformance/av1_headers.py`, `tools/conformance/avif_decode_encode.c`, `tools/conformance/avif_reference.c`
+(decode mode with plane MD5s), `tools/conformance/avif_tools.json`, `tools/conformance/generate.py`, a test under
+`tools/tests/`, the four corpus directories, `register.json`, `tolerances.json`, the conformance README,
+`THIRD-PARTY-NOTICES.md`, `AvifCorpusFloorTests.cs`, `AvifCorpusLicenceTests.cs`
+- May split at a handoff: 1a the builds, the encode driver, the decode mode and `av1_headers.py` with its tool test;
+  1b the corpora, licences, `--materialize` and the two test classes.
+- Check: `<f> "FullyQualifiedName~Codecs.Avif.AvifCorpus"` and the new tool test.
+
+### Phase 2: Container changes, shared public members, colour conversion
+Delivers: asked 5, 10, 11, 12 · Changes: `IO/Containers/HeifMeta.cs`, `HeifItem.cs`, `IsoTrack.cs`, a new
+`IO/Containers/ContainerCheckpoints.cs`, `tests/Darkraise.Core.Tests/IO/Containers/HeifMetaTests.cs`,
+`IsoTrackTests.cs`, `Codecs/DecodeLimits.cs`, `Codecs/DecodeRequest.cs`, `Codecs/CicpColour.cs` (and `ImageInfo.cs` with
+decision 2), `Codecs/Heif/YuvPlanes.cs`, `YuvToRgb.cs`, `YuvToRgb.Vector.cs`, `tools/conformance/av1_vectors.c`
+(`yuv-to-rgb`), `tests/assets/verification/av1-vectors/`, `SimdChecks.Heif.cs`, the pinned counts, tests
+- The `av1C`, `hvcC` and `auxC` payload bytes kept under `MaxItemBytes`, item-data reads capped by `MaxInputBytes`,
+  D8's checks, `MaxItems`, `MaxAuxiliaryItems`, `MaxItemBytes`, `ApplyFilmGrain`, the conversion at every matrix,
+  range, layout and depth pair (C4's formula for unequal depths) with alpha.
+- Check: `<f> "FullyQualifiedName~IO.Containers.HeifMeta|FullyQualifiedName~IO.Containers.IsoTrack|FullyQualifiedName~Codecs.Heif.YuvToRgb|FullyQualifiedName~Aot"`
+
+### Phase 3: The shared layer and its contract; the early merge
+Delivers: asked 2, 3, 12 · Changes: `Codecs/Heif/` (reader, description, nodes, auxiliary items, composer),
+`HeifLayerContractTests.cs`, `HeifLayerContract.cs` (the C1-C14 table), `HeifLayerContractGuardTests.cs`,
+`HeifReaderCorpusTests.cs` (descriptions against `avif-decode`'s container facts),
+`tests/Darkraise.AotTests/Modules/HeifChecks.cs`, the pinned counts, this plan's Log,
+`docs/dforge/plans/2026-12-16-portable-media-stack.md` (Log line)
+- Then the session pushes `feat/heif-images`, runs the early merge's gates (Gates), merges it into `master`, and
+  writes the `master` commit that holds the layer into both Logs (D7).
+- Check: `<f> "FullyQualifiedName~Codecs.Heif|FullyQualifiedName~Aot"`
+
+### Phase 4: OBUs, headers and the symbol decoder
+Delivers: asked 1 · Changes: `Av1/Bitstream/` readers, `Av1/Entropy/RangeDecoder.cs`, tests (a test-only IVF reader)
+- Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1Header|FullyQualifiedName~Codecs.Avif.RangeDecoder"` — every case's
+  headers equal `av1_headers.py`'s record; every `entenc` vector decodes back to its symbols.
+
+### Phase 5: Partition and mode info
+Delivers: asked 1 · Changes: `Av1/Decoding/` (`TileDecoder`, `ModeInfoReader`, `CoefficientReader`), tests
+- Partitions, intra modes, chroma from luma, filter intra, transform sizes, the reading of segmentation and delta q
+  and loop filter (checked against streams in phase 7, since the encoder writes neither), and the coefficient symbols,
+  which share each block's symbol stream with the mode info.
+- Check: `<f> "FullyQualifiedName~Codecs.Avif.ModeInfoRoundTrip"` — mode info and coefficient levels read from the
+  encoder's files equal what `ModeInfoWriter` and `CoefficientWriter` wrote, across the encoder's settings matrix.
+
+### Phase 6: Coefficients and reconstruction
+Delivers: asked 1 · Changes: `Av1/Decoding/` (`Dequantizer`, `Av1Decoder`), tests
+- The encoder's subset decodes end to end with `Deblock` and `Cdef` as they are; quantizer matrices, lossless.
+- Check: `<f> "FullyQualifiedName~Codecs.Avif.AvifRoundTripDecode|FullyQualifiedName~Codecs.Avif.Av1StreamConformance"`
+
+### Phase 7: Filters generalised, restoration, superres
+Delivers: asked 1, 10 · Changes: `Av1/Filters/Deblock.cs`, `Cdef.cs`, `Av1/Intra/IntraEdge.cs`,
+`Av1/Bitstream/Av1SequenceHeader.cs`, `Av1/Filters/LoopRestoration.cs`, `SuperResolution.cs`,
+`Av1/Simd/RestorationSimd.cs`, `SimdChecks.Avif.cs`, the pinned counts, tests
+- D3's generalisation (per-block levels, segmentation features, delta q and loop filter, deltas, 128x128 superblocks,
+  the intra-edge flag), Wiener and self-guided restoration, superres.
+- Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.Deblock|FullyQualifiedName~Codecs.Avif.Cdef|FullyQualifiedName~Codecs.Avif.IntraPredictor|FullyQualifiedName~Codecs.Avif.AvifSimd|FullyQualifiedName~AvifEncodeConformance"`
+  — the stream rows of these tools pass and the encoder's tests and corpus stay green.
+
+### Phase 8: Screen content, layouts, frame structure
+Delivers: asked 1, 5 · Changes: `Av1/Decoding/` (`Palette`, `IntraBlockCopy`, slots), tests
+- Palette, intra block copy, 4:2:2, 4:4:4, 4:0:0, 12 bits, tiles and tile groups, hidden intra-only frames,
+  `show_existing_frame`, the eight-frame cap, D3's refusals.
+- Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.AvifRoundTripDecode"`
+  — every grain-free stream row passes.
+
+### Phase 9: Film grain
+Delivers: asked 1, 10 · Changes: `Av1/Filters/FilmGrain.cs`, `Av1/Simd/FilmGrainSimd.cs`, `SimdChecks.Avif.cs`, the
+pinned counts, tests
+- Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.FilmGrain"` — grain
+  rows match with grain on, and the pre-grain planes with it off.
+
+### Phase 10: The AVIF codec
+Delivers: asked 1-4 · Changes: `Container/AvifReader.cs`, `AvifTrackReader.cs`, `Av1/Decoding/Av1ItemDecoder.cs`,
+`AvifCodec.cs`, `AvifCheckpoints.cs`, `CodecRegistry.cs`, `AvifCodecTests.cs`, `CodecRegistryOperationTests.cs`,
+`ServeRobustnessTests.cs`, `serving-pipeline.acceptance.cs` (A18 keeps TIFF; A32 becomes encode and decode),
+`ServingDecoderTable.cs`, `tests/assets/verification/serving-memory.json`,
+`tests/Darkraise.Tests/Imaging/Serving/MemoryProbeTests.cs` (the `avif` variant); with decision 4, `AvifPushSession.cs`,
+`Container/AvifStillWriter.cs`, `AvifSequenceWriter.cs` and the `avif-encode` references
+- Check: `<f> "FullyQualifiedName~Codecs.Avif|FullyQualifiedName~ServeRobustness|FullyQualifiedName~ServeBudget|FullyQualifiedName~CodecRegistryOperation|FullyQualifiedName~ServingPipelineAcceptance"`
+  (the last alternative contains "acceptance", so `tools/test.sh` runs the acceptance process and A18 and A32 with
+  it); the `avif` probe row is measured once by hand under the memory cap, `MemoryProbeTests` running in the push
+  run's `serving-memory` job.
+
+### Phase 11: Untrusted input, fuzz, notices, documentation
+Delivers: asked 5, 6, 8, 9, 10 (13 with decision 3) · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/`
+(`AvifDecodeTarget.cs`, `Av1FrameTarget.cs`, `FuzzTargets.cs`, `ServingTarget.cs`), `tests/assets/verification/fuzz/
+avif-decode/`, `fuzz/av1-frame/`, `register.json`, `ci.yml`, tests (`AvifMalformedTests`, `AvifLimitsTests`,
+`AvifCancellationTests`, `AvifThreadingTests`, peak-input tests, `ReadmeAvifDecodeTests`, `AvifPortOriginTests`),
+`PortedFileHeaderTests.cs`, `THIRD-PARTY-NOTICES.md`, `Imaging/README.md`, `AvifChecks.cs`, CLAUDE.md; with decision 3,
+`tests/Darkraise.Benchmarks/Rows/AvifRows.cs`, `rows.json`, `tools/benchmarks/avif_bench.c`
+- Check: `<f> "FullyQualifiedName~Codecs.Avif|FullyQualifiedName~Fuzz|FullyQualifiedName~PortedFileHeader" -c Release`
+
+## Sessions
+
+One phase per session, sessions 1 to 11 in phase order; session 3 ends with the early merge (D7), session 11 with the
+push of `feat/avif-decode` · Session 12: Verify — each ends with a handoff note (dforge:handoff). Phases 1, 7 and 8
+may each take two sessions, and phase 3 may leave the early merge's gates to a session of their own, split at the
+handoff.
+
+## Acceptance
+
+- A1 (asked 1): every `av1-streams` frame and `avif-decode` item's planes equal dav1d's at 8, 10 and 12 bits in every
+  layout, grain on and, with `ApplyFilmGrain = false`, off; hidden and `show_existing_frame` streams included; the floor
+  sees every D3 tool used by blocks of a commit-gate case; each `avif-encode` case decodes to the encoder's
+  reconstruction — `Av1StreamConformanceTests`, `AvifConformanceTests`, `AvifCorpusFloorTests`,
+  `AvifRoundTripDecodeTests`
+- A2 (asked 2): the alpha cases' planes equal dav1d's before rescaling, and the RGBA equals `YuvToRgb` over them with
+  rescaling and unpremultiplication — `AvifConformanceTests`, `HeifLayerContractTests`
+- A3 (asked 3): each grid's and `iden`'s assembled planes equal libavif's (the reversed-`dimg` file included), with
+  their facts; a region decode reads only the tiles it touches —
+  `AvifConformanceTests`, `AvifGridTests`
+- A4 (asked 4): each sequence gives libavif's frame count, delays and loop count, `Identify` and `DecodeFrames` agree,
+  and the inter sequence behaves as decision 1 rules — `AvifConformanceTests`, `AvifSequenceDecodeTests`
+- A5 (asked 5): every malformed case fails with its expected type; each cap of D10 refuses an input one past it before
+  the buffer is requested; the eight-frame cap holds; a cancelled token stops the decode at each `AvifCheckpoints`
+  site; eight threads give the single-thread result — `AvifMalformedTests`, `AvifLimitsTests`,
+  `AvifCancellationTests`, `AvifThreadingTests`; gate 7
+- A6 (asked 6): both targets have committed seeds, their replay rows and peak-input tests pass, and each 61-minute
+  campaign is clean with its ledger line committed — gates 5 and 4
+- A7 (asked 7): `AvifCorpusFloorTests` and the `yuv-to-rgb` vector tests pass; the commit rows pass on every push, the
+  full sets in the nightly corpus leg — gates 5 and 6
+- A8 (asked 8): `PortedFileHeaderTests`, `AvifPortOriginTests` and `AvifCorpusLicenceTests` pass, and the Verify
+  reviewer compares ten ported files, chosen across phases, with their libaom or libavif origin — gate 5, review
+- A9 (asked 9): `ReadmeAvifDecodeTests` holds the sample and the build has no CS1591 — gates 5 and 8
+- A10 (asked 10): the AOT app passes the `Imaging/Codecs/Avif` and `Imaging/Codecs/Heif` checks at every width on
+  linux-x64 (push run) and on four platforms at the M8 close; `SimdGuardTests` and `ModuleGuardTests` pass — gates 5, 10
+- A11 (asked 11): each of the six loops fires `ContainerCheckpoints` at its stride and stops at a cancelled token there
+  — `HeifMetaTests`, `IsoTrackTests`; gate 7
+- A12 (asked 12): on `master` after the early merge, `HeifLayerContractTests` passes with one test per point C1-C14
+  of D6 and `HeifLayerContractGuardTests` passes, so no point lacks a test — early-merge push run
+- A13 (Serving): `MemoryProbeTests.Decode_peaks_fit_the_share` passes for the `avif` variant in the `serving-memory`
+  job, and `ServeBudgetTests.Decoder_table_matches_measurements` holds `ServingDecoderTable`'s `avif` row to it — gate 5
+- A14 (decision 3, if approved): `avif.decode` runs in a `bench=true` dispatch and its result is kept in
+  `tests/Darkraise.Benchmarks/results.jsonl` — demo
+
+## Gates
+
+- Branch contains master, no new project, conformance pending, ratchet held (gates 1, 2, 3, 12) — 1 s each
+- Push run green (gate 5, with 15 and 16 on CI): `tools/ci-wait.sh --event push` — 900 s
+- Scene budgets (gate 13, because `ci.yml` and files under `src/Darkraise/IO` change): `python3
+  tools/gates/scene_budgets.py` — 720 s
+- Untrusted input and documentation (gates 7, 8): judged by a `dforge:judge-opus` reviewer that did not build the epic
+  — no command; the same reviewer does A8's comparison
+- Fuzz floor (gate 4): 61-minute nightly campaigns, taken with `tools/fuzz/run.py take` and committed, then `python3
+  tools/gates/fuzz_floor.py` — 4,500 s. The early merge voids `avif-encode`, `bmp-decode`, `gif-decode`, `ico-decode`,
+  `jpeg-decode`, `png-decode`, `pnm-decode`, `qoi-decode`, `tga-decode`, `webp-decode`, `icc-profile`, `riff`,
+  `tiff-ifd`, `isobmff`, `metadata-read`, `metadata-rewrite`, `xmp`, `jxl-header` and `serving`; the epic merge voids
+  `avif-encode` and `serving` again and adds `avif-decode` and `av1-frame`.
+- Full corpus and sweep green (gates 6, 14): a `nightly.yml` run dispatched on the branch at its head — 5,400 s; gate
+  14's check 5 s
+- NativeAOT: a local `darkraise-aot` publish run with `--module Imaging/Codecs/Avif --module Imaging/Codecs/Heif` in
+  Verify — 900 s; the four-platform matrix (gate 10) at the M8 close
+- The early merge (`feat/heif-images`, and each later `feat/heif-images-<n>`) runs this whole list but gate 10, on its
+  own diff, before it merges.
+- On CI: the core suite (gate 15) and the tool tests (gate 16) run only in the push run
+- Review: one Opus review in Verify; Fable once at the M8 close (rescope 2026-12-14)
+- Known: none recorded; the first session reads `master`'s last push run and names any red job here
+
+## Log
+
+- 2026-12-16, panel: 22 findings confirmed (F2 in part) and fixed; the shared-layer rulings made D6 the HEIF contract
+  (phases 2-3); phases re-cut to 11; owner decision 4 added.
+- 2026-12-16, round 2 (A30-A41, confirmed and fixed): D6 as numbered points with a guard, rulings 10-16, grid oracles,
+  use counts, the early merge's commit in both Logs, acceptance in phase 10's check, the `avif` probe and A13.
+- 2026-12-16, final round (ten findings applied, not judged): rulings 17-19 as C10, C13 and C14; libavif's grid and
+  alpha cases ruled as commit cases; `Sniff` declines HEIC's brands; `AuxiliaryInfo`, `ComposedPlanes`, `YuvHeader` and
+  the identify path; coefficient symbols in phase 5; item payloads as `av1-streams` rows; inspection edit for use
+  counts; phase 1 may split; decision 5 lists accepted risks.

@@ -1,0 +1,375 @@
+# JPEG XL decode — design and plan
+
+**Written 2026-12-16.** Wave A lane of the portable media stack (`docs/dforge/plans/2026-12-16-portable-media-stack.md`
+phase 2), the decode half of requirement R28 of `docs/dforge/specs/2026-11-24-portable-media-stack-design.md`. The
+owner split R28 on 2026-12-16: this epic decodes (VarDCT and modular, animation, alpha and extra channels, HDR and the
+signalled colour encodings) and rebuilds the original JPEG from a recompressed file's `jbrd` box; encoding into JPEG XL
+and lossless JPEG recompression (R28's encode side) are a later epic. Waits for nothing (the JPEG codec is merged).
+Runs beside AVIF decode, HEIC decode and text shaping.
+**Process:** architectural — a new codec whose bitstream readers the metadata module and the later encode epic share.
+**Asked:** 1. VarDCT decode 2. modular decode 3. animation 4. alpha and extra channels 5. HDR and the colour
+encodings the format signals 6. rebuilding the original JPEG from a recompressed file's `jbrd` box, bit-exact 7. the
+programme's rules: untrusted input (R2), a fuzz target (R3), the libjxl conformance suite within its stated tolerances
+(R5), origin notices (R6), documentation (R7), NativeAOT with scalar and Arm paths for every SIMD kernel (R58), under
+the owner's 2026-12-14 rescope (ported vectors and expected outputs, fuzz hours in the nightly, an Opus review in
+Verify)
+**Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 23
+confirmed and fixed (re-checked by the judge), 0 refuted
+**Approved:** filled at approval
+**Closed:** filled when the owner accepts the report or gives the plan up
+
+## What reading the code found
+
+- **A third of the bitstream exists, in the wrong module.** `src/Darkraise/Imaging/Metadata/Jxl` holds
+  `JxlBitReader` (LSB-first, §B), `JxlEntropyDecoder` (Annex C: LZ77, clustered context maps, prefix and ANS
+  histograms, hybrid integers; "structure follows libjxl 0.11.2"), `JxlHeader` (SizeHeader, ImageMetadata, colour
+  encoding, ICC stream; libjxl 0.11.2), `JxlIccPredictor` (Annex E.4, "ported from libjxl 0.11.2") and the writers
+  `JxlBitWriter`, `JxlHeaderWriter`. `Metadata/Containers/JxlContainer.cs` walks the boxes (`jxlc`, `jxlp`, `brob`,
+  `Exif`, `xml `, `jbrd`, `jxli`). Tests: `JxlHeaderTests`, `JxlEntropyTests`, `JxlHeaderWriterTests`,
+  `JxlRewriteTests`; fuzz targets `fuzz.jxl-header` and `fuzz.metadata-read` instrument and hash
+  `Darkraise.Imaging.Metadata` only.
+- **A deliberate difference from libjxl in that code:** the entropy decoder refuses an LZ77 distance reaching
+  before the first value, where libjxl clamps it (`dec_ans.h`: `distance = min(distance, num_decoded_)`, zeros at
+  distance 0); `JxlEntropyTests.Malformed_streams_throw("lz77-before-start")` pins the refusal.
+- **Layering forbids reusing them in place.** `CodecModuleBoundaryTests` lets `Imaging/Codecs*` reference only
+  `Darkraise.IO`, `Imaging/Pixels`, shared geometry and the failure types; `MetadataLayeringTests` lets metadata
+  reference the codec module. So the readers move down into the codec, and the codec cannot call `Imaging/Color`.
+- **Adjacent R6 gap (fixed in phase 2):** none of the four libjxl-derived `Metadata/Jxl` files carries the origin
+  header, none is in `PortedFileHeaderTests.Ported`, and `THIRD-PARTY-NOTICES.md` has no libjxl section; that test
+  scans only listed files or files already opening with `// Origin:`, so it cannot see an omission.
+- **Codec surface:** `IImageCodec`, `DecodeLimits`, `IFormatChoosingSink` (picks a format before `Begin`, so the
+  header's profile can follow the choice), `PixelFormat`, `AnimationInfo`, `ImageInfo`, `RegionSink`, `CodecBuffers`
+  (pooled or uninitialised arrays). `PixelConverter` reads Gray and RGB at every sample type with any alpha, but CMYK
+  only as `UInt8`/`UInt16` without alpha. `DecodeToProfile` converts from the header's profile. `KnownSignatures`
+  already names `jxl`. `fuzz.serving` decodes through `CodecRegistry.CreateDefault()` under its own budgets (64 MiB,
+  64 frames of up to 4096 a side).
+- **Not reusable for pixels:** `Codecs/Dct` is libjpeg-turbo's integer DCT; `JpegMarkerWriter` cannot reproduce an
+  original's Huffman codes, padding bits and refinement scans.
+- **Tooling:** `tools/conformance/metadata_tools.json` already pins libjxl 0.11.2's static Linux `cjxl`, `djxl` and
+  `jxlinfo` by URL and SHA-256. `generate.py --materialize` serves a `values` corpus only through a `materialize`
+  recipe in `FORMATS` (only `metadata-raw` has one), and the nightly corpus job materialises every `generated` asset.
+  Each fuzz target needs two `ci.yml` lines, an LFS include and a seed line. `ModuleGuardTests` needs a check or an
+  allowlist entry for every folder holding `.cs` files under a CS1591-error `.editorconfig`. `nightly.yml` runs fuzz
+  campaigns 20 at a time, 61 minutes each.
+- **The public suite** (`github.com/libjxl/conformance`, BSD-3-Clause) has 27 cases: alpha_nonpremultiplied,
+  alpha_premultiplied, alpha_triangle, animation_icos4D, animation_newtons_cradle, animation_spline,
+  bench_oriented_BRG, bicycles, bike, blendmodes, cafe, cmyk_layers, delta_palette, grayscale, grayscale_jpeg,
+  grayscale_public_university, lossless_pfm, lz77_flower, mul_no_extra_channels, noise, opsin_inverse, patches,
+  patches_lossless, progressive, spot, sunset_logo, upsampling. Each has `input.jxl`, float `reference_image.npy`,
+  `reference.icc`, optionally `reference_preview.npy`, `original.icc` and a reconstructed JPEG, and a `test.json` with
+  per-frame `rms_error` and `peak_error`, a `preview` limit, metadata keys and `reconstructed_jpeg` (byte equality;
+  bench_oriented_BRG, cafe, grayscale_jpeg). `scripts/conformance.py` takes the peak absolute error and the largest
+  per-channel RMSE, after converting into `reference.icc` with lcms2 when the profiles differ. Its blobs are fetched
+  from a GCS bucket; their size is Unknown until phase 1.
+- **Port size:** the v0.11.2 decoder files D3 names hold about 18,300 lines of C++ (`wc -l`).
+
+## Design decisions
+
+- **D1 Module.** `src/Darkraise/Imaging/Codecs/JpegXl`, namespace `Darkraise.Imaging.Codecs.JpegXl`. Internal folders:
+  `Bitstream`, `Container`, `Frames`, `Modular`, `VarDct`, `Render` (the render stages), `Color`, `Jpeg`.
+  `.editorconfig` makes CS1591 an error. Tests in `tests/Darkraise.Tests/Imaging/Codecs/JpegXl`.
+- **D2 Moving the shared readers.** Phase 2 moves `JxlBitReader`, `JxlEntropyDecoder`, `JxlHeader`'s reading,
+  `JxlIccPredictor` and `JxlContainer`'s box walk into `Bitstream` and `Container`, behind a limits record the metadata
+  module fills from `MetadataLimits`; `Metadata/Jxl` keeps the two writers and calls down. In the same phase the LZ77
+  distance is clamped as libjxl does (D3), and `JxlEntropyTests`' `lz77-before-start` row becomes a decode row
+  expecting libjxl's output (the clamped copy, zeros at distance 0); every other metadata test stays as it is. The
+  fuzz targets that reached the moved code follow it: `JxlHeaderTarget` and `MetadataReadTarget` add
+  `Darkraise.Imaging.Codecs.JpegXl` to their instrumented prefixes and its `Bitstream` and `Container` folders to
+  their hashed sources, and `MetadataFuzzTargetTests` asserts both.
+- **D3 Decoder, ported from libjxl v0.11.2** (`lib/jxl/`): `frame_header.cc`, `toc.cc`, `dec_frame.cc`,
+  `dec_group.cc`, `dec_group_border.cc`, `dec_modular.cc`; `modular/encoding/dec_ma.cc`, `encoding.cc`,
+  `context_predict.h` (14 predictors with the weighted one); `modular/transform/transform.cc`, `rct.cc`, `palette.cc`,
+  `squeeze.cc`; `ac_strategy.cc`, `quant_weights.cc`, `quantizer.cc`, `chroma_from_luma.cc`, `dct_scales.cc`,
+  `dct-inl.h`, `dct_block-inl.h`, `dec_transforms-inl.h`; `epf.cc`, `dec_noise.cc`, `dec_patch_dictionary.cc`,
+  `splines.cc`, `dec_xyb.cc`; `render_pipeline/simple_render_pipeline.cc` and the stages `stage_gaborish`, `stage_epf`,
+  `stage_upsampling`, `stage_chroma_upsampling`, `stage_noise`, `stage_patches`, `stage_splines`, `stage_spot`,
+  `stage_blending`, `stage_xyb`, `stage_ycbcr`, `stage_to_linear`, `stage_from_linear`, `stage_tone_mapping`; `cms/`
+  `jxl_cms_internal.h`, `transfer_functions*.h`, `tone_mapping*.h`; `jpeg/jpeg_data.cc`, `dec_jpeg_data.cc`,
+  `dec_jpeg_data_writer.cc`. Stages run as plain row passes over a frame, without the low-memory pipeline's threading.
+  Matching libjxl: the MA tree is capped only by libjxl's node limit (`min(2^22, 1024 + pixels × channels / 16)`)
+  and is evaluated without recursion, so it needs no depth cap and `MaxNestingDepth` does not apply to it; LZ77
+  distances are clamped (D2).
+- **D4 Output formats.** Native: `UInt8` for integer images of 8 bits or fewer, `UInt16` for 9 to 16, `Float32` for
+  float samples, integer images above 16 bits and HDR (PQ, HLG, or an intensity target above 255 nits). Gray and RGB
+  images offer an `IFormatChoosingSink` every interleaved `UInt8`, `UInt16`, `Float16` and `Float32` form of their
+  colour model and alpha mode, all readable by `PixelConverter`. A `kBlack` image is delivered as `Cmyk8` or `Cmyk16`
+  natively (the only CMYK forms `PixelConverter` reads), and a choosing sink is also offered interleaved CMYK
+  `Float32`; `ConvertingSink` takes an offered format only when it is exactly its target, so it never lands on the
+  unreadable one. Black is always the fourth delivered channel (also readable through `DecodeExtraChannels`); the
+  alpha of a `kBlack` image comes through `DecodeExtraChannels`, so `CodecRegistry.Decode(source, target)` works for
+  every image. Alpha is
+  straight or premultiplied as signalled; spot colours are rendered as libjxl does by default; orientation goes to
+  `ImageHeader.Orientation`, not applied. Float samples are nominal 0-1 with HDR values above 1 kept, never tone mapped.
+- **D5 Colour.** `ImageInfo.IccProfile` is always the file's own description: the embedded profile, or for an
+  enumerated encoding the profile libjxl synthesises. `ImageHeader.IccProfile` describes the delivered rows. A
+  modular image delivers its stored samples, so both are the same. An XYB image whose original is an enumerated
+  encoding (sRGB, Display P3, Rec. 2020, custom primaries and white point, linear, gamma, DCI, 709, PQ, HLG with the
+  intensity target) is converted inside the codec with libjxl's matrices and curves, so both are the same again. An
+  XYB image whose original is an arbitrary ICC profile cannot be converted inside the codec (D1's boundary; libjxl
+  without a CMS does the same, `dec_xyb.cc`): a `Float32` or `Float16` choice gets linear sRGB and an integer choice
+  gets sRGB-encoded samples, each with its synthesised profile in the header, so a plain 8-bit decode is ordinary
+  sRGB; `DecodeToProfile(source, ColorProfile.Parse(info.IccProfile))` gives the original's space (decision 2).
+- **D6 Synthesised profiles across platforms.** Profiles whose bytes come from constants (sRGB, gamma, linear, the
+  primaries) are compared with `reference.icc` byte for byte. PQ, HLG and tone-mapped curves are computed with
+  `Math.Pow`, `Math.Exp` and `Math.Log`, whose last bit differs between C runtimes (project memory "Transcendental byte
+  pins are per platform"), so the comparison requires identical headers and tag tables and allows each stored curve or
+  LUT entry to differ by 1 in its fixed-point unit; that runs unchanged on every platform.
+- **D7 Animation and layers.** `MultiFrameDecode`. Frames are coalesced as libjxl does by default: zero-duration frames
+  and layers (every blend mode, crop frames, the four reference slots, `blend_info` alpha) compose into the next
+  displayed frame; `FrameCount` and `AnimationInfo` count displayed frames, delays come from the ticks per second,
+  `LoopCount` from `num_loops`. Every frame counts against `MaxFrames`. `Identify` reads every frame header and TOC
+  (no group data) from phase 3, so its frame count and delays are right before animation decoding exists.
+- **D8 Public API beyond `IImageCodec`** (members of the stateless `JpegXlCodec`, format id `jxl`):
+  `ReadInfo(IByteSource, DecodeLimits, CancellationToken)` → `JpegXlInfo` (colour encoding, bit depth, float flag,
+  intensity target, extra channel infos with type, name, bit depth and dimension shift, preview size,
+  `HasJpegReconstruction`); `DecodeExtraChannels(IByteSource, DecodeRequest, CancellationToken)` →
+  `IReadOnlyList<JpegXlExtraChannel>` (info plus a full-resolution `Float32` gray `PixelBuffer`; alpha and black
+  included); `DecodePreview(IByteSource, IPixelSink, DecodeLimits, CancellationToken)`;
+  `TryReconstructJpeg(IByteSource, Stream, DecodeLimits, CancellationToken)` → false without a `jbrd` box, else writes
+  the original JPEG once it is complete and returns true.
+- **D9 JPEG reconstruction.** The quantised coefficients come from the VarDCT frame's JPEG-compatible path, never
+  through an IDCT; markers, Huffman tables, scan scripts, restart intervals, padding bits, extra zero runs,
+  inter-marker and tail data come from the box, whose Brotli part goes through `BrotliDecoder`. A box that disagrees
+  with the codestream is `MalformedFileException`.
+- **D10 Untrusted input (R2, gate 7).** Every declared image, frame, crop, upsampled and preview size goes through
+  `DecodeLimits.CheckImage` before its buffer; `MaxFrames` counts all frames; `MaxDecompressedBytes` is one running
+  total charged before each input-sized allocation (planes, reference slots, MA trees, histograms, patch dictionary,
+  splines, the `jbrd` and `brob` Brotli output), all through `CodecBuffers`; `MaxMetadataBytes` covers ICC, EXIF and
+  XMP. Work libjxl bounds by the frame's area (MA tree nodes, spline control points and drawn area, patches, extra
+  channels) is bounded the same way, refusals as `ImageLimitExceededException`. Offsets are computed in `long`.
+  Failures: `MalformedFileException`, `UnsupportedFormatException`, `ImageLimitExceededException`; Brotli's exceptions
+  are wrapped. A plane the bitstream may leave unwritten (the canvas under a smaller crop frame, a reference slot never
+  saved, a patch taken from one) is cleared when rented, to the values libjxl gives (zeros), so no pooled bytes
+  reach the output.
+- **D11 Cancellation.** Checked per frame, per pass, per LF group, per AC or modular group (at most 1024 × 1024
+  pixels), per 65,536 symbols of a global stream, per 256 patches or splines, per render band of 256 rows, and in the
+  JPEG writer per MCU row and per 64 KiB written, so a one-scan baseline JPEG stops too.
+- **D12 Not in this epic.** Incremental delivery, `RegionDecode` (a region is cropped by `RegionSink`), reduced-scale
+  decode (`TargetSize` ignored, as `DecodeRequest` allows), non-coalesced layers, multithreaded groups (decision 1),
+  encoding and lossless JPEG recompression (the encode epic), `jxli` seeking.
+- **D13 SIMD (R58).** Only the 1-D DCT stages behind every transform size, XYB and YCbCr output with the transfer
+  curves, Gaborish, EPF and upsampling: cross-platform `Vector128<float>`/`Vector256<float>` operators (no x86-only
+  intrinsic, so the Arm path is the same code compiled for AdvSimd), a scalar path chosen through `SimdSupport`, one
+  operation order in every path (no fused multiply-add in one path only) so the AOT harness's bit-equality holds, and a
+  `simd` check each in `SimdChecks.JpegXl.cs`.
+- **D14 Port origins (R6).** libjxl v0.11.2 (BSD-3-Clause plus Google's patent grant in `PATENTS`), the version the
+  existing readers follow; phase 1 records whether a later release made the suite's references, and if one changes a
+  verdict every ported file moves to that tag together (a Log line). jxl-oxide (MIT/Apache-2.0) is read only to
+  understand libjxl; a file that follows it gets its own origin. Each ported file opens with the five-line header and
+  is in `PortedFileHeaderTests.Ported`; a new `JpegXlOriginTests` lists every `.cs` file under `Codecs/JpegXl` and
+  `Metadata/Jxl` and fails unless it is in `Ported` or in its short list of files written here (the public types,
+  `JpegXlCodec`, the limits record), so a missing header cannot pass. The notices gain libjxl with both texts.
+- **D15 Corpus (R5).** Two `values` directories with `cases.json` (no `manifest.json`, like `fonts`):
+  `conformance/jpeg-xl` (gate `commit`, LFS, byte cap 25 MB) and `conformance/jpeg-xl-full` (gate `nightly`, storage
+  `generated`, every suite case and the larger generated cases). Both are `FORMATS` entries of `generate.py` (kind
+  `values`, generator `jxl_generate.py`), and `jpeg-xl-full` has a `materialize` recipe as `metadata-raw` does, so the
+  nightly corpus job and any developer fill the cache with `generate.py jpeg-xl-full --materialize <dir>`.
+  `jxl_generate.py` fetches the suite at a pinned commit by URL and SHA-256 and keeps each case's files unchanged under
+  `cases/<id>/`, copying each `test.json`'s limits and metadata keys into `cases.json`. It uses the `cjxl` and `djxl`
+  `metadata_tools.json` pins (no source build) for `jbrd-*` (the `conformance/jpeg` JPEGs recompressed with
+  `--lossless_jpeg=1`, expected output the source JPEG: baseline, progressive, restarts, 4:4:4, 4:2:2, 4:2:0, grayscale,
+  APP and COM markers, ICC, EXIF, tail data) and `synth-*` (small images with `djxl` float references): each signalled
+  encoding of D5 in modular lossless and XYB lossy form, PQ and HLG at 10, 12 and 16 bits, float16, depth and thermal
+  channels, every orientation, `jxlp`-split codestreams, `brob` metadata, LF frames, each upsampling factor, crop frames
+  over an empty canvas, and VarDCT with Gaborish and EPF off. Every case carries an `area`, the last phase whose code it needs: `modular-core`
+  (phase 4), `modular` (5), `vardct` (6), `filters` (7), `colour` (8), `features` (9), `animation` (10), `jbrd` (11).
+- **D16 Corpus checks.** One theory per area, no name a substring of another (`JxlModularCoreConformanceTests`,
+  `JxlModularConformanceTests`, `JxlVarDctConformanceTests`, `JxlFilterConformanceTests`, `JxlColourConformanceTests`,
+  `JxlFeatureConformanceTests`, `JxlAnimationConformanceTests`, `JxlReconstructionTests`), each over the area's rows
+  of both directories, so a filter picks exactly one phase's cases and a phase check decodes them from the materialised cache. The runner decodes into
+  `Float32` (no rounding against float references), applies orientation, converts into `reference.icc` through
+  `ColorTransform` when the profiles differ (a `kBlack` image in CMYK `Float32`, black from its fourth channel), compares the peak and the largest per-channel RMSE per frame, the metadata
+  keys with `JpegXlInfo`, the preview against its limit, and `reconstructed_jpeg` byte for byte; channels a reference
+  holds beyond the delivered ones (cmyk_layers' layout is recorded in phase 1) come from `DecodeExtraChannels`. Limits:
+  the suite's own; synthetic lossless 0; synthetic lossy the tightest limit the suite states for the same mode, written
+  once and loosened only by the owner. A suite case with an unclear licence goes to `excluded`; a disagreement goes to
+  the owner. Gate 3 does not read these directories, so no deviation can be marked `pending`. `NpyReader` in
+  `Darkraise.Imaging.Testing` reads references; `JxlCorpusFloorTests` fails unless each D15 feature has a case.
+- **D17 Fuzz (R3).** `fuzz.jxl-decode` (container or bare codestream; `DecodeFrames`, `ReadInfo`,
+  `DecodeExtraChannels`, `DecodePreview`) and `fuzz.jxl-jbrd` (`TryReconstructJpeg`, plus a test-only form `jbrU` with
+  the Brotli part stored, because a changed Brotli byte garbles all that follows). Target limits: 1 MiB input,
+  1,048,576 pixels, 16 frames, 64 MiB decompressed; a peak-input test per target proves the oracle's deadline. Seeds:
+  `seeds/fuzz-worst.jxl`, the commit corpus, a starting `corpus/` of the first 16 cases of at most 4,096 bytes; in
+  `ci.yml`, an LFS include line and a seed line per target. `fuzz.serving` reaches the decoder once it is in the
+  default registry, under serving's budgets: phase 13 adds JPEG XL seeds and a JPEG XL peak input (the costliest file
+  serving's 64 MiB admits) to `ServingTargetTests`; if that peak cannot finish within 20 s the owner rules before the
+  merge. Campaigns needed: both new targets, and `jxl-header`, `metadata-read` and `serving`, whose hashed sources change.
+- **D18 Documentation, NativeAOT.** A `## JPEG XL` section of `src/Darkraise/Imaging/README.md` whose sample equals
+  `ReadmeJpegXlSample` between `// README:jpeg-xl` and `// README:end`. `JpegXlChecks` (root module, phase 3) decodes
+  few-KB files embedded as byte arrays, one added in each phase that delivers a mode; every subfolder is allowlisted in
+  `ModuleGuardTests` as "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end" in the phase that adds it;
+  each phase that adds checks raises the four pinned counts, and its check runs `~Aot` and `~ModuleGuard`.
+- **D19 Shared files with the other wave A lanes**, each edit anchored next to the JPEG entries no other lane touches:
+  `CodecRegistry.CreateDefault` (after `JpegCodec`), `CheckRegistry.cs` and `CodecChecks.Codecs`, `ModuleGuardTests`'
+  allowlist, `FuzzTargets.All`, `register.json` (beside `conformance.jpeg*` and `fuzz.jxl-header`), `generate.py`
+  `FORMATS` (after `jpeg-encode`), the `ci.yml` fuzz lines (after `jpeg-decode`'s), `THIRD-PARTY-NOTICES.md` (after
+  "image-rs jpeg-decoder reftests"), `PortedFileHeaderTests.Ported` (after the libjpeg-turbo rows), the imaging README
+  (after `## JPEG`). Two conflicts are certain and mechanical: the four `--minimum-expected-checks` lines (the merged
+  tree's `CheckRegistry.All.Count`, which `AotWorkflowTests` checks) and CLAUDE.md's codec lists, edited in phase 13
+  only and resolved by taking both lanes' additions. The lane merging second merges `master` first (gate 1).
+- **Rules:** CLAUDE.md, `docs/dforge/gates.md`, the conformance, fuzz and AOT READMEs.
+
+## Decisions for the owner
+
+1. **Performance scope.** Recommended: D13's SIMD kernels, single-threaded groups, and no libjxl benchmark rows in
+   this epic, leaving R4's measurement to M13's "Performance budget met", because this is wave A's largest port. The
+   cost: a miss of R4's 2x bar is found at M13, where threading groups is the first remedy.
+2. **XYB images with an arbitrary ICC profile.** Recommended: D5 (sRGB or linear sRGB delivered, the original through
+   `DecodeToProfile`), because it keeps the codec module free of `Imaging/Color`; the alternative changes a module
+   boundary every codec shares.
+3. **Extra channel API.** Recommended: D8's `DecodeExtraChannels`, because asked item 4 needs depth, thermal and
+   selection channels and `IPixelSink` has no slot for them; the alternative delivers alpha, black and spot only.
+
+## Phases
+
+`<f>` stands for `DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core`. From phase 3 on, each check
+runs after `git lfs pull --include "tests/assets/verification/conformance/jpeg-xl/**"` and
+`python3 tools/conformance/generate.py jpeg-xl-full --materialize tests/assets/verification/conformance/jpeg-xl-full`
+(cached after the first fetch), so every row a check names is decoded and a missing file fails. A check may take a few
+minutes in Debug; it never runs the whole suite.
+
+### Phase 1: Corpus and references
+Delivers: asked 7 (R5), the evidence for 1-6 · Changes: `tools/conformance/jxl_generate.py`,
+`tools/conformance/generate.py` (`FORMATS`), `tools/tests/test_conformance_values.py`,
+`tests/assets/verification/conformance/jpeg-xl/`, `jpeg-xl-full/` (`source.json`, `cases.json`), `register.json`,
+the conformance README, `tests/Darkraise.Imaging.Testing/` (`NpyReader`, `JxlCorpus`), `JxlCorpusFloorTests.cs`
+- Check: `python3 tools/tool-tests.py tools/tests/test_conformance_values.py` and `<f> "FullyQualifiedName~JxlCorpusFloor"`
+
+### Phase 2: Move the shared readers, clamp LZ77, libjxl notices
+Delivers: asked 7 (R3, R6) · Changes: `Codecs/JpegXl/Bitstream/`, `Codecs/JpegXl/Container/`, `Metadata/Jxl/`,
+`Metadata/Containers/JxlContainer.cs`, `JxlEntropyTests.cs`, `PortedFileHeaderTests.cs`, `JpegXlOriginTests.cs`,
+`ModuleGuardTests.cs`, `Fuzzing/JxlHeaderTarget.cs`, `Fuzzing/MetadataReadTarget.cs`, `MetadataFuzzTargetTests.cs`,
+`THIRD-PARTY-NOTICES.md`
+- Check: `<f> "FullyQualifiedName~Imaging.Tests.Metadata|FullyQualifiedName~MetadataReadConformance|FullyQualifiedName~Architecture|FullyQualifiedName~JpegXlOrigin|FullyQualifiedName~ModuleGuard|FullyQualifiedName~MetadataFuzzTarget"`
+
+### Phase 3: Codec, headers, frame headers, Identify
+Delivers: asked 3, 4, 5 · Changes: `Codecs/JpegXl/` (`JpegXlCodec`, `JpegXlInfo`, `JpegXlExtraChannelInfo`,
+`.editorconfig`), `Codecs/JpegXl/Frames/` (frame header, TOC), `Codecs/JpegXl/Color/` (ICC synthesis),
+`CodecRegistry.cs`, `ModuleGuardTests.cs`, `tests/Darkraise.AotTests/Modules/` (`CodecChecks`, `JpegXlChecks`), the
+pinned counts
+- Check: `<f> "FullyQualifiedName~JxlIdentify|FullyQualifiedName~JxlProfile|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"`:
+  every case's metadata keys, frame count and delays, and D6's profile comparison pass.
+
+### Phase 4: Modular core
+Delivers: asked 2 · Changes: `Codecs/JpegXl/{Frames,Modular}/`, `ModuleGuardTests.cs`, `JpegXlChecks`, pinned counts
+- LF global, global and group streams, MA trees, predictors, integer delivery.
+- Check: `<f> "FullyQualifiedName~JxlModularCoreConformance|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"`:
+  the `modular-core` rows (grayscale and the synthetic lossless cases without transforms), exactly.
+
+### Phase 5: Modular transforms and channels
+Delivers: asked 2, 4 · Changes: `Codecs/JpegXl/Modular/`, `DecodeExtraChannels`
+- RCT, palette, delta palette, squeeze, channel shifts, float samples, alpha, extra channels, black.
+- Check: `<f> "FullyQualifiedName~JxlModularConformance|FullyQualifiedName~JxlExtraChannel"`: every `modular` row
+  (lossless_pfm, delta_palette, lz77_flower, the extra channel cases).
+
+### Phase 6: VarDCT core
+Delivers: asked 1 · Changes: `Codecs/JpegXl/VarDct/`, `ModuleGuardTests.cs`, `JpegXlChecks`, pinned counts
+- LF, quantisation, AC strategies, every DCT size, chroma from luma, XYB to linear.
+- Check: `<f> "FullyQualifiedName~JxlVarDctConformance|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"`: the
+  `vardct` rows (Gaborish and EPF off).
+
+### Phase 7: Restoration filters, passes, LF frames
+Delivers: asked 1 · Changes: `Codecs/JpegXl/Render/` (Gaborish, EPF), `Codecs/JpegXl/VarDct/`, `ModuleGuardTests.cs`,
+`JpegXlChecks`, pinned counts
+- Check: `<f> "FullyQualifiedName~JxlFilterConformance|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"`: bike,
+  bicycles, opsin_inverse, progressive, grayscale_jpeg's pixels (one channel, no YCbCr), the LF frame cases.
+
+### Phase 8: Colour output and HDR
+Delivers: asked 1, 5 · Changes: `Codecs/JpegXl/Color/`, `Render/` (XYB, YCbCr, chroma upsampling, to and from
+linear, tone mapping stages)
+- Check: `<f> "FullyQualifiedName~JxlColourConformance|FullyQualifiedName~JxlColor"`: every encoding of D5, PQ, HLG,
+  and the YCbCr-coded recompressed JPEGs' pixels (cafe, bench_oriented_BRG, the colour `jbrd-*` cases' decodes).
+
+### Phase 9: Patches, splines, noise, upsampling
+Delivers: asked 1, 2 · Changes: `Codecs/JpegXl/Render/`, `Codecs/JpegXl/Frames/`
+- Check: `<f> "FullyQualifiedName~JxlFeatureConformance"`: patches, patches_lossless, noise, upsampling, spot.
+
+### Phase 10: Animation, layers, preview
+Delivers: asked 3, 4 · Changes: `Codecs/JpegXl/Frames/` (blending, slots, coalescing, cleared planes),
+`JxlUninitialisedTests.cs`, `JpegXlChecks`, pinned counts
+- Check: `<f> "FullyQualifiedName~JxlAnimationConformance|FullyQualifiedName~JxlUninitialised|FullyQualifiedName~Aot"`:
+  the animation cases, blendmodes, cmyk_layers, the alpha cases, mul_no_extra_channels, sunset_logo,
+  grayscale_public_university, every preview; with phases 4-9 all 27 suite cases have run.
+
+### Phase 11: JPEG reconstruction
+Delivers: asked 6 · Changes: `Codecs/JpegXl/Jpeg/`, `ModuleGuardTests.cs`, `JpegXlChecks`, pinned counts
+- Check: `<f> "FullyQualifiedName~JxlReconstruction|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"`: the three suite cases and every `jbrd-*`.
+
+### Phase 12: SIMD kernels
+Delivers: asked 7 (R58) · Changes: the D13 kernels, `SimdChecks.JpegXl.cs`, pinned counts
+- Check: `<f> "FullyQualifiedName~JxlVarDctConformance|FullyQualifiedName~JxlFilterConformance|FullyQualifiedName~SimdGuard|FullyQualifiedName~Aot"`;
+  a memory-capped NativeAOT publish of `darkraise-aot` passes `--module Imaging/Codecs/JpegXl` at `--expect v128`
+  and, built with `-p:IlcInstructionSet=x86-64-v3`, at `--expect v128,v256`.
+
+### Phase 13: Untrusted input, fuzz, documentation
+Delivers: asked 7 (R2, R3, R7) · Changes: `Fuzzing/` (two targets), `ServingTargetTests.cs`,
+`tests/assets/verification/fuzz/{jxl-decode,jxl-jbrd,serving}/`, `register.json`, `.github/workflows/ci.yml` (four
+lines), `JxlMalformedTests`, `JxlLimitsTests`, `JxlCancellationTests`, `JxlThreadingTests`, peak-input tests,
+`ReadmeJpegXlSample`, the imaging README, CLAUDE.md's codec lists
+- Check: `<f> "FullyQualifiedName~JpegXl|FullyQualifiedName~Jxl|FullyQualifiedName~Fuzz|FullyQualifiedName~ServingTarget|FullyQualifiedName~CodecDocumentation|FullyQualifiedName~PortedFileHeader"`
+
+## Sessions
+
+One phase per session in phase order (sessions 1-13), each ending on its passing check; push `feat/jpeg-xl-decode`
+for the push run at the end of session 13 · Session 14: Verify — each ends with a handoff note (dforge:handoff)
+
+## Acceptance
+
+- A1 (asked 1): every VarDCT suite case and `vardct`/`filters` synthetic case is within its per-frame peak and RMSE
+  limits — `JxlVarDctConformanceTests`, `JxlFilterConformanceTests`, `JxlColourConformanceTests` (recompressed
+  YCbCr pixels), `JxlFeatureConformanceTests`
+- A2 (asked 2): every modular suite case and synthetic lossless case matches exactly where its limit is 0 and within
+  it otherwise — `JxlModularCoreConformanceTests`, `JxlModularConformanceTests`
+- A3 (asked 3): the animation cases give the suite's frame count, delays, loop count and every coalesced frame within
+  limits; blendmodes and cmyk_layers coalesce to their reference — `JxlAnimationConformanceTests`, `JxlIdentifyTests`
+- A4 (asked 4): alpha straight and premultiplied, black as CMYK with its alpha through `DecodeExtraChannels`, spot
+  colours rendered, and every synthetic extra channel equal to its reference plane — `JxlModularConformanceTests`,
+  `JxlExtraChannelTests`
+- A5 (asked 5): a modular and an XYB case of each encoding of D5 (P3, Rec. 2020, custom primaries, DCI, 709, gamma,
+  linear, sRGB, PQ and HLG at 10-16 bits) deliver their reference within limits, synthesised profiles pass D6's
+  comparison, and an XYB image with an embedded ICC reaches it through `DecodeToProfile` — `JxlColourConformanceTests`,
+  `JxlColorTests`, `JxlProfileTests`
+- A6 (asked 6): `TryReconstructJpeg` writes bench_oriented_BRG, cafe, grayscale_jpeg and every `jbrd-*` original byte
+  for byte, returns false without `jbrd`, and writes nothing for a damaged box — `JxlReconstructionTests`
+- A7 (asked 7, R2): every malformed case fails with its expected type; each cap of D10 refuses an input one past it
+  before the buffer is requested (seen through `CodecBuffers`); a cancelled token stops each loop of D11, a large
+  baseline `jbrd` write included; a crop over an empty canvas and an unsaved reference slot decode to their reference
+  after the pool is filled with junk; eight threads decoding one source match one thread — `JxlMalformedTests`,
+  `JxlLimitsTests`, `JxlCancellationTests`, `JxlUninitialisedTests`, `JxlThreadingTests`; gate 7 judged in Verify
+- A8 (asked 7, R3): both targets registered with seeds, LFS include and seed lines, their replay rows and peak-input
+  tests and serving's JPEG XL peak input pass, and the five campaigns of D17 are clean with ledger lines committed —
+  gates 5 and 4
+- A9 (asked 7, R5): `JxlCorpusFloorTests` passes and all 27 suite cases pass with none excluded unless the owner ruled
+  it — phase checks, gates 5 and 6
+- A10 (asked 7, R6, R7, R58): `PortedFileHeaderTests` and `JpegXlOriginTests` pass; `ReadmeJpegXlSample` holds the
+  README sample; CS1591 is an error in `Codecs/JpegXl`; the AOT app passes the JPEG XL checks and `SimdGuardTests`
+  passes — gates 5 and 14 (the branch nightly's `aot=true` legs run the four platforms)
+
+## Gates
+
+- Branch contains master, no new project, conformance pending, ratchet held (gates 1, 2, 3, 12) — 1 s each; gate 3
+  does not read the `jpeg-xl` directories (D16)
+- Push run green (gate 5, with gates 15 and 16 covered by it): `tools/ci-wait.sh --event push` — 900 s; on CI
+- Scene budgets (gate 13, applies because `.github/workflows/ci.yml` changes): its command in `gates.md` — 720 s
+- Fuzz floor (gate 4): the five campaigns of D17, from the branch nightly or `gh workflow run ci.yml --ref <branch> -f
+  fuzz=<id> -f fuzz_minutes=61`, each taken with `tools/fuzz/run.py take` and its ledger line committed, then
+  `python3 tools/gates/fuzz_floor.py` — 4,500 s; on CI
+- Full corpus and sweep green (gates 6, 10, 14): a `nightly.yml` run dispatched on the branch at its head (its corpus
+  leg materialises and runs `jpeg-xl-full`, its `aot=true` legs the four platforms, its fuzz legs about 40 targets in
+  waves of 20) — 9,000 s; gate 14's check 5 s; on CI
+- Untrusted input and documentation (gates 7, 8): judged in Verify beside the review — no command
+- Review: one `dforge:judge-opus` review of the diff in Verify; Fable reviews at the M8 close (rescope 2026-12-14)
+- Known: none recorded before the work
+
+## Log
+
+- 2026-12-16, panel: 23 findings confirmed and fixed. Matched libjxl on MA tree depth and LZ77 clamping; stated the
+  XYB-with-ICC data path, the offered formats and the CMYK forms; synthesised profiles compared by structure and
+  fixed-point tolerance; `jpeg-xl-full` registered in `generate.py` with a materialize recipe; phase checks decode
+  their area's cases from the materialised cache; phases 4 and 5 split (13 phases, one per session); libjxl origins
+  corrected to the render-pipeline files; fuzz instrumentation follows the moved code and serving's reach is tested;
+  pooled planes cleared; nightly budget raised to 9,000 s.
+- 2026-12-16, panel re-check: six follow-ups fixed. Areas now match phases one to one (a `modular-core` theory for
+  phase 4); the YCbCr-coded recompressed JPEGs and the chroma upsampling stage moved to phase 8; corpus preparation
+  starts at phase 3; CMYK `Float32` is offered to choosing sinks and black is the fourth channel; every phase that adds
+  a folder edits `ModuleGuardTests` and runs `~ModuleGuard` and `~Aot`; phase 10 creates `JxlUninitialisedTests`.

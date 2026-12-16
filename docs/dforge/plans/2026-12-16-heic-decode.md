@@ -1,0 +1,424 @@
+# HEIC decode
+
+**Written 2026-12-16.** M8 epic (frozen register `docs/dforge/registers/2026-11-24-m8-modern-formats.md` row 3),
+requirement R26 of `docs/dforge/specs/2026-11-24-portable-media-stack-design.md`; wave A lane of
+`docs/dforge/plans/2026-12-16-portable-media-stack.md` beside AVIF decode, JPEG XL decode and Shaping and layout.
+**Asked:** 1. Decode HEVC intra frames for the Main, Main 10 and Main Still Picture profiles, the ones phones write
+(R26)
+2. alpha (R26) 3. grids (R26) 4. depth (R26) 5. untrusted input: caps before allocation, cancellation per row or CTU,
+only the documented failure types (R2) 6. a fuzz target (R3) 7. bit-exact against the reference decoder on a public
+conformance corpus, HEVC decode being normative (R5), with the reference vectors and expected outputs ported into tests
+(rescope 2026-12-14) 8. origin headers and `THIRD-PARTY-NOTICES.md` entries for ported code (R6) 9. XML documentation
+and
+a README section with a runnable sample (R7) 10. the NativeAOT check app, and a scalar and an Arm path beside every x86
+SIMD path (R58)
+**Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 26
+confirmed and fixed, 0 refuted; round 2 design, verification: 6 confirmed and fixed; final round (design,
+feasibility): 3 findings applied, not judged
+**Approved:** filled at approval
+**Closed:** filled when the owner accepts the report or gives the plan up
+**Integration check:** `tools/test.sh --project core --exclude-trait Category=Corpus` · **CI:** `ci.yml`
+
+## What reading the code found
+
+- **No HEVC code exists.** Core has no HEIC or AVIF decoder (`AvifCodec` only encodes). `KnownSignatures.Match`
+  names the `heic`, `heix`, `hevc` and `mif1` major brands `heif`, so a HEIF file fails as a known format with no codec;
+  `CodecRegistryOperationTests.KnownButUnclaimed` pins exactly that for an `ftypheic` header and breaks once a codec
+  claims it. `WindowsCodecStore` only reports whether the Store HEIF codec is installed.
+- **The shared HEIF layer and the container fixes belong to the AVIF lane.** Under the session rulings of 2026-12-16
+  (`heif-shared-layer-rulings.md`, rulings 1-19), the AVIF plan (`docs/dforge/plans/2026-12-16-avif-decode.md`) builds
+  `Codecs/Heif`, the `HeifMeta`/`HeifItem`/`IsoTrack` changes (the carried M1 finding as its asked 11 states it:
+  `HeifMeta`'s iloc and ipma loops and item-data extent loop, and `IsoTrack`'s stts, stsc and ctts loops; and the
+  `auxC`, `hvcC` and `av1C` payload bytes that `HeifMeta` drops today) and `HeifLayerContractTests` in its phase 3,
+  merged into `master` early on `feat/heif-images` (its D7). Its D6 is the single statement of that contract; this plan
+  cites it and does not restate or extend it.
+- **Patterns to follow.** The AV1 encoder stores samples as `ushort` at every depth and writes kernels on the portable
+  vector API only; `ModuleGuardTests` allowlists each `Avif/Av1/*` folder. GIF and WebP keep their own
+  `*Checkpoints.cs`, leaving `Codecs/CodecCheckpoints.cs` (hashed by five fuzz targets) alone. `Codecs/.editorconfig`
+  already makes CS1591 an error. `av1-vectors` is the model for HEVC vectors.
+- **Verification infrastructure.** A `manifest.json` conformance directory runs in the generic RGB(A)-against-one-PAM
+  theory and is read by gate 3; a `cases.json` one (as `fonts`) is neither. Generated storage reads only `manifest.json`
+  directories; storage and gate are per directory. The AOT check count (159) is pinned in four workflow lines.
+- **Serving and fuzz hashes.** `ImageServer` decodes through the default registry; `ServingDecoderTable` gives an
+  unmeasured codec the row-wise maximum, and its probe (`MemoryProbeTests`) writes inputs with the format's own encoder,
+  which HEIC lacks; `ServeBudgetTests` checks the table. `fuzz.serving` hashes `Imaging/Codecs` and `Imaging/Serving`.
+- **Constraints.** libde265 and libheif are LGPL 3 (their sample programs MIT), FFmpeg's HEVC decoder LGPL 2.1, HM
+  BSD 3-clause and hosted off GitHub (`https://vcgit.hhi.fraunhofer.de/jvet/HM`, not installed here).
+  `metadata_tools.json` pins libheif 1.23.7, libde265 1.1.3 and x265 4.1; x265 is GPL 2 and runs only inside the
+  generator for `heif-enc`, its output files carry no GPL obligation, and nothing of it is ported. `ci.yml` changes
+  bring gate 13 in.
+
+## Design decisions
+
+- **D1 Module.** `HeicCodec` (public, `Darkraise.Imaging.Codecs.Heic`) in `src/Darkraise/Imaging/Codecs/Heic/`; the
+  decoder in internal folders under `Heic/Hevc/`: `Bitstream` (NAL units, emulation prevention, VPS, SPS with VUI and
+  HRD parsed to skip them, PPS, slice header, SEI), `Entropy` (CABAC), `Syntax` (coding quadtree to residual coding),
+  `Intra`, `Transform`, `Filters` and `Simd`, as `Avif/Av1/` is laid out; R61 can reuse it. Each internal folder is
+  added to `ModuleGuardTests`' allowlist as an HEVC stage in the phase that creates it (its AOT coverage is the codec's
+  and the SIMD checks, D16). Cancellation names live in `Heic/HeicCheckpoints.cs`, not `Codecs/CodecCheckpoints.cs`.
+- **D2 Profile scope by tool, not by profile number.** Decoded: 4:2:0 (and 4:0:0, decision 1), luma and chroma depths
+  8 to 10 each, and every Main tool: scaling lists, PCM, transform skip, sign data hiding, `cu_transquant_bypass`,
+  strong intra smoothing, multiple slices and dependent slice segments, tiles, wavefront entry points, deblocking with
+  PPS and slice overrides, SAO, conformance window. Any `sps_range_extension`, multilayer, 3D or SCC flag, 4:2:2,
+  4:4:4 or a depth above 10 fails with `UnsupportedFormatException`; a non-intra slice in an image item is malformed.
+  Why: encoders mislabel profiles, and libheif writes 8-bit 4:2:0 under other profile numbers.
+- **D3 Decoder structure.** One picture at a time: `HevcDecoder.Create(parameter-set NAL units, HevcLimits)` then
+  `DecodePicture(ReadOnlySpan<byte> sample, CancellationToken)` returning `HevcPicture` (three `ushort` planes, a
+  depth per plane, chroma format, conformance-window crop, the decoded picture hash SEI if present). CTUs are decoded
+  in tile scan order; WPP and tiles sequentially, the CABAC state saved after each row's second CTU. Deblocking and SAO
+  run per CTU row over the whole picture (one grid tile is a few megapixels). No multithreading.
+- **D4 Port origins (R6).** Ported from HM (BSD 3-clause; tag `HM-18.0`, pinned by commit SHA-256 of its archive in
+  `conformance/hevc/source.json`): CABAC context tables and binarization, intra prediction, the partial-butterfly
+  inverse transforms and DST, scaling-list defaults, deblocking and SAO; the rest is written from ITU-T H.265.
+  libde265 is not ported: as LGPL 3, a C# port is a derived work whose MIT redistribution would rest wholly on the
+  owner's attestation (spec constraint 2), and HM gives the same algorithms under a permissive licence. libde265 and
+  libheif run only as oracles in the generator. Each phase that ports a file adds its five-line origin header, its
+  `PortedFileHeaderTests.Ported` row and, the first time, the HM section of `THIRD-PARTY-NOTICES.md` with HM's full URL
+  (`NoticesFault` shortens only GitHub origins), so the header guard is green after every phase.
+- **D5 Delivery to sinks.** Everything after the coded planes is the shared layer's (AVIF plan D6): conversion, unequal
+  luma and chroma depths (ruling 15), alpha (both alpha URNs, limited-range alpha rescaled, ruling 8), the colour
+  default (ruling 5), `clap` applied after conversion and `irot`/`imir` reported as orientation (ruling 7), grids,
+  `iden` and regions over grids (ruling 6), ICC, EXIF and XMP. This lane fills `YuvPlanes`' colour description from the
+  SPS VUI (`colour_primaries`, `transfer_characteristics`, `matrix_coeffs`, `video_full_range_flag`). When the SPS has
+  no VUI, H.265 infers `video_full_range_flag` as 0 and no colour description, so the range is limited, the description
+  absent, and ruling 5 gives BT.601 with its warning unless a `colr` nclx says otherwise.
+- **D6 HEVC over the shared layer.** `HevcCodedImageDecoder` implements `IHeifCodedImageDecoder` for `hvc1` items: it
+  parses the `hvcC` payload bytes the layer hands it with the item's property associations (rulings 4, 10; it never
+  re-reads the source), checks the parameter-set arrays against D2 and
+  D11, decodes the item data as one picture (D3) and returns `YuvPlanes` with a depth per plane and the
+  conformance-window crop applied. `HeicCodec` reads with `HeifImageReader.Read` and composes with `HeifImageComposer`;
+  what it adds is HEIC's own: D2's refusals, D8's auxiliary API, D10's sniff. `TargetSize` is ignored. Per ruling 18,
+  `HeicCodec` passes `HeifImageReader.Read` its understood property set, `hvcC` beside the layer's own (`ispe`, `pixi`,
+  `colr`, `auxC`, `clap`, `irot`, `imir`), so an essential `lhvC`, `lsel`, `a1op` or unknown property is refused with
+  `UnsupportedFormatException`. Per ruling 19, `Decode` receives the call's one budget: each picture's planes and its
+  per-CTU arrays (prediction modes, QP map, deblocking strengths, SAO parameters, saved WPP contexts) are charged to it,
+  and same-size tile pictures reuse one set of buffers. Anything this
+  lane later finds missing from the layer goes through a ruling-1 branch `feat/heif-images-<n>` cut from `master`,
+  merged into `master` with the early merge's gates and then into this branch; this branch never edits ruling 1's
+  protected files: `Codecs/Heif`, `HeifMeta.cs`, `HeifItem.cs`, `IsoTrack.cs`, `ContainerCheckpoints.cs`,
+  `HeifLayerContractTests.cs` and the layer's `DecodeLimits` members (ruling 16).
+- **D7 Alpha.** Associated, decoded through D6 (4:0:0 under decision 1), rescaled and joined by the layer (rulings 3,
+  8, 17: alpha without transforms of its own takes the colour item's; other sizes, transforms or depths are refused);
+  this lane adds nothing to it.
+- **D8 Depth and other auxiliary images.** Public, in `Darkraise.Imaging.Codecs.Heic`: `HeicAuxiliaryImage` (index, item
+  id, the item it belongs to, `HeicAuxiliaryKind` `Alpha`, `Depth` or `Other`, the `auxC` URN, stored width and height,
+  bit depth, `CleanAperture` (null without `clap`), `Orientation` from its own `irot`/`imir`, and `DepthRepresentation`
+  when known) and `DepthRepresentation` (representation type, `ZNear`, `ZFar`, `DMin`, `DMax` as doubles or null, and
+  the nonlinear model when given), read from the depth representation information SEI in the `auxC` subtype bytes the
+  layer keeps (ruling 3), as libheif does. `HeicCodec.GetAuxiliaryImages(IByteSource, DecodeLimits, CancellationToken)`
+  returns `IReadOnlyList<HeicAuxiliaryImage>`; `DecodeAuxiliary(IByteSource, int index, DecodeRequest, IPixelSink,
+  CancellationToken)` goes through the layer's `ComposeAuxiliary` (AVIF C6, ruling 11) and returns `ImageInfo` built
+  from its result: the image is delivered at the item's own size, which `ImageInfo.Width`/`Height` report; its own
+  `clap` (as a rectangle, `HeicAuxiliaryImage.CleanAperture`) and `irot`/`imir` (`Orientation`) are reported, not
+  applied, since C9 crops only the converted colour image. Samples are delivered unscaled at their native depth (`Gray8`
+  up to 8 bits, else `Gray16` holding the coded values, `BitsPerSample` giving the depth, the range reported), so
+  `DepthRepresentation` applies to them directly. A caller aligns a smaller depth map by cropping it to its
+  `CleanAperture`, scaling it to the primary's size and applying each image's orientation. Kinds:
+  `urn:mpeg:hevc:2015:auxid:2` and `urn:mpeg:mpegB:cicp:systems:auxiliary:depth` are `Depth`; both alpha URNs are
+  `Alpha`; every other URN, Apple's `urn:com:apple:photo:` mattes and HDR gain map included, is `Other` with its URN
+  unchanged. An Apple depth or disparity URN is mapped to `Depth` only if a real file in the corpus (D13) carries one,
+  with its URN recorded there. The count is capped by the layer's auxiliary-item cap (ruling 3); each `DecodeAuxiliary`
+  call is held to the same limits as a decode. Why codec methods, not frames: frames are a sequence of the same image.
+- **D9 Metadata and capabilities.** ICC, EXIF and XMP come from `HeifImageDescription`. `MetadataSupport` is ICC,
+  EXIF and XMP; `Capabilities` decode only (encode is R27, wave B).
+- **D10 Sniffing and registry.** `HeicCodec.Sniff` claims an `ftyp` whose major or compatible brands within the header
+  include `heic`, `heix`, `heim` or `heis`; `mif1` alone is not claimed (it is AVIF's too), nor the sequence brands
+  `hevc` and `hevx`, and it declines when the major brand is `avif` or `avis`, as `AvifCodec.Sniff` declines a HEIC
+  major brand (A65), so a file carrying both brands goes to the codec its major brand names. Format `heic`, MIME
+  `image/heic` and `image/heif`, extensions `.heic`, `.heif`, `.hif`. The codec joins `CodecRegistry.CreateDefault`
+  after `AvifCodec`; the `heif` row of `CodecRegistryOperationTests` moves to the claimed formats in the same phase.
+- **D11 Untrusted input (R2, gate 7).** The layer caps the container, derivation, grids, auxiliary items, item data
+  and composition (AVIF plan D6, rulings 12-13); `MaxFrames` counts shown frames only, so a HEIC still is one frame and
+  its tiles count against `MaxItems`. This lane adds:
+  - `DecodeLimits.CheckImage` on every SPS picture size before its planes are allocated; each picture's planes charged
+    against `MaxDecompressedBytes`; every input-sized buffer through `AllocationHook`.
+  - Counts checked against the standard's maxima and against the bytes that could hold them before the allocation they
+    size: parameter-set ids, short-term reference picture sets, slices, entry points, `num_extra_slice_header_bits`,
+    scaling-list deltas, SEI payload sizes.
+  - Value ranges checked where they are parsed, before any shift or table index uses them: the log2 coding and transform
+    block sizes and their differences (transform size at most 32 and at most the CTB), transform hierarchy depths, PCM
+    sizes and depths, `init_qp`, `cb`/`cr` QP offsets (-12 to 12), `slice_qp_delta` and `cu_qp_delta` against the QP
+    range of the depth, deblocking offsets (-6 to 6), tile column and row counts and explicit sizes (their sum equal to
+    the picture's CTBs), `slice_segment_address` below the picture's CTB count and increasing, entry-point offsets
+    inside the slice data, `offset_len_minus1`, scaling-list prediction references, SAO offsets and band positions
+    against the depth, `log2_parallel_merge_level`, conformance-window offsets inside the picture.
+  - Cancellation checks, named in `HeicCheckpoints`: `heic.nal` per NAL unit, `heic.ctu-row` per CTU row of each tile
+    (at most 64 luma rows), `heic.filter-row` per CTU row of deblocking and of SAO; the layer checks per tile and band.
+  - Failures only `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`; a CABAC read
+    past the slice data is malformed, never an index exception.
+- **D12 Ordering with the AVIF lane.** Phases 2-6 are pure HEVC and need no shared code. Phase 7 starts with ruling 2's
+  precondition: after `git merge master`, `git merge-base --is-ancestor <commit> HEAD` succeeds for the `master`
+  commit containing the layer that AVIF phase 3 writes into its Log and into the programme plan's Log (ruling 16), and
+  `<f> "FullyQualifiedName~HeifLayerContractTests"` passes. If either fails, the session stops and hands off; it never
+  writes a layer of its own.
+- **D13 Fidelity (R5): ported vectors, self-checking streams, plane oracles.** Exact throughout (ruling 9: reference
+  decoders are oracles for planes only). The commit-gate LFS set of this lane stays under 25 MB.
+  - `tests/assets/verification/hevc-vectors/` (`tools/conformance/hevc_vectors.py`, a harness linked against HM's
+    common library): inverse DCT per size, DST, dequantization with flat and explicit scaling lists, the 35 intra modes
+    per size, the deblocking edge filters, SAO; the CABAC engine (seeded bin strings decoded with seeded context states
+    and bypass runs) and each binarization; and syntax traces of the first CTUs of chosen streams, which
+    `HevcSyntaxTraceTests` compares element by element.
+  - HM patches: HM has no complete trace (`ENC_DEC_TRACE` is off and misses several elements), so
+    `tools/conformance/hevc_build.py` applies a pinned edit list, `tools/conformance/hevc_hm_patches/*.patch` (each
+    SHA-256 in `source.json`), to `HM-18.0`: (1) turn on `ENC_DEC_TRACE` and add trace lines for `part_mode`,
+    `pred_mode_flag`, the intra luma and chroma modes, `cu_qp_delta`, `pcm_flag` and PCM samples,
+    `cu_transquant_bypass_flag`, `transform_skip_flag`, the last significant position and the SAO syntax; (2)
+    per-picture decision counters in the decoder, the use counts the floor reads (PCM CUs, transform-skip blocks, bypass
+    CUs, signs hidden, SAO band and edge CTBs, strong-filtered edges); (3) an encoder option `--MalformedSliceData
+    <kind>` that writes one named fault into slice data (an early end of slice, a `cu_qp_delta` out of range, an escape
+    prefix past its limit, a last position outside its block); (4) the declarations the vector harness needs made
+    reachable.
+  - `conformance/hevc/` (gate `commit`, `source.json`, `cases.json`, LFS `cases/`; no `manifest.json`): streams HM's
+    encoder writes in intra configurations from the repository's Kodak images, one per D2 tool and per profile (8-bit,
+    10-bit, mixed depths, CTB 16/32/64, odd sizes, conformance window, loop filters off), each with the decoded picture
+    hash SEI (MD5). Each case records, from HM's trace, its tool use counts (PCM CUs, transform-skip blocks, bypass CUs,
+    hidden signs, slices, dependent segments, tiles, entry points, SAO band and edge CTBs, strong-filtered edges,
+    scaling lists, depths) and its group (`unfiltered`, `filtered`, `structure`). It also holds malformed streams: HM
+    streams the generator rewrites (emulation prevention redone) with each D11 value-range and count violation, each
+    with its expected exception type and stage.
+  - `conformance/hevc-jctvc/` (its own asset and gate, `cases.json`): the JCT-VC HEVC_v1 conformance bitstreams of
+    ITU-T H.265.1 (`https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/`), cut
+    by the generator to their parameter sets and all-intra access units (for example the `SAO`, `DBLK`, `TSKIP`,
+    `IPCM`, `WPP`, `TILES`, `PICSIZE`, `CAINIT`, `SDH`, `CONFWIN` and Main 10 streams). Each picture's expected output
+    is its hash SEI (MD5, CRC or checksum); a picture without one gets HM's decode MD5 at generation, checked against
+    the zip's whole-file MD5. Committed (gate `commit`) only if ITU's terms permit redistribution; otherwise `storage:
+    generated`, gate `nightly`, which needs `generate.py --materialize` to read a `cases.json` directory (phase 1).
+  - `conformance/heic/` (gate `commit`, `cases.json`, LFS `cases/` and `references/`): HEIF files the generator's own
+    box writer builds around HM streams (single image, grids with partial last tiles, a grid whose `dimg` order is
+    reversed, `iden`, alpha coded and as a grid, `prem`, limited-range alpha, depth with and without its SEI in `auxC`,
+    an `Other` auxiliary, the MIAF `clap`/`irot`/`imir` combinations, one out-of-order case expecting
+    `UnsupportedFormatException`, VUI colour, nclx colour, no VUI and no `colr`, ICC, Exif and XMP), files `heif-enc`
+    writes (alpha as 4:0:0), and malformed files with their expected exception.
+  - References are plane hashes. For each coded item: the MD5 of each plane (raw little-endian 16-bit samples,
+    untransformed, uncropped by `clap`) with its width, height and depth, from libde265's `dec265` (MIT sample program)
+    on the item's `hvcC` and data. For each grid and `iden` item: the MD5 of each assembled plane from libheif, before
+    alpha rescaling (ruling 14). Raw planes are committed only for cases of at most 256x256 samples per plane, for the
+    RGB composition check and for diagnosis. libheif, through `tools/conformance/heic_reference.c`, also records facts:
+    the primary, the grid layout, the auxiliary items with URNs and `DepthRepresentation` values, and the resolved
+    colour (matrix, primaries, transfer, range, and whether each came from `colr`, the VUI or the default). A case where
+    libheif resolves colour otherwise than ruling 5 is listed in `source.json` with the difference, and the test holds
+    the ruling's value.
+  - Tests: `HeicPlaneTests` hashes each item's decoded planes; `HeicGridTests` hashes the layer's assembled planes of
+    each grid and `iden` (tile order and overhang included) against libheif's; `HeicColourTests` checks the resolved
+    colour facts; `HeicCompositionTests`, on the raw-plane cases, compares `HeicCodec`'s output with the layer's rule
+    (ruling 7) over the reference planes through the shared conversion, which the AVIF lane's `yuv-to-rgb` vectors
+    prove. No second library's RGB is compared.
+  - Real-device files (decision 4) are committed in `conformance/heic-device/` when their licence permits; public
+    samples whose terms do not (Nokia's conformance files, libheif's examples) form a nightly-only generated set. Hashes
+    keep a 12-megapixel file at its own size. Pins: libheif, libde265 and x265 from `metadata_tools.json`; HM in
+    `conformance/hevc/source.json`. `HevcCorpusFloorTests` (phase 1) needs a commit-gate case with a non-zero use count
+    for every D2 tool; `HeicCorpusFloorTests` (phase 7) a case for every D6-D8 class.
+- **D14 SIMD (R58).** Kernels in `Heic/Hevc/Simd`: inverse DCT 8-32, intra planar and angular prediction, SAO band and
+  edge; each has scalar, 128-bit and 256-bit paths on the portable vector API, so Arm takes the 128-bit path and
+  `SimdGuardTests` finds no x86 intrinsic to pair (one that is needed gets an `AdvSimd` path beside it). Deblocking,
+  DST and CABAC stay scalar.
+- **D15 Fuzz (R3).** `fuzz.heic-decode` (the whole file: identify, decode, decode a region, list the auxiliary images
+  and decode at most four) and `fuzz.hevc-stream` (a selector byte for depth and size, then length-prefixed NAL units
+  straight into `HevcDecoder`, because a mutated HEIF box breaks the file long before the slice data). Target limits:
+  `MaxPixels` 1,048,576, `MaxWidth`/`MaxHeight` 4,096, `MaxDecompressedBytes` 64 MiB; a peak-input test per target
+  proves one run fits the oracle's deadline. Seeds: the commit cases of `hevc` (malformed ones included) and `heic`, a
+  `seeds/fuzz-worst.*` per target, a starting `corpus/` of the cases under 4 KiB; a `ci.yml` seed line each.
+- **D16 Documentation, NativeAOT and serving (R7, R58).** CS1591 is already an error under `Codecs/`; a `heic` section
+  in `src/Darkraise/Imaging/README.md` equals `ReadmeHeicTests` between `// README:heic` and `// README:end`;
+  `HeicChecks.cs` decodes an embedded 2x2-grid file with alpha and depth (a few KB) and checks plane MD5s;
+  `SimdChecks.Hevc.cs` covers each D14 kernel; `HeicCodec` joins `CodecChecks.Codecs`; the four pinned counts rise to
+  `CheckRegistry.All.Count`. A `heic` row in `serving-memory.json` and `ServingDecoderTable`: since the probe cannot
+  encode HEIC, `MemoryProbeTests` gains file-backed variants that read committed probe inputs (a 4032x3024 grid of
+  512x512 tiles at each of the four fit sizes the measure uses, written by `heic_generate.py` from HM streams, together
+  under 6 MB in `tests/assets/verification/serving/heic-probe/`), so `Measure_serving_memory` writes the row and the
+  probe theory and `ServeBudgetTests` check it. The row counts the layer's canvases as well as the HEVC pictures (ruling
+  19).
+- **Interfaces.** Internal: `HevcDecoder`, `HevcPicture` (for R27 and R61), `HevcCodedImageDecoder`. Public:
+  `HeicCodec` with D8's two methods, `HeicAuxiliaryImage`, `HeicAuxiliaryKind`, `DepthRepresentation`.
+- **Parallel lanes.** Files this lane and AVIF decode both touch, and how merges stay light:
+  - `IO/Containers/HeifMeta.cs`, `HeifItem.cs`, `IsoTrack.cs` and `Imaging/Codecs/Heif/`: not changed on this branch
+    (D6, ruling 1). `KnownSignatures.cs`: unchanged. `ImageInfo.cs` and `CicpColour.cs` (AVIF decision 2): read only.
+  - `CodecRegistry.CreateDefault` (one line after `AvifCodec`), `CodecRegistryOperationTests` (each lane moves its own
+    row), `serving-memory.json` and `ServingDecoderTable` (one row each), `ci.yml` seed lines, `register.json`,
+    `THIRD-PARTY-NOTICES.md` (HM and HEVC corpus sections after the AVIF ones), `PortedFileHeaderTests.Ported`,
+    `FuzzTargets.All`, `CodecChecks.Codecs`, `ModuleGuardTests`' allowlist, the Imaging README and CLAUDE.md's codec
+    sentence: each lane adds its own lines; a conflict is a union of both sides.
+  - The four pinned AOT counts: whichever lane merges second sets them to `CheckRegistry.All.Count` after the merge.
+- **Out of scope:** RExt 4:2:2 and 4:4:4 and depths above 10 (owner, later), sequences and inter pictures (R61), the
+  shared layer, `iovl`, thumbnails and other top-level images, reduced-size and multithreaded decode, encode (R27), WIC.
+- **Rules:** CLAUDE.md, `docs/dforge/gates.md`, rulings 1-19 of 2026-12-16, the conformance, fuzz and AOT READMEs.
+
+## Decisions for the owner
+
+1. **Monochrome (4:0:0).** HEVC carries it only in the range-extension profiles, but libheif and other encoders store
+   alpha and depth planes that way. Recommended: decode 4:0:0 with no other range-extension tool now, because without
+   it many alpha and depth items fail, and its cost is skipping chroma.
+2. **Speed (R4).** The asked items leave R4 out, and the spec names libde265 as HEIC's reference. Recommended: no gated
+   benchmark row in this epic; phase 9 measures one 12-megapixel 512x512-grid decode against libde265 once and records
+   the ratio in the verification report, so a miss is known before M13.
+3. **Colour without ICC.** Recommended: reuse the AVIF plan's decision 2 (`CicpColour` and `ImageInfo.Cicp`, reported
+   and never applied) if approved there, filled from `colr` or the SPS VUI; otherwise the layer's warning (ruling 5).
+4. **Real-device files.** No public phone HEIC with grid, depth and matte is known to carry a licence that permits
+   redistribution. Recommended: the owner supplies three to five HEIC files from their own phones (an iPhone portrait
+   with depth and matte, an HDR photo with a gain map, an Android HEIC), released for the repository, committed at the
+   commit gate; until then, and for public samples, the nightly-only generated set of D13.
+
+5. **Accepted risks.** What this plan cannot remove, each recommended for acceptance: alpha of another size is refused
+   where HEIF 6.9.1 asks for resizing, and transforms on a grid tile or an `iden` source are refused where libheif and
+   libavif accept them (rulings 11, 17); whether ITU's terms let the JCT-VC streams be committed is unknown until phase
+   1, and without them the commit gate rests on HM-made streams; the syntax trace and use counts cover only what the
+   four HM patches add; HEVC decode speed against libde265 stays unmeasured until decision 2's measurement; libheif may
+   resolve colour otherwise than ruling 5, and the ruling then wins (D13).
+
+## Phases
+
+Each check runs after `git lfs pull --include "tests/assets/verification/conformance/hevc/**,tests/assets/verification/conformance/heic/**,tests/assets/verification/hevc-vectors/**"`
+with `DARKRAISE_CONFORMANCE_GATES=commit`, so a pointer file fails instead of skipping; `<f>` is `tools/test.sh
+--project core`. Phases 2-9 depend on phase 1. Phase 7 starts only after the shared layer is in `master` (D12); phases
+2-6 do not need it. Each phase that creates a `Heic/Hevc/*` folder adds its `ModuleGuardTests` row, and each that
+ports from HM adds its headers, `Ported` rows and notices (D4).
+
+### Phase 1: Corpus, vectors and tools
+Delivers: asked 7 and the evidence for 1-4 · Changes: `tools/conformance/hevc_build.py`, `hevc_vectors.py`,
+`hevc_vectors.cpp`, `hevc_hm_patches/`, `hevc_generate.py`, `heic_generate.py`, `heic_reference.c`, `generate.py`
+(`--materialize` of a
+`cases.json` directory), `tools/tests/test_hevc_vectors.py`, `test_hevc_generate.py`, `test_heic_generate.py`,
+`tests/assets/verification/hevc-vectors/`, `conformance/hevc/`, `conformance/hevc-jctvc/`, `register.json`,
+`conformance/README.md`, `tests/Darkraise.Tests/Imaging/Codecs/Heic/HevcCorpusFloorTests.cs`
+- Build `HM-18.0` with the four patches, and libheif and libde265 at `metadata_tools.json`'s pins; write the vectors,
+  the HM streams with use counts, the malformed streams and the cut JCT-VC streams, reading each licence.
+  `heic_generate.py` is built and tool-tested here; its output is committed in phase 7.
+- Check: `<f> "FullyQualifiedName~Codecs.Heic.HevcCorpusFloor"` and `python3 tools/tool-tests.py
+  tools/tests/test_hevc_vectors.py tools/tests/test_hevc_generate.py tools/tests/test_heic_generate.py`
+
+### Phase 2: Bitstream and parameter sets
+Delivers: asked 1, 5 · Changes: `Codecs/Heic/Hevc/Bitstream/`, `Codecs/Heic/HeicCheckpoints.cs`,
+`tests/Darkraise.Tests/Imaging/Codecs/Heic/Hevc/`
+- NAL units, RBSP, VPS, SPS with VUI and HRD, PPS, slice header, SEI (hash, depth representation), D2's refusals,
+  D11's counts and value ranges.
+- Check: `<f> "FullyQualifiedName~Heic.Hevc.ParameterSet|FullyQualifiedName~Heic.Hevc.HevcMalformed"`: every stream's
+  parameter sets parse to the values `cases.json` records, out-of-scope tools are refused, and each malformed stream
+  whose fault lies in a header fails with its expected type.
+
+### Phase 3: Transforms and intra prediction
+Delivers: asked 1 · Changes: `Heic/Hevc/Transform/`, `Heic/Hevc/Intra/`
+- Dequantization with scaling lists, inverse DCT 4-32, DST 4x4, transform skip and bypass; reference sample
+  substitution and filtering, planar, DC and 33 angular modes, chroma mode derivation.
+- Check: `<f> "FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector"`
+
+### Phase 4a: CABAC engine and binarizations
+Delivers: asked 1 · Changes: `Heic/Hevc/Entropy/`
+- Context initialization tables and per-slice initialization, the arithmetic engine with bypass and terminate bins,
+  every binarization (truncated Rice, exp-Golomb of order k, fixed length, the coefficient escape).
+- Check: `<f> "FullyQualifiedName~Heic.Hevc.CabacVector"`
+
+### Phase 4b: Coding-tree syntax and reconstruction
+Delivers: asked 1 · Changes: `Heic/Hevc/Syntax/`, `HevcDecoder.cs`, `HevcPicture.cs`
+- Every intra syntax element, coding quadtree, transform tree, residual coding with sign data hiding, PCM,
+  `cu_transquant_bypass`, QP derivation, reconstruction through phase 3's kernels; single slice, single tile.
+- Check: `<f> "FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered"`:
+  the traced syntax elements and each `unfiltered` stream's picture MD5s match.
+
+### Phase 5: Deblocking and SAO
+Delivers: asked 1 · Changes: `Heic/Hevc/Filters/`
+- Boundary strength, luma and chroma filters with PPS and slice overrides, PCM and bypass exemptions; SAO band and edge
+  with depth scaling and boundary rules.
+- Check: `<f> "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"`
+
+### Phase 6: Picture structure and the conformance sets
+Delivers: asked 1, 5 · Changes: `Heic/Hevc/Syntax/`, `Heic/Hevc/Filters/`
+- Multiple slices, dependent slice segments, tiles, wavefront entry points and context storage, filtering across slice
+  and tile edges by their flags; Main 10 and mixed depths; the malformed streams whose fault lies in slice data.
+- Check: `<f> "FullyQualifiedName~Heic.Hevc.HevcConformance|FullyQualifiedName~Heic.Hevc.HevcMalformed"`: every
+  `hevc` and `hevc-jctvc` commit-gate case matches or fails as recorded.
+
+### Phase 7: The HEIC codec (after the shared layer is in `master`)
+Delivers: asked 1-4 · Changes: `Codecs/Heic/HeicCodec.cs`, `HevcCodedImageDecoder.cs`, the D8 public types,
+`CodecRegistry.cs`, `tests/Darkraise.Tests/Imaging/Codecs/CodecRegistryOperationTests.cs`,
+`Imaging/Serving/ServingDecoderTable.cs`, `tests/assets/verification/serving-memory.json`,
+`tests/Darkraise.Tests/Imaging/Serving/MemoryProbeTests.cs`, `serving/heic-probe/`, `conformance/heic/` (and
+`heic-device/` when decision 4's files exist), `register.json`, `tests/Darkraise.Tests/Imaging/Codecs/Heic/`
+- First D12's precondition; then `hvcC`, the coded-image decoder with VUI colour, Sniff, Identify, Decode, the
+  auxiliary API; run `heic_generate.py` and commit `conformance/heic/` with `HeicCorpusFloorTests`; the serving
+  row, written once by `DARKRAISE_SERVING_MEMORY_OUT=tests/assets/verification/serving-memory.json <f> "FullyQualifiedName~Serving.MemoryProbeTests.Measure_serving_memory"`.
+- Check: `<f> "FullyQualifiedName~Codecs.Heic|FullyQualifiedName~CodecRegistryOperation|FullyQualifiedName~Serving.ServeBudgetTests"`:
+  the plane, grid, colour, composition, auxiliary and region tests, the registry rows and the budget table pass; the
+  probe theory's `heic` rows run in the push run's `serving-memory` job.
+
+### Phase 8: SIMD and NativeAOT
+Delivers: asked 10 · Changes: `Heic/Hevc/Simd/`, `tests/Darkraise.AotTests/Modules/HeicChecks.cs`,
+`SimdChecks.Hevc.cs`, `CodecChecks.cs`, `.github/workflows/portable-tests.yml`, `ci.yml` (the four counts)
+- D14's kernels at three widths; the AOT checks.
+- Check: `<f> "FullyQualifiedName~Aot|FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector|FullyQualifiedName~Heic.Hevc.FilterVector"`;
+  a local NativeAOT publish of `darkraise-aot` under the memory cap passes `--module Imaging/Codecs/Heic --expect v128`.
+
+### Phase 9: Untrusted input, fuzz, documentation
+Delivers: asked 5, 6, 9 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (two targets),
+`tests/assets/verification/fuzz/heic-decode/` and `hevc-stream/`, `register.json`, `ci.yml` (seed lines),
+`tests/Darkraise.Tests/Imaging/Codecs/Heic/` (limits, cancellation, threading, peak-input and README tests),
+`Imaging/README.md`, CLAUDE.md's codec sentence and module list
+- One test per cap and per checkpoint, eight threads decoding one file; decision 2's measurement if approved.
+- Check: `<f> "FullyQualifiedName~Heic|FullyQualifiedName~Fuzz|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~ModuleGuard"`
+
+## Sessions
+
+One phase per session in phase order, phase 4 as 4a and 4b; any phase may split at a handoff (session 1 most likely
+into 1a: HM, patches, vectors, `hevc`; and 1b: `hevc-jctvc`, the HEIF generator). Sessions 2-6 run while the AVIF lane
+builds the layer; session 7 begins with D12's precondition and hands off if it fails. `feat/heic-decode` is pushed at
+the end of session 9 · last session: Verify — each ends with a handoff note (dforge:handoff)
+
+## Acceptance
+
+- A1 (asked 1): every commit-gate `hevc` and `hevc-jctvc` case decodes to its hash, the floor sees each D2 tool used,
+  each out-of-scope tool fails as D2 says — `HevcConformance*Tests`, `HevcCorpusFloorTests`, `HevcScopeTests`; every
+  promised HEIF case class exists — `HeicCorpusFloorTests`
+- A2 (asked 2): alpha items (coded, grid, 4:0:0 under decision 1, limited range, `prem`) give the oracle's planes
+  exactly, and composed output equals the layer's rule over them — `HeicPlaneTests`, `HeicCompositionTests` rows
+  `*alpha*`
+- A3 (asked 3): the assembled planes of every grid (partial last tiles, reversed `dimg`) and `iden` equal libheif's
+  hashes, and a region decodes only the tiles it touches — `HeicGridTests`, `HeicRegionTests`
+- A4 (asked 4): auxiliary images are listed with the kind, URN, orientation and `DepthRepresentation` libheif records,
+  Apple's URNs come out as `Other` unchanged, and each decodes to the oracle's plane hashes at its native depth —
+  `HeicAuxiliaryTests`, `HeicPlaneTests` rows `*depth*`
+- A5 (asked 5): each malformed stream and file fails with its expected type and stage; each cap refuses one past it
+  before the buffer is requested (seen through `AllocationHook`); a cancelled token stops the decode at each named
+  checkpoint — `HevcMalformedTests`, `HeicMalformedTests`, `HeicLimitsTests`, `HeicCancellationTests`; gate 7 in Verify
+- A6 (asked 6): both targets registered with seeds, their replay rows and peak-input tests pass, each campaign is clean
+  and its ledger line committed — gates 5 and 4
+- A7 (asked 7): the vectors (transform, intra, CABAC, syntax trace, filters) and every plane comparison are exact —
+  `HevcVectorTests`, `HevcSyntaxTraceTests`, `HeicPlaneTests`; gate 5
+- A8 (asked 8): `PortedFileHeaderTests` passes with every HM-ported file in its table and HM in the notices — gate 5
+- A9 (asked 9): every public member is documented (CS1591) and `ReadmeHeicTests` holds the README sample — gates 5, 8
+- A10 (asked 10): the AOT app passes the HEIC and HEVC SIMD checks on linux-x64 in the push run (both builds), and
+  `SimdGuardTests` and `ModuleGuardTests` pass — gate 5; the four-platform matrix at the M8 close — gate 10
+- A11 (asked 1, 7, nightly): if ITU's terms keep `hevc-jctvc` out of the commit gate, its generated set decodes to every
+  hash in the nightly corpus leg — `HevcConformanceJctvcTests` in step `Conformance tests (every gate)`; gate 6
+- A12 (asked 1-4, serving): the `heic` serving row is measured from the probe inputs and holds — `ServeBudgetTests` and
+  the `heic` rows of `MemoryProbeTests` in the `serving-memory` job; gate 5
+
+## Gates
+
+- Branch contains master, no new project, conformance pending, ratchet held (gates 1, 2, 3, 12) — budget 1 s each
+- Push run green (gate 5, with gates 15 and 16, the `serving-memory` job and gate 13's scene jobs): `tools/ci-wait.sh
+  --event push` — 900 s; on CI
+- Scene budgets (gate 13, called in by `ci.yml`): its command in `gates.md` — 720 s
+- Untrusted input and documentation (gates 7, 8): judged in Verify by an Opus reviewer that did not build the epic —
+  no command
+- Fuzz floor (gate 4): 61-minute campaigns, batched in the nightly, for every ledger line the branch voids: the new
+  `heic-decode` and `hevc-stream`; `serving` (it hashes `Imaging/Codecs` and `Imaging/Serving`); and those voided by the
+  shared layer the branch takes from `master` (`isobmff`, `metadata-read` and any other the AVIF plan lists), unless
+  `master` already holds their new lines. Each taken with `tools/fuzz/run.py take` and committed, then `python3
+  tools/gates/fuzz_floor.py` — 4,500 s
+- Full corpus and sweep green (gates 6, 14): a `nightly.yml` run dispatched on the branch at its head — 5,400 s; gate
+  14's own check 5 s
+- Review: Opus only in Verify; Fable reviews once at the M8 close (rescope 2026-12-14)
+- Known: none recorded before the work
+
+## Log
+
+- 2026-12-16, plan: the panel (five lenses) and the Opus judge confirmed 26 findings, all fixed: the shared HEIF layer,
+  the container fixes and the carried finding moved to the AVIF lane (rulings 1-9); libheif and libde265 became plane
+  oracles; the corpus split into `hevc`, `hevc-jctvc`, `heic` and `heic-device`; CABAC and syntax vectors, malformed
+  streams, use counts, the serving row and owner decision 4 were added.
+- 2026-12-16, plan, round 2 (design, verification): 6 findings fixed under rulings 10-16 (`hvcC` bytes from the layer,
+  unscaled auxiliary samples, shown-frame counting, the precondition commit, plane hashes with libheif's grid planes and
+  resolved colour, file-backed serving probe inputs, the nightly JCT-VC acceptance line).
+- 2026-12-16, plan, final round (design, feasibility), applied without judging: rulings 17-19 (alpha transforms,
+  understood properties, one budget per call, canvases in the serving row); `HM-18.0` with four pinned patches; phase
+  4 split into 4a and 4b; D8 aligned with AVIF C6 and C9; the sniff declines an AVIF major brand; decision 5 lists the
+  accepted risks.

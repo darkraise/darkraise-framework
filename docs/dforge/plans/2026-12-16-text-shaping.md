@@ -1,0 +1,466 @@
+# Shaping and layout
+
+**Written 2026-12-16.** M3 epic of the portable media stack, requirement R37 of
+`docs/dforge/specs/2026-11-24-portable-media-stack-design.md`; one of the four wave A lanes of
+`docs/dforge/plans/2026-12-16-portable-media-stack.md` (phase 2). Waits for Font parsing, merged into `master` at
+8127272cb.
+**Asked:** 1. OpenType GSUB and GPOS, every lookup type, under variations 2. complex scripts: Arabic, Indic, Southeast
+Asian, Hangul 3. UAX #9 bidi 4. UAX #14 line breaking, laying a paragraph out into lines 5. font fallback 6. the legacy
+`kern` table (owner ruling 2026-12-16; the AAT tables `morx`, `kerx` and `trak` stay for later) 7. the programme's
+rules: untrusted input (R2), a fuzz target (R3), fidelity against a reference (R5), origin notices (R6), documentation
+(R7), NativeAOT (R58), under the owner's 2026-12-14 rescope
+**Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; round
+1: 29 confirmed and fixed, 0 refuted; round 2 (feasibility, verification): 12 confirmed and fixed; round 3
+(risk): 13 confirmed and fixed
+**Approved:** filled at approval
+**Closed:** filled when the owner accepts the report or gives the plan up
+
+## What reading the code found
+
+- **The font module hands this epic what it promised** (`docs/dforge/specs/2026-12-15-font-parsing-design.md`, D2 and
+  "Interfaces"): `FontFace.TryGetTable(tag)` gives `GDEF`, `GSUB`, `GPOS` and `kern` as bytes; `FontFace.CharacterMap`
+  answers `TryGetGlyph(code)`, and the format 14 entry of `FontFace.CharacterMaps` answers variation sequences
+  (`TryGetGlyph(codePoint, variationSelector, out glyph)`); `FontInstance` gives advances, vertical advances and
+  origins, and its normalized coordinates (`FontInstance.Location`, internal, not rounded to 2.14: the font plan's Log,
+  phase 7, leaves the rounding to R37); the item variation store reader (`Text/Fonts/Variations`) serves `GDEF` and
+  `GPOS` deltas. A loaded face is immutable and thread-safe.
+- **Metrics can cost glyph work.** An advance away from a variable TrueType font's default without `HVAR` comes from
+  `gvar` phantom points (`Sfnt/SfntInstance.cs`); a vertical origin in any font without `VORG` reads the glyph's top
+  (`SfntFace.cs`, a CFF glyph's bounds run with `CancellationToken.None`). Each costs up to `MaxGlyphWork` (1,000,000)
+  steps a glyph with no token, and throws `MalformedFileException` for a damaged glyph; the internal `GlyphWork` carries
+  a budget and a token for outlines. The font fuzz targets hash `Fonts/Sfnt`, `GlyphWork.cs`, `InstanceData.cs` and
+  `FontInstance.cs` (`FontRun.cs`), so changing them voids those targets' campaigns.
+- **Reusable:** `FontLayeringTests` (the model for the layering guards); the R2 failure types; `AllocationHook`, which
+  `FuzzOracle` watches; the fuzz infrastructure; `PortedFileHeaderTests.Ported`; README sample tests; the `fonts` corpus
+  layout (`cases.json`, LFS `cases/`, no `manifest.json`); manifest-less generated storage as `metadata-raw` does it (a
+  `"kind": "values"` entry in `tools/conformance/generate.py` with `"materialize"` arguments and `.gitignore` lines;
+  `jpeg-full` materializes from a manifest and is not the model); the pinned fontTools 4.69.1.
+- **Nothing to reuse for shaping, bidi or line breaking in core.** Win32UI's DirectWrite shaper is Windows only and
+  stays. `src/Darkraise/Imaging/Text` holds the engine's seams (`ITextBackend`, `ITextLayout.ClusterBoundaries`,
+  `IFontCatalog`) and `TextContent` with UTF-16 style runs; R38 implements them.
+- **Constraints found:**
+  - `SliceGuardTests` forbids files under `tests/Darkraise.Tests/Text`, and `Darkraise.Core.Tests` sets no
+    `DARKRAISE_CONFORMANCE_GATES`, so tests go to `tests/Darkraise.Tests/Unicode` and `tests/Darkraise.Tests/Shaping`,
+    which fall into the push run's catch-all shard 4 (Release, 12-minute bound; its step `Test (4/4)` took 206-221 s
+    over five push runs since 2026-12-14, run 49708504339 the 221 s).
+  - `ModuleGuard.Folders` needs an AOT check per folder under a CS1591-error `.editorconfig`; `AotWorkflowTests` pins
+    `CheckRegistry.All.Count` (159) in two lines of `ci.yml` and two of `portable-tests.yml`.
+  - The BCL's Unicode data follows the runtime's Unicode version, and normalization goes through ICU off Windows.
+  - Gate 3 reads only `manifest.json` directories; gates 6 and 13 apply. `generate.py` exits 2 for a format it does not
+    list, so a generated asset without its `FORMATS` entry breaks the nightly corpus step for every lane.
+  - HarfBuzz 11.4.5 is the last release on Unicode 16.0 (11.5.0 moved to 17.0). Its `in-house` tests have no licence
+    file; `aots` and `text-rendering-tests` have theirs. The three suites hold 5,959 cases (`@` lines are directives),
+    3,649 of them in `emoji-clusters.tests`; the panel counted 651 a portable API cannot run (D14) and seven that
+    expect `*`, which `run-tests.py` passes with no assertion (six MORX, one `GSUB-3`).
+
+## Design decisions
+
+- **D1 Modules and layering.** Two namespaces, each a folder under `src/Darkraise/Text` with a CS1591-error
+  `.editorconfig`. `Darkraise.Text.Unicode` (`Text/Unicode`, generated tables in `Text/Unicode/Data`): properties,
+  scripts, graphemes, bidi and line breaking; it needs no font, so PDF text extraction (R43) reorders text with it
+  alone, and references only the BCL. `Darkraise.Text.Shaping` (`Text/Shaping`, internals in `Shaping/OpenType` and
+  `Shaping/Shapers`): shaping, fallback and line layout; it references the BCL, `Darkraise.IO`,
+  `Darkraise.Text.Unicode`, `Darkraise.Text.Fonts` and the R2 failure types. `UnicodeLayeringTests` and
+  `ShapingLayeringTests` (IL references) fail on any other `Darkraise.*` reference and on any member that follows the
+  runtime's Unicode version: `CharUnicodeInfo`, `StringInfo`, `TextInfo`, `CompareInfo`, `string.Normalize`,
+  `string.IsNormalized`, and the property methods of `char` and `Rune` (`GetUnicodeCategory`, `GetNumericValue` and
+  every `Is*` but the surrogate and ASCII ones). `FontLayeringTests` already keeps `Text.Fonts` from naming either.
+- **D2 Unicode data.** Unicode 16.0 (owner). `tools/unicode/generate.py` reads inputs committed as plain text and
+  pinned by SHA-256 in `tools/unicode/inputs.json`: the eighteen UCD 16.0 files the properties need (about 5 MB, from
+  `UnicodeData.txt` to `auxiliary/GraphemeBreakProperty.txt` and `emoji/emoji-data.txt`) and, under `ms-use/`,
+  Microsoft's `IndicSyllabicCategory-Additional.txt`, `IndicPositionalCategory-Additional.txt` and
+  `IndicShapingInvalidCluster.txt` (MIT, as HarfBuzz 11.4.5 carries them), which the USE table and vowel constraints
+  need. It writes `Text/Unicode/Data/*.g.cs`, three-stage tables as `ReadOnlySpan<byte>` literals, with the USE,
+  Indic and vowel-constraint tables derived as HarfBuzz's `gen-use-table.py`, `gen-indic-table.py` and
+  `gen-vowel-constraints.py` derive them (those parts carry HarfBuzz's origin header). **Budget 256 KiB:** the panel
+  built these properties as three-stage tables in 168 KiB (USE approximated, Indic tables left out); two stages took
+  421 KiB. `UnicodeDataSizeTests` pins phase 2's measure within 5 %; a measure over 256 KiB goes to the owner before
+  phase 3. `tools/tests/test_unicode_generate.py` regenerates and fails on any difference from the committed files.
+- **D3 Bidi (UAX #9).** Written from the UAX #9 revision for Unicode 16.0 in linear passes per isolating run sequence
+  (W1-W7 and N1-N2 as forward scans carrying the last strong type; BD16 pairing with its 63-entry stack, N0 per pair in
+  one pass); the reference code (`BidiReference`, last updated for Unicode 8.0, quadratic in W2 and W7) only
+  cross-checks rule order and is not ported. `BidiParagraph.Split(ReadOnlySpan<char>)` enumerates P1's paragraphs
+  (each ends after a B character: U+000A, U+000D, U+001C-U+001E, U+0085, U+2029, CR LF kept together);
+  `BidiParagraph.Create(ReadOnlySpan<char> paragraph, BidiDirection direction, CancellationToken)` (`Auto`,
+  `LeftToRight`, `RightToLeft`) gives `ParagraphLevel`, per-code-unit `Levels`, and per line `GetVisualRuns(int start,
+  int length)` (L1-L2, mirroring per L4). Every offset of both namespaces is a UTF-16 code-unit index, as `TextContent`
+  counts; a surrogate pair's units share their values. The token is checked per 4,096 code units; `BidiScalingTests`
+  counts steps per code unit on adversarial text (a megabyte of digits, nested brackets, 125 isolates) against a
+  fixed constant.
+- **D4 Graphemes, line breaks, scripts.** All written from the specifications, each an allocation-free enumerator that
+  takes a `CancellationToken` and checks it per 4,096 code units: `Graphemes.Enumerate` (UAX #29 extended grapheme
+  clusters, Indic_Conjunct_Break included); `LineBreaks.Enumerate` gives `LineBreakOpportunity(int Index, bool
+  Mandatory)` under UAX #14's default rules (LB1-LB31 with LB15a-d, LB20a, LB28a, LB30b; SA resolved to AL or CM as LB1
+  says); `ScriptRuns.Enumerate` gives `UnicodeScript` runs (ISO 15924) per UAX #24: Common and Inherited join their
+  neighbours, Script_Extensions narrow, and paired punctuation takes its opener's script through a 63-entry stack.
+  Each carries its context forward (regional-indicator parity, the LB9 and GB9c chains, the bracket stack) instead
+  of scanning back, and `UnicodeScalingTests` counts steps per code unit on a megabyte of regional indicators,
+  combining marks, ZWJ chains and conjunct chains against a fixed constant. Dictionary breaking for Thai, Lao, Khmer
+  and Myanmar is decision for the owner 4; tailorings (CSS `word-break`,
+  `line-break`) and hyphenation are R76's.
+- **D5 Shaping API.** `ShapingFont.Create(FontInstance instance, ShapingLimits? limits = null, CancellationToken
+  cancellationToken = default)` reads and sanitizes `GDEF`, `GSUB`, `GPOS` and `kern` once (D11), then is immutable and
+  thread-safe but for a bounded thread-safe plan cache (32 plans by script, language, direction and features; a
+  miss builds the plan under the call's operation budget, token and `AllocationHook`, and HarfBuzz's `hb-limits.hh`
+  caps on language systems, features and feature indices apply);
+  `Warnings` lists each `ShapingWarning` (table tag, reason) of a dropped table or skipped subtable.
+  `TextShaper.Shape(ShapingFont font, ReadOnlySpan<char> text, int start, int length, ShapingOptions options,
+  CancellationToken cancellationToken = default)` shapes `text[start..start+length]` with the rest as context, as
+  HarfBuzz's pre- and post-context. `ShapingOptions`: `Direction` (both horizontal and both vertical ways; default
+  from the script), `Script`, `Language` (BCP 47, at most 64 characters; an unknown tag gives the default language
+  system), `Features` (`FontFeature(tag, value, start, end)`; `FontFeature.TryParse` reads untrusted strings such as
+  CSS's `"liga=0"`, at most 128 characters, and returns false on any other; `Parse` throws `FormatException`),
+  `ClusterLevel` (HarfBuzz 11's four), and the flags HarfBuzz's tests use (beginning and end of text, keep or remove
+  default ignorables, no dotted circle).
+- **D6 Glyph run.** `GlyphRun`: `Font`, `Direction`, `Script`, `Start`, `Length`, `Glyphs`
+  (`ReadOnlyMemory<ShapedGlyph>`, visual order for horizontal text, as HarfBuzz). `ShapedGlyph(ushort GlyphId, int
+  Cluster, float XAdvance, float YAdvance, float XOffset, float YOffset, ShapedGlyphFlags Flags)`: the cluster is the
+  UTF-16 index of its first code unit; positions are font units, y up, whole for a static font, unrounded under
+  variations; flags `UnsafeToBreak` and `UnsafeToConcat`. R36 scales by size over `UnitsPerEm`; R45 takes ids, advances
+  and the cluster-to-text map for `ToUnicode`; R76 breaks where no glyph is `UnsafeToBreak` and reshapes elsewhere.
+- **D7 The pipeline, ported from HarfBuzz 11.4.5** (D13): properties, font-aware normalization (by what the cmap
+  holds, per shaper mode, over D2's data), cmap mapping with variation selectors, the shaper's preprocessing, feature
+  selection (OpenType tags from ISO 15924 and BCP 47 through HarfBuzz's tag tables, the shaper choice, default and user
+  features), `GSUB`, advances, `GPOS` or D10's fallbacks, zero-width marks, default ignorables, glyph flags. Shapers as
+  in HarfBuzz: default; Arabic and the other joining scripts (`stch`, and fallback shaping through presentation forms
+  for fonts without `GSUB`, whose lookups a small writer emits as `GSUB` single and ligature subtables for the same
+  engine, HarfBuzz's serializer not being ported); Hebrew; Indic (nine scripts); Khmer; Myanmar; the USE; Thai and Lao;
+  Hangul; vowel constraints. The Ragel-generated syllable machines are ported as their state tables with a small
+  driver, the header naming the `.rl` source. Vertical runs apply `vert`/`vrt2` and vertical metrics (decision 3).
+  HarfBuzz's cursive chain reversal (`reverse_cursive_minor_offset`) recurses once per chained glyph without a limit;
+  it is ported as a loop with the same result, so no chain reaches the stack.
+- **D8 The lookup engine.** `GDEF` (classes, mark attachment classes, mark glyph sets, variation store), every `GSUB`
+  type (single, multiple, alternate, ligature, context, chained context, extension, reverse chained) and `GPOS` type
+  (single, pair, cursive, mark-to-base, mark-to-ligature, mark-to-mark, context, chained context, extension), lookup
+  flags and mark filtering, VariationIndex deltas through the font module's item variation store reader (its region pass,
+  `GetScales`, gains a token, and a load budget it exceeds in `ShapingFont.Create` drops the store with a warning
+  instead of throwing), and
+  `FeatureVariations` at the instance's location rounded to 2.14 (the rounding the font plan left here). Device
+  tables adjust by pixels per em, and the API has no size: they are read past and contribute nothing, as in HarfBuzz
+  with no ppem set; R36 adds a ppem when it hints.
+- **D9 Lines.** `TextBlock.Create(string text, IReadOnlyList<TextStyleRun> runs, BidiDirection direction,
+  CancellationToken)`, with `TextStyleRun(int Start, int Length, FontFallback Fonts, float Size,
+  IReadOnlyList<FontFeature> Features, string? Language)`: the text may hold several bidi paragraphs (D3), each with
+  its own level, and is itemized by paragraph, level, script, style run and fallback font (D12), each item shaped.
+  `BreakLines(float width, LineOverflow overflow = LineOverflow.BreakClusters, CancellationToken)` gives `TextLine`s
+  (start, length, width, ascent, descent, and `LineRun`s in visual order after L1-L2, each a `GlyphRun` with its level,
+  size and x offset), breaking at D4's opportunities and paragraph ends, and reshaping only items cut at an
+  `UnsafeToBreak` glyph. When nothing fits, `BreakClusters` cuts at grapheme boundaries (at least one grapheme a line,
+  so every call ends) and `Overflow` keeps the segment whole on a wider line; `TextLine.EndsInEmergencyBreak` says
+  which. A `TextBlock` is immutable: `BreakLines` keeps no reshaped item, so any number of threads may call it.
+  Layout here ends at lines (decision 2).
+- **D10 `kern` and the fallbacks** (owner ruling). `kern` applies when `GPOS` has no `kern` feature for the script, as
+  HarfBuzz does: OpenType version 0 formats 0 and 2, Apple version 1 formats 0, 2 and 3; format 1 (a state machine)
+  and cross-stream subtables are skipped with a warning. `morx`, `kerx` and `trak` are not read. With no `GPOS` mark
+  feature, marks are placed by combining class (HarfBuzz's fallback positioning); U+2000 spaces a font lacks take their
+  widths from the space glyph.
+- **D11 Untrusted input (R2, gate 7).** `ShapingLimits` (setters throw `ArgumentOutOfRangeException` outside the
+  ranges: `MaxNestingLevel` 1-256, since it is a recursion depth, as the font plan capped `MaxCompositeDepth`;
+  `MaxContextLength` 1-1,024; every other value 1 to `int.MaxValue`) takes HarfBuzz 11.4.5's
+  values: `MaxNestingLevel` 64, `MaxContextLength` 64, `MaxGlyphFactor` 256 times the input with a floor of 65,536,
+  `MaxOperationFactor` 4,096 times with a floor of 65,536, `MaxSanitizeFactor` 64 times a table's length with
+  `hb-sanitize.hh`'s floor; and `MaxMetricWork` (16,777,216 glyph-work units a call), this port's own, because
+  HarfBuzz's advances and origins never cost outline work. A `TextBlock` holds one budget for all its items:
+  glyphs at most `MaxGlyphFactor` times its whole text and operations at most `MaxOperationFactor` times (each with
+  its floor once), so splitting a text into many items buys no more than one `Shape` over all of it would.
+  - `ShapingFont.Create` sanitizes each table as HarfBuzz does: offsets, counts, its budget and
+    `HB_SANITIZE_MAX_SUBTABLES`, the token checked per table and per 4,096 steps; a failing offset is nulled (HarfBuzz's
+    `neuter`, at most `HB_SANITIZE_MAX_EDITS`, 32, on a copy of the table made through `AllocationHook`) and the table
+    checked again; only a table that still fails is dropped with a warning. It throws only
+    `OperationCanceledException` and `ArgumentException`.
+  - `Shape`, `TextBlock.Create` and `BreakLines` check the token per lookup and per 1,024 glyphs inside one; a cap
+    reached fails the call with `ImageLimitExceededException`, no partial run, as HarfBuzz fails the shape. Advances,
+    vertical advances and vertical origins go through internal font-module overloads that charge one `GlyphWork` a call
+    (`MaxMetricWork`, the token checked per 4,096 units; the CFF bounds path takes it instead of
+    `CancellationToken.None`) and cache each glyph's values for the call. They throw `ImageLimitExceededException` (a cap
+    here or the per-glyph `MaxGlyphWork`), `MalformedFileException` naming a glyph whose metric cannot be read (an
+    advance away from a variable font's default, a vertical origin without `VORG`), `OperationCanceledException` and
+    `ArgumentException`; nothing else. Buffer growth is reported through `AllocationHook`.
+  - `ArgumentException` leaves these APIs only from the checks of the caller's arguments, made before any font byte
+    is read. Table reads go through a bounds-checked reader that throws `MalformedFileException`, never through
+    unchecked slicing: in `Create` that becomes the table's drop warning, and in the calls above it is the
+    `MalformedFileException` they may throw. An `ArgumentException` or `IndexOutOfRangeException` from inside is a
+    defect, and the fuzz run fails on it (D17).
+  - The Unicode APIs throw only `OperationCanceledException` and `ArgumentException`; the algorithms bound their depth.
+- **D12 Font fallback.** `FontFallback(IReadOnlyList<ShapingFont> fonts)` over faces the caller supplies (system
+  enumeration is R38's): each extended grapheme cluster (D4, so emoji modifier, ZWJ and regional-indicator sequences
+  stay whole) takes the first font that maps all of it, else the first that maps its base, else the first font's
+  `.notdef`; default ignorables never force a switch; a cluster with VS16 prefers a font with `COLR`, `CBDT`, `sbix` or
+  `SVG `, one with VS15 a font without.
+- **D13 Port origin and licences (R6).** Pending decision 5, HarfBuzz 11.4.5 ("Old MIT"): pipeline, normalizer,
+  shapers, lookup engine, sanitizer, `kern`, fallback positioning, tag tables, the three table generators. Weighed
+  against rustybuzz (MIT): memory-safe Rust closer to C# than HarfBuzz's templates, built on ttf-parser (the font
+  module's origin), passing 2,221 of HarfBuzz's 2,252 shaping tests; but it omits Arabic fallback shaping, its HarfBuzz
+  base and Unicode version are unchecked here, and whatever it lags behind 11.4.5 fails 11.4.5's expectations.
+  `ms-use` files: MIT. UCD and Unicode test files: Unicode License v3. UAX #9, #14, #24 and #29 code is written from
+  the specifications, without origin header. Each ported file opens with the five-line origin header and joins
+  `PortedFileHeaderTests.Ported`, with its notice, in the phase that ports it.
+- **D14 Fidelity (R5) as vector tests** (rescope: ported expectations, no native binary run).
+  - `conformance/unicode` (register `conformance.unicode`, gate `commit`, LFS): `BidiTest.txt`,
+    `BidiCharacterTest.txt`, `LineBreakTest.txt` and `GraphemeBreakTest.txt` of Unicode 16.0.0 with `source.json`;
+    every line must match exactly (levels, visual order, break positions). Rows are groups of 1,000 lines, each failure
+    naming its first 20 lines.
+  - `conformance/shaping` (`conformance.shaping`, gate `commit`, LFS) and `conformance/shaping-nightly` (gate
+    `nightly`, storage `generated`): `tools/conformance/shaping_generate.py` reads HarfBuzz 11.4.5's
+    `test/shape/data/{in-house,aots,text-rendering-tests}` and writes one case per `.tests` line: font, options, code
+    points, expected glyphs, clusters (`hb-shape`'s code-point indices, converted from D6's), positions and flags. A
+    font is committed only when the generator confirms a redistributable licence (the `aots` and
+    `text-rendering-tests` licence files, or a known licence in `name` records 13 and 14), its text under
+    `cases/licences/`; the rest are fetched from HarfBuzz at the pinned commit by `--materialize` (decision 1).
+  - Each case also carries, computed with the pinned fontTools: its shaper, by a port of HarfBuzz's
+    `hb_ot_shaper_categorize` (`hb-ot-shaper.hh`: script, direction and the script tag chosen from the font's `GSUB`;
+    `DFLT` or `latn` gives the default shaper, an Indic tag ending in `3` the USE, `mym2` the Myanmar shaper); the
+    lookup types and tables used; whether fallback positioning applies; and its `group`, the latest phase whose work it
+    needs: `basic` (no `GSUB`, `GPOS` or `kern` used), `gsub`, `gpos`, `extended`, `arabic`, `indic`, `use`. Glyphs
+    HarfBuzz prints by name become ids through fontTools' glyph order; a name two glyphs share stays a name, compared
+    through `FontFace.GetGlyphName`.
+  - Tolerance (in `cases.json`): glyph ids, clusters and flags exact; positions exact for a static font at its units
+    per em, within 1 unit at another `--font-size` or under variations (HarfBuzz rounds each value at its scale). A
+    case whose expectation is `*` asserts only that shaping completes without an exception, as `run-tests.py` counts it
+    (the non-AAT one is `GSUB-3.tests` line 2).
+  - **Exclusions, two kinds.** Cases a portable API cannot run are listed by id in the committed
+    `conformance/shaping/exclusions.json` with one reason the generator derives and `ShapingExclusionTests` re-derives
+    from the case, so none can hide a defect: `disabled-upstream` (HarfBuzz's `meson.build` disabled list), `aat`,
+    `system-font` (a `/System/Library` path), `dfont`, `hinted-funcs`, `extents`, and `option-not-offered` for
+    `--shaper=fallback` and `--not-found-variation-selector-glyph` only: 651 cases, leaving 5,308 that run (by file
+    name about 414 of the USE family's 660 and 273 of the Indic family's 320). The one reason that can hide this port's
+    defect is `deviation` (a case that runs and differs, each with a Log line): at most 20 in all, 2 in one `.tests`
+    file, none in `emoji-clusters.tests`, none at a phase's end without the owner's word. The test fails on another
+    reason, on a by-design entry its case no longer bears out, and on a count above phase 1's (counts only fall).
+  - `ShapingCorpusFloorTests` fails unless each shaper of D7, each lookup type of D8, each `kern` format of D10,
+    `FeatureVariations`, VariationIndex deltas, vertical text, fallback positioning and Arabic fallback shaping has at
+    least one running case over the commit and nightly sets together, and pins each group's commit and nightly counts
+    from phase 1. A shaper with no commit-gate case is listed in phase 1's Log and reported to the owner.
+- **D15 Phase rule and where the rows run.** Each phase adds its group's theory (`ShapingConformanceTests.Basic` and
+  so on), no row carries a skip, and earlier groups stay green. Every phase check runs both sets on the dev host, so
+  complex-script cases are checked in the phase that builds them, not first at gate 6. The rows run in shard 4;
+  estimate in Release: the bidi files in seconds, breaks in about one, commit-gate shaping cases in about ten. Bound:
+  the push run's step `Test (4/4)` at most 281 s (its 221 s high plus 60 s), read in Verify from `gh run view <run id>
+  --json jobs`; over it, the conformance theories move to a namespace shard 1 runs (a `portable-tests.yml` edit).
+- **D16 Parallel lanes.** Shared files are edited only by insertion at fixed places, so a conflict is a keep-both:
+  `ci.yml` seed lines after the `font-charstrings` lines of both blocks; `register.json` after `conformance.fonts` and
+  `fuzz.font-charstrings`; `generate.py` `FORMATS` after `metadata-raw`, as `"shaping-nightly": {"kind": "values",
+  "generator": "shaping_generate.py", "arguments": ["--nightly"], "materialize": ["--materialize-nightly"]}`;
+  `.gitignore` after `metadata-raw`'s lines; `FuzzTargets.All` after the font targets; `Ported` after the last
+  `Text/Fonts` row; notices before `## Fonts conformance corpus`, not at the end, where the codec lanes' go; the
+  conformance README after the fonts section; CLAUDE.md's `Text` lines. The four AOT counts conflict by nature: the
+  merge of `master` before the push sets them to `CheckRegistry.All.Count`. Lanes merge one at a time.
+- **D17 Fuzz (R3).** Two targets in `tests/Darkraise.Imaging.Testing/Fuzzing`. `fuzz.text-shaping` loads the whole
+  input as a font (the font targets' tight `FontLimits`), as HarfBuzz's `hb-shape-fuzzer.cc` does, and shapes, as it
+  does, its fixed string `ABCDEXYZ123@_%&)*$!` first, then a fixed sample per shaper of D7 (code points taken from the
+  corpus cases) by forced script, then the input's last up to 256 bytes as UTF-16; each with default features, every
+  listed feature on, at one variation location, and vertically once; then runs `FontFallback`, `TextBlock.Create` and
+  `BreakLines` with the input font first and an embedded font after it. `ShapingLimits` and `MaxMetricWork` are cut to
+  stay inside the oracle's 20 s. `fuzz.text-paragraph` runs the input as UTF-16 through graphemes, bidi, line breaks,
+  script runs and `TextBlock` over two embedded fonts. Seeds: the commit-gate shaping fonts, synthetic fontTools fonts
+  (each lookup type, deep nesting, long contexts, cursive chains, shared feature tables) and `seeds/fuzz-worst.<otf|txt>`
+  with a peak-input test; HarfBuzz's `test/fuzzing/fonts`, of unknown origin, are not used. Until the first campaign
+  `corpus/` holds, as the fuzz README asks, the first 16 commit-gate fonts of at most 4,096 bytes (`text-shaping`) and
+  the first 16 lines of `BidiCharacterTest.txt` as UTF-16 files (`text-paragraph`). A run fails on any exception but
+  the three R2 types (an `ArgumentException` included), and when clusters break their `ClusterLevel`'s order or leave
+  the text, a glyph id passes the count, a level passes 126, or a break leaves the text.
+- **D18 Documentation and NativeAOT (R7, R58).** `Text/Unicode/README.md` (`bidi`, `line-breaks`) and
+  `Text/Shaping/README.md` (`shaping`, `lines`), samples equal to `ReadmeUnicodeTests` and `ReadmeShapingTests`. Each
+  phase that adds a folder adds its check in `tests/Darkraise.AotTests/Modules/` (over subsets of a few KB the
+  generator emits) and raises the four counts: five checks, 164 on today's `master`.
+- **No benchmark rows** (R4 names no shaping time). **Interfaces others depend on:** `BidiParagraph` (R38, R43, R76),
+  `Graphemes`, `LineBreaks` (R38, R76), `TextShaper`, `GlyphRun` (R36, R38, R41, R45), `FontFallback`, `TextBlock`
+  (R38, R41, R76).
+- **Out of scope:** AAT, Graphite; UAX #29 words and sentences; UAX #50; tailorings, hyphenation (R76); alignment,
+  justification, hit-testing, carets, `ITextBackend`, `IFontCatalog`, system fonts (R38); rasterization and Device
+  tables (R36); public `GDEF` ligature carets; Win32UI's DirectWrite path.
+- **Rules:** CLAUDE.md (no dependency, no native import, `TreatWarningsAsErrors` at `latest-recommended`), R2's failure
+  types, `docs/dforge/gates.md`, the conformance and fuzz READMEs.
+
+## Decisions for the owner
+
+1. **HarfBuzz test fonts without a confirmed licence.** Recommended: fetch them at generation and run their cases on
+   the dev host and in the nightly corpus leg (D14, D15), because they hold most Indic and Southeast Asian cases and
+   the repository then redistributes nothing it may not. The other way drops those cases.
+2. **Where layout stops.** Recommended: lines (D9); alignment, justification and hit-testing go to R38, boxes,
+   hyphenation and writing modes to R76, because R38 needs no more than lines and R76 owns what CSS decides.
+3. **Vertical text.** Recommended: shape top-to-bottom runs now and leave UAX #50 orientation to R76, because the font
+   module gives the vertical metrics and HarfBuzz's vertical cases come with the corpus.
+4. **Dictionary breaking for Thai, Lao, Khmer and Myanmar** (a Thai paragraph has no spaces, so D4 finds no opportunity
+   inside it, and D9 then breaks at graphemes). Recommended: a named row of its own after this epic and before the
+   layout engine (R76), porting ICU's break engines and dictionaries (Unicode License v3), because the dictionaries add
+   an estimated 2 MB to core (unmeasured) and no M3 consumer needs more than grapheme breaks for these scripts. The
+   other way adds a phase of its own here.
+5. **Port origin.** Recommended: HarfBuzz 11.4.5 in C++, because its behaviour is exactly what the expectations test,
+   it is on Unicode 16.0, and it holds the Arabic fallback; rustybuzz may be read as a guide, and a file that follows its
+   structure names it as a second origin. Costly to reverse once phases 5-11 are built.
+
+6. **Accepted risks.** Recommended: accept these, each named here so Verify reports against it. Under hostile fonts
+   the added caps (`MaxMetricWork`, the block budget, the loop that replaces cursive recursion) can fail a call
+   HarfBuzz would finish, so parity is exact on the corpus only. Bidi beyond the Unicode files (UTF-16, supplementary
+   planes, several lines) rests on this epic's own tests. Phase 6 (`GDEF`, the shared lookup engine and `GSUB`, about
+   430 KB of HarfBuzz source) is the largest, and may need a handoff mid-phase. Fuzzing is one hour per target until
+   M13's 24-hour campaigns. Commit-gate shaping cases cover fewer complex-script fonts than the nightly set (decision
+   1), and Thai, Lao, Khmer and Myanmar break only at graphemes until decision 4's row.
+
+## Phases
+
+Before each check, the corpora are fetched and the nightly set materialized:
+`git lfs pull --include "tests/assets/verification/conformance/unicode/**,tests/assets/verification/conformance/shaping/**"`
+and `python3 tools/conformance/generate.py shaping-nightly --materialize tests/assets/verification/conformance/shaping-nightly`.
+`test "<filter>"` abbreviates `DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core "<filter>"`.
+
+### Phase 1: Corpora
+Delivers: asked 7 (R5) and the evidence for 1-6 · Changes: `tools/conformance/shaping_generate.py`,
+`tools/conformance/generate.py` (`shaping-nightly` entry), `.gitignore`, `tests/assets/verification/conformance/
+{unicode,shaping,shaping-nightly}/`, `register.json`, the conformance README, `THIRD-PARTY-NOTICES.md`,
+`tests/Darkraise.Tests/Shaping/` (`ShapingCorpus`, `ShapingCorpusFloorTests`, `ShapingExclusionTests`)
+- Pin HarfBuzz 11.4.5, confirm licences, write cases with groups, glyph names and exclusions (D14).
+- Check: `test "FullyQualifiedName~Shaping.ShapingCorpusFloor|FullyQualifiedName~Shaping.ShapingExclusion"`
+
+### Phase 2: Unicode data
+Delivers: asked 2-5 (their data) · Changes: `tools/unicode/`, `tools/tests/test_unicode_generate.py`,
+`src/Darkraise/Text/Unicode/` (`.editorconfig`, `README.md`, `UnicodeScript`, `Data/`), `tests/Darkraise.Tests/Unicode/`
+(`UnicodePropertyTests`, `UnicodeDataSizeTests`, `UnicodeLayeringTests`), notices, AOT checks
+- Check: `python3 tools/tool-tests.py tools/tests/test_unicode_generate.py` and `test "FullyQualifiedName~Unicode"`
+
+### Phase 3: Bidi
+Delivers: asked 3 · Changes: `Text/Unicode/` (bidi), `BidiConformanceTests`, `BidiScalingTests`, `BidiSplitTests`,
+`BidiHandWrittenTests`
+- `BidiSplitTests` covers what `BidiTest.txt` leaves out (its header asks for P1 tests of one's own): CR LF, a lone CR,
+  U+0085, U+2029, U+001C-U+001E, text with no separator, empty text. `BidiHandWrittenTests` covers what neither
+  file has (`BidiCharacterTest.txt` 16.0.0 holds nothing above U+FFFF and no lone surrogate; `BidiTest.txt` assumes
+  one line): Adlam and other supplementary RTL text, surrogate pairs and lone surrogates, and L1-L2 over several lines
+  (trailing white space of an interior line, runs reordered per line), each expectation worked out by hand from the
+  rules and commented with them.
+- Check: `test "FullyQualifiedName~Unicode.Bidi"`
+
+### Phase 4: Graphemes, line breaks, script runs
+Delivers: asked 4, 5 · Changes: `Text/Unicode/` (`Graphemes`, `LineBreaks`, `ScriptRuns`),
+`GraphemeConformanceTests`, `LineBreakConformanceTests`, `ScriptRunTests`, `UnicodeScalingTests`
+- Check: `test "FullyQualifiedName~Unicode"`
+
+### Phase 5: Shaping core
+Delivers: asked 1 · Changes: `src/Darkraise/Text/Shaping/` (`.editorconfig`, `README.md`, `ShapingFont`, `TextShaper`,
+`ShapingOptions`, `FontFeature`, `GlyphRun`, `ShapedGlyph`, `ShapingLimits`, `ShapingWarning`), `Shaping/Shapers/`
+(default), `ShapingLayeringTests`, `FontFeatureTests`, notices, AOT checks for `Text/Shaping` and `Shaping/Shapers`
+- Buffer (`hb-buffer`), cmap mapping with variation selectors, normalizer, tags, feature selection and the shaper
+  choice, plan cache, glyph flags, default ignorables; no lookup is applied yet.
+- Check: `test "FullyQualifiedName~Shaping"`: group `basic` passes.
+
+### Phase 6: GDEF and GSUB
+Delivers: asked 1 · Changes: `Shaping/OpenType/` (sanitizer, `GDEF`, the shared context and chaining engine of
+`hb-ot-layout-gsubgpos`, the common tables of `hb-ot-layout-common`, every `GSUB` type), AOT check for
+`Shaping/OpenType`
+- Check: `test "FullyQualifiedName~Shaping"`: groups `basic` and `gsub` pass.
+
+### Phase 7: GPOS
+Delivers: asked 1 · Changes: `Shaping/OpenType/` (every `GPOS` type, mark filtering, zero-width marks)
+- Check: `test "FullyQualifiedName~Shaping"`: groups up to `gpos` pass.
+
+### Phase 8: Variations, `kern`, fallbacks, vertical text
+Delivers: asked 1, 6 · Changes: `Shaping/OpenType/` (`FeatureVariations`, VariationIndex, `kern`), `Shaping/` (fallback
+positioning, spaces, vertical runs, metric budget), `src/Darkraise/Text/Fonts/` (internal metric overloads with
+`GlyphWork`; the CFF bounds path and `GetScales` take the token), `KernTableTests`. The font change voids the three
+font fuzz targets' campaigns, retaken at the end (Gates).
+- Check: `test "FullyQualifiedName~Shaping|FullyQualifiedName~Fonts"` (about two minutes): group `extended` passes, and
+  every font test, `VariableConformanceTests` included, stays green.
+
+### Phase 9: Arabic and Hebrew
+Delivers: asked 2 · Changes: `Shaping/Shapers/` (Arabic family, fallback writer, Hebrew)
+- Check: `test "FullyQualifiedName~Shaping"`: group `arabic` passes.
+
+### Phase 10: Indic, Khmer, Myanmar
+Delivers: asked 2 · Changes: `Shaping/Shapers/` (syllable machines, reordering, dotted circle)
+- Check: `test "FullyQualifiedName~Shaping"`: group `indic` passes.
+
+### Phase 11: USE, Thai, Lao, Hangul
+Delivers: asked 2 · Changes: `Shaping/Shapers/` (USE, Thai and Lao, Hangul, vowel constraints)
+- Check: `test "FullyQualifiedName~Shaping"`: every group passes.
+
+### Phase 12: Font fallback and lines
+Delivers: asked 4, 5 · Changes: `Text/Shaping/` (`FontFallback`, `TextBlock`, `TextStyleRun`, `TextLine`, `LineRun`,
+`LineOverflow`), `FontFallbackTests`, `TextBlockTests`
+- Check: `test "FullyQualifiedName~Shaping.FontFallback|FullyQualifiedName~Shaping.TextBlock"`
+
+### Phase 13: Untrusted input, fuzz, documentation
+Delivers: asked 7 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (two targets), `fuzz/text-*` (seeds, starting
+`corpus/`), `register.json`, `ci.yml`, `ShapingLimitsTests`, `ShapingMalformedTests`, `ShapingThreadingTests`,
+`ShapingCancellationTests`, peak-input tests, `ReadmeUnicodeTests`, `ReadmeShapingTests`, both READMEs, CLAUDE.md
+- Check: `test "FullyQualifiedName~Shaping|FullyQualifiedName~Unicode|FullyQualifiedName~Fuzz|FullyQualifiedName~Aot|FullyQualifiedName~PortedFileHeader"`
+  (about three minutes), and `darkraise-aot`, published locally with NativeAOT under the memory cap, passes
+  `--module Text/Unicode --module Text/Shaping`.
+
+## Sessions
+
+One phase per session, sessions 1 to 13 in phase order; session 13 merges `master` and pushes `feat/text-shaping` for
+the push run · Session 14: Verify — each ends with a handoff note (dforge:handoff)
+
+## Acceptance
+
+- A1 (asked 1): groups `basic`, `gsub`, `gpos` and `extended` pass, and the floor sees every lookup type,
+  `FeatureVariations` and VariationIndex deltas — `ShapingConformanceTests`, `ShapingCorpusFloorTests`
+- A2 (asked 2): groups `arabic`, `indic` and `use` pass over the commit and nightly sets, every exclusion a by-design
+  one `ShapingExclusionTests` re-derives or a `deviation` within D14's bound — `ShapingConformanceTests`,
+  `ShapingExclusionTests`; the nightly set also at gate 6
+- A3 (asked 3): every line of `BidiTest.txt` and `BidiCharacterTest.txt` 16.0.0 gives its levels and order, work per
+  code unit stays under the constant, P1 splits at every B character, and the hand-written supplementary-plane,
+  surrogate and multi-line cases pass — `BidiConformanceTests`, `BidiScalingTests`, `BidiSplitTests`,
+  `BidiHandWrittenTests`
+- A4 (asked 4): every line of `LineBreakTest.txt` 16.0.0 gives its breaks; lines equal what shaping each line alone
+  gives, paragraph separators start a paragraph with its own level, and both overflow modes end every line —
+  `LineBreakConformanceTests`, `TextBlockTests`; graphemes, line breaks and script runs stay under their step
+  constant — `UnicodeScalingTests`
+- A5 (asked 5): every line of `GraphemeBreakTest.txt` 16.0.0 passes; script runs follow UAX #24 (Common, Inherited,
+  extensions, brackets); emoji modifier, ZWJ, flag and variation-selector clusters take one font in D12's order —
+  `GraphemeConformanceTests`, `ScriptRunTests`, `FontFallbackTests`
+- A6 (asked 6): the `kern` cases pass, `GPOS` takes precedence, format 1 and cross-stream subtables appear in
+  `ShapingFont.Warnings`, and a font holding only `morx`/`kerx` shapes as without them — `KernTableTests`,
+  `ShapingConformanceTests`
+- A7 (asked 7, R2): one row per `ShapingLimits` property (by reflection, as `FontLimitsTests`), each value past its
+  range refused: a recursive contextual lookup, a 65-glyph context, a multiple-substitution flood, an operation flood,
+  a shared feature table of 65,535 lookups across varied features (the plan build), a variable font's advances, a
+  vertical run over a CFF font without `VORG`, and a `TextBlock` of 10,000 alternating-script items over a font that
+  multiplies glyphs each fail with `ImageLimitExceededException`; two cursive lookups of opposite direction over 65,536
+  glyphs finish on a 1 MiB thread stack, as do 256 nesting levels; a table with up to 32 bad offsets is repaired and one
+  with 33 dropped, with warnings; a variation store past its load budget is dropped with a warning; a damaged variable
+  glyph's advance and a damaged glyph's vertical origin without `VORG` fail with `MalformedFileException`; a token
+  cancelled before each entry point or during a vertical run's origins stops it; eight threads sharing one
+  `ShapingFont`, and eight calling `BreakLines` on one `TextBlock`, give the single-thread results;
+  `FontFeature.TryParse` refuses malformed and over-long strings — `ShapingLimitsTests`, `ShapingMalformedTests`,
+  `ShapingCancellationTests`, `ShapingThreadingTests`, `FontFeatureTests`; gate 7 in Verify
+- A8 (asked 7, R3): both targets registered with seeds and a starting `corpus/` of 16 entries, so their replay rows
+  run before any campaign; peak-input tests pass; the two new targets and the three font targets phase 8 voids each
+  have a clean 61-minute campaign at the branch head and its ledger line committed — gates 5 and 4
+- A9 (asked 7, R5): floor and exclusion tests pass and the nightly rows pass in the corpus leg — gates 5 and 6; the
+  push run's step `Test (4/4)` takes at most 281 s — the shard check under Gates
+- A10 (asked 7, R6, R7, R58): `PortedFileHeaderTests` passes with every ported file, the README sample tests pass,
+  CS1591 is an error in both folders, the generated tables are current, and the AOT app passes the `Text/Unicode` and
+  `Text/Shaping` checks on linux-x64 in the push run — gate 5 (four platforms at the milestone close, gate 10)
+
+## Gates
+
+- Branch contains master, no new project, conformance pending, ratchet held (gates 1, 2, 3, 12) — budget 1 s each
+- On CI, push run green (gate 5, with gates 15 and 16 and gate 13's scene jobs): `tools/ci-wait.sh --event push` —
+  900 s. Integration check `tools/test.sh --project core --exclude-trait Category=Corpus` (gate 15), CI `ci.yml`:
+  covered by that run, not run on the dev host.
+- Scene budgets (gate 13): its command in `gates.md` — 720 s
+- Untrusted input and documentation (gates 7, 8): judged in Verify by a `dforge:judge-opus` reviewer that did not build
+  the epic — no command
+- Fuzz floor (gate 4): five 61-minute campaigns from the branch nightly at the head after phase 13: `text-shaping`,
+  `text-paragraph`, and `font-sfnt`, `font-woff2` and `font-charstrings`, whose hashed sources phase 8 changes; each
+  taken with `tools/fuzz/run.py take` and its ledger line committed, then `python3 tools/gates/fuzz_floor.py` — 4,500 s
+- Shard time (D15), in Verify: the push run's step `Test (4/4)` from `gh run view <run id> --json jobs` (`startedAt`,
+  `completedAt`) is at most 281 s — 10 s
+- Full corpus and sweep green (gates 6, 14): a `nightly.yml` run dispatched on the branch at its head — 5,400 s; gate
+  14's own check 5 s
+- Review: the Opus review in Verify only; Fable reviews once at the M3 close (rescope 2026-12-14)
+- Known: none recorded on `master` at 0246f4266; the build logs any it meets.
+
+## Log
+
+- 2026-12-16, panel round 1: 29 findings, all confirmed and fixed: HarfBuzz 11.4.5 limits, a cap fails the call;
+  budgeted, cancellable metrics and sanitizing; linear bidi written from the specification; P1 paragraphs; graphemes;
+  overflow modes; Device tables read past; `ms-use` inputs; per-phase case groups run with the nightly set on the dev
+  host; closed exclusion reasons; whole-input fuzz fonts; owner decisions 4 and 5; shard and table budgets.
+- 2026-12-16, panel round 2 (feasibility, verification): 12 confirmed and fixed: re-derived by-design exclusions (651 of
+  5,959) and a capped `deviation`; phase 5 split again; font campaigns retaken; vertical origins budgeted; HarfBuzz's
+  shaper choice in the generator; `*` expectations, fuzz corpora, P1 tests, `metadata-raw`, the 281 s shard bound.
+- 2026-12-16, panel round 3 (risk): 13 confirmed and fixed: cursive reversal as a loop; a `TextBlock` budget; argument
+  checks before font reads and a bounds-checked reader; HarfBuzz's 32-edit repair; budgeted plan building; enumerator
+  scaling and hand-written bidi tests; wider fuzzing; `GetScales` token; limit ranges; bounded parsing; decision 6.
