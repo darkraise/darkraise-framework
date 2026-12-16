@@ -84,6 +84,8 @@ public sealed class QsSaveDb(DbContextOptions<QsSaveDb> options) : DbContext(opt
         {
             stamp.Property(s => s.Id).ValueGeneratedNever();
             stamp.Property(s => s.Version).ValueGeneratedOnAddOrUpdate();
+            // SQL Server reads the values of a table with triggers back after them; the others ignore the declaration.
+            stamp.ToTable(table => table.HasTrigger("drt_bump_insert").HasTrigger("drt_bump_update"));
             // MySQL generates on add only an AUTO_INCREMENT key or a column default: the table's DEFAULT 0 is declared.
             if (Options.By(postgres: false, mysql: true, sqlserver: false))
                 stamp.Property(s => s.Version).HasDefaultValueSql("0");
@@ -101,6 +103,13 @@ public sealed class QsSaveDb(DbContextOptions<QsSaveDb> options) : DbContext(opt
 // saving entities; the others stay in Behaviour/Postgres under the same class name.
 public static class ContextSavingServerAcceptance
 {
+    // The insert's column list: SQL Server writes the columns it returns behind it, before VALUES.
+    private static string InsertedColumns(string line)
+    {
+        int insert = line.IndexOf("INSERT INTO", StringComparison.Ordinal);
+        return line[insert..line.IndexOf(')', insert)];
+    }
+
     private static string CodedTable(ServerScope scope) =>
         scope.Ddl(
             "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
@@ -342,9 +351,7 @@ public static class ContextSavingServerAcceptance
         ];
         Check.True(inserts.Length > 0, "the insert is logged");
         Check.True(
-            inserts.All(line =>
-                !line[..line.IndexOf("VALUES", StringComparison.Ordinal)].Contains(Q(scope, "Id"), StringComparison.Ordinal)
-            ),
+            inserts.All(line => !InsertedColumns(line).Contains(Q(scope, "Id"), StringComparison.Ordinal)),
             "the generated key is omitted from the INSERT"
         );
 
@@ -431,8 +438,8 @@ public static class ContextSavingServerAcceptance
                 .Where(line => line.Contains("INSERT INTO " + Q(scope, "Defaulted"), StringComparison.Ordinal)),
         ];
         Check.Equal(2, defaultedInserts.Length, "two inserts");
-        string first = defaultedInserts[0][..defaultedInserts[0].IndexOf("VALUES", StringComparison.Ordinal)];
-        string second = defaultedInserts[1][..defaultedInserts[1].IndexOf("VALUES", StringComparison.Ordinal)];
+        string first = InsertedColumns(defaultedInserts[0]);
+        string second = InsertedColumns(defaultedInserts[1]);
         Check.True(
             !first.Contains(Q(scope, "Level"), StringComparison.Ordinal)
                 && !first.Contains(Q(scope, "Created"), StringComparison.Ordinal),
@@ -464,10 +471,7 @@ public static class ContextSavingServerAcceptance
             )
                 && statements
                     .Where(line => line.Contains("INSERT", StringComparison.Ordinal))
-                    .All(line =>
-                        !line[..line.IndexOf("VALUES", StringComparison.Ordinal)]
-                            .Contains(Q(scope, "Version"), StringComparison.Ordinal)
-                    ),
+                    .All(line => !InsertedColumns(line).Contains(Q(scope, "Version"), StringComparison.Ordinal)),
             "a generated property is never written"
         );
     }

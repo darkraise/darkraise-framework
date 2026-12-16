@@ -32,14 +32,21 @@ public static class Querying
         Check.Equal(1, found.Count, "rows the transaction inserted");
         Check.Equal("Uncommitted", found[0].Name, "the uncommitted row's name");
         Check.Equal(Rows.Count + 1, await shop.Patrons.CountAsync(cancellation).ConfigureAwait(false), "rows in the transaction");
-        await using (QueryShop other = oracle.Context())
-        {
-            Check.Equal(
-                0,
-                await other.Patrons.CountAsync(p => p.Id == 99, cancellation).ConfigureAwait(false),
-                "another context's rows"
-            );
-        }
+        await oracle
+            .Scope.UnseenElsewhereAsync(
+                "Patrons",
+                async () =>
+                {
+                    await using QueryShop other = oracle.Context();
+                    Check.Equal(
+                        0,
+                        await other.Patrons.CountAsync(p => p.Id == 99, cancellation).ConfigureAwait(false),
+                        "another context's rows"
+                    );
+                },
+                cancellation
+            )
+            .ConfigureAwait(false);
 
         await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
         Check.Equal(

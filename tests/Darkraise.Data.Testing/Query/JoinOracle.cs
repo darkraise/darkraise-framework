@@ -313,9 +313,13 @@ public sealed class JoinOracle : IAsyncDisposable
             .ConfigureAwait(false);
     }
 
+    // `into` begins with the table's quoted name.
     private Task InsertAsync(string into, IEnumerable<string> rows, CancellationToken cancellation) =>
         Scope.ExecuteAsync(
-            $"INSERT INTO {Scope.Quoted(into)} VALUES {string.Join(", ", rows.Select(row => $"({row})"))}",
+            Scope.WithKeys(
+                into.Split('"')[1],
+                $"INSERT INTO {Scope.Quoted(into)} VALUES {string.Join(", ", rows.Select(row => $"({row})"))}"
+            ),
             cancellation
         );
 

@@ -214,7 +214,10 @@ public static class Saving
         await scope.ExecuteAsync(NoteTable(scope), cancellation).ConfigureAwait(false);
         await scope
             .ExecuteAsync(
-                $"INSERT INTO {Q(scope, "Note")} ({Q(scope, "Id")}, {Q(scope, "Body")}, {Q(scope, "Topic")}) VALUES (41, 'sql', 't')",
+                scope.WithKeys(
+                    "Note",
+                    $"INSERT INTO {Q(scope, "Note")} ({Q(scope, "Id")}, {Q(scope, "Body")}, {Q(scope, "Topic")}) VALUES (41, 'sql', 't')"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
@@ -259,7 +262,7 @@ public static class Saving
         string empty = scope.Ddl(
             "INSERT INTO \"DefaultsOnly\" DEFAULT VALUES",
             "INSERT INTO `DefaultsOnly` () VALUES ()",
-            "INSERT INTO [DefaultsOnly] DEFAULT VALUES"
+            "INSERT INTO [DefaultsOnly] OUTPUT INSERTED.[Id], INSERTED.[Created] DEFAULT VALUES"
         );
         Check.True(log.Lines.Any(line => line.Contains(empty, StringComparison.Ordinal)), "an insert that writes no column");
         Check.True(defaults.Id > 0 && defaults.Created != default, "the key and the default are read back");

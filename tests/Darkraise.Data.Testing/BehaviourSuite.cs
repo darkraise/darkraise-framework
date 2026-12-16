@@ -548,6 +548,11 @@ public static class BehaviourSuite
 #endif
 #if DATA_DRIVER_SQLSERVER
         Test(Behaviour.SqlServer.ProviderBasics.Sqlserver_provider_basics_reads, "sqlserver"),
+        Test(Behaviour.SqlServer.Saving.Sqlserver_saving_triggers, "sqlserver"),
+        Test(Behaviour.SqlServer.Saving.Sqlserver_saving_retries, "sqlserver"),
+        Test(Behaviour.SqlServer.Saving.Sqlserver_identity_values, "sqlserver"),
+        Test(Behaviour.SqlServer.RowVersions.Sqlserver_row_versions, "sqlserver"),
+        Test(Behaviour.SqlServer.Savepoints.Sqlserver_savepoints, "sqlserver"),
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_opens_from_options_and_string, "sqlserver"),
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_wrong_password_and_database, "sqlserver"),
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_validation, "sqlserver"),

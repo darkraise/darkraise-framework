@@ -881,9 +881,12 @@ public static class Relationships
 
             await scope
                 .ExecuteAsync(
-                    Sql(
-                        scope,
-                        $"INSERT INTO \"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\") VALUES ({updated.Id}, {kept}, 1, {scope.Ddl("now()", "now()", "SYSUTCDATETIME()")})"
+                    scope.WithKeys(
+                        "Order",
+                        Sql(
+                            scope,
+                            $"INSERT INTO \"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\") VALUES ({updated.Id}, {kept}, 1, {scope.Ddl("now()", "now()", "SYSUTCDATETIME()")})"
+                        )
                     ),
                     cancellation
                 )
@@ -921,7 +924,13 @@ public static class Relationships
             );
 
             await scope
-                .ExecuteAsync(Sql(scope, $"INSERT INTO \"Customer\" (\"Id\", \"Name\") VALUES ({gone}, 'back')"), cancellation)
+                .ExecuteAsync(
+                    scope.WithKeys(
+                        "Customer",
+                        Sql(scope, $"INSERT INTO \"Customer\" (\"Id\", \"Name\") VALUES ({gone}, 'back')")
+                    ),
+                    cancellation
+                )
                 .ConfigureAwait(false);
             Check.Equal(3, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the same save, cause removed");
         }

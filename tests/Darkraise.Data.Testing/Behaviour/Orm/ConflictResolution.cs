@@ -426,11 +426,18 @@ public static class ConflictResolution
                 uncommitted.GetValue<decimal>(nameof(Bank.Account.Balance)),
                 "inside a user transaction the database values are that transaction's uncommitted row"
             );
-            Check.Equal(
-                75m,
-                (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).Single(a => a.Id == 4).Balance,
-                "another session does not see the uncommitted update"
-            );
+            await oracle
+                .Scope.UnseenElsewhereAsync(
+                    "Accounts",
+                    async () =>
+                        Check.Equal(
+                            75m,
+                            (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).Single(a => a.Id == 4).Balance,
+                            "another session does not see the uncommitted update"
+                        ),
+                    cancellation
+                )
+                .ConfigureAwait(false);
             Check.Equal(75m, dee.Balance, "the entity keeps its value");
             await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
         }

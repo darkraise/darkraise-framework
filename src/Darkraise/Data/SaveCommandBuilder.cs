@@ -676,8 +676,17 @@ internal static class SaveCommandBuilder
         SqlColumn[] readBack = dialect.SupportsReturning ? Columns(returning) : [];
         return kind switch
         {
-            SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), readBack)),
-            SaveKind.Update => dialect.Generate(new UpdateStatement(table, Columns(written), key, readBack) { Tokens = checks }),
+            SaveKind.Insert => dialect.Generate(
+                new InsertStatement(table, Columns(written), readBack)
+                {
+                    Key = key,
+                    HasTriggers = type.HasTriggers,
+                    WrittenIdentity = written.Select(i => type.Properties[i]).FirstOrDefault(p => p.IsIdentity)?.Column,
+                }
+            ),
+            SaveKind.Update => dialect.Generate(
+                new UpdateStatement(table, Columns(written), key, readBack) { Tokens = checks, HasTriggers = type.HasTriggers }
+            ),
             _ => dialect.Generate(new DeleteStatement(table, key) { Tokens = checks }),
         };
     }

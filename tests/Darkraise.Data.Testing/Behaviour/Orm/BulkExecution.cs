@@ -40,10 +40,17 @@ public static class BulkExecution
             Check.Equal(1, changed, "a bulk update sees the row the transaction saved");
             List<Bank.Account> inside = await bank.Accounts.AsNoTracking().ToListAsync(cancellation).ConfigureAwait(false);
             Check.Equal(30m, inside.Single(a => a.Owner == Owner).Balance, "the transaction reads the bulk update's value");
-            Check.True(
-                (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).All(a => a.Owner != Owner),
-                "another session sees nothing of the open transaction"
-            );
+            await oracle
+                .Scope.UnseenElsewhereAsync(
+                    "Accounts",
+                    async () =>
+                        Check.True(
+                            (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).All(a => a.Owner != Owner),
+                            "another session sees nothing of the open transaction"
+                        ),
+                    cancellation
+                )
+                .ConfigureAwait(false);
             int removed = await bank
                 .Accounts.Where(a => a.Owner == Owner || a.Id == 1)
                 .ExecuteDeleteAsync(cancellation)

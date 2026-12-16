@@ -64,8 +64,11 @@ internal static class SaveExecutor
         var progress = new Progress();
         long written = 0;
         ContextTransaction? user = context.Connection.Transaction;
-        // A statement read back by a select of its own runs with it in a transaction, so a failed select undoes it.
-        bool alone = commands.Count == 1 && commands[0].ReadBackSql is null;
+        // A statement read back by a select of its own, in its text or beside it, runs with it in a transaction, so a failed
+        // select undoes it.
+        bool alone =
+            commands is [{ ReadBackSql: null } lone]
+            && !context.Options.Provider!.Dialect.ReadsPastTriggers(lone.Entry.EntityType.HasTriggers, lone.ReturningCount);
         if (commands.Count > 0)
         {
             try
@@ -131,6 +134,7 @@ internal static class SaveExecutor
                 context.Connection.Log?.FailedOnce(error);
                 throw Failure(
                     manager,
+                    context.Options.Provider!.Dialect,
                     error,
                     EntriesOf(error, commands, chainAt, progress),
                     SaveOutcome.Classify(phase, error),
@@ -526,28 +530,40 @@ internal static class SaveExecutor
             long written = 0;
             int answered = 0;
             // Where each statement reads its own count, one that failed on the server answers 0 rows and the statements behind
-            // it run on, so a check that fails is thrown only once the whole answer held no error of the server's.
+            // it run on, so a check that fails is thrown only once the whole answer held no error of the server's but one
+            // of a later statement: that one may only follow from the write the failed check found missing.
             bool ownCounts = dialect.RowCountStatement is not null;
             DbUpdateException? failure = null;
-            for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1)
+            int failedAt = 0;
+            try
             {
-                if (i > start && !await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
-                    throw new DatabaseProtocolException($"The batch answered {answered} of its {statements} statements.");
-                try
+                for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1)
                 {
-                    written += chainAt[i] is { } chain
-                        ? await ReadChainAsync(manager, reader, commands, chain, readBack, cancellationToken)
-                            .ConfigureAwait(false)
-                        : await ReadResultAsync(manager, reader, commands[i], ownCounts, readBack, i, cancellationToken)
-                            .ConfigureAwait(false);
+                    if (i > start && !await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+                        throw new DatabaseProtocolException($"The batch answered {answered} of its {statements} statements.");
+                    try
+                    {
+                        written += chainAt[i] is { } chain
+                            ? await ReadChainAsync(manager, reader, commands, chain, readBack, cancellationToken)
+                                .ConfigureAwait(false)
+                            : await ReadResultAsync(manager, reader, commands[i], ownCounts, readBack, i, cancellationToken)
+                                .ConfigureAwait(false);
+                    }
+                    catch (DbUpdateException error) when (ownCounts && failure is null)
+                    {
+                        failure = error;
+                        failedAt = answered + (takeSavepoint is null ? 0 : 1);
+                    }
+                    catch (DbUpdateException) when (ownCounts) { }
+                    answered += chainAt[i] is null ? commands[i].Statements : 1;
                 }
-                catch (DbUpdateException error) when (ownCounts)
-                {
-                    failure ??= error;
-                }
-                answered += chainAt[i] is null ? commands[i].Statements : 1;
+                while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
             }
-            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+            catch (DatabaseServerException error)
+                when (failure is not null && !error.IsTransient && !error.OutcomeUnknown && error.StatementIndex > failedAt)
+            {
+                throw failure;
+            }
             return failure is null ? written : throw failure;
         }
     }
@@ -829,6 +845,7 @@ internal static class SaveExecutor
 
     private static DbUpdateException Failure(
         StateManager manager,
+        SqlDialect dialect,
         DatabaseException cause,
         List<InternalEntry> entries,
         (bool IsTransient, bool OutcomeUnknown) outcome,
@@ -836,6 +853,7 @@ internal static class SaveExecutor
     )
     {
         string types = string.Join(", ", entries.Select(entry => entry.EntityType.DisplayName).Distinct());
+        string? hint = cause is DatabaseServerException { ErrorNumber: int number } ? dialect.RefusedSaveHint(number) : null;
         return new DbUpdateException(
             (
                 transactionLost
@@ -845,7 +863,9 @@ internal static class SaveExecutor
                 : outcome.OutcomeUnknown
                     ? $"The save of {Count(entries.Count)} ({types}) failed, and whether it was written is unknown: {cause.Message}"
                 : $"The save of {Count(entries.Count)} ({types}) failed and wrote nothing: {cause.Message}"
-            ) + manager.KeysOf(entries),
+            )
+                + (hint is null ? "" : " " + hint)
+                + manager.KeysOf(entries),
             [.. entries.Select(entry => entry.ToEntityEntry())],
             outcome.IsTransient,
             outcome.OutcomeUnknown,

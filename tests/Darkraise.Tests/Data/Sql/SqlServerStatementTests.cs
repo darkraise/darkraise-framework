@@ -41,9 +41,10 @@ public sealed class SqlServerStatementTests
             Dialect.Generate(new InsertStatement(Table, [], [Id]))
         );
         Assert.Equal(
-            "SET IDENTITY_INSERT [dbo].[Rows] ON; INSERT INTO [dbo].[Rows] ([Id], [Age]) VALUES (@p0, @p1); "
+            "IF COLUMNPROPERTY(OBJECT_ID(N'[dbo].[Rows]'), N'Id', 'IsIdentity') = 1 SET IDENTITY_INSERT [dbo].[Rows] ON; "
+                + "INSERT INTO [dbo].[Rows] ([Id], [Age]) VALUES (@p0, @p1); "
                 + "SELECT ROWCOUNT_BIG()",
-            Dialect.Generate(new InsertStatement(Table, [Id, Age], []) { WritesIdentity = true })
+            Dialect.Generate(new InsertStatement(Table, [Id, Age], []) { WrittenIdentity = "Id" })
         );
         Assert.Equal(
             "UPDATE [dbo].[Rows] SET [Age] = @p0 OUTPUT INSERTED.[Version] WHERE [Id] = @p1 AND [Version] = @p2",

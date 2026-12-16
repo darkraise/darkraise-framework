@@ -13,6 +13,10 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     // A table variable's name is the batch's own, and no model name reaches a place where it could be read.
     private const string KeyTable = "@keys";
 
+    // "The target table of the DML statement cannot have any enabled triggers if the statement contains an OUTPUT clause
+    // without INTO clause."
+    private const int OutputOnTriggers = 334;
+
     private SqlServerSqlDialect() { }
 
     public static SqlServerSqlDialect Instance { get; } = new();
@@ -371,15 +375,28 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     public override string? RowCountStatement => "SELECT ROWCOUNT_BIG()";
 
     /// <inheritdoc/>
-    // The setting ends with the parameterized statement it is sent in, also after an error.
-    private protected override string ExplicitIdentity(SqlTable table) => "SET IDENTITY_INSERT " + Table(table) + " ON; ";
+    // The setting ends with the parameterized statement it is sent in, also after an error. The server refuses it for a
+    // table without an identity (8106), which a model may well map with a key it numbers by convention.
+    private protected override string ExplicitIdentity(SqlTable table, string column) =>
+        $"IF COLUMNPROPERTY(OBJECT_ID({Literal(Table(table))}), {Literal(column)}, 'IsIdentity') = 1 "
+        + $"SET IDENTITY_INSERT {Table(table)} ON; ";
+
+    /// <inheritdoc/>
+    public override bool ReadsPastTriggers(bool hasTriggers, int returned) => hasTriggers && returned > 0;
+
+    /// <inheritdoc/>
+    public override string? RefusedSaveHint(int number) =>
+        number == OutputOnTriggers
+            ? "The table has a trigger the model does not declare, so the values the save reads back cannot be returned: "
+                + "declare it with ToTable(t => t.HasTrigger(\"name\"))."
+            : null;
 
     /// <inheritdoc/>
     /// <remarks>
     /// OUTPUT without INTO is refused on a table with triggers (error 334), and with it returns the values from before
     /// they ran: the insert collects the keys the server generated, and the values are read from the table afterwards.
     /// </remarks>
-    private protected override string? InsertPastTriggers(InsertStatement statement)
+    private protected override string InsertPastTriggers(InsertStatement statement)
     {
         SqlColumn[] generated = [.. statement.Key.Where(key => statement.Returning.Contains(key))];
         string insert = InsertText(
@@ -432,7 +449,7 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     }
 
     /// <inheritdoc/>
-    private protected override string? UpdatePastTriggers(UpdateStatement statement)
+    private protected override string UpdatePastTriggers(UpdateStatement statement)
     {
         var text = new StringBuilder(UpdateText(statement with { Returning = [] }));
         text.Append("; SELECT ").AppendJoin(", ", statement.Returning.Select(column => Written(column, "t")));

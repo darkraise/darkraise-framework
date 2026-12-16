@@ -505,27 +505,36 @@ internal abstract class SqlDialect
     public string Generate(InsertStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        string identity = statement.WritesIdentity ? ExplicitIdentity(statement.Table) : "";
-        if (statement.HasTriggers && statement.Returning.Count > 0 && InsertPastTriggers(statement) is { } read)
-            return identity + read;
+        string identity = statement.WrittenIdentity is { } column ? ExplicitIdentity(statement.Table, column) : "";
+        if (ReadsPastTriggers(statement.HasTriggers, statement.Returning.Count))
+            return identity + InsertPastTriggers(statement);
         var text = new StringBuilder(identity).Append(InsertText(statement, Output(statement.Returning)));
         return Finished(text, statement.Returning);
     }
 
     /// <summary>
-    /// The text that lets the insert it precedes write the identity column of <paramref name="table"/>; empty where the
-    /// server takes such an insert as it is.
+    /// The text that lets the insert it precedes write <paramref name="column"/> of <paramref name="table"/>, which the
+    /// model takes for an identity; empty where the server takes such an insert as it is.
     /// </summary>
-    private protected virtual string ExplicitIdentity(SqlTable table) => "";
+    private protected virtual string ExplicitIdentity(SqlTable table, string column) => "";
 
     /// <summary>
-    /// The text of an insert into a table with triggers that reads its values back after they ran; null where the insert
-    /// alone does.
+    /// Whether a save's statement on a table the model declares triggers for reads its <paramref name="returned"/> values
+    /// back with a second statement of the same text, after the triggers ran. The second may fail once the first has
+    /// written, so such a text runs in a transaction.
     /// </summary>
-    private protected virtual string? InsertPastTriggers(InsertStatement statement) => null;
+    public virtual bool ReadsPastTriggers(bool hasTriggers, int returned) => false;
+
+    /// <summary>The text of an insert that <see cref="ReadsPastTriggers"/>.</summary>
+    private protected virtual string InsertPastTriggers(InsertStatement statement) =>
+        throw new NotSupportedException($"{ProductName} reads an insert's values back in the insert itself.");
 
     /// <summary>The text of an update as <see cref="InsertPastTriggers"/> writes an insert's.</summary>
-    private protected virtual string? UpdatePastTriggers(UpdateStatement statement) => null;
+    private protected virtual string UpdatePastTriggers(UpdateStatement statement) =>
+        throw new NotSupportedException($"{ProductName} reads an update's values back in the update itself.");
+
+    /// <summary>What a save the server refused with error <paramref name="number"/> lacks in its model; null when nothing.</summary>
+    public virtual string? RefusedSaveHint(int number) => null;
 
     /// <summary>
     /// The insert's text up to its values, <paramref name="output"/> (with its leading space, or empty) written before them.
@@ -556,8 +565,8 @@ internal abstract class SqlDialect
     public string Generate(UpdateStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        if (statement.HasTriggers && statement.Returning.Count > 0 && UpdatePastTriggers(statement) is { } read)
-            return read;
+        if (ReadsPastTriggers(statement.HasTriggers, statement.Returning.Count))
+            return UpdatePastTriggers(statement);
         return Finished(new StringBuilder(UpdateText(statement)), statement.Returning);
     }
 

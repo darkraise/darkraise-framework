@@ -27,8 +27,8 @@ internal sealed record InsertStatement(SqlTable Table, IReadOnlyList<SqlColumn> 
     /// <summary>Whether the model declares triggers on the table, so the returned values are read after they ran.</summary>
     public bool HasTriggers { get; init; }
 
-    /// <summary>Whether <see cref="Written"/> holds the table's identity column.</summary>
-    public bool WritesIdentity { get; init; }
+    /// <summary>The column of <see cref="Written"/> the model has the database number itself; null when none is written.</summary>
+    public string? WrittenIdentity { get; init; }
 }
 
 /// <summary>

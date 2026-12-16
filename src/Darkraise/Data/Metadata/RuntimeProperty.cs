@@ -51,6 +51,18 @@ internal sealed class RuntimeProperty(
 
     public string? DefaultValueSql { get; } = defaultValueSql;
 
+    /// <summary>Whether the column is the database's identity: an integer generated on add from no configured default.</summary>
+    public bool IsIdentity
+    {
+        get
+        {
+            Type type = Nullable.GetUnderlyingType(ClrType) ?? ClrType;
+            return Generated == ValueGeneration.OnAdd
+                && DefaultValueSql is null
+                && (type == typeof(short) || type == typeof(int) || type == typeof(long));
+        }
+    }
+
     /// <summary>The collation written after the column's type; null for the database's default.</summary>
     /// <remarks>The property's own while the model is built; the model build then sets the resolved one.</remarks>
     public string? Collation { get; internal set; }

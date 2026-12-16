@@ -184,7 +184,10 @@ public static class SavingFailures
             .ConfigureAwait(false);
         await scope
             .ExecuteAsync(
-                $"INSERT INTO {Q(scope, "Note")} ({Q(scope, "Id")}, {Q(scope, "Body")}, {Q(scope, "Topic")}) VALUES (1, 'old', 't')",
+                scope.WithKeys(
+                    "Note",
+                    $"INSERT INTO {Q(scope, "Note")} ({Q(scope, "Id")}, {Q(scope, "Body")}, {Q(scope, "Topic")}) VALUES (1, 'old', 't')"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);

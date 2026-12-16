@@ -1180,12 +1180,21 @@ public static class LinqQueriesServerAcceptance
                 await shop.Patrons.CountAsync(p => p.Name == "NotYetCommitted", cancellation).ConfigureAwait(false),
                 "the transaction's own query sees its uncommitted row"
             );
-            await using (QueryShop other = oracle.Context())
-                Check.Equal(
-                    0,
-                    await other.Patrons.CountAsync(p => p.Id == 500, cancellation).ConfigureAwait(false),
-                    "another connection does not"
-                );
+            await oracle
+                .Scope.UnseenElsewhereAsync(
+                    "Patrons",
+                    async () =>
+                    {
+                        await using QueryShop other = oracle.Context();
+                        Check.Equal(
+                            0,
+                            await other.Patrons.CountAsync(p => p.Id == 500, cancellation).ConfigureAwait(false),
+                            "another connection does not"
+                        );
+                    },
+                    cancellation
+                )
+                .ConfigureAwait(false);
             await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
         }
         Check.Equal(

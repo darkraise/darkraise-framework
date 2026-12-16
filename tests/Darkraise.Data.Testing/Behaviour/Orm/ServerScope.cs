@@ -112,6 +112,38 @@ public abstract partial class ServerScope : IAsyncDisposable
     [GeneratedRegex(@"\binformation_schema\.\w+|\b(?:table|schema)_(?:name|schema)\b", RegexOptions.CultureInvariant)]
     private static partial Regex InformationSchemaName();
 
+    /// <summary>
+    /// <paramref name="insert"/>, an insert that names the keys of <paramref name="table"/>: SQL Server takes one into an
+    /// identity column only with the table's IDENTITY_INSERT on, and refuses the setting for a table without one.
+    /// </summary>
+    public string WithKeys(string table, string insert)
+    {
+        string set = $"IF OBJECTPROPERTY(OBJECT_ID(N'[{table}]'), 'TableHasIdentity') = 1 SET IDENTITY_INSERT [{table}]";
+        return By(insert, insert, $"{set} ON; {insert}; {set} OFF");
+    }
+
+    /// <summary>
+    /// Checks that another session does not see what an open transaction wrote to <paramref name="table"/>:
+    /// <paramref name="judge"/> reads the rows last committed, or, on SQL Server without READ_COMMITTED_SNAPSHOT, where a
+    /// reader waits for the writer, a read that may not wait fails on the writer's lock.
+    /// </summary>
+    public async Task UnseenElsewhereAsync(string table, Func<Task> judge, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(judge);
+        if (By(postgres: true, mysql: true, sqlserver: false))
+        {
+            await judge().ConfigureAwait(false);
+            return;
+        }
+        DatabaseServerException locked = await Check
+            .ThrowsAsync<DatabaseServerException>(
+                () => ExecuteAsync($"SET LOCK_TIMEOUT 0; SELECT * FROM [{table}]; SET LOCK_TIMEOUT -1", cancellationToken),
+                $"another session's read of {table} under the open transaction's lock"
+            )
+            .ConfigureAwait(false);
+        Check.Equal(1222, locked.ErrorNumber, "the error of a read that may not wait for a lock");
+    }
+
     /// <summary>Runs one statement (DDL, or SQL a test checks against) on a connection of the scope's source.</summary>
     public async Task ExecuteAsync(string sql, CancellationToken cancellationToken)
     {

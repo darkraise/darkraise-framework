@@ -75,7 +75,7 @@ internal static class SchemaOperations
             foreach (RuntimeProperty property in type.Properties.Where(property => !property.IsSystemColumn))
             {
                 CheckLength(problems, "column", property.Column, mapping);
-                bool identity = IsIdentity(property);
+                bool identity = property.IsIdentity;
                 if (
                     property.Generated != ValueGeneration.Never
                     && !identity
@@ -167,15 +167,6 @@ internal static class SchemaOperations
             DeleteBehavior.Restrict => ReferentialAction.Restrict,
             _ => ReferentialAction.NoAction,
         };
-
-    // An identity integer: generated on add from no configured default (spec ruling: "Decision 18's identity integer").
-    private static bool IsIdentity(RuntimeProperty property)
-    {
-        Type type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-        return property.Generated == ValueGeneration.OnAdd
-            && property.DefaultValueSql is null
-            && (type == typeof(short) || type == typeof(int) || type == typeof(long));
-    }
 
     // Saving generates the value of a sole Guid key itself, so its column needs no default.
     private static bool IsSoleGuidKey(RuntimeEntityType type, RuntimeProperty property) =>
