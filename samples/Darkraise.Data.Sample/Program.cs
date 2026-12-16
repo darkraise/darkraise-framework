@@ -13,19 +13,29 @@ internal static class Program
         if (ReadArguments(args) is not ({ } provider, { } connection))
         {
             await Console.Error.WriteLineAsync(
-                "usage: darkraise-data-sample [--provider postgres|mysql] [--connection <string>]"
+                "usage: darkraise-data-sample [--provider postgres|mysql|sqlserver] [--connection <string>]"
             );
             await Console.Error.WriteLineAsync($"       or set {ProviderVariable} and {ConnectionVariable}");
             return 2;
         }
 
         await using var services = new ServiceContainer();
-        if (provider == Provider.MySql)
-            services.AddDbContext<CatalogueContext>(options => options.UseMySql(connection, mysql => mysql.ManageDatabase()));
-        else
-            services.AddDbContext<CatalogueContext>(options =>
-                options.UsePostgres(connection, postgres => postgres.ManageDatabase())
-            );
+        switch (provider)
+        {
+            case Provider.Postgres:
+                services.AddDbContext<CatalogueContext>(options =>
+                    options.UsePostgres(connection, postgres => postgres.ManageDatabase())
+                );
+                break;
+            case Provider.MySql:
+                services.AddDbContext<CatalogueContext>(options => options.UseMySql(connection, mysql => mysql.ManageDatabase()));
+                break;
+            case Provider.SqlServer:
+                services.AddDbContext<CatalogueContext>(options =>
+                    options.UseSqlServer(connection, sqlserver => sqlserver.ManageDatabase())
+                );
+                break;
+        }
         var contexts = new Contexts(services);
         var scenarios = new Scenarios(contexts, provider);
 
@@ -72,6 +82,7 @@ internal static class Program
         {
             "postgres" => Provider.Postgres,
             "mysql" => Provider.MySql,
+            "sqlserver" => Provider.SqlServer,
             _ => null,
         };
         return (chosen, string.IsNullOrWhiteSpace(connection) ? null : connection);
@@ -107,6 +118,7 @@ internal enum Provider
 {
     Postgres,
     MySql,
+    SqlServer,
 }
 
 /// <summary>Gives each use a new context in a new scope, as a request-scoped application does.</summary>

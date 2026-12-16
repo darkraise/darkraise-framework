@@ -516,14 +516,25 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
-  # The behaviour suite under the JIT and as the NativeAOT app run in two jobs against servers of their own; data-agree
-  # compares their counts.
+  # The behaviour suite runs in legs, one per provider, and two for SQL Server, whose rows on both versions do not fit the
+  # bound: under the JIT in the build that holds every provider, and as the NativeAOT app built with the leg's provider
+  # alone, each against the leg's own servers; data-agree compares the two runs of each leg. A leg's servers are written out here on purpose: a server missing from the
+  # file servers.py wrote fails the run. Each minimum is the exact number of results, none of which can skip.
   data-jit:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
     if: ${{ inputs.database && inputs.only == '' }}
+    name: data-jit (${{ matrix.leg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: postgres, provider: postgres, servers: 'postgres-14,postgres-18', minimum: 698 }
+          - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
+          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 314 }
+          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 314 }
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -566,20 +577,21 @@ jobs:
       - name: Start database servers
         id: data-servers
         if: ${{ !cancelled() }}
+        env:
+          SERVERS: ${{ matrix.servers }}
         run: |
           tools/ci-tool-check.sh openssl
-          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json" ${SERVERS//,/ }
 
-      # The ids are written out here on purpose: a server missing from the file the script wrote fails the run.
       - name: Data tests
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
         timeout-minutes: 11
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022,sqlserver-2025
+          DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 1394
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests ${{ matrix.minimum }}
           --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       - name: Stop database servers
@@ -600,7 +612,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: data-results-${{ env.DATA_CALL }}
+          name: data-results-${{ matrix.leg }}-${{ env.DATA_CALL }}
           path: test-results/data
           if-no-files-found: ignore
           retention-days: 7
@@ -615,6 +627,15 @@ jobs:
       contents: read
       actions: read
     if: ${{ inputs.database && inputs.only == '' }}
+    name: data-aot (${{ matrix.leg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: postgres, provider: postgres, servers: 'postgres-14,postgres-18', minimum: 698 }
+          - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
+          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 314 }
+          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 314 }
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -654,27 +675,28 @@ jobs:
         id: data-aot
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
-          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2
+          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=${{ matrix.provider }} -o "$RUNNER_TEMP/data-aot" -m:2
 
       # The script names a Compose project per run and job, and the runner is discarded with the job, so a killed job
       # leaves no server behind.
       - name: Start database servers
         id: data-servers
         if: ${{ !cancelled() }}
+        env:
+          SERVERS: ${{ matrix.servers }}
         run: |
           tools/ci-tool-check.sh openssl
-          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json" ${SERVERS//,/ }
 
-      # The same servers file and the same required ids as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 11
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022,sqlserver-2025
+          DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}
         run: >-
           "$RUNNER_TEMP/data-aot/darkraise-data-tests"
-          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 1394
+          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests ${{ matrix.minimum }}
 
       - name: Stop database servers
         if: always()
@@ -694,7 +716,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: data-aot-results-${{ env.DATA_CALL }}
+          name: data-aot-results-${{ matrix.leg }}-${{ env.DATA_CALL }}
           path: test-results/data-aot
           if-no-files-found: ignore
           retention-days: 7
@@ -719,7 +741,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: data-results-${{ env.DATA_CALL }}
+          pattern: data-results-*-${{ env.DATA_CALL }}
           path: test-results/data
 
       - name: Download data-aot-results
@@ -727,13 +749,23 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: data-aot-results-${{ env.DATA_CALL }}
+          pattern: data-aot-results-*-${{ env.DATA_CALL }}
           path: test-results/data-aot
 
-      # Both hosts of the suite ran the same number of tests and skipped the same number.
+      # For each leg the two hosts ran the same number of tests and skipped the same number, so the build with that
+      # provider alone lost no row. A pattern download puts each artifact into a directory of its name; one that is missing
+      # reads as no results, which is a difference.
       - name: Data runs agree
         if: ${{ steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}
-        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
+        run: |
+          status=0
+          for leg in postgres mysql sqlserver-2022 sqlserver-2025; do
+            echo "== $leg"
+            python3 tools/ci-summary.py --same-counts \
+              "data=test-results/data/data-results-$leg-$DATA_CALL" \
+              "data-aot=test-results/data-aot/data-aot-results-$leg-$DATA_CALL" || status=1
+          done
+          exit "$status"
 
       # The downloads may fail when a data job failed; when both passed, a failed download means nothing was compared.
       - name: Data results compared
@@ -815,7 +847,7 @@ jobs:
 
       # The trimmer drops a whole provider, driver included, when no behaviour test references it: each single-driver
       # build holds nothing of the other two drivers or their providers, and the default build holds all three drivers
-      # and both providers.
+      # and providers.
       - name: Data driver selection
         if: ${{ !cancelled() && steps.data-aot-sqlserver.outcome == 'success' }}
         run: >-
@@ -842,7 +874,7 @@ jobs:
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
       # Each run must end with every scenario passed and leave no darkraise_sample database behind. The runner has no
-      # mysql client, so servers.py asks the MySQL server's own container.
+      # client for MySQL or SQL Server, so servers.py asks in the server's own container.
       - name: Data sample (linux-x64)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-sample.outcome == 'success' }}
         timeout-minutes: 11
@@ -881,12 +913,14 @@ jobs:
               status=1
             fi
           done
-          for id in postgres-14 postgres-18 mysql-8.4 mysql-9.7; do
+          for id in postgres-14 postgres-18 mysql-8.4 mysql-9.7 sqlserver-2022 sqlserver-2025; do
             provider="${id%%-*}"
+            # The SQL Server entry's own login may not create a database; its admin login may.
+            login=(); if [ "$provider" = sqlserver ]; then login=(--role admin); fi
             output="$RUNNER_TEMP/data-sample-$id.txt"
             code=0
             DARKRAISE_SAMPLE_PROVIDER="$provider" \
-            DARKRAISE_SAMPLE_CONNECTION="$(python3 tools/data/servers.py connection --out "$servers" --database darkraise_sample "$id")" \
+            DARKRAISE_SAMPLE_CONNECTION="$(python3 tools/data/servers.py connection --out "$servers" "${login[@]}" --database darkraise_sample "$id")" \
               timeout 300 "$RUNNER_TEMP/data-sample/darkraise-data-sample" > "$output" 2>&1 || code=$?
             cat "$output"
             { echo "### Data sample ($id)"; echo; echo '```'; grep -E '^(ok|FAIL) ' "$output" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -895,7 +929,7 @@ jobs:
               status=1
               continue
             fi
-            if [ "$provider" = mysql ]; then
+            if [ "$provider" != postgres ]; then
               if ! python3 tools/data/servers.py database-absent --out "$servers" --database darkraise_sample "$id"; then
                 echo "::error::the data sample left the darkraise_sample database on $id, or it could not be checked"
                 status=1

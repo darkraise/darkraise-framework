@@ -298,7 +298,7 @@ class RowTableTests(unittest.TestCase):
                                    "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
                                    "provider": provider,
                                    **({} if row["id"].startswith(("data.postgres.driver.", "data.postgres.orm.", "data.mysql.driver.",
-                                                                    "data.mysql.orm.", "data.sqlserver.driver."))
+                                                                    "data.mysql.orm.", "data.sqlserver."))
                                       else {"managed": "pending"})})
         bench = os.path.join(ROOT, "tests", "Darkraise.Benchmarks")
         with open(os.path.join(bench, "Rows", "SqlServerDriverRows.cs"), encoding="utf-8") as f:

@@ -10,6 +10,13 @@ namespace Darkraise.Data.Testing.Behaviour.SqlServer;
 // with the server's default collation, which ignores case.
 public static class Strings
 {
+    // Projections by constructor: an anonymous type raises the trim warning IL2026 in the NativeAOT host.
+    private sealed record Concatenated(string Columns, string Parameter, string Leading, int Length);
+
+    private sealed record Matched(string Left, string Right, int Length, bool Starts, bool Ends, bool Holds, bool Empty);
+
+    private sealed record Weekday(DateTime At, DayOfWeek DayOfWeek);
+
     internal static readonly string[] Samples =
     [
         "",
@@ -67,13 +74,7 @@ public static class Strings
                 string tail = "z";
                 var read = await context
                     .Set<Text>()
-                    .Select(t => new
-                    {
-                        Columns = t.Left + t.Right,
-                        Parameter = t.Left + tail,
-                        Leading = tail + t.Left,
-                        Length = (t.Left + t.Right).Length,
-                    })
+                    .Select(t => new Concatenated(t.Left + t.Right, t.Left + tail, tail + t.Left, (t.Left + t.Right).Length))
                     .SingleAsync(cancellation)
                     .ConfigureAwait(false);
                 Check.Equal(full + "z", read.Columns, "two columns of 4,001 characters together");
@@ -119,16 +120,15 @@ public static class Strings
                 var rows = await context
                     .Set<Text>()
                     .OrderBy(t => t.Id)
-                    .Select(t => new
-                    {
+                    .Select(t => new Matched(
                         t.Left,
                         t.Right,
                         t.Left.Length,
-                        Starts = t.Left.StartsWith(t.Right),
-                        Ends = t.Left.EndsWith(t.Right),
-                        Holds = t.Left.Contains(t.Right),
-                        Empty = string.IsNullOrEmpty(t.Left),
-                    })
+                        t.Left.StartsWith(t.Right),
+                        t.Left.EndsWith(t.Right),
+                        t.Left.Contains(t.Right),
+                        string.IsNullOrEmpty(t.Left)
+                    ))
                     .ToListAsync(cancellation)
                     .ConfigureAwait(false);
                 Check.Equal(texts.Count, rows.Count, "rows read");
@@ -320,7 +320,7 @@ public static class Strings
             var read = await context
                 .Set<Moment>()
                 .OrderBy(m => m.Id)
-                .Select(m => new { m.At, m.At.DayOfWeek })
+                .Select(m => new Weekday(m.At, m.At.DayOfWeek))
                 .ToListAsync(cancellation)
                 .ConfigureAwait(false);
             foreach (var row in read)

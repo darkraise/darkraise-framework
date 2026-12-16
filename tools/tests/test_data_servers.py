@@ -1526,18 +1526,31 @@ class SqlServerServicesTests(FakeDockerTestCase):
     def test_connection_prints_sqlclient_string(self):
         ca = os.path.join(self.dir, "s.json.certs", "ca.crt")
         entry = {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
-                 "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": ca, "roles": {}}
+                 "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": ca,
+                 "roles": {"admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"}}}
         with open(self.out, "w", encoding="utf-8") as f:
             json.dump([entry], f)
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = load_script().main(["connection", "--out", self.out, "sqlserver-2022"])
 
-        self.assertEqual(code, 0, stderr.getvalue())
+        def connection(*args):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = load_script().main(["connection", "--out", self.out, *args, "sqlserver-2022"])
+            return code, stdout.getvalue(), stderr.getvalue()
+
+        code, output, errors = connection()
+        self.assertEqual(code, 0, errors)
         self.assertEqual(
-            stdout.getvalue(),
+            output,
             f"Data Source=127.0.0.1,14330;Initial Catalog=darkraise_test;User ID=darkraise;Password=Darkraise_test_1;Root Certificate={ca}\n",
         )
+
+        code, output, errors = connection("--role", "admin")
+        self.assertEqual(code, 0, errors)
+        self.assertIn(";User ID=darkraise_admin;Password=Darkraise_admin_1;", output)
+
+        code, output, errors = connection("--role", "owner")
+        self.assertEqual((code, output), (1, ""))
+        self.assertIn("servers: sqlserver-2022 has no role owner", errors)
 
 
 class DatabaseAbsentTests(unittest.TestCase):
@@ -1550,6 +1563,8 @@ class DatabaseAbsentTests(unittest.TestCase):
              "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
             {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
              "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+            {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
+             "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
         ]
         with open(self.out, "w", encoding="utf-8") as f:
             json.dump(servers, f)
@@ -1588,6 +1603,23 @@ class DatabaseAbsentTests(unittest.TestCase):
             command[-1], "select count(*) from information_schema.schemata where schema_name = 'darkraise_sample'"
         )
 
+    def test_queries_a_sql_server_container_with_the_entry_user(self):
+        for answer, expected in ((0, "0\n", ""), 0), ((0, "1\n", ""), 1):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.absent(answer, "sqlserver-2022")[0], expected)
+        command = self.commands[0]
+        script = load_script()
+        self.assertEqual(
+            command[:12],
+            ["docker", "compose", "-p", "drt-test", "-f", script.COMPOSE_FILE, "exec", "-T", "-e",
+             "SQLCMDPASSWORD=Darkraise_test_1", "sqlserver-2022", script.SQLCMD],
+        )
+        self.assertEqual(command[command.index("-U") + 1], "darkraise")
+        self.assertNotIn("-P", command)
+        self.assertEqual(
+            command[-1], "set nocount on; select count(*) from sys.databases where name = N'darkraise_sample'"
+        )
+
     def test_a_left_database_fails(self):
         code, output, errors = self.absent((0, "1\n", ""))
 
@@ -1603,7 +1635,7 @@ class DatabaseAbsentTests(unittest.TestCase):
 
     def test_refuses_without_querying(self):
         for identifier, database, message, expected in (
-            ("postgres-18", "darkraise_sample", "servers: postgres-18 is not a MySQL server", 1),
+            ("postgres-18", "darkraise_sample", "servers: postgres-18 is not a MySQL or SQL Server server", 1),
             ("mysql-1", "darkraise_sample", "servers: no server mysql-1 in", 1),
             ("mysql-9.7", "x'; drop database y; --", "servers: invalid database name", 2),
         ):
@@ -1989,6 +2021,13 @@ class NativeSqlServerTests(unittest.TestCase):
         self.assertIn("Data Source=127.0.0.1,1433;", output)
         self.assertIn("TrustServerCertificate=true", output)
         self.assertNotIn("Root Certificate", output)
+
+        self.commands.clear()
+        code, _, _ = self.main("database-absent", "--out", self.out, "--database", "darkraise_sample", "sqlserver-express")
+        (query,) = self.named("sqlcmd")
+        self.assertEqual(code, 1, "the fake answers no count")
+        self.assertIn("-E", query)
+        self.assertEqual(query[-1], "set nocount on; select count(*) from sys.databases where name = N'darkraise_sample'")
 
         self.commands.clear()
         code, _, errors = self.main("native-down", "--out", self.out)

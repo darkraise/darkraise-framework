@@ -183,7 +183,7 @@ class WindowsSampleStepsTests(StepsMixin, unittest.TestCase):
         self.assertIn("timeout-minutes", step)
         run = str(step["run"])
         for text in (
-            "postgres-17",
+            "'postgres-17', 'mysql-8.4', 'sqlserver-express'",
             "servers.py connection",
             "DARKRAISE_SAMPLE_CONNECTION",
             "11 scenarios passed",

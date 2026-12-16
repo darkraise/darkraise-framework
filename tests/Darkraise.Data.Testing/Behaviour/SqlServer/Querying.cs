@@ -6,6 +6,33 @@ namespace Darkraise.Data.Testing.Behaviour.SqlServer;
 // Lists on both sides of the most parameters a statement takes, paging by nothing, and decimals.
 public static class Querying
 {
+    // Projections by constructor: an anonymous type raises the trim warning IL2026 in the NativeAOT host.
+    private sealed record KeyedCount(bool Key, int Count);
+
+    private sealed record CountAndSum(int Count, int Sum);
+
+    private sealed record Nullables(
+        string? Text,
+        byte[]? Bytes,
+        DateTime? At,
+        int? Number,
+        Guid? Unique,
+        decimal? Exact,
+        bool? Flag
+    );
+
+    private sealed record PageOfBooks(int Count, bool Any, List<int> Books);
+
+    private sealed record Computed(
+        decimal Price,
+        decimal Columns,
+        decimal Nine,
+        decimal Longer,
+        decimal Quotient,
+        decimal Sum,
+        decimal Difference
+    );
+
     private const int MostParameters = 2098;
 
     private static readonly DateTime Start = new(2026, 12, 17, 1, 2, 3, DateTimeKind.Utc);
@@ -200,7 +227,7 @@ public static class Querying
             );
             var keyed = await source
                 .GroupBy(k => ids.Contains(k.Id))
-                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(g => new KeyedCount(g.Key, g.Count()))
                 .OrderBy(g => g.Count)
                 .ToListAsync(cancellation)
                 .ConfigureAwait(false);
@@ -208,7 +235,7 @@ public static class Querying
             var counted = await source
                 .GroupBy(k => k.Flag)
                 .OrderBy(g => g.Key)
-                .Select(g => new { Count = g.Count(k => ids.Contains(k.Id)), Sum = g.Sum(k => ids.Contains(k.Id) ? k.Id : 0) })
+                .Select(g => new CountAndSum(g.Count(k => ids.Contains(k.Id)), g.Sum(k => ids.Contains(k.Id) ? k.Id : 0)))
                 .ToListAsync(cancellation)
                 .ConfigureAwait(false);
             Check.Equal("2:8 1:2", string.Join(' ', counted.Select(g => $"{g.Count}:{g.Sum}")), $"{what}: aggregates");
@@ -270,27 +297,17 @@ public static class Querying
         IQueryable<Kinds> source = context.Set<Kinds>();
 
         var nulls = await source
-            .Select(k => new
-            {
-                Text = (string?)k.Text,
-                Bytes = (byte[]?)k.Bytes,
-                At = (DateTime?)k.At,
-                Number = (int?)k.Id,
-                Unique = (Guid?)k.Unique,
-                Exact = (decimal?)k.Exact,
-                Flag = (bool?)k.Flag,
-            })
+            .Select(k => new Nullables(k.Text, k.Bytes, k.At, k.Id, k.Unique, k.Exact, k.Flag))
             .Concat(
-                source.Select(k => new
-                {
-                    Text = k.Id < 0 ? (string?)k.Text : null,
-                    Bytes = k.Id < 0 ? (byte[]?)k.Bytes : null,
-                    At = k.Id < 0 ? (DateTime?)k.At : null,
-                    Number = k.Id < 0 ? (int?)k.Id : null,
-                    Unique = k.Id < 0 ? (Guid?)k.Unique : null,
-                    Exact = k.Id < 0 ? (decimal?)k.Exact : null,
-                    Flag = k.Id < 0 ? (bool?)k.Flag : null,
-                })
+                source.Select(k => new Nullables(
+                    k.Id < 0 ? k.Text : null,
+                    k.Id < 0 ? k.Bytes : null,
+                    k.Id < 0 ? k.At : null,
+                    k.Id < 0 ? k.Id : null,
+                    k.Id < 0 ? k.Unique : null,
+                    k.Id < 0 ? k.Exact : null,
+                    k.Id < 0 ? k.Flag : null
+                ))
             )
             .OrderByDescending(k => k.Number)
             .ToListAsync(cancellation)
@@ -373,12 +390,11 @@ public static class Querying
             int[] books = [.. Enumerable.Range(11, 4).Skip(skip).Take(take)];
             var first = await shelves
                 .Where(s => s.Id == 1)
-                .Select(s => new
-                {
-                    Count = s.Books.OrderBy(b => b.Id).Skip(skip).Take(take).Count(),
-                    Any = s.Books.OrderBy(b => b.Id).Skip(skip).Take(take).Any(),
-                    Books = s.Books.OrderBy(b => b.Id).Skip(skip).Take(take).Select(b => b.Id).ToList(),
-                })
+                .Select(s => new PageOfBooks(
+                    s.Books.OrderBy(b => b.Id).Skip(skip).Take(take).Count(),
+                    s.Books.OrderBy(b => b.Id).Skip(skip).Take(take).Any(),
+                    s.Books.OrderBy(b => b.Id).Skip(skip).Take(take).Select(b => b.Id).ToList()
+                ))
                 .SingleAsync(cancellation)
                 .ConfigureAwait(false);
             Check.Equal((books.Length, books.Length > 0), (first.Count, first.Any), $"{what} in a subquery");
@@ -459,16 +475,15 @@ public static class Querying
         decimal seven = 1.23456789m;
         decimal ten = 1.0987654321m;
         var computed = await amounts
-            .Select(a => new
-            {
-                Price = a.Price * percent,
-                Columns = a.Left * a.Right,
-                Nine = a.Left * seven,
-                Longer = a.Left * ten,
-                Quotient = a.Left / a.Right,
-                Sum = a.Left + a.Right,
-                Difference = a.Left - a.Right,
-            })
+            .Select(a => new Computed(
+                a.Price * percent,
+                a.Left * a.Right,
+                a.Left * seven,
+                a.Left * ten,
+                a.Left / a.Right,
+                a.Left + a.Right,
+                a.Left - a.Right
+            ))
             .SingleAsync(cancellation)
             .ConfigureAwait(false);
         Check.Equal(price * percent, computed.Price, "a decimal(18,4) column times 1.005");

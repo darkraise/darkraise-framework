@@ -112,10 +112,21 @@ public sealed class PortingGuideTests
         int differs = text.IndexOf("\n## Behaviour that differs\n", StringComparison.Ordinal);
         int tables = text.IndexOf("\n## API tables\n", StringComparison.Ordinal);
         int mysql = differs < 0 ? -1 : text.IndexOf("\n### MySQL\n", differs, StringComparison.Ordinal);
-        Assert.True(mysql > differs && mysql < tables, "## Behaviour that differs has no ### MySQL part before ## API tables");
-        string part = text[mysql..tables];
+        int sqlserver = mysql < 0 ? -1 : text.IndexOf("\n### SQL Server\n", mysql, StringComparison.Ordinal);
+        Assert.True(
+            mysql > differs && mysql < sqlserver && sqlserver < tables,
+            "## Behaviour that differs has no ### MySQL and ### SQL Server parts, in that order, before ## API tables"
+        );
         foreach (string lead in PortingRules.MySqlDifferences)
-            Assert.True(part.Contains($"**{lead}**", StringComparison.Ordinal), $"the MySQL part does not name {lead}");
+            Assert.True(
+                text[mysql..sqlserver].Contains($"**{lead}**", StringComparison.Ordinal),
+                $"the MySQL part does not name {lead}"
+            );
+        foreach (string lead in PortingRules.SqlServerDifferences)
+            Assert.True(
+                text[sqlserver..tables].Contains($"**{lead}**", StringComparison.Ordinal),
+                $"the SQL Server part does not name {lead}"
+            );
 
         AssertRow(guide, "Microsoft.EntityFrameworkCore.DbContext", "OnModelCreating", "supported", "DbContext.OnModelCreating");
         const string Npgsql = "Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder";

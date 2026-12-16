@@ -1,6 +1,6 @@
 # Darkraise.Data
 
-The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping and the SQL tree (`Darkraise.Data.Sql`), LINQ queries (`Darkraise.Data.Query`, and the asynchronous extensions in `Darkraise.Data`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
+The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL, MySQL and SQL Server drivers (`Darkraise.Data.Drivers.Postgres`, `.MySql`, `.SqlServer`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping and the SQL tree (`Darkraise.Data.Sql`), LINQ queries (`Darkraise.Data.Query`, and the asynchronous extensions in `Darkraise.Data`) and the PostgreSQL, MySQL and SQL Server providers (`Darkraise.Data.Providers`, `.Providers.Postgres`, `.MySql`, `.SqlServer`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
 Porting from EF Core: [`PORTING.md`](PORTING.md) is the guide, with the steps for an EF Core 10 app on Npgsql, the behaviour that differs, and every member of the everyday EF Core types mapped to its counterpart here. [`samples/Darkraise.Data.Sample`](../../../samples/Darkraise.Data.Sample) is a complete NativeAOT app that uses the public API through `AddDbContext` and checks itself against PostgreSQL.
 
@@ -377,6 +377,92 @@ await using (connection)
 
 **User options.** The driver reads `@@OPTIONS` once per physical connection, after login, and not again after a reset. `IMPLICIT_TRANSACTIONS` in the server's `user options` (2) does not reach the driver's sessions on SQL Server 2022 and 2025; `NOCOUNT` (512) is refused at login with a message naming it; `XACT_ABORT` (16384) is allowed. A reset applies the server's current `user options`, so a change made while a pool is live reaches each pooled session at its next use, unchecked: once `NOCOUNT` is turned on, pooled sessions report `RecordsAffected` -1, so callers that compare counts fail (the ORM's saves among them), while new connections are refused. The cure is to clear the bit with `sp_configure 'user options'` and then recreate the `SqlServerSource` or restart the host, so that no session opened under the old value is left; `Connection Lifetime` bounds how long such a session lives.
 
+## SQL Server provider
+
+`UseSqlServer` (namespace `Darkraise.Data`) puts a context on SQL Server 2022 or 2025 through the SQL Server driver: a
+connection string (one `SqlServerSource` per distinct string, shared process-wide) or a `SqlServerSource` the
+application owns and disposes. A server older than 2022 is refused at the first connection, naming its version.
+`s => s.ManageDatabase()` lets `EnsureCreatedAsync` and `EnsureDeletedAsync` create and drop the database itself, and
+`s => s.UseQuerySplittingBehavior(…)` sets the context's default as on PostgreSQL.
+`Readme.Sqlserver_readme_provider_sample` runs this code against every SQL Server of the behaviour suite, with `Tea` and
+`ShopDb` a plain entity and context (`Name` has `HasMaxLength(64)`, `Version` is a `byte[]` with `IsRowVersion()`):
+
+```csharp
+DbContextOptions<ShopDb> options = new DbContextOptionsBuilder<ShopDb>().UseSqlServer(source).Options;
+await using (var db = new ShopDb(options))
+{
+    await db.Database.EnsureCreatedAsync(cancellation); // nvarchar(64), decimal(38,18), datetime2(7), rowversion
+    sencha = new Tea
+    {
+        Name = "Sencha",
+        Price = 4.50m,
+        AddedAt = DateTime.UtcNow,
+    };
+    db.Teas.Add(sencha);
+    await db.SaveChangesAsync(cancellation); // Id from IDENTITY and Version from the server, read back with OUTPUT
+    inserted = sencha.Version;
+
+    sencha.Price = 4.75m;
+    await db.SaveChangesAsync(cancellation); // UPDATE ... WHERE ... AND [Version] = @p2; the new Version is read back
+}
+
+await using (var db = new ShopDb(options))
+{
+    found = await db.Teas.AsNoTracking().Where(t => t.Price > 4m).ToListAsync(cancellation);
+}
+```
+
+**Store types.** A property with no `HasColumnType` takes:
+
+| Kind | Store type | Notes |
+|---|---|---|
+| `Boolean` | `bit` | |
+| `Int16`, `Int32`, `Int64` | `smallint`, `int`, `bigint` | identity: `IDENTITY`; a save that sets the key itself turns `IDENTITY_INSERT` on around that insert, which needs `ALTER` on the table |
+| `Single`, `Double` | `real`, `float` | |
+| `Decimal` | `decimal(38,18)` | keeps 18 decimals and 20 digits before them; the server rounds a value to a column's scale without an error, so `HasColumnType("decimal(18,2)")` stores 1.005 as 1.01 |
+| `String` | `nvarchar(max)`; `nvarchar(n)` with `HasMaxLength(n)` up to 4,000 | `nvarchar(450)` when unbounded and in a key, index or foreign key |
+| `Bytes` | `varbinary(max)`; `varbinary(n)` with `HasMaxLength(n)` up to 8,000 | `varbinary(900)` when unbounded and in a key, index or foreign key |
+| `Guid` | `uniqueidentifier` | sorts in SQL Server's order, not C#'s |
+| `DateOnly` | `date` | |
+| `TimeOnly`, `TimeSpan` | `time(7)` | a `TimeSpan` from zero to less than one day |
+| `DateTime` | `datetime2(7)` | `Kind` `Utc` only; a column mapped as `datetime` or `smalldatetime` takes and returns `Unspecified` |
+| `DateTimeOffset` | `datetimeoffset(7)` | keeps its offset, so its date members read its own clock |
+| `byte[]` row version | `rowversion` | written by the server on every update, by anyone |
+| `uint` row version | `bigint` | a counter the save increments, as on MySQL |
+
+`text`, `ntext`, `image`, `xml`, `json` and `sql_variant` column types fail model building with the type to use instead.
+
+**Strings.** Comparison is the server's: the column's collation decides case, and `=` ignores trailing spaces.
+Concatenation never truncates, `Length` counts UTF-16 units as C# does, and `Contains`, `StartsWith`, `EndsWith` and
+`IsNullOrEmpty` hold for empty text, trailing spaces and `[`. A `varchar` key whose collation is one of the old `SQL_…`
+collations scans its index, because the parameter is `nvarchar`; naming that collation in the model
+(`Property(…).HasColumnType("varchar(40)").UseCollation("SQL_Latin1_General_CP1_CI_AS")`) makes it seek and still match exactly.
+
+**Lists.** Up to 2,098 parameters in one statement, a `Contains` list is written as a padded `IN` list, as on MySQL.
+Above that the longest lists each become one JSON parameter read with `OPENJSON`, which needs database compatibility
+level 130 or later; below it only these long lists fail. A long list of `float` or `double` that holds a NaN, an
+infinity or a subnormal value is refused before any I/O.
+
+**Saving.** A save is one transaction, or one statement without a transaction when it sends only one. Every statement
+reports its own row count, so a trigger can neither hide nor fake a conflict. Generated values come back through
+`OUTPUT`, which SQL Server refuses on a table with a trigger (error 334): declare it with
+`ToTable(t => t.HasTrigger("name"))`, and the save reads the values from the table after the trigger ran. A deadlock
+(1205) or a conversion error ends the transaction: inside a user transaction every later command is refused until
+`RollbackAsync`.
+
+**`READ_COMMITTED_SNAPSHOT`.** The server's default is off, and then a reader waits for a writer and can deadlock with
+it. Turn it on for an application database (`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`); a database that
+`ManageDatabase` creates has it on, and one that exists is left as it is. The job store needs it most: sixteen workers
+claiming 200 jobs deadlocked about a hundred times without it and never with it.
+
+**Schema creation.** `EnsureCreatedAsync` runs its DDL in one transaction under an application lock, so a failure leaves
+no table behind. A unique index over nullable columns is filtered to the rows that have values, as EF Core writes it.
+`Restrict` is written as no action, and a model with two cascade paths to one table, or a cascade from a table to
+itself, is refused by the server (error 1785). Names are limited to SQL Server's 128 characters.
+
+`src/Darkraise/Data/PORTING.md` §SQL Server lists every behaviour that differs from PostgreSQL and from EF Core's
+provider.
+
 ## Model
 
 A context declares its entity types and configures them as an EF Core 10 context does; `UsePostgres` selects the provider. The model is built once per context type and provider, by the first operation that needs it, from conventions, data annotations and `OnModelCreating`, and is never rebuilt for a new context:
@@ -736,7 +822,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 }
 ```
 
-`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL and MySQL.
+`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL, MySQL and SQL Server. The statements below are PostgreSQL's and MySQL's; on SQL Server a savepoint is `SAVE TRANSACTION` under a server name of its own (`darkraise_user_<n>`), a rollback takes it again in the same command, and a release sends nothing.
 
 | Call | Sends | The names the transaction holds |
 |---|---|---|
@@ -744,7 +830,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 | `RollbackToSavepointAsync(name)` | `ROLLBACK TO SAVEPOINT "name"` | loses every name created after the newest `name`, and keeps `name` |
 | `ReleaseSavepointAsync(name)` | `RELEASE SAVEPOINT "name"` | loses the newest `name` and every name created after it |
 
-**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than the provider's identifier limit (63 UTF-8 bytes on PostgreSQL, which would truncate it; 64 characters on MySQL) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: on PostgreSQL the newer shadows the older until it is released; on MySQL the newer replaces the older, so once it is released the name is held no more.
+**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than the provider's identifier limit (63 UTF-8 bytes on PostgreSQL, which would truncate it; 64 characters on MySQL, 128 on SQL Server) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: on PostgreSQL and SQL Server the newer shadows the older until it is released; on MySQL the newer replaces the older, so once it is released the name is held no more.
 
 **Unknown names.** Rolling back to or releasing a name the transaction does not hold throws `InvalidOperationException` before any I/O, because the server's refusal (SQLSTATE 3B001) would abort the whole transaction. The transaction tracks only the savepoints these methods take: one created by raw SQL text is not held, and raw SQL that rolls back to or releases a held name leaves the bookkeeping wrong, so the next command aborts the transaction with SQLSTATE 3B001. End a savepoint taken through these methods through these methods only.
 
@@ -1395,7 +1481,7 @@ bool gone = await db.Database.EnsureDeletedAsync(cancellation); // false: nothin
 
 **Transactions and concurrency.** Each operation refuses to run inside the context's transaction (`InvalidOperationException`), and runs its statements in one transaction of its own, so a failed `EnsureCreatedAsync` leaves no table behind. It first takes a transaction-scoped advisory lock keyed by each schema the model names, then one keyed by the model's table names, so concurrent calls on one model run one after the other, and models that share a schema do not race on creating it: of two `EnsureCreatedAsync` calls started together, one returns `true` and the other `false`. Under `EnableRetryOnFailure` a transient failure replays the whole operation. In tables mode a model with no table returns `false` from both and runs nothing. Both enter the context's concurrency detector, and every statement is logged through the context's logger.
 
-**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8; MySQL's limit is 64 characters, and the MySQL provider counts characters where this paragraph counts bytes. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
+**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8; MySQL's limit is 64 characters, and the MySQL provider counts characters where this paragraph counts bytes; SQL Server's limit is 128 characters. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
 
 **Database mode.** `UsePostgres(…, postgres => postgres.ManageDatabase())` (or `ManageDatabase("template1")` to name the maintenance database, `postgres` by default) needs a connection string that names a database. `EnsureCreatedAsync` then creates that database first when it is missing, from a connection to the maintenance database, and creates the tables in it; the database is created outside any transaction, so when its tables then fail it stays, and the next call creates them. `EnsureDeletedAsync` closes the source's idle pooled connections and drops the database, without `WITH (FORCE)`: while another session is connected to it, the server refuses (SQLSTATE 55006) and the database stays. A database that a concurrent caller created or dropped first counts as present or absent. Without `ManageDatabase()`, no ensure operation creates or drops a database.
 
