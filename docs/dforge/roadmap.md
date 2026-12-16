@@ -1,5 +1,7 @@
 # Portable media stack — roadmap
 
+**Frozen 2026-12-16:** the programme is tracked in docs/dforge/plans/2026-12-16-portable-media-stack.md (dforge 6); this file is history and is not updated.
+
 **Product:** a managed, zero-dependency media stack in the core Darkraise package (raster codecs, metadata, fonts and text, vector and SVG, PDF, ebooks and documents with an HTML/CSS layout engine, OCR, video and audio) for darkcloud, darkfoto, other darkraise apps and NuGet users
 **Spec:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md
 **Non-goals:** GPU acceleration, handwriting OCR

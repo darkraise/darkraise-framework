@@ -1,0 +1,91 @@
+# Portable media stack — programme plan
+
+**Asked:** 1. Raster codecs for the remaining popular formats: AVIF and HEIC decode and encode, JPEG XL, TIFF, camera raw 2. Fonts and vector: shaping, glyph rasterization, vector canvas, SVG, a portable text backend 3. PDF read, render, write and edit 4. Ebooks, documents and the layout engine 5. OCR 6. Video and audio 7. Hardening and release — all under the owner's 2026-12-14 rescope (codecs and popular formats first, darkcloud adoption deferred, lighter gates, 4-5 parallel lanes, finished work merged before new branches)
+**Spec:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md (requirements §6, epic dependencies §8, milestone exit criteria §9)
+**Panel:** none for this tracker; each epic plan runs its own panel
+**Approved:** 2026-12-16 by the owner, decisions 1-5 as recommended
+
+## What reading the code found (2026-12-16)
+
+- M0 Discovery, M1 Foundations and M2 Web formats and serving are closed (M2 audit 2026-12-15: 123 met, 157 deferred to hardening; the darkcloud epic deferred by the rescope).
+- M3, font parsing: verified 2026-12-16, every asked item done and checked, every gate green, merged into local `master` (8127272cb). Its register row still says `open`: stale.
+- M8, AVIF encode: built inside the M2 serving pipeline epic. Its register row still says `doing`: stale.
+- Local `master` is 172 commits ahead of `origin/master` (43edba72f, 2026-12-15); only the owner pushes it.
+- No imaging epic is in flight; the home worktree idles detached at `master`.
+- In code: portable decode and encode for JPEG, PNG/APNG, GIF, WebP, BMP, ICO/CUR, TGA, PNM and QOI; AVIF encode only; TIFF only through WIC on Windows; no AVIF, HEIC or JPEG XL decoder. The HEIF and JPEG XL container readers (`HeifMeta`, `IsoTrack`, `JxlContainer`) and the AV1 encoder's tables are reusable.
+- M13 already holds 16 carried rows (PNG, WebP and serving findings, WIC caps, format reader caps, documentation leftovers).
+- dforge 6.3.0 is installed: roadmaps, registers, `next-step`, `closing-a-milestone` and the 5.x scripts are gone, and the cockpit reads only `docs/dforge/plans`. The imaging roadmap and registers feed no gate script (the start gate reads only the framework-improvement roadmap); `tools/tests/test_media_epic_dependencies.py` ties spec §8 to the parallel-tracks table and stays.
+
+## Design decisions
+
+- D1: This plan replaces `docs/dforge/roadmap.md` and the fifteen milestone registers as the live tracker; those files stay as frozen history with one line pointing here. Why: the cockpit shows only plans, and dforge 6 has no registers.
+- D2: Each epic is its own dforge 6 plan in `docs/dforge/plans/` (not `specs/`), shaped like the font parsing plan: Asked, Panel, Approved, phases, sessions, acceptance, gates, Log, and a `<plan>.verify.md` report. An epic is done when its report is clean and it is merged into `master`.
+- D3: A milestone closes with one `dforge:verifying` pass over its asked items and one Fable review (rescope point 3), replacing `closing-a-milestone`.
+- D4: Gates stay the project's: each epic plan names the gates of `docs/dforge/gates.md` its changed files call for; one-hour fuzz campaigns batch into the nightly; port-and-vector tests instead of bit-exact native references.
+- D5: Order is codecs first, then the M3 chain, then camera raw, PDF, documents, OCR, video; the spec §8 dependency table still decides when an epic may start.
+- Out of scope: darkcloud adoption epics (deferred by the rescope); H.264, HEVC video and AAC until the licensing ruling.
+
+## Decisions for the owner
+
+Answered 2026-12-16, all as recommended:
+
+1. First wave: AVIF decode, HEIC decode, JPEG XL and Shaping and layout, in parallel.
+2. TIFF waits for the JPEG codec only, no longer for the PDF image filters; R21's CCITT G3/G4 is built in the TIFF epic, JBIG2 and JPEG 2000 stay in M4. Spec §8 and the parallel tracks design §4 changed together.
+3. HEIC decode needs no licensing ruling; the ruling stays on M11 and M12's H.264, HEVC video and AAC parts.
+4. The roadmap and the fifteen milestone registers are frozen, not deleted.
+5. The owner pushes `master` before the first wave starts, because harness worktrees start from `origin/master`.
+
+## Phases
+
+### Phase 1: Move the tracker to dforge 6 (done)
+Delivers: all asks (tracking) · Changes: this plan, `docs/dforge/roadmap.md`, M3 and M8 registers
+- Save this plan; mark M3 row 1 and M8 row 2 done; add a frozen line to the roadmap and each register.
+- Drop TIFF's wait on the PDF image filters in spec §8 and the parallel tracks design §4 (decision 2).
+- Check: `python3 -m unittest tools.tests.test_media_epic_dependencies` passes.
+
+### Phase 2: Wave A — four lanes (decision 1)
+Delivers: asked 1, 2 · Changes: `Imaging/Codecs/Avif`, new `Heic` and `Jxl` codec folders, `Text/Fonts` shaping
+- One plan per epic, panel and approval each; built in harness worktrees; merged into `master` one at a time.
+- Check: each epic's verification report clean and its push run green.
+
+### Phase 3: Wave B
+Delivers: asked 1, 2 · TIFF codec (decision 2), HEIC encode, Vector canvas.
+
+### Phase 4: Close M3 and M8
+Delivers: asked 1, 2 · Glyph rasterization, portable text backend and subsetting, SVG renderer; engine text renders on Linux; M3 and M8 close (D3).
+
+### Phase 5: Camera raw (M9)
+Delivers: asked 1 · DNG decode, then vendor raw decode.
+
+### Phase 6: PDF (M4, M5)
+Delivers: asked 3 · parser and security, image filters, text extraction, renderer, writer, editing and forms (CMS ruling), engine on managed codecs.
+
+### Phase 7: Documents and layout (M6, M7)
+Delivers: asked 4.
+
+### Phase 8: OCR, video and audio (M10-M12)
+Delivers: asked 5, 6 · licensed parts wait for the ruling.
+
+### Phase 9: Hardening and release (M13, M14)
+Delivers: asked 7 · every campaign, budget, notice audit, documentation and the carried rows; tagged release.
+
+## Sessions
+
+Session 1: phase 1 · then each epic runs its own plan's sessions; wave A as four parallel lanes.
+
+## Acceptance
+
+- A1 (asked 1): AVIF, HEIC, JPEG XL, TIFF, DNG and vendor raw each have a clean verification report and pass their conformance corpus.
+- A2 (asked 2): text renders on Linux through the portable backend; SVG renders its corpus.
+- A3-A6 (asked 3-6): each milestone's exit criteria in spec §9, checked by its close (D3).
+- A7 (asked 7): M13's four epics and carried rows closed or ruled; release tagged by the owner.
+
+## Gates
+
+- Per epic: the gates of `docs/dforge/gates.md` its files call for, branch gates locally.
+- On CI: push run (gates 5, 15, 16, 13), nightly sweep (gates 4, 6, 10, 14).
+
+## Log
+
+- 2026-12-16, phase 1: M3 register row 1 (font parsing) and M8 row 2 (AVIF encode) marked done; M5 row 3 notes decision 2; a frozen line heads the roadmap and every milestone register. No tool or test reads those files.
+- 2026-12-16, phase 1: TIFF's wave stays 2 (the JPEG codec is wave 1), so no downstream wave changes.
