@@ -55,6 +55,18 @@
     "origin": "stb_image.h at that commit of nothings/stb: avif_reference reads PNG sources with it, 8 and 16 bits",
     "licence": "MIT or public domain (Unlicense), the header's own licence block"
   },
+  "corpora": {
+    "av1-avif": {
+      "commit": "bf4c18d1f3971069b75e87d6ee469790589f4f09",
+      "tree": "https://api.github.com/repos/AOMediaCodec/av1-avif/git/trees/{commit}?recursive=1",
+      "raw": "https://raw.githubusercontent.com/AOMediaCodec/av1-avif/{commit}/{path}",
+      "origin": "AOMediaCodec/av1-avif main at 2025-12-08 (read 2026-12-16); each testFiles file is checked against the tree's git blob SHA-1 and recorded by SHA-256 in its corpus's cases.json; licences per folder: Netflix CC BY-NC-ND 4.0, Microsoft none (Exif copyright only), Apple and Link-U CC BY-SA 4.0, Xiph CC BY and BY-SA 3.0 per file"
+    },
+    "aom-test-data": {
+      "url": "https://storage.googleapis.com/aom-test-data/{name}",
+      "origin": "libaom's test data bucket (test/test_data_download_worker.cmake); each vector and its .md5 file is checked against the pinned release's test/test-data.sha1; no licence is stated for the files"
+    }
+  },
   "build": {
     "libaom": ["-DAOM_TARGET_CPU=generic", "-DCONFIG_AV1_DECODER=1", "-DCONFIG_AV1_ENCODER=1", "-DENABLE_TESTS=0",
                "-DENABLE_EXAMPLES=0", "-DENABLE_TOOLS=0", "-DENABLE_DOCS=0", "-DENABLE_TESTDATA=0"],
@@ -151,6 +163,13 @@
         "place": "before",
         "insert": "        if (getenv(\"DARKRAISE_AVIF_KEEP_ALPHA_RANGE\")) {\n            isLimitedRangeAlpha = AVIF_FALSE;\n        }\n",
         "why": "the decode references hold alpha planes before libavif rescales limited-range alpha to full (ruling 14, C10); avif_reference facts sets the variable, and without it libavif behaves as released"
+      },
+      {
+        "file": "src/codec_aom.c",
+        "find": "        cfg->g_profile = seqProfile;\n",
+        "place": "before",
+        "insert": "        if (getenv(\"DARKRAISE_AOM_SUPERRES\")) {\n            cfg->rc_superres_mode = AOM_SUPERRES_FIXED;\n            cfg->rc_superres_denominator = (unsigned int)atoi(getenv(\"DARKRAISE_AOM_SUPERRES\"));\n            cfg->rc_superres_kf_denominator = cfg->rc_superres_denominator;\n        }\n",
+        "why": "avif_decode_encode --superres writes the decode corpus's superres cases; libavif passes nothing to the encoder configuration's superres fields, so the driver sets the variable and this copies it into libaom's fixed superres mode; without it libavif behaves as released"
       }
     ]
   }

@@ -7,7 +7,7 @@
  *                      [--range full|limited] [--speed S] (--quality Q | --lossless) [--quality-alpha QA]
  *                      [--aom NAME=VALUE]... [--no-alpha] [--premultiply] [--grid COLUMNSxROWS]
  *                      [--sequence --timescale T --duration D [--keyframe-interval K] [--repetition N]]
- *                      [--clap WN,WD,HN,HD,HON,HOD,VON,VOD] [--irot 0-3] [--imir 0|1] SOURCE.png...
+ *                      [--clap WN,WD,HN,HD,HON,HOD,VON,VOD] [--irot 0-3] [--imir 0|1] [--superres D] SOURCE.png...
  *
  * Each SOURCE is a PNG of 8 or 16 bits (gray expanded to RGB) converted by libavif with averaging chroma downsampling;
  * a source with alpha gives the image alpha unless --no-alpha. One source is a still; with --grid the sources are the
@@ -15,7 +15,10 @@
  * an option to libaom by its aomenc name through aom_codec_set_option (enable-palette=1, enable-intrabc=1,
  * tune-content=screen, aq-mode=1, deltaq-mode=3, delta-lf-mode=1, enable-restoration=1, superres-mode=1,
  * film-grain-test=1, enable-qm=1, sb-size=128, tile-columns=1, ...); the driver's own defaults are one thread, all
- * intra unless --sequence, tune=psnr. Primaries 1 and transfer 13. Prints {"bytes": n}.
+ * intra unless --sequence, tune=psnr. --superres D codes every frame at 8/D of its width and upscales it (libaom's
+ * fixed superres mode, denominator D in 9-16), which no libaom option reaches: the driver sets
+ * DARKRAISE_AOM_SUPERRES and avif_tools.json's libavif edit copies it into the encoder configuration. Primaries 1 and
+ * transfer 13. Prints {"bytes": n}.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
@@ -142,6 +145,14 @@ int main(int argc, char ** argv)
     const char * imir = arg_value(argc, argv, "--imir");
     int lossless = has_flag(argc, argv, "--lossless");
     int sequence = has_flag(argc, argv, "--sequence");
+    const char * superres = arg_value(argc, argv, "--superres");
+    if (superres) {
+        const int denominator = atoi(superres);
+        if (denominator < 9 || denominator > 16) {
+            return fail("--superres takes a denominator of 9 to 16", superres);
+        }
+        setenv("DARKRAISE_AOM_SUPERRES", superres, 1);
+    }
 
     avifPixelFormat format = !layout                      ? AVIF_PIXEL_FORMAT_NONE
                              : strcmp(layout, "400") == 0 ? AVIF_PIXEL_FORMAT_YUV400

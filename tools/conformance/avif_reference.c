@@ -36,7 +36,8 @@
  *       "decode", exit 3
  *
  * An MD5 covers the plane's samples row by row, one byte each at 8 bits and two bytes little-endian above; "frame"
- * covers Y, U and V in that order, as libaom's test vector .md5 files do.
+ * covers Y, U and V in that order, as libaom's test vector .md5 files do. A 4:0:0 frame also prints "frame_aom_md5",
+ * Y followed by two 4:2:0 chroma planes of 1 << (depth - 1), which is what those files hash for a monochrome frame.
  *
  * The y4m files are libavif's own (apps/shared/y4m.c): "YUV4MPEG2 W<w> H<h> F25:1 Ip A0:0 <C...> <XYSCSS=...>
  * XCOLORRANGE=FULL|LIMITED", then for each frame "FRAME\n" and the Y, Cb and Cr planes row by row with no padding,
@@ -609,6 +610,20 @@ static void print_frame(const Plane planes[3], uint32_t depth, const char * layo
     }
     printf(", \"frame\": ");
     print_md5(&md5);
+    if (!planes[1].data) {
+        /* libaom's decoder gives a monochrome frame two 4:2:0 chroma planes of mid-grey, and its test vectors'
+         * .md5 files hash them after Y (test/md5_helper.h). */
+        MD5Init(&md5);
+        md5_plane(&md5, &planes[0], depth);
+        const uint32_t cw = (planes[0].width + 1) >> 1, ch = (planes[0].height + 1) >> 1;
+        const uint16_t grey = (uint16_t)(1u << (depth - 1));
+        const uint8_t sample[2] = { (uint8_t)(depth > 8 ? grey & 0xFF : grey), (uint8_t)(grey >> 8) };
+        for (uint64_t i = 0; i < 2ull * cw * ch; ++i) {
+            MD5Update(&md5, sample, depth > 8 ? 2u : 1u);
+        }
+        printf(", \"frame_aom_md5\": ");
+        print_md5(&md5);
+    }
     putchar('}');
 }
 
