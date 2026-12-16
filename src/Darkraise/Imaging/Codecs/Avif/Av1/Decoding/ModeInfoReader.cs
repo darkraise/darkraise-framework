@@ -32,11 +32,18 @@ internal sealed class BlockInfo
     // delta_lf_from_base, and delta_lf by loop filter (Y vertical, Y horizontal, U, V) under delta_lf_multi.
     internal int DeltaLfFromBase;
     internal readonly int[] DeltaLf = new int[FrameLfCount];
+
+    // palette_mode_info: the luma and chroma palette sizes (0 without a palette) and palette_colors (Y, U and V, each
+    // PALETTE_MAX_SIZE entries, in ascending order but for V), allocated only for a block with a palette.
+    internal int YPaletteSize;
+    internal int UvPaletteSize;
+    internal ushort[]? PaletteColors;
 }
 
 // read_partition, read_intra_frame_mode_info and read_tx_size of one frame's tiles, with the contexts they read: the
 // mode info grid, the segment map, the partition and transform size contexts, the CDEF indices, the tile's delta q
-// and delta loop filter. Palette blocks and intra block copy are UnsupportedFormatException.
+// and delta loop filter, and each palette block's colors and color index maps (av1_decode_palette_tokens). Intra block
+// copy is UnsupportedFormatException.
 internal sealed class ModeInfoReader
 {
     // MAX_MIB_SIZE: a 128x128 superblock's side in 4x4 units.
@@ -62,6 +69,17 @@ internal sealed class ModeInfoReader
     // SEG_LVL_SKIP.
     private const int SegmentSkip = 6;
 
+    // PALETTE_MAX_SIZE, PALETTE_MIN_SIZE and PALETTE_SIZES.
+    internal const int PaletteMaxSize = 8;
+    private const int PaletteMinSize = 2;
+    private const int PaletteSizes = 7;
+
+    // A palette block's largest plane block: 64x64.
+    private const int ColorMapSide = 64;
+
+    // av1_palette_color_index_context_lookup, by the hash of the three neighbours' scores.
+    private static ReadOnlySpan<sbyte> ColorContextLookup => [-1, -1, 0, -1, -1, 4, 3, 2, 1];
+
     private readonly SequenceHeader _sequence;
     private readonly FrameHeader _header;
     private readonly int _miRows;
@@ -81,6 +99,11 @@ internal sealed class ModeInfoReader
     private readonly byte[] _leftTxfm = new byte[MaxMib];
     private readonly bool[] _cdefTransmitted = new bool[4];
     private readonly int[] _deltaLf = new int[BlockInfo.FrameLfCount];
+
+    // xd->plane[0].color_index_map and xd->plane[1]'s: the current block's luma and chroma color indices, rows of
+    // _colorMapWidth[plane].
+    private readonly byte[][] _colorMaps = [new byte[ColorMapSide * ColorMapSide], new byte[ColorMapSide * ColorMapSide]];
+    private readonly int[] _colorMapWidth = new int[2];
     private RangeDecoder? _reader;
     private FrameContext? _fc;
     private int _tileRow;
@@ -123,6 +146,12 @@ internal sealed class ModeInfoReader
 
     // cdef_strength of each 64x64 unit in raster order, -1 where every block of the unit is skipped.
     internal ReadOnlySpan<sbyte> CdefIndices => _cdef;
+
+    // The color index map of the block read last, for its luma (mapPlane 0) or chroma (1) palette, and its row
+    // length: the plane block's width, at least 4.
+    internal ReadOnlySpan<byte> ColorMap(int mapPlane) => _colorMaps[mapPlane];
+
+    internal int ColorMapWidth(int mapPlane) => _colorMapWidth[mapPlane];
 
     // Whether the 4x4 row above r and the column left of c lie in the tile (up_available and left_available).
     internal bool Up(int r) => r > _tileRow;
@@ -336,16 +365,23 @@ internal sealed class ModeInfoReader
         }
 
         if (AllowsPalette(size))
-            ReadPaletteModeInfo(block, size);
+            ReadPaletteModeInfo(block, size, r, above, leftBlock);
 
         if (
             _sequence.EnableFilterIntra
             && block.Mode.YMode == PredictionMode.Dc
+            && block.YPaletteSize == 0
             && BlockSizes.Width(size) <= 32
             && BlockSizes.Height(size) <= 32
             && reader.ReadSymbol(fc.FilterIntraCdfs((int)size), 2) != 0
         )
             block.Mode.Filter = (FilterIntraMode)reader.ReadSymbol(fc.FilterIntraModeCdf(), 5);
+
+        // av1_visit_palette with av1_decode_palette_tokens, before the transform size.
+        if (block.YPaletteSize > 0)
+            ReadColorMap(block, 0, r, c);
+        if (block.UvPaletteSize > 0)
+            ReadColorMap(block, 1, r, c);
 
         block.Mode.TxSize = ReadTxSize(r, c, size, lossless);
         _aboveTxfm.AsSpan(c, bw).Fill((byte)TxSizes.Width(block.Mode.TxSize));
@@ -529,22 +565,338 @@ internal sealed class ModeInfoReader
         && BlockSizes.Height(size) <= 64
         && size >= BlockSize.Block8x8;
 
-    // read_palette_mode_info's use flags. No block of the frame has a palette yet, so av1_get_palette_mode_ctx and the
-    // uv flag's context are 0.
-    private void ReadPaletteModeInfo(BlockInfo block, BlockSize size)
+    // read_palette_mode_info: each palette's use flag (in the context of the neighbours' palettes), its size and its
+    // colors.
+    private void ReadPaletteModeInfo(BlockInfo block, BlockSize size, int r, BlockInfo? above, BlockInfo? left)
     {
         RangeDecoder reader = _reader!;
         FrameContext fc = _fc!;
         int sizeContext = System.Numerics.BitOperations.Log2((uint)(BlockSizes.Width(size) * BlockSizes.Height(size))) - 6;
-        if (block.Mode.YMode == PredictionMode.Dc && reader.ReadSymbol(fc.PaletteYModeCdf(sizeContext, 0), 2) != 0)
-            throw new UnsupportedFormatException("AV1 palette blocks are not decoded.");
+        if (block.Mode.YMode == PredictionMode.Dc)
+        {
+            int context = (above?.YPaletteSize > 0 ? 1 : 0) + (left?.YPaletteSize > 0 ? 1 : 0);
+            if (reader.ReadSymbol(fc.PaletteYModeCdf(sizeContext, context), 2) != 0)
+            {
+                block.YPaletteSize = reader.ReadSymbol(fc.PaletteYSizeCdf(sizeContext), PaletteSizes) + PaletteMinSize;
+                block.PaletteColors = new ushort[3 * PaletteMaxSize];
+                ReadLumaColors(block, r, above, left);
+            }
+        }
+
         if (
             _sequence.NumPlanes > 1
             && block.Mode.UvMode == UvPredictionMode.Dc
             && block.ChromaReference
-            && reader.ReadSymbol(fc.PaletteUvModeCdf(0), 2) != 0
+            && reader.ReadSymbol(fc.PaletteUvModeCdf(block.YPaletteSize > 0 ? 1 : 0), 2) != 0
         )
-            throw new UnsupportedFormatException("AV1 palette blocks are not decoded.");
+        {
+            block.UvPaletteSize = reader.ReadSymbol(fc.PaletteUvSizeCdf(sizeContext), PaletteSizes) + PaletteMinSize;
+            block.PaletteColors ??= new ushort[3 * PaletteMaxSize];
+            ReadChromaColors(block, r, above, left);
+        }
+    }
+
+    // read_palette_colors_y: colors taken from the neighbours' cache, then the rest in ascending deltas, merged.
+    private void ReadLumaColors(BlockInfo block, int r, BlockInfo? above, BlockInfo? left)
+    {
+        RangeDecoder reader = _reader!;
+        int bitDepth = _sequence.BitDepth;
+        int n = block.YPaletteSize;
+        Span<ushort> colors = block.PaletteColors.AsSpan(0, n);
+        Span<ushort> cache = stackalloc ushort[2 * PaletteMaxSize];
+        Span<ushort> cached = stackalloc ushort[PaletteMaxSize];
+        int cacheCount = PaletteCache(r, above, left, 0, cache);
+        int index = 0;
+        for (int i = 0; i < cacheCount && index < n; i++)
+        {
+            if (reader.ReadBit() != 0)
+                cached[index++] = cache[i];
+        }
+
+        if (index == n)
+        {
+            cached[..n].CopyTo(colors);
+            return;
+        }
+
+        int cachedCount = index;
+        colors[index++] = (ushort)reader.ReadLiteral(bitDepth);
+        if (index < n)
+        {
+            int bits = bitDepth - 3 + reader.ReadLiteral(2);
+            int range = (1 << bitDepth) - colors[index - 1] - 1;
+            for (; index < n; index++)
+            {
+                int delta = reader.ReadLiteral(bits) + 1;
+                colors[index] = (ushort)Math.Clamp(colors[index - 1] + delta, 0, (1 << bitDepth) - 1);
+                range -= colors[index] - colors[index - 1];
+                bits = Math.Min(bits, CeilLog2(range));
+            }
+        }
+
+        MergeColors(colors, cached, cachedCount);
+    }
+
+    // read_palette_colors_uv: U as luma's colors are read (deltas from 0), then V raw or as wrapped signed deltas.
+    private void ReadChromaColors(BlockInfo block, int r, BlockInfo? above, BlockInfo? left)
+    {
+        RangeDecoder reader = _reader!;
+        int bitDepth = _sequence.BitDepth;
+        int n = block.UvPaletteSize;
+        Span<ushort> u = block.PaletteColors.AsSpan(PaletteMaxSize, n);
+        Span<ushort> cache = stackalloc ushort[2 * PaletteMaxSize];
+        Span<ushort> cached = stackalloc ushort[PaletteMaxSize];
+        int cacheCount = PaletteCache(r, above, left, 1, cache);
+        int index = 0;
+        for (int i = 0; i < cacheCount && index < n; i++)
+        {
+            if (reader.ReadBit() != 0)
+                cached[index++] = cache[i];
+        }
+
+        if (index == n)
+        {
+            cached[..n].CopyTo(u);
+        }
+        else
+        {
+            int cachedCount = index;
+            u[index++] = (ushort)reader.ReadLiteral(bitDepth);
+            if (index < n)
+            {
+                int bits = bitDepth - 3 + reader.ReadLiteral(2);
+                int range = (1 << bitDepth) - u[index - 1];
+                for (; index < n; index++)
+                {
+                    int delta = reader.ReadLiteral(bits);
+                    u[index] = (ushort)Math.Clamp(u[index - 1] + delta, 0, (1 << bitDepth) - 1);
+                    range -= u[index] - u[index - 1];
+                    bits = Math.Min(bits, CeilLog2(range));
+                }
+            }
+
+            MergeColors(u, cached, cachedCount);
+        }
+
+        Span<ushort> v = block.PaletteColors.AsSpan(2 * PaletteMaxSize, n);
+        if (reader.ReadBit() != 0)
+        {
+            int maxValue = 1 << bitDepth;
+            int bits = bitDepth - 4 + reader.ReadLiteral(2);
+            v[0] = (ushort)reader.ReadLiteral(bitDepth);
+            for (int i = 1; i < n; i++)
+            {
+                int delta = reader.ReadLiteral(bits);
+                if (delta != 0 && reader.ReadBit() != 0)
+                    delta = -delta;
+                int value = v[i - 1] + delta;
+                if (value < 0)
+                    value += maxValue;
+                if (value >= maxValue)
+                    value -= maxValue;
+                v[i] = (ushort)value;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < n; i++)
+                v[i] = (ushort)reader.ReadLiteral(bitDepth);
+        }
+    }
+
+    // av1_get_palette_cache: the above and left blocks' colors of the plane's palette merged in ascending order, a
+    // value equal to the one before it dropped; the above block counts only inside the 64-row superblock row.
+    private static int PaletteCache(int r, BlockInfo? above, BlockInfo? left, int plane, Span<ushort> cache)
+    {
+        BlockInfo? aboveBlock = (r * 4) % 64 != 0 ? above : null;
+        int aboveCount =
+            aboveBlock is null ? 0
+            : plane == 0 ? aboveBlock.YPaletteSize
+            : aboveBlock.UvPaletteSize;
+        int leftCount =
+            left is null ? 0
+            : plane == 0 ? left.YPaletteSize
+            : left.UvPaletteSize;
+        if (aboveCount == 0 && leftCount == 0)
+            return 0;
+        int aboveIndex = plane * PaletteMaxSize;
+        int leftIndex = plane * PaletteMaxSize;
+        ReadOnlySpan<ushort> aboveColors = aboveBlock?.PaletteColors;
+        ReadOnlySpan<ushort> leftColors = left?.PaletteColors;
+        int n = 0;
+        while (aboveCount > 0 && leftCount > 0)
+        {
+            ushort fromAbove = aboveColors[aboveIndex];
+            ushort fromLeft = leftColors[leftIndex];
+            if (fromLeft < fromAbove)
+            {
+                Add(cache, ref n, fromLeft);
+                leftIndex++;
+                leftCount--;
+            }
+            else
+            {
+                Add(cache, ref n, fromAbove);
+                aboveIndex++;
+                aboveCount--;
+                if (fromLeft == fromAbove)
+                {
+                    leftIndex++;
+                    leftCount--;
+                }
+            }
+        }
+
+        while (aboveCount-- > 0)
+            Add(cache, ref n, aboveColors[aboveIndex++]);
+        while (leftCount-- > 0)
+            Add(cache, ref n, leftColors[leftIndex++]);
+        return n;
+
+        static void Add(Span<ushort> cache, ref int n, ushort value)
+        {
+            if (n > 0 && value == cache[n - 1])
+                return;
+            cache[n++] = value;
+        }
+    }
+
+    // merge_colors: the sorted cached colors and the sorted coded ones (colors[cachedCount..]) merged into colors.
+    private static void MergeColors(Span<ushort> colors, ReadOnlySpan<ushort> cached, int cachedCount)
+    {
+        if (cachedCount == 0)
+            return;
+        int cacheIndex = 0;
+        int codedIndex = cachedCount;
+        for (int i = 0; i < colors.Length; i++)
+        {
+            if (cacheIndex < cachedCount && (codedIndex >= colors.Length || cached[cacheIndex] <= colors[codedIndex]))
+                colors[i] = cached[cacheIndex++];
+            else
+                colors[i] = colors[codedIndex++];
+        }
+    }
+
+    // aom_ceil_log2.
+    private static int CeilLog2(int n)
+    {
+        if (n < 2)
+            return 0;
+        int i = 1;
+        for (int p = 2; p < n; p <<= 1)
+            i++;
+        return i;
+    }
+
+    // av1_decode_palette_tokens of mapPlane (0 luma, 1 chroma): the first index uniform, the rest along anti-diagonals
+    // in the context of their coded neighbours (decode_color_map_tokens), the part past the frame copied from the last
+    // coded column and row. av1_get_block_dimensions gives the map's size.
+    private void ReadColorMap(BlockInfo block, int mapPlane, int r, int c)
+    {
+        RangeDecoder reader = _reader!;
+        FrameContext fc = _fc!;
+        BlockSize size = block.Mode.Size;
+        int n = mapPlane == 0 ? block.YPaletteSize : block.UvPaletteSize;
+        int sx = mapPlane == 0 ? 0 : _subX;
+        int sy = mapPlane == 0 ? 0 : _subY;
+        int blockWidth = BlockSizes.Width(size);
+        int blockHeight = BlockSizes.Height(size);
+        int sub8X = mapPlane > 0 && (blockWidth >> sx) < 4 ? 2 : 0;
+        int sub8Y = mapPlane > 0 && (blockHeight >> sy) < 4 ? 2 : 0;
+        int width = (blockWidth >> sx) + sub8X;
+        int height = (blockHeight >> sy) + sub8Y;
+        int rows = (Math.Min(blockHeight, (_miRows - r) * 4) >> sy) + sub8Y;
+        int cols = (Math.Min(blockWidth, (_miCols - c) * 4) >> sx) + sub8X;
+        byte[] map = _colorMaps[mapPlane];
+        _colorMapWidth[mapPlane] = width;
+        Span<byte> order = stackalloc byte[PaletteMaxSize];
+
+        map[0] = (byte)ReadUniform(reader, n);
+        for (int i = 1; i < rows + cols - 1; i++)
+        {
+            for (int j = Math.Min(i, cols - 1); j >= Math.Max(0, i - rows + 1); j--)
+            {
+                int context = ColorIndexContext(map, width, i - j, j, n, order);
+                Span<ushort> cdf =
+                    mapPlane == 0
+                        ? fc.PaletteYColorIndexCdf(n - PaletteMinSize, context)
+                        : fc.PaletteUvColorIndexCdf(n - PaletteMinSize, context);
+                map[(i - j) * width + j] = order[reader.ReadSymbol(cdf, n)];
+            }
+        }
+
+        if (cols < width)
+        {
+            for (int i = 0; i < rows; i++)
+                map.AsSpan(i * width + cols, width - cols).Fill(map[i * width + cols - 1]);
+        }
+
+        for (int i = rows; i < height; i++)
+            map.AsSpan((rows - 1) * width, width).CopyTo(map.AsSpan(i * width));
+    }
+
+    // av1_read_uniform: a value in [0, n) in l - 1 or l bits.
+    private static int ReadUniform(RangeDecoder reader, int n)
+    {
+        int l = 32 - System.Numerics.BitOperations.LeadingZeroCount((uint)n);
+        int m = (1 << l) - n;
+        int v = reader.ReadLiteral(l - 1);
+        return v < m ? v : (v << 1) - m + reader.ReadLiteral(1);
+    }
+
+    // av1_get_palette_color_index_context: the colors ranked by their weighted count among the left, top-left and top
+    // neighbours (color_order), and the context the top three scores hash to.
+    private static int ColorIndexContext(byte[] map, int stride, int r, int c, int paletteSize, Span<byte> order)
+    {
+        Span<int> neighbours =
+        [
+            c - 1 >= 0 ? map[r * stride + c - 1] : -1,
+            c - 1 >= 0 && r - 1 >= 0 ? map[(r - 1) * stride + c - 1] : -1,
+            r - 1 >= 0 ? map[(r - 1) * stride + c] : -1,
+        ];
+        ReadOnlySpan<int> weights = [2, 1, 2];
+        Span<int> scores = stackalloc int[PaletteMaxSize];
+        scores.Clear();
+        for (int i = 0; i < 3; i++)
+        {
+            if (neighbours[i] >= 0)
+                scores[neighbours[i]] += weights[i];
+        }
+
+        for (int i = 0; i < PaletteMaxSize; i++)
+            order[i] = (byte)i;
+        for (int i = 0; i < 3; i++)
+        {
+            int max = scores[i];
+            int maxIndex = i;
+            for (int j = i + 1; j < paletteSize; j++)
+            {
+                if (scores[j] > max)
+                {
+                    max = scores[j];
+                    maxIndex = j;
+                }
+            }
+
+            if (maxIndex == i)
+                continue;
+            int maxScore = scores[maxIndex];
+            byte maxOrder = order[maxIndex];
+            for (int k = maxIndex; k > i; k--)
+            {
+                scores[k] = scores[k - 1];
+                order[k] = order[k - 1];
+            }
+
+            scores[i] = maxScore;
+            order[i] = maxOrder;
+        }
+
+        int hash = scores[0] + scores[1] * 2 + scores[2] * 2;
+        int context = ColorContextLookup[hash];
+        if (context < 0)
+            throw new MalformedFileException("An AV1 palette color index has no context.");
+        return context;
     }
 
     // read_tx_size for an intra block: TX_4X4 in a lossless segment, the coded depth under TX_MODE_SELECT, else

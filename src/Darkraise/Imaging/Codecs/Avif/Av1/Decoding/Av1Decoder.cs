@@ -16,11 +16,18 @@ internal sealed record Av1DecodedFrame(Av1Picture Picture, FrameHeader Header);
 
 // aom_codec_decode of a stream's temporal units (aom_decode_frame_from_obus): the sequence header, then each frame's
 // header and tile groups, each tile reconstructed block by block (FrameReconstruction), then deblocking, CDEF,
-// superres and loop restoration over the decoded mode info. OBUs outside the operating point are dropped. An inter frame is UnsupportedFormatException.
+// superres and loop restoration over the decoded mode info. The eight reference slots keep decoded frames, shown or
+// hidden, for show_existing_frame. OBUs outside the operating point are dropped. An inter frame, a large-scale tile
+// list and an operating point of more than one spatial layer are UnsupportedFormatException; a temporal unit of more
+// than eight frames is ImageLimitExceededException.
 internal sealed class Av1Decoder
 {
+    // The frame headers one temporal unit may hold: one per reference slot, all an intra decoder can use.
+    internal const int MaxFramesPerUnit = FrameHeader.RefFrames;
+
     private readonly int _operatingPoint;
     private readonly FrameHeaderState _state = new();
+    private readonly Av1Picture?[] _slots = new Av1Picture?[FrameHeader.RefFrames];
     private SequenceHeader? _sequence;
 
     internal Av1Decoder(int operatingPoint = 0)
@@ -42,6 +49,7 @@ internal sealed class Av1Decoder
         var shown = new List<Av1DecodedFrame>();
         ReadOnlySpan<byte> unit = data.AsSpan(0, offset + length);
         FrameDecoding? current = null;
+        int frames = 0;
         for (int at = offset; at < offset + length; )
         {
             Obu obu = ObuReader.Read(unit, at);
@@ -49,7 +57,10 @@ internal sealed class Av1Decoder
             ReadOnlySpan<byte> payload = unit.Slice(obu.PayloadOffset, obu.PayloadLength);
             if (obu.Type == ObuType.SequenceHeader)
             {
-                _sequence = SequenceHeaderReader.Read(payload);
+                SequenceHeader sequence = SequenceHeaderReader.Read(payload);
+                if (System.Numerics.BitOperations.PopCount((uint)OperatingPointIdc(sequence) >> 8) > 1)
+                    throw new UnsupportedFormatException("AV1 operating points of more than one spatial layer are not decoded.");
+                _sequence = sequence;
                 continue;
             }
 
@@ -67,6 +78,8 @@ internal sealed class Av1Decoder
                         break;
                     }
 
+                    if (++frames > MaxFramesPerUnit)
+                        throw new ImageLimitExceededException("An AV1 temporal unit holds more than eight frames.");
                     bool frameObu = obu.Type == ObuType.Frame;
                     FrameHeader header = FrameHeaderReader.Read(
                         payload,
@@ -80,7 +93,11 @@ internal sealed class Av1Decoder
                     if (header.IsInter)
                         throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
                     if (header.ShowExistingFrame)
-                        throw new UnsupportedFormatException("AV1 show_existing_frame is not decoded.");
+                    {
+                        ShowExisting(header, shown);
+                        break;
+                    }
+
                     current = new FrameDecoding(_sequence, header);
                     if (frameObu)
                         current = TileGroup(current, data, obu, headerBytes, implicitStart: true, shown, cancellationToken);
@@ -98,6 +115,27 @@ internal sealed class Av1Decoder
         if (current is not null)
             throw new MalformedFileException("An AV1 temporal unit ends before its frame's last tile.");
         return shown;
+    }
+
+    // show_existing_frame: the slot's frame shown again; a key frame also refreshes every slot with itself.
+    private void ShowExisting(FrameHeader header, List<Av1DecodedFrame> shown)
+    {
+        Av1Picture picture =
+            _slots[header.FrameToShowMapIdx]
+            ?? throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
+        Refresh(header, picture);
+        shown.Add(new Av1DecodedFrame(picture, header));
+    }
+
+    // The reference update: the header state, and the picture in every slot of refresh_frame_flags.
+    private void Refresh(FrameHeader header, Av1Picture picture)
+    {
+        _state.Refresh(header, _sequence!);
+        for (int slot = 0; slot < _slots.Length; slot++)
+        {
+            if (((header.RefreshFrameFlags >> slot) & 1) != 0)
+                _slots[slot] = picture;
+        }
     }
 
     private int OperatingPointIdc(SequenceHeader sequence) =>
@@ -127,7 +165,7 @@ internal sealed class Av1Decoder
         if (frame.NextTile < frame.Header.Tiles.Count)
             return frame;
         Av1Picture picture = frame.Finish(cancellationToken);
-        _state.Refresh(frame.Header, _sequence!);
+        Refresh(frame.Header, picture);
         if (frame.Header.ShowFrame)
             shown.Add(new Av1DecodedFrame(picture, frame.Header));
         return null;
@@ -256,21 +294,28 @@ internal sealed class Av1Decoder
             int angleDelta = plane == 0 ? mode.YAngleDelta : mode.UvAngleDelta;
             FilterIntraMode? filter = plane == 0 ? mode.Filter : null;
 
-            IntraBlock geometry = Geometry(block, plane);
-            IntraEdges edges = IntraEdge.Availability(
-                geometry,
-                txSize,
-                rowOff,
-                colOff,
-                predictionMode,
-                angleDelta,
-                filter is not null
-            );
-            IntraPredictor.Predict(predictionMode, angleDelta, filter, txSize, edges, samples, offset, stride, _bitDepth);
-            if (plane > 0 && mode.UvMode == UvPredictionMode.Cfl)
+            if ((plane == 0 ? block.YPaletteSize : block.UvPaletteSize) > 0)
             {
-                int alpha = ChromaFromLuma.Alpha(mode.CflAlphaIndex, mode.CflAlphaSigns, plane);
-                _cfl!.Predict(samples, offset, stride, txSize, alpha, _bitDepth);
+                PredictPalette(block, plane, txSize, samples, offset, stride, rowOff, colOff);
+            }
+            else
+            {
+                IntraBlock geometry = Geometry(block, plane);
+                IntraEdges edges = IntraEdge.Availability(
+                    geometry,
+                    txSize,
+                    rowOff,
+                    colOff,
+                    predictionMode,
+                    angleDelta,
+                    filter is not null
+                );
+                IntraPredictor.Predict(predictionMode, angleDelta, filter, txSize, edges, samples, offset, stride, _bitDepth);
+                if (plane > 0 && mode.UvMode == UvPredictionMode.Cfl)
+                {
+                    int alpha = ChromaFromLuma.Alpha(mode.CflAlphaIndex, mode.CflAlphaSigns, plane);
+                    _cfl!.Predict(samples, offset, stride, txSize, alpha, _bitDepth);
+                }
             }
 
             if (eob > 0)
@@ -285,6 +330,38 @@ internal sealed class Av1Decoder
 
             if (plane == 0 && _cfl is not null && (!block.ChromaReference || mode.UvMode == UvPredictionMode.Cfl))
                 StoreCfl(block, samples, offset, stride, rowOff, colOff, txSize);
+        }
+
+        // av1_predict_intra_block's palette branch: each sample of the transform block is its color index's color.
+        private void PredictPalette(
+            BlockInfo block,
+            int plane,
+            TxSize txSize,
+            ushort[] samples,
+            int offset,
+            int stride,
+            int rowOff,
+            int colOff
+        )
+        {
+            int mapPlane = plane == 0 ? 0 : 1;
+            ReadOnlySpan<byte> map = ModeInfo!.ColorMap(mapPlane);
+            int width = ModeInfo.ColorMapWidth(mapPlane);
+            ReadOnlySpan<ushort> palette = block.PaletteColors.AsSpan(
+                plane * ModeInfoReader.PaletteMaxSize,
+                ModeInfoReader.PaletteMaxSize
+            );
+            int x = colOff * 4;
+            int y = rowOff * 4;
+            int txWide = TxSizes.Width(txSize);
+            int txHigh = TxSizes.Height(txSize);
+            for (int r = 0; r < txHigh; r++)
+            {
+                ReadOnlySpan<byte> indices = map.Slice((r + y) * width + x, txWide);
+                Span<ushort> row = samples.AsSpan(offset + r * stride, txWide);
+                for (int c = 0; c < txWide; c++)
+                    row[c] = palette[indices[c]];
+            }
         }
 
         // cfl_store_tx: a block with a side of 4 stores its luma at sub8x8_adjust_offset's place in its 8x8 group,

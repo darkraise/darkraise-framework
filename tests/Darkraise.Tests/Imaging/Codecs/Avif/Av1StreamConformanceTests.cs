@@ -9,27 +9,15 @@ namespace Darkraise.Imaging.Tests.Codecs.Avif;
 // The AV1 decoder's planes against the references of av1-streams (dav1d's, cross-checked against libaom's when the
 // corpus was generated): each shown frame's size, depth and layout, and the MD5 of its Y, U and V planes before film
 // grain. A case is a row here once every tool its blocks use is decoded; Pending names the tools a later phase adds
-// and empties as they land.
+// and empties as they land. Every refusal row (an inter frame, more than one spatial layer, more than eight frames in a
+// temporal unit, a corrupt stream) throws its exception type.
 [Trait("Category", "Conformance")]
 public sealed class Av1StreamConformanceTests
 {
     private const string Corpus = "av1-streams";
 
     // Tools (uses keys) and case classes the decoder does not decode yet, with the phase of the plan that adds them.
-    private static readonly Dictionary<string, int> Pending = new(StringComparer.Ordinal)
-    {
-        ["palette-luma"] = 8,
-        ["palette-chroma"] = 8,
-        ["intrabc"] = 8,
-        ["hidden"] = 8,
-        ["intra-only"] = 8,
-        ["show-existing"] = 8,
-        ["hidden-frame"] = 8,
-        ["key-after-hidden"] = 8,
-        ["frame-cap"] = 8,
-        ["inter-frame"] = 8,
-        ["film-grain"] = 9,
-    };
+    private static readonly Dictionary<string, int> Pending = new(StringComparer.Ordinal) { ["intrabc"] = 8, ["film-grain"] = 9 };
 
     public static TheoryData<string> Cases()
     {
@@ -67,6 +55,38 @@ public sealed class Av1StreamConformanceTests
             Assert.True(Md5(picture.U) == planes.GetProperty("u").GetString(), $"{where}: U differs");
             Assert.True(Md5(picture.V) == planes.GetProperty("v").GetString(), $"{where}: V differs");
         }
+    }
+
+    public static TheoryData<string> Refusals()
+    {
+        using var corpus = AvifCorpus.Load(Corpus);
+        return
+        [
+            .. corpus
+                .Cases.Where(c => c.GetProperty("expected").GetProperty("outcome").GetString() == "exception")
+                .Select(c => c.GetProperty("id").GetString()!),
+        ];
+    }
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public void Refusals_throw_the_expected_exception(string id)
+    {
+        using var corpus = AvifCorpus.Load(Corpus);
+        JsonElement row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == id);
+        byte[] file = File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
+        Assert.Equal(row.GetProperty("sha256").GetString(), Convert.ToHexStringLower(SHA256.HashData(file)));
+        string expected = row.GetProperty("expected").GetProperty("exception").GetString()!;
+
+        var decoder = new Av1Decoder();
+        Exception? thrown = Record.Exception(() =>
+        {
+            foreach (byte[] unit in IvfFile.Units(file))
+                decoder.Decode(unit, 0, unit.Length, CancellationToken.None);
+        });
+
+        Assert.True(thrown is not null, $"{id}: decoded, expected {expected}");
+        Assert.True(thrown.GetType().Name == expected, $"{id}: {thrown.GetType().Name} ({thrown.Message}), expected {expected}");
     }
 
     // A decode row whose tools and classes are all decoded.

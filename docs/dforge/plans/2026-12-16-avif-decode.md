@@ -380,7 +380,7 @@ Delivers: asked 1, 10 · Changes: `Av1/Filters/Deblock.cs`, `Cdef.cs`, `Av1/Intr
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.Deblock|FullyQualifiedName~Codecs.Avif.Cdef|FullyQualifiedName~Codecs.Avif.IntraPredictor|FullyQualifiedName~Codecs.Avif.AvifSimd|FullyQualifiedName~AvifEncodeConformance"`
   — the stream rows of these tools pass and the encoder's tests and corpus stay green.
 
-### Phase 8: Screen content, layouts, frame structure
+### Phase 8: Screen content, layouts, frame structure (building from f037f80; 8a done, 8b next)
 Delivers: asked 1, 5 · Changes: `Av1/Decoding/` (`Palette`, `IntraBlockCopy`, slots), tests
 - Palette, intra block copy, 4:2:2, 4:4:4, 4:0:0, 12 bits, tiles and tile groups, hidden intra-only frames,
   `show_existing_frame`, the eight-frame cap, D3's refusals.
@@ -679,3 +679,17 @@ may each take two sessions, split at the handoff.
   The pinned AOT count goes from 162 to 164. A wrong rounding bias in the 256-bit Wiener vertical pass and a wrong
   table clamp in the 128-bit coefficients each failed its check; the projection's 16-bit truncation cannot change a
   value in range (the blend stays within about 31.4M, so under 16k after its shift), so a mutant there survives.
+- 2026-12-17 · phase 8 · Split at the context budget: 8a decodes palette, keeps decoded frames in the eight slots
+  (hidden and intra-only frames, `show_existing_frame`, a shown key frame refreshing every slot) and adds the refusals;
+  8b decodes intra block copy, the last `Pending` tool but film grain. 4:2:2, 4:4:4, 4:0:0, 12 bits, tiles and tile
+  groups already passed in phase 6.
+- 2026-12-17 · phase 8 · Palette: `BlockInfo` keeps the sizes and colors (allocated only for a palette block, since the
+  color cache reads the above and left blocks'), and `ModeInfoReader` keeps the current block's two color index maps,
+  read after filter intra and before the transform size as `av1_visit_palette` orders them; filter intra now needs no
+  luma palette. The reconstruction fills a palette plane's transform blocks from the map instead of predicting.
+- 2026-12-17 · phase 8 · `Av1Decoder` counts every frame header of a temporal unit, `show_existing_frame` included, and
+  refuses the ninth with `ImageLimitExceededException` (D10); an operating point whose idc names more than one spatial
+  layer is refused when its sequence header is read. `Av1StreamConformanceTests.Refusals_throw_the_expected_exception`
+  runs all 22 exception rows by type. Check after 8a: the stream rows 412 passed (390 decode rows, every one but the
+  4 intra block copy and 3 film grain rows, and the 22 refusals; palette, hidden, intra-only and show-existing rows
+  passed at the first run); round trips, mode info round trips and `PortedFileHeader` 201 passed.
