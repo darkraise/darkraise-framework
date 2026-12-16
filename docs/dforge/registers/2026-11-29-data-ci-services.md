@@ -1,5 +1,7 @@
 # Data CI services and the provider behaviour suite — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 6, R11
 **Covers:** docs/dforge/specs/2026-11-29-data-ci-services-design.md
 

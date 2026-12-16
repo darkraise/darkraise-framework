@@ -1,5 +1,7 @@
 # Data base exit: sample app and EF Core porting guide — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 15, R28 and stage D2's exit; programme register row 15 note (porting-guide rows of the LINQ queries and raw SQL epics); register 2026-12-02-data-entity-model row 13; register 2026-12-02-data-context-saving row 9; register 2026-11-29-data-benchmark-rows row 9
 **Covers:** docs/dforge/specs/2026-12-06-data-base-exit-design.md
 

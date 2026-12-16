@@ -3,6 +3,9 @@
 **Written 2026-11-28** from a discovery conversation with the owner (questions and answers in §11).
 darkraise-framework at `bdd6206d`. **Approved by the owner 2026-11-29.**
 
+**Tracking since 2026-12-17:** `docs/dforge/plans/2026-12-17-data-programme.md` (dforge 6) replaces the register named below and
+orders the remaining epics; CI runs on GitHub-hosted runners, not the ghr pool.
+
 **Execution strategy:** parallel tracks beside the portable media programme — one branch per epic, all in the one
 framework worktree `../darkraise-framework-ef` (owner rule 2026-11-29, `CLAUDE.md`), built and tested only on the
 ghr runner pool through CI (§7). The programme is tracked by its own register
