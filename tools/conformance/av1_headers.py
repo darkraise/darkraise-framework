@@ -1080,7 +1080,7 @@ def uint(data, at, size):
 
 
 def avif_payloads(data):
-    """[(name, payload)]: each av01 item's data and each track's samples."""
+    """[(name, payload)]: each av01 item's data and the samples of each track with an av01 sample entry."""
     out = []
     meta = child(data, 0, len(data), "meta")
     if meta:
@@ -1137,6 +1137,9 @@ def avif_payloads(data):
             tkhd = child(data, s, e, "tkhd")
             track = uint(data, tkhd[0] + (20 if data[tkhd[0]] == 1 else 12), 4)
             stbl = child(data, *child(data, *child(data, s, e, "mdia"), "minf"), "stbl")
+            stsd = child(data, *stbl, "stsd")
+            if stsd is None or data[stsd[0] + 12:stsd[0] + 16] != b"av01":
+                continue
             stsz = child(data, *stbl, "stsz")
             fixed, count = uint(data, stsz[0] + 4, 4), uint(data, stsz[0] + 8, 4)
             sizes = [fixed] * count if fixed else [uint(data, stsz[0] + 12 + 4 * i, 4) for i in range(count)]
