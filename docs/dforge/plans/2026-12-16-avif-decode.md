@@ -393,7 +393,7 @@ pinned counts, tests
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.FilmGrain"` — grain
   rows match with grain on, and the pre-grain planes with it off.
 
-### Phase 10: The AVIF codec (building from e8418b4)
+### Phase 10: The AVIF codec (done)
 Delivers: asked 1-4 · Changes: `Container/AvifReader.cs`, `AvifTrackReader.cs`, `Av1/Decoding/Av1ItemDecoder.cs`,
 `AvifCodec.cs`, `AvifCheckpoints.cs`, `CodecRegistry.cs`, `AvifCodecTests.cs`, `CodecRegistryOperationTests.cs`,
 `ServeRobustnessTests.cs`, `serving-pipeline.acceptance.cs` (A18 keeps TIFF; A32 becomes encode and decode),
@@ -759,9 +759,15 @@ may each take two sessions, split at the handoff.
   without `hvcC` as malformed first (`gen-primary-hvc1`); a codec change, not D7's.
 - 2026-12-17 · phase 10 · `av1avif-Xiph-quebec_3layer_op2` stays red: its sequence header has three operating points
   (idc 0x701, 0x301, 0x101: three, two and one spatial layers) and its `a1op` selects op 2, so D3 (`a1op`, else 0)
-  decodes one spatial layer, as libavif did for the case's 360x182 facts. The generator's `rule_stream` rules on op 0
-  only and never reads `a1op`, so the row's refusal is the corpus's error; its fix is a corpus change for the owner. The
-  `av1-streams` copy (`--item-1`, no `a1op`) is rightly refused at op 0.
+  decodes one spatial layer, as libavif did for the case's 360x182 facts. The generator's `rule_stream` ruled on op 0
+  only and never read `a1op`, so the row's refusal was the corpus's error. The `av1-streams` copy (`--item-1`, no
+  `a1op`) is rightly refused at op 0.
+- 2026-12-17 · phase 10 · Owner approved the corpus fix: `rule_stream` takes the item's `a1op` and checks only the
+  frames inside that operating point; one the sequence lacks selects op 0, as libaom's `read_sequence_header_obu`
+  does. `Av1Decoder` did not: it read such an operating point as idc 0 (every layer), now op 0's idc. The regenerated
+  `avif-decode` differs only in quebec's row (a one-frame decode) and its entry in `source.json`'s differences; every
+  case file is byte-identical. `Av1StreamConformanceTests.The_operating_point_selects_the_layers` and the tool test
+  `test_the_operating_point_selects_the_layers` hold the rule.
 - 2026-12-17 · phase 10 · Tests for a decoding codec: `AvifCodecTests.Registered_for_decode_and_encode` and
   `Orientation_round_trips_through_irot_and_imir` (decision 4, orientations 1-8, `Identify` and `Decode`);
   `CodecRegistryOperationTests` and `ServeRobustnessTests.Unsupported_sources` drop their `avif` rows; A18 keeps TIFF,
@@ -771,3 +777,6 @@ may each take two sessions, split at the handoff.
   next tiles) and `AvifSequenceDecodeTests` (A4: every decodable case of more than one frame, `Identify` and
   `DecodeFrames` agree, a later start gives the same frames, an inter sequence is a still with
   `avif.inter-sequence`). `AnimatedServeTests.AvifTiming`'s comment no longer says the registry decodes no AVIF.
+- 2026-12-17 · phase 10 · `AvifConformanceTests` compares an item's grain-free planes with its `av1-streams` payload
+  only at operating point 0, because the bare OBU stream carries no `a1op` and its references are dav1d's at op 0
+  (quebec's payload decodes to 1436x730, the item at op 2 to 360x182).

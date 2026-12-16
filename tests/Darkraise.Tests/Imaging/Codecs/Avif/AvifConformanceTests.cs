@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
+using Darkraise.Imaging.Codecs.Avif.Container;
 using Darkraise.Imaging.Codecs.Heif;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
@@ -120,7 +121,12 @@ public sealed class AvifConformanceTests
             );
         }
 
-        if (image.Description?.Primary is HeifCodedNode && Primary(row) is { } primary)
+        // The payload's own planes are dav1d's at operating point 0, since a bare OBU stream carries no a1op.
+        if (
+            image.Description?.Primary is HeifCodedNode coded
+            && AvifReader.OperatingPoint(coded.Properties) == 0
+            && Primary(row) is { } primary
+        )
         {
             AvifImage plain = AvifImage.Open(
                 ByteSource.FromMemory(file),

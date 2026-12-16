@@ -8251,8 +8251,7 @@
    "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Xiph/quebec_3layer_op2.avif",
    "licence": "CC-BY-SA-3.0",
    "classes": [
-    "external",
-    "unsupported"
+    "external"
    ],
    "facts": {
     "width": 360,
@@ -8289,11 +8288,11 @@
     ]
    },
    "expected": {
-    "outcome": "exception",
-    "exception": "UnsupportedFormatException"
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
    },
-   "ruling": "D3: an operating point with more than one spatial layer",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "the primary item decodes",
    "primary": 1,
    "payloads": [
     {

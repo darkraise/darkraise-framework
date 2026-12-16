@@ -833,11 +833,6 @@
    "ruling": "D3: an operating point with more than one spatial layer"
   },
   {
-   "id": "av1avif-Xiph-quebec_3layer_op2",
-   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
-   "ruling": "D3: an operating point with more than one spatial layer"
-  },
-  {
    "id": "av1avif-Xiph-tiger_3layer_1res",
    "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
    "ruling": "D3: an operating point with more than one spatial layer"

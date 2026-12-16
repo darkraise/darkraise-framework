@@ -819,7 +819,8 @@ def rule_item(heif, item, payloads, path):
         analysis = payloads.get(f"item-{item}.obu")
         if analysis is None:
             return refuse(MALFORMED, "the item's data cannot be read")
-        verdict = rule_stream(analysis)
+        a1op = heif.prop(item, "a1op")
+        verdict = rule_stream(analysis, a1op[8] if a1op and len(a1op) > 8 else 0)
         if verdict:
             return refuse(*verdict)
         return None
@@ -870,18 +871,22 @@ def rule_item(heif, item, payloads, path):
     return refuse(UNSUPPORTED, f"D9: a primary item of type {entry['type']!r}")
 
 
-def rule_stream(analysis):
-    """(exception, why) for an AV1 payload the decoder refuses, else None."""
+def rule_stream(analysis, operating_point=0):
+    """(exception, why) for an AV1 payload the decoder refuses at the operating point, else None. As libaom's
+    read_sequence_header_obu, an operating point the sequence does not have selects 0; frames outside it are dropped."""
     record = analysis.get("record")
     if record:
-        idc = record["sequence"].get("operating_point_idc")
-        idc = idc[0] if isinstance(idc, list) else idc
+        idcs = record["sequence"].get("operating_point_idc")
+        idcs = idcs if isinstance(idcs, list) else [idcs]
+        idc = idcs[operating_point if operating_point < len(idcs) else 0] or 0
         if idc and bin((idc >> 8) & 0xFF).count("1") > 1:
             return UNSUPPORTED, "D3: an operating point with more than one spatial layer"
-        if any(f.get("inter") for f in record["frames"]):
+        frames = [f for f in record["frames"]
+                  if not idc or ((idc >> f.get("temporal_id", 0)) & 1 and (idc >> (f.get("spatial_id", 0) + 8)) & 1)]
+        if any(f.get("inter") for f in frames):
             return UNSUPPORTED, "D3: an inter frame"
         per_unit = {}
-        for frame in record["frames"]:
+        for frame in frames:
             per_unit[frame.get("unit", 0)] = per_unit.get(frame.get("unit", 0), 0) + 1
         if per_unit and max(per_unit.values()) > FRAME_HEADER_CAP:
             return LIMIT, f"D10: more than {FRAME_HEADER_CAP} frame headers in one temporal unit"

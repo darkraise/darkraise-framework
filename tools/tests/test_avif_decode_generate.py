@@ -111,6 +111,17 @@ class RulingTests(unittest.TestCase):
         self.assertEqual(g.UNSUPPORTED, g.rule_stream(layers)[0])
         self.assertIsNone(g.rule_stream(DECODES))
 
+    def test_the_operating_point_selects_the_layers(self):
+        # Operating points of three, two and one spatial layers; the enhancement layers' frames are inter frames,
+        # dropped outside their operating point. One the sequence lacks selects 0, as libaom does.
+        frames = [{"unit": 0, "spatial_id": 0}, {"unit": 0, "spatial_id": 1, "inter": True},
+                  {"unit": 0, "spatial_id": 2, "inter": True}]
+        layered = {"record": {"sequence": {"operating_point_idc": [0x701, 0x301, 0x101]}, "frames": frames},
+                   "error": None}
+        self.assertIsNone(g.rule_stream(layered, 2))
+        for operating_point in (0, 1, 3):
+            self.assertEqual(g.UNSUPPORTED, g.rule_stream(layered, operating_point)[0])
+
 
 class LicenceTests(unittest.TestCase):
     README = """

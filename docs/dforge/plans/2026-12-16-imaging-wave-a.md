@@ -72,7 +72,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 9 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 9 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 10: AVIF phase 10 — The AVIF codec (building from e8418b4)
+### Phase 10: AVIF phase 10 — The AVIF codec (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 10 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 10 as written there (D2).
 - Check: that phase's Check.
