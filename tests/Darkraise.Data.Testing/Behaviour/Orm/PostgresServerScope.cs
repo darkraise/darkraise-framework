@@ -22,6 +22,8 @@ public sealed class PostgresServerScope : ServerScope
 
     public override string DatabaseName => server.Database;
 
+    public override string Home => schema.Schema;
+
     public override DatabaseSource Source => schema.Source;
 
     /// <summary>The schema behind the scope, for rows that stay PostgreSQL's alone.</summary>
@@ -32,7 +34,16 @@ public sealed class PostgresServerScope : ServerScope
 
     private protected override DbContextOptionsBuilder<TContext> UseProvider<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
-    >(DbContextOptionsBuilder<TContext> builder) => builder.UsePostgres(schema.Source);
+    >(DbContextOptionsBuilder<TContext> builder, bool chained, QuerySplittingBehavior? splitting) =>
+        builder.UsePostgres(
+            schema.Source,
+            options =>
+            {
+                options.UseChainedSaves(chained);
+                if (splitting is { } behavior)
+                    options.UseQuerySplittingBehavior(behavior);
+            }
+        );
 
     private protected override DatabaseSource CreateSource(SourceSettings settings)
     {

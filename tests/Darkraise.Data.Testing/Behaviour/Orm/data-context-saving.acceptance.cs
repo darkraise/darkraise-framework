@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Data;
 using System.Diagnostics;
 using Darkraise.Data.ChangeTracking;
@@ -73,8 +73,7 @@ public sealed class QsSaveDb(DbContextOptions<QsSaveDb> options) : DbContext(opt
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
-        bool mysql = Options.Provider?.ProductName == "MySQL";
-        string now = mysql ? "CURRENT_TIMESTAMP(6)" : "now()";
+        string now = Options.By("now()", "CURRENT_TIMESTAMP(6)", "SYSUTCDATETIME()");
         modelBuilder.Entity<QsNote>(note => note.Property(n => n.Id).ValueGeneratedOnAdd());
         modelBuilder.Entity<QsDefaulted>(defaulted =>
         {
@@ -86,7 +85,7 @@ public sealed class QsSaveDb(DbContextOptions<QsSaveDb> options) : DbContext(opt
             stamp.Property(s => s.Id).ValueGeneratedNever();
             stamp.Property(s => s.Version).ValueGeneratedOnAddOrUpdate();
             // MySQL generates on add only an AUTO_INCREMENT key or a column default: the table's DEFAULT 0 is declared.
-            if (mysql)
+            if (Options.By(postgres: false, mysql: true, sqlserver: false))
                 stamp.Property(s => s.Version).HasDefaultValueSql("0");
         });
         modelBuilder.Entity<QsCoded>(coded => coded.Property(c => c.Id).ValueGeneratedNever());
@@ -105,7 +104,8 @@ public static class ContextSavingServerAcceptance
     private static string CodedTable(ServerScope scope) =>
         scope.Ddl(
             "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
-            "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL UNIQUE)"
+            "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL UNIQUE)",
+            "CREATE TABLE [Coded] ([Id] int PRIMARY KEY, [Code] nvarchar(255) NOT NULL UNIQUE)"
         );
 
     private static DbContextOptions<QsSaveDb> Options(ServerScope scope, ISimpleLogger? logger = null, bool sensitive = false) =>
@@ -124,12 +124,7 @@ public static class ContextSavingServerAcceptance
             cancellation
         );
 
-    private static string Schema(ServerScope scope) =>
-#if DATA_DRIVER_POSTGRES
-        scope is PostgresServerScope postgres ? postgres.Schema.Schema : "";
-#else
-        "";
-#endif
+    private static string Schema(ServerScope scope) => scope.Home;
 
     public static async Task a10_and_a11_a_failed_save_commits_none_of_its_statements(
         DatabaseServer server,
@@ -203,7 +198,7 @@ public static class ContextSavingServerAcceptance
             await using (locking.ConfigureAwait(false))
             {
                 await locker
-                    .CreateCommand($"SELECT {Q(scope, "Id")} FROM {Q(scope, "Coded")} WHERE {Q(scope, "Id")} = 1 FOR UPDATE")
+                    .CreateCommand(SavingFailures.LockRow(scope, "Coded"))
                     .ExecuteAsync(cancellation)
                     .ConfigureAwait(false);
                 using var cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -297,7 +292,8 @@ public static class ContextSavingServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)",
-                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL)"
+                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL)",
+                    "CREATE TABLE [Notes] ([Id] int IDENTITY PRIMARY KEY, [Body] nvarchar(max) NOT NULL)"
                 ),
                 cancellation
             )
@@ -322,7 +318,8 @@ public static class ContextSavingServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     $"CREATE TABLE {Schema(scope)}.\"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL, \"Rank\" int NOT NULL)",
-                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL, `Rank` int NOT NULL)"
+                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL, `Rank` int NOT NULL)",
+                    "CREATE TABLE [Notes] ([Id] int IDENTITY PRIMARY KEY, [Body] nvarchar(max) NOT NULL, [Rank] int NOT NULL)"
                 ),
                 cancellation
             )
@@ -366,16 +363,26 @@ public static class ContextSavingServerAcceptance
         string schema = Schema(scope);
         string[] ddl =
         [
-            .. scope.Provider == "mysql"
-                ? (string[])
-                    [
-                        "CREATE TABLE `Defaulted` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Title` longtext NOT NULL, "
-                            + "`Created` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), `Level` int NOT NULL DEFAULT 5)",
-                        "CREATE TABLE `Stamps` (`Id` int PRIMARY KEY, `Label` longtext NOT NULL, `Version` bigint NOT NULL DEFAULT 0)",
-                        "CREATE TRIGGER drt_bump_insert BEFORE INSERT ON `Stamps` FOR EACH ROW SET NEW.`Version` = 10",
-                        "CREATE TRIGGER drt_bump_update BEFORE UPDATE ON `Stamps` FOR EACH ROW SET NEW.`Version` = OLD.`Version` + 1",
-                    ]
-                :
+            .. scope.By<string[]>(
+                mysql:
+                [
+                    "CREATE TABLE `Defaulted` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Title` longtext NOT NULL, "
+                        + "`Created` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), `Level` int NOT NULL DEFAULT 5)",
+                    "CREATE TABLE `Stamps` (`Id` int PRIMARY KEY, `Label` longtext NOT NULL, `Version` bigint NOT NULL DEFAULT 0)",
+                    "CREATE TRIGGER drt_bump_insert BEFORE INSERT ON `Stamps` FOR EACH ROW SET NEW.`Version` = 10",
+                    "CREATE TRIGGER drt_bump_update BEFORE UPDATE ON `Stamps` FOR EACH ROW SET NEW.`Version` = OLD.`Version` + 1",
+                ],
+                sqlserver:
+                [
+                    "CREATE TABLE [Defaulted] ([Id] int IDENTITY PRIMARY KEY, [Title] nvarchar(max) NOT NULL, "
+                        + "[Created] datetime2(7) NOT NULL DEFAULT SYSUTCDATETIME(), [Level] int NOT NULL DEFAULT 5)",
+                    "CREATE TABLE [Stamps] ([Id] int PRIMARY KEY, [Label] nvarchar(max) NOT NULL, [Version] bigint NOT NULL DEFAULT 0)",
+                    "CREATE TRIGGER drt_bump_insert ON [Stamps] AFTER INSERT AS "
+                        + "UPDATE s SET [Version] = 10 FROM [Stamps] AS s JOIN inserted AS i ON i.[Id] = s.[Id]",
+                    "CREATE TRIGGER drt_bump_update ON [Stamps] AFTER UPDATE AS IF TRIGGER_NESTLEVEL() = 1 "
+                        + "UPDATE s SET [Version] = d.[Version] + 1 FROM [Stamps] AS s JOIN deleted AS d ON d.[Id] = s.[Id]",
+                ],
+                postgres:
                 [
                     $"CREATE TABLE {schema}.\"Defaulted\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, "
                         + "\"Created\" timestamptz NOT NULL DEFAULT now(), \"Level\" int NOT NULL DEFAULT 5)",
@@ -383,7 +390,8 @@ public static class ContextSavingServerAcceptance
                     $"CREATE FUNCTION {schema}.drt_bump() RETURNS trigger LANGUAGE plpgsql AS "
                         + "'BEGIN IF TG_OP = ''INSERT'' THEN NEW.\"Version\" := 10; ELSE NEW.\"Version\" := OLD.\"Version\" + 1; END IF; RETURN NEW; END'",
                     $"CREATE TRIGGER drt_bump BEFORE INSERT OR UPDATE ON {schema}.\"Stamps\" FOR EACH ROW EXECUTE FUNCTION {schema}.drt_bump()",
-                ],
+                ]
+            ),
         ];
         foreach (string statement in ddl)
             await scope.ExecuteAsync(statement, cancellation).ConfigureAwait(false);
@@ -451,7 +459,9 @@ public static class ContextSavingServerAcceptance
             .. log.Lines(LogLevel.Information).Where(line => line.Contains(Q(scope, "Stamps"), StringComparison.Ordinal)),
         ];
         Check.True(
-            statements.All(line => !line.Contains(Q(scope, "Version") + scope.Ddl(" = $", " = ?"), StringComparison.Ordinal))
+            statements.All(line =>
+                !line.Contains(Q(scope, "Version") + scope.Ddl(" = $", " = ?", " = @p"), StringComparison.Ordinal)
+            )
                 && statements
                     .Where(line => line.Contains("INSERT", StringComparison.Ordinal))
                     .All(line =>
@@ -472,7 +482,8 @@ public static class ContextSavingServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     $"CREATE TABLE {Schema(scope)}.\"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL, \"Rank\" int NOT NULL)",
-                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL, `Rank` int NOT NULL)"
+                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL, `Rank` int NOT NULL)",
+                    "CREATE TABLE [Notes] ([Id] int IDENTITY PRIMARY KEY, [Body] nvarchar(max) NOT NULL, [Rank] int NOT NULL)"
                 ),
                 cancellation
             )
@@ -481,7 +492,9 @@ public static class ContextSavingServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     "INSERT INTO \"Notes\" (\"Id\", \"Body\", \"Rank\") VALUES (7, 'old', 4)",
-                    "INSERT INTO `Notes` (`Id`, `Body`, `Rank`) VALUES (7, 'old', 4)"
+                    "INSERT INTO `Notes` (`Id`, `Body`, `Rank`) VALUES (7, 'old', 4)",
+                    "SET IDENTITY_INSERT [Notes] ON; INSERT INTO [Notes] ([Id], [Body], [Rank]) VALUES (7, 'old', 4); "
+                        + "SET IDENTITY_INSERT [Notes] OFF"
                 ),
                 cancellation
             )
@@ -502,7 +515,11 @@ public static class ContextSavingServerAcceptance
         string update = log.Lines(LogLevel.Information).Last(line => line.Contains("UPDATE", StringComparison.Ordinal));
         Check.True(
             update.Contains(
-                scope.Ddl("SET \"Body\" = $1 WHERE \"Id\" = $2", "SET `Body` = ? WHERE `Id` = ?"),
+                scope.Ddl(
+                    "SET \"Body\" = $1 WHERE \"Id\" = $2",
+                    "SET `Body` = ? WHERE `Id` = ?",
+                    "SET [Body] = @p0 WHERE [Id] = @p1"
+                ),
                 StringComparison.Ordinal
             ),
             "the UPDATE sets only Body: " + update
@@ -514,7 +531,8 @@ public static class ContextSavingServerAcceptance
                     scope,
                     scope.Ddl(
                         "SELECT \"Body\" || '/' || \"Rank\" FROM \"Notes\" WHERE \"Id\" = 7",
-                        "SELECT CONCAT(`Body`, '/', `Rank`) FROM `Notes` WHERE `Id` = 7"
+                        "SELECT CONCAT(`Body`, '/', `Rank`) FROM `Notes` WHERE `Id` = 7",
+                        "SELECT CONCAT([Body], '/', [Rank]) FROM [Notes] WHERE [Id] = 7"
                     ),
                     r => r.GetString(0),
                     cancellation
@@ -534,7 +552,8 @@ public static class ContextSavingServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     $"CREATE TABLE {Schema(scope)}.\"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
-                    "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL UNIQUE)"
+                    "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL UNIQUE)",
+                    "CREATE TABLE [Coded] ([Id] int PRIMARY KEY, [Code] nvarchar(255) NOT NULL UNIQUE)"
                 ),
                 cancellation
             )
@@ -552,7 +571,11 @@ public static class ContextSavingServerAcceptance
             await SavingFailures
                 .ScalarAsync(
                     scope,
-                    scope.Ddl("SELECT string_agg(\"Id\"::text, ',') FROM \"Coded\"", "SELECT GROUP_CONCAT(`Id`) FROM `Coded`"),
+                    scope.Ddl(
+                        "SELECT string_agg(\"Id\"::text, ',') FROM \"Coded\"",
+                        "SELECT GROUP_CONCAT(`Id`) FROM `Coded`",
+                        "SELECT STRING_AGG(CAST([Id] AS nvarchar(max)), ',') FROM [Coded]"
+                    ),
                     r => r.GetString(0),
                     cancellation
                 )

@@ -29,12 +29,11 @@ internal static class RequestWriter
     private const byte NullLength = 0;
     private const ushort NullInlineLength = 0xFFFF;
 
-    // decimal(29, s): 29 digits is the most System.Decimal holds; its value takes a sign byte and 16 bytes.
-    private const byte DecimalPrecision = 29;
-    private const byte DecimalLength = 17;
     private const byte TimeScale = 7;
 
     private static readonly string[] DecimalNames = CreateDecimalNames();
+    private static readonly UInt128 NineDigits = 999_999_999;
+    private static readonly UInt128 NineteenDigits = 9_999_999_999_999_999_999;
 
     public static void WriteSqlBatch(TdsPacketWriter writer, long transactionDescriptor, string sql, bool resetConnection = false)
     {
@@ -166,7 +165,7 @@ internal static class RequestWriter
             ParameterType.BigInt => "bigint",
             ParameterType.Real => "real",
             ParameterType.Float => "float",
-            ParameterType.Decimal => DecimalNames[slot.Decimal.Scale],
+            ParameterType.Decimal => DecimalNames[DecimalNameIndex(DecimalPrecision(slot.Decimal), slot.Decimal.Scale)],
             ParameterType.NVarChar => "nvarchar(4000)",
             ParameterType.NVarCharMax => "nvarchar(max)",
             ParameterType.VarBinary => "varbinary(8000)",
@@ -180,13 +179,34 @@ internal static class RequestWriter
 
     private static string[] CreateDecimalNames()
     {
-        var names = new string[29];
-        for (int scale = 0; scale < names.Length; scale++)
+        var names = new string[3 * 29];
+        foreach (byte precision in (ReadOnlySpan<byte>)[9, 19, 29])
         {
-            names[scale] = string.Create(CultureInfo.InvariantCulture, $"decimal(29,{scale})");
+            for (int scale = 0; scale <= Math.Min((int)precision, 28); scale++)
+            {
+                names[DecimalNameIndex(precision, scale)] = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"decimal({precision},{scale})"
+                );
+            }
         }
 
         return names;
+    }
+
+    private static int DecimalNameIndex(byte precision, int scale) => precision / 10 * 29 + scale;
+
+    // The fewest of 9, 19 and 29 digits that hold the value, the steps at which its storage grows: the server keeps fewer
+    // decimals of a product or quotient the more digits its operands declare, and 29 is the most System.Decimal holds.
+    // Never fewer than the scale, which a declaration may not exceed.
+    private static byte DecimalPrecision(decimal value)
+    {
+        Span<int> bits = stackalloc int[4];
+        decimal.GetBits(value, bits);
+        var magnitude = new UInt128((uint)bits[2], ((ulong)(uint)bits[1] << 32) | (uint)bits[0]);
+        return magnitude <= NineDigits && value.Scale <= 9 ? (byte)9
+            : magnitude <= NineteenDigits && value.Scale <= 19 ? (byte)19
+            : (byte)29;
     }
 
     private static int DeclarationLength(ReadOnlySpan<ParameterSlot> slots)
@@ -375,9 +395,17 @@ internal static class RequestWriter
 
     private static void WriteDecimal(TdsPacketWriter writer, Span<byte> buffer, in ParameterSlot slot)
     {
+        byte precision = DecimalPrecision(slot.Decimal);
+        // A sign byte, then a magnitude of 4, 8 or 16 bytes.
+        byte length = precision switch
+        {
+            9 => 5,
+            19 => 9,
+            _ => 17,
+        };
         buffer[0] = ColumnMetadata.DecimalN;
-        buffer[1] = DecimalLength;
-        buffer[2] = DecimalPrecision;
+        buffer[1] = length;
+        buffer[2] = precision;
         buffer[3] = slot.Decimal.Scale;
         if (slot.IsNull)
         {
@@ -388,13 +416,13 @@ internal static class RequestWriter
 
         Span<int> bits = stackalloc int[4];
         decimal.GetBits(slot.Decimal, bits);
-        buffer[4] = DecimalLength;
+        buffer[4] = length;
         buffer[5] = slot.Decimal < 0 ? (byte)0 : (byte)1;
         BinaryPrimitives.WriteInt32LittleEndian(buffer[6..], bits[0]);
         BinaryPrimitives.WriteInt32LittleEndian(buffer[10..], bits[1]);
         BinaryPrimitives.WriteInt32LittleEndian(buffer[14..], bits[2]);
         BinaryPrimitives.WriteInt32LittleEndian(buffer[18..], 0);
-        writer.Write(buffer[..22]);
+        writer.Write(buffer[..(5 + length)]);
     }
 
     // time(7), datetime2(7) and datetimeoffset(7): a 5-byte count of 100 ns since midnight, then a 3-byte day number,

@@ -49,7 +49,7 @@ public class SchemaContext(DbContextOptions options) : DbContext(options)
             shelf
                 .Property(s => s.Ref)
                 .ValueGeneratedOnAdd()
-                .HasDefaultValueSql(Options.Provider?.ProductName == "MySQL" ? "uuid()" : "gen_random_uuid()");
+                .HasDefaultValueSql(Options.By("gen_random_uuid()", "uuid()", "newid()"));
             shelf.HasIndex(s => s.Name).IsUnique();
         });
         modelBuilder.Entity<Loan>(loan =>

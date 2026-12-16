@@ -9,7 +9,7 @@ namespace Darkraise.Data.Testing.Jobs;
 /// </summary>
 internal static class JobStoreChecks
 {
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
     internal static async Task<long> ScalarAsync(
         Darkraise.Data.Drivers.DatabaseConnection connection,
         string sql,
@@ -38,9 +38,11 @@ internal static class JobStoreChecks
     ) =>
         ScalarAsync(
             holder,
-            scope.Provider == "mysql"
-                ? $"SELECT count(*) FROM `{table}` WHERE `Id` = '{id}' FOR UPDATE"
-                : $"SELECT count(*) FROM (SELECT 1 FROM \"{table}\" WHERE \"Id\" = '{id}' FOR UPDATE) AS held",
+            scope.Server.Ddl(
+                $"SELECT count(*) FROM (SELECT 1 FROM \"{table}\" WHERE \"Id\" = '{id}' FOR UPDATE) AS held",
+                $"SELECT count(*) FROM `{table}` WHERE `Id` = '{id}' FOR UPDATE",
+                $"SELECT count(*) FROM [{table}] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = '{id}'"
+            ),
             cancellation
         );
 
@@ -56,7 +58,16 @@ internal static class JobStoreChecks
         bool queued = false
     )
     {
-        if (scope.Provider == "mysql")
+        if (scope.Server.By(postgres: false, mysql: false, sqlserver: true))
+        {
+            string session = (await ScalarAsync(holder, "SELECT @@SPID", cancellation).ConfigureAwait(false)).ToString(
+                CultureInfo.InvariantCulture
+            );
+            string blocked = $"SELECT session_id FROM sys.dm_exec_requests WHERE blocking_session_id = {session}";
+            return $"SELECT count(*) FROM sys.dm_exec_requests WHERE blocking_session_id = {session}"
+                + (queued ? $" OR blocking_session_id IN ({blocked})" : "");
+        }
+        if (scope.Server.By(postgres: false, mysql: true, sqlserver: false))
             return $"SELECT count(*) FROM information_schema.PROCESSLIST WHERE DB = '{scope.Home}' AND COMMAND <> 'Sleep' "
                 + "AND ID <> CONNECTION_ID() AND (INFO LIKE 'UPDATE %' OR INFO LIKE 'DELETE %')";
         string pid = (await ScalarAsync(holder, "SELECT pg_backend_pid()::int8", cancellation).ConfigureAwait(false)).ToString(
@@ -120,7 +131,7 @@ internal static class JobStoreChecks
             recurring.LastJobState?.ToString()
         );
 
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
     // The commands a store sent from index `from` on: R for a read, C for a conditional update, ? for anything else.
     internal static string Shape(JobStoreScope scope, int from) =>
         string.Concat(

@@ -1510,6 +1510,19 @@ class SqlServerServicesTests(FakeDockerTestCase):
         self.assertIn("GRANT ALTER SETTINGS TO darkraise_admin", setup)
         self.assertIn("GRANT VIEW SERVER STATE TO darkraise_admin", setup)
 
+    def test_setup_sql_creates_the_orm_databases(self):
+        script = load_script()
+
+        setup = script._sqlserver_setup(self.services()["sqlserver-2022"])
+
+        self.assertIn("create database [darkraise_orm] collate Latin1_General_100_BIN2; ", setup)
+        self.assertIn("create database [darkraise_orm_ci]; ", setup)
+        for database in script.SQLSERVER_ORM_DATABASES:
+            self.assertIn(f"use [{database}]; if not exists (select 1 from sys.database_principals where name = N''darkraise_admin'')", setup)
+        self.assertIn("GRANT ALTER ANY LOGIN TO darkraise_admin", setup)
+        self.assertIn("GRANT ALTER ANY CONNECTION TO darkraise_admin", setup)
+        self.assertNotIn("READ_COMMITTED_SNAPSHOT", setup)
+
     def test_connection_prints_sqlclient_string(self):
         ca = os.path.join(self.dir, "s.json.certs", "ca.crt")
         entry = {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,

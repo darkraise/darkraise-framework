@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -15,7 +15,8 @@ public static class RawExecuting
         await scope
             .ExecuteAsync(
                 $"CREATE TABLE {Q(scope, "Coded")} ({Q(scope, "Id")} int PRIMARY KEY, "
-                    + $"{Q(scope, "Code")} {scope.Ddl("text", "varchar(100)")} NOT NULL)",
+                    + $"{Q(scope, "Code")} {scope.Ddl("text", "varchar(100)",
+"nvarchar(100)")} NOT NULL)",
                 cancellation
             )
             .ConfigureAwait(false);
@@ -73,7 +74,8 @@ public static class RawExecuting
         await scope
             .ExecuteAsync(
                 $"CREATE TABLE {Q(scope, "Coded")} ({Q(scope, "Id")} int PRIMARY KEY, "
-                    + $"{Q(scope, "Code")} {scope.Ddl("text", "varchar(100)")} NOT NULL)",
+                    + $"{Q(scope, "Code")} {scope.Ddl("text", "varchar(100)",
+"nvarchar(100)")} NOT NULL)",
                 cancellation
             )
             .ConfigureAwait(false);
@@ -104,7 +106,7 @@ public static class RawExecuting
                 "a two-statement text with a hole"
             )
             .ConfigureAwait(false);
-        CheckError(scope, failure, "42601", 1064, "a text with a hole is one prepared statement");
+        CheckError(scope, failure, "42601", 1064, 0, "a text with a hole is one prepared statement");
         Check.Equal(2L, await CountAsync(scope, "b", cancellation).ConfigureAwait(false), "the refused text changed nothing");
     }
 
@@ -112,7 +114,7 @@ public static class RawExecuting
     {
         await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using var context = new SavingContext(scope.Options<SavingContext>());
-        string sleep = scope.Provider == "mysql" ? "SELECT SLEEP(5)" : "SELECT pg_sleep(5)";
+        string sleep = scope.Ddl("SELECT pg_sleep(5)", "SELECT SLEEP(5)", "WAITFOR DELAY '00:00:05'");
 
         using var token = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         token.CancelAfter(TimeSpan.FromMilliseconds(100));
@@ -124,9 +126,9 @@ public static class RawExecuting
             )
             .ConfigureAwait(false);
         Check.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"the token ended the statement after {clock.Elapsed}");
-        // A SELECT affects no row on MySQL; PostgreSQL counts the row it returns.
+        // A SELECT affects no row; only PostgreSQL counts the row it returns.
         Check.Equal(
-            scope.Provider == "mysql" ? 0 : 1,
+            scope.By(postgres: 1, mysql: 0, sqlserver: 0),
             await context.Database.ExecuteSqlRawAsync("SELECT 1", cancellation).ConfigureAwait(false),
             "the context runs a statement after the cancel"
         );
@@ -138,7 +140,8 @@ public static class RawExecuting
         await scope
             .ExecuteAsync(
                 $"CREATE TABLE {Q(scope, "Coded")} ({Q(scope, "Id")} int PRIMARY KEY, "
-                    + $"{Q(scope, "Code")} {scope.Ddl("text", "varchar(100)")} NOT NULL)",
+                    + $"{Q(scope, "Code")} {scope.Ddl("text", "varchar(100)",
+"nvarchar(100)")} NOT NULL)",
                 cancellation
             )
             .ConfigureAwait(false);
@@ -160,7 +163,7 @@ public static class RawExecuting
                     "an INSERT of a taken key inside the transaction"
                 )
                 .ConfigureAwait(false);
-            CheckError(scope, failure, "23505", 1062, "the failing statement's unique violation");
+            CheckError(scope, failure, "23505", 1062, 2627, "the failing statement's unique violation");
 
             context.Coded.Add(new Coded { Id = 2, Code = "saved" });
             await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
@@ -183,14 +186,14 @@ public static class RawExecuting
         return Convert.ToInt64(rows[0][0], CultureInfo.InvariantCulture);
     }
 
-    private static void CheckError(ServerScope scope, Exception error, string sqlState, int mySqlError, string what)
-    {
-        DatabaseServerException server = ServerError(error);
-        if (scope.Provider == "mysql")
-            Check.Equal(mySqlError, server.ErrorNumber, what);
-        else
-            Check.Equal(sqlState, server.SqlState, what);
-    }
+    private static void CheckError(
+        ServerScope scope,
+        Exception error,
+        string sqlState,
+        int mySqlError,
+        int sqlServerError,
+        string what
+    ) => SavingFailures.CheckError(scope, ServerError(error), sqlState, mySqlError, sqlServerError, what);
 
     private static string Q(ServerScope scope, string identifier) => SavingFailures.Q(scope, identifier);
 

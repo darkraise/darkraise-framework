@@ -1,25 +1,30 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
 using Darkraise.Data.Drivers;
 
 namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 /// <summary>
 /// The server-side home of one provider-neutral row, taken with <c>await using</c>: a PostgreSQL schema (<c>drt_</c> and
-/// 16 hexadecimal digits, first on the search path) or a MySQL database of the same name, dropped when disposed.
+/// 16 hexadecimal digits, first on the search path), a MySQL database of the same name, or a SQL Server schema with a
+/// login of its own, dropped when disposed.
 /// </summary>
-public abstract class ServerScope : IAsyncDisposable
+public abstract partial class ServerScope : IAsyncDisposable
 {
     private readonly List<DatabaseSource> createdSources = [];
     private bool disposed;
 
     private protected ServerScope() { }
 
-    /// <summary>The provider of the server: <c>postgres</c> or <c>mysql</c>.</summary>
+    /// <summary>The provider of the server: <c>postgres</c>, <c>mysql</c> or <c>sqlserver</c>.</summary>
     public abstract string Provider { get; }
 
-    /// <summary>The database the scope's sources connect to: the server's on PostgreSQL, the scope's own on MySQL.</summary>
+    /// <summary>The database the scope's sources connect to: the scope's own on MySQL, one the scopes share elsewhere.</summary>
     public abstract string DatabaseName { get; }
+
+    /// <summary>Where the scope's tables are: its schema, or on MySQL its database.</summary>
+    public abstract string Home { get; }
 
     /// <summary>The scope's own source.</summary>
     public abstract DatabaseSource Source { get; }
@@ -36,17 +41,23 @@ public abstract class ServerScope : IAsyncDisposable
 #if DATA_DRIVER_MYSQL
             "mysql" => await MySqlServerScope.CreateAsync(server, cancellationToken).ConfigureAwait(false),
 #endif
+#if DATA_DRIVER_SQLSERVER
+            "sqlserver" => await SqlServerServerScope.CreateAsync(server, cancellationToken).ConfigureAwait(false),
+#endif
             _ => throw new ArgumentException($"No server scope for the provider {server.Provider}.", nameof(server)),
         };
     }
 
-    /// <summary>Context options over <see cref="Source"/>, after <paramref name="configure"/> has run on the builder.</summary>
+    /// <summary>
+    /// Context options over <see cref="Source"/>, after <paramref name="configure"/> has run on the builder.
+    /// <paramref name="chained"/> false turns PostgreSQL's chained saves off; the other providers never chain.
+    /// </summary>
     public DbContextOptions<TContext> Options<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
-    >(Action<DbContextOptionsBuilder<TContext>>? configure = null)
+    >(Action<DbContextOptionsBuilder<TContext>>? configure = null, bool chained = true, QuerySplittingBehavior? splitting = null)
         where TContext : DbContext
     {
-        DbContextOptionsBuilder<TContext> builder = UseProvider(new DbContextOptionsBuilder<TContext>());
+        DbContextOptionsBuilder<TContext> builder = UseProvider(new DbContextOptionsBuilder<TContext>(), chained, splitting);
         configure?.Invoke(builder);
         return builder.Options;
     }
@@ -63,7 +74,43 @@ public abstract class ServerScope : IAsyncDisposable
     }
 
     /// <summary>The text for the scope's provider: a hand-written seed or an expected statement.</summary>
-    public string Ddl(string postgres, string mysql) => Provider == "mysql" ? mysql : postgres;
+    public string Ddl(string postgres, string mysql, string sqlserver) => By(postgres, mysql, sqlserver);
+
+    /// <summary>
+    /// The value for the scope's provider. Every difference between providers in a neutral row goes through this call, so
+    /// that a new provider is refused rather than sent down another's arm.
+    /// </summary>
+    public T By<T>(T postgres, T mysql, T sqlserver) =>
+        Provider switch
+        {
+            "postgres" => postgres,
+            "mysql" => mysql,
+            "sqlserver" => sqlserver,
+            _ => throw new InvalidOperationException($"The row names no value for the provider {Provider}."),
+        };
+
+    /// <summary><paramref name="postgres"/> with its double-quoted identifiers quoted as the scope's provider writes them.</summary>
+    public string Quoted(string postgres)
+    {
+        ArgumentNullException.ThrowIfNull(postgres);
+        return By(postgres, postgres.Replace('"', '`'), QuotedIdentifier().Replace(postgres, "[$1]"));
+    }
+
+    [GeneratedRegex("\"([^\"]*)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedIdentifier();
+
+    /// <summary>
+    /// <paramref name="sql"/>, written with the information schema's names in lower case, for the scope's provider: a SQL
+    /// Server database with a binary collation knows them in upper case alone.
+    /// </summary>
+    public string InformationSchema(string sql)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        return By(sql, sql, InformationSchemaName().Replace(sql, name => name.Value.ToUpperInvariant()));
+    }
+
+    [GeneratedRegex(@"\binformation_schema\.\w+|\b(?:table|schema)_(?:name|schema)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex InformationSchemaName();
 
     /// <summary>Runs one statement (DDL, or SQL a test checks against) on a connection of the scope's source.</summary>
     public async Task ExecuteAsync(string sql, CancellationToken cancellationToken)
@@ -113,7 +160,7 @@ public abstract class ServerScope : IAsyncDisposable
 
     private protected abstract DbContextOptionsBuilder<TContext> UseProvider<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
-    >(DbContextOptionsBuilder<TContext> builder)
+    >(DbContextOptionsBuilder<TContext> builder, bool chained, QuerySplittingBehavior? splitting)
         where TContext : DbContext;
 
     private protected abstract DatabaseSource CreateSource(SourceSettings settings);
@@ -157,7 +204,7 @@ public sealed class SourceSettings
     /// <summary>The pool's size.</summary>
     public int MaximumPoolSize { get; set; } = 100;
 
-    /// <summary>Whether a returned connection is reset before its next rent (PostgreSQL: not <c>NoResetOnClose</c>).</summary>
+    /// <summary>Whether a returned connection is reset before its next rent (PostgreSQL: not <c>NoResetOnClose</c>); SQL Server always is.</summary>
     public bool ConnectionReset { get; set; } = true;
 
     /// <summary>Whether server error details reach the exception.</summary>

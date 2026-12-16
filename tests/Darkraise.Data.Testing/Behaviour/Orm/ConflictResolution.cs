@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Testing.Query;
 using Bank = Darkraise.Data.Testing.Model.Concurrency;
@@ -412,7 +412,8 @@ public static class ConflictResolution
                     .Database.ExecuteSqlRawAsync(
                         oracle.Scope.Ddl(
                             "UPDATE \"Accounts\" SET \"Balance\" = 81 WHERE \"Id\" = 4",
-                            "UPDATE `Accounts` SET `Balance` = 81 WHERE `Id` = 4"
+                            "UPDATE `Accounts` SET `Balance` = 81 WHERE `Id` = 4",
+                            "UPDATE [Accounts] SET [Balance] = 81 WHERE [Id] = 4"
                         ),
                         cancellation
                     )

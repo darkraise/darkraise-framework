@@ -80,6 +80,9 @@ MYSQL_ROLES = {
 SQLSERVER_ROLES = {
     "admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"},
 }
+# The databases of the rows every provider runs, and their COLLATE clauses: one compares text as C# does, one as the
+# server's default collation does. READ_COMMITTED_SNAPSHOT stays off in both, the server's default and the harder case.
+SQLSERVER_ORM_DATABASES = {"darkraise_orm": " collate Latin1_General_100_BIN2", "darkraise_orm_ci": ""}
 # mssql.conf reads tlsprotocols as a space-separated list: "1.2,1.3" is one unknown version, and every encrypted login then
 # hangs. SQL Server 2022 on Linux hangs TDS 7 logins whose client offers TLS 1.3 inside pre-login, so it gets 1.2 alone.
 SQLSERVER_TLS_PROTOCOLS = {"2025": "1.2 1.3"}
@@ -300,16 +303,30 @@ def _sqlserver_setup(service):
         f"begin create user [{user}] for login [{user}]; alter role db_owner add member [{user}]; end"
     )
     admin = SQLSERVER_ROLES["admin"]
+    orm_databases = "".join(
+        f"if not exists (select 1 from sys.databases where name = N'{name}') create database [{name}]{collate}; "
+        for name, collate in SQLSERVER_ORM_DATABASES.items()
+    )
+    # A scope of such a row creates its own schema and login there, and ends that login's sessions when it goes.
+    orm_owner = "".join(
+        f"exec(N'use [{name}]; if not exists (select 1 from sys.database_principals where name = N''{admin['user']}'') "
+        f"begin create user [{admin['user']}] for login [{admin['user']}]; alter role db_owner add member [{admin['user']}]; end'); "
+        for name in SQLSERVER_ORM_DATABASES
+    )
     # `use` is resolved when the batch is compiled, before the database exists, so it runs in a batch of its own.
     return (
         f"if not exists (select 1 from sys.databases where name = N'{database}') create database [{database}]; "
+        f"{orm_databases}"
         f"ALTER DATABASE [{database}] SET ALLOW_SNAPSHOT_ISOLATION ON; "
         f"if not exists (select 1 from sys.server_principals where name = N'{user}') "
         f"create login [{user}] with password = N'{password}', check_policy = off, default_database = [{database}]; "
         f"if not exists (select 1 from sys.server_principals where name = N'{admin['user']}') "
         f"CREATE LOGIN {admin['user']} with password = N'{admin['password']}', check_policy = off, default_database = [{database}]; "
         f"GRANT ALTER SETTINGS TO {admin['user']}; "
-        f"GRANT VIEW SERVER STATE TO {admin['user']}; "
+        f"GRANT VIEW SERVER STATE TO {admin['user']} with grant option; "
+        f"GRANT ALTER ANY LOGIN TO {admin['user']}; "
+        f"GRANT ALTER ANY CONNECTION TO {admin['user']}; "
+        f"{orm_owner}"
         "exec(N'use [{}]; {}');".format(database, in_database.replace("'", "''"))
     )
 

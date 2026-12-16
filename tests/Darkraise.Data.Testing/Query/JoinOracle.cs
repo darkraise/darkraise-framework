@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 #if DATA_DRIVER_MYSQL
@@ -241,32 +241,14 @@ public sealed class JoinOracle : IAsyncDisposable
     >(QuerySplittingBehavior? splitting, ISimpleLogger? log)
         where TContext : DbContext
     {
-        var builder = new DbContextOptionsBuilder<TContext>();
-#if DATA_DRIVER_POSTGRES
-        if (Scope is PostgresServerScope postgres)
-            builder.UsePostgres(
-                postgres.Schema.Source,
-                options =>
-                {
-                    if (splitting is { } behavior)
-                        options.UseQuerySplittingBehavior(behavior);
-                }
-            );
-#endif
-#if DATA_DRIVER_MYSQL
-        if (Scope is MySqlServerScope)
-            builder.UseMySql(
-                (MySqlSource)Scope.Source,
-                options =>
-                {
-                    if (splitting is { } behavior)
-                        options.UseQuerySplittingBehavior(behavior);
-                }
-            );
-#endif
-        if (log is not null)
-            builder.UseLogger(log);
-        return builder.Options;
+        return Scope.Options<TContext>(
+            builder =>
+            {
+                if (log is not null)
+                    builder.UseLogger(log);
+            },
+            splitting: splitting
+        );
     }
 
     private async Task SeedAsync(CancellationToken cancellation)
@@ -333,7 +315,7 @@ public sealed class JoinOracle : IAsyncDisposable
 
     private Task InsertAsync(string into, IEnumerable<string> rows, CancellationToken cancellation) =>
         Scope.ExecuteAsync(
-            $"INSERT INTO {Scope.Ddl(into, into.Replace('"', '`'))} VALUES {string.Join(", ", rows.Select(row => $"({row})"))}",
+            $"INSERT INTO {Scope.Quoted(into)} VALUES {string.Join(", ", rows.Select(row => $"({row})"))}",
             cancellation
         );
 
@@ -341,7 +323,8 @@ public sealed class JoinOracle : IAsyncDisposable
     private string Instant(DateTimeOffset value) =>
         Scope.Ddl(
             value.ToString("O", CultureInfo.InvariantCulture),
-            value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)
+            value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture),
+            value.ToString("O", CultureInfo.InvariantCulture)
         );
 
     private static string Text(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";

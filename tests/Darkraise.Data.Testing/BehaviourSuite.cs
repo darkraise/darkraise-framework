@@ -11,7 +11,7 @@ public static class BehaviourSuite
     public static IReadOnlyList<BehaviourTest> All { get; } =
     [
         Test(OpeningExchange.Server_answers_its_opening_exchange),
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
         Neutral(Behaviour.Orm.Scope.Round_trip_through_scope),
         Neutral(Behaviour.Orm.Model.Entities_round_trip_through_the_binders),
         Neutral(Behaviour.Orm.Model.Narrowing_enums_out_of_range_throw),
@@ -253,6 +253,71 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.JobStoreEndToEnd.Jobs_two_servers_run_each_of_fifty_jobs_once),
         Neutral(Behaviour.Orm.JobStoreEndToEnd.Jobs_registration_wires_retries_and_the_two_loggers),
         Neutral(Behaviour.Orm.JobStoreReadme.Jobs_readme_sample_runs),
+        Neutral(Behaviour.Orm.Querying.Operators_match_linq),
+        Neutral(Behaviour.Orm.Querying.Wrapped_queries_match_linq),
+        Neutral(Behaviour.Orm.Querying.Null_semantics_match_linq),
+        Neutral(Behaviour.Orm.Querying.Contains_lists),
+        Neutral(Behaviour.Orm.Querying.Captured_value_twice),
+        Neutral(Behaviour.Orm.Querying.Negative_paging),
+        Neutral(Behaviour.Orm.Querying.Repeated_closures_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Strings_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Collections_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Enums_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Casts_on_the_server),
+        Neutral(Behaviour.Orm.QueryingValues.Decimal_comparison),
+        Neutral(Behaviour.Orm.QueryingValues.Max_of_timestamp),
+        Neutral(Behaviour.Orm.QueryingValues.Extra_forms_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Arithmetic_and_aggregates),
+        Neutral(Behaviour.Orm.QueryingValues.Trim_removes_csharp_whitespace),
+        Neutral(Behaviour.Orm.QueryingProjections.Constructor_projections_match_linq),
+        Neutral(Behaviour.Orm.QueryingProjections.Anonymous_projections_match_linq),
+        Neutral(Behaviour.Orm.QueryingProjections.Initializer_projections_match_linq),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects),
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a6_one_closure_applied_twice_and_two_closures_of_one_lambda_return_linq_rows
+        ),
+        Neutral(
+            Behaviour
+                .Orm
+                .LinqQueriesServerAcceptance
+                .a10_projections_return_the_values_linq_to_objects_returns_and_a_null_target_throws
+        ),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a12_terminal_operators_over_empty_and_boundary_results_follow_linq),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a13_wrapped_queries_return_what_linq_to_objects_returns),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a22_casts_and_typed_parameters_return_the_right_rows),
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a23_string_members_match_linq_to_objects_including_wildcards_and_whitespace
+        ),
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a24_contains_over_every_collection_form_returns_what_linq_to_objects_returns
+        ),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a25_enum_comparisons_return_the_right_rows),
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a29_concatenation_coalesce_conditional_isnullorempty_and_equals_match_linq
+        ),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a30_a_negative_take_returns_no_rows_and_a_negative_skip_skips_none),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a31_a_decimal_comparison_returns_the_right_rows),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a35_the_readme_query_sample_returns_the_rows_the_readme_states),
+        Neutral(Behaviour.Orm.RawSqlSchemaServerAcceptance.a3_no_hole_value_appears_in_the_command_text_of_any_raw_api),
+        Neutral(
+            Behaviour
+                .Orm
+                .RawSqlSchemaServerAcceptance
+                .a17_both_ensure_operations_throw_before_any_io_while_the_context_has_a_transaction
+        ),
+        Neutral(
+            Behaviour
+                .Orm
+                .RawSqlSchemaServerAcceptance
+                .a29_a_generated_property_the_database_cannot_fill_makes_ensurecreated_throw_before_any_statement
+        ),
+        Neutral(
+            Behaviour
+                .Orm
+                .RawSqlSchemaServerAcceptance
+                .a30_keyless_reads_keyless_projections_and_sqlquery_over_a_keyed_entity_leave_the_tracker_empty
+        ),
 #endif
 #if DATA_DRIVER_POSTGRES
         Test(SkippedInserts.Save_graph_SkippedInsert, "postgres"),
@@ -319,71 +384,6 @@ public static class BehaviourSuite
         ),
         Test(ContextSavingServerAcceptance.a26_the_saving_tests_run_twice_in_a_row_and_leave_no_schema_behind, "postgres"),
         Test(ContextSavingServerAcceptance.a35_a_deferred_violation_and_a_skipped_insert_fail_a_one_statement_save, "postgres"),
-        Neutral(Behaviour.Orm.Querying.Operators_match_linq),
-        Neutral(Behaviour.Orm.Querying.Wrapped_queries_match_linq),
-        Neutral(Behaviour.Orm.Querying.Null_semantics_match_linq),
-        Neutral(Behaviour.Orm.Querying.Contains_lists),
-        Neutral(Behaviour.Orm.Querying.Captured_value_twice),
-        Neutral(Behaviour.Orm.Querying.Negative_paging),
-        Neutral(Behaviour.Orm.Querying.Repeated_closures_match_linq),
-        Neutral(Behaviour.Orm.QueryingValues.Strings_match_linq),
-        Neutral(Behaviour.Orm.QueryingValues.Collections_match_linq),
-        Neutral(Behaviour.Orm.QueryingValues.Enums_match_linq),
-        Neutral(Behaviour.Orm.QueryingValues.Casts_on_the_server),
-        Neutral(Behaviour.Orm.QueryingValues.Decimal_comparison),
-        Neutral(Behaviour.Orm.QueryingValues.Max_of_timestamp),
-        Neutral(Behaviour.Orm.QueryingValues.Extra_forms_match_linq),
-        Neutral(Behaviour.Orm.QueryingValues.Arithmetic_and_aggregates),
-        Neutral(Behaviour.Orm.QueryingValues.Trim_removes_csharp_whitespace),
-        Neutral(Behaviour.Orm.QueryingProjections.Constructor_projections_match_linq),
-        Neutral(Behaviour.Orm.QueryingProjections.Anonymous_projections_match_linq),
-        Neutral(Behaviour.Orm.QueryingProjections.Initializer_projections_match_linq),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects),
-        Neutral(
-            Behaviour.Orm.LinqQueriesServerAcceptance.a6_one_closure_applied_twice_and_two_closures_of_one_lambda_return_linq_rows
-        ),
-        Neutral(
-            Behaviour
-                .Orm
-                .LinqQueriesServerAcceptance
-                .a10_projections_return_the_values_linq_to_objects_returns_and_a_null_target_throws
-        ),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a12_terminal_operators_over_empty_and_boundary_results_follow_linq),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a13_wrapped_queries_return_what_linq_to_objects_returns),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a22_casts_and_typed_parameters_return_the_right_rows),
-        Neutral(
-            Behaviour.Orm.LinqQueriesServerAcceptance.a23_string_members_match_linq_to_objects_including_wildcards_and_whitespace
-        ),
-        Neutral(
-            Behaviour.Orm.LinqQueriesServerAcceptance.a24_contains_over_every_collection_form_returns_what_linq_to_objects_returns
-        ),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a25_enum_comparisons_return_the_right_rows),
-        Neutral(
-            Behaviour.Orm.LinqQueriesServerAcceptance.a29_concatenation_coalesce_conditional_isnullorempty_and_equals_match_linq
-        ),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a30_a_negative_take_returns_no_rows_and_a_negative_skip_skips_none),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a31_a_decimal_comparison_returns_the_right_rows),
-        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a35_the_readme_query_sample_returns_the_rows_the_readme_states),
-        Neutral(Behaviour.Orm.RawSqlSchemaServerAcceptance.a3_no_hole_value_appears_in_the_command_text_of_any_raw_api),
-        Neutral(
-            Behaviour
-                .Orm
-                .RawSqlSchemaServerAcceptance
-                .a17_both_ensure_operations_throw_before_any_io_while_the_context_has_a_transaction
-        ),
-        Neutral(
-            Behaviour
-                .Orm
-                .RawSqlSchemaServerAcceptance
-                .a29_a_generated_property_the_database_cannot_fill_makes_ensurecreated_throw_before_any_statement
-        ),
-        Neutral(
-            Behaviour
-                .Orm
-                .RawSqlSchemaServerAcceptance
-                .a30_keyless_reads_keyless_projections_and_sqlquery_over_a_keyed_entity_leave_the_tracker_empty
-        ),
         Test(RawQuerying.Array_hole_with_nulls, "postgres"),
         Test(RawQuerying.Citext_needs_cast_uncomposed, "postgres"),
         Test(RawQuerying.Insert_returning_uncomposed, "postgres"),
@@ -547,10 +547,12 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.StoreTypes.Mysql_store_types_every_kind_round_trips, "mysql"),
 #endif
 #if DATA_DRIVER_SQLSERVER
+        Test(Behaviour.SqlServer.ProviderBasics.Sqlserver_provider_basics_reads, "sqlserver"),
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_opens_from_options_and_string, "sqlserver"),
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_wrong_password_and_database, "sqlserver"),
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_validation, "sqlserver"),
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_strict_connects, "sqlserver"),
+        Test(Behaviour.SqlServer.Tls.Sqlserver_tls_strict_not_transient, "sqlserver"),
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_server_certificate_pinning, "sqlserver"),
         Test(Behaviour.SqlServer.Executing.Sqlserver_executing_results_by_statement, "sqlserver"),
         Test(Behaviour.SqlServer.Executing.Sqlserver_executing_first_codecs, "sqlserver"),
@@ -589,7 +591,14 @@ public static class BehaviourSuite
     }
 
     /// <summary>A provider-neutral row (<c>Behaviour/Orm</c>): one registration that runs on every provider compiled in.</summary>
-    public static BehaviourTest Neutral(Func<DatabaseServer, CancellationToken, Task> method) => Test(method, NeutralProviders);
+    public static BehaviourTest Neutral(Func<DatabaseServer, CancellationToken, Task> method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        return Test(
+            method,
+            [.. NeutralProviders.Where(provider => provider != "sqlserver" || SqlServerPending.Runs(method.Method.Name))]
+        );
+    }
 
     // A property, not a field: All is initialised first, in declaration order.
     private static string[] NeutralProviders =>
@@ -599,6 +608,9 @@ public static class BehaviourSuite
 #endif
 #if DATA_DRIVER_MYSQL
             "mysql",
+#endif
+#if DATA_DRIVER_SQLSERVER
+            "sqlserver",
 #endif
         ];
 }

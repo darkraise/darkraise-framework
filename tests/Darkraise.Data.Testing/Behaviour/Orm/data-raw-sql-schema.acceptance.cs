@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Runtime.CompilerServices;
 using Darkraise.Data.Drivers;
 using Darkraise.Logging;
@@ -140,16 +140,9 @@ public static class RawSqlSchemaServerAcceptance
     private static RsLibrary Library(ServerScope scope, RsLog log) =>
         new(scope.Options<RsLibrary>(builder => builder.UseLogger(log).EnableSensitiveDataLogging(false)));
 
-    private static string Schema(ServerScope scope) =>
-#if DATA_DRIVER_POSTGRES
-        scope is PostgresServerScope postgres ? postgres.Schema.Schema : "";
-#else
-        "";
-#endif
+    private static string Schema(ServerScope scope) => scope.Home;
 
-    // PostgreSQL's text with its double quotes turned to MySQL's backticks.
-    private static string T(ServerScope scope, string postgres) =>
-        scope.Provider == "mysql" ? postgres.Replace('"', '`') : postgres;
+    private static string T(ServerScope scope, string postgres) => scope.Quoted(postgres);
 
     private static async Task<long> CountAsync(DatabaseSource source, string sql, CancellationToken cancellation)
     {
@@ -168,9 +161,11 @@ public static class RawSqlSchemaServerAcceptance
     private static async Task<long> SchemaTablesAsync(ServerScope scope, CancellationToken cancellation) =>
         await CountAsync(
                 scope.Source,
-                "SELECT count(*) FROM information_schema.tables WHERE table_schema = '"
-                    + scope.Ddl(Schema(scope), scope.DatabaseName)
-                    + "'",
+                scope.InformationSchema(
+                    "SELECT count(*) FROM information_schema.tables WHERE table_schema = '"
+                        + scope.Ddl(Schema(scope), scope.DatabaseName, scope.Home)
+                        + "'"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
@@ -187,7 +182,8 @@ public static class RawSqlSchemaServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     $"CREATE TABLE {Schema(scope)}.\"Books\" (\"Id\" int PRIMARY KEY, \"Title\" text NOT NULL, \"Year\" int NOT NULL, \"Price\" numeric)",
-                    "CREATE TABLE `Books` (`Id` int PRIMARY KEY, `Title` longtext NOT NULL, `Year` int NOT NULL, `Price` decimal(10,2))"
+                    "CREATE TABLE `Books` (`Id` int PRIMARY KEY, `Title` longtext NOT NULL, `Year` int NOT NULL, `Price` decimal(10,2))",
+                    "CREATE TABLE [Books] ([Id] int PRIMARY KEY, [Title] nvarchar(max) NOT NULL, [Year] int NOT NULL, [Price] decimal(10,2))"
                 ),
                 cancellation
             )
@@ -203,15 +199,21 @@ public static class RawSqlSchemaServerAcceptance
         RsTier tier = RsTier.Sentinel;
         DateTime date = new(2087, 6, 5, 4, 3, 2, DateTimeKind.Utc);
 
-        // MySQL has no array parameter and no timestamptz: its text takes one hole per id and YEAR().
-        bool mysql = scope.Provider == "mysql";
-        string pred = mysql
-            ? "`Title` = ? OR `Year` = ? OR `Id` IN (?, ?) OR `Price` = ? OR `Year` = ? OR `Year` = YEAR(?)"
-            : "\"Title\" = $1 OR \"Year\" = $2 OR \"Id\" = ANY($3) OR \"Price\" = $4 OR \"Year\" = $5 OR \"Year\" = EXTRACT(year FROM $6::timestamptz)";
-        string rawPred = mysql
-            ? "`Title` = {0} OR `Year` = {1} OR `Id` IN ({2}, {3}) OR `Price` = {4} OR `Year` = {5} OR `Year` = YEAR({6})"
-            : "\"Title\" = {0} OR \"Year\" = {1} OR \"Id\" = ANY({2}) OR \"Price\" = {3} OR \"Year\" = {4} OR \"Year\" = EXTRACT(year FROM {5}::timestamptz)";
-        object[] args = mysql ? [text, number, ids[0], ids[1], money, tier, date] : [text, number, ids, money, tier, date];
+        // MySQL and SQL Server have no array parameter and no timestamptz: their texts take one hole per id and YEAR().
+        bool arrays = scope.By(postgres: true, mysql: false, sqlserver: false);
+        const string BracketedRaw =
+            "[Title] = {0} OR [Year] = {1} OR [Id] IN ({2}, {3}) OR [Price] = {4} OR [Year] = {5} OR [Year] = YEAR({6})";
+        string pred = scope.Ddl(
+            "\"Title\" = $1 OR \"Year\" = $2 OR \"Id\" = ANY($3) OR \"Price\" = $4 OR \"Year\" = $5 OR \"Year\" = EXTRACT(year FROM $6::timestamptz)",
+            "`Title` = ? OR `Year` = ? OR `Id` IN (?, ?) OR `Price` = ? OR `Year` = ? OR `Year` = YEAR(?)",
+            BracketedRaw.Replace("{", "@p", StringComparison.Ordinal).Replace("}", "", StringComparison.Ordinal)
+        );
+        string rawPred = scope.Ddl(
+            "\"Title\" = {0} OR \"Year\" = {1} OR \"Id\" = ANY({2}) OR \"Price\" = {3} OR \"Year\" = {4} OR \"Year\" = EXTRACT(year FROM {5}::timestamptz)",
+            "`Title` = {0} OR `Year` = {1} OR `Id` IN ({2}, {3}) OR `Price` = {4} OR `Year` = {5} OR `Year` = YEAR({6})",
+            BracketedRaw
+        );
+        object[] args = arrays ? [text, number, ids, money, tier, date] : [text, number, ids[0], ids[1], money, tier, date];
         string selectAllRaw = T(scope, "SELECT * FROM \"Books\" WHERE ") + rawPred;
         string selectIdsRaw = T(scope, "SELECT \"Id\" AS \"Value\" FROM \"Books\" WHERE ") + rawPred;
         string updateRaw = T(scope, "UPDATE \"Books\" SET \"Title\" = \"Title\" WHERE ") + rawPred;
@@ -368,7 +370,8 @@ public static class RawSqlSchemaServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     $"CREATE TABLE {Schema(scope)}.\"Books\" (\"Id\" int PRIMARY KEY, \"Title\" text NOT NULL, \"Year\" int NOT NULL, \"Price\" numeric)",
-                    "CREATE TABLE `Books` (`Id` int PRIMARY KEY, `Title` longtext NOT NULL, `Year` int NOT NULL, `Price` decimal(10,2))"
+                    "CREATE TABLE `Books` (`Id` int PRIMARY KEY, `Title` longtext NOT NULL, `Year` int NOT NULL, `Price` decimal(10,2))",
+                    "CREATE TABLE [Books] ([Id] int PRIMARY KEY, [Title] nvarchar(max) NOT NULL, [Year] int NOT NULL, [Price] decimal(10,2))"
                 ),
                 cancellation
             )
@@ -378,7 +381,8 @@ public static class RawSqlSchemaServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     $"CREATE VIEW {Schema(scope)}.\"BookView\" AS SELECT \"Title\", \"Year\" FROM {Schema(scope)}.\"Books\"",
-                    "CREATE VIEW `BookView` AS SELECT `Title`, `Year` FROM `Books`"
+                    "CREATE VIEW `BookView` AS SELECT `Title`, `Year` FROM `Books`",
+                    "CREATE VIEW [BookView] AS SELECT [Title], [Year] FROM [Books]"
                 ),
                 cancellation
             )

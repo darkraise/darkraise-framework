@@ -79,6 +79,24 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     internal Attention Attention => _attention;
 
+    // The Kind a datetime2 column reads as: Unspecified for every rent, Utc while the ORM's SQL Server provider holds the
+    // connection, whose datetime2 columns hold UTC. A datetime, smalldatetime or date column keeps Unspecified.
+    internal DateTimeKind DateTimeReadKind { get; set; }
+
+    // Whether a decimal with more digits than System.Decimal holds reads rounded, as C#'s decimal arithmetic rounds:
+    // false for every rent, true while the ORM's SQL Server provider holds the connection, whose computed products and
+    // quotients can carry 38 digits. A value too large for System.Decimal still refuses.
+    internal bool RoundsDecimals { get; set; }
+
+    // The physical connection behind what OpenConnectionAsync returned: the connection itself, or a pooled rent's.
+    internal static SqlServerConnection? Of(DatabaseConnection connection) =>
+        connection switch
+        {
+            SqlServerConnection direct => direct,
+            SqlServerLease lease => lease.Connection,
+            _ => connection.Inner is { } inner ? Of(inner) : null,
+        };
+
     // A timeout or the token fired for the request in flight; the reader checks it after every token it waited for.
     internal bool AttentionFired => _attention.Fired;
 

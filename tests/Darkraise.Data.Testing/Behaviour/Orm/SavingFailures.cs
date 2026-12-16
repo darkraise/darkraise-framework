@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Data;
 using System.Diagnostics;
 using Darkraise.Data.ChangeTracking;
@@ -12,10 +12,38 @@ public static class SavingFailures
     private static string CodedTable(ServerScope scope, bool unique) =>
         scope.Ddl(
             $"CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL{(unique ? " UNIQUE" : "")})",
-            $"CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL{(unique ? " UNIQUE" : "")})"
+            $"CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL{(unique ? " UNIQUE" : "")})",
+            $"CREATE TABLE [Coded] ([Id] int PRIMARY KEY, [Code] nvarchar(255) NOT NULL{(unique ? " UNIQUE" : "")})"
         );
 
-    internal static string Q(ServerScope scope, string identifier) => scope.Ddl("\"" + identifier + "\"", "`" + identifier + "`");
+    /// <summary>
+    /// Checks a server error by what tells the violations apart: PostgreSQL's SQLSTATE, and the error number elsewhere,
+    /// where one SQLSTATE (23000) covers every integrity violation.
+    /// </summary>
+    internal static void CheckError(
+        ServerScope scope,
+        DatabaseServerException error,
+        string sqlState,
+        int mySqlError,
+        int sqlServerError,
+        string what
+    )
+    {
+        if (scope.By(postgres: true, mysql: false, sqlserver: false))
+            Check.Equal(sqlState, error.SqlState, $"{what}: the SQLSTATE");
+        else
+            Check.Equal(scope.By(0, mySqlError, sqlServerError), error.ErrorNumber, $"{what}: the error number");
+    }
+
+    /// <summary>A query that locks the row whose Id is 1 until its transaction ends.</summary>
+    internal static string LockRow(ServerScope scope, string table)
+    {
+        string locking = $"SELECT {Q(scope, "Id")} FROM {Q(scope, table)} WHERE {Q(scope, "Id")} = 1 FOR UPDATE";
+        return scope.Ddl(locking, locking, $"SELECT [Id] FROM [{table}] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = 1");
+    }
+
+    internal static string Q(ServerScope scope, string identifier) =>
+        scope.Ddl("\"" + identifier + "\"", "`" + identifier + "`", "[" + identifier + "]");
 
     internal static async Task<long> CountAsync(ServerScope scope, string table, CancellationToken cancellation)
     {
@@ -90,7 +118,8 @@ public static class SavingFailures
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Tag\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL UNIQUE)",
-                    "CREATE TABLE `Tag` (`Id` char(36) PRIMARY KEY, `Name` varchar(255) NOT NULL UNIQUE)"
+                    "CREATE TABLE `Tag` (`Id` char(36) PRIMARY KEY, `Name` varchar(255) NOT NULL UNIQUE)",
+                    "CREATE TABLE [Tag] ([Id] uniqueidentifier PRIMARY KEY, [Name] nvarchar(255) NOT NULL UNIQUE)"
                 ),
                 cancellation
             )
@@ -112,10 +141,7 @@ public static class SavingFailures
         Check.True(ReferenceEquals(tags[1], failure.Entries[0].Entity), "the failure names the violating insert");
         var inner = failure.InnerException as DatabaseServerException;
         Check.True(inner is not null, "the inner exception is the server's");
-        if (scope.Provider == "mysql")
-            Check.Equal(1062, inner!.ErrorNumber, "the inner error number");
-        else
-            Check.Equal("23505", inner!.SqlState, "the inner SQLSTATE");
+        CheckError(scope, inner!, "23505", 1062, 2627, "the inner error");
         Check.True(tags.All(t => context.Entry(t).State == EntityState.Added), "every entry stays Added");
         Check.Equal(
             1L,
@@ -149,7 +175,9 @@ public static class SavingFailures
                     "CREATE TABLE \"Note\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL, \"Topic\" text NOT NULL, "
                         + "\"Created\" timestamptz NOT NULL DEFAULT now())",
                     "CREATE TABLE `Note` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL, "
-                        + "`Topic` longtext NOT NULL, `Created` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))"
+                        + "`Topic` longtext NOT NULL, `Created` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))",
+                    "CREATE TABLE [Note] ([Id] int IDENTITY PRIMARY KEY, [Body] nvarchar(max) NOT NULL, "
+                        + "[Topic] nvarchar(max) NOT NULL, [Created] datetime2(7) NOT NULL DEFAULT SYSUTCDATETIME())"
                 ),
                 cancellation
             )
@@ -173,10 +201,7 @@ public static class SavingFailures
                 .ConfigureAwait(false);
             await using (locking.ConfigureAwait(false))
             {
-                await locker
-                    .CreateCommand($"SELECT {Q(scope, "Id")} FROM {Q(scope, "Note")} WHERE {Q(scope, "Id")} = 1 FOR UPDATE")
-                    .ExecuteAsync(cancellation)
-                    .ConfigureAwait(false);
+                await locker.CreateCommand(LockRow(scope, "Note")).ExecuteAsync(cancellation).ConfigureAwait(false);
 
                 using var cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                 cancel.CancelAfter(TimeSpan.FromMilliseconds(500));
@@ -210,7 +235,9 @@ public static class SavingFailures
                 scope.Ddl(
                     "CREATE TABLE \"Versioned\" (\"Id\" int PRIMARY KEY, \"Label\" text NOT NULL UNIQUE)",
                     "CREATE TABLE `Versioned` (`Id` int PRIMARY KEY, `Label` varchar(255) NOT NULL UNIQUE, "
-                        + "`Version` int unsigned NOT NULL DEFAULT 0)"
+                        + "`Version` int unsigned NOT NULL DEFAULT 0)",
+                    "CREATE TABLE [Versioned] ([Id] int PRIMARY KEY, [Label] nvarchar(255) NOT NULL UNIQUE, "
+                        + "[Version] bigint NOT NULL DEFAULT 0)"
                 ),
                 cancellation
             )

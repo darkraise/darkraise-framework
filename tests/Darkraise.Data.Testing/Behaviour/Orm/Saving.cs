@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Logging;
@@ -13,7 +13,9 @@ public static class Saving
             "CREATE TABLE \"Note\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL, \"Topic\" text NOT NULL, "
                 + "\"Created\" timestamptz NOT NULL DEFAULT now())",
             "CREATE TABLE `Note` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL, `Topic` longtext NOT NULL, "
-                + "`Created` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))"
+                + "`Created` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))",
+            "CREATE TABLE [Note] ([Id] int IDENTITY PRIMARY KEY, [Body] nvarchar(max) NOT NULL, "
+                + "[Topic] nvarchar(max) NOT NULL, [Created] datetime2(7) NOT NULL DEFAULT SYSUTCDATETIME())"
         );
 
     public static async Task Insert_reads_back_keys_and_defaults(DatabaseServer server, CancellationToken cancellation)
@@ -27,7 +29,7 @@ public static class Saving
         Check.Equal(3, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "rows saved");
         DateTime now = await ScalarAsync(
                 scope,
-                scope.Ddl("SELECT now()", "SELECT UTC_TIMESTAMP(6)"),
+                scope.Ddl("SELECT now()", "SELECT UTC_TIMESTAMP(6)", "SELECT SYSUTCDATETIME()"),
                 r => r.GetDateTime(0),
                 cancellation
             )
@@ -64,7 +66,8 @@ public static class Saving
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Tag\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL)",
-                    "CREATE TABLE `Tag` (`Id` char(36) PRIMARY KEY, `Name` longtext NOT NULL)"
+                    "CREATE TABLE `Tag` (`Id` char(36) PRIMARY KEY, `Name` longtext NOT NULL)",
+                    "CREATE TABLE [Tag] ([Id] uniqueidentifier PRIMARY KEY, [Name] nvarchar(max) NOT NULL)"
                 ),
                 cancellation
             )
@@ -88,12 +91,13 @@ public static class Saving
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Stamp\" (\"Id\" int PRIMARY KEY, \"Label\" text NOT NULL, \"Version\" bigint NOT NULL DEFAULT 1)",
-                    "CREATE TABLE `Stamp` (`Id` int PRIMARY KEY, `Label` longtext NOT NULL, `Version` bigint NOT NULL DEFAULT 1)"
+                    "CREATE TABLE `Stamp` (`Id` int PRIMARY KEY, `Label` longtext NOT NULL, `Version` bigint NOT NULL DEFAULT 1)",
+                    "CREATE TABLE [Stamp] ([Id] int PRIMARY KEY, [Label] nvarchar(max) NOT NULL, [Version] bigint NOT NULL DEFAULT 1)"
                 ),
                 cancellation
             )
             .ConfigureAwait(false);
-        if (scope.Provider == "postgres")
+        if (scope.By(postgres: true, mysql: false, sqlserver: false))
         {
             await scope
                 .ExecuteAsync(
@@ -113,7 +117,12 @@ public static class Saving
         {
             await scope
                 .ExecuteAsync(
-                    "CREATE TRIGGER drt_bump BEFORE UPDATE ON `Stamp` FOR EACH ROW SET NEW.`Version` = OLD.`Version` + 1",
+                    scope.Ddl(
+                        "",
+                        "CREATE TRIGGER drt_bump BEFORE UPDATE ON `Stamp` FOR EACH ROW SET NEW.`Version` = OLD.`Version` + 1",
+                        "CREATE TRIGGER drt_bump ON [Stamp] AFTER UPDATE AS IF TRIGGER_NESTLEVEL() = 1 "
+                            + "UPDATE s SET [Version] = d.[Version] + 1 FROM [Stamp] AS s JOIN deleted AS d ON d.[Id] = s.[Id]"
+                    ),
                     cancellation
                 )
                 .ConfigureAwait(false);
@@ -149,14 +158,16 @@ public static class Saving
 
         string update = scope.Ddl(
             "UPDATE \"Note\" SET \"Body\" = $1 WHERE \"Id\" = $2",
-            "UPDATE `Note` SET `Body` = ? WHERE `Id` = ?"
+            "UPDATE `Note` SET `Body` = ? WHERE `Id` = ?",
+            "UPDATE [Note] SET [Body] = @p0 WHERE [Id] = @p1"
         );
         Check.True(log.Lines.Any(line => line.Contains(update, StringComparison.Ordinal)), "the UPDATE sets only Body");
         string row = await ScalarAsync(
                 scope,
                 scope.Ddl(
                     $"SELECT \"Body\" || '/' || \"Topic\" FROM \"Note\" WHERE \"Id\" = {note.Id}",
-                    $"SELECT CONCAT(`Body`, '/', `Topic`) FROM `Note` WHERE `Id` = {note.Id}"
+                    $"SELECT CONCAT(`Body`, '/', `Topic`) FROM `Note` WHERE `Id` = {note.Id}",
+                    $"SELECT CONCAT([Body], '/', [Topic]) FROM [Note] WHERE [Id] = {note.Id}"
                 ),
                 r => r.GetString(0),
                 cancellation
@@ -172,7 +183,8 @@ public static class Saving
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
-                    "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(100) NOT NULL UNIQUE)"
+                    "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(100) NOT NULL UNIQUE)",
+                    "CREATE TABLE [Coded] ([Id] int PRIMARY KEY, [Code] nvarchar(100) NOT NULL UNIQUE)"
                 ),
                 cancellation
             )
@@ -222,7 +234,8 @@ public static class Saving
                 scope.Ddl(
                     "CREATE TABLE \"DefaultsOnly\" (\"Id\" serial PRIMARY KEY, \"Created\" timestamptz NOT NULL DEFAULT now())",
                     "CREATE TABLE `DefaultsOnly` (`Id` int AUTO_INCREMENT PRIMARY KEY, "
-                        + "`Created` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))"
+                        + "`Created` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))",
+                    "CREATE TABLE [DefaultsOnly] ([Id] int IDENTITY PRIMARY KEY, [Created] datetime2(7) NOT NULL DEFAULT SYSUTCDATETIME())"
                 ),
                 cancellation
             )
@@ -231,7 +244,8 @@ public static class Saving
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Link\" (\"A\" int, \"B\" int, PRIMARY KEY (\"A\", \"B\"))",
-                    "CREATE TABLE `Link` (`A` int, `B` int, PRIMARY KEY (`A`, `B`))"
+                    "CREATE TABLE `Link` (`A` int, `B` int, PRIMARY KEY (`A`, `B`))",
+                    "CREATE TABLE [Link] ([A] int, [B] int, PRIMARY KEY ([A], [B]))"
                 ),
                 cancellation
             )
@@ -242,7 +256,11 @@ public static class Saving
         var defaults = new DefaultsOnly();
         context.DefaultsOnly.Add(defaults);
         await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
-        string empty = scope.Ddl("INSERT INTO \"DefaultsOnly\" DEFAULT VALUES", "INSERT INTO `DefaultsOnly` () VALUES ()");
+        string empty = scope.Ddl(
+            "INSERT INTO \"DefaultsOnly\" DEFAULT VALUES",
+            "INSERT INTO `DefaultsOnly` () VALUES ()",
+            "INSERT INTO [DefaultsOnly] DEFAULT VALUES"
+        );
         Check.True(log.Lines.Any(line => line.Contains(empty, StringComparison.Ordinal)), "an insert that writes no column");
         Check.True(defaults.Id > 0 && defaults.Created != default, "the key and the default are read back");
 
@@ -267,7 +285,9 @@ public static class Saving
                     "CREATE TABLE \"Author\" (\"Id\" serial PRIMARY KEY, \"Name\" text NOT NULL, "
                         + "\"Joined\" timestamptz NOT NULL DEFAULT now())",
                     "CREATE TABLE `Author` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Name` longtext NOT NULL, "
-                        + "`Joined` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))"
+                        + "`Joined` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)))",
+                    "CREATE TABLE [Author] ([Id] int IDENTITY PRIMARY KEY, [Name] nvarchar(max) NOT NULL, "
+                        + "[Joined] datetime2(7) NOT NULL DEFAULT SYSUTCDATETIME())"
                 ),
                 cancellation
             )
@@ -279,7 +299,9 @@ public static class Saving
                         + "\"Title\" text NOT NULL, \"Summary\" text DEFAULT 'none', \"Stars\" int NOT NULL DEFAULT 5)",
                     "CREATE TABLE `Post` (`Id` int AUTO_INCREMENT PRIMARY KEY, `AuthorId` int NOT NULL, "
                         + "`Title` longtext NOT NULL, `Summary` longtext DEFAULT ('none'), `Stars` int NOT NULL DEFAULT 5, "
-                        + "FOREIGN KEY (`AuthorId`) REFERENCES `Author` (`Id`))"
+                        + "FOREIGN KEY (`AuthorId`) REFERENCES `Author` (`Id`))",
+                    "CREATE TABLE [Post] ([Id] int IDENTITY PRIMARY KEY, [AuthorId] int NOT NULL REFERENCES [Author] ([Id]), "
+                        + "[Title] nvarchar(max) NOT NULL, [Summary] nvarchar(max) DEFAULT 'none', [Stars] int NOT NULL DEFAULT 5)"
                 ),
                 cancellation
             )
@@ -323,7 +345,8 @@ public static class Saving
         }
     }
 
-    private static string Q(ServerScope scope, string identifier) => scope.Ddl("\"" + identifier + "\"", "`" + identifier + "`");
+    private static string Q(ServerScope scope, string identifier) =>
+        scope.Ddl("\"" + identifier + "\"", "`" + identifier + "`", "[" + identifier + "]");
 
     private static async Task CheckVersionAsync(ServerScope scope, Stamp stamp, string when, CancellationToken cancellation)
     {

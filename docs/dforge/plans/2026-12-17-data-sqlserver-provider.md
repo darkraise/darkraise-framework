@@ -79,7 +79,7 @@ Delivers: asked 1 · Changes: `Providers/SqlServer`, `ModelConventions`, `Column
 - The dialect and mapping offline, with golden texts for every hook, the store-type table, `rowversion`, `HasTrigger` and the refusals.
 - Check: `tools/test.sh --project core SqlServer` (the offline classes).
 
-### Phase 3: Provider and server scope
+### Phase 3: Provider and server scope (done)
 Delivers: asked 1, 4 (mysql-provider 17, sqlserver 20) · Changes: `SqlServerProvider`, `UseSqlServer`, `tools/data/servers.py`, `Darkraise.Data.Testing`, `SqlServerTls`
 - The provider, its sources and options; at each rent it sets the driver's `DateTime` kind (decision 1) and decimal rounding (D5), as MySQL's does, and checks the server's version once per source (D15).
 - The test database, the login per row, `ServerScope` for SQL Server, the third `Ddl` text, the moved registrations. The decimal declaration of D5 in the driver. Rows not yet green stand in a pending list that a guard holds, and that is empty by the end of phase 7.
@@ -157,3 +157,8 @@ No parallel phases: one worktree, and each phase builds on the one before. Memor
 - 2026-12-17, phase 2: `ToTable(name, null)` stays the schema overload through `OverloadResolutionPriority`; without it the new `ToTable(name, buildAction)` would make existing calls ambiguous.
 - 2026-12-17, phase 2: a row version the model names now reports a column another property also maps, on MySQL too, where the check compared an empty name; its refusals name the column's type instead of an empty name.
 - 2026-12-17, phase 2: the porting guide has the rows of the four new public members now, because a test requires one per member; the rest of the guide is phase 8's.
+- 2026-12-17, phase 3: the version check reads the version the login's answer carries, so it costs no round trip and runs at every rent instead of once per source.
+- 2026-12-17, phase 3: under `Encrypt=Strict` any connection broken during the TLS handshake is permanent, because a server without TDS 8.0 closes the socket after its ServerHello and cannot be told from a broken network.
+- 2026-12-17, phase 3: `servers.py` creates two databases for the neutral rows, `darkraise_orm` (`Latin1_General_100_BIN2`) and `darkraise_orm_ci` (the server's default collation). A row's login also gets `VIEW SERVER STATE`, for the rows that wait until another session is blocked.
+- 2026-12-17, phase 3: three-way differences go through `ServerScope.By`, `Ddl`, `Quoted` and `InformationSchema`, and `By` on a model's options; `ProviderChoiceGuardTests` refuses a two-way branch and holds the pending list (`SqlServerPending`), whose rows run with `DARKRAISE_DATA_PENDING=1`.
+- 2026-12-17, phase 3: the two triggers that refuse a job's first write raise error 50001 on SQL Server, which is not transient: `THROW` takes no number below 50000, so phase 7 has to find another way to cause a retried failure there.

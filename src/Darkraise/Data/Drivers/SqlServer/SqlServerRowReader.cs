@@ -325,7 +325,7 @@ internal sealed class SqlServerRowReader : RowReader
             throw Mismatch(ordinal, nameof(GetDecimal));
         }
 
-        return Codecs.TryReadDecimal(data, column.Scale, out decimal value) switch
+        return Codecs.TryReadDecimal(data, column.Scale, out decimal value, _connection.RoundsDecimals) switch
         {
             Codecs.DecimalRead.Ok => value,
             Codecs.DecimalRead.OutOfRange => throw new InvalidCastException(
@@ -367,7 +367,7 @@ internal sealed class SqlServerRowReader : RowReader
 
     public override TimeSpan GetTimeSpan(int ordinal) => new(Time(ordinal, nameof(GetTimeSpan)));
 
-    // Unspecified: SQL Server stores a wall clock (spec §3.6).
+    // Unspecified: SQL Server stores a wall clock (spec §3.6); a datetime2 as the connection's DateTimeReadKind.
     public override DateTime GetDateTime(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTime));
@@ -378,6 +378,7 @@ internal sealed class SqlServerRowReader : RowReader
         {
             case ColumnMetadata.DateTime2N:
                 read = Codecs.TryReadDateTime2(data, column.Scale, out value);
+                value = DateTime.SpecifyKind(value, _connection.DateTimeReadKind);
                 break;
             case ColumnMetadata.DateN:
                 read = Codecs.TryReadDate(data, out DateOnly date);

@@ -41,6 +41,8 @@ public sealed class MySqlServerScope : ServerScope
 
     public override string DatabaseName => database;
 
+    public override string Home => database;
+
     public override DatabaseSource Source => source;
 
     /// <summary>Opens a scope whose database takes the server's default collation for utf8mb4, not the binary one.</summary>
@@ -82,7 +84,15 @@ public sealed class MySqlServerScope : ServerScope
 
     private protected override DbContextOptionsBuilder<TContext> UseProvider<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
-    >(DbContextOptionsBuilder<TContext> builder) => builder.UseMySql(source);
+    >(DbContextOptionsBuilder<TContext> builder, bool chained, QuerySplittingBehavior? splitting) =>
+        builder.UseMySql(
+            source,
+            options =>
+            {
+                if (splitting is { } behavior)
+                    options.UseQuerySplittingBehavior(behavior);
+            }
+        );
 
     private protected override DatabaseSource CreateSource(SourceSettings settings) => new MySqlSource(SourceOptions(settings));
 

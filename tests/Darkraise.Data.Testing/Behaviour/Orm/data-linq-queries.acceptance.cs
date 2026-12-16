@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 #pragma warning disable CA1304, CA1309, CA1310, CA1311, CA1862 // the oracle compares ordinal strings and the translated side calls the culture members the module maps
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Testing.Query;
@@ -554,9 +554,9 @@ public static class LinqQueriesServerAcceptance
                 cancellation
             )
             .ConfigureAwait(false);
-        // jsonb compares documents, so the unspaced text matches the stored one; MySQL's longtext Doc compares text.
+        // jsonb compares documents, so the unspaced text matches the stored one; the others' Doc compares text.
         Check.Equal(
-            oracle.Scope.Provider == "mysql" ? 0 : 1,
+            oracle.Scope.By(postgres: 1, mysql: 0, sqlserver: 0),
             await patrons.CountAsync(p => p.Doc == document, cancellation).ConfigureAwait(false),
             "a parameter against Doc: jsonb matches the normalised document, longtext the same text only"
         );
@@ -912,7 +912,8 @@ public static class LinqQueriesServerAcceptance
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Books\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, \"Year\" integer NOT NULL, \"Price\" numeric)",
-                    "CREATE TABLE `Books` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Title` longtext NOT NULL, `Year` int NOT NULL, `Price` decimal(65,28))"
+                    "CREATE TABLE `Books` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Title` longtext NOT NULL, `Year` int NOT NULL, `Price` decimal(65,28))",
+                    "CREATE TABLE [Books] ([Id] int IDENTITY PRIMARY KEY, [Title] nvarchar(max) NOT NULL, [Year] int NOT NULL, [Price] decimal(38,18))"
                 ),
                 cancellation
             )

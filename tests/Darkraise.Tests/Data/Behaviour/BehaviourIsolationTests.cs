@@ -30,9 +30,9 @@ public sealed partial class BehaviourIsolationTests
             .. orm.SelectMany(file => Problems(Path.GetFileName(file), File.ReadAllText(file), Folder.Orm)),
             .. mysql.SelectMany(file => Problems(Path.GetFileName(file), File.ReadAllText(file), Folder.MySql)),
         ];
-        string[] unexcepted = [.. problems.Where(problem => !MySqlExceptions.Keys.Any(key => Excepts(key, problem)))];
+        string[] unexcepted = [.. problems.Where(problem => !ScanExceptions.Keys.Any(key => Excepts(key, problem)))];
         Assert.Empty(unexcepted);
-        string[] unused = [.. MySqlExceptions.Keys.Where(key => !problems.Any(problem => Excepts(key, problem)))];
+        string[] unused = [.. ScanExceptions.Keys.Where(key => !problems.Any(problem => Excepts(key, problem)))];
         Assert.Empty(unused);
     }
 
@@ -44,6 +44,7 @@ public sealed partial class BehaviourIsolationTests
         Assert.Equal(["T.cs: Make CREATE USER"], Problems("T.cs", Method("CREATE USER u"), Folder.MySql));
         Assert.Equal(["T.cs: Make CREATE DATABASE"], Problems("T.cs", Method("CREATE DATABASE {schema}", "drt_"), Folder.MySql));
         Assert.Equal(["T.cs: Make SET GLOBAL"], Problems("T.cs", Scoped("SET GLOBAL x = 1"), Folder.Orm));
+        Assert.Equal(["T.cs: Make CREATE LOGIN"], Problems("T.cs", Scoped("CREATE LOGIN l WITH PASSWORD = 'x'"), Folder.Orm));
         Assert.Empty(Problems("T.cs", Method("CREATE TABLE items (id int)"), Folder.MySql));
         Assert.Empty(
             Problems(
@@ -179,10 +180,12 @@ public sealed partial class BehaviourIsolationTests
         MySql,
     }
 
-    // The MySQL scan's exceptions: a file, or a file and a method ("File.cs: Method"), and why it may do what it does.
-    private static readonly Dictionary<string, string> MySqlExceptions = new(StringComparer.Ordinal)
+    // The exceptions of the Orm and MySQL scans: a file, or a file and a method ("File.cs: Method"), and why it may do what it does.
+    private static readonly Dictionary<string, string> ScanExceptions = new(StringComparer.Ordinal)
     {
         ["MySqlServerScope.cs"] = "the scope itself: it creates its drt_ database and drops it in DisposeAsync",
+        ["SqlServerServerScope.cs"] =
+            "the scope itself: it creates its drt_ schema, user and login and drops them in DisposeAsync",
         ["Connecting.cs: Mysql_connecting_init_connect_autocommit_is_overridden"] =
             "the driver's admin row sets init_connect and restores the saved value in finally",
         ["ResetProbe.cs: Mysql_reset_probe_preconditions"] =
@@ -305,7 +308,7 @@ public sealed partial class BehaviourIsolationTests
     private static partial Regex Forbidden();
 
     [GeneratedRegex(
-        @"\b(?:CREATE\s+(?:ROLE|USER|GROUP|DATABASE|TABLESPACE|EXTENSION|PUBLICATION|SUBSCRIPTION)|ALTER\s+(?:SYSTEM|ROLE|USER|DATABASE)|SET\s+(?:GLOBAL|PERSIST(?:_ONLY)?))\b",
+        @"\b(?:CREATE\s+(?:ROLE|USER|LOGIN|GROUP|DATABASE|TABLESPACE|EXTENSION|PUBLICATION|SUBSCRIPTION)|ALTER\s+(?:SYSTEM|ROLE|USER|DATABASE)|SET\s+(?:GLOBAL|PERSIST(?:_ONLY)?))\b",
         RegexOptions.IgnoreCase
     )]
     private static partial Regex ServerWide();

@@ -37,21 +37,30 @@ public sealed partial class NeutralInventoryTests
     public void Every_neutral_row_has_every_provider()
     {
         string[] compiled = [.. BehaviourSuite.Neutral(Scope.Round_trip_through_scope).Providers];
-        Assert.Equal(["postgres", "mysql"], compiled);
+        Assert.Equal(["postgres", "mysql", "sqlserver"], compiled);
 
         MethodInfo[] neutral = NeutralMethods();
         Assert.NotEmpty(neutral);
-        Assert.Empty(NeutralProblems(neutral, BehaviourSuite.All, compiled));
+        // A pending row skips SQL Server alone, and ProviderChoiceGuardTests holds the list.
+        BehaviourTest[] rows =
+        [
+            .. BehaviourSuite.All.Select(row =>
+                SqlServerPending.Names.Contains(row.Name) ? row with { Providers = compiled } : row
+            ),
+        ];
+        Assert.Empty(NeutralProblems(neutral, rows, compiled));
     }
 
     [Fact]
     public void A_neutral_row_registered_by_hand_is_convicted()
     {
         MethodInfo method = typeof(Scope).GetMethod(nameof(Scope.Round_trip_through_scope))!;
-        string[] compiled = ["postgres", "mysql"];
+        string[] compiled = ["postgres", "mysql", "sqlserver"];
 
         Assert.Equal(
-            ["Round_trip_through_scope: registered for postgres, not for every provider compiled in (mysql, postgres)"],
+            [
+                "Round_trip_through_scope: registered for postgres, not for every provider compiled in (mysql, postgres, sqlserver)",
+            ],
             NeutralProblems([method], [BehaviourSuite.Test(Scope.Round_trip_through_scope, "postgres")], compiled)
         );
         Assert.Equal(
