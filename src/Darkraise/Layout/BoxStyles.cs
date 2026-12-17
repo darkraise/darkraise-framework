@@ -63,8 +63,11 @@ internal static class BoxStyles
 
     private static CssProperty[] Sides(string pattern) => [.. SideNames.Select(side => P(string.Format(null, pattern, side)))];
 
-    // Lengths become layout units of 1/64 px, truncated, as Chrome stores them.
-    internal static float Snap(double value) => (float)(Math.Truncate(value * 64) / 64);
+    // Lengths become layout units of 1/64 px, truncated and clamped to their 32-bit range, as Chrome stores them.
+    internal static float Snap(double value) =>
+        (float)(Math.Truncate(Math.Clamp(value * 64, -MaxLayoutUnit, MaxLayoutUnit)) / 64);
+
+    private const double MaxLayoutUnit = int.MaxValue;
 
     internal static string Keyword(this ComputedStyle style, CssProperty property) =>
         style.Get(property) is CssKeyword keyword ? keyword.Name : "";

@@ -468,18 +468,27 @@ internal static class FlexLayout
                     float clamped = Clamp(item.Target, item.Min, item.Max);
                     violation += clamped - item.Target;
                 }
+                bool froze = false;
                 foreach (Item item in items)
                 {
                     if (item.Frozen)
                         continue;
                     float clamped = Clamp(item.Target, item.Min, item.Max);
                     if (violation == 0 || (violation > 0 && clamped > item.Target) || (violation < 0 && clamped < item.Target))
+                    {
                         item.Frozen = true;
+                        froze = true;
+                    }
                     item.Target = clamped;
                 }
+                // An infinite factor makes the violation NaN, which freezes nothing: each pass must freeze an item for
+                // the loop to end.
+                if (!froze)
+                    foreach (Item item in items)
+                        item.Frozen = true;
             }
             foreach (Item item in items)
-                item.Target = BoxStyles.Snap(item.Target);
+                item.Target = BoxStyles.Snap(float.IsFinite(item.Target) ? item.Target : item.Hypothetical);
         }
 
         private float FreeSpace(List<Item> items, float gaps)

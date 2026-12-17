@@ -108,6 +108,22 @@ public sealed class FlexLayoutTests
         Assert.NotNull(layout.BorderBox(document.GetElementById($"n{depth - 1}")!));
     }
 
+    // A factor or size past float's range is infinite, which makes the free space NaN: the freezing loop still ends.
+    [Theory]
+    [InlineData("flex-grow:1e39", "flex-grow:1e39")]
+    [InlineData("flex-grow:1e39", "flex-grow:1")]
+    [InlineData("flex-shrink:1e39;width:400px", "flex-shrink:1e39;width:400px")]
+    [InlineData("flex:1 1 1e39px", "flex:1 1 10px")]
+    [InlineData("flex-grow:1;min-width:1e39px", "flex-grow:1")]
+    public void Non_finite_flex_factors_and_sizes_finish(string first, string second)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;width:300px'><div id=a style='{first}'>a</div>"
+                + $"<div id=b style='{second}'>b</div></div>"
+        );
+        Assert.NotNull(layout.BorderBox(document.GetElementById("b")!));
+    }
+
     [Fact]
     public void Nested_stretched_rows_within_the_budget_fill_the_outer_height()
     {
