@@ -18,6 +18,7 @@ tests/assets/verification/fuzz/*/seeds/** -text
 tests/assets/verification/fuzz/*/campaigns.jsonl merge=union
 tests/assets/verification/conformance/*/cases/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/*/references/** filter=lfs diff=lfs merge=lfs -text
+tests/assets/verification/hevc-vectors/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/webp-encode/sources/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/bmp-encode/sources/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/ico-encode/sources/** filter=lfs diff=lfs merge=lfs -text

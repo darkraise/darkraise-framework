@@ -775,3 +775,20 @@ decoder, so it holds libavif's quality-to-quantizer step and libaom's quantizer-
 The encoder's default CDFs (`Codecs/Avif/Av1/Entropy/DefaultCdfs.cs`) are generated from the same build by
 `python3 tools/conformance/av1_cdf_tables.py`, which prints the digest `RangeEncoderTests` holds; `--digest` prints it
 alone.
+
+## HEVC vectors
+
+`hevc-vectors/<kernel>.json` (asset `verification.hevc-vectors`, Git LFS, gate `commit`) holds the results of HM-18.0's
+own functions on seeded inputs, for the HEIC decoder's HEVC kernels. `tools/conformance/hevc_vectors.cpp` computes
+them, built by `hevc_build.py` against HM with the four patches `conformance/hevc/source.json` pins (its header gives
+the array encoding), and `python3 tools/conformance/hevc_vectors.py <kernel>...` (or `--all`) writes them, one case
+per line, refusing a file above 2 MiB. The kernels: `transform` (inverse DCT per size and the 4x4 DST), `dequant`
+(flat and explicit scaling lists), `intra` (the 35 modes per size), `deblock-luma` and `deblock-chroma` (HM's edge
+decisions and filters), `sao`, `cabac-init`, `cabac` (seeded bin strings with seeded context states and bypass runs)
+and `binarization` (unary-max, exp-Golomb, `coeff_abs_level_remaining`, last position); the CABAC and binarization
+kernels fail in the harness unless HM's decoder reads back what its encoder wrote.
+
+`syntax-trace` runs no harness: it is the patched `TAppDecoder`'s trace (`DARKRAISE_HM_TRACE`, one
+`@ <name> <x> <y> <values>` line per CTU-layer syntax element) of the first N CTUs of each `conformance/hevc` case
+whose `cases.json` row carries `"trace": N`, with the case's SHA-256, which `HevcSyntaxTraceTests` compares element by
+element; `python3 tools/conformance/hevc_vectors.py syntax-trace` rewrites it after the corpus changes.
