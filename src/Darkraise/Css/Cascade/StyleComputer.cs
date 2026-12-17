@@ -1,0 +1,481 @@
+using Darkraise.Css.Values;
+
+namespace Darkraise.Css.Cascade;
+
+/// <summary>A longhand's cascaded value: a specified value, or a declaration whose <c>var()</c> is still to substitute.</summary>
+internal struct CascadeSlot
+{
+    internal CssValue? Value;
+    internal CascadeDeclaration? Pending;
+
+    internal readonly bool IsSet => Value is not null || Pending is not null;
+}
+
+/// <summary>What the cascade chose for one element: a slot per longhand, the user agent's slots (for <c>revert</c>) and the custom properties.</summary>
+internal sealed class CascadedValues
+{
+    internal CascadeSlot[] Slots { get; } = new CascadeSlot[CssProperties.Longhands.Count];
+
+    internal CascadeSlot[]? UserAgent { get; set; }
+
+    internal Dictionary<string, CascadeDeclaration>? Custom { get; set; }
+}
+
+/// <summary>The element-independent inputs of computed values.</summary>
+internal sealed record StyleEnvironment(CssMedia Media, double RootFontSize, double ExRatio, double ChRatio);
+
+/// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
+internal static class StyleComputer
+{
+    internal const double MediumFontSize = 16;
+
+    // xx-small … xxx-large for a medium of 16 px, and for the generic monospace family's medium of 13 px (Chrome's
+    // fixed font size); xxx-large is three times medium.
+    private static readonly double[] KeywordSizes = [9, 10, 13, 16, 18, 24, 32, 48];
+    private static readonly double[] MonospaceKeywordSizes = [9, 10, 12, 13, 16, 20, 26, 39];
+    private static readonly string[] SizeKeywords =
+    [
+        "xx-small",
+        "x-small",
+        "small",
+        "medium",
+        "large",
+        "x-large",
+        "xx-large",
+        "xxx-large",
+    ];
+
+    private static readonly CssProperty FontFamily = CssProperties.Find("font-family")!;
+    private static readonly CssProperty FontSizeProperty = CssProperties.Find("font-size")!;
+    private static readonly CssProperty FontWeight = CssProperties.Find("font-weight")!;
+    private static readonly CssProperty LineHeight = CssProperties.Find("line-height")!;
+    private static readonly CssProperty ColorProperty = CssProperties.Find("color")!;
+    private static readonly CssProperty ColorScheme = CssProperties.Find("color-scheme")!;
+    private static readonly CssProperty Display = CssProperties.Find("display")!;
+    private static readonly CssProperty Position = CssProperties.Find("position")!;
+    private static readonly CssProperty ListStylePosition = CssProperties.Find("list-style-position")!;
+    private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
+    private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
+
+    private static readonly (CssProperty Width, CssProperty Style)[] Borders =
+    [
+        .. new[] { "top", "right", "bottom", "left" }.Select(side =>
+            (CssProperties.Find($"border-{side}-width")!, CssProperties.Find($"border-{side}-style")!)
+        ),
+    ];
+
+    private static readonly CssValue[] InitialValues = [.. CssProperties.Longhands.Select(p => p.Initial)];
+
+    internal static ComputedStyle Compute(
+        CascadedValues cascaded,
+        VarResolver variables,
+        IReadOnlyDictionary<string, CustomValue> custom,
+        ComputedStyle? parent,
+        bool isRoot,
+        Selectors.CssPseudoElement pseudo,
+        StyleEnvironment environment,
+        CssIssueLog issues
+    )
+    {
+        var specified = new CssValue?[cascaded.Slots.Length];
+        Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
+        for (int id = 0; id < specified.Length; id++)
+            specified[id] = Specified(cascaded, id, variables, ref substituted, issues);
+
+        var values = new CssValue[specified.Length];
+
+        // The font family and size come first: em, ex and ch, and the monospace size, read them.
+        values[FontFamily.Id] = Inherit(specified, FontFamily, parent) ?? specified[FontFamily.Id]!;
+        bool monospace = IsMonospace(values[FontFamily.Id]);
+        (double fontSize, int keyword, double factor) = ComputeFontSize(
+            specified[FontSizeProperty.Id],
+            parent,
+            monospace,
+            environment,
+            isRoot
+        );
+        values[FontSizeProperty.Id] = CssNumeric.Px(fontSize);
+
+        double rootFontSize = isRoot ? fontSize : environment.RootFontSize;
+        var lengths = new CssLengthContext(
+            fontSize,
+            rootFontSize,
+            fontSize * environment.ExRatio,
+            fontSize * environment.ChRatio,
+            environment.Media.ViewportWidth,
+            environment.Media.ViewportHeight
+        );
+
+        values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
+        bool dark = UsesDark(values[ColorScheme.Id], environment.Media);
+        CssColor parentColor = parent?.Color ?? CssColor.Black;
+        CssValue colorValue = Inherit(specified, ColorProperty, parent) ?? specified[ColorProperty.Id]!;
+        CssColor color = colorValue is CssColorValue c ? c.Resolve(parentColor, dark) : parentColor;
+        values[ColorProperty.Id] = new CssAbsoluteColor(color);
+
+        for (int id = 0; id < values.Length; id++)
+        {
+            if (values[id] is not null)
+                continue;
+            CssProperty property = CssProperties.Longhands[id];
+            values[id] = Inherit(specified, property, parent) ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
+        }
+
+        FixBorderWidths(values);
+        values[Display.Id] = Blockify(values[Display.Id], values[Position.Id], parent, isRoot);
+        // Chrome computes an outside marker as an inline block.
+        if (pseudo == Selectors.CssPseudoElement.Marker && values[ListStylePosition.Id] is CssKeyword { Name: "outside" })
+            values[Display.Id] = CssKeyword.Of("inline-block");
+
+        bool blockifiesChildren = values[Display.Id] switch
+        {
+            CssKeyword { Name: "flex" or "inline-flex" or "grid" or "inline-grid" } => true,
+            CssKeyword { Name: "contents" } => parent?.BlockifiesChildren == true,
+            _ => false,
+        };
+        return new ComputedStyle(values, custom, fontSize, keyword, factor, color, dark, lengths, blockifiesChildren);
+    }
+
+    // The specified value: the cascaded value with var() substituted, or the defaulting keyword (CSS Cascade 5 §7).
+    private static CssValue? Specified(
+        CascadedValues cascaded,
+        int id,
+        VarResolver variables,
+        ref Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted,
+        CssIssueLog issues
+    )
+    {
+        CascadeSlot slot = cascaded.Slots[id];
+        CssValue? value = Resolve(slot, id, variables, ref substituted, issues);
+        if (value is CssKeyword { Name: "revert" or "revert-layer" })
+            value = cascaded.UserAgent is { } ua ? Resolve(ua[id], id, variables, ref substituted, issues) : null;
+        CssProperty property = CssProperties.Longhands[id];
+        if (value is null || value is CssKeyword { Name: "unset" or "revert" or "revert-layer" })
+            return property.Inherited ? CssKeyword.Of("inherit") : InitialValues[id];
+        if (value is CssKeyword { Name: "initial" })
+            return InitialValues[id];
+        return value;
+    }
+
+    private static CssValue? Resolve(
+        CascadeSlot slot,
+        int id,
+        VarResolver variables,
+        ref Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted,
+        CssIssueLog issues
+    )
+    {
+        if (slot.Pending is not { } pending)
+            return slot.Value;
+        substituted ??= new(ReferenceEqualityComparer.Instance);
+        if (!substituted.TryGetValue(pending, out CssParsedDeclaration? parsed))
+        {
+            variables.ClearFailure();
+            List<CssComponentValue>? tokens = variables.Substitute(pending.Raw);
+            parsed = tokens is null ? null : CssDeclarationParser.Parse(pending.Name, tokens);
+            if (parsed is not { Status: CssDeclarationStatus.Valid })
+            {
+                parsed = null;
+                issues.AddOnce(
+                    CssIssueKind.InvalidVariable,
+                    variables.FailureSubject is { } subject ? $"{pending.Name}: {subject}" : pending.Name,
+                    pending.Location
+                );
+            }
+            substituted[pending] = parsed;
+        }
+        if (parsed is null)
+            return CssKeyword.Of("unset");
+        foreach (CssPropertyValue value in parsed.Values)
+            if (value.Property.Id == id)
+                return value.Value;
+        return CssKeyword.Of("unset");
+    }
+
+    // The parent's computed value for an inherit keyword, else null; at the root inherit is the initial value, which
+    // is then computed like any specified value.
+    private static CssValue? Inherit(CssValue?[] specified, CssProperty property, ComputedStyle? parent)
+    {
+        if (specified[property.Id] is not CssKeyword { Name: "inherit" })
+            return null;
+        if (parent is not null)
+            return parent.Get(property);
+        specified[property.Id] = InitialValues[property.Id];
+        return null;
+    }
+
+    private static bool IsMonospace(CssValue family) =>
+        family is CssKeyword { Name: "monospace" } || family is CssValueList { Items: [CssKeyword { Name: "monospace" }] };
+
+    private static (double Size, int Keyword, double Factor) ComputeFontSize(
+        CssValue? specified,
+        ComputedStyle? parent,
+        bool monospace,
+        StyleEnvironment environment,
+        bool isRoot
+    )
+    {
+        double[] table = monospace ? MonospaceKeywordSizes : KeywordSizes;
+        // The root's parent is the initial value, medium.
+        int parentKeyword = parent?.FontSizeKeyword ?? 3;
+        double parentFactor = parent?.FontSizeFactor ?? 1;
+        double parentSize = parent?.FontSize ?? MediumFontSize;
+        bool parentFromKeyword = parentKeyword >= 0;
+
+        (double, int, double) FromKeyword(int keyword, double factor) => (table[keyword] * factor, keyword, factor);
+        (double, int, double) Relative(double ratio) =>
+            parentFromKeyword ? FromKeyword(parentKeyword, parentFactor * ratio) : (parentSize * ratio, -1, 1);
+
+        switch (specified)
+        {
+            case null:
+            case CssKeyword { Name: "inherit" }:
+                return Relative(1);
+            case CssKeyword { Name: "larger" }:
+                return Relative(1.2);
+            case CssKeyword { Name: "smaller" }:
+                return Relative(1 / 1.2);
+            case CssKeyword keyword when Array.IndexOf(SizeKeywords, keyword.Name) is >= 0 and var index:
+                return FromKeyword(index, 1);
+            case CssNumericLiteral { Unit: CssUnit.Em } em:
+                return Relative(em.Value);
+            case CssNumericLiteral { Unit: CssUnit.Percent } percent:
+                return Relative(percent.Value / 100);
+            case CssNumeric numeric:
+                // em and % in a font size are the parent's; rem is the root's, and the root's own rem is medium.
+                double root = isRoot ? MediumFontSize : environment.RootFontSize;
+                var context = new CssLengthContext(
+                    parentSize,
+                    root,
+                    parentSize * environment.ExRatio,
+                    parentSize * environment.ChRatio,
+                    environment.Media.ViewportWidth,
+                    environment.Media.ViewportHeight
+                );
+                return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
+            default:
+                return Relative(1);
+        }
+    }
+
+    private static bool UsesDark(CssValue scheme, CssMedia media)
+    {
+        if (scheme is not CssValueList list)
+            return scheme is CssKeyword { Name: "dark" };
+        bool light = false;
+        bool dark = false;
+        foreach (CssValue item in list.Items)
+        {
+            light |= item is CssKeyword { Name: "light" };
+            dark |= item is CssKeyword { Name: "dark" };
+        }
+        return dark && (!light || media.ColorScheme == CssColorScheme.Dark);
+    }
+
+    private static CssValue ComputeValue(
+        CssProperty property,
+        CssValue specified,
+        ComputedStyle? parent,
+        in CssLengthContext lengths,
+        bool dark
+    )
+    {
+        if (property == FontWeight)
+            return CssNumeric.Number(Weight(specified, parent?.Get(FontWeight)));
+        if (property == LineHeight)
+        {
+            return specified switch
+            {
+                CssNumericLiteral { Kind: CssNumericKind.Number } number => number,
+                CssNumeric { Kind: CssNumericKind.Number } number => CssNumeric.Number(number.Resolve(lengths, 0)),
+                CssNumeric numeric => CssNumeric.Px(numeric.Resolve(lengths, lengths.FontSize)),
+                _ => specified,
+            };
+        }
+        if (property == Opacity && specified is CssNumeric opacity)
+            return CssNumeric.Number(
+                Math.Clamp(opacity.HasPercent ? opacity.Resolve(lengths, 1) : opacity.Resolve(lengths, 0), 0, 1)
+            );
+        if (property == OutlineWidth || Array.Exists(Borders, b => b.Width == property))
+            return CssNumeric.Px(LineWidth(specified, lengths));
+        return Absolutize(specified, lengths, dark);
+    }
+
+    private static double Weight(CssValue specified, CssValue? parentWeight)
+    {
+        double parent = parentWeight is CssNumericLiteral literal ? literal.Value : 400;
+        return specified switch
+        {
+            CssKeyword { Name: "normal" } => 400,
+            CssKeyword { Name: "bold" } => 700,
+            CssKeyword { Name: "bolder" } => parent < 350 ? 400
+            : parent < 550 ? 700
+            : parent < 900 ? 900
+            : parent,
+            CssKeyword { Name: "lighter" } => parent < 100 ? parent
+            : parent < 550 ? 100
+            : parent < 750 ? 400
+            : 700,
+            CssNumeric number => Math.Clamp(number.Resolve(default, 0), 1, 1000),
+            _ => 400,
+        };
+    }
+
+    private static double LineWidth(CssValue specified, in CssLengthContext lengths) =>
+        specified switch
+        {
+            CssKeyword { Name: "thin" } => 1,
+            CssKeyword { Name: "medium" } => 3,
+            CssKeyword { Name: "thick" } => 5,
+            CssNumeric numeric => Math.Max(0, numeric.Resolve(lengths, 0)),
+            _ => 3,
+        };
+
+    // A border whose style draws nothing has no width; a width snaps to whole device pixels, a
+    // thinner one than a pixel rounding up to one (CSS Values 4 §6.1.3, as Chrome computes it).
+    private static void FixBorderWidths(CssValue[] values)
+    {
+        foreach ((CssProperty width, CssProperty style) in Borders)
+            values[width.Id] = Snap(values[width.Id], values[style.Id] is CssKeyword { Name: "none" or "hidden" });
+        // Chrome keeps an outline's width when its style is none.
+        values[OutlineWidth.Id] = Snap(values[OutlineWidth.Id], none: false);
+    }
+
+    private static CssNumericLiteral Snap(CssValue width, bool none)
+    {
+        double value = width is CssNumericLiteral literal ? literal.Value : 0;
+        if (none || value <= 0)
+            return CssNumeric.Zero;
+        return CssNumeric.Px(value < 1 ? 1 : Math.Floor(value));
+    }
+
+    // CSS Display §2.7: the root, absolutely positioned boxes and flex and grid items are block-level; a child of a
+    // display: contents element is an item of the box its parent's children join.
+    private static CssValue Blockify(CssValue display, CssValue position, ComputedStyle? parent, bool isRoot)
+    {
+        if (display is not CssKeyword { Name: var name } || name == "none")
+            return display;
+        bool blockify = isRoot || position is CssKeyword { Name: "absolute" or "fixed" } || parent?.BlockifiesChildren == true;
+        if (!blockify || (name == "contents" && !isRoot))
+            return display;
+        string block = name switch
+        {
+            "inline"
+            or "inline-block"
+            or "contents"
+            or "table-row-group"
+            or "table-header-group"
+            or "table-footer-group"
+            or "table-row"
+            or "table-cell"
+            or "table-column-group"
+            or "table-column"
+            or "table-caption" => "block",
+            "inline-flex" => "flex",
+            "inline-grid" => "grid",
+            "inline-table" => "table",
+            _ => name,
+        };
+        return block == name ? display : CssKeyword.Of(block);
+    }
+
+    /// <summary>A specified value with its relative lengths in px and its colours resolved where they can be.</summary>
+    internal static CssValue Absolutize(CssValue value, CssLengthContext lengths, bool dark)
+    {
+        switch (value)
+        {
+            case CssNumeric numeric:
+                return Absolutize(numeric, lengths);
+            case CssColorValue color:
+                return ComputeColor(color, dark);
+            case CssValueList list:
+            {
+                CssValue[]? items = null;
+                for (int i = 0; i < list.Items.Count; i++)
+                {
+                    CssValue item = Absolutize(list.Items[i], lengths, dark);
+                    if (!ReferenceEquals(item, list.Items[i]))
+                        (items ??= [.. list.Items])[i] = item;
+                }
+                return items is null ? list : new CssValueList(items, list.Separator);
+            }
+            case CssFunctionValue function:
+            {
+                CssValue[] arguments = [.. function.Arguments.Select(a => Absolutize(a, lengths, dark))];
+                return arguments.SequenceEqual(function.Arguments) ? function : new CssFunctionValue(function.Name, arguments);
+            }
+            case CssShadow shadow:
+                return new CssShadow(
+                    Absolutize(shadow.OffsetX, lengths),
+                    Absolutize(shadow.OffsetY, lengths),
+                    Absolutize(shadow.Blur, lengths),
+                    Absolutize(shadow.Spread, lengths),
+                    ComputeColor(shadow.Color, dark),
+                    shadow.Inset
+                );
+            case CssPosition position:
+                return new CssPosition(Absolutize(position.X, lengths), Absolutize(position.Y, lengths));
+            default:
+                return value;
+        }
+    }
+
+    internal static CssNumeric Absolutize(CssNumeric numeric, CssLengthContext lengths)
+    {
+        switch (numeric)
+        {
+            case CssNumericLiteral literal:
+                if (literal.Unit is CssUnit.None or CssUnit.Percent or CssUnit.Px or CssUnit.Fr or CssUnit.Deg or CssUnit.S)
+                    return literal;
+                return literal.Kind switch
+                {
+                    CssNumericKind.Length => CssNumeric.Px(literal.Resolve(lengths, 0)),
+                    _ => Canonical(literal),
+                };
+            case { HasPercent: false, Kind: CssNumericKind.Length }:
+                return CssNumeric.Px(numeric.Resolve(lengths, 0));
+            case { HasPercent: false, Kind: CssNumericKind.Number }:
+                return CssNumeric.Number(numeric.Resolve(lengths, 0));
+            case CssNumericSum sum:
+                return new CssNumericSum([.. sum.Terms.Select(t => Absolutize(t, lengths))], sum.Kind);
+            case CssNumericProduct product:
+                return new CssNumericProduct(Absolutize(product.Term, lengths), product.Factor);
+            case CssNumericMinMax minMax:
+                return new CssNumericMinMax(minMax.IsMax, [.. minMax.Arguments.Select(a => Absolutize(a, lengths))], minMax.Kind);
+            case CssNumericClamp clamp:
+                return new CssNumericClamp(
+                    Absolutize(clamp.Minimum, lengths),
+                    Absolutize(clamp.Value, lengths),
+                    Absolutize(clamp.Maximum, lengths),
+                    clamp.Kind
+                );
+            default:
+                return numeric;
+        }
+    }
+
+    private static CssNumericLiteral Canonical(CssNumericLiteral literal)
+    {
+        (double value, CssUnit unit) = CssUnits.Canonical(literal.Value, literal.Unit);
+        return new CssNumericLiteral(value, unit);
+    }
+
+    // A colour that needs no currentColor resolves now (a system colour by the element's scheme); one that does keeps
+    // it, so an inherited value takes the inheriting element's colour (CSS Color 4 §6.4).
+    private static CssColorValue ComputeColor(CssColorValue color, bool dark) =>
+        color switch
+        {
+            CssAbsoluteColor => color,
+            CssCurrentColor => color,
+            CssColorMix mix when NeedsCurrentColor(mix) => color,
+            _ => new CssAbsoluteColor(color.Resolve(CssColor.Black, dark)),
+        };
+
+    private static bool NeedsCurrentColor(CssColorValue color) =>
+        color switch
+        {
+            CssCurrentColor => true,
+            CssColorMix mix => NeedsCurrentColor(mix.First) || NeedsCurrentColor(mix.Second),
+            _ => false,
+        };
+}

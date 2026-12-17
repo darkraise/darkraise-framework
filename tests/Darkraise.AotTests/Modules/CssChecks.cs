@@ -20,6 +20,7 @@ internal static class CssChecks
         checks.Add(new("Css/Syntax", "StyleSheet parses rules, nesting, at-rules and malformed declarations", Parse));
         checks.Add(new("Css/Values", "Declarations parse by their grammars: shorthands, calc(), colours, gradients", Values));
         checks.Add(new("Css/Selectors", "Selectors parse, match, nest and rank: combinators, :has(), nth, states", Selectors));
+        checks.Add(new("Css/Cascade", "Styles cascade, inherit, substitute var(), follow media and restyle on change", Cascade));
     }
 
     private static void Parse(CheckContext context)
@@ -112,5 +113,56 @@ internal static class CssChecks
         CssSpecificity specificity = nested.Selectors[0].Specificity;
         context.Require(nested.ToString() == "& > li", $"the nested rule read as '{nested}'");
         context.Require(specificity == new CssSpecificity(1, 0, 1), $"specificity {specificity}");
+    }
+
+    private const string Page = """
+        <!DOCTYPE html><html><head><style>
+        :root { --gap: 6px; --a: var(--b); --b: var(--a); }
+        body { color: rgb(10, 20, 30); font-family: serif }
+        .card { padding-top: var(--gap); margin-top: 1em; color: var(--a, rgb(1, 2, 3)) }
+        .card p { font-size: 1.5em; font-weight: bolder }
+        #x { color: red !important } #x { color: blue }
+        @media (max-width: 600px) { .card { padding-top: 0 } }
+        @keyframes in { to { opacity: 0.5 } }
+        .fade { animation: in 1s forwards }
+        pre { white-space: pre }
+        </style></head><body>
+        <div class="card fade" id="x"><p id="p">a</p></div><pre id="pre">b</pre>
+        </body></html>
+        """;
+
+    private static void Cascade(CheckContext context)
+    {
+        HtmlDocument document = HtmlDocument.Parse(Page);
+        using var engine = new StyleEngine(document, new CssMedia { ViewportWidth = 1000, ViewportHeight = 700 });
+        ComputedStyle card = engine.GetComputedStyle(document.GetElementById("x")!);
+        ComputedStyle p = engine.GetComputedStyle(document.GetElementById("p")!);
+        ComputedStyle pre = engine.GetComputedStyle(document.GetElementById("pre")!);
+        string Describe(ComputedStyle style, params string[] properties) =>
+            string.Join("; ", properties.Select(name => $"{name}={style.GetPropertyValue(name)}"));
+
+        context.Require(
+            Describe(card, "color", "padding-top", "margin-top", "opacity", "--gap", "--a")
+                == "color=rgb(255, 0, 0); padding-top=6px; margin-top=16px; opacity=0.5; --gap=6px; --a=",
+            Describe(card, "color", "padding-top", "margin-top", "opacity", "--gap", "--a")
+        );
+        context.Require(
+            Describe(p, "font-size", "font-weight", "color", "margin-top")
+                == "font-size=24px; font-weight=700; color=rgb(255, 0, 0); margin-top=24px",
+            Describe(p, "font-size", "font-weight", "color", "margin-top")
+        );
+        context.Require(
+            Describe(pre, "font-size", "font-family", "white-space") == "font-size=13px; font-family=monospace; white-space=pre",
+            Describe(pre, "font-size", "font-family", "white-space")
+        );
+
+        engine.Media = new CssMedia { ViewportWidth = 500, ViewportHeight = 700 };
+        context.Require(
+            engine.GetComputedStyle(document.GetElementById("x")!).GetPropertyValue("padding-top") == "0px",
+            "the media change did not restyle"
+        );
+        document.GetElementById("x")!.SetAttribute("class", "fade");
+        string after = engine.GetComputedStyle(document.GetElementById("x")!).GetPropertyValue("margin-top");
+        context.Require(after == "0px", $"the class change left margin-top {after}");
     }
 }

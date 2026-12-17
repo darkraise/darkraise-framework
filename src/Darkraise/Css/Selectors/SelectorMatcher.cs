@@ -61,6 +61,12 @@ internal static class SelectorMatcher
         return result;
     }
 
+    // Matches made between Enter and Exit share the per-element memo of argument lists: the cascade matches every
+    // candidate rule of one element in one such scope, while the document and the context stay as they are.
+    internal static void Enter() => t_listDepth++;
+
+    internal static void Exit() => Leave();
+
     private static bool TryRecall(ComplexSelector[] list, HtmlElement element, out bool known)
     {
         known = false;

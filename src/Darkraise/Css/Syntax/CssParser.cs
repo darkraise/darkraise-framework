@@ -65,6 +65,42 @@ internal sealed class CssParser
         return values;
     }
 
+    // A style attribute's text (CSS Style Attributes §3): its declarations; nested rules are read and dropped.
+    internal static List<CssDeclaration> ParseDeclarationList(string text, CssLimits limits, CancellationToken cancellationToken)
+    {
+        var parser = new CssParser(CssTokenizer.Tokenize(text, cancellationToken), limits, CssLimitHits.None, cancellationToken);
+        return parser.ConsumeDeclarationList();
+    }
+
+    private List<CssDeclaration> ConsumeDeclarationList()
+    {
+        var declarations = new List<CssDeclaration>();
+        while (!_stopped && !AtEnd)
+        {
+            Step();
+            CssToken token = Peek;
+            if (token.Kind is CssTokenKind.Whitespace or CssTokenKind.Semicolon or CssTokenKind.CloseBrace)
+            {
+                _index++;
+                continue;
+            }
+            if (token.Kind == CssTokenKind.AtKeyword)
+            {
+                ConsumeAtRule(nested: true);
+                continue;
+            }
+            int mark = _index;
+            if (ConsumeDeclaration() is { } declaration)
+            {
+                declarations.Add(declaration);
+                continue;
+            }
+            _index = mark;
+            ConsumeQualifiedRule(nested: true, stopAtSemicolon: true);
+        }
+        return declarations;
+    }
+
     private bool AtEnd => _index >= _tokens.Count;
 
     private CssToken Peek => _tokens[_index];

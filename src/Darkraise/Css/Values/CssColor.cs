@@ -33,9 +33,14 @@ internal readonly record struct CssColor(double R, double G, double B, double A)
     public override string ToString()
     {
         (byte r, byte g, byte b, byte a) = ToBytes();
-        return a == 255
-            ? $"rgb({r}, {g}, {b})"
-            : string.Create(CultureInfo.InvariantCulture, $"rgba({r}, {g}, {b}, {Math.Round(A, 3)})");
+        return a == 255 ? $"rgb({r}, {g}, {b})" : string.Create(CultureInfo.InvariantCulture, $"rgba({r}, {g}, {b}, {Alpha(a)})");
+    }
+
+    // Chrome writes an 8-bit alpha with two decimals when they read back as the same byte, else three.
+    private static double Alpha(byte alpha)
+    {
+        double two = Math.Round(alpha / 255.0, 2);
+        return Math.Round(two * 255, MidpointRounding.AwayFromZero) == alpha ? two : Math.Round(alpha / 255.0, 3);
     }
 }
 

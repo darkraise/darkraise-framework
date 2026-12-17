@@ -1,0 +1,274 @@
+using Darkraise.Css;
+using Darkraise.Css.Cascade;
+using Darkraise.Css.Values;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Tests.Css.Cascade;
+
+[Trait("Category", "Webview")]
+public sealed class CssCascadeEngineTests
+{
+    private static (HtmlDocument Document, StyleEngine Engine) Load(string html, CssMedia? media = null)
+    {
+        HtmlDocument document = HtmlDocument.Parse(html);
+        return (document, new StyleEngine(document, media));
+    }
+
+    private static string Value(StyleEngine engine, HtmlDocument document, string id, string property) =>
+        engine.GetComputedStyle(document.GetElementById(id)!).GetPropertyValue(property);
+
+    // Every longhand of every element, as text: what a fresh engine and an updated one must agree on.
+    private static List<string> Snapshot(StyleEngine engine, HtmlDocument document) =>
+        [
+            .. document
+                .DescendantElements()
+                .SelectMany(e =>
+                {
+                    ComputedStyle style = engine.GetComputedStyle(e);
+                    return CssProperties.Longhands.Select(p => $"{e.LocalName}#{e.Id} {p.Name}={style.GetPropertyValue(p.Name)}");
+                }),
+        ];
+
+    [Fact]
+    public void Var_substitution_past_64_KiB_is_invalid()
+    {
+        // Each level doubles the value: 2^14 copies of "aaaa " pass 64 KiB.
+        string levels = string.Join(" ", Enumerable.Range(1, 14).Select(i => $"--v{i}: var(--v{i - 1}) var(--v{i - 1});"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>:root {{ --v0: aaaa; {levels} }} #a {{ --ok: var(--v8); --big: var(--v14); color: var(--big, rgb(1, 2, 3)); }}</style><div id=a></div>"
+        );
+        Assert.Equal("", Value(engine, document, "a", "--big"));
+        Assert.Equal(256 * 5 - 1, Value(engine, document, "a", "--ok").Length);
+        Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "a", "color"));
+        Assert.Contains(
+            engine.Issues,
+            i => i.Kind == CssIssueKind.InvalidVariable && i.Subject.Contains("64 KiB", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void Var_references_nested_over_32_levels_are_invalid()
+    {
+        string chain = string.Join(" ", Enumerable.Range(1, 40).Select(i => $"--c{i}: var(--c{i - 1});"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>#a {{ --c0: 7px; {chain} margin-top: var(--c20); padding-top: var(--c40, 1px); }}</style><div id=a></div>"
+        );
+        Assert.Equal("7px", Value(engine, document, "a", "margin-top"));
+        Assert.Equal("", Value(engine, document, "a", "--c40"));
+        Assert.Equal("1px", Value(engine, document, "a", "padding-top"));
+    }
+
+    [Fact]
+    public void Cycles_make_every_member_invalid_and_fall_back()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>#a { --x: var(--y, 1px); --y: var(--x, 2px); --z: var(--x, 3px); margin-top: var(--z); }</style><div id=a></div>"
+        );
+        Assert.Equal("", Value(engine, document, "a", "--x"));
+        Assert.Equal("", Value(engine, document, "a", "--y"));
+        Assert.Equal("3px", Value(engine, document, "a", "margin-top"));
+    }
+
+    [Fact]
+    public void An_update_after_mutations_equals_a_fresh_engine()
+    {
+        const string html = """
+            <style>.on { color: rgb(1, 1, 1) } .on + p { margin-top: 3px } p:first-child { padding-top: 2px }
+            [data-k=v] span { font-weight: 700 } div:empty { border-top: 1px solid } #s { font-size: 30px }</style>
+            <div id=root><p id=a>a</p><p id=b>b <span id=c>c</span></p><div id=d></div></div>
+            """;
+        (HtmlDocument document, StyleEngine engine) = Load(html);
+        _ = Snapshot(engine, document);
+
+        document.GetElementById("a")!.SetAttribute("class", "on");
+        document.GetElementById("b")!.SetAttribute("data-k", "v");
+        HtmlElement d = document.GetElementById("d")!;
+        d.AppendChild(document.CreateTextNode("x"));
+        HtmlElement first = document.CreateElement("p");
+        document.GetElementById("root")!.InsertBefore(first, document.GetElementById("a")!);
+        document.QuerySelector("style")!.AppendChild(document.CreateTextNode(" p { letter-spacing: 1px }"));
+        document.GetElementById("c")!.SetAttribute("id", "s");
+
+        List<string> updated = Snapshot(engine, document);
+        HtmlDocument copy = HtmlDocument.Parse(document.ToHtml());
+        using var fresh = new StyleEngine(copy);
+        Assert.Equal(Snapshot(fresh, copy), updated);
+        engine.Dispose();
+    }
+
+    [Fact]
+    public void A_change_restyles_only_the_subtree_it_reaches()
+    {
+        string items = string.Concat(Enumerable.Range(0, 50).Select(i => $"<li id=i{i}>x<b>y</b></li>"));
+        (HtmlDocument document, StyleEngine engine) = Load($"<style>.hot {{ color: red }}</style><ul>{items}</ul>");
+        engine.Update();
+        document.GetElementById("i7")!.SetAttribute("class", "hot");
+        document.GetElementById("i8")!.SetAttribute("data-note", "unused");
+        engine.Update();
+        Assert.Equal(2, engine.RestyledCount);
+        Assert.Equal("rgb(255, 0, 0)", Value(engine, document, "i7", "color"));
+    }
+
+    [Fact]
+    public void A_has_rule_restyles_the_whole_document_on_any_mutation()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>div:has(.flag) { color: red }</style><div id=a><p id=p></p></div><div id=b></div>"
+        );
+        Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "color"));
+        document.GetElementById("p")!.SetAttribute("class", "flag");
+        engine.Update();
+        Assert.Equal(document.DescendantElements().Count(), engine.RestyledCount);
+        Assert.Equal("rgb(255, 0, 0)", Value(engine, document, "a", "color"));
+    }
+
+    [Fact]
+    public void Hover_and_focus_restyle_through_the_context()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>a:hover { color: red } div:focus-within { outline-style: solid } :focus-visible { outline-width: 5px }</style><div id=d><a id=l href=#>x</a><input id=i></div>"
+        );
+        engine.SetHovered(document.GetElementById("l"));
+        engine.SetFocused(document.GetElementById("i"), visible: true);
+        Assert.Equal("rgb(255, 0, 0)", Value(engine, document, "l", "color"));
+        Assert.Equal("solid", Value(engine, document, "d", "outline-style"));
+        Assert.Equal("5px", Value(engine, document, "i", "outline-width"));
+        engine.SetHovered(null);
+        Assert.Equal("rgb(0, 0, 238)", Value(engine, document, "l", "color"));
+    }
+
+    [Fact]
+    public void Equal_siblings_share_one_style()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>li { color: blue } .x { color: red }</style><ul><li id=a>a</li><li id=b>b</li><li id=c class=x>c</li><li id=d style='color: red'>d</li></ul>"
+        );
+        ComputedStyle a = engine.GetComputedStyle(document.GetElementById("a")!);
+        Assert.Same(a, engine.GetComputedStyle(document.GetElementById("b")!));
+        Assert.NotSame(a, engine.GetComputedStyle(document.GetElementById("c")!));
+        Assert.NotSame(
+            engine.GetComputedStyle(document.GetElementById("c")!),
+            engine.GetComputedStyle(document.GetElementById("d")!)
+        );
+    }
+
+    [Fact]
+    public void Media_changes_restyle_and_viewport_units_follow()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>#a { width: 10vw } @media (max-width: 600px) { #a { color: red } } @media (prefers-color-scheme: dark) { #a { background-color: black } }</style><div id=a></div>"
+        );
+        Assert.Equal("128px", Value(engine, document, "a", "width"));
+        engine.Media = new CssMedia
+        {
+            ViewportWidth = 500,
+            ViewportHeight = 400,
+            ColorScheme = CssColorScheme.Dark,
+        };
+        Assert.Equal("50px", Value(engine, document, "a", "width"));
+        Assert.Equal("rgb(255, 0, 0)", Value(engine, document, "a", "color"));
+        Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "background-color"));
+    }
+
+    [Fact]
+    public void Report_items_name_what_the_page_will_not_show()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            """
+            <style>
+            a { color: red; flot: left; filter: blur(2px); transition: color 1s; -webkit-transform: none; width: -5px }
+            @layer base { a { color: blue } }
+            @media print { a { color: green } }
+            @page { margin: 0 }
+            p::first-line { color: red }
+            p:unknown { color: red }
+            @import url(late.css);
+            </style>
+            <link rel=stylesheet href=x.css><a id=a style="zoom: 2">x</a>
+            """
+        );
+        _ = Value(engine, document, "a", "color");
+        string[] items = [.. engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}")];
+        Assert.Equal(
+            [
+                "NotShown SheetNotLoaded x.css",
+                "NotShown UnknownProperty flot",
+                "NotShown UnknownProperty filter",
+                "Ignored IgnoredProperty transition",
+                "Ignored VendorPrefixed -webkit-transform",
+                "NotShown UnsupportedValue width: -5px",
+                "NotShown UnsupportedAtRule @layer",
+                "Ignored IgnoredAtRule @media print",
+                "Ignored IgnoredAtRule @page",
+                "NotShown UnsupportedSelector ::first-line",
+                "NotShown UnsupportedSelector p:unknown",
+                "Ignored IgnoredAtRule @import",
+                "NotShown UnknownProperty zoom",
+            ],
+            items
+        );
+        CssIssue flot = engine.Issues.Single(i => i.Subject == "flot");
+        Assert.Equal(2, flot.FirstLocation.Line);
+    }
+
+    [Fact]
+    public void Imports_and_links_load_through_the_runtime_loader_with_cycles_refused()
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["a.css"] = "@import 'b.css'; #x { color: rgb(1, 1, 1) }",
+            ["b.css"] = "@import 'a.css'; @import url(print.css) print; #x { margin-top: 4px }",
+            ["print.css"] = "#x { color: red }",
+        };
+        HtmlDocument document = HtmlDocument.Parse("<link rel=stylesheet href=a.css><div id=x></div>");
+        using var engine = new StyleEngine(
+            document,
+            CssMedia.Default,
+            (href, _) => files.TryGetValue(href, out string? text) ? new CssLoadedSheet(text, href) : null,
+            observe: true
+        );
+        Assert.Equal("rgb(1, 1, 1)", Value(engine, document, "x", "color"));
+        Assert.Equal("4px", Value(engine, document, "x", "margin-top"));
+        Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.SheetNotLoaded && i.Subject == "a.css");
+    }
+
+    [Fact]
+    public void Pseudo_elements_inherit_from_their_element()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>#a { color: rgb(1, 2, 3); font-size: 10px } #a::before { content: 'x'; font-size: 2em } li::marker { color: red }</style><div id=a></div><ul><li id=l>x</li></ul>"
+        );
+        ComputedStyle before = engine.GetComputedStyle(document.GetElementById("a")!, "::before");
+        Assert.Equal("rgb(1, 2, 3)", before.GetPropertyValue("color"));
+        Assert.Equal("20px", before.GetPropertyValue("font-size"));
+        Assert.Equal(
+            "inline-block",
+            engine.GetComputedStyle(document.GetElementById("l")!, "::marker").GetPropertyValue("display")
+        );
+    }
+
+    [Fact]
+    public void Misuse_throws()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load("<div id=a></div>");
+        HtmlElement detached = document.CreateElement("p");
+        Assert.Throws<ArgumentException>(() => engine.GetComputedStyle(detached));
+        Assert.Throws<ArgumentException>(() => engine.GetComputedStyle(document.GetElementById("a")!, "::first-line"));
+        Assert.Throws<ArgumentNullException>(() => engine.Media = null!);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CssMedia { ViewportWidth = 0 });
+        engine.Dispose();
+        Assert.Null(document.MutationObserver);
+        Assert.Throws<ObjectDisposedException>(() => engine.GetComputedStyle(document.GetElementById("a")!));
+    }
+
+    [Fact]
+    public void Every_user_agent_rule_parses_and_applies()
+    {
+        StyleSheet sheet = StyleSheet.Parse(UserAgentStyles.Sheet);
+        var issues = new CssIssueLog();
+        var input = new CssSheetInput(sheet, CssOrigin.Author, MediaQueryList.All, null, 0, 0);
+        CascadeRuleSet rules = CascadeRuleSet.Build([input], CssMedia.Default, null, issues);
+        Assert.Empty(issues.Items);
+        Assert.True(rules.RuleCount > 80, $"{rules.RuleCount} rules");
+    }
+}

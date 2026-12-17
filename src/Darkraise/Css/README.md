@@ -1,7 +1,7 @@
 # Darkraise.Css
 
-CSS for the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`): syntax, values and selectors so far; the
-cascade and computed style follow in the same namespace. It references only the BCL and `Darkraise.Text.Html`.
+CSS for the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`): syntax, values, selectors, the cascade and
+computed style. It references only the BCL and `Darkraise.Text.Html`.
 
 ## Parsing a style sheet
 
@@ -100,3 +100,44 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
 - Untrusted input is bounded: `:is()`, `:where()`, `:not()`, `:has()` and `of` lists nest 32 deep, and one complex
   selector holds at most 512 simple selectors, counted through its lists and `&`; past either it is invalid (a
   forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match.
+
+## Cascade
+
+`StyleEngine` computes the style of a document's elements: the user agent sheet (the HTML standard's rendering section
+trimmed to the supported elements, with Chrome 150's form-control values), the document's `style` elements and `style`
+attributes, cascaded by origin, importance, specificity and order. `ComputedStyle.GetPropertyValue` writes a value as
+Chrome's `getComputedStyle()` does for a value that does not depend on layout; the cascade internals are in
+`Css/Cascade` (`Darkraise.Css.Cascade`).
+
+```csharp
+string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";
+HtmlDocument document = HtmlDocument.Parse(html);
+using var engine = new StyleEngine(document, new CssMedia { ViewportWidth = 800, ViewportHeight = 600 });
+ComputedStyle style = engine.GetComputedStyle(document.QuerySelector("p")!);
+string color = style.GetPropertyValue("color");
+string size = style.GetPropertyValue("font-size");
+```
+
+- Order: user agent normal, author normal (width and height attributes of images, tables and cells first, the
+  `style` attribute last), the end state of animations, author `!important`, user agent `!important`. `inherit`,
+  `initial`, `unset` and `revert` (to the user agent's value) work on every property.
+- `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text or built
+  through more than 32 nested references, which bounds variables that repeat each other. An invalid value falls back
+  to the property's inherited or initial value, as in Chrome.
+- `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
+  `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
+  the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
+  the page runtime; here they are reported.
+- `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
+  other shows the base style (D3). `!important` in a keyframe is ignored.
+- Computed values: font sizes with Chrome's keyword tables (13 px medium for `font-family: monospace` alone), weights
+  with `bolder` and `lighter`, relative lengths in px, colours resolved (a value with `currentColor` keeps it, so an
+  inherited shadow takes the child's colour), border widths snapped to whole pixels, flex and grid items and positioned
+  boxes blockified. `ex` and `ch` are half an em until layout supplies the font's measures. Chrome 150 gives the same
+  values for the 116 elements of `tests/Darkraise.Core.Tests/Css/Cascade/CssCascadeChromeCases.cs`.
+- Elements under one parent style that match the same rules share one `ComputedStyle`. The engine follows the
+  document's changes and restyles only the subtree a change reaches (its parent's, when a sibling combinator is in
+  use; the whole document when a `:has()` is); an attribute no selector reads restyles nothing.
+- What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported
+  values and selectors, sheets not loaded and invalid variables (`NotShown`), and D4's ignored properties,
+  vendor-prefixed forms of supported ones, `@media print` and `@page` (`Ignored`).

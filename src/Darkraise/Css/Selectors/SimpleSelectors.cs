@@ -122,6 +122,8 @@ internal sealed class AttributeSelector(
     bool caseInsensitive
 ) : SimpleSelector
 {
+    internal string Name => name;
+
     // The HTML standard's attributes whose values selectors compare without ASCII case on HTML elements (§4.16.2).
     private static readonly HashSet<string> CaseInsensitiveValues = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -329,6 +331,8 @@ internal enum NthKind
 
 internal sealed class NthSelector(NthKind kind, int a, int b, ComplexSelector[]? of) : SimpleSelector
 {
+    internal ComplexSelector[]? Of => of;
+
     internal override CssSpecificity Specificity =>
         of is null ? CssSpecificity.Class : CssSpecificity.Class + CssSpecificity.Max(of);
 
@@ -450,6 +454,8 @@ internal sealed class LogicalSelector(LogicalKind kind, ComplexSelector[] select
 /// </summary>
 internal sealed class NestingSelector(ComplexSelector[]? parent) : SimpleSelector
 {
+    internal ComplexSelector[]? Parent => parent;
+
     internal override CssSpecificity Specificity => parent is null ? default : CssSpecificity.Max(parent);
 
     internal override int Size => 1 + (parent?.Sum(s => s.Size) ?? 0);
