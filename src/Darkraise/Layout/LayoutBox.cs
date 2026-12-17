@@ -119,7 +119,7 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal float StickyY { get; set; }
 
-    internal TablePart Part { get; init; }
+    internal TablePart Part { get; set; }
 
     // A table's rows, cells and columns (TableLayout), built with the box tree; null for any other box.
     internal TableGrid? Table { get; set; }

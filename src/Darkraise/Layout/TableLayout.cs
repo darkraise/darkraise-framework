@@ -112,8 +112,10 @@ internal static class TableLayout
         if (foot is not null)
             grid.Sections.Add(foot);
 
-        // Slots (HTML's table model): a cell takes the first column of its row no earlier cell's row span holds.
+        // Slots (HTML's table model): a cell takes the first column of its row no earlier cell's row span holds. A
+        // column holds until the section row its last span ends before, so a row costs its own cells alone.
         var held = new List<int>();
+        long spanArea = 0;
         foreach (LayoutBox section in grid.Sections)
         {
             held.Clear();
@@ -129,7 +131,7 @@ internal static class TableLayout
                 {
                     if (cell.Part != TablePart.Cell)
                         continue;
-                    while (column < held.Count && held[column] > 0)
+                    while (column < held.Count && held[column] > i)
                         column++;
                     if (column >= LayoutLimits.MaxTableColumns)
                     {
@@ -143,19 +145,23 @@ internal static class TableLayout
                     );
                     int rowSpan = Span(cell, "rowspan", LayoutLimits.MaxRowSpan);
                     rowSpan = rowSpan == 0 ? rows.Count - i : Math.Min(rowSpan, rows.Count - i);
+                    // Spans can overlap (a column span over an earlier row span): their summed slots are capped, since
+                    // the collapsed borders' slot map visits every slot a cell covers.
+                    if (rowSpan * columnSpan > 1 && (spanArea += (long)rowSpan * columnSpan) > LayoutLimits.MaxTableSpanArea)
+                    {
+                        report(LayoutIssueKind.TableSpans, cell.Element?.LocalName ?? "(anonymous)");
+                        (rowSpan, columnSpan) = (1, 1);
+                    }
                     while (held.Count < column + columnSpan)
                         held.Add(0);
                     for (int k = column; k < column + columnSpan; k++)
-                        held[k] = Math.Max(held[k], rowSpan);
+                        held[k] = Math.Max(held[k], i + rowSpan);
                     grid.Cells.Add(new TableCell(cell, r, column, rowSpan, columnSpan));
                     column += columnSpan;
                 }
                 if (dropped is not null)
                     row.Children.RemoveAll(dropped.Contains);
                 grid.ColumnCount = Math.Max(grid.ColumnCount, held.Count);
-                for (int k = 0; k < held.Count; k++)
-                    if (held[k] > 0)
-                        held[k]--;
             }
         }
         if (collapse)

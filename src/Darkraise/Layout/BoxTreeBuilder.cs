@@ -148,6 +148,8 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
             return;
         if (ReplacedLayout.ButtonLabel(element) is { } label)
         {
+            // Its label is its content, so a table display gives it no grid: it lays out as a block.
+            box.Part = TablePart.None;
             if (label.Length > 0)
                 box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = label });
             box.ChildrenInline = box.Children.Count > 0;

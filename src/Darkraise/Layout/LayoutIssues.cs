@@ -14,6 +14,9 @@ internal enum LayoutIssueKind : byte
 
     // A table cell starting past LayoutLimits.MaxTableColumns: it is not laid out.
     TableColumns,
+
+    // Spanning cells past LayoutLimits.MaxTableSpanArea slots in one table (overlapping spans): the rest span one slot.
+    TableSpans,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -39,4 +42,7 @@ internal static class LayoutLimits
     internal const int MaxColumnSpan = 1_000;
 
     internal const int MaxRowSpan = 65_534;
+
+    // Slots one table's spanning cells may cover together; past it, cells span one slot (TableSpans).
+    internal const long MaxTableSpanArea = 1 << 24;
 }
