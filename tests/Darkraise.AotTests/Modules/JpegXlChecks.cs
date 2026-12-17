@@ -8,7 +8,7 @@ namespace Darkraise.AotTests.Modules;
 
 // The JPEG XL codec on three embedded corpus files: Identify's size, displayed frames, delays and synthesised profile,
 // and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here (modular since phase 4,
-// the palette transform since phase 5).
+// the palette transform since phase 5, VarDCT since phase 6).
 internal static class JpegXlChecks
 {
     private const string Module = "Imaging/Codecs/JpegXl";
@@ -18,6 +18,12 @@ internal static class JpegXlChecks
 
     // The 64x48 RGB samples of synth-mod-palette (its reference_image.npy times 255).
     private const string PaletteSha256 = "858720264e3f19c309c7cb8fadae0809482b40cc8fadae872f42175b9d00c87e";
+
+    // The channel sums of synth-vardct-d4's reference_image.npy as the codec's dithered 8-bit samples (v * 255 plus the
+    // ordered dither, rounded), and how far a decode's may stray: the port is within 1e-4 of the reference, so only a
+    // sample next to a rounding boundary can move.
+    private static readonly long[] VarDctSums = [5172182, 5454819, 5621787];
+    private const long VarDctSumTolerance = 64;
 
     // The sRGB profile libjxl 0.11.2 synthesises (the corpus's reference.icc).
     private const string SrgbProfileSha256 = "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51";
@@ -29,6 +35,7 @@ internal static class JpegXlChecks
         checks.Add(new(Module, "an enumerated sRGB encoding synthesises libjxl's profile", Profile));
         checks.Add(new(Module, "a modular image decodes to its stored samples", Modular));
         checks.Add(new(Module, "a palette-coded modular image decodes to its stored samples", PaletteDecode));
+        checks.Add(new(Module, "an XYB VarDCT image decodes to djxl's samples", VarDctDecode));
     }
 
     private static void Animation(CheckContext context)
@@ -99,6 +106,30 @@ internal static class JpegXlChecks
         context.Require(
             buffer.Width == 64 && buffer.Height == 48 && sha == PaletteSha256,
             $"{buffer.Width}x{buffer.Height}, sha256 {sha}"
+        );
+    }
+
+    private static void VarDctDecode(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(JpegXlSamples.VarDct);
+        using var sink = new BufferSink();
+        new JpegXlCodec().Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        using PixelBuffer buffer = sink.TakeBuffer();
+        context.Require(buffer.Format == PixelFormat.Rgb8, $"format {buffer.Format}");
+        long[] sums = new long[3];
+        for (int y = 0; y < buffer.Height; y++)
+        {
+            ReadOnlySpan<byte> row = buffer.GetRow(0, y)[..(buffer.Width * 3)];
+            for (int i = 0; i < row.Length; i++)
+            {
+                sums[i % 3] += row[i];
+            }
+        }
+
+        bool near = Enumerable.Range(0, 3).All(c => Math.Abs(sums[c] - VarDctSums[c]) <= VarDctSumTolerance);
+        context.Require(
+            buffer.Width == 256 && buffer.Height == 192 && near,
+            $"{buffer.Width}x{buffer.Height}, channel sums {string.Join(", ", sums)}"
         );
     }
 }

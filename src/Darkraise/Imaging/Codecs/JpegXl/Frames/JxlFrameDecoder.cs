@@ -5,8 +5,11 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
+using Darkraise.Imaging.Codecs.JpegXl.Render;
+using Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 
@@ -15,7 +18,8 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 internal sealed record JxlDecodedFrame(int Width, int Height, float[][] Color, float[][] Extra);
 
 // FrameDecoder: a frame's sections in the order their contents need (the LF global section, the LF groups, the HF
-// global section, then each pass of each group), each read within its TOC size.
+// global section, then each pass of each group), each read within its TOC size. A VarDCT frame's sections hold its
+// VarDCT data before the modular streams of the same section.
 internal static class JxlFrameDecoder
 {
     private const float AlmostZero = 1e-8f;
@@ -33,17 +37,30 @@ internal static class JxlFrameDecoder
         RefuseWhatIsNotBuilt(header, codec.Image);
         var sections = new Sections(codestream, frame);
         var modular = new JxlModularFrame(header, dimensions, codec.Image, budget);
+        var vardct =
+            header.Encoding == JxlFrameEncoding.VarDct
+                ? new JxlVarDctFrame(header, dimensions, codec.Image, modular, budget)
+                : null;
 
         // ProcessDCGlobal.
         var reader = sections.Reader(0);
-        ReadDcQuant(reader);
+        if (vardct is not null)
+        {
+            vardct.ReadDcGlobal(reader);
+        }
+        else
+        {
+            ReadDcQuant(reader);
+        }
+
         modular.DecodeGlobalInfo(reader, cancellationToken);
 
-        // ProcessDCGroup: the modular DC streams of each LF group.
+        // ProcessDCGroup: each LF group's VarDCT DC, modular DC streams and AC metadata.
         for (long group = 0; group < dimensions.NumDcGroups; group++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             reader = sections.Reader(1 + group);
+            vardct?.DecodeDc(reader, group, cancellationToken);
             long gx = group % dimensions.XSizeDcGroups;
             long gy = group / dimensions.XSizeDcGroups;
             int dim = dimensions.DcGroupDim;
@@ -57,9 +74,19 @@ internal static class JxlFrameDecoder
                 JxlModularFrame.ModularDcStream(dimensions, group),
                 cancellationToken
             );
+            vardct?.DecodeAcMetadata(reader, group, cancellationToken);
         }
 
-        // ProcessACGlobal reads nothing for a modular frame; ProcessACGroup decodes each pass of each group.
+        // FinalizeDC and ProcessACGlobal, which read nothing for a modular frame; ProcessACGroup decodes each pass of
+        // each group.
+        JxlGroupDecoder? groups = null;
+        if (vardct is not null)
+        {
+            vardct.FinishDc();
+            vardct.ReadAcGlobal(sections.Reader(1 + dimensions.NumDcGroups), cancellationToken);
+            groups = new JxlGroupDecoder(vardct, codec.Transform.QuantBiases, header.XQmScale, header.BQmScale);
+        }
+
         int passes = header.Passes.NumPasses;
         for (int pass = 0; pass < passes; pass++)
         {
@@ -68,6 +95,7 @@ internal static class JxlFrameDecoder
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 reader = sections.Reader(2 + dimensions.NumDcGroups + (pass * dimensions.NumGroups) + group);
+                vardct?.DecodeAcGroup(reader, group, groups!, cancellationToken);
                 long gx = group % dimensions.XSizeGroups;
                 long gy = group / dimensions.XSizeGroups;
                 int dim = dimensions.GroupDim;
@@ -85,16 +113,44 @@ internal static class JxlFrameDecoder
         }
 
         var planes = modular.Finish(cancellationToken);
-        return new JxlDecodedFrame((int)dimensions.XSize, (int)dimensions.YSize, planes.Color, planes.Extra);
+        float[][] color = planes.Color;
+        if (vardct is not null)
+        {
+            var encoding = codec.Image.ColorEncoding;
+            color = vardct.Render(new JxlXybStage(codec), encoding.Transfer, cancellationToken);
+            if (encoding.ColorSpace == JxlColorSpace.Gray)
+            {
+                budget.Release(color[1]);
+                budget.Release(color[2]);
+                color = [color[0]];
+            }
+        }
+
+        return new JxlDecodedFrame((int)dimensions.XSize, (int)dimensions.YSize, color, planes.Extra);
     }
 
-    // The frames this phase of the port decodes: one modular frame without a colour transform, filters, features,
-    // upsampling (its extra channels' included), passes, crop or blending, in an image without spot colours.
+    // The frames this phase of the port decodes: one modular frame without a colour transform, or one 4:4:4 XYB VarDCT
+    // frame whose image is sRGB-primaries or gray with a D65 white point and an sRGB or linear transfer, either without
+    // filters, features, upsampling (its extra channels' included), passes, crop or blending, in an image without spot
+    // colours.
     private static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
+        var encoding = image.ColorEncoding;
         string? missing =
-            header.Encoding != JxlFrameEncoding.Modular ? "VarDCT frames"
-            : header.ColorTransform != JxlColorTransform.None ? "XYB and YCbCr frames"
+            header.Encoding == JxlFrameEncoding.VarDct
+            && (header.ColorTransform != JxlColorTransform.Xyb || !header.ChromaSubsampling.Is444)
+                ? "YCbCr and non-XYB VarDCT frames"
+            : header.Encoding == JxlFrameEncoding.VarDct
+            && (
+                encoding.WantIcc
+                || encoding.ColorSpace is not (JxlColorSpace.Rgb or JxlColorSpace.Gray)
+                || (encoding.ColorSpace == JxlColorSpace.Rgb && encoding.Primaries != JxlPrimaries.Srgb)
+                || encoding.WhitePoint != JxlWhitePoint.D65
+                || !JxlFromLinearStage.IsPorted(encoding.Transfer)
+            )
+                ? "VarDCT images in this colour encoding"
+            : header.Encoding == JxlFrameEncoding.Modular && header.ColorTransform != JxlColorTransform.None
+                ? "XYB and YCbCr modular frames"
             : header.FrameType != JxlFrameType.Regular ? "LF and reference frames"
             : (
                 header.Flags

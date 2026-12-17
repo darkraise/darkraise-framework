@@ -106,6 +106,7 @@ public sealed class JxlIdentifyTests
     [InlineData("jbrd-progressive")]
     [InlineData("synth-mod-palette")]
     [InlineData("synth-mc-gray8")]
+    [InlineData("synth-vardct-d4")]
     public void The_AOT_samples_are_the_corpus_files(string id)
     {
         var file = JxlCorpus.Commit.Read(JxlCorpus.Commit.Cases.Single(row => JxlCorpus.Id(row) == id), "input.jxl");
@@ -114,6 +115,7 @@ public sealed class JxlIdentifyTests
             "synth-crop-empty-canvas" => JpegXlSamples.Animation,
             "jbrd-progressive" => JpegXlSamples.Container,
             "synth-mc-gray8" => JpegXlSamples.Modular,
+            "synth-vardct-d4" => JpegXlSamples.VarDct,
             _ => JpegXlSamples.Palette,
         };
         Assert.Equal(file.Data, sample);

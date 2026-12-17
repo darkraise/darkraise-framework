@@ -14,7 +14,9 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Modular;
 internal sealed record JxlModularPlanes(float[][] Color, float[][] Extra);
 
 // ModularFrameDecoder: a modular frame's global stream (its tree and the channels no larger than a group), then each
-// LF group's and pass group's stream into the full image, then the image as float samples.
+// LF group's and pass group's stream into the full image, then the image as float samples. A VarDCT frame's full image
+// holds its extra channels only (do_color is false), and its DC, AC metadata and raw quantisation table streams are
+// decoded with the same tree.
 internal sealed class JxlModularFrame
 {
     // ModularStreamId: the global stream, then VarDCT DC, modular DC and AC metadata per LF group, the quant tables,
@@ -29,6 +31,7 @@ internal sealed class JxlModularFrame
     private readonly JxlDecodeBudget _budget;
     private JxlMaTree? _tree;
     private JxlModularImage? _image;
+    private readonly bool _decodeColor;
     private JxlGroupHeader? _globalHeader;
     private (int Width, int Height)[] _requested = [];
 
@@ -43,15 +46,24 @@ internal sealed class JxlModularFrame
         _dimensions = dimensions;
         _metadata = metadata;
         _budget = budget;
+        _decodeColor = header.Encoding == JxlFrameEncoding.Modular;
     }
 
+    public static int VarDctDcStream(long group) => (int)(1 + group);
+
     public static int ModularDcStream(JxlFrameDimensions dimensions, long group) => (int)(1 + dimensions.NumDcGroups + group);
+
+    public static int AcMetadataStream(JxlFrameDimensions dimensions, long group) =>
+        (int)(1 + (2 * dimensions.NumDcGroups) + group);
+
+    public static int QuantTableStream(JxlFrameDimensions dimensions, int table) =>
+        (int)(1 + (3 * dimensions.NumDcGroups) + table);
 
     public static int ModularAcStream(JxlFrameDimensions dimensions, long group, int pass) =>
         (int)(1 + (3 * dimensions.NumDcGroups) + NumQuantTables + (dimensions.NumGroups * pass) + group);
 
     // The colour channels the frame codes: one for a gray image without a colour transform, else three.
-    public int ColorChannels =>
+    private int ColorChannels =>
         _metadata.ColorEncoding.ColorSpace == JxlColorSpace.Gray && _header.ColorTransform == JxlColorTransform.None ? 1 : 3;
 
     // DecodeGlobalInfo.
@@ -67,8 +79,13 @@ internal sealed class JxlModularFrame
             _tree = JxlMaTree.Read(reader, limit, _budget);
         }
 
+        if (!_decodeColor)
+        {
+            colors = 0;
+        }
+
         var depth = _metadata.BitDepth;
-        if (depth.BitsPerSample >= 32 && _header.ColorTransform != JxlColorTransform.Xyb)
+        if (depth.BitsPerSample >= 32 && _decodeColor && _header.ColorTransform != JxlColorTransform.Xyb)
         {
             if (depth.BitsPerSample == 32 && !depth.FloatingPoint)
             {
@@ -195,16 +212,43 @@ internal sealed class JxlModularFrame
         group.RemoveChannels(0, group.Channels.Count, _budget);
     }
 
+    // ModularGenericDecompress with the global tree and the default options, its transforms undone: one of a VarDCT
+    // frame's own streams (DC, AC metadata, a raw quantisation table) into image, whose channels hold their sizes.
+    public void DecodeStream(JxlBitReader reader, JxlModularImage image, int streamId, CancellationToken cancellationToken)
+    {
+        var requested = Sizes(image);
+        var header = JxlModularDecoder.Decode(
+            reader,
+            image,
+            streamId,
+            MaxChannelSizeDefault,
+            GroupDimDefault,
+            _tree,
+            _budget,
+            cancellationToken
+        );
+        if (header is not null)
+        {
+            image.UndoTransforms(header.WpHeader, _budget, cancellationToken);
+        }
+
+        CheckRestored(image, requested);
+    }
+
     // FinalizeDecoding and ModularImageToDecodedRect: the full image's transforms undone, then its colour channels (one
-    // for gray) and extra channels as float samples. Integers are scaled to 0-1 as libjxl does, in float below 23 bits
+    // for gray, none for VarDCT) and extra channels as float samples. Integers are scaled to 0-1 as libjxl does, in float below 23 bits
     // of the image's depth and through double above; float samples are unpacked from their stored bits.
     public JxlModularPlanes Finish(CancellationToken cancellationToken)
     {
         var image = _image ?? throw new InvalidOperationException("The global modular stream is not decoded.");
-        image.UndoTransforms(_globalHeader!.WpHeader, _budget, cancellationToken);
+        if (_globalHeader is not null)
+        {
+            image.UndoTransforms(_globalHeader.WpHeader, _budget, cancellationToken);
+        }
+
         CheckRestored(image, _requested);
         var depth = _metadata.BitDepth;
-        int colors = ColorChannels;
+        int colors = _decodeColor ? ColorChannels : 0;
         var color = new float[colors][];
         for (int c = 0; c < colors; c++)
         {
