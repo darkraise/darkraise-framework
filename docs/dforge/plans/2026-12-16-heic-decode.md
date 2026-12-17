@@ -329,7 +329,7 @@ Delivers: asked 1, 5 · Changes: `Heic/Hevc/Syntax/`, `Heic/Hevc/Filters/`
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.HevcConformance|FullyQualifiedName~Heic.Hevc.HevcMalformed"`: every
   `hevc` and `hevc-jctvc` commit-gate case matches or fails as recorded.
 
-### Phase 7: The HEIC codec (after AVIF phase 3, on the wave branch)
+### Phase 7: The HEIC codec (after AVIF phase 3, on the wave branch) (building from 60409b593)
 Delivers: asked 1-4 · Changes: `Codecs/Heic/HeicCodec.cs`, `HevcCodedImageDecoder.cs`, the D8 public types,
 `CodecRegistry.cs`, `tests/Darkraise.Tests/Imaging/Codecs/CodecRegistryOperationTests.cs`,
 `Imaging/Serving/ServingDecoderTable.cs`, `tests/assets/verification/serving-memory.json`,

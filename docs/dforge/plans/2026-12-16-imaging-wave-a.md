@@ -123,7 +123,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 6 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 6 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 20: HEIC phase 7 — The HEIC codec (after AVIF phase 3, on the wave branch)
+### Phase 20: HEIC phase 7 — The HEIC codec (after AVIF phase 3, on the wave branch) (building from 60409b593)
 Delivers: as `2026-12-16-heic-decode.md` phase 7 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 7 as written there (D2).
 - Check: that phase's Check.
@@ -304,3 +304,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-17 · phase 11 · done (11a `a9b34f3c5`, 11b `c824dadfd`..`96249e96c`); its Log lines are in the AVIF plan.
 - 2026-12-17 · phase 19 · Owner's files: `.superpowers/` (tool run logs, untracked). `a5debbd26` (the plan reopened and its sessions listed for the auto run) came after handoff 29 and is taken as the run's start.
 - 2026-12-17 · phase 19 · done (`be2fd2830`); its Log line is in the HEIC plan.
+- 2026-12-17 · phase 20 · Owner's files: `.superpowers/` (tool run logs, untracked). D12's precondition held at the start: `058cf3c03` is an ancestor of HEAD and `HeifLayerContractTests` passed (23).
