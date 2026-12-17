@@ -128,7 +128,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 7 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 7 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 21: HEIC phase 8 — SIMD and NativeAOT
+### Phase 21: HEIC phase 8 — SIMD and NativeAOT (building from c989a3db8)
 Delivers: as `2026-12-16-heic-decode.md` phase 8 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 8 as written there (D2).
 - Check: that phase's Check.
@@ -308,3 +308,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 20 · split: 7a `50649c89d` (codec, corpus, tests, probe inputs); 7b the serving row and the codec guard; its Log lines are in the HEIC plan.
 - 2026-12-18 · phase 20 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 20 · done (7a `50649c89d`, 7b in this commit); its Log lines are in the HEIC plan.
+- 2026-12-18 · phase 21 · Owner's files: `.superpowers/` (tool run logs, untracked).

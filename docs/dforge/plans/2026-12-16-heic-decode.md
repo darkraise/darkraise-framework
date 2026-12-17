@@ -342,7 +342,7 @@ Delivers: asked 1-4 · Changes: `Codecs/Heic/HeicCodec.cs`, `HevcCodedImageDecod
   the plane, grid, colour, composition, auxiliary and region tests, the registry rows and the budget table pass; the
   probe theory's `heic` rows run in the push run's `serving-memory` job.
 
-### Phase 8: SIMD and NativeAOT
+### Phase 8: SIMD and NativeAOT (building from c989a3db8)
 Delivers: asked 10 · Changes: `Heic/Hevc/Simd/`, `tests/Darkraise.AotTests/Modules/HeicChecks.cs`,
 `SimdChecks.Hevc.cs`, `CodecChecks.cs`, `.github/workflows/portable-tests.yml`, `ci.yml` (the four counts)
 - D14's kernels at three widths; the AOT checks.
