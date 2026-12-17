@@ -277,16 +277,14 @@ public sealed class JpegXlCodec : IImageCodec
         }
 
         var budget = new JxlDecodeBudget(request.Limits);
-        var dcFrames = new float[JxlFrameDecoder.DcLevels][][];
+        var state = new JxlDecoderState();
         JxlDecodedFrame? decoded = null;
-        var index = default(JxlFrameIndex);
         foreach (var frame in file.Scan.Frames)
         {
-            index = index.Next(frame.Header);
-            decoded = JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, dcFrames, index, cancellationToken);
+            decoded = JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, state, cancellationToken) ?? decoded;
         }
 
-        return (decoded ?? throw new MalformedFileException("A JPEG XL codestream ends on an LF frame."), extent);
+        return (decoded ?? throw new MalformedFileException("A JPEG XL codestream ends on a frame that is not shown."), extent);
     }
 
     private static JxlFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
@@ -415,8 +413,11 @@ public sealed class JpegXlCodec : IImageCodec
         bool HasJpegReconstruction
     )
     {
-        // One displayed frame, after the LF frames it may take its DC from.
-        public bool IsStill => Scan.Frames.Take(Scan.Frames.Count - 1).All(frame => frame.Header.FrameType == JxlFrameType.Dc);
+        // One displayed frame, after the LF frames it may take its DC from and the reference-only frames its patches take.
+        public bool IsStill =>
+            Scan
+                .Frames.Take(Scan.Frames.Count - 1)
+                .All(frame => frame.Header.FrameType is JxlFrameType.Dc or JxlFrameType.ReferenceOnly);
 
         private JxlImageMetadata Image => Header.Codec.Image;
 

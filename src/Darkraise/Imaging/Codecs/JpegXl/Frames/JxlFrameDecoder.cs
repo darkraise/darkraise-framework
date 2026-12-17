@@ -25,21 +25,25 @@ internal static class JxlFrameDecoder
     // dc_frames: the LF frames of levels 1 to 4 decoded so far, as X, Y and B planes before the colour transform.
     public const int DcLevels = 4;
 
-    // The frame's pixels, or null for an LF frame, whose XYB planes are kept in dcFrames[level - 1] for the frames that
-    // use them.
+    // kMaxNumReferenceFrames: the slots a frame may be saved into for later frames' patches and blending.
+    public const int ReferenceSlots = 4;
+
+    // The frame's pixels, or null for a frame that is not shown: an LF frame, whose XYB planes are kept in the state's
+    // DcFrames[level - 1] for the frames that use them, and a reference-only frame, kept in its reference slot.
     public static JxlDecodedFrame? Decode(
         JxlCodestream codestream,
         JxlFrame frame,
         JxlCodecMetadata codec,
         JxlDecodeBudget budget,
-        float[][]?[] dcFrames,
-        JxlFrameIndex index,
+        JxlDecoderState state,
         CancellationToken cancellationToken
     )
     {
         var header = frame.Header;
         var dimensions = frame.Dimensions;
         RefuseWhatIsNotBuilt(header, codec.Image);
+        state.Index = state.Index.Next(header);
+        float[][]?[] dcFrames = state.DcFrames;
         var sections = new Sections(codestream, frame);
         var modular = new JxlModularFrame(header, dimensions, codec.Image, budget);
         JxlVarDctFrame? vardct = null;
@@ -63,6 +67,29 @@ internal static class JxlFrameDecoder
 
         // ProcessDCGlobal.
         var reader = sections.Reader(0);
+        JxlPatches? patches =
+            (header.Flags & JxlFrameHeader.Patches) != 0
+                ? JxlPatches.Read(
+                    reader,
+                    dimensions.XSizePadded,
+                    dimensions.YSizePadded,
+                    codec.Image.ExtraChannels.Count,
+                    state.References,
+                    budget,
+                    cancellationToken
+                )
+                : null;
+        if (
+            patches is { UsesExtraChannels: true }
+            && header.ExtraChannelUpsampling.Any(factor => factor != header.Upsampling)
+            && header.Upsampling != 1
+        )
+        {
+            throw new MalformedFileException(
+                "A JPEG XL frame blends extra channels in patches but upsamples them differently from its colour."
+            );
+        }
+
         JxlNoise? noise = (header.Flags & JxlFrameHeader.Noise) != 0 ? JxlNoise.Read(reader) : null;
         var matrices = vardct?.Matrices ?? new JxlQuantWeights();
         if (vardct is not null)
@@ -156,6 +183,25 @@ internal static class JxlFrameDecoder
             Upsample(extra, header.ExtraChannelUpsampling, dimensions, codec.Transform, budget, cancellationToken);
         }
 
+        if (patches is not null)
+        {
+            int width = (int)dimensions.XSize;
+            int[] extraWidths =
+            [
+                .. extra.Select(_ => lateExtra || header.Upsampling == 1 ? width : (int)dimensions.XSizeUpsampled),
+            ];
+            patches.Apply(
+                color,
+                width,
+                (int)dimensions.YSize,
+                extra,
+                extraWidths,
+                codec.Image.ExtraChannels,
+                state.References,
+                cancellationToken
+            );
+        }
+
         if (header.Upsampling != 1)
         {
             Upsample(color, [.. color.Select(_ => header.Upsampling)], dimensions, codec.Transform, budget, cancellationToken);
@@ -169,7 +215,7 @@ internal static class JxlFrameDecoder
         {
             AddNoise(
                 noise,
-                index,
+                state.Index,
                 dimensions,
                 vardct?.Correlation ?? new JxlColorCorrelation(),
                 color,
@@ -198,6 +244,26 @@ internal static class JxlFrameDecoder
             return null;
         }
 
+        bool saveReference = header.CanBeReferenced;
+        if (saveReference && header.SaveBeforeColorTransform)
+        {
+            // WriteToImageBundleStage before the colour transform.
+            bool keep = header.FrameType == JxlFrameType.ReferenceOnly;
+            Save(
+                state,
+                header.SaveAsReference,
+                dimensions,
+                keep ? color : Copies(color, budget),
+                keep ? extra : Copies(extra, budget),
+                true,
+                budget
+            );
+            if (keep)
+            {
+                return null;
+            }
+        }
+
         if (header.ColorTransform == JxlColorTransform.YCbCr)
         {
             JxlYCbCrStage.Apply(color, (int)(dimensions.XSizeUpsampled * dimensions.YSizeUpsampled), cancellationToken);
@@ -223,7 +289,75 @@ internal static class JxlFrameDecoder
             }
         }
 
+        if (saveReference && !header.SaveBeforeColorTransform)
+        {
+            // WriteToImageBundleStage after the colour transform (and the blending, which phase 10 adds).
+            bool keep = header.FrameType == JxlFrameType.ReferenceOnly;
+            Save(
+                state,
+                header.SaveAsReference,
+                dimensions,
+                keep ? color : Copies(color, budget),
+                keep ? extra : Copies(extra, budget),
+                false,
+                budget
+            );
+            if (keep)
+            {
+                return null;
+            }
+        }
+
+        if (header.FrameType == JxlFrameType.ReferenceOnly)
+        {
+            // A reference-only frame that cannot be referenced (the last one) is decoded and dropped, as libjxl does.
+            Release(color, budget);
+            Release(extra, budget);
+            return null;
+        }
+
         return new JxlDecodedFrame((int)dimensions.XSizeUpsampled, (int)dimensions.YSizeUpsampled, color, extra);
+    }
+
+    // FinalizeFrame's reference_frames[slot]: the frame's planes replace the slot's.
+    private static void Save(
+        JxlDecoderState state,
+        uint slot,
+        JxlFrameDimensions dimensions,
+        float[][] color,
+        float[][] extra,
+        bool inXyb,
+        JxlDecodeBudget budget
+    )
+    {
+        ref JxlReferenceFrame? saved = ref state.References[slot];
+        if (saved is not null)
+        {
+            Release(saved.Color, budget);
+            Release(saved.Extra, budget);
+        }
+
+        saved = new JxlReferenceFrame((int)dimensions.XSizeUpsampled, (int)dimensions.YSizeUpsampled, color, extra, inXyb);
+    }
+
+    private static float[][] Copies(float[][] planes, JxlDecodeBudget budget)
+    {
+        float[][] copies = new float[planes.Length][];
+        for (int c = 0; c < planes.Length; c++)
+        {
+            copies[c] = budget.Allocate<float>(planes[c].Length, "reference frame");
+            planes[c].CopyTo(copies[c], 0);
+        }
+
+        return copies;
+    }
+
+    private static void Release(float[][] planes, JxlDecodeBudget budget)
+    {
+        foreach (float[] plane in planes)
+        {
+            budget.Release(plane);
+        }
     }
 
     // PrepareNoiseInput, then the noise stages over the upsampled X, Y and B planes, with the base colour correlation.
@@ -323,7 +457,8 @@ internal static class JxlFrameDecoder
     // The frames this phase of the port decodes: modular frames without a colour transform or with XYB, without
     // restoration filters; VarDCT frames, of any number of passes, their DC their own or an LF frame's, XYB (4:4:4),
     // YCbCr with any chroma subsampling, or without a colour transform; LF frames of XYB images. An XYB frame's output
-    // encoding (OutputEncoding) is RGB or gray. Every one without patches, splines, crop or blending, in an image
+    // encoding (OutputEncoding) is RGB or gray. Reference-only frames of any size, saved before or after
+    // the colour transform, and patches from them. Every one without splines, crop or blending, in an image
     // without spot colours; any frame may be upsampled, its extra channels too.
     public static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
@@ -333,13 +468,14 @@ internal static class JxlFrameDecoder
                 ? "modular YCbCr frames"
             : header.ColorTransform == JxlColorTransform.Xyb && !JxlOutputEncoding.CanDeliver(output)
                 ? "XYB images in this colour encoding"
-            : header.FrameType == JxlFrameType.ReferenceOnly ? "reference frames"
             : header.FrameType == JxlFrameType.Dc && header.ColorTransform != JxlColorTransform.Xyb
                 ? "LF frames of non-XYB images"
-            : (header.Flags & (JxlFrameHeader.Patches | JxlFrameHeader.Splines)) != 0 ? "patches and splines"
+            : (header.Flags & JxlFrameHeader.Splines) != 0 ? "splines"
             : header.Encoding == JxlFrameEncoding.Modular && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0)
                 ? "restoration filters on modular frames"
-            : header.CustomSizeOrOrigin || header.Blending.Mode != JxlBlendMode.Replace ? "cropped and blended frames"
+            : (header.CustomSizeOrOrigin && header.FrameType != JxlFrameType.ReferenceOnly)
+            || header.Blending.Mode != JxlBlendMode.Replace
+                ? "cropped and blended frames"
             : image.Find(JxlExtraChannelType.SpotColor) is not null ? "spot colours"
             : null;
         if (missing is not null)
@@ -418,4 +554,15 @@ internal static class JxlFrameDecoder
         private JxlBitReader Bounded(long start, long size) =>
             new(size, (at, destination) => _codestream.Fetch(start + at, destination));
     }
+}
+
+// The state a codestream's frames share (PassesSharedState's dc_frames and reference_frames, and the decoder's frame
+// counters).
+internal sealed class JxlDecoderState
+{
+    public float[][]?[] DcFrames { get; } = new float[JxlFrameDecoder.DcLevels][][];
+
+    public JxlReferenceFrame?[] References { get; } = new JxlReferenceFrame?[JxlFrameDecoder.ReferenceSlots];
+
+    public JxlFrameIndex Index { get; set; }
 }
