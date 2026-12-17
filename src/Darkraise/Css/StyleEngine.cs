@@ -206,6 +206,16 @@ public sealed class StyleEngine : IDisposable
     // A field's checkedness changed outside its attributes (a click or a script).
     internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
 
+    // Builds the rules again now, asking the sheet loader for every link and import once more: the page runtime calls
+    // it after reading the sheets the last build missed. Element styles follow at the next Update.
+    internal void ReloadSheets()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        RebuildRules();
+        _sheetsDirty = false;
+        _allDirty = true;
+    }
+
     internal void Update()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

@@ -1,0 +1,114 @@
+namespace Darkraise.Web;
+
+internal enum WebReferenceKind : byte
+{
+    // An absolute local path, for the loader.
+    Local,
+
+    // A data: URI, for the loader.
+    Data,
+
+    // http, https, ftp, ws, wss or a scheme-relative //host reference: never requested (network access is off).
+    Network,
+
+    // Any other scheme, file://host/, or a path that cannot be formed.
+    Refused,
+}
+
+/// <summary>
+/// A page's reference (an <c>href</c>, a <c>src</c> or a <c>url()</c>) resolved against a base directory, as a browser
+/// resolves it from a <c>file:</c> page: backslashes are slashes, the query and fragment are dropped and escapes are
+/// decoded.
+/// </summary>
+internal readonly record struct WebReference(WebReferenceKind Kind, string Location, string? Reason)
+{
+    private const int MaxShown = 256;
+
+    private static readonly HashSet<string> NetworkSchemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "http",
+        "https",
+        "ftp",
+        "ws",
+        "wss",
+    };
+
+    internal bool IsLoadable => Kind is WebReferenceKind.Local or WebReferenceKind.Data;
+
+    internal static WebReference Resolve(string reference, string baseDirectory)
+    {
+        string trimmed = reference.Trim(' ', '\t', '\n', '\f', '\r');
+        if (trimmed.Length == 0)
+            return Refuse("The reference is empty.");
+        if (SchemeOf(trimmed) is { } scheme)
+        {
+            if (scheme.Equals("data", StringComparison.OrdinalIgnoreCase))
+                return new(WebReferenceKind.Data, trimmed, null);
+            if (NetworkSchemes.Contains(scheme))
+                return new(WebReferenceKind.Network, trimmed, "network access is off");
+            if (!scheme.Equals("file", StringComparison.OrdinalIgnoreCase))
+                return Refuse($"The {scheme.ToLowerInvariant()}: scheme is not supported.");
+            return FileUrl(trimmed[(scheme.Length + 1)..].Replace('\\', '/'));
+        }
+        string path = trimmed.Replace('\\', '/');
+        if (path.StartsWith("//", StringComparison.Ordinal))
+            return new(WebReferenceKind.Network, trimmed, "network access is off");
+        return Local(Path.Combine(baseDirectory, Decode(StripQuery(path))));
+    }
+
+    // A reference cut to a length a report row can show.
+    internal static string Shown(string reference) =>
+        reference.Length <= MaxShown ? reference : string.Concat(reference.AsSpan(0, MaxShown), "…");
+
+    private static WebReference FileUrl(string rest)
+    {
+        rest = StripQuery(rest);
+        if (rest.StartsWith("//", StringComparison.Ordinal))
+        {
+            int slash = rest.IndexOf('/', 2);
+            string host = slash < 0 ? rest[2..] : rest[2..slash];
+            if (host.Length > 0 && !host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                return Refuse("A file on another computer (file://host/) is not read.");
+            rest = slash < 0 ? "/" : rest[slash..];
+        }
+        string path = Decode(rest);
+        // file:///C:/x is the Windows path C:/x.
+        if (path.Length >= 3 && path[0] == '/' && char.IsAsciiLetter(path[1]) && path[2] == ':')
+            path = path[1..];
+        return Local(path);
+    }
+
+    private static WebReference Local(string path)
+    {
+        try
+        {
+            return new(WebReferenceKind.Local, Path.GetFullPath(path), null);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return Refuse("The path is not valid.");
+        }
+    }
+
+    private static WebReference Refuse(string reason) => new(WebReferenceKind.Refused, "", reason);
+
+    private static string StripQuery(string path)
+    {
+        int end = path.IndexOfAny(['?', '#']);
+        return end < 0 ? path : path[..end];
+    }
+
+    private static string Decode(string path) => path.Contains('%') ? Uri.UnescapeDataString(path) : path;
+
+    // A URL scheme (RFC 3986 §3.1) of two or more characters: one letter before a colon is a Windows drive.
+    private static string? SchemeOf(string reference)
+    {
+        int colon = reference.IndexOf(':');
+        if (colon < 2 || !char.IsAsciiLetter(reference[0]))
+            return null;
+        for (int i = 1; i < colon; i++)
+            if (!char.IsAsciiLetterOrDigit(reference[i]) && reference[i] is not ('+' or '-' or '.'))
+                return null;
+        return reference[..colon];
+    }
+}
