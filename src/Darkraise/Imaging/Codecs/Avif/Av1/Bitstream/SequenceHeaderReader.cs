@@ -88,6 +88,66 @@ internal sealed class SequenceHeader
 
     // frame_id_length; 0 when frame ids are absent.
     internal int FrameIdLength => FrameIdNumbersPresent ? AdditionalFrameIdLengthMinus1 + DeltaFrameIdLengthMinus2 + 3 : 0;
+
+    // obu.c are_seq_headers_consistent: every element but the operating points' decoder model parameters (op_params).
+    internal bool ConsistentWith(SequenceHeader other) =>
+        Profile == other.Profile
+        && StillPicture == other.StillPicture
+        && ReducedStillPictureHeader == other.ReducedStillPictureHeader
+        && TimingInfoPresent == other.TimingInfoPresent
+        && NumUnitsInDisplayTick == other.NumUnitsInDisplayTick
+        && TimeScale == other.TimeScale
+        && EqualPictureInterval == other.EqualPictureInterval
+        && NumTicksPerPictureMinus1 == other.NumTicksPerPictureMinus1
+        && DecoderModelInfoPresent == other.DecoderModelInfoPresent
+        && BufferDelayLengthMinus1 == other.BufferDelayLengthMinus1
+        && NumUnitsInDecodingTick == other.NumUnitsInDecodingTick
+        && BufferRemovalTimeLengthMinus1 == other.BufferRemovalTimeLengthMinus1
+        && FramePresentationTimeLengthMinus1 == other.FramePresentationTimeLengthMinus1
+        && InitialDisplayDelayPresent == other.InitialDisplayDelayPresent
+        && OperatingPoints.Length == other.OperatingPoints.Length
+        && OperatingPoints
+            .Zip(other.OperatingPoints)
+            .All(p =>
+                p.First.Idc == p.Second.Idc && p.First.SeqLevelIdx == p.Second.SeqLevelIdx && p.First.SeqTier == p.Second.SeqTier
+            )
+        && FrameWidthBits == other.FrameWidthBits
+        && FrameHeightBits == other.FrameHeightBits
+        && MaxFrameWidth == other.MaxFrameWidth
+        && MaxFrameHeight == other.MaxFrameHeight
+        && FrameIdNumbersPresent == other.FrameIdNumbersPresent
+        && DeltaFrameIdLengthMinus2 == other.DeltaFrameIdLengthMinus2
+        && AdditionalFrameIdLengthMinus1 == other.AdditionalFrameIdLengthMinus1
+        && Use128x128Superblock == other.Use128x128Superblock
+        && EnableFilterIntra == other.EnableFilterIntra
+        && EnableIntraEdgeFilter == other.EnableIntraEdgeFilter
+        && EnableInterintraCompound == other.EnableInterintraCompound
+        && EnableMaskedCompound == other.EnableMaskedCompound
+        && EnableWarpedMotion == other.EnableWarpedMotion
+        && EnableDualFilter == other.EnableDualFilter
+        && EnableOrderHint == other.EnableOrderHint
+        && EnableJntComp == other.EnableJntComp
+        && EnableRefFrameMvs == other.EnableRefFrameMvs
+        && SeqChooseScreenContentTools == other.SeqChooseScreenContentTools
+        && SeqForceScreenContentTools == other.SeqForceScreenContentTools
+        && SeqChooseIntegerMv == other.SeqChooseIntegerMv
+        && SeqForceIntegerMv == other.SeqForceIntegerMv
+        && OrderHintBits == other.OrderHintBits
+        && EnableSuperres == other.EnableSuperres
+        && EnableCdef == other.EnableCdef
+        && EnableRestoration == other.EnableRestoration
+        && BitDepth == other.BitDepth
+        && MonoChrome == other.MonoChrome
+        && ColorDescriptionPresent == other.ColorDescriptionPresent
+        && ColorPrimaries == other.ColorPrimaries
+        && TransferCharacteristics == other.TransferCharacteristics
+        && MatrixCoefficients == other.MatrixCoefficients
+        && ColorRange == other.ColorRange
+        && SubsamplingX == other.SubsamplingX
+        && SubsamplingY == other.SubsamplingY
+        && ChromaSamplePosition == other.ChromaSamplePosition
+        && SeparateUvDeltaQ == other.SeparateUvDeltaQ
+        && FilmGrainParamsPresent == other.FilmGrainParamsPresent;
 }
 
 // obu.c read_sequence_header_obu with decodeframe.c av1_read_sequence_header, av1_read_color_config and the timing and

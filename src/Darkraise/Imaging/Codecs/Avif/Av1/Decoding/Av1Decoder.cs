@@ -34,7 +34,10 @@ internal sealed class Av1Decoder
     internal const int MaxFramesPerUnit = FrameHeader.RefFrames;
 
     private readonly int _operatingPoint;
-    private readonly FrameHeaderState _state = new();
+    private FrameHeaderState _state = new();
+
+    // pbi->sequence_header_changed: a sequence header that differs from the previous one waits for its key frame.
+    private bool _sequenceChanged;
     private readonly Av1Picture?[] _slots = new Av1Picture?[FrameHeader.RefFrames];
     private SequenceHeader? _sequence;
 
@@ -118,7 +121,7 @@ internal sealed class Av1Decoder
             ReadOnlySpan<byte> payload = unit.Slice(obu.PayloadOffset, obu.PayloadLength);
             if (obu.Type == ObuType.SequenceHeader)
             {
-                ReadSequenceHeader(payload);
+                ReadSequenceHeader(payload, frameInProgress: pending is not null);
                 continue;
             }
 
@@ -138,6 +141,8 @@ internal sealed class Av1Decoder
 
                     if (++frames > MaxFramesPerUnit)
                         throw new ImageLimitExceededException("An AV1 temporal unit holds more than eight frames.");
+                    if (StartsNewSequence(payload))
+                        Array.Clear(sizes);
                     bool frameObu = obu.Type == ObuType.Frame;
                     FrameHeader header = FrameHeaderReader.Read(
                         payload,
@@ -190,13 +195,41 @@ internal sealed class Av1Decoder
         return null;
     }
 
-    private void ReadSequenceHeader(ReadOnlySpan<byte> payload)
+    // obu.c read_sequence_header_obu: a header that differs from the one in force (are_seq_headers_consistent) starts a
+    // new coded video sequence, which may not begin in the middle of a frame.
+    private void ReadSequenceHeader(ReadOnlySpan<byte> payload, bool frameInProgress)
     {
         SequenceHeader sequence = SequenceHeaderReader.Read(payload);
         if (System.Numerics.BitOperations.PopCount((uint)OperatingPointIdc(sequence) >> 8) > 1)
             throw new UnsupportedFormatException("AV1 operating points of more than one spatial layer are not decoded.");
         Limits?.CheckImage(sequence.MaxFrameWidth, sequence.MaxFrameHeight);
+        if (_sequence is not null && !_sequence.ConsistentWith(sequence))
+            _sequenceChanged = true;
+        if (_sequenceChanged && frameInProgress)
+            throw new MalformedFileException("An AV1 sequence header changes in the middle of a frame.");
         _sequence = sequence;
+    }
+
+    // decodeframe.c read_uncompressed_header after a changed sequence header: the next frame must be a key frame and
+    // not show_existing_frame, and it resets the reference slots (reset_frame_buffers) before the rest of its header is
+    // read, so nothing decoded under the previous sequence is shown or referenced under the new one. True on a reset.
+    private bool StartsNewSequence(ReadOnlySpan<byte> payload)
+    {
+        if (!_sequenceChanged)
+            return false;
+        if (!_sequence!.ReducedStillPictureHeader)
+        {
+            var bits = new BitReader(payload);
+            if (bits.ReadFlag())
+                throw new MalformedFileException("A new AV1 sequence header starts with a show_existing_frame.");
+            if (bits.ReadLiteral(2) != FrameType.Key)
+                throw new MalformedFileException("The AV1 sequence header changed without a key frame.");
+        }
+
+        _sequenceChanged = false;
+        _state = new FrameHeaderState();
+        Array.Clear(_slots);
+        return true;
     }
 
     // One temporal unit's OBUs (an item's payload, a track's sample or an IVF frame): the frames it shows, in order.
@@ -217,7 +250,7 @@ internal sealed class Av1Decoder
             ReadOnlySpan<byte> payload = unit.Slice(obu.PayloadOffset, obu.PayloadLength);
             if (obu.Type == ObuType.SequenceHeader)
             {
-                ReadSequenceHeader(payload);
+                ReadSequenceHeader(payload, frameInProgress: current is not null);
                 continue;
             }
 
@@ -237,6 +270,7 @@ internal sealed class Av1Decoder
 
                     if (++frames > MaxFramesPerUnit)
                         throw new ImageLimitExceededException("An AV1 temporal unit holds more than eight frames.");
+                    StartsNewSequence(payload);
                     bool frameObu = obu.Type == ObuType.Frame;
                     FrameHeader header = FrameHeaderReader.Read(
                         payload,
