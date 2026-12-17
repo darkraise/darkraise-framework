@@ -46,8 +46,10 @@ internal sealed class SqlServerRowReader : RowReader
     private ErrorToken? _error;
     private bool _disposed;
 
+    // The text may hold statements that finish without a count, so what it committed is never known.
+    private readonly bool _commitsUnseen;
+
     // A statement finished with a count (a DONE or DONEINPROC with Count and without Error), and did so before _error.
-    // True from the start for a text that may commit unseen.
     private bool _counted;
     private bool _errorAfterCount;
 
@@ -71,7 +73,7 @@ internal sealed class SqlServerRowReader : RowReader
         _tokens = tokens;
         _batch = batch;
         _wrap = wrap;
-        _counted = commitsUnseen;
+        _commitsUnseen = commitsUnseen;
         _autocommit = wrap is null && !connection.InTransaction;
     }
 
@@ -520,7 +522,10 @@ internal sealed class SqlServerRowReader : RowReader
             return Broken(e);
         }
 
-        Exception outcome = _connection.Attention.Outcome(outcomeUnknown: _autocommit && _counted);
+        Exception outcome = _connection.Attention.Outcome(
+            outcomeUnknown: _autocommit && (_counted || _commitsUnseen),
+            finishedSeen: _counted
+        );
         ErrorToken? error = _error;
         _error = null;
         _state = State.Finished;
@@ -708,7 +713,7 @@ internal sealed class SqlServerRowReader : RowReader
                 error,
                 _connection.Options,
                 _batch ? _errorCall : null,
-                afterCountedStatement: _autocommit && _errorAfterCount
+                afterCountedStatement: _autocommit && (_errorAfterCount || _commitsUnseen)
             );
         }
     }

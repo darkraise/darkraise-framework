@@ -396,6 +396,19 @@ public static class Saving
                 )
                 .ConfigureAwait(false);
             Check.True(!timeout.OutcomeUnknown, "a text stopped by the timeout reports that nothing was written");
+            DatabaseTimeoutException slow = await Check
+                .ThrowsAsync<DatabaseTimeoutException>(
+                    () =>
+                        context
+                            .Database.SqlQueryRaw<int>("WAITFOR DELAY '00:00:30'; SELECT {0} AS [Value]", 1)
+                            .ToListAsync(cancellation),
+                    "a raw query that runs past the command timeout"
+                )
+                .ConfigureAwait(false);
+            Check.True(
+                slow.OutcomeUnknown && slow.Message.Contains("if anything, stands", StringComparison.Ordinal),
+                $"a raw query stopped by the timeout says it may have written: {slow.Message}"
+            );
             Check.Equal(
                 0L,
                 await ScalarAsync(scope, "SELECT count(*) FROM [Plain] WHERE [Id] = 31", cancellation).ConfigureAwait(false),

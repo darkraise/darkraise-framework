@@ -120,7 +120,8 @@ internal sealed class Attention : IReadWait, IDisposable
     // What the caller sees once the attention was acknowledged: the timeout or the cancellation it asked for. With
     // outcomeUnknown (a caller statement finished outside any transaction) a replay could apply it twice; the token's
     // exception carries that through a DatabaseConnectionException inner exception, and the connection stays usable.
-    public Exception Outcome(bool outcomeUnknown)
+    // Without finishedSeen the statement is only possible: the text may hide it.
+    public Exception Outcome(bool outcomeUnknown, bool finishedSeen = true)
     {
         lock (_gate)
         {
@@ -128,7 +129,9 @@ internal sealed class Attention : IReadWait, IDisposable
             {
                 DatabaseConnectionException? inner = outcomeUnknown
                     ? new DatabaseConnectionException(
-                        "A statement finished outside any transaction before the cancellation reached the server, so its work stands.",
+                        finishedSeen
+                            ? "A statement finished outside any transaction before the cancellation reached the server, so its work stands."
+                            : "The text ran outside any transaction, so what it wrote before the cancellation reached the server, if anything, stands.",
                         isTransient: false,
                         outcomeUnknown: true
                     )
@@ -137,9 +140,10 @@ internal sealed class Attention : IReadWait, IDisposable
             }
 
             return new DatabaseTimeoutException(
-                outcomeUnknown
-                    ? "The command did not finish within its timeout; the server stopped it after a statement finished outside any transaction, so that statement's work stands."
-                    : "The command did not finish within its timeout; the server stopped it.",
+                !outcomeUnknown ? "The command did not finish within its timeout; the server stopped it."
+                    : finishedSeen
+                        ? "The command did not finish within its timeout; the server stopped it after a statement finished outside any transaction, so that statement's work stands."
+                    : "The command did not finish within its timeout; the server stopped it. The text ran outside any transaction, so what it wrote before that, if anything, stands.",
                 isTransient: false,
                 outcomeUnknown: outcomeUnknown
             );
