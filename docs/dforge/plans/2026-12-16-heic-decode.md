@@ -322,7 +322,7 @@ Delivers: asked 1 · Changes: `Heic/Hevc/Filters/`
   with depth scaling and boundary rules.
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"`
 
-### Phase 6: Picture structure and the conformance sets (building from a5debbd26)
+### Phase 6: Picture structure and the conformance sets (done)
 Delivers: asked 1, 5 · Changes: `Heic/Hevc/Syntax/`, `Heic/Hevc/Filters/`
 - Multiple slices, dependent slice segments, tiles, wavefront entry points and context storage, filtering across slice
   and tile edges by their flags; Main 10 and mixed depths; the malformed streams whose fault lies in slice data.
@@ -617,3 +617,28 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   and malformed sets added: 2,309 passed; with `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests|FullyQualifiedName~Notices`:
   4,305 passed, 140 jctvc rows skipped, 1 failed (`Models/Editing`'s missing AOT check from `master`); `tools/warnings.sh
   core Imaging/Codecs/Heic/`: 0. Code: `f4fcdef77`.
+- 2026-12-17, phase 6 (build): `HevcPictureDecoder` walks CTBs in tile scan (`CtbAddrTsToRs` and `TileId` built from
+  the PPS's boundaries) and reads each tile, and each tile's CTB row under wavefronts, from its own substream: the entry
+  points count NAL unit bytes, so `HevcNalUnit.SubstreamStarts` maps them past the removed emulation prevention bytes
+  to RBSP offsets, and the engine and the PCM bound stop at the substream's end. A substream beyond the entry points is
+  malformed, and so is an `end_of_subset_one_bit` of 0; fewer substreams than entry points are accepted, as HM does.
+  Contexts follow HM's `decompressSlice`, not a reading of 9.3.1 alone: a dependent segment restores the contexts the
+  previous segment ended with unless it starts a tile, or a tile row under wavefronts in a tile one CTB wide; a row's
+  first CTB takes the contexts stored after the second CTB of the row above when that CTB is in the slice and tile.
+  qPY_PREV restarts at SliceQpY per slice, tile and wavefront row (HM's `getLastCodedQP`). Availability (6.4.1) is a
+  region number per CTB and per reconstructed 4x4 unit, one per slice within a tile, since both take consecutive CTBs in
+  tile scan. SAO merges follow 7.3.8.3 (raster address against SliceAddrRs, same tile). `CtbSlice` now holds the
+  slice's tile scan address, so SAO's later-slice rule is HM's `deriveLoopFilterBoundaryAvailibility` with tiles; both
+  filters skip tile edges when `loop_filter_across_tiles_enabled_flag` is 0, and `HevcSaoFilter`'s origin header names
+  `TComPicSym.cpp`. `heic.ctu-row` is checked at each CTU row of each tile. Main 10 and unequal depths needed no change:
+  the 10-bit `hevc` rows and the 11 Main 10 `hevc-jctvc` rows, `TSUNEQBD_A_MAIN10` among them, decode. No `hevc-jctvc`
+  stream re-sends a parameter set inside a picture, so phase 4b's refusal stands. Tests: `HevcConformanceStructureTests`
+  (the 13 `structure` streams), `HevcMalformedTests.A_slice_data_fault_fails_with_its_type` (the four slice-data faults,
+  every header read first) and `HevcConformanceJctvcTests` (A11: each `hevc-jctvc` stream split into access units by
+  `HevcStreams.AccessUnits` and decoded through one decoder; each kept picture's parsed hash SEI equals the row, its
+  samples give that MD5, CRC or checksum (D.3.19, HM's `calcCRC` and `calcChecksum`), and its output planes HM's MD5s).
+  Check: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Heic.Hevc.HevcConformance|FullyQualifiedName~Heic.Hevc.HevcMalformed"`:
+  94 passed, 140 jctvc rows skipped; with no gate named, `<f> "FullyQualifiedName~Heic.Hevc.HevcConformanceJctvc"` on the
+  materialized cases: 140 passed (413 pictures); with `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests|FullyQualifiedName~Notices`
+  under the commit gate: 4,322 passed, 280 jctvc rows skipped, 1 failed (`Models/Editing`'s missing AOT check from
+  `master`); `tools/warnings.sh core Imaging/Codecs/Heic/`: 0. Code: `be2fd2830`.

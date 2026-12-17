@@ -118,7 +118,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 5 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 5 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 19: HEIC phase 6 — Picture structure and the conformance sets (building from a5debbd26)
+### Phase 19: HEIC phase 6 — Picture structure and the conformance sets (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 6 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 6 as written there (D2).
 - Check: that phase's Check.
@@ -303,3 +303,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-16 · phase 1 · Owner's files: `.superpowers/` (tool run logs, untracked)
 - 2026-12-17 · phase 11 · done (11a `a9b34f3c5`, 11b `c824dadfd`..`96249e96c`); its Log lines are in the AVIF plan.
 - 2026-12-17 · phase 19 · Owner's files: `.superpowers/` (tool run logs, untracked). `a5debbd26` (the plan reopened and its sessions listed for the auto run) came after handoff 29 and is taken as the run's start.
+- 2026-12-17 · phase 19 · done (`be2fd2830`); its Log line is in the HEIC plan.
