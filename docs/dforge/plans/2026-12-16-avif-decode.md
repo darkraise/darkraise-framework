@@ -839,3 +839,7 @@ may each take two sessions, split at the handoff.
   case, so none could show it. Two rows add `--aom enable-cdef=1`; `gen-sb128-smooth-cdef-d8` (four 128x128 blocks)
   fails with `ModeInfoReader.cs` at `1cb0ab30f` (Y differs, in av1-streams and avif-decode) and passes with the fix.
   `min-partition-size=128` was not needed.
+- 2026-12-17 · phase 12 · A3 and D12 departure for `iden`: libavif decodes no `iden` (read.c's derived items are
+  `grid`, `tmap` and `sato`), so it cannot be the oracle A3 names. `An_iden_composes_its_source_items_reference_planes`
+  holds `gen-iden` and `gen-iden-irot` to dav1d's planes of the source item, with film grain and without, and the
+  third `iden` row is an expected refusal (C8).
