@@ -14,7 +14,21 @@ public sealed class HtmlAttribute : HtmlNode
     public string Name { get; }
 
     /// <summary>Gets or sets the attribute value.  An empty string represents a valueless attribute.</summary>
-    public string Value { get; set; }
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            var old = _value;
+            _value = value;
+            if (OwnerElement is { } element)
+            {
+                element.Observer?.AttributeChanged(element, Name, old);
+            }
+        }
+    }
+
+    private string _value = string.Empty;
 
     /// <summary>
     /// Gets the <see cref="HtmlElement"/> that owns this attribute, or <see langword="null"/> if the

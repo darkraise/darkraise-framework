@@ -131,6 +131,17 @@ undamaged conformance cases of at most 4,096 bytes in ordinal order of their ids
 other seeds are the corpus's `small`, `malformed` and, for the two that read them, `synthetic` folders, and the W3C's WOFF
 and WOFF2 files.
 
+## The HTML target
+
+`html-parse` reads a selector byte, then the rest of the input as UTF-8: `selector % 4` parses it as a document, or as
+a fragment in a `div`, a table row or a `template`, and the result is written back as markup. Tree construction runs
+with `RethrowInternalErrors`, so an exception the parser would otherwise skip with its token is a finding, as is any
+exception at all: the parser refuses nothing. The run parses under a `MaxNodes` of 300,000 (`HtmlParseTarget.MaxNodes`),
+because the formatting elements the parser reopens make far more nodes than input bytes and the default cap of 1,000,000
+would pass the heap ceiling. `seeds/` holds a review page and one input per mode, plus nesting past the depth cap and
+misnested formatting; `HtmlParseTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until
+the first campaign.
+
 ## Running a campaign
 
 ```bash

@@ -51,6 +51,7 @@ public static class FuzzTargets
         FontSfntTarget.Target,
         FontWoff2Target.Target,
         FontCharstringsTarget.Target,
+        HtmlParseTarget.Target,
         .. SelfTestTargets.All,
     ];
 
