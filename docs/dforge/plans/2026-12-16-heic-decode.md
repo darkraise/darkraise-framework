@@ -297,7 +297,7 @@ Delivers: asked 1, 5 · Changes: `Codecs/Heic/Hevc/Bitstream/`, `Codecs/Heic/Hei
   parameter sets parse to the values `cases.json` records, out-of-scope tools are refused, and each malformed stream
   whose fault lies in a header fails with its expected type.
 
-### Phase 3: Transforms and intra prediction
+### Phase 3: Transforms and intra prediction (done)
 Delivers: asked 1 · Changes: `Heic/Hevc/Transform/`, `Heic/Hevc/Intra/`
 - Dequantization with scaling lists, inverse DCT 4-32, DST 4x4, transform skip and bypass; reference sample
   substitution and filtering, planar, DC and 33 angular modes, chroma mode derivation.
@@ -527,3 +527,19 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   element with the reserved exponent 127 is malformed. `HevcScopeTests` (D2's refusals, A1) and `HevcSeiTests` run
   beside the phase check's two classes; `ParameterSetTests` also reads the headers of every `hevc-jctvc` stream
   (nightly, skipped unless materialized), run here on the 140 streams cut from the cached zips.
+- 2026-12-17, phase 3 (build): `Hevc/Transform/` holds `HevcInverseTransform` (DCT 4-32, DST, transform skip),
+  `HevcDequantizer`, `HevcScalingFactors` and `HevcScan`; `Hevc/Intra/` holds `HevcIntraReferences` and
+  `HevcIntraPredictor`. The DCT keeps one 32x32 matrix built from the 31 magnitudes of 8.6.4.2's transMatrix, and one recursive
+  even/odd butterfly replaces HM's four unrolled ones: every partial sum stays below 2^27, so the integers are HM's.
+  Residuals are `int` clipped to 16 bits (HM's `Pel`); predictions are written as `ushort` at a stride, so phase 4b
+  can predict into the picture plane. The dequantizer keeps HM's input clip (the widest level whose 32-bit product
+  cannot overflow) rather than 8.6.3's wide arithmetic. `cu_transquant_bypass` is a copy of the levels, done in
+  phase 4b's reconstruction; so is the choice HM's `getUseScalingList` makes, that a 4x4 transform-skip block still
+  uses its scaling list in Main. `HevcScan` has only the up-right diagonal; phase 4b adds the horizontal and vertical
+  scans.
+- 2026-12-17, phase 3 (build): the reference samples are one line of 4N+1 (bottom of the left column up to the
+  corner, then along the top), the order in which 8.4.4.2.2 substitutes and 8.4.4.2.3 filters. Substitution is
+  written from 8.4.4.2.2 per sample, because HM's `fillReferenceSamples` works on its partition units; phase 4b gives
+  one availability flag per sample. `intra.json` feeds unfiltered references to the predictors, so substitution,
+  the filter decision, the [1 2 1] and strong filters and Table 8-2 are checked by `IntraVectorTests` against values
+  worked out from H.265; the `strong-intra-smoothing` conformance streams cover them end to end in phase 4b.

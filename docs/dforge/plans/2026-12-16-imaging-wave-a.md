@@ -97,7 +97,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 2 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 2 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 15: HEIC phase 3 — Transforms and intra prediction
+### Phase 15: HEIC phase 3 — Transforms and intra prediction (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 3 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 3 as written there (D2).
 - Check: that phase's Check.
