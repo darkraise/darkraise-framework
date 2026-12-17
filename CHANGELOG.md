@@ -17,6 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ThemeManager.Initialize`: `Neutral` makes `SelectionFill` the surface foreground at alpha 48 (a step above the hover
   fill) instead of the accent at alpha 36. No other token changes, `SelectionFillFor` included. Accent is the default and
   older saved themes load as Accent.
+- `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
+  layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
+  it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;
+  then it clears and the share holds as before. Setting it never raises `LeftFractionCommitted`; splits of three or more
+  panes ignore it.
+- `Resizable.LeftPreferredMaxFraction` (0..1, default 1): the largest share of the extent after the handle that
+  `LeftPreferredWidth` may take.
 
 - Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
   (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,
