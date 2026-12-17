@@ -1,0 +1,218 @@
+diff --git a/source/Lib/TLibCommon/TComLoopFilter.cpp b/source/Lib/TLibCommon/TComLoopFilter.cpp
+index b76b8c8..d4d44c7 100644
+--- a/source/Lib/TLibCommon/TComLoopFilter.cpp
++++ b/source/Lib/TLibCommon/TComLoopFilter.cpp
+@@ -661,6 +661,7 @@ Void TComLoopFilter::xEdgeFilterLuma( TComDataCU* const pcCU, const UInt uiAbsZo
+ 
+           Bool sw =  xUseStrongFiltering( iOffset, 2*d0, iBeta, iTc, piTmpSrc+iSrcStep*(iIdx*uiPelsInPart+iBlkIdx*4+0))
+           && xUseStrongFiltering( iOffset, 2*d3, iBeta, iTc, piTmpSrc+iSrcStep*(iIdx*uiPelsInPart+iBlkIdx*4+3));
++          g_drCounts[sw ? DR_STRONG_FILTERED_EDGES : DR_DEBLOCKED_EDGES]++;
+ 
+           for ( Int i = 0; i < DEBLOCK_SMALLEST_BLOCK/2; i++)
+           {
+@@ -807,6 +808,7 @@ Void TComLoopFilter::xEdgeFilterChroma( TComDataCU* const pcCU, const UInt uiAbs
+         for ( UInt uiStep = 0; uiStep < uiLoopLength; uiStep++ )
+         {
+           xPelFilterChroma( piTmpSrcChroma + iSrcStep*(uiStep+iIdx*uiLoopLength), iOffset, iTc , bPartPNoFilter, bPartQNoFilter, bitDepthChroma);
++          g_drCounts[DR_CHROMA_DEBLOCKED_EDGES] += uiStep == 0;
+         }
+       }
+     }
+diff --git a/source/Lib/TLibCommon/TComPattern.cpp b/source/Lib/TLibCommon/TComPattern.cpp
+index 9b3f3a4..1a11b5b 100644
+--- a/source/Lib/TLibCommon/TComPattern.cpp
++++ b/source/Lib/TLibCommon/TComPattern.cpp
+@@ -226,6 +226,7 @@ Void TComPrediction::initIntraPatternChType( TComTU &rTu, const ComponentID comp
+         {
+           useStrongIntraSmoothing = false;
+         }
++        g_drCounts[DR_STRONG_INTRA_SMOOTHED] += useStrongIntraSmoothing;
+       }
+ 
+       *piDestPtr = *piSrcPtr; // bottom left is not filtered
+diff --git a/source/Lib/TLibCommon/TComRom.cpp b/source/Lib/TLibCommon/TComRom.cpp
+index ad4c2c7..236b582 100644
+--- a/source/Lib/TLibCommon/TComRom.cpp
++++ b/source/Lib/TLibCommon/TComRom.cpp
+@@ -683,6 +683,35 @@ Void drTraceOpen(const TChar* fallback)
+   }
+ }
+ 
++Int64 g_drCounts[DR_COUNT_NUMBER];
++static const TChar* const g_drCountNames[DR_COUNT_NUMBER] = { "ctus", "cus", "intra_nxn_cus", "pcm_cus", "bypass_cus", "transform_skip_blocks", "coded_blocks", "signs_hidden", "cu_qp_deltas", "sao_band_ctbs", "sao_edge_ctbs", "deblocked_edges", "strong_filtered_edges", "chroma_deblocked_edges", "strong_intra_smoothed", "slice_segments", "dependent_slice_segments", "entry_points" };
++
++Void drCountsWrite(Int poc)
++{
++  static FILE* file = NULL;
++  const TChar* path = getenv("DARKRAISE_HM_COUNTS");
++  if (path != NULL && file == NULL)
++  {
++    file = fopen(path, "ab");
++    if (file == NULL)
++    {
++      fprintf(stderr, "darkraise: cannot open the counts file %s\n", path);
++      exit(1);
++    }
++  }
++  if (file != NULL)
++  {
++    fprintf(file, "{\"poc\": %d", poc);
++    for (Int i = 0; i < DR_COUNT_NUMBER; i++)
++    {
++      fprintf(file, ", \"%s\": %lld", g_drCountNames[i], (long long)g_drCounts[i]);
++    }
++    fprintf(file, "}\n");
++    fflush(file);
++  }
++  memset(g_drCounts, 0, sizeof(g_drCounts));
++}
++
+ Void drTrace(const TChar* name, Int x, Int y, const TChar* format, ...)
+ {
+   fprintf(g_hTrace, "@ %s %d %d", name, x, y);
+diff --git a/source/Lib/TLibCommon/TComRom.h b/source/Lib/TLibCommon/TComRom.h
+index f65ee49..960a8aa 100644
+--- a/source/Lib/TLibCommon/TComRom.h
++++ b/source/Lib/TLibCommon/TComRom.h
+@@ -172,6 +172,34 @@ Void drTrace(const TChar* name, Int x, Int y, const TChar* format, ...);
+ #define DR_PX(cu, idx) (Int((cu)->getCUPelX() + g_auiRasterToPelX[g_auiZscanToRaster[(idx)]]))
+ #define DR_PY(cu, idx) (Int((cu)->getCUPelY() + g_auiRasterToPelY[g_auiZscanToRaster[(idx)]]))
+ 
++// darkraise: per-picture decision counts. When DARKRAISE_HM_COUNTS names a file, the decoder appends one JSON line per
++// decoded picture after its loop filters, {"poc": n, "<count>": n, ...}, and resets the counts. Deblocking counts are
++// 4-line edge segments that pass the beta decision; sao counts are CTB components after merges are resolved.
++enum DrCount
++{
++  DR_CTUS,
++  DR_CUS,
++  DR_INTRA_NXN_CUS,
++  DR_PCM_CUS,
++  DR_BYPASS_CUS,
++  DR_TRANSFORM_SKIP_BLOCKS,
++  DR_CODED_BLOCKS,
++  DR_SIGNS_HIDDEN,
++  DR_CU_QP_DELTAS,
++  DR_SAO_BAND_CTBS,
++  DR_SAO_EDGE_CTBS,
++  DR_DEBLOCKED_EDGES,
++  DR_STRONG_FILTERED_EDGES,
++  DR_CHROMA_DEBLOCKED_EDGES,
++  DR_STRONG_INTRA_SMOOTHED,
++  DR_SLICE_SEGMENTS,
++  DR_DEPENDENT_SLICE_SEGMENTS,
++  DR_ENTRY_POINTS,
++  DR_COUNT_NUMBER
++};
++extern Int64 g_drCounts[DR_COUNT_NUMBER];
++Void drCountsWrite(Int poc);
++
+ const TChar* nalUnitTypeToString(NalUnitType type);
+ 
+ extern const TChar *MatrixType[SCALING_LIST_SIZE_NUM][SCALING_LIST_NUM];
+diff --git a/source/Lib/TLibCommon/TComSampleAdaptiveOffset.cpp b/source/Lib/TLibCommon/TComSampleAdaptiveOffset.cpp
+index b4a48be..1083a37 100644
+--- a/source/Lib/TLibCommon/TComSampleAdaptiveOffset.cpp
++++ b/source/Lib/TLibCommon/TComSampleAdaptiveOffset.cpp
+@@ -584,6 +584,7 @@ Void TComSampleAdaptiveOffset::offsetCTU(Int ctuRsAddr, TComPicYuv* srcYuv, TCom
+ 
+     if(ctbOffset.modeIdc != SAO_MODE_OFF)
+     {
++      g_drCounts[ctbOffset.typeIdc == SAO_TYPE_START_BO ? DR_SAO_BAND_CTBS : DR_SAO_EDGE_CTBS]++;
+       const UInt componentScaleX = getComponentScaleX(component, pPic->getChromaFormat());
+       const UInt componentScaleY = getComponentScaleY(component, pPic->getChromaFormat());
+ 
+diff --git a/source/Lib/TLibDecoder/TDecSbac.cpp b/source/Lib/TLibDecoder/TDecSbac.cpp
+index c7bb6e8..16a674b 100644
+--- a/source/Lib/TLibDecoder/TDecSbac.cpp
++++ b/source/Lib/TLibDecoder/TDecSbac.cpp
+@@ -370,6 +370,7 @@ Void TDecSbac::parseIPCMInfo ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
+ 
+   if (uiSymbol == 1)
+   {
++    g_drCounts[DR_PCM_CUS]++;
+     Bool bIpcmFlag = true;
+     const TComSPS &sps=*(pcCU->getSlice()->getSPS());
+ 
+@@ -419,6 +420,7 @@ Void TDecSbac::parseCUTransquantBypassFlag( TComDataCU* pcCU, UInt uiAbsPartIdx,
+   UInt uiSymbol;
+   m_pcTDecBinIf->decodeBin( uiSymbol, m_CUTransquantBypassFlagSCModel.get( 0, 0, 0 ) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(STATS__CABAC_BITS__TQ_BYPASS_FLAG) );
+   pcCU->setCUTransquantBypassSubParts(uiSymbol ? true : false, uiAbsPartIdx, uiDepth);
++  g_drCounts[DR_BYPASS_CUS] += uiSymbol;
+   DR_TRACE("cu_transquant_bypass_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u", uiSymbol);
+ }
+ 
+@@ -623,6 +625,8 @@ Void TDecSbac::parsePartSize( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
+   }
+   pcCU->setPartSizeSubParts( eMode, uiAbsPartIdx, uiDepth );
+   pcCU->setSizeSubParts( cuWidth, cuHeight, uiAbsPartIdx, uiDepth );
++  g_drCounts[DR_CUS]++;
++  g_drCounts[DR_INTRA_NXN_CUS] += pcCU->isIntra( uiAbsPartIdx ) && eMode == SIZE_NxN;
+   DR_TRACE("part_mode", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d", Int(eMode));
+ }
+ 
+@@ -986,6 +990,7 @@ Void TDecSbac::parseDeltaQP( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth )
+   }
+ 
+   DR_TRACE("cu_qp_delta", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d %d", iDQp, qp);
++  g_drCounts[DR_CU_QP_DELTAS] += iDQp != 0;
+   pcCU->setQPSubParts(qp, uiAbsPartIdx, uiDepth);
+   pcCU->setCodedQP(qp);
+ }
+@@ -1156,6 +1161,7 @@ Void TDecSbac::parseTransformSkipFlags (TComTU &rTu, ComponentID component)
+   DTRACE_CABAC_T( "\n" )
+ 
+   DR_TRACE("transform_skip_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d %u", Int(component), useTransformSkip);
++  g_drCounts[DR_TRANSFORM_SKIP_BLOCKS] += useTransformSkip;
+   pcCU->setTransformSkipPartRange( useTransformSkip, component, uiAbsPartIdx, rTu.GetAbsPartIdxNumParts(component));
+ }
+ 
+@@ -1381,6 +1387,7 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
+   //===== decode last significant =====
+   UInt uiPosLastX, uiPosLastY;
+   parseLastSignificantXY( uiPosLastX, uiPosLastY, uiWidth, uiHeight, compID, codingParameters.scanType );
++  g_drCounts[DR_CODED_BLOCKS]++;
+   DR_TRACE("last_sig_coeff", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d %u %u %u", Int(compID), uiWidth, uiPosLastX, uiPosLastY);
+   UInt uiBlkPosLast      = uiPosLastX + (uiPosLastY<<uiLog2BlockWidth);
+   pcCoef[ uiBlkPosLast ] = 1;
+@@ -1556,6 +1563,7 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
+       UInt coeffSigns;
+       if ( signHidden && beValid )
+       {
++        g_drCounts[DR_SIGNS_HIDDEN]++;
+         m_pcTDecBinIf->decodeBinsEP( coeffSigns, numNonZero-1 RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype_signs) );
+         coeffSigns <<= 32 - (numNonZero-1);
+       }
+diff --git a/source/Lib/TLibDecoder/TDecSlice.cpp b/source/Lib/TLibDecoder/TDecSlice.cpp
+index d51e520..ad7d8b8 100644
+--- a/source/Lib/TLibDecoder/TDecSlice.cpp
++++ b/source/Lib/TLibDecoder/TDecSlice.cpp
+@@ -95,6 +95,9 @@ Void TDecSlice::decompressSlice(TComInputBitstream** ppcSubstreams, TComPic* pcP
+   DTRACE_CABAC_T( "\tPOC: " );
+   DTRACE_CABAC_V( pcPic->getPOC() );
+   DTRACE_CABAC_T( "\n" );
++  g_drCounts[DR_SLICE_SEGMENTS]++;
++  g_drCounts[DR_DEPENDENT_SLICE_SEGMENTS] += pcSlice->getDependentSliceSegmentFlag();
++  g_drCounts[DR_ENTRY_POINTS] += pcSlice->getNumberOfSubstreamSizes();
+   DR_TRACE("slice_segment", 0, 0, " %d %u %d", pcPic->getPOC(), startCtuTsAddr, pcSlice->getDependentSliceSegmentFlag() ? 1 : 0);
+ 
+ #if ENC_DEC_TRACE
+@@ -137,6 +140,7 @@ Void TDecSlice::decompressSlice(TComInputBitstream** ppcSubstreams, TComPic* pcP
+     const UInt uiSubStrm=pcPic->getSubstreamForCtuAddr(ctuRsAddr, true, pcSlice)-subStreamOffset;
+     TComDataCU* pCtu = pcPic->getCtu( ctuRsAddr );
+     pCtu->initCtu( pcPic, ctuRsAddr );
++    g_drCounts[DR_CTUS]++;
+     DR_TRACE("ctu", Int(pCtu->getCUPelX()), Int(pCtu->getCUPelY()), " %u", ctuRsAddr);
+ 
+     m_pcEntropyDecoder->setBitstream( ppcSubstreams[uiSubStrm] );
+diff --git a/source/Lib/TLibDecoder/TDecTop.cpp b/source/Lib/TLibDecoder/TDecTop.cpp
+index dc5c675..f64d437 100644
+--- a/source/Lib/TLibDecoder/TDecTop.cpp
++++ b/source/Lib/TLibDecoder/TDecTop.cpp
+@@ -265,6 +265,7 @@ Void TDecTop::executeLoopFilters(Int& poc, TComList<TComPic*>*& rpcListPic)
+ 
+   TComSlice::sortPicList( m_cListPic ); // sorting for application output
+   poc                 = pcPic->getSlice(m_uiSliceIdx-1)->getPOC();
++  drCountsWrite(poc);
+   rpcListPic          = &m_cListPic;
+   m_cCuDecoder.destroy();
+   m_bFirstSliceInPicture  = true;
