@@ -1,0 +1,19 @@
+m
+v 1 -1 -1
+v 1 1 -1
+v  1 1 1
+v1
+v 5 1 1
+v 1 1 1
+vt   0
+usemtl pav
+f 3/1 1 -1/
+v 5 76 -10
+usemtl 
+f 6// 1 -1 
+
+usemtl r
+f 1 1 -1  
+usemtl \
+f 6/ 1 1
+;6

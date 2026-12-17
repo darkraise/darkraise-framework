@@ -296,19 +296,20 @@ jobs:
 
       - name: Data tests
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' }}
+        timeout-minutes: 20
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
-        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 705 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 979 --timeout 1140s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 20
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 705'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 979'
 
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
@@ -316,14 +317,16 @@ jobs:
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
       - name: Data sample (win-x64)
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sample.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' && steps.data-sample.outcome == 'success' }}
         timeout-minutes: 15
         run: |
           $servers = "${{ runner.temp }}/data-servers.json"
-          foreach ($id in 'postgres-17', 'mysql-8.4') {
+          foreach ($id in 'postgres-17', 'mysql-8.4', 'sqlserver-express') {
             $provider = $id.Split('-')[0]
             $env:DARKRAISE_SAMPLE_PROVIDER = $provider
-            $env:DARKRAISE_SAMPLE_CONNECTION = python tools/data/servers.py connection --out $servers --database darkraise_sample $id
+            # The SQL Server entry's own login may not create a database; its admin login may.
+            $login = @(); if ($provider -eq 'sqlserver') { $login = @('--role', 'admin') }
+            $env:DARKRAISE_SAMPLE_CONNECTION = python tools/data/servers.py connection --out $servers @login --database darkraise_sample $id
             if ($LASTEXITCODE -ne 0) { throw "servers.py connection failed for $id" }
             $output = @(& "${{ runner.temp }}/data-sample/darkraise-data-sample.exe" 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
@@ -334,7 +337,7 @@ jobs:
             if ($code -ne 0 -or $output.Count -eq 0 -or $output[-1] -ne '11 scenarios passed') {
               throw "the data sample failed against $id (exit $code)"
             }
-            if ($provider -eq 'mysql') {
+            if ($provider -ne 'postgres') {
               python tools/data/servers.py database-absent --out $servers --database darkraise_sample $id
               if ($LASTEXITCODE -ne 0) { throw "the data sample left the darkraise_sample database on $id" }
               continue
@@ -731,6 +734,8 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
+          if [ "$FUZZ" = dds-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.dds)"; fi
+          if [ "$FUZZ" = vorbis-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"; fi
           if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi
           if [ "$FUZZ" = bmp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.bmp)"; fi
           if [ "$FUZZ" = ico-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.ico)"; fi
@@ -762,6 +767,14 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi
+          if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi
+          if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi
+          if [ "$FUZZ" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds); fi
+          if [ "$FUZZ" = wav-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/wav-decode/seeds); fi
+          if [ "$FUZZ" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds); fi
+          if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi
+          if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi
+          if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi
           if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi
           if [ "$FUZZ" = bmp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/bmp/cases --seeds tests/assets/verification/fuzz/bmp-decode/seeds); fi
           if [ "$FUZZ" = ico-decode ]; then seeds=(--seeds tests/assets/verification/conformance/ico/cases --seeds tests/assets/verification/fuzz/ico-decode/seeds); fi
@@ -854,7 +867,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 171
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 186
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -870,7 +883,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 171
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 186
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.
@@ -886,7 +899,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --minimum-expected-tests 4152
+          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --minimum-expected-tests 5821
           --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"
           --report-trx --report-trx-filename core-tests-aot.trx
           --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"

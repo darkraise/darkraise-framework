@@ -2118,9 +2118,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     /// <summary>
     /// The vertical scroll offset in pixels. Setting it jumps there without animation, clamped to the scroll range; set
-    /// before the grid has a layout, the value is kept and applied, clamped, on the first paint that has one. Of a
-    /// waiting offset and a row waiting for <see cref="ScrollIntoView"/>, the one asked for last wins, and a new
-    /// <see cref="ItemsSource"/> drops both.
+    /// before the grid has a layout, or while it is hidden (its last arranged size is stale then), the value is kept and
+    /// applied, clamped, on the first paint that has one. Of a waiting offset and a row waiting for
+    /// <see cref="ScrollIntoView"/>, the one asked for last wins, and a new <see cref="ItemsSource"/> drops both.
     /// </summary>
     public int VerticalOffset
     {
@@ -2128,7 +2128,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         set
         {
             _pendingScroll = -1;
-            if (Height <= 0 || DataAreaHeight <= 0 || MaxScroll == 0)
+            if (Height <= 0 || DataAreaHeight <= 0 || MaxScroll == 0 || !IsVisibleInTree)
             {
                 _pendingOffset = Math.Max(0, value);
             }
@@ -2142,11 +2142,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     }
 
     /// <summary>Scroll so row <paramref name="index"/> is fully in view; a row already visible leaves the scroll
-    /// alone. Asked before the grid has a height, it waits for the first paint that has one.</summary>
+    /// alone. Asked before the grid has a height, or while it is hidden, it waits for the first paint that has one.</summary>
     public void ScrollIntoView(int index)
     {
         _pendingOffset = -1;
-        if (DataAreaHeight <= 0 || Height <= 0)
+        if (DataAreaHeight <= 0 || Height <= 0 || !IsVisibleInTree)
         {
             _pendingScroll = index;
             return;

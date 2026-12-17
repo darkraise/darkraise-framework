@@ -36,6 +36,7 @@ and text from its DirectWrite backend. Raw decoding reaches the engine through `
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
 | `Darkraise.Imaging.Vector` | `Darkfoto.Engine.Vector` | shapes and their rasterizer |
+| `Darkraise.Imaging.Svg` | new | `SvgDocument` (intrinsic size and element names) and the `ISvgRasterizer` seam |
 | `Darkraise.Imaging.Transforms` | `Darkfoto.Engine.Transforms` | free transform, crop, rotate, resize |
 | `Darkraise.Imaging.Viewports` | `Darkfoto.Engine.Viewports` | render director and viewport rendering |
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
@@ -57,8 +58,8 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds ten codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM and QOI (TGA has no
-signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds eleven codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI
+and DDS (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -66,7 +67,8 @@ The engine decodes, places and exports through `EngineOptions.Codecs` (null: `Cr
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
 and encode portably on Windows too, and only TIFF goes through WIC. A host that wants WIC for JPEG or GIF adds
 `WicJpegCodec` or `WicGifCodec` itself above `CodecPriority.Default`. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
-listed by `DocumentFormats.All`.
+listed by `DocumentFormats.All`. A new codec implements `IImageCodec`; [Adding a format](../../../docs/assets/adding-a-format.md)
+lists what it needs to be catalogued, previewed and verified.
 
 ```csharp
 CodecRegistry registry = CodecRegistry.CreateDefault();
@@ -246,6 +248,80 @@ var options = new GifEncoderOptions
 };
 EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
 registry.Encode("gif", firstTwo, stream, options);
+```
+
+## DDS
+
+`DdsCodec` (`Darkraise.Imaging.Codecs.Dds`) decodes and encodes DirectDraw Surface textures, with or without a DX10
+header. It reads the block formats BC1 to BC7 (DXT1 to DXT5 and the ATI and BC4/BC5 FourCCs included), the common uncompressed
+DXGI formats (8-bit, packed 16-bit and 10-bit, 16-bit, half and float) and legacy bit-mask layouts (RGB, luminance,
+alpha); anything else, palettes, YUV and shared-exponent formats among them, fails with `UnsupportedFormatException`
+naming the format. It equals Pillow 12.1.1 on the `dds` corpus at zero tolerance and within two
+8-bit steps on `dds-rounding` (`tests/assets/verification/conformance/README.md` § DDS).
+
+- **Sub-images are frames:** every mip level, cube face, array item and volume slice is a frame, in the file's order
+  (item, then face, then mip level, then slice), each at its own size, so `ImageInfo.FrameCount` counts them and
+  `ImageInfo.Width` and `Height` are mip 0's. `Decode` with `DecodeRequest.Frame` returns one; `DecodeFrames` hands
+  them all to an `IFrameSink` with zero delays and `Animation` stays null: a viewer that plays frames must branch on
+  the format. `DdsCodec.Describe` returns a `DdsTextureInfo` (format name, block-compressed, sRGB, DX10 header,
+  dimension, counts and every `DdsSubImage`) without decoding, and `Find(item, face, mip, slice)` gives a sub-image's
+  frame.
+- **Output formats:** BC1, BC2, BC3, BC7 and 8-bit colour as `Rgba8` (B8G8R8A8 as `Bgra8`; DXT2 and DXT4 as `Rgba8`
+  premultiplied), one-channel formats and BC4 as grey, two-channel formats and BC5 as RGB with blue 0, 16-bit formats as
+  16-bit, half, float and BC6H as `RgbaHalf` or `RgbaFloat`. Signed BC4 and BC5 values are shifted by 128 into 0-255
+  (BC5's blue is then 128); signed BC6H keeps its sign. sRGB formats are reported (`IsSrgb`), not converted. A reserved
+  BC7 mode decodes as transparent black, a reserved BC6H mode as opaque black.
+- **TargetSize:** picks the smallest mip level of the requested frame's item and face that still covers the target,
+  except in a volume, where the frame is decoded as asked.
+- **Limits:** mip 0's size is checked against `MaxWidth`, `MaxHeight` and `MaxPixels`, the sub-image count (and a
+  volume's depth or an array's size) against `MaxFrames`, and the file against `MaxInputBytes`, before any pixel is
+  read; a file whose sub-images need more bytes than it holds, or that declares more mip levels than its size allows,
+  is `MalformedFileException`. A decoded sub-image is charged to `MaxDecompressedBytes` before its sink begins. A file
+  of more than `MaxFrames` sub-images is refused whole.
+- **Encoding:** `DdsEncoderOptions` picks the stored format (`Rgba8`, `Bgra8`, `Bc1`, `Bc3`, `Bc4`, `Bc5`, `Bc7`), the
+  sRGB flag, the mip levels (`DdsMipmaps.None`, `Full` or `Count`: a box filter, in linear light for sRGB), the block encoders'
+  effort (`DdsQuality.Fast`, `Normal`, `Slow`), the alpha handling (`Straight`, `Opaque`, `Premultiplied`, `Cutout`,
+  which BC1 stores as its one-bit alpha) and the header (DX10, or legacy FourCC and masks for everything but BC7).
+  Frames are `Rgba8`, `Bgra8`, `Rgb8` or `Gray8`. One frame is a 2D texture; several are a texture array, a cube map's
+  faces or a supplied mip chain, as `DdsEncoderOptions.Layout` says. Options of another type encode BC7 with the
+  defaults. `DdsEncoder.Encode` is the same encoder without a registry and converts any interleaved gray or RGB
+  format; `DdsEncoder.EncodeSurface` returns one surface's blocks with no header. Block rows encode in parallel to the
+  bytes a serial encode gives. BC7 writes mode 6, plus two-subset modes 1 and 3 for opaque blocks and mode 5 for
+  blocks with alpha above `Fast`; BC1 and BC3 fit endpoints along the principal axis and refine them by least squares;
+  every candidate is scored with the decoder's own arithmetic. BC2, BC6H, volumes and 16-bit or float formats are not
+  written.
+
+```csharp
+using IByteSource source = ByteSource.FromMemory(dds);
+DdsTextureInfo texture = DdsCodec.Describe(source, DecodeLimits.Default, CancellationToken.None);
+int frame = texture.Find(item: 0, face: 2, mip: 1, slice: 0)?.Frame ?? 0;
+using PixelBuffer face = CodecRegistry.CreateDefault().DecodeToBuffer(source, frame);
+```
+
+## SVG
+
+The engine reads SVG documents but does not draw them: drawing is a host's `ISvgRasterizer`
+(`Darkraise.Imaging.Svg`). `SvgDocument.Read` returns an `SvgDocumentInfo`: the intrinsic size in CSS pixels (the
+root's width and height in px, pt, pc, mm, cm or in, else its viewBox, else 300 x 150, each held to 1 to 16,384) and
+the names of the SVG-namespace elements in document order; `UnsupportedBy(rasterizer)` lists those the rasteriser does
+not draw, so a host can mark a document as possibly incomplete. Reading is safe on untrusted input: at most
+`SvgDocument.MaxBytes` (32 MB), a document type declaration is skipped and its entities are never expanded (a
+reference to one fails), and malformed XML or a root that is not `svg` is `MalformedFileException`.
+
+`ISvgRasterizer.Rasterize` draws an `SvgRasterRequest`, a region of the document in its intrinsic pixels into a pixel
+size, as premultiplied BGRA8 (`SvgDocument.PixelFormat`); drawing a region at the scale shown is how a viewer keeps a
+zoomed document sharp. `Darkraise.Win32UI.Imaging.Direct2DSvgRasterizer` implements it with Direct2D's SVG renderer
+(Windows 10 version 1703 and later; `TryCreate` returns null before), in software and without a window. Direct2D
+draws a subset of SVG: no text, filters, masks, patterns, markers or `style` elements, and remote images are ignored.
+`Darkraise.Assets.SvgPreviewProvider` previews SVG files through a rasteriser, or fails with "No SVG renderer is
+installed." without one.
+
+```csharp
+using Direct2DSvgRasterizer? rasterizer = Direct2DSvgRasterizer.TryCreate();
+byte[] svg = File.ReadAllBytes("icon.svg");
+SvgDocumentInfo info = SvgDocument.Read(svg);
+IReadOnlyList<string> missing = rasterizer is null ? [] : info.UnsupportedBy(rasterizer);
+using PixelBuffer? pixels = rasterizer?.Rasterize(svg, info, SvgRasterRequest.Whole(info, 512));
 ```
 
 ## WebP
@@ -489,6 +565,31 @@ using PixelBuffer image = registry.DecodeToBuffer(ByteSource.FromMemory(qoi));
 using var stream = new MemoryStream();
 registry.Encode("qoi", [new EncodeFrame(image)], stream, new QoiEncoderOptions { LinearColorspace = true });
 ```
+
+## Textures
+
+`Darkraise.Imaging.Textures` holds game-texture tools over `PixelBuffer`. Each takes any interleaved gray or RGB
+format, works in straight-alpha float RGBA, and returns a new buffer in the source's format that the caller disposes
+(painting is the exception: it works in place on 8-bit formats).
+
+- **`MipChain.Generate`** returns the image and every level below it, each max(1, size / 2) of the one before.
+  `MipOptions` picks the filter (`Box`, `Triangle`, `Kaiser`), linear-light averaging (`SrgbCorrect`), alpha-test
+  coverage that stays constant down the chain (`PreserveAlphaCoverage`, `AlphaCutoff`), renormalised normal-map levels
+  (`NormalMap`), wrapping edges (`Wrap`) and `MaxLevels`.
+- **`NormalMaps`**: `FromHeight` (Sobel, OpenGL or DirectX green), `Renormalize`, `FlipGreen`, `ReconstructZ` for a
+  two-channel BC5 map, and `Blend`, reoriented normal mapping of a detail map over a base.
+- **`ChannelPacking`**: `Pack` builds an `Rgba8` texture from up to four images with a channel selector, default and
+  inversion per slot; `Unpack` takes one channel out as `Gray8`; `PackOcclusionRoughnessMetallic` is glTF's ORM
+  (R occlusion, G roughness, B metallic), `PackUnityMetallicSmoothness` and `PackUnityMaskMap` are Unity's, with
+  smoothness = 1 − roughness in alpha.
+- **`Tiling`**: `Offset` shifts with wrap-around; `MakeSeamless` cross-fades each edge with the mirrored opposite edge.
+- **`Recolor`**: `Tint` (a multiply in linear light), `HueShift`, `ReplaceHue` and `ColorizeByMask`; alpha is kept.
+- **`TextureAtlas.Pack`** shelf-packs images into one `Rgba8` atlas, with padding filled by each image's edge pixels
+  and optional power-of-two sides, and returns each image's rectangle.
+- **`UvPainting`**: `Dab` and `Stroke` paint a round brush at UV coordinates in place and return the changed
+  rectangle; `DilateEdges` bleeds covered pixels outwards over a coverage mask for UV seams.
+- **`TextureEncoding.EncodeDds`** writes a DDS texture whose mip levels come from `MipChain` and not from the DDS
+  encoder's own box filter, which keeps the codec module free of the rest of the engine.
 
 ## Resampling
 

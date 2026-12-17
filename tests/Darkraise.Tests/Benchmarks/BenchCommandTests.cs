@@ -163,6 +163,13 @@ public sealed class BenchCommandTests : IDisposable
             "data.mysql.orm.page",
             "data.mysql.orm.projection",
             "data.mysql.orm.insert",
+            "data.sqlserver.orm.coldstart",
+            "data.sqlserver.orm.bykey",
+            "data.sqlserver.orm.list",
+            "data.sqlserver.orm.list-tracked",
+            "data.sqlserver.orm.page",
+            "data.sqlserver.orm.projection",
+            "data.sqlserver.orm.insert",
         ];
         Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }

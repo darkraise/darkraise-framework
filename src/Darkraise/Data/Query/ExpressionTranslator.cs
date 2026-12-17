@@ -232,6 +232,7 @@ internal sealed class ExpressionTranslator
             {
                 ColumnKind = columnKind,
                 EnumType = typing.EnumType,
+                LikeWildcards = dialect.LikeWildcards,
             }
         );
         var parameter = new SqlParameter(key, typing.Kind, typing.StoreType, nullSlots[slot.Index]);
@@ -424,12 +425,8 @@ internal sealed class ExpressionTranslator
     {
         (Mapped l, Mapped r) = Pair(binary.Left, binary.Right, static mapped => mapped.Typing);
         Mapped mapping = binary.Left is SlotExpression ? r : l;
-        var coalesce = new SqlCoalesce(
-            [l.Sql, r.Sql],
-            mapping.Sql.Kind,
-            mapping.Sql.StoreType,
-            l.Sql.MayBeNull && r.Sql.MayBeNull
-        );
+        (SqlExpression first, SqlExpression second, string type) = dialect.Branches(l.Sql, r.Sql, mapping.Sql.StoreType);
+        var coalesce = new SqlCoalesce([first, second], mapping.Sql.Kind, type, l.Sql.MayBeNull && r.Sql.MayBeNull);
         return new Mapped(coalesce, mapping.EnumType, mapping.Column);
     }
 
@@ -438,13 +435,8 @@ internal sealed class ExpressionTranslator
         SqlExpression test = Bool(conditional.Test).Sql;
         (Mapped a, Mapped b) = Pair(conditional.IfTrue, conditional.IfFalse, static mapped => mapped.Typing);
         Mapped mapping = conditional.IfTrue is SlotExpression ? b : a;
-        var sqlCase = new SqlCase(
-            [new SqlWhen(test, a.Sql)],
-            b.Sql,
-            mapping.Sql.Kind,
-            mapping.Sql.StoreType,
-            a.Sql.MayBeNull || b.Sql.MayBeNull
-        );
+        (SqlExpression first, SqlExpression second, string type) = dialect.Branches(a.Sql, b.Sql, mapping.Sql.StoreType);
+        var sqlCase = new SqlCase([new SqlWhen(test, first)], second, mapping.Sql.Kind, type, a.Sql.MayBeNull || b.Sql.MayBeNull);
         return new Mapped(sqlCase, mapping.EnumType, mapping.Column);
     }
 
@@ -525,10 +517,17 @@ internal sealed class ExpressionTranslator
         {
             SqlExpression value = Visit(call.Arguments[0], null).Sql;
             var isNull = new SqlUnary(SqlUnaryOperator.IsNull, value, ScalarKind.Boolean, "boolean", false);
+            var length = new SqlStringFunction(
+                SqlStringOperation.Length,
+                [value],
+                ScalarKind.Int32,
+                dialect.WrittenType(ScalarKind.Int32),
+                value.MayBeNull
+            );
             var empty = new SqlBinary(
                 SqlOperator.Equal,
-                value,
-                new SqlLiteral(SqlLiteralKind.EmptyString),
+                dialect.EqualityIgnoresTrailingSpaces ? length : value,
+                new SqlLiteral(dialect.EqualityIgnoresTrailingSpaces ? SqlLiteralKind.Zero : SqlLiteralKind.EmptyString),
                 ScalarKind.Boolean,
                 "boolean",
                 value.MayBeNull

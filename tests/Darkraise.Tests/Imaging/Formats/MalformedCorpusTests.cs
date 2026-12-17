@@ -186,7 +186,7 @@ public sealed class MalformedCorpusTests
     // name records the 10.0.15 path; the overshoot guard itself is pinned runtime-independently by
     // ReadCapped_RefusesAStreamThatProducesMoreThanTheCap below.
     [Fact]
-    public async Task MimetypeDeclaresUndersized_RejectedByReadCappedOvershootGuard()
+    public async Task MimetypeDeclaresUndersized_IsRejected()
     {
         string path = ResolveFixture("mimetype-declares-undersized.dfp");
         await using var engine = NewEngine();

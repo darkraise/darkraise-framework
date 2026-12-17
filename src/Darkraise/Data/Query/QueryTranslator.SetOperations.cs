@@ -55,7 +55,13 @@ internal static partial class QueryTranslator
                 string column = "c" + i;
                 leftItems[i] = new SqlProjection(left, column);
                 rightItems[i] = new SqlProjection(other, column);
-                columns[i] = new SqlColumnRef(alias, column, left.Kind, left.StoreType, left.MayBeNull || other.MayBeNull);
+                columns[i] = new SqlColumnRef(alias, column, left.Kind, left.StoreType, left.MayBeNull || other.MayBeNull)
+                {
+                    Collation =
+                        left is SqlColumnRef first && other is SqlColumnRef second && first.Collation == second.Collation
+                            ? first.Collation
+                            : null,
+                };
             }
 
             SqlSetKind kind = name switch

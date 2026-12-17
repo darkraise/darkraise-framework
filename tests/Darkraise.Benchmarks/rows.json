@@ -764,8 +764,7 @@
       "options": {},
       "bar": 0.5,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.orm.bykey",
@@ -778,8 +777,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.orm.list",
@@ -793,8 +791,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.orm.list-tracked",
@@ -808,8 +805,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.orm.page",
@@ -823,8 +819,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.orm.projection",
@@ -838,8 +833,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.orm.insert",
@@ -853,8 +847,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.driver.bykey",

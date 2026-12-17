@@ -1,5 +1,7 @@
 # Data benchmark rows and reference stack — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 9, R8; architecture spec §3.11 and §3.15; owner's answers of 2026-11-29 in this epic's brainstorm
 **Covers:** docs/dforge/specs/2026-11-29-data-benchmark-rows-design.md
 

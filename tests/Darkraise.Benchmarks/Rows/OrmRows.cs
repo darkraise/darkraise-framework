@@ -7,8 +7,8 @@ using Darkraise.Data.Metadata.Builders;
 namespace Darkraise.Benchmarks;
 
 // The Darkraise side of the orm rows: the reference's units of work and queries (tools/benchmarks/efcore/OrmRows.cs),
-// a new context per unit, each read row hashed in result order. PostgresOrmRows and MySqlOrmRows name the rows and
-// supply the provider.
+// a new context per unit, each read row hashed in result order. PostgresOrmRows, MySqlOrmRows and SqlServerOrmRows name
+// the rows and supply the provider.
 internal static class OrmRows
 {
     public const string CustomerTable = "bench_customer";
@@ -44,6 +44,20 @@ internal static class OrmRows
             "datetime(6)",
             "char(36)",
             "varchar(256)",
+        ],
+        ["sqlserver"] =
+        [
+            "bigint",
+            "nvarchar(64)",
+            "nvarchar(128)",
+            "nchar(2)",
+            "bit",
+            "int",
+            "decimal(18,2)",
+            "float",
+            "datetime2",
+            "uniqueidentifier",
+            "nvarchar(256)",
         ],
     };
 

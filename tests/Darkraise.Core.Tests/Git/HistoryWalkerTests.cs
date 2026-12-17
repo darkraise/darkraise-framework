@@ -41,6 +41,83 @@ public sealed class HistoryWalkerTests : IDisposable
         Assert.Equal(new[] { "c", "p" }, Order([N("c", 2, "p", "p")], N("p", 1)));
     }
 
+    public static TheoryData<int, bool, bool> UpdateOrderCases()
+    {
+        var data = new TheoryData<int, bool, bool>();
+        foreach (var leaveOutABranch in new[] { false, true })
+        {
+            for (var seed = 1; seed <= 5; seed++)
+                data.Add(seed, false, leaveOutABranch);
+            data.Add(6, true, leaveOutABranch);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(UpdateOrderCases))]
+    public void The_update_order_equals_TopologicalOrder(int seed, bool tipsShareADate, bool leaveOutABranch)
+    {
+        const int count = 2000;
+        var random = new Random(seed);
+        var parents = new string[count][];
+        var dates = new ulong[count];
+        var hasChild = new bool[count];
+        for (var i = 0; i < count; i++)
+        {
+            var list = new List<int>();
+            if (i > 0 && random.Next(100) > 0)
+                list.Add(random.Next(Math.Max(0, i - 30), i));
+            if (list.Count == 1 && random.Next(100) < 15)
+                list.Add(random.Next(0, i));
+            foreach (var parent in list)
+                hasChild[parent] = true;
+            parents[i] = [.. list.Select(parent => $"c{parent}")];
+            dates[i] = (ulong)random.Next(1000, 100000);
+        }
+        var tips = Enumerable.Range(0, count).Where(i => !hasChild[i]).OrderBy(_ => random.Next()).ToList();
+        Assert.True(tips.Count > 2);
+        if (tipsShareADate)
+        {
+            foreach (var tip in tips)
+                dates[tip] = 5000;
+        }
+        var nodes = Enumerable.Range(0, count).Select(i => N($"c{i}", dates[i], parents[i])).ToArray();
+
+        // The starts: every tip but a left-out one, a commit from the middle of the history, and a repeated tip.
+        var startShas = tips.Skip(leaveOutABranch ? 1 : 0).Select(tip => $"c{tip}").ToList();
+        startShas.Insert(1, $"c{count / 2}");
+        startShas.Add(startShas[0]);
+
+        var bySha = nodes.ToDictionary(node => node.Sha);
+        var reached = new Dictionary<string, HistoryNode>();
+        var pending = new Stack<string>(startShas);
+        while (pending.Count > 0)
+        {
+            var sha = pending.Pop();
+            if (!reached.TryAdd(sha, bySha[sha]))
+                continue;
+            foreach (var parent in bySha[sha].Parents)
+                pending.Push(parent);
+        }
+        if (leaveOutABranch)
+            Assert.True(reached.Count < count);
+        var startNodes = startShas.Distinct().Select(sha => bySha[sha]).ToList();
+        var expected = HistoryWalker.TopologicalOrder(startNodes, reached).Select(node => node.Sha).ToList();
+
+        var byPosition = nodes.OrderBy(_ => random.Next()).ToArray();
+        var position = byPosition.Select((node, i) => (node.Sha, i)).ToDictionary(pair => pair.Sha, pair => pair.i);
+        var order = HistoryWalker.TopologicalOrder(
+            startShas.Select(sha => position[sha]).ToList(),
+            count,
+            at => byPosition[at].Parents,
+            sha => position.GetValueOrDefault(sha, -1),
+            at => byPosition[at].Date
+        );
+
+        Assert.NotNull(order);
+        Assert.Equal(expected, order.Select(at => byPosition[at].Sha));
+    }
+
     [Fact]
     public async Task Starting_tags_peel_and_starting_trees_are_skipped()
     {

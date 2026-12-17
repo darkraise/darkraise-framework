@@ -624,7 +624,7 @@ internal static class SaveCommandBuilder
 
     private static string ReadBackText(SqlDialect dialect, RuntimeEntityType type, List<int> returning, bool insertedKey)
     {
-        SqlColumn Column(RuntimeProperty property) => new(property.Column, property.StoreType, property.Kind);
+        static SqlColumn Column(RuntimeProperty property) => ColumnOf(property);
         return dialect.Generate(
             new ReadBackStatement(
                 new SqlTable(type.Schema, type.Table),
@@ -650,6 +650,9 @@ internal static class SaveCommandBuilder
         );
     }
 
+    private static SqlColumn ColumnOf(RuntimeProperty property) =>
+        new(property.Column, property.StoreType, property.Kind) { Collation = property.Collation };
+
     private static void Mark(List<int> written, ulong[] columns, int property)
     {
         written.Add(property);
@@ -666,22 +669,24 @@ internal static class SaveCommandBuilder
     )
     {
         var table = new SqlTable(type.Schema, type.Table);
-        SqlColumn[] Columns(IEnumerable<int> indexes) =>
-            [.. indexes.Select(i => type.Properties[i]).Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
+        SqlColumn[] Columns(IEnumerable<int> indexes) => [.. indexes.Select(i => ColumnOf(type.Properties[i]))];
         SqlColumn[] key = Columns(Enumerable.Range(0, type.RequiredKey.Properties.Count));
-        SqlTokenColumn[] checks =
-        [
-            .. tokens.Select(token => new SqlTokenColumn(
-                new SqlColumn(token.Column, token.StoreType, token.Kind),
-                token.IsNullable
-            )),
-        ];
+        SqlTokenColumn[] checks = [.. tokens.Select(token => new SqlTokenColumn(ColumnOf(token), token.IsNullable))];
         // Without RETURNING the statement reads nothing back; the executor reads those values by other means.
         SqlColumn[] readBack = dialect.SupportsReturning ? Columns(returning) : [];
         return kind switch
         {
-            SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), readBack)),
-            SaveKind.Update => dialect.Generate(new UpdateStatement(table, Columns(written), key, readBack) { Tokens = checks }),
+            SaveKind.Insert => dialect.Generate(
+                new InsertStatement(table, Columns(written), readBack)
+                {
+                    Key = key,
+                    HasTriggers = type.HasTriggers,
+                    WrittenIdentity = written.Select(i => type.Properties[i]).FirstOrDefault(p => p.IsIdentity)?.Column,
+                }
+            ),
+            SaveKind.Update => dialect.Generate(
+                new UpdateStatement(table, Columns(written), key, readBack) { Tokens = checks, HasTriggers = type.HasTriggers }
+            ),
             _ => dialect.Generate(new DeleteStatement(table, key) { Tokens = checks }),
         };
     }

@@ -47,7 +47,7 @@ internal sealed class ScriptedProvider(ScriptedSource source) : DatabaseProvider
 }
 
 /// <summary>PostgreSQL's ensure statements and SQLSTATE rules over a test-set database name and maintenance source.</summary>
-internal sealed class ScriptedSchema : DatabaseSchema
+internal sealed class ScriptedSchema : TransactionalSchema
 {
     public override string LockStatement => PostgresSchema.Lock;
 

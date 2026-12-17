@@ -83,6 +83,32 @@ public class PartialInvalidationTests
     }
 
     [Fact]
+    public void A_rectangle_invalidation_dirties_only_that_rectangle_in_window_coordinates()
+    {
+        var (window, probe) = ProbeInPanel();
+
+        probe.Invalidate(new RectangleF(5, 4, 20, 10));
+
+        Assert.Equal(new Rectangle(115, 64, 20, 10), window.PendingDirtyForTest);
+        Assert.False(window.PendingWholeWindowForTest);
+    }
+
+    [Fact]
+    public void A_rectangle_is_rounded_outward_and_clipped_to_the_control()
+    {
+        var (window, probe) = ProbeInPanel();
+
+        probe.Invalidate(new RectangleF(70.2f, -5, 30, 12.5f));
+
+        Assert.Equal(new Rectangle(180, 60, 10, 8), window.PendingDirtyForTest);
+        window.TakePendingInvalidation();
+        probe.Invalidate(RectangleF.Empty);
+        probe.Invalidate(new RectangleF(200, 100, 10, 10));
+        Assert.Null(window.PendingDirtyForTest);
+        Assert.False(window.PendingWholeWindowForTest);
+    }
+
+    [Fact]
     public void An_offscreen_render_of_a_shown_tree_keeps_the_paint_record()
     {
         var (window, probe) = ProbeInPanel();
@@ -367,6 +393,25 @@ public class PartialInvalidationSwitchTests
             Assert.True(window.PendingWholeWindowForTest);
             Assert.Null(window.PendingDirtyForTest);
             Assert.True(probe.LastInvalidationForHostTest?.WholeWindow);
+        }
+        finally
+        {
+            PartialRepaint.Enabled = previous;
+        }
+    }
+
+    [Fact]
+    public void The_switch_off_makes_a_rectangle_invalidation_whole_window()
+    {
+        var (window, probe) = PartialInvalidationTests.ProbeInPanel();
+        bool previous = PartialRepaint.Enabled;
+        PartialRepaint.Enabled = false;
+        try
+        {
+            probe.Invalidate(new RectangleF(5, 4, 20, 10));
+
+            Assert.True(window.PendingWholeWindowForTest);
+            Assert.Null(window.PendingDirtyForTest);
         }
         finally
         {

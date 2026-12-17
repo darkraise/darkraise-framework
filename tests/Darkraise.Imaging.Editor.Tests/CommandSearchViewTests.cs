@@ -30,6 +30,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        h.Window.ArrangeForHostTest(1400, 900);
 
         Open(workspace);
 
@@ -37,12 +38,82 @@ public sealed class CommandSearchViewTests
         Assert.True(search.IsOpen);
         Assert.Contains(search.Root, workspace.CanvasHost.Overlay.Children);
         var at = workspace.CanvasHost.OverlayLayout.GetPosition(search.Root);
-        // A canvas wider than the card and its gaps, so the card is its full width and the centring is not 0 == 0.
-        Assert.Equal(800, workspace.Canvas.Width);
+        // An overlay (it covers the canvas) wider than the card and its gaps, so the card is its full width and the
+        // centring is not 0 == 0.
+        var overlay = workspace.CanvasHost.Overlay.Width;
+        Assert.True(overlay > EditorMetrics.SearchWidth + 2 * ThemeManager.Current.SpacingSm);
         Assert.Equal(EditorMetrics.SearchWidth, search.Root.Width);
-        Assert.Equal((800 - EditorMetrics.SearchWidth) / 2, (int)at.Left!.Value);
+        Assert.Equal((overlay - EditorMetrics.SearchWidth) / 2, (int)at.Left!.Value);
         Assert.Equal(ThemeManager.Current.SpacingSm, (int)at.Top!.Value);
         Assert.Equal("", search.Query);
+    }
+
+    // A workspace whose canvas takes the size the window's layout gives it, as in a real host.
+    private static ImageEditorWorkspace DockedUnsized(EditorTestHost h)
+    {
+        var workspace = h.AddWorkspace(sizeCanvas: false);
+        h.Window.Add(workspace.CreateView());
+        return workspace;
+    }
+
+    // The card at the top centre of the canvas host's overlay, as wide as the overlay allows up to its own width.
+    private static void AssertPlacedForTheOverlay(ImageEditorWorkspace workspace)
+    {
+        var overlay = workspace.CanvasHost.Overlay;
+        int gap = ThemeManager.Current.SpacingSm;
+        int width = Math.Min(EditorMetrics.SearchWidth, overlay.Width - 2 * gap);
+        var card = workspace.CommandSearch.Root;
+        Assert.True(workspace.CommandSearch.IsOpen);
+        Assert.Equal(width, card.Width);
+        Assert.Equal((overlay.Width - width) / 2, card.X);
+    }
+
+    [EditorFact]
+    public async Task WithNoDocument_TheSearchIsSizedForTheCanvasHost()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = DockedUnsized(h);
+        h.Window.ArrangeForHostTest(1400, 900);
+        Assert.False(workspace.Canvas.Visible);
+        Assert.True(workspace.CanvasHost.Overlay.Width > EditorMetrics.SearchWidth);
+
+        Open(workspace);
+
+        AssertPlacedForTheOverlay(workspace);
+    }
+
+    [EditorFact]
+    public async Task AfterTheLastDocumentCloses_TheSearchIsSizedForTheHostsNewSize()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = DockedUnsized(h);
+        h.Window.ArrangeForHostTest(1600, 900);
+        await h.OpenAsync(MinimalHostTests.Fixture());
+        h.Window.ArrangeForHostTest(1600, 900);
+        var wide = workspace.Canvas.Width;
+        Assert.Equal(workspace.CanvasHost.Width, wide);
+
+        h.Documents.SetActive(null);
+        h.Window.ArrangeForHostTest(1000, 700);
+        Assert.True(workspace.CanvasHost.Width < wide);
+        Open(workspace);
+
+        AssertPlacedForTheOverlay(workspace);
+    }
+
+    [EditorFact]
+    public async Task AnOpenSearch_FollowsAResizeOfTheHostWhileTheCanvasIsHidden()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = DockedUnsized(h);
+        h.Window.ArrangeForHostTest(1400, 900);
+        Open(workspace);
+        var before = workspace.CommandSearch.Root.X;
+
+        h.Window.ArrangeForHostTest(1000, 700);
+
+        Assert.NotEqual(before, workspace.CommandSearch.Root.X);
+        AssertPlacedForTheOverlay(workspace);
     }
 
     [EditorFact]
@@ -364,14 +435,16 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        h.Window.ArrangeForHostTest(1400, 900);
         Open(workspace);
         var search = workspace.CommandSearch;
-        var canvas = workspace.Canvas;
+        var host = workspace.CanvasHost;
 
-        canvas.ArrangeOverride(new Rectangle(canvas.X, canvas.Y, canvas.Width + 200, canvas.Height));
+        // The canvas fills its host, so it resizes when the host does.
+        host.ArrangeOverride(new Rectangle(host.X, host.Y, host.Width + 200, host.Height));
 
-        var at = workspace.CanvasHost.OverlayLayout.GetPosition(search.Root);
-        Assert.Equal((canvas.Width - search.Root.Width) / 2, (int)at.Left!.Value);
+        var at = host.OverlayLayout.GetPosition(search.Root);
+        Assert.Equal((host.Overlay.Width - search.Root.Width) / 2, (int)at.Left!.Value);
     }
 
     [EditorFact]

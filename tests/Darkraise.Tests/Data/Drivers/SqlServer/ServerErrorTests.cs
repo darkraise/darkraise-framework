@@ -30,8 +30,11 @@ public sealed class ServerErrorTests
                 (2628, "22001"),
                 (8152, "22001"),
                 (8115, "22003"),
+                (512, "21000"),
                 (245, "22018"),
                 (8134, "22012"),
+                (208, "42S02"),
+                (207, "42S22"),
                 (50000, "HY000"),
             }
         )
@@ -66,7 +69,7 @@ public sealed class ServerErrorTests
             ServerErrors.ToException(Error(2627, 14, duplicate), options, null).Message
         );
 
-        foreach (int allowed in new[] { 208, 207, 2714, 3701, 4902, 1913, 547, 515 })
+        foreach (int allowed in new[] { 208, 207, 2714, 3701, 4902, 1913, 547, 515, 1785, 1801, 3702, 8102 })
         {
             const string text = "Invalid object name 'dbo.nope'.";
             DatabaseServerException error = ServerErrors.ToException(Error(allowed, 16, text), options, null);

@@ -60,23 +60,49 @@ internal static class CommitGraphGeometry
     }
 
     // Incoming edges end at the commit dot, outgoing edges start there, pass-through edges span the row.
-    public static IReadOnlyList<GraphSegment> Segments(GraphRow row, float top, float rowHeight, float laneWidth)
+    public static IReadOnlyList<GraphSegment> Segments(GraphRow row, float top, float rowHeight, float laneWidth) =>
+        Segments(row, top, rowHeight, laneWidth, []);
+
+    // Incoming edges, then the lanes passing straight through (replayed from the row's block, then any explicit edge a
+    // hand-built row carries), then outgoing edges: the order the builder emitted its edges in.
+    public static IReadOnlyList<GraphSegment> Segments(
+        GraphRow row,
+        float top,
+        float rowHeight,
+        float laneWidth,
+        List<GraphLane> scratch
+    )
     {
+        row.GetPassThrough(scratch);
         var middle = top + rowHeight / 2f;
         var bottom = top + rowHeight;
-        var segments = new List<GraphSegment>(row.Edges.Count);
+        var segments = new List<GraphSegment>(row.Edges.Count + scratch.Count);
         foreach (var edge in row.Edges)
         {
-            var from = LaneX(edge.FromLane, laneWidth);
-            var to = LaneX(edge.ToLane, laneWidth);
-            segments.Add(
-                edge.Kind switch
-                {
-                    GraphEdgeKind.PassThrough => new GraphSegment(from, top, from, bottom, edge.Color),
-                    GraphEdgeKind.Incoming => new GraphSegment(from, top, to, middle, edge.Color),
-                    _ => new GraphSegment(from, middle, to, bottom, edge.Color),
-                }
-            );
+            if (edge.Kind == GraphEdgeKind.Incoming)
+                segments.Add(
+                    new GraphSegment(LaneX(edge.FromLane, laneWidth), top, LaneX(edge.ToLane, laneWidth), middle, edge.Color)
+                );
+        }
+        foreach (var lane in scratch)
+        {
+            var x = LaneX(lane.Lane, laneWidth);
+            segments.Add(new GraphSegment(x, top, x, bottom, lane.Color));
+        }
+        foreach (var edge in row.Edges)
+        {
+            if (edge.Kind == GraphEdgeKind.PassThrough)
+            {
+                var x = LaneX(edge.FromLane, laneWidth);
+                segments.Add(new GraphSegment(x, top, x, bottom, edge.Color));
+            }
+        }
+        foreach (var edge in row.Edges)
+        {
+            if (edge.Kind is not GraphEdgeKind.Incoming and not GraphEdgeKind.PassThrough)
+                segments.Add(
+                    new GraphSegment(LaneX(edge.FromLane, laneWidth), middle, LaneX(edge.ToLane, laneWidth), bottom, edge.Color)
+                );
         }
         return segments;
     }

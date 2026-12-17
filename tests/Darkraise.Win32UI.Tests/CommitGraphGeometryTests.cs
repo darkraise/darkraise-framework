@@ -1,4 +1,5 @@
 using Darkraise.Git.Graph;
+using Darkraise.Tests.Git;
 using Darkraise.Win32UI.Controls;
 
 namespace Darkraise.Win32UI.Tests;
@@ -220,6 +221,78 @@ public sealed class CommitGraphGeometryTests
         Assert.Equal(
             "02 Jan 2025 03:04",
             CommitGraphGeometry.FormatDate(new DateTimeOffset(2025, 1, 2, 3, 4, 59, TimeSpan.Zero), TimeZoneInfo.Utc)
+        );
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(0)]
+    public void Derived_segments_equal_the_explicit_ones_row_for_row(int seed)
+    {
+        var commits = seed == 0 ? LaneFixtures.ThreeHundredLanes() : LaneFixtures.RandomDag(seed, 2000);
+
+        var rows = LaneLayoutBuilder.Compute(commits);
+        var reference = ReferenceLaneLayout.Compute(commits);
+
+        Assert.Equal(reference.Count, rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            Assert.Equal(
+                CommitGraphGeometry.Segments(reference[i], 0f, 22f, 12f),
+                CommitGraphGeometry.Segments(rows[i], 0f, 22f, 12f)
+            );
+            Assert.DoesNotContain(rows[i].Edges, edge => edge.Kind == GraphEdgeKind.PassThrough);
+        }
+    }
+
+    [Fact]
+    public void Derived_segments_are_right_after_every_batch_of_a_streamed_build()
+    {
+        var commits = LaneFixtures.RandomDag(2, 5000);
+        var reference = ReferenceLaneLayout.Compute(commits);
+        var builder = new LaneLayoutBuilder();
+        var rows = new List<GraphRow>();
+        var scratch = new List<GraphLane>();
+
+        for (var start = 0; start < commits.Count; start += 500)
+        {
+            foreach (var (sha, parents) in commits.Skip(start).Take(500))
+                rows.Add(builder.Add(sha, parents));
+
+            for (var i = 0; i < rows.Count; i++)
+            {
+                Assert.Equal(
+                    CommitGraphGeometry.Segments(reference[i], 0f, 22f, 12f),
+                    CommitGraphGeometry.Segments(rows[i], 0f, 22f, 12f, scratch)
+                );
+                Assert.DoesNotContain(rows[i].Edges, edge => edge.Kind == GraphEdgeKind.PassThrough);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_hand_built_row_s_explicit_pass_through_edge_is_still_drawn()
+    {
+        var row = new GraphRow(
+            1,
+            0,
+            [new(GraphEdgeKind.Incoming, 1, 1, 0), new(GraphEdgeKind.PassThrough, 0, 0, 5), new(GraphEdgeKind.Outgoing, 1, 1, 0)],
+            2
+        );
+
+        var segments = CommitGraphGeometry.Segments(row, top: 0f, rowHeight: 22f, laneWidth: 12f);
+
+        var lane0 = CommitGraphGeometry.LaneX(0, 12f);
+        var lane1 = CommitGraphGeometry.LaneX(1, 12f);
+        Assert.Equal(
+            new[]
+            {
+                new GraphSegment(lane1, 0f, lane1, 11f, 0),
+                new GraphSegment(lane0, 0f, lane0, 22f, 5),
+                new GraphSegment(lane1, 11f, lane1, 22f, 0),
+            },
+            segments
         );
     }
 }

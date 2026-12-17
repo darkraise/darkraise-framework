@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Testing.Query;
 using Bank = Darkraise.Data.Testing.Model.Concurrency;
@@ -412,7 +412,8 @@ public static class ConflictResolution
                     .Database.ExecuteSqlRawAsync(
                         oracle.Scope.Ddl(
                             "UPDATE \"Accounts\" SET \"Balance\" = 81 WHERE \"Id\" = 4",
-                            "UPDATE `Accounts` SET `Balance` = 81 WHERE `Id` = 4"
+                            "UPDATE `Accounts` SET `Balance` = 81 WHERE `Id` = 4",
+                            "UPDATE [Accounts] SET [Balance] = 81 WHERE [Id] = 4"
                         ),
                         cancellation
                     )
@@ -425,11 +426,18 @@ public static class ConflictResolution
                 uncommitted.GetValue<decimal>(nameof(Bank.Account.Balance)),
                 "inside a user transaction the database values are that transaction's uncommitted row"
             );
-            Check.Equal(
-                75m,
-                (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).Single(a => a.Id == 4).Balance,
-                "another session does not see the uncommitted update"
-            );
+            await oracle
+                .Scope.UnseenElsewhereAsync(
+                    "Accounts",
+                    async () =>
+                        Check.Equal(
+                            75m,
+                            (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).Single(a => a.Id == 4).Balance,
+                            "another session does not see the uncommitted update"
+                        ),
+                    cancellation
+                )
+                .ConfigureAwait(false);
             Check.Equal(75m, dee.Balance, "the entity keeps its value");
             await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
         }

@@ -22,6 +22,8 @@ public static class CanvasControlDriver
 
     public static void HandleLostFocus(this CanvasControl canvas) => canvas.HandleLostFocus();
 
+    public static void HandleCaptureLost(this CanvasControl canvas) => canvas.HandleCaptureLost();
+
     public static void InvalidateOverlay(this CanvasControl canvas) => canvas.InvalidateOverlay();
 
     public static int OverlayRepaintCount(this CanvasControl canvas) => canvas.OverlayRepaintCount;

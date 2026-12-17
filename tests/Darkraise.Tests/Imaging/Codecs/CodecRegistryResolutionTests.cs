@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
@@ -102,6 +103,7 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<TgaCodec>(codec),
             codec => Assert.IsType<PnmCodec>(codec),
             codec => Assert.IsType<QoiCodec>(codec),
+            codec => Assert.IsType<DdsCodec>(codec),
             codec => Assert.IsType<AvifCodec>(codec)
         );
         Assert.Equal(registry.Codecs, registry.ToBuilder().Build().Codecs);

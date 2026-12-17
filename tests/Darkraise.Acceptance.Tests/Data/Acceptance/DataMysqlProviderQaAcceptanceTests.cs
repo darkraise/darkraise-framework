@@ -3963,6 +3963,7 @@ public sealed class QaGuardTests
         [
             Path.Combine(data, "Providers", "Postgres"),
             Path.Combine(data, "Providers", "MySql"),
+            Path.Combine(data, "Providers", "SqlServer"),
             Path.Combine(data, "Drivers", "Postgres"),
             Path.Combine(data, "Drivers", "MySql"),
             Path.Combine(data, "Drivers", "SqlServer"),
@@ -3973,6 +3974,8 @@ public sealed class QaGuardTests
             "PostgresContextOptionsBuilder.cs",
             "MySqlDbContextOptionsExtensions.cs",
             "MySqlContextOptionsBuilder.cs",
+            "SqlServerDbContextOptionsExtensions.cs",
+            "SqlServerContextOptionsBuilder.cs",
         ];
         List<string> faults = [];
         int scanned = 0;
@@ -4036,7 +4039,7 @@ public sealed class QaGuardTests
 
         // The repository's rows: the only files that run such statements are the documented exceptions.
         string behaviour = Path.Combine(Root(), "tests", "Darkraise.Data.Testing", "Behaviour");
-        string[] allowed = ["MySqlServerScope.cs", "Connecting.cs", "ResetProbe.cs", "Resetting.cs"];
+        string[] allowed = ["MySqlServerScope.cs", "SqlServerServerScope.cs", "Connecting.cs", "ResetProbe.cs", "Resetting.cs"];
         System.Text.RegularExpressions.Regex serverWide = new(
             @"\b(SET\s+(GLOBAL|PERSIST)|CREATE\s+USER)\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase

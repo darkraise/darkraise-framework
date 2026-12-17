@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 #pragma warning disable CA1304, CA1311 // the translated side calls the culture member the module maps
 using System.Globalization;
 using Darkraise.Data.Drivers;

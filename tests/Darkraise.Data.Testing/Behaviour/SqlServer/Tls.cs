@@ -79,6 +79,22 @@ public static class Tls
         );
     }
 
+    // A server without TDS 8.0 is a permanent failure that names the mode; the 2022 Linux image is one.
+    public static async Task Sqlserver_tls_strict_not_transient(DatabaseServer server, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        if (!SqlServerServers.RequiresCa(server) || server.Version != "2022")
+            return;
+
+        SqlServerSourceOptions options = SqlServerServers.Options(server, encrypt: SqlServerEncrypt.Strict);
+        options.ConnectTimeout = TimeSpan.FromSeconds(5);
+        DatabaseConnectionException refused = await Check
+            .ThrowsAsync<DatabaseConnectionException>(() => ConnectAsync(options, cancellationToken), "Strict on SQL Server 2022")
+            .ConfigureAwait(false);
+        Check.True(!refused.IsTransient, $"a server without TDS 8.0 is not retried: {refused.Message}");
+        Names(refused, "Encrypt=Strict", "Strict on SQL Server 2022");
+    }
+
     // A5: ServerCertificate replaces chain and name validation with byte equality.
     public static async Task Sqlserver_tls_server_certificate_pinning(DatabaseServer server, CancellationToken cancellationToken)
     {

@@ -1,3 +1,4 @@
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Listing;
 
@@ -145,6 +146,130 @@ public sealed class BranchListingTests : IDisposable
 
         Assert.Equal(new[] { new RemoteInfo("origin", "https://x", null) }, fetchOnly);
         Assert.Equal(new[] { new RemoteInfo("backup", null, "https://y") }, pushOnly);
+    }
+
+    // A bare origin with main; the clone's main is 2 ahead and 1 behind origin/main, even tracks an equal origin/even,
+    // gone tracks a deleted origin/gone, custom's upstream is refs/custom/x on remote ".", local-only has none.
+    private async Task<string> BuildTrackingCloneAsync()
+    {
+        var origin = await _environment.InitRepositoryAsync("origin.git", "--bare");
+        var seed = await _environment.InitRepositoryAsync("seed");
+        await _environment.CommitFileAsync(seed, "s.txt", "s", "seed");
+        await _environment.GitAsync(seed, "remote", "add", "origin", origin);
+        await _environment.GitAsync(seed, "push", "-q", "origin", "main", "main:even", "main:gone");
+        var clone = Path.Combine(_environment.Root, "clone");
+        await _environment.GitAsync(_environment.Root, "clone", "-q", origin, clone);
+        await _environment.GitAsync(clone, "branch", "-q", "--track", "even", "origin/even");
+        await _environment.GitAsync(clone, "branch", "-q", "--track", "gone", "origin/gone");
+        await _environment.GitAsync(clone, "branch", "custom");
+        await _environment.GitAsync(clone, "config", "branch.custom.remote", ".");
+        await _environment.GitAsync(clone, "config", "branch.custom.merge", "refs/custom/x");
+        await _environment.GitAsync(clone, "branch", "local-only");
+        await _environment.CommitFileAsync(seed, "s.txt", "s2", "origin moved on");
+        await _environment.GitAsync(seed, "push", "-q", "origin", "main", ":gone");
+        await _environment.GitAsync(clone, "fetch", "-q", "--prune");
+        await _environment.CommitFileAsync(clone, "c.txt", "c", "local one");
+        await _environment.CommitFileAsync(clone, "c.txt", "c2", "local two");
+        return clone;
+    }
+
+    private sealed class RunRecorder : IGitRunObserver
+    {
+        private readonly List<IReadOnlyList<string>> _started = [];
+
+        public IReadOnlyList<IReadOnlyList<string>> Started
+        {
+            get
+            {
+                lock (_started)
+                    return [.. _started];
+            }
+        }
+
+        public void OnStarted(GitRunStarted run)
+        {
+            lock (_started)
+                _started.Add(run.Arguments);
+        }
+
+        public void OnCompleted(GitRunCompleted run) { }
+    }
+
+    private GitRunner ObservedRunner(RunRecorder runs) =>
+        new(_environment.Runner.Git, new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = runs });
+
+    [Fact]
+    public async Task Without_tracking_no_track_field_is_asked_and_gone_is_exact()
+    {
+        var layout = await LayoutAsync(await BuildTrackingCloneAsync());
+        var runs = new RunRecorder();
+
+        var branches = await GitListing.BranchesAsync(
+            ObservedRunner(runs),
+            layout,
+            new BranchListingOptions { IncludeTracking = false }
+        );
+        var tracked = await GitListing.BranchesAsync(_environment.Runner, layout);
+
+        var listing = Assert.Single(runs.Started, run => run.Contains("for-each-ref"));
+        Assert.DoesNotContain(listing, argument => argument.Contains("upstream:track", StringComparison.Ordinal));
+        Assert.All(branches, branch => Assert.Equal((0, 0), (branch.Ahead, branch.Behind)));
+        Assert.Equal(["gone"], branches.Where(branch => branch.UpstreamGone).Select(branch => branch.Name));
+        var custom = Assert.Single(branches, branch => branch.Name == "custom");
+        Assert.Equal("refs/custom/x", custom.Upstream);
+        var main = Assert.Single(tracked, branch => branch.Name == "main");
+        Assert.Equal((2, 1), (main.Ahead, main.Behind));
+    }
+
+    [Fact]
+    public async Task Tracking_reads_only_the_named_refs()
+    {
+        var layout = await LayoutAsync(await BuildTrackingCloneAsync());
+        var runs = new RunRecorder();
+        var runner = ObservedRunner(runs);
+
+        var tracking = await GitListing.TrackingAsync(runner, layout, ["refs/heads/main", "refs/heads/gone", "refs/heads/ma"]);
+        var empty = await GitListing.TrackingAsync(runner, layout, []);
+
+        Assert.Equal(
+            new Dictionary<string, BranchTracking>
+            {
+                ["refs/heads/main"] = new(2, 1, false),
+                ["refs/heads/gone"] = new(0, 0, true),
+            },
+            tracking
+        );
+        Assert.Empty(empty);
+        Assert.Single(runs.Started);
+        Assert.Contains("for-each-ref", runs.Started[0]);
+    }
+
+    [Fact]
+    public async Task Head_tracking_reads_the_checked_out_branch()
+    {
+        var clone = await BuildTrackingCloneAsync();
+        var layout = await LayoutAsync(clone);
+
+        var onMain = await GitListing.HeadTrackingAsync(_environment.Runner, layout);
+        await _environment.GitAsync(clone, "checkout", "-q", "local-only");
+        var onLocalOnly = await GitListing.HeadTrackingAsync(_environment.Runner, layout);
+        await _environment.GitAsync(clone, "checkout", "-q", "gone");
+        var onGone = await GitListing.HeadTrackingAsync(_environment.Runner, layout);
+        await _environment.GitAsync(clone, "checkout", "-q", "--detach");
+        var detached = await GitListing.HeadTrackingAsync(_environment.Runner, layout);
+        var unborn = await GitListing.HeadTrackingAsync(
+            _environment.Runner,
+            await LayoutAsync(await _environment.InitRepositoryAsync("empty"))
+        );
+
+        Assert.Equal(new BranchTracking(2, 1, false), onMain);
+        Assert.Null(onLocalOnly);
+        Assert.Null(onGone);
+        Assert.Null(detached);
+        Assert.Null(unborn);
+
+        await File.WriteAllTextAsync(Path.Combine(clone, ".git", "HEAD"), "garbage\n");
+        await Assert.ThrowsAsync<GitCommandException>(() => GitListing.HeadTrackingAsync(_environment.Runner, layout));
     }
 
     public void Dispose() => _environment.Dispose();

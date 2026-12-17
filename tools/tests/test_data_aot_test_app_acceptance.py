@@ -114,7 +114,10 @@ class PortableWorkflowTests(unittest.TestCase):
     def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_measured_minimum(self):
         self.assertIsInstance(self.aot.get("timeout-minutes"), int)
         script = " ".join(str(self.aot["run"]).split())
-        self.assertRegex(script, r"--minimum-expected-tests 1394(\s|$)")
+        self.assertRegex(script, r"--minimum-expected-tests \$\{\{ matrix\.minimum \}\}(\s|$)")
+        for name in (self.xunit_job_name, self.job_name):
+            for leg in self.data["jobs"][name]["strategy"]["matrix"]["include"]:
+                self.assertGreater(leg["minimum"], 300, f"{name}: {leg['leg']}")
         match = re.search(r'--results\s+"?([^\s"]+)"?', script)
         self.assertIsNotNone(match, script)
         self.assertTrue(match.group(1).endswith(".trx"), match.group(1))
@@ -154,8 +157,10 @@ class PortableWorkflowTests(unittest.TestCase):
             self.assertEqual(self.xunit["env"][variable], self.aot["env"][variable])
 
     def test_A9_the_required_ids_are_the_compose_files_services(self):
-        for step in (self.xunit, self.aot):
-            ids = set(str(step["env"][REQUIRE_VARIABLE]).split(","))
+        for job_name, step in ((self.xunit_job_name, self.xunit), (self.job_name, self.aot)):
+            self.assertEqual("${{ matrix.servers }}", step["env"][REQUIRE_VARIABLE])
+            legs = self.data["jobs"][job_name]["strategy"]["matrix"]["include"]
+            ids = {server for leg in legs for server in leg["servers"].split(",")}
             self.assertEqual(compose_services(), ids, step["name"])
 
     def test_A9_the_step_after_the_run_compares_the_two_suites_under_the_same_condition(self):
@@ -178,12 +183,13 @@ class PortableWorkflowTests(unittest.TestCase):
                 if str(step.get("uses", "")).startswith("actions/upload-artifact")
             ]
             self.assertEqual("always()", condition(upload))
-            self.assertEqual(upload["with"]["name"], download["with"]["name"])
+            self.assertEqual(upload["with"]["name"].replace("${{ matrix.leg }}", "*"), download["with"]["pattern"])
             self.assertEqual(upload["with"]["path"], download["with"]["path"])
         script = " ".join(str(agree["run"]).split())
         self.assertIn("tools/ci-summary.py --same-counts", script)
-        self.assertRegex(script, r"\bdata=\S*test-results/data\b(?!-)")
-        self.assertRegex(script, r"\bdata-aot=\S*test-results/data-aot\b")
+        self.assertIn("for leg in postgres mysql sqlserver-2022 sqlserver-2025; do", script)
+        self.assertRegex(script, r"\bdata=\S*test-results/data/data-results-\$leg")
+        self.assertRegex(script, r"\bdata-aot=\S*test-results/data-aot/data-aot-results-\$leg")
 
     def test_A9_the_summary_adds_the_suite_under_the_publish_steps_success_and_not_the_directorys_existence(self):
         summary = self.steps[index_of(self.steps, "Summary")]

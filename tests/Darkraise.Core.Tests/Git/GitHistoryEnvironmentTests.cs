@@ -51,6 +51,7 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
     public async Task A_variable_that_changes_ancestry_resolves_to_git(string variable)
     {
         var repository = await CreateAsync();
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
         var layout = await CrossCheckHarness.LayoutAsync(_environment, repository);
         var query = new LogQuery(["HEAD"]);
         Assert.Equal(LogSource.Managed, GitHistory.Resolve(layout, query, LogSource.Managed));

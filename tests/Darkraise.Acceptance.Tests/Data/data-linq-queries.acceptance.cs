@@ -2644,7 +2644,7 @@ public sealed class DataLinqQueriesRepositoryAcceptance
         string workflow = File.ReadAllText(Path.Combine(Root(), ".github/workflows/portable-tests.yml"));
         Assert.Contains("name: Data runs agree", workflow, StringComparison.Ordinal);
         Assert.Contains(
-            "--same-counts data=test-results/data data-aot=test-results/data-aot",
+            "\"data-aot=test-results/data-aot/data-aot-results-$leg-$DATA_CALL\"",
             workflow,
             StringComparison.Ordinal
         );

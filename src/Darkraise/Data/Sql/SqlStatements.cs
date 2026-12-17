@@ -9,11 +9,27 @@ internal readonly record struct SqlTable(string? Schema, string Name);
 
 /// <summary>A column with the store type the model gives it and the kind its binder writes.</summary>
 [Experimental("DRDATA001")]
-internal readonly record struct SqlColumn(string Name, string StoreType, ScalarKind Kind);
+internal readonly record struct SqlColumn(string Name, string StoreType, ScalarKind Kind)
+{
+    /// <summary>The collation the model gives the column; null when it names none.</summary>
+    public string? Collation { get; init; }
+}
 
 /// <summary>An insert of <see cref="Written"/>, returning <see cref="Returning"/>.</summary>
 [Experimental("DRDATA001")]
-internal sealed record InsertStatement(SqlTable Table, IReadOnlyList<SqlColumn> Written, IReadOnlyList<SqlColumn> Returning);
+internal sealed record InsertStatement(SqlTable Table, IReadOnlyList<SqlColumn> Written, IReadOnlyList<SqlColumn> Returning)
+{
+    /// <summary>
+    /// The table's key, each column written or returned; read only when <see cref="HasTriggers"/> is true.
+    /// </summary>
+    public IReadOnlyList<SqlColumn> Key { get; init; } = [];
+
+    /// <summary>Whether the model declares triggers on the table, so the returned values are read after they ran.</summary>
+    public bool HasTriggers { get; init; }
+
+    /// <summary>The column of <see cref="Written"/> the model has the database number itself; null when none is written.</summary>
+    public string? WrittenIdentity { get; init; }
+}
 
 /// <summary>
 /// A concurrency token a save checks: <see cref="Nullable"/> compares with <c>IS NOT DISTINCT FROM</c>, so a NULL the
@@ -33,6 +49,9 @@ internal sealed record UpdateStatement(
 {
     /// <summary>The tokens checked after the key, each with a parameter after the key's.</summary>
     public IReadOnlyList<SqlTokenColumn> Tokens { get; init; } = [];
+
+    /// <summary>Whether the model declares triggers on the table, as in <see cref="InsertStatement.HasTriggers"/>.</summary>
+    public bool HasTriggers { get; init; }
 }
 
 /// <summary>A delete of the row of <see cref="Key"/>.</summary>

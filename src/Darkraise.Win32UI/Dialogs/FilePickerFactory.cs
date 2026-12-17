@@ -48,6 +48,9 @@ internal static class FilePickerFactory
             ShowFooterDivider = false, // FileBrowserView paints its own hairlines; a second one would double up
         };
 
+        // The name first, as Windows' own file dialog does: a path can be typed at once. Without one, the first field.
+        dialog.InitialFocusField = () => view.NameBox;
+
         var picker = new FilePicker(dialog, view);
         view.Confirmed += path =>
         {

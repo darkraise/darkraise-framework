@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:ity3d.com,2011materials:1 &210#0000
+Material:
+  serial
+  m_ValidKeywords:
+  - _NORMALMAP
+  - _EMISSION
+  m_SavedProperties:
+    serializedVersion: 3
+   c: 0.3
+    - _Sm m_Scale: : 0.3
+    - _Sm m_Scalem m_Scale: {x: 0, y:Offset: {x: 0.3
+    - _Sm m_Scale: {x: 1, yÿÿ1}
+        m_Of 3
+   c: 0.3
+    - _Sm m_Scale: {x:  0, a: 0®75}
+    - VEmissionColoredPrope
+    - _BaseColor: z{r: 1, g: 0.5, b: 0, a: 0.75~}
+    - V1}
+        m_Of 3
+   c: 0.3
+    - _S, y: 0}
+    - _BumpMap:
+       :
+    - _BaseColor: z{r: 1, g: 0.5, b: 0, a: 0.75}
+    - VEmissionColor y: 0}
+    - _BumpMap:
+       :
+    - _BaseColor: z{r: 1, g: 0.5, b: 0, a: 0.75}
+    - VEmiscionColoredPrope
+    - _BaseColor: z{r: 2, g: 0.5, b: 0, a: 0.75}
+    - VEmissis:
+    serials: []

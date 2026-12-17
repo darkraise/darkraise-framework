@@ -420,7 +420,7 @@ public static class SchemaCreation
     private static string TablesLockName(SchemaCreationContext context, string database)
     {
         IReadOnlyList<SqlTable> tables = SchemaOperations.Tables(context.GetModel());
-        DatabaseSchema schema = context.Options.Provider!.Schema;
+        var schema = (SessionLockedSchema)context.Options.Provider!.Schema;
         return schema.LockName(SchemaManager.LockKeys(tables)[^1], database);
     }
 

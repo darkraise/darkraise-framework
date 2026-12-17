@@ -33,6 +33,17 @@ internal static class CrossCheckHarness
         return LogQuery.AllRefs(refs) with { MaxCount = maxCount };
     }
 
+    // C10's oracle: the order git log gives for every ref and HEAD, run after the change under test.
+    public static async Task<IReadOnlyList<string>> OracleAsync(GitTestEnvironment environment, string repository)
+    {
+        var head = await environment.Runner.RunAsync(new GitInvocation(repository, ["rev-parse", "--verify", "-q", "HEAD"]));
+        List<string> arguments = ["log", "--topo-order", "--format=%H", "--branches", "--remotes", "--tags"];
+        if (head.Success)
+            arguments.Add("HEAD");
+        var output = await environment.GitAsync(repository, [.. arguments]);
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     public static async Task<List<string>> GitRecordsAsync(GitRunner runner, RepositoryLayout layout, LogQuery query)
     {
         if (query.Revisions.Count == 0)
@@ -62,11 +73,25 @@ internal static class CrossCheckHarness
         return string.Join('\n', fields);
     }
 
-    public static async Task<List<string>> ManagedRecordsAsync(GitRunner runner, RepositoryLayout layout, LogQuery query)
+    // With incremental set, asserts whether the read ran the incremental walk (C11).
+    public static async Task<List<string>> ManagedRecordsAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        LogQuery query,
+        bool? incremental = null
+    )
     {
         var records = new List<string>();
-        await foreach (var commit in GitHistory.ReadManagedAsync(runner, layout, query))
+        bool? walked = null;
+        await foreach (
+            var commit in GitHistory.ReadManagedAsync(runner, layout, query, walkForTest: walk => walked = walk is not null)
+        )
             records.Add(FormatRecord(commit));
+        if (incremental is bool expected)
+            Assert.True(
+                walked == expected,
+                $"expected the incremental walk: {expected}; it ran: {walked?.ToString() ?? "no walk"}"
+            );
         return records;
     }
 
@@ -97,7 +122,8 @@ internal static class CrossCheckHarness
         GitTestEnvironment environment,
         string repository,
         IReadOnlyList<string>? revisions = null,
-        int? maxCount = null
+        int? maxCount = null,
+        bool? incremental = null
     )
     {
         var layout = await LayoutAsync(environment, repository);
@@ -106,7 +132,7 @@ internal static class CrossCheckHarness
         Assert.True(reason is null, $"the managed reader was not chosen: {reason}");
 
         var git = await GitRecordsAsync(environment.Runner, layout, query);
-        var managed = await ManagedRecordsAsync(environment.Runner, layout, query);
+        var managed = await ManagedRecordsAsync(environment.Runner, layout, query, incremental);
         AssertSameRecords(git, managed);
         return git;
     }

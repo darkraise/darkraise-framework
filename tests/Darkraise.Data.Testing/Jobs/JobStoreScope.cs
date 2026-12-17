@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Darkraise.Data.Testing.Behaviour.Orm;
@@ -39,7 +39,14 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         Server = server;
         this.configure = configure;
         this.ownsServer = ownsServer;
-        options = Use(new DbContextOptionsBuilder<JobStorageContext>(), server).UseLogger(new CommandLogger(this)).Options;
+        DbContextOptionsBuilder<JobStorageContext> builder = Use(new DbContextOptionsBuilder<JobStorageContext>(), server)
+            .UseLogger(new CommandLogger(this));
+        // Without READ_COMMITTED_SNAPSHOT, off in the test databases, a candidate read and a claim often deadlock on SQL
+        // Server, so the rows need the retries UseDatabaseStorage turns on. The waits are short to keep a row within its
+        // limit, and the count is higher because short waits meet more deadlocks.
+        if (server.By(postgres: false, mysql: false, sqlserver: true))
+            builder.EnableRetryOnFailure(20, TimeSpan.FromMilliseconds(200));
+        options = builder.Options;
         Store = NewStore();
     }
 
@@ -143,30 +150,25 @@ public sealed partial class JobStoreScope : IAsyncDisposable
 #if DATA_DRIVER_MYSQL
             Darkraise.Data.Drivers.MySql.MySqlSource mysql => builder.UseMySql(mysql),
 #endif
+#if DATA_DRIVER_SQLSERVER
+            Darkraise.Data.Drivers.SqlServer.SqlServerSource sqlserver => builder.UseSqlServer(sqlserver),
+#endif
             _ => throw new ArgumentException($"No job store options for the provider {server.Provider}.", nameof(server)),
         };
     }
 
-    /// <summary>The home of a server scope: its schema on PostgreSQL, its database on MySQL.</summary>
+    /// <summary>The home of a server scope: its schema, or on MySQL its database.</summary>
     public static string HomeOf(ServerScope server)
     {
         ArgumentNullException.ThrowIfNull(server);
-#if DATA_DRIVER_POSTGRES
-        if (server is PostgresServerScope postgres)
-            return postgres.Schema.Schema;
-#endif
-        return server.DatabaseName;
+        return server.Home;
     }
 
-    /// <summary>
-    /// <paramref name="sql"/> for the scope's provider: on MySQL every double quote becomes a backtick, so a hand-written
-    /// text quotes its identifiers once for both.
-    /// </summary>
+    /// <summary><paramref name="sql"/> with its double-quoted identifiers quoted as the scope's provider writes them.</summary>
     public static string Q(ServerScope server, string sql)
     {
         ArgumentNullException.ThrowIfNull(server);
-        ArgumentNullException.ThrowIfNull(sql);
-        return server.Provider == "mysql" ? sql.Replace('"', '`') : sql;
+        return server.Quoted(sql);
     }
 
     /// <inheritdoc cref="Q(ServerScope, string)"/>
@@ -178,7 +180,7 @@ public sealed partial class JobStoreScope : IAsyncDisposable
     /// </summary>
     public async Task<string> StoredNamesAsync(string names, CancellationToken cancellation)
     {
-        if (Provider != "mysql")
+        if (Server.By(postgres: true, mysql: false, sqlserver: true))
             return names;
         IReadOnlyList<object?[]> setting = await Server
             .ReadAsync("SELECT @@lower_case_table_names", cancellation)

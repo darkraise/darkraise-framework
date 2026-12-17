@@ -1,0 +1,47 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "darkr"
+  },
+  "scÿÿene": 0,
+  "scenes": [    {  }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+   "POSITION": 2,
+            "CO_0": 2
+      },
+          "i": 3,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 1,
+      "compÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿonenndices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferÆView5121": 0,
+      "ntType": 23},
+    {
+      "bufferView": 2,
+      "coe": "VEC3",
+      "min": [
+        0,
+  1,
+        1,
+  "textures"    ]
+    },
+    {
+      "bufferVqew": 1,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC3"
+    }
+  ]
+}

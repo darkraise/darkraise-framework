@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 public sealed class Note
@@ -107,6 +107,8 @@ public sealed class SavingContext(DbContextOptions<SavingContext> options) : DbC
             stamp.Property(s => s.Id).ValueGeneratedNever();
             // MySQL's model rules want a default on a column the database generates.
             stamp.Property(s => s.Version).ValueGeneratedOnAddOrUpdate().HasDefaultValueSql("1");
+            // SQL Server reads the values of a table with triggers back after them; the others ignore the declaration.
+            stamp.ToTable(table => table.HasTrigger("drt_bump"));
         });
         modelBuilder.Entity<Coded>(coded => coded.Property(c => c.Id).ValueGeneratedNever());
         modelBuilder.Entity<DefaultsOnly>(defaults => defaults.Property(d => d.Created).HasDefaultValueSql("now()"));

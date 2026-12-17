@@ -122,6 +122,7 @@ internal static class DirectWriteShaper
 internal sealed class GlyphRunData : IDisposable
 {
     internal IntPtr FontFace;
+    internal bool HasColorGlyphs;
     internal required float EmSize,
         X,
         Y;
@@ -211,6 +212,7 @@ internal sealed partial class GlyphCapture(int textLength) : IDWriteTextRenderer
             int count = (int)run.GlyphCount;
             var data = new GlyphRunData
             {
+                HasColorGlyphs = HasColorImages(run.FontFace),
                 EmSize = run.FontEmSize,
                 X = x,
                 Y = y,
@@ -242,5 +244,23 @@ internal sealed partial class GlyphCapture(int textLength) : IDWriteTextRenderer
         foreach (var run in Runs)
             run.Dispose();
         Runs.Clear();
+    }
+
+    private static unsafe bool HasColorImages(IntPtr fontFace)
+    {
+        var iid = new Guid("27F2A904-4EB8-441D-9678-0563F53E3E2F");
+        if (Marshal.QueryInterface(fontFace, in iid, out var face4) < 0)
+            return true;
+        try
+        {
+            // MSVC places the parameterless GetGlyphImageFormats overload at slot 50.
+            var table = *(void***)face4;
+            var formats = ((delegate* unmanaged[Stdcall]<IntPtr, uint>)table[50])(face4);
+            return formats == 0 || (formats & ~3u) != 0;
+        }
+        finally
+        {
+            Marshal.Release(face4);
+        }
     }
 }

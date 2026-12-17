@@ -46,6 +46,9 @@ internal sealed class SqlServerRowReader : RowReader
     private ErrorToken? _error;
     private bool _disposed;
 
+    // The text may hold statements that finish without a count, so what it committed is never known.
+    private readonly bool _commitsUnseen;
+
     // A statement finished with a count (a DONE or DONEINPROC with Count and without Error), and did so before _error.
     private bool _counted;
     private bool _errorAfterCount;
@@ -58,12 +61,19 @@ internal sealed class SqlServerRowReader : RowReader
     private int _errorCall;
     private bool _nextIsCall;
 
-    internal SqlServerRowReader(SqlServerConnection connection, TokenReader tokens, bool batch = false, BatchWrap? wrap = null)
+    internal SqlServerRowReader(
+        SqlServerConnection connection,
+        TokenReader tokens,
+        bool batch = false,
+        BatchWrap? wrap = null,
+        bool commitsUnseen = false
+    )
     {
         _connection = connection;
         _tokens = tokens;
         _batch = batch;
         _wrap = wrap;
+        _commitsUnseen = commitsUnseen;
         _autocommit = wrap is null && !connection.InTransaction;
     }
 
@@ -325,7 +335,7 @@ internal sealed class SqlServerRowReader : RowReader
             throw Mismatch(ordinal, nameof(GetDecimal));
         }
 
-        return Codecs.TryReadDecimal(data, column.Scale, out decimal value) switch
+        return Codecs.TryReadDecimal(data, column.Scale, out decimal value, _connection.RoundsDecimals) switch
         {
             Codecs.DecimalRead.Ok => value,
             Codecs.DecimalRead.OutOfRange => throw new InvalidCastException(
@@ -367,7 +377,7 @@ internal sealed class SqlServerRowReader : RowReader
 
     public override TimeSpan GetTimeSpan(int ordinal) => new(Time(ordinal, nameof(GetTimeSpan)));
 
-    // Unspecified: SQL Server stores a wall clock (spec §3.6).
+    // Unspecified: SQL Server stores a wall clock (spec §3.6); a datetime2 as the connection's DateTimeReadKind.
     public override DateTime GetDateTime(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTime));
@@ -378,6 +388,7 @@ internal sealed class SqlServerRowReader : RowReader
         {
             case ColumnMetadata.DateTime2N:
                 read = Codecs.TryReadDateTime2(data, column.Scale, out value);
+                value = DateTime.SpecifyKind(value, _connection.DateTimeReadKind);
                 break;
             case ColumnMetadata.DateN:
                 read = Codecs.TryReadDate(data, out DateOnly date);
@@ -511,7 +522,10 @@ internal sealed class SqlServerRowReader : RowReader
             return Broken(e);
         }
 
-        Exception outcome = _connection.Attention.Outcome(outcomeUnknown: _autocommit && _counted);
+        Exception outcome = _connection.Attention.Outcome(
+            outcomeUnknown: _autocommit && (_counted || _commitsUnseen),
+            finishedSeen: _counted
+        );
         ErrorToken? error = _error;
         _error = null;
         _state = State.Finished;
@@ -699,7 +713,7 @@ internal sealed class SqlServerRowReader : RowReader
                 error,
                 _connection.Options,
                 _batch ? _errorCall : null,
-                afterCountedStatement: _autocommit && _errorAfterCount
+                afterCountedStatement: _autocommit && (_errorAfterCount || _commitsUnseen)
             );
         }
     }

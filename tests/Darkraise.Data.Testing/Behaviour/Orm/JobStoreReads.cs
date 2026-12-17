@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Testing.Jobs;
 using Darkraise.Jobs;
 
@@ -293,12 +293,14 @@ public static class JobStoreReads
                     $"CREATE FUNCTION {home}.drt_refuse_insert() RETURNS trigger LANGUAGE plpgsql AS "
                         + "'BEGIN RAISE EXCEPTION ''refused'' USING ERRCODE = ''23505''; END'",
                     "CREATE TRIGGER drt_refuse BEFORE INSERT ON `RecurringJobs` FOR EACH ROW "
-                        + "SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO = 1062, MESSAGE_TEXT = 'refused'"
+                        + "SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO = 1062, MESSAGE_TEXT = 'refused'",
+                    "CREATE TRIGGER drt_refuse ON [RecurringJobs] INSTEAD OF INSERT AS "
+                        + "INSERT INTO [RecurringJobs] SELECT * FROM inserted UNION ALL SELECT * FROM inserted"
                 ),
                 cancellation
             )
             .ConfigureAwait(false);
-        if (schema.Provider != "mysql")
+        if (schema.By(postgres: true, mysql: false, sqlserver: false))
         {
             await schema
                 .ExecuteAsync(

@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.ChangeTracking;
 using static Darkraise.Data.Testing.Behaviour.Orm.SavingFailures;
 
@@ -10,7 +10,8 @@ public static class ContextTransactions
     private static string CodedTable(ServerScope scope) =>
         scope.Ddl(
             "CREATE TABLE \"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
-            "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL UNIQUE)"
+            "CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL UNIQUE)",
+            "CREATE TABLE [Coded] ([Id] int PRIMARY KEY, [Code] nvarchar(255) NOT NULL UNIQUE)"
         );
 
     public static async Task Failed_save_in_transaction_rolls_back_to_savepoint(

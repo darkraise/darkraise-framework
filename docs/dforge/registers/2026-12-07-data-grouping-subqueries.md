@@ -1,5 +1,7 @@
 # Data grouping, set operations and subqueries — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 17, R30; relationships spec (docs/dforge/specs/2026-12-06-data-relationships-design.md) decision 4, §2 Out and §3.6, which hand forms to epic 17; relationships register (docs/dforge/registers/2026-12-06-data-relationships.md) row 21
 **Covers:** docs/dforge/specs/2026-12-07-data-grouping-subqueries-design.md
 

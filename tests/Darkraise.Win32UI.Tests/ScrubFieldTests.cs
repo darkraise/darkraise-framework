@@ -74,6 +74,9 @@ public class ScrubFieldTests
     [Fact]
     public void TheDefaultSizeIsMd() => Assert.Equal(ScrubFieldSize.Md, new ScrubField().Size);
 
+    [Fact]
+    public void Escape_EndsTheEdit_AndGoesNoFurther() => Assert.True(new ScrubField().CancelConsumesEscape);
+
     // ── Scrub ──
 
     [Fact]

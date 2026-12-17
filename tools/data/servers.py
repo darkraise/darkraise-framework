@@ -80,6 +80,9 @@ MYSQL_ROLES = {
 SQLSERVER_ROLES = {
     "admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"},
 }
+# The databases of the rows every provider runs, and their COLLATE clauses: one compares text as C# does, one as the
+# server's default collation does. READ_COMMITTED_SNAPSHOT stays off in both, the server's default and the harder case.
+SQLSERVER_ORM_DATABASES = {"darkraise_orm": " collate Latin1_General_100_BIN2", "darkraise_orm_ci": ""}
 # mssql.conf reads tlsprotocols as a space-separated list: "1.2,1.3" is one unknown version, and every encrypted login then
 # hangs. SQL Server 2022 on Linux hangs TDS 7 logins whose client offers TLS 1.3 inside pre-login, so it gets 1.2 alone.
 SQLSERVER_TLS_PROTOCOLS = {"2025": "1.2 1.3"}
@@ -300,16 +303,32 @@ def _sqlserver_setup(service):
         f"begin create user [{user}] for login [{user}]; alter role db_owner add member [{user}]; end"
     )
     admin = SQLSERVER_ROLES["admin"]
+    orm_databases = "".join(
+        f"if not exists (select 1 from sys.databases where name = N'{name}') create database [{name}]{collate}; "
+        for name, collate in SQLSERVER_ORM_DATABASES.items()
+    )
+    # A scope of such a row creates its own schema and login there, and ends that login's sessions when it goes.
+    orm_owner = "".join(
+        f"exec(N'use [{name}]; if not exists (select 1 from sys.database_principals where name = N''{admin['user']}'') "
+        f"begin create user [{admin['user']}] for login [{admin['user']}]; alter role db_owner add member [{admin['user']}]; end'); "
+        for name in SQLSERVER_ORM_DATABASES
+    )
     # `use` is resolved when the batch is compiled, before the database exists, so it runs in a batch of its own.
     return (
         f"if not exists (select 1 from sys.databases where name = N'{database}') create database [{database}]; "
+        f"{orm_databases}"
         f"ALTER DATABASE [{database}] SET ALLOW_SNAPSHOT_ISOLATION ON; "
         f"if not exists (select 1 from sys.server_principals where name = N'{user}') "
         f"create login [{user}] with password = N'{password}', check_policy = off, default_database = [{database}]; "
         f"if not exists (select 1 from sys.server_principals where name = N'{admin['user']}') "
         f"CREATE LOGIN {admin['user']} with password = N'{admin['password']}', check_policy = off, default_database = [{database}]; "
         f"GRANT ALTER SETTINGS TO {admin['user']}; "
-        f"GRANT VIEW SERVER STATE TO {admin['user']}; "
+        f"GRANT VIEW SERVER STATE TO {admin['user']} with grant option; "
+        f"GRANT ALTER ANY LOGIN TO {admin['user']}; "
+        # For the rows whose context creates and drops its own database.
+        f"GRANT CREATE ANY DATABASE TO {admin['user']}; "
+        f"GRANT ALTER ANY CONNECTION TO {admin['user']}; "
+        f"{orm_owner}"
         "exec(N'use [{}]; {}');".format(database, in_database.replace("'", "''"))
     )
 
@@ -1441,6 +1460,12 @@ def connection(args):
     if entry is None:
         return 1
     database = args.database or entry["database"]
+    if args.role is not None:
+        role = entry["roles"].get(args.role)
+        if role is None:
+            print(f"servers: {args.id} has no role {args.role}", file=sys.stderr)
+            return 1
+        entry = {**entry, **role}
     if entry.get("provider") == "postgres":
         print(
             f"Host={entry['host']};Port={entry['port']};Username={entry['user']};Password={entry['password']};"
@@ -1470,8 +1495,8 @@ DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
 def database_absent(args):
-    """Exit 0 when the MySQL server holds no database of the name. For a Compose server the query runs in the server's
-    own container, because the runner may have no mysql client; for native-up's server, through the zip's client."""
+    """Exit 0 when the MySQL or SQL Server server holds no database of the name. For a Compose server the query runs in
+    the server's own container, because the runner may have no client; for native-up's server, through its own client."""
     if not DATABASE_NAME.match(args.database):
         print(f"servers: invalid database name {args.database!r}", file=sys.stderr)
         return 2
@@ -1482,8 +1507,16 @@ def database_absent(args):
     entry = _server_entry(args.out, args.id)
     if entry is None:
         return 1
+    if entry.get("provider") == "sqlserver":
+        query = f"set nocount on; select count(*) from sys.databases where name = N'{args.database}'"
+        if args.id == SQLSERVER_EXPRESS_ID:
+            return _absence(args, *_sqlserver_query(query))
+        # SQLCMDPASSWORD keeps the password off the client's command line, as MYSQL_PWD does below.
+        command = _compose(project, "exec", "-T", "-e", f"SQLCMDPASSWORD={entry['password']}", args.id, SQLCMD, "-S", "127.0.0.1",
+                           "-U", entry["user"], "-C", "-b", "-h", "-1", "-W", "-Q", query)
+        return _absence(args, *_capture(command))
     if entry.get("provider") != "mysql":
-        print(f"servers: {args.id} is not a MySQL server", file=sys.stderr)
+        print(f"servers: {args.id} is not a MySQL or SQL Server server", file=sys.stderr)
         return 1
     query = f"select count(*) from information_schema.schemata where schema_name = '{args.database}'"
     record = os.path.join(mysql_directory(os.path.abspath(args.out)), MYSQL_RECORD)
@@ -1532,7 +1565,7 @@ def main(argv=None):
     native_up_parser = commands.add_parser("native-up", help="start a throwaway PostgreSQL cluster, MySQL or SQL Server")
     native_down_parser = commands.add_parser("native-down", help="stop and delete the throwaway servers and the servers file")
     connection_parser = commands.add_parser("connection", help="print a PostgreSQL, MySQL or SQL Server server's connection string")
-    absent_parser = commands.add_parser("database-absent", help="exit 0 when a MySQL server holds no database of a name")
+    absent_parser = commands.add_parser("database-absent", help="exit 0 when a MySQL or SQL Server server holds no database of a name")
     for command in (native_up_parser, native_down_parser, connection_parser, absent_parser):
         command.add_argument("--out", default=DEFAULT_SERVERS_FILE, help="the servers file (default: %(default)s)")
     absent_parser.add_argument("--project", help="the Compose project (default: as up and down choose it)")
@@ -1547,6 +1580,7 @@ def main(argv=None):
     native_up_parser.add_argument("--installer", help="the SQL Server Express offline media SQLEXPR_x64_ENU.exe")
     native_up_parser.add_argument("--timeout", type=int, default=180, help="seconds the cluster has to become ready (default: 180)")
     connection_parser.add_argument("--database", help="the database to name (default: the server's)")
+    connection_parser.add_argument("--role", help="the role of the servers file to log in as (default: the server's user)")
     connection_parser.add_argument("id", help="the server's id in the servers file")
     args = parser.parse_args(argv)
     try:

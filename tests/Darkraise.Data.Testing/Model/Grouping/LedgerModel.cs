@@ -102,7 +102,7 @@ public class LedgerContext(DbContextOptions options) : DbContext(options)
         modelBuilder.Entity<Order>().ToTable(nameof(Order));
         modelBuilder.Entity<Order>().HasOne(o => o.Customer).WithMany(c => c.Orders).HasForeignKey(o => o.CustomerId);
         modelBuilder.Entity<Order>().HasOne(o => o.Backup).WithMany().HasForeignKey(o => o.BackupId);
-        if (Options.Provider?.ProductName != "MySQL")
+        if (Options.By(postgres: true, mysql: false, sqlserver: false))
             modelBuilder.Entity<Order>().Property(o => o.LocalStamp).HasColumnType("timestamp");
         modelBuilder.Entity<Line>().ToTable(nameof(Line));
         modelBuilder.Entity<OrderView>().HasNoKey().ToView(nameof(OrderView));

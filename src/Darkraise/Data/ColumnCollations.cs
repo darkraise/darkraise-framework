@@ -32,14 +32,19 @@ internal static class ColumnCollations
                     "remove the UseCollation call."
                 );
             else if (mapping.CollationProblem(own) is { } problem)
-                failures.Add(type.ClrType, property.Name, problem, "name a collation the server has, such as utf8mb4_0900_bin.");
+                failures.Add(
+                    type.ClrType,
+                    property.Name,
+                    problem,
+                    $"name a collation the server has, such as {mapping.CollationExample}."
+                );
         }
         if (modelCollation is not null && types.Count > 0 && mapping.CollationProblem(modelCollation) is { } modelProblem)
             failures.Add(
                 types[0].ClrType,
                 null,
                 "ModelBuilder.UseCollation: " + modelProblem,
-                "name a collation the server has, such as utf8mb4_0900_bin."
+                $"name a collation the server has, such as {mapping.CollationExample}."
             );
 
         Dictionary<RuntimeProperty, string> inherited = new(ReferenceEqualityComparer.Instance);

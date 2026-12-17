@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Darkraise.Git.Execution;
@@ -39,13 +40,20 @@ public sealed record StatusEntry(
 
 public sealed record BranchStatus(string? Head, string? Upstream, int Ahead, int Behind, bool IsDetached);
 
-public sealed record StatusSnapshot(BranchStatus Branch, IReadOnlyList<StatusEntry> Entries);
+public sealed record StatusSnapshot(BranchStatus Branch, IReadOnlyList<StatusEntry> Entries)
+{
+    // The read stopped at StatusOptions.UntrackedLimit untracked entries; more exist.
+    public bool IsUntrackedTruncated { get; init; }
+}
 
 public sealed record StatusOptions
 {
     public bool IncludeUntracked { get; init; } = true;
 
     public bool IgnoreSubmoduleDirt { get; init; }
+
+    // The most untracked entries a read returns; null for no cap. Tracked, renamed and unmerged entries are never capped.
+    public int? UntrackedLimit { get; init; }
 }
 
 public static class GitStatus
@@ -60,6 +68,8 @@ public static class GitStatus
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
         options ??= new StatusOptions();
+        if (options.UntrackedLimit is { } limit)
+            ArgumentOutOfRangeException.ThrowIfNegative(limit, nameof(options));
 
         // --renames overrides status.renames=false; untracked files are listed one by one, not as directories.
         string[] arguments =
@@ -72,73 +82,178 @@ public static class GitStatus
             options.IncludeUntracked ? "--untracked-files=all" : "--untracked-files=no",
             options.IgnoreSubmoduleDirt ? "--ignore-submodules=dirty" : "--ignore-submodules=none",
         ];
+        var reader = new StatusRecordReader(options.UntrackedLimit);
         var result = await runner
-            .RunAsync(new GitInvocation(layout.CommandDirectory, arguments), cancellationToken)
+            .RunStreamingAsync(
+                new GitInvocation(layout.CommandDirectory, arguments),
+                chunk => reader.Read(chunk.Span),
+                cancellationToken
+            )
             .ConfigureAwait(false);
         if (!result.Success)
             throw new GitCommandException(result);
-        return Parse(result.StandardOutput);
+        return reader.Finish();
+    }
+
+    public static async Task<bool> HasChangesAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken = default
+    ) => (await ReadFirstEntryAsync(runner, layout, cancellationToken).ConfigureAwait(false)).HasChanges;
+
+    // Without --branch every record is an entry, so the first byte of output answers the question and git is stopped
+    // there rather than left to list a large work tree.
+    internal static async Task<(bool HasChanges, GitRunResult Run)> ReadFirstEntryAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        string[] arguments = ["status", "--porcelain=v2", "-z", "--untracked-files=normal", "--ignore-submodules=dirty"];
+        var hasChanges = false;
+        var result = await runner
+            .RunStreamingAsync(
+                new GitInvocation(layout.CommandDirectory, arguments),
+                chunk =>
+                {
+                    hasChanges |= !chunk.IsEmpty;
+                    return !hasChanges;
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (!result.Success)
+            throw new GitCommandException(result);
+        return (hasChanges, result);
+    }
+
+    internal static StatusSnapshot Parse(ReadOnlySpan<byte> output)
+    {
+        var reader = new StatusRecordReader(untrackedLimit: null);
+        reader.Read(output);
+        return reader.Finish();
     }
 
     // porcelain v2 with -z: "1 XY sub mH mI mW hH hI path", "2 XY sub mH mI mW hH hI Xscore path" followed by
     // the original path as its own record, "u XY sub m1 m2 m3 mW h1 h2 h3 path", "? path", "# branch.* value".
-    internal static StatusSnapshot Parse(ReadOnlySpan<byte> output)
+    // Output arrives in chunks that can split a record, so a partial record is carried over to the next chunk.
+    internal sealed class StatusRecordReader(int? untrackedLimit)
     {
-        var records = Encoding.UTF8.GetString(output).Split('\0');
-        string? head = null;
-        string? upstream = null;
-        int ahead = 0,
-            behind = 0;
-        var detached = false;
-        var entries = new List<StatusEntry>();
-        for (var i = 0; i < records.Length; i++)
+        private readonly ArrayBufferWriter<byte> _carry = new();
+        private readonly List<StatusEntry> _entries = [];
+        private string[]? _renameFields;
+        private string? _head;
+        private string? _upstream;
+        private int _ahead;
+        private int _behind;
+        private bool _detached;
+        private int _untracked;
+        private bool _truncated;
+
+        // False once the record after the limit-th untracked one arrives: the caller stops reading there.
+        public bool Read(ReadOnlySpan<byte> chunk)
         {
-            var record = records[i];
+            if (_truncated)
+                return false;
+            while (!chunk.IsEmpty)
+            {
+                var end = chunk.IndexOf((byte)0);
+                if (end < 0)
+                {
+                    _carry.Write(chunk);
+                    return true;
+                }
+                bool more;
+                if (_carry.WrittenCount > 0)
+                {
+                    _carry.Write(chunk[..end]);
+                    more = Record(_carry.WrittenSpan);
+                    _carry.ResetWrittenCount();
+                }
+                else
+                {
+                    more = Record(chunk[..end]);
+                }
+                if (!more)
+                    return false;
+                chunk = chunk[(end + 1)..];
+            }
+            return true;
+        }
+
+        // The text after the last NUL is a record too, as String.Split would make it, so a buffered parse is unchanged.
+        public StatusSnapshot Finish()
+        {
+            if (!_truncated)
+            {
+                Record(_carry.WrittenSpan);
+                _carry.ResetWrittenCount();
+                if (_renameFields is { } fields)
+                    _entries.Add(Changed(fields[1], fields[2], fields[9], null));
+            }
+            return new StatusSnapshot(new BranchStatus(_head, _upstream, _ahead, _behind, _detached), _entries)
+            {
+                IsUntrackedTruncated = _truncated,
+            };
+        }
+
+        private bool Record(ReadOnlySpan<byte> bytes)
+        {
+            var record = Encoding.UTF8.GetString(bytes);
+            if (_renameFields is { } fields)
+            {
+                _renameFields = null;
+                _entries.Add(Changed(fields[1], fields[2], fields[9], record));
+                return true;
+            }
             if (record.Length < 2)
-                continue;
+                return true;
             switch (record[0])
             {
                 case '#':
-                    ReadHeader(record, ref head, ref upstream, ref ahead, ref behind, ref detached);
+                    ReadHeader(record, ref _head, ref _upstream, ref _ahead, ref _behind, ref _detached);
                     break;
                 case '1':
                 {
-                    var fields = Fields(record, 9);
-                    entries.Add(Changed(fields[1], fields[2], fields[8], null));
+                    var changed = Fields(record, 9);
+                    _entries.Add(Changed(changed[1], changed[2], changed[8], null));
                     break;
                 }
                 case '2':
-                {
-                    var fields = Fields(record, 10);
-                    var original = i + 1 < records.Length ? records[++i] : null;
-                    entries.Add(Changed(fields[1], fields[2], fields[9], original));
+                    _renameFields = Fields(record, 10);
                     break;
-                }
                 case 'u':
                 {
-                    var fields = Fields(record, 11);
-                    entries.Add(
+                    var unmerged = Fields(record, 11);
+                    _entries.Add(
                         new StatusEntry(
-                            fields[10],
+                            unmerged[10],
                             null,
-                            FileState.Unmerged | State(fields[1][0]),
-                            FileState.Unmerged | State(fields[1][1]),
+                            FileState.Unmerged | State(unmerged[1][0]),
+                            FileState.Unmerged | State(unmerged[1][1]),
                             IsUntracked: false,
                             IsConflicted: true,
-                            Submodule(fields[2])
+                            Submodule(unmerged[2])
                         )
                     );
                     break;
                 }
                 case '?':
-                    entries.Add(
+                    if (_untracked == untrackedLimit)
+                    {
+                        _truncated = true;
+                        return false;
+                    }
+                    _untracked++;
+                    _entries.Add(
                         new StatusEntry(record[2..], null, FileState.None, FileState.None, true, false, SubmoduleChange.None)
                     );
                     break;
             }
+            return true;
         }
-
-        return new StatusSnapshot(new BranchStatus(head, upstream, ahead, behind, detached), entries);
     }
 
     private static string[] Fields(string record, int count)

@@ -167,12 +167,12 @@ internal static class SqlServerTls
                 e
             ),
             // A server that refuses TDS 8.0 (SQL Server 2022 on Linux) closes the socket the same way a network break
-            // does, so the failure stays transient and the message names the likelier cause.
+            // does. Retrying never helps against the first, so under Strict the failure is permanent.
             IOException => new DatabaseConnectionException(
                 strict
-                    ? "The connection to the server broke during the TLS handshake; under Encrypt=Strict, a server that does not support TDS 8.0 closes it this way."
+                    ? "The connection to the server broke during the TLS handshake; a server that does not support TDS 8.0 closes it this way under Encrypt=Strict, so the open is not retried. Use Encrypt=Mandatory with such a server."
                     : "The connection to the server broke during the TLS handshake.",
-                isTransient: true,
+                isTransient: !strict,
                 outcomeUnknown: false,
                 e
             ),

@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 #pragma warning disable CA1304, CA1309, CA1310, CA1311, CA1862 // the oracle compares ordinal strings and the translated side calls the culture members the module maps
 using System.Globalization;
 using Darkraise.Data.ChangeTracking;
@@ -1497,7 +1497,9 @@ public static class DataGroupingSubqueriesServerAcceptance
         List<Led.Customer> mixed = await raw
             .Customers.Where(c => c.Id <= 2)
             .Union(
-                raw.Database.SqlQueryRaw<Led.Customer>(oracle.Scope.Ddl("SELECT * FROM \"Customer\"", "SELECT * FROM `Customer`"))
+                raw.Database.SqlQueryRaw<Led.Customer>(
+                    oracle.Scope.Ddl("SELECT * FROM \"Customer\"", "SELECT * FROM `Customer`", "SELECT * FROM [Customer]")
+                )
             )
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
@@ -1506,7 +1508,11 @@ public static class DataGroupingSubqueriesServerAcceptance
         await using Led.LedgerContext rawFirst = oracle.Ledger();
         List<Led.Customer> reversed = await rawFirst
             .Database.SqlQueryRaw<Led.Customer>(
-                oracle.Scope.Ddl("SELECT * FROM \"Customer\" WHERE \"Id\" <= 2", "SELECT * FROM `Customer` WHERE `Id` <= 2")
+                oracle.Scope.Ddl(
+                    "SELECT * FROM \"Customer\" WHERE \"Id\" <= 2",
+                    "SELECT * FROM `Customer` WHERE `Id` <= 2",
+                    "SELECT * FROM [Customer] WHERE [Id] <= 2"
+                )
             )
             .Union(rawFirst.Customers)
             .ToListAsync(cancellation)

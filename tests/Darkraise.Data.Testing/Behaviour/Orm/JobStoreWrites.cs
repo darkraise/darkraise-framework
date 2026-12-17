@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
@@ -380,7 +380,14 @@ public static class JobStoreWrites
         Check.Equal(1, sent.Count(text => text == "BEGIN"), $"{what}: the transactions begun");
         Check.Equal(1, sent.Count(text => text == "COMMIT"), $"{what}: the transactions committed");
         Check.Equal(1, sent.Count(text => text.Contains("UPDATE ", StringComparison.Ordinal)), $"{what}: the updates");
-        Check.Equal(1, sent.Count(text => text.Contains("SELECT ", StringComparison.Ordinal)), $"{what}: the reads");
+        // SQL Server's update reads its own row count in the same text.
+        Check.Equal(
+            1,
+            sent.Count(text =>
+                text.Contains("SELECT ", StringComparison.Ordinal) && !text.Contains("UPDATE ", StringComparison.Ordinal)
+            ),
+            $"{what}: the reads"
+        );
     }
 
     private static async Task NotRenewedAsync(JobStoreScope scope, JobRecord record, string what, CancellationToken cancellation)

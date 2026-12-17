@@ -1,0 +1,266 @@
+# Models
+
+`Darkraise.Models` holds 3D models as plain data, the readers that load them and a software renderer that draws them.
+It references only .NET and `Darkraise.Imaging` (`FileFormatException`, and for the renderer `PixelBuffer` and the image
+codecs); a model's texture images stay encoded until the renderer decodes them.
+
+## Reading a model
+
+```csharp
+ModelReaderRegistry readers = ModelReaderRegistry.CreateDefault();
+Model model = readers.ReadFile(path);
+
+int triangles = model.Meshes.Sum(mesh => mesh.Primitives.Sum(primitive => primitive.Indices.Length / 3));
+string[] skipped = [.. model.Report.Notes.Select(note => $"{note.Kind}: {note.Message}")];
+```
+
+`ReadFile` picks the reader by signature, then by extension, and resolves the external files the model names beside
+it. `Read` takes an `IByteSource`; give it a `ModelReadOptions.ResolveFile` to reach external files, or each one is
+reported missing. `AddModels()` registers the default registry as a singleton.
+
+## The model
+
+- `Model.Nodes` is the hierarchy: each `ModelNode` has a parent (-1 for none), children, a local transform for row
+  vectors and an optional mesh. `SceneRoots` lists the shown scene's top nodes; `WorldTransform(node)` composes a
+  node's transform with its ancestors'.
+- `ModelMesh.Primitives` are triangle lists. `MeshPrimitive` holds positions, and when present normals, tangents, up to
+  eight texture coordinate sets and `COLOR_0`, each with one element per position, plus three `uint` indices per
+  triangle and a material index (null for the default material). Strips and fans become lists; an unindexed primitive
+  gets indices 0 to n-1.
+- `ModelMaterial` is metallic-roughness with the glTF defaults. Each `TextureSlot` names a texture and the coordinate
+  set it uses; `ModelTexture` names an image and a `TextureSampler`; `ModelImage` holds the encoded bytes, its MIME type
+  (from the bytes when they are PNG or JPEG) and, for an external file, its relative URI.
+- `Model.Skins` lists each `ModelSkin`'s joints (node indices) and inverse bind matrices; a skinned node names its skin,
+  and a skinned primitive holds four `JointInfluences` per vertex. `Model.Animations` lists the clips: each
+  `AnimationChannel` moves one node's translation, rotation or scale, or its mesh's morph target weights
+  (`AnimationPath.Weights`, one value per target per key), through keyed times with step, linear or cubic-spline
+  interpolation; a node whose transform a channel moves keeps its parts as a `Rest` `NodeTransform`.
+- A `MeshPrimitive`'s `Targets` are its morph targets (blend shapes): each `MorphTarget` holds what weight 1 adds to
+  every position, normal and tangent, one delta per vertex, an attribute it does not move being empty. Every primitive
+  of a mesh has the same targets in the same order; `ModelMesh.TargetNames` names them when the file does,
+  `ModelMesh.Weights` holds their rest weights (empty for all zero) and `TargetIndex(name)` finds one.
+- `Model.Report` lists what was skipped and why: ignored optional extensions, points and lines, joint influences past
+  the strongest four (`ReducedInfluences`), animation channels of nodes given as a matrix or of weights for a mesh
+  without morph targets, cameras, texture coordinate sets past eight, missing external files, images neither PNG nor
+  JPEG and material textures with no slot (`SkippedTexture`).
+
+## glTF
+
+`GltfReader` reads glTF 2.0 from `.gltf` (buffers and images as base64 data URIs or external files) and `.glb`. It
+reads every accessor component type, normalised or not, strides and sparse accessors. `KHR_mesh_quantization` is
+and `KHR_materials_emissive_strength` (multiplied into the emissive factor) are
+supported; any other required extension fails with `UnsupportedModelExtensionException`, which names it.
+
+A primitive's `targets` are read as its morph targets (`POSITION`, `NORMAL` and `TANGENT` deltas, sparse accessors
+included, which Blender writes for them when asked), `mesh.weights` as the rest weights and `mesh.extras.targetNames`
+as the names when it holds one string per target. Every primitive of a mesh must have the same number of targets. An
+animation channel of path `weights` is an `AnimationPath.Weights` channel of its node, whose output holds one scalar
+per target per key. A node's own `weights`, which glTF lets override its mesh's, are not read.
+
+## OBJ
+
+`ObjReader` reads Wavefront `.obj` (it has no signature, so the extension picks it) with the MTL libraries it names.
+Each `o` or `g` statement starts a mesh with a root node of its name, and each material used in it a primitive. Faces
+take every corner form (`v`, `v/vt`, `v//vn`, `v/vt/vn`, negative indices count back); a corner of the same position,
+texture coordinate and normal is shared, and a primitive keeps texture coordinates, normals or vertex colours (`v x y z
+r g b`) only when every corner has them. A convex polygon is fanned and a concave one ear-clipped on its plane, up to
+256 corners, past which it is fanned. Texture coordinates turn to glTF's top-left origin. From MTL it reads `Kd`, `d`
+or `Tr` (alpha below 1 blends), `Ke` and `map_Kd` (its options skipped), with metallic 0 and roughness 1. A missing
+library or texture is reported, not fatal; a library or texture named by an absolute path is looked for by its file
+name beside the model. Lines, points and free-form geometry are left out and reported.
+
+## FBX
+
+`FbxReader` reads binary FBX, versions 7000 to 7999 (32-bit offsets before 7500, 64-bit from it, arrays raw or
+zlib-compressed); an ASCII file is refused as unsupported by name. Each `Model` object is a node, its parent the first
+model it is connected under. A node's transform is the FBX SDK's, for row vectors `Sp⁻¹ · S · Sp · Soff · Rp⁻¹ ·
+Rpost⁻¹ · R · Rpre · Rp · Roff · T`: pivots and offsets always, pre- and post-rotation and the rotation order only when
+`RotationActive` is set, as in the SDK. A geometric transform moves the geometry and not the children, so an unnamed
+child node carries it and the mesh. The whole model is converted to Y up, Z front and metres from the file's
+`GlobalSettings` axes and `UnitScaleFactor`, through an unnamed root node when the conversion is not the identity (a
+Blender export in metres needs none); a mirroring conversion rewinds the triangles. Property values a model, material
+or texture does not set come from its type's template in `Definitions`.
+
+A `Mesh` geometry's polygons are split as OBJ's are, one primitive per material slot of the model (its `Material`
+connections in order). Normals, texture coordinate sets (up to four, past which they are reported), colours and
+material slots are read in each mapping mode (`ByPolygonVertex`, `ByVertice`, `ByPolygon`, `AllSame`) and reference
+mode (`Direct`, `IndexToDirect`); an index outside its data gives the default value. Texture coordinates turn to a
+top-left origin, and colours, which FBX writers store in sRGB, to linear. A geometry two models share is read once.
+
+Materials are read as Blender reads its own exporter's: base colour `DiffuseColor × DiffuseFactor` (a diffuse texture
+replaces the colour), roughness `1 − √Shininess / 10`, metalness `ReflectionFactor`, alpha `1 − TransparencyFactor`
+or, when that is 0 or 1, `Opacity`, emissive `EmissiveColor × EmissiveFactor`; alpha below 1, or a texture on the
+transparency, blends. Textures on the diffuse colour, the normal map or bump, and the emissive colour fill their
+slots; any other is reported. A texture's image is its `Video`'s embedded content, or else the file at its relative
+path, else its file name beside the model; a missing one is reported. Cameras, lights and curve geometry are reported
+and not loaded.
+
+A geometry's `BlendShape` deformers are its mesh's morph targets: one per `BlendShapeChannel`, named as the channel
+(without a `Class::` prefix), its rest weight the channel's `DeformPercent` over 100, its deltas those of the channel's
+`Shape` (the last, reached at full weight, when it has in-between shapes) given to every vertex made from a control
+point the shape lists. Normal deltas are kept when the shape has any that is not zero.
+
+A geometry's `Skin` deformer is a `ModelSkin`: a joint per cluster whose bone is a model, its inverse bind matrix the
+cluster's `Transform`, which the file stores in the bone's space (the bone's bind matrix inverted times the mesh's),
+although the FBX SDK presents it globally, as Blender reads it. Each control point keeps its strongest four weights,
+normalised (`ReducedInfluences` when it had more); a control point no cluster weighs follows the mesh's node, added as
+a joint with an identity inverse bind matrix.
+
+Each `AnimationStack` is a clip, named as the stack, starting at 0 at the stack's start. Its layers blend in order: the
+first is the base; an override layer moves each value towards its own by its weight (an axis it has no curve for
+towards its curve node's default), an additive one adds its value times its weight, or for scale multiplies; a muted
+layer is skipped, and when any layer is solo only solo layers count. Curves on `Lcl Translation`, `Lcl Rotation` and
+`Lcl Scaling` evaluate as the SDK does: a constant key holds its value (or the next one's), a linear key runs straight,
+a cubic key is a Bézier segment along its stored slopes, with its weights when it is weighted, and a TCB key takes its
+slopes from tension, continuity and bias. Each animated node is sampled through its whole transform (pivots, pre- and
+post-rotation, rotation order) at its keys' times and every 1/30 s where a curve is cubic, and each sample is
+decomposed into translation, rotation and scale, which linear channels join; animation of any other property is
+reported. Curves on a blend shape channel's `DeformPercent` are sampled at the same times into one linear weights
+channel for each node whose mesh has the blend shapes; an additive layer adds its percent times its weight.
+
+## Writing GLB
+
+```csharp
+using var output = File.Create(target);
+GlbWriteResult result = GlbWriter.Write(model, output);
+string[] changed = [.. result.Notes.Select(note => $"{note.Kind}: {note.Message}")];
+```
+
+`GlbWriter` (namespace `Darkraise.Models.Gltf`) writes any `Model` as one self-contained GLB: the scene, nodes (a
+`Rest` transform as translation, rotation and scale, any other as a matrix), meshes (16-bit indices up to 65,535
+vertices, 32-bit past it, morph targets as dense accessors with the rest weights and `extras.targetNames`), materials,
+textures with deduplicated samplers, every image embedded, skins and clips, weights channels included. Floats
+are written so that `GltfReader` reads each back bit for bit; a node with a `Rest` reads back with `Rest.ToMatrix()` as
+its local transform, and skin weights within 1e-6, because the reader divides them by their sum. An emissive colour
+above 1 is written through `KHR_materials_emissive_strength` with a power-of-two strength, which keeps it exact.
+`ModelExport.WriteGlb` writes a file through a temporary one, so a failed or cancelled write leaves the target as it
+was.
+
+What glTF cannot hold is left out and listed in `GlbWriteResult.Notes`: an image neither PNG nor JPEG is converted to
+PNG when a codec of `GlbWriteOptions.Codecs` decodes it (`ConvertedImage`), and otherwise its textures' material slots
+are left out (`LeftOutImage`), as are those of an image without data and of a texture without an image
+(`LeftOutTexture`); a primitive without a triangle, and a mesh left with none (`LeftOutPrimitive`); the channels of a
+node given as a matrix, and a clip left with none (`LeftOutAnimation`). A matrix with shear, which glTF forbids, is
+written as it is and reported (`NonTrsMatrix`). A normal scale or occlusion strength without its texture, and an
+alpha cutoff outside `Mask` mode, are not written: glTF keeps them only where they apply. A model that refers to a part it does not hold, holds NaN or infinity
+where JSON needs a number, or needs more than GLB's 4 GiB, is refused with `ArgumentException`.
+
+## Rendering a model
+
+```csharp
+var renderer = new SoftwareRenderer();
+using IPreparedModel prepared = renderer.Prepare(model);
+ModelCamera camera = ModelCamera.Frame(prepared.Bounds, 1280f / 720);
+RenderQuality quality = RenderQuality.For(prepared.TriangleCount, cameraMoving: false);
+
+using PixelBuffer image = PixelBuffer.Allocate(1280, 720, PixelFormat.Bgra8);
+renderer.Render(prepared, camera, image, new RenderOptions { Supersampling = quality.Supersampling });
+```
+
+`IModelRenderer` (namespace `Darkraise.Models.Rendering`) draws a model with no window. `Prepare` flattens the shown
+scene into model space, one copy of a mesh per node that shows it, and decodes the textures; a scene of more than
+`SoftwareRenderer.MaxTriangles` (16,777,216) fails with `ModelLimitExceededException`, and a texture that will not decode
+or is past `TextureLimits` is drawn without and listed in `IPreparedModel.Report`. `Render` fills the whole `Bgra8`
+target, sRGB with straight alpha, behind which `RenderOptions.Background` (transparent by default) shows. A cancelled
+frame leaves the target half drawn. `ModelCamera.Frame` places a camera that shows the whole of a bounding box.
+
+`SoftwareRenderer` draws on every core. Vertices are transformed once; triangles are clipped at the near and far planes
+and at a guard band around the image, back faces culled unless the material is double-sided, corners snapped to 1/256
+pixel, and triangles binned into 64-pixel tiles. Per tile, the nearest triangle wins each pixel centre (the top-left fill
+rule on shared edges, ties to the triangle drawn first), and each covered pixel is shaded once. `MASK` materials cut out
+in the depth pass; `BLEND` ones are sorted far to near per tile and composited over premultiplied linear colour without
+writing depth. `Supersampling = 2` draws 2×2 samples per pixel and averages them in linear light.
+
+Shading interpolates perspective-correctly; texture sampling picks mip levels from each pixel's footprint and applies
+the sampler's filters and wrap modes. Base colour and emissive textures are sRGB, the others linear.
+`RenderMode.Shaded` lights the metallic-roughness model (Lambert diffuse, GGX specular) with a default rig in view space,
+so it turns with the camera: a key light, a fill, a rim light and a sky-to-ground hemisphere, exposed so that a matte
+surface facing the camera shows about its base colour. Normal maps use the model's tangents, or tangents generated from
+the texture coordinates; occlusion darkens the hemisphere light and emission adds unlit. `RenderMode.Unlit` draws the
+base colour alone.
+
+A prepared model keeps its last frame's buffers for the next one, and frames of one model may be drawn on several
+threads at once. On the dev host a 2,000,000-triangle model draws at 1280×720 in about 13 ms. `RenderQuality.For` picks
+the quality for a frame: 2×2 supersampling when the camera is still; in motion one sample, at half resolution past
+2,000,000 triangles. The images of `golden/models` hold the renderer (`RenderGoldenTests`);
+`DARKRAISE_MODEL_GOLDENS=record` rewrites them.
+
+`RenderScene.Of(prepared)` exposes what a model the software renderer prepared draws, for another renderer to draw the
+same scene: every drawn instance of every primitive in model space, its vertices in parallel arrays, its triangles in
+batches sharing a material, and the materials with their decoded textures. On Windows,
+`Darkraise.Win32UI.Rendering.Direct3DRenderer` draws it with Direct3D 11 into an offscreen target read back into the
+caller's buffer. It prepares through the software renderer, so bounds, triangle count, limits and report are the same,
+and its frames agree with the software renderer's within the tolerance row `models/direct3d` (`Direct3DRendererTests`,
+on Windows' WARP rasteriser). `TryCreate` returns null without a Direct3D 11 device or shader compiler, and
+`ModelRenderers.CreateDefault()` picks it when it can and the software renderer otherwise. It draws one frame at a time
+while preparing may run alongside; dispose it after the models it prepared.
+
+## Animating a model
+
+```csharp
+ModelAnimation clip = model.Animations[0];
+float time = seconds % clip.Duration;
+var local = new Matrix4x4[model.Nodes.Count];
+var world = new Matrix4x4[model.Nodes.Count];
+ModelPose.Sample(model, clip, time, local);
+ModelPose.World(model, local, world);
+prepared.Pose(world);
+```
+
+`ModelPose.Sample` writes each node's local transform at a time: a node the clip moves takes its rest parts with the
+moved ones replaced (linear rotations are spherical, the shorter way), and a time outside a channel's keys holds its
+first or last key. `World` composes them down the hierarchy. `IPreparedModel.Pose` moves a prepared model to those
+transforms: a mesh follows its node, and a skinned primitive is deformed by linear-blend skinning, each joint's matrix
+being its inverse bind matrix then its world transform, which replaces the transform of the node holding the mesh.
+`Prepare` draws a skinned primitive in the rest pose. `Bounds` stays the rest pose's, and a model with neither skins,
+clips nor morph targets ignores `Pose`. Call it between frames, never while one is drawn. `ModelPose.JointMatrices` and
+`Deform` do the skinning for a caller of their own.
+
+Morph targets move a primitive before its node or its skin does. `ModelPose.SampleWeights` writes the weights of a
+node's mesh at a time: the mesh's rest weights, replaced by the clip's weights channel for that node.
+`ModelMorphWeights` holds the weights a model is drawn with, one array per mesh (`Set`, `SetByName` for a target on
+every mesh that names it, `FromRest`), and counts its changes in `Version`. `Pose(world, morphs)` applies them on the
+CPU in both renderers, to skinned and unskinned meshes alike: each vertex is its own position, normal and tangent plus
+every target's delta times its weight, the normals and tangents normalised again; null, or a mesh without weights,
+draws the rest weights, as `Pose(world)` does. A pose with the same transforms and the same `Version` as the last
+computes nothing, and the Direct3D renderer uploads its vertices only when a pose moved them. Weights are per mesh: two
+nodes drawing one mesh share them. `ModelPose.Morph` does the same for a caller's own arrays, and the `Deform` overload
+taking source positions and normals skins what `Morph` wrote.
+
+```csharp
+ModelMorphWeights morphs = ModelMorphWeights.FromRest(model);
+var weights = new float[model.Meshes.Max(mesh => mesh.TargetCount)];
+for (int node = 0; node < model.Nodes.Count; node++)
+{
+    if (model.Nodes[node].Mesh is not int mesh || model.Meshes[mesh].TargetCount == 0)
+        continue;
+    ModelPose.SampleWeights(model, clip, time, node, weights);
+    morphs.Set(mesh, weights.AsSpan(0, model.Meshes[mesh].TargetCount));
+}
+
+morphs.SetByName(model, "Smile", 1);
+prepared.Pose(world, morphs);
+``` The Khronos models of the glTF conformance set hold the sampling to reference poses
+that `tools/assets/gltf_conformance.py` computes independently (every node's world transform and the skinned bounds,
+eight times per clip, within 1e-4).
+
+Win32UI's `ModelView` does this for a host: it plays `ClipIndex` (the first clip, looping, once a model is set) with
+`IsPlaying`, `Loop`, `Speed`, `Time` and `StepFrame` (1/30 s), poses each frame on its worker just before drawing it, and
+draws the skeleton over the model with `ShowSkeleton`. `ModelFacts.Bones` counts the distinct joints of every skin.
+
+## Untrusted input
+
+A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
+vertices, indices, buffer and image bytes) before the allocation it sizes, and fails only with a `FileFormatException`:
+`ModelLimitExceededException` past a limit, `MalformedFileException` for a broken file, `UnsupportedFormatException` for
+another glTF version or an ASCII or non-7 FBX file. An FBX read also caps its records (`MaxRecords`) and their nesting,
+charges every array's declared size to the buffer bytes before it is inflated, and breaks a cycle of parent connections;
+an animated node's samples are charged to the buffer bytes before they are made. An OBJ read also checks each pool of
+positions, texture coordinates and normals against the vertex limit and the corners of each face against the index limit
+as it reads them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before
+the resolver is called. A read checks its `CancellationToken` in every loop. Readers are stateless and safe to call from
+several threads at once.
+
+A new format's reader implements `IModelReader` and joins a registry passed to the `ModelReaderRegistry`
+constructor (`[.. ModelReaderRegistry.CreateDefault().Readers, reader]`); the steps,
+tests and checks it needs are in [Adding a format](../../../docs/assets/adding-a-format.md).

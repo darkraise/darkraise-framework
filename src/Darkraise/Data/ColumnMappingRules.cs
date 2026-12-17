@@ -44,7 +44,7 @@ internal static class ColumnMappingRules
                 continue;
             bool isKey = type.Key?.Properties.Contains(property) == true;
             bool sole = ReferenceEquals(property, soleKey);
-            if (IsIdentity(property))
+            if (property.IsIdentity)
             {
                 if (!sole)
                     failures.Add(
@@ -69,13 +69,5 @@ internal static class ColumnMappingRules
                     "use an integer key generated on add, generate the value in the application, or remove the generation."
                 );
         }
-    }
-
-    private static bool IsIdentity(RuntimeProperty property)
-    {
-        Type type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-        return property.Generated == ValueGeneration.OnAdd
-            && property.DefaultValueSql is null
-            && (type == typeof(short) || type == typeof(int) || type == typeof(long));
     }
 }

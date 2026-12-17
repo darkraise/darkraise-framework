@@ -82,7 +82,9 @@ public class Tooltip : Popover
 
     /// <summary>Test seam: reset the shared warm-chain timestamp so one test's close can't warm-open
     /// a tooltip in an unrelated test.</summary>
-    internal static void ResetWarmChainForTest() => _lastWarmCloseTick = long.MinValue;
+    internal static void ResetWarmChainForTest() => Volatile.Write(ref _lastWarmCloseTick, long.MinValue);
+
+    internal static long LastWarmCloseTickForTest => Volatile.Read(ref _lastWarmCloseTick);
 
     private RECT _cursorAnchor;
     private bool _cursorAnchorValid;
@@ -183,8 +185,11 @@ public class Tooltip : Popover
         SyncShimRegistration();
     }
 
-    private static bool IsWithinWarmChainWindow() =>
-        _lastWarmCloseTick != long.MinValue && System.Environment.TickCount64 - _lastWarmCloseTick <= WarmChainWindowMs;
+    private static bool IsWithinWarmChainWindow()
+    {
+        long last = Volatile.Read(ref _lastWarmCloseTick);
+        return last != long.MinValue && System.Environment.TickCount64 - last <= WarmChainWindowMs;
+    }
 
     private void OpenInstantly()
     {
@@ -228,7 +233,7 @@ public class Tooltip : Popover
         _closeGraceElapsedMs = 0f;
         UnregisterShim();
         if (wasOpen && ParticipatesInWarmChain)
-            _lastWarmCloseTick = System.Environment.TickCount64;
+            Volatile.Write(ref _lastWarmCloseTick, System.Environment.TickCount64);
         base.Close();
     }
 
@@ -277,7 +282,7 @@ public class Tooltip : Popover
 
     private void CaptureCursorAnchor()
     {
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         // A zero-size rect at the cursor: the positioner then places the popup relative to that point.
         _cursorAnchor = new RECT
         {
@@ -378,7 +383,7 @@ public class Tooltip : Popover
 
     private void UpdateCursorFollow()
     {
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         if (_cursorAnchorValid && pt.X == _cursorAnchor.Left && pt.Y == _cursorAnchor.Top)
             return; // cursor unchanged — skip the redundant window move
         _cursorAnchor = new RECT

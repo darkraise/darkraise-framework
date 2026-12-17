@@ -343,5 +343,29 @@ public sealed class GitWorkTreeDiffTests : IDisposable
         Assert.DoesNotContain("secret", texts);
     }
 
+    // The over-limit probe opens the file itself, so a link to a large binary outside the work tree would report on the
+    // target's bytes; git is left to show the link instead.
+    [Fact]
+    public async Task An_untracked_link_to_a_large_binary_is_not_probed()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var secret = Path.Combine(_environment.CreateDirectory("outside"), "secret.bin");
+        await File.WriteAllBytesAsync(secret, new byte[100]);
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(repository, "link.bin"), secret);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("Symbolic links cannot be created here.");
+        }
+
+        var diff = await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "link.bin", new DiffOptions { MaxBytes = 10 });
+
+        Assert.False(diff?.IsBinary ?? false);
+    }
+
     public void Dispose() => _environment.Dispose();
 }

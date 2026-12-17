@@ -448,6 +448,10 @@ public class WindowDialog : Window, IFrameTickable
     /// <see cref="InitialFocusButton"/> wins over it. Setting it does not rebuild the dialog.</summary>
     public DialogResult? InitialFocusResult { get; set; }
 
+    /// <summary>The field a dialog of the framework's own opens on, asked for once its content is built; null for the rule of
+    /// <see cref="InitialFocusTarget"/>.</summary>
+    internal Func<Control?>? InitialFocusField { get; set; }
+
     private readonly Dictionary<DialogResult, Button> _presetButtons = [];
     private bool _isBusy;
     private Button? _defaultButton;
@@ -842,6 +846,8 @@ public class WindowDialog : Window, IFrameTickable
     /// present, else the default. A nominated footer button wins over a preset's own.</summary>
     internal Control? InitialFocusTarget()
     {
+        if (InitialFocusField?.Invoke() is { Enabled: true, Visible: true } named)
+            return named;
         if (InitialFocusButton is { Enabled: true, Visible: true } nominated)
             return nominated;
         if (
@@ -1390,7 +1396,7 @@ public class WindowDialog : Window, IFrameTickable
             return;
         var activation = ModalBlocks.Top(OwnerHandle)?.Handle ?? OwnerHandle;
         if (activation != IntPtr.Zero && NativeMethods.IsWindow(activation))
-            NativeMethods.SetForegroundWindow(activation);
+            TakeForeground(activation);
     }
 
     private void OnDialogTokensChanged()

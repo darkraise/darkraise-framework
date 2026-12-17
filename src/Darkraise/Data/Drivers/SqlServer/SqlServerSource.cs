@@ -72,6 +72,8 @@ public sealed class SqlServerSource : DatabaseSource
         }
 
         SqlServerConnection connection = await _pool.RentAsync(cancellationToken).ConfigureAwait(false);
+        connection.DateTimeReadKind = DateTimeKind.Unspecified;
+        connection.RoundsDecimals = false;
         return new SqlServerLease(connection, _pool);
     }
 

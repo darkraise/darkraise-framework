@@ -1,0 +1,12 @@
+fileF1
+ModelImporter:
+  
+  inmeTa []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+   $n
+      name: crate
+    second: {fileID: 2100000, guid: aa000spriteSheet:000pe:0123456 2}
+  materials:
+    78ma9+

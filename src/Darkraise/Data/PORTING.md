@@ -254,7 +254,7 @@ subquery and does not re-check its rows against a concurrent commit (README, Bul
 [`UpdateSettersBuilder<TSource>`](#microsoftentityframeworkcorequeryupdatesettersbuildertsource)).
 
 **Row versions.** `[Timestamp]` and `IsRowVersion()` take a `uint` property, mapped to PostgreSQL's system column
-`xmin` as Npgsql's provider maps it; a `byte[]` (SQL Server's `rowversion`) fails the model build with a line naming
+`xmin` as Npgsql's provider maps it; a `byte[]` (a row version on SQL Server only) fails the model build with a line naming
 `uint` and `xmin`, and `uint` is mapped only as a row version. A column name other than `xmin`, a column type, a
 default, a length or another value generation on a row version, by a fluent call or by `[Column]`, `[MaxLength]` or
 `[DatabaseGenerated]`, fails the model build, and so does `IsConcurrencyToken(false)`, since a row version is always
@@ -422,6 +422,114 @@ whose lists still pass it is refused before any I/O: split the list in the appli
 
 **`Trim()`.** `Trim()`, `TrimStart()` and `TrimEnd()` remove what C#'s do (tabs, line feeds, U+3000 among them) through
 a regular expression.
+
+### SQL Server
+
+`UseSqlServer` (a connection string or a `SqlServerSource`) replaces the method of the same name in
+`Microsoft.EntityFrameworkCore.SqlServer`; SQL Server 2022 and 2025 are tested, and an older server is refused.
+`src/Darkraise/Data/README.md` §SQL Server provider holds the store types and a sample. Azure SQL, JSON columns,
+temporal tables, sequences, included columns and `HasPrecision` are not supported.
+
+**Collations named in the model.** A `varchar` key under one of the old `SQL_…` collations scans its index instead of seeking, because the
+parameter is `nvarchar`. Check this first in a database that has such keys: name the column's collation in the model
+(`UseCollation`), and the comparison seeks and stays exact. A Windows collation seeks without it. `EnsureCreatedAsync`
+writes no collation the model does not ask for.
+
+**String equality.** `==` and `Contains` over a list follow the column's collation and ignore trailing spaces, so under the
+default case-insensitive collation `"bob "` finds `"Bob"`; `GroupBy`, `Distinct` and `Union` too. `StartsWith`,
+`EndsWith` and `string.Contains` respect trailing spaces. `Length` counts UTF-16 units, as in C#.
+
+**`varchar` code pages.** A character outside a `varchar` column's code page is stored as `?` without an error, as in EF Core. Map
+the column as `nvarchar`, the default, where that matters.
+
+**`DateTime` is UTC.** A `datetime2` column takes only `Kind` `Utc` and reads back as `Utc`, where EF Core accepts any `Kind`
+and reads `Unspecified`: convert columns that hold local time, or map them as `datetime`. A column mapped as `datetime`
+or `smalldatetime` takes and returns `Unspecified`, and an equality with it rounds the value to the column's type first.
+
+**`DateTimeOffset` keeps its offset.** It is `datetimeoffset(7)`, so a value reads back with the offset it was saved with, and
+`Year`, `Hour` and the other members read that offset's clock; on PostgreSQL and MySQL they read UTC's.
+
+**`TimeSpan` is a time of day.** It maps to `time(7)`, from zero to less than 24 hours; any other value fails the save. Store a
+longer or negative span as `long` ticks.
+
+**`decimal(38,18)`.** A `decimal` with no column type gets `decimal(38,18)`, where EF Core gives `decimal(18,2)` and rounds a
+stored 1.005 to 1.01. It affects only tables `EnsureCreatedAsync` creates; `HasColumnType("decimal(18,2)")` gives EF
+Core's column. The server keeps fewer decimals in a product or a quotient: 6 for two such columns, at least 8 for a
+column times a value of up to 9 digits, 6 for a longer value, in a query and in what `ExecuteUpdateAsync` stores.
+
+**`Guid` order.** `OrderBy` and `<` on a `uniqueidentifier` follow SQL Server's byte order, not C#'s, as in EF Core.
+
+**Column types without a reader.** `text`, `ntext`, `image`, `xml`, `json` and `sql_variant` fail model building, naming the
+type to use instead. EF Core maps `xml` and `text`.
+
+**Row versions.** `byte[]` is the server's `rowversion`, as in EF Core. `uint` is a `bigint` counter the save increments, so a
+model written for the other providers runs here; a write outside the module that does not bump it is not detected.
+
+**Explicit identity values.** A value the application gives an identity key is stored, by turning `IDENTITY_INSERT` on around
+that insert; EF Core refuses such a save (544). The login needs `ALTER` on the table, or the save fails with the server's
+error.
+
+**Identity keys in bulk updates.** `ExecuteUpdateAsync` cannot change an identity key (error 8102).
+
+**Triggers.** `ToTable(t => t.HasTrigger("name"))` is needed where a save reads values back from a table with a trigger, as in
+EF Core; without it the save fails with error 334 and a hint naming `HasTrigger`. With it the entity gets the values the
+trigger left, not those from before it ran.
+
+**Triggers and `NOCOUNT`.** A trigger without `SET NOCOUNT ON` sends row counts of its own. One that then raises an error
+leaves a save of a single statement with an unknown outcome, so it is not retried: start triggers with
+`SET NOCOUNT ON`.
+
+**Lost transactions.** A deadlock, a conversion error or another error that ends the whole transaction makes every later command
+fail until `RollbackAsync`; a savepoint cannot recover it. A constraint, length or overflow error leaves the transaction
+usable.
+
+**Two cascade paths.** The server refuses a model in which a delete reaches one table by two cascade paths, or a table's
+cascade to itself (error 1785), as in EF Core: give one of the relationships `DeleteBehavior.NoAction` or
+`ClientCascade`. `Restrict` is written as no action.
+
+**Unique indexes and NULL.** A unique index over nullable columns is filtered to rows with values, as EF Core writes it, so
+several NULLs are allowed as on the other providers. An index created elsewhere without the filter admits one NULL.
+
+**Keys of 450 characters.** An unbounded string in a key, an index or a foreign key is `nvarchar(450)`, and an unbounded byte
+array `varbinary(900)`, as in EF Core. Elsewhere `HasMaxLength` above 4,000 characters or 8,000 bytes gives the `(max)`
+type, whose length the server does not check.
+
+**Long lists.** A `Contains` list that would take a statement past 2,098 parameters is sent as one JSON parameter read with
+`OPENJSON`, as in EF Core 10, which needs database compatibility level 130 or later. Such a list of `float` or `double`
+refuses a NaN, an infinity or a subnormal value, because the server would read it as another number.
+
+**Lists in raw SQL.** A hole that holds an array is refused: SQL Server has no array parameter. Write one hole per value, or pass
+JSON text and read it with `OPENJSON`.
+
+**NULL in raw SQL.** A null hole is sent as `nvarchar`. Assigning it to a `varbinary` column fails (error 257): write
+`CAST({value} AS varbinary(max))`.
+
+**Composing on raw SQL.** A composed `FromSql` becomes a derived table, so its text may not end in an `ORDER BY` without
+`TOP` or `OFFSET` (error 1033), start with `WITH`, or be an `EXEC` (error 156): order the composed query instead, or read
+the text uncomposed.
+
+**Several statements in one text.** A text with a hole may hold several statements here, where the other providers refuse it.
+Outside a transaction of yours `ExecuteSqlAsync` runs it in one of its own, so a failure leaves nothing and a retry repeats
+nothing; EF Core commits each statement alone. A procedure that rolls back therefore ends that transaction, and the call
+fails although the procedure handled its error. `SqlQuery` and `FromSql` run the text in no transaction, each statement
+committing alone, as in EF Core. With nothing composed they are not retried once the text was sent, where EF Core retries a
+deadlock: the text may have written a part.
+
+**`CREATE DATABASE` in a raw script.** `ExecuteSqlAsync` and `ExecuteSqlRawAsync` run every text in a transaction, with
+holes or without, and `CREATE DATABASE`, `ALTER DATABASE` and `DROP DATABASE` are refused there (error 226). Use `ManageDatabase()`, or run them through a tool.
+
+**`ManageDatabase` and `READ_COMMITTED_SNAPSHOT`.** A database that `EnsureCreatedAsync` creates gets `READ_COMMITTED_SNAPSHOT`
+on, as in EF Core, which takes about three seconds and ends any session that had connected to it. One that already exists
+is left as it is: without the setting readers wait for writers and can deadlock with them.
+
+**Dropping a database in use.** `EnsureDeletedAsync` with `ManageDatabase()` waits about 20 seconds and then fails (error 3702)
+while another session is in the database; EF Core disconnects the other sessions instead.
+
+**`Snapshot` isolation.** `IsolationLevel.Snapshot` needs `ALTER DATABASE … SET ALLOW_SNAPSHOT_ISOLATION ON`; without it the
+first read fails (error 3952). An update conflict (3960) ends the transaction and is retried under
+`EnableRetryOnFailure`.
+
+**`DayOfWeek`.** It is right whatever first day of the week the login's language sets; raw SQL with `DATEPART(weekday, …)` is not.
 
 ## API tables
 
@@ -826,7 +934,7 @@ a regular expression.
 | `HasOne` | different | `EntityTypeBuilder<TEntity>.HasOne` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
 | `HasOneBuilder` | unsupported | - | |
 | `HasQueryFilter` | unsupported | - | no global query filters: add the `Where` to each query |
-| `HasTrigger` | unsupported | - | |
+| `HasTrigger` | different | `TableBuilder<TEntity>.HasTrigger` | declares the trigger and returns the table builder, with nothing more to configure; only SQL Server saves differently for it |
 | `Ignore` | unsupported | - | put `[NotMapped]` on the property |
 | `IndexerProperty` | unsupported | - | |
 | `Metadata` | unsupported | - | |
@@ -1062,7 +1170,7 @@ a regular expression.
 | `ToFunction` | unsupported | - | |
 | `ToSchema` | unsupported | - | give the schema to `ToTable(name, schema)` |
 | `ToSqlQuery` | unsupported | - | |
-| `ToTable` | different | `EntityTypeBuilder<TEntity>.ToTable` | `ToTable(name)` and `ToTable(name, schema)` on `EntityTypeBuilder<TEntity>` only; no table builder action |
+| `ToTable` | different | `EntityTypeBuilder<TEntity>.ToTable` | `ToTable(name)`, `ToTable(name, schema)`, `ToTable(buildAction)` and each with a `buildAction`, on `EntityTypeBuilder<TEntity>` only; the table builder has `HasTrigger` alone |
 | `ToView` | different | `EntityTypeBuilder<TEntity>.ToView` | `ToView(name)` and `ToView(name, schema)` on `EntityTypeBuilder<TEntity>` only; no view builder action |
 | `ToViewSchema` | unsupported | - | |
 | `UpdateUsingStoredProcedure` | unsupported | - | |
@@ -1279,6 +1387,9 @@ a regular expression.
 | - | darkraise-only | `MySqlContextOptionsBuilder.ManageDatabase` | the opt-in without which `EnsureCreatedAsync` and `EnsureDeletedAsync` neither create nor drop a MySQL database |
 | - | darkraise-only | `ModelBuilder.UseCollation` | EF Core: `RelationalModelBuilderExtensions.UseCollation`, which sets the database's default collation; here every string column without its own collation gets it in `EnsureCreatedAsync`'s DDL |
 | - | darkraise-only | `MySqlContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, as on `PostgresContextOptionsBuilder` |
+| - | darkraise-only | `SqlServerDbContextOptionsExtensions.UseSqlServer` | EF Core: `SqlServerDbContextOptionsExtensions.UseSqlServer`; a connection string or a `SqlServerSource` on `DbContextOptionsBuilder<TContext>`, SQL Server 2022 or later |
+| - | darkraise-only | `SqlServerContextOptionsBuilder.ManageDatabase` | the opt-in without which `EnsureCreatedAsync` and `EnsureDeletedAsync` neither create nor drop a SQL Server database |
+| - | darkraise-only | `SqlServerContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, as on `PostgresContextOptionsBuilder` |
 | - | darkraise-only | `QuerySplittingBehavior.SingleQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SingleQuery`, the default as there |
 | - | darkraise-only | `QuerySplittingBehavior.SplitQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SplitQuery`; the statements run one after another on one connection, each read to its end before the next is sent |
 | - | darkraise-only | `PropertyEntry.CurrentValue` | EF Core: `MemberEntry.CurrentValue`, which `PropertyEntry` inherits; setting it detects the entity's changes at once; every member of a `PropertyEntry` throws for an entity the context does not track, where EF Core reads its CLR values |

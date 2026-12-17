@@ -2,6 +2,7 @@ using Darkraise.AotTests;
 using Darkraise.AotTests.Modules;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Xunit;
@@ -117,7 +118,7 @@ public sealed class ModuleGuardTests
         Assert.Equal(
             expected,
             ModuleGuard
-                .UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec)])
+                .UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec), typeof(DdsCodec)])
                 .Order(StringComparer.Ordinal)
         );
     }

@@ -22,8 +22,9 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
         void* brushPointer = ComInterfaceMarshaller<ID2D1SolidColorBrush>.ConvertToUnmanaged(brush);
         try
         {
-            foreach (var placement in text.Placements)
+            foreach (var batch in text.DrawBatches)
             {
+                var placement = text.Placements[batch.PlacementIndex];
                 if (placement.Advance == 0)
                     continue;
                 var run = text.Runs[placement.RunIndex];
@@ -37,21 +38,21 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
                 var transform = D2D1_MATRIX_3X2_F.Multiply(local, _currentTransform);
                 _rt.SetTransform(in transform);
                 fixed (ushort* indices = run.Indices)
-                fixed (float* advances = run.Advances)
+                fixed (float* advances = batch.Advances ?? run.Advances)
                 fixed (DWRITE_GLYPH_OFFSET* offsets = run.Offsets)
                 {
                     var glyphs = new DWRITE_GLYPH_RUN
                     {
                         FontFace = run.FontFace,
                         FontEmSize = run.EmSize,
-                        GlyphCount = (uint)placement.GlyphCount,
+                        GlyphCount = (uint)batch.GlyphCount,
                         GlyphIndices = indices + placement.GlyphStart,
-                        GlyphAdvances = advances + placement.GlyphStart,
+                        GlyphAdvances = advances + (batch.Advances is null ? placement.GlyphStart : 0),
                         GlyphOffsets = offsets + placement.GlyphStart,
                         BidiLevel = run.BidiLevel,
                     };
                     var origin = new D2D1_POINT_2F(placement.BaselineX, run.Y);
-                    if (_colorGlyphContext != IntPtr.Zero)
+                    if (_colorGlyphContext != IntPtr.Zero && run.HasColorGlyphs)
                     {
                         // Windows SDK 10.0.26100 d2d1_3.h: IUnknown + Resource + RenderTarget + DeviceContext through DeviceContext7.
                         var table = *(void***)_colorGlyphContext;

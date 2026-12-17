@@ -75,7 +75,7 @@ internal sealed class SqlServerParameterWriter : ParameterWriter
 
     public override void Add(double value) => Append(new ParameterSlot(ParameterType.Float, false) { Real = value });
 
-    // decimal(29, s), s the value's own scale.
+    // decimal(p, s), s the value's own scale and p the fewest of 9, 19 and 29 digits that hold it.
     public override void Add(decimal value) => Append(new ParameterSlot(ParameterType.Decimal, false) { Decimal = value });
 
     // nvarchar(4000), or nvarchar(max) above 4,000 characters.

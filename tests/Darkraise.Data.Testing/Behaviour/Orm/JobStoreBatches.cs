@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
@@ -192,10 +192,12 @@ public static class JobStoreBatches
                         // What the job's worker does: a renewal that puts the heartbeat past the threshold.
                         await holder
                             .CreateCommand(
-                                scope.Provider == "mysql"
-                                    ? "UPDATE `Jobs` SET `HeartbeatAt` = `HeartbeatAt` + INTERVAL 2 HOUR WHERE `Id` = 'abandoned'"
-                                    : "UPDATE \"Jobs\" SET \"HeartbeatAt\" = \"HeartbeatAt\" + interval '2 hours' "
-                                        + "WHERE \"Id\" = 'abandoned'"
+                                scope.Server.Ddl(
+                                    "UPDATE \"Jobs\" SET \"HeartbeatAt\" = \"HeartbeatAt\" + interval '2 hours' "
+                                        + "WHERE \"Id\" = 'abandoned'",
+                                    "UPDATE `Jobs` SET `HeartbeatAt` = `HeartbeatAt` + INTERVAL 2 HOUR WHERE `Id` = 'abandoned'",
+                                    "UPDATE [Jobs] SET [HeartbeatAt] = DATEADD(hour, 2, [HeartbeatAt]) WHERE [Id] = 'abandoned'"
+                                )
                             )
                             .ExecuteAsync(cancellation)
                             .ConfigureAwait(false);
@@ -338,12 +340,14 @@ public static class JobStoreBatches
                             + $"'BEGIN IF NEW.\"Id\" = ''{ids[refused - 1]}'' THEN "
                             + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''23514''; END IF; RETURN NEW; END'",
                         $"CREATE TRIGGER drt_refuse BEFORE UPDATE ON `Jobs` FOR EACH ROW BEGIN IF NEW.`Id` = '{ids[refused - 1]}' "
-                            + "THEN SIGNAL SQLSTATE '23514' SET MESSAGE_TEXT = 'refused'; END IF; END"
+                            + "THEN SIGNAL SQLSTATE '23514' SET MESSAGE_TEXT = 'refused'; END IF; END",
+                        $"CREATE TRIGGER drt_refuse ON [Jobs] AFTER UPDATE AS IF EXISTS (SELECT 1 FROM inserted WHERE [Id] = '{ids[refused - 1]}') "
+                            + "THROW 50001, 'refused', 1"
                     ),
                     cancellation
                 )
                 .ConfigureAwait(false);
-            if (schema.Provider != "mysql")
+            if (schema.By(postgres: true, mysql: false, sqlserver: false))
             {
                 await schema
                     .ExecuteAsync(
@@ -395,7 +399,11 @@ public static class JobStoreBatches
                 DatabaseException failure = await Check
                     .ThrowsAsync<DatabaseException>(run, $"{batch}: a batch whose first update is refused")
                     .ConfigureAwait(false);
-                Check.Equal("23514", (failure as DatabaseServerException)?.SqlState, $"{batch}: the server's error");
+                Check.Equal(
+                    schema.By(postgres: "23514", mysql: "23514", sqlserver: "HY000"),
+                    (failure as DatabaseServerException)?.SqlState,
+                    $"{batch}: the server's error"
+                );
                 Check.Equal("RC", Shape(scope, sent), $"{batch}: the commands");
                 Check.Equal("", Logged(scope, logged), $"{batch}: the lines the store logged");
                 states = $"{untouched}, {untouched}, {untouched}";

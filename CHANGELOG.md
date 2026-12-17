@@ -37,6 +37,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   benchmarked by the `colour.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § Colour
   management). The editor's `ColorEngine` now parses through `ColorProfile.Parse`, opening a file whose profile
   cannot be a working profile converts it to sRGB with a warning, and an export embeds the document's profile.
+
+- `ImageInspector` (`Darkraise.Win32UI.Controls`, `View.ImageInspector()`): a canvas that shows one image for
+  inspection. The wheel zooms about the pointer and a drag pans; `+` and `-` step from 6.25% to 6400%, `0` fits and
+  `1` shows actual size. It draws over a checkerboard or a solid backdrop, shows all channels or one of red, green,
+  blue and alpha as grey, draws a pixel grid from 800%, and names the pixel under the pointer with its colour in a
+  readout strip. `SetFrames` plays an animation by each frame's delay; Space pauses and `.` and `,` step a frame. The
+  host supplies the toolbar.
+
+- DDS decode in the portable `DdsCodec` (`CodecRegistry.CreateDefault()`): BC1 to BC7, the common uncompressed DXGI
+  formats and legacy bit-mask layouts, with every mip level, cube face, array item and volume slice a frame at its own
+  size; `DdsCodec.Describe` lists them as `DdsSubImage`s, and `DecodeRequest.TargetSize` picks the smallest covering
+  mip. Checked against Pillow by the `conformance/dds` and `dds-rounding` corpora and fuzzed as `dds-decode`
+  (`src/Darkraise/Imaging/README.md` § DDS).
 - Win32UI frame timings: `FrameTimings` and `Window.FrameTimed` report layout, record, paint and present time per
   painted frame while the event has a subscriber; `MotionSettings.Override` replaces the system's animation setting
   for the process.
@@ -95,6 +108,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   profile a 124-byte header embeds. Fuzzed as `bmp-decode` and benchmarked by the `bmp.*` rows.
 - `PaletteQuantizer` and `PaletteDither` (`Darkraise.Imaging.Codecs`): the quantizer and dither choices every
   palette-writing encoder shares (GIF, BMP, ICO, CUR and TGA).
+- `GitDiff.ReadCommitPageAsync` and `ReadRangePageAsync` (`Darkraise.Git.Diff`): read the diffs of a list of changes, or
+  of the whole commit or range, until a `DiffPageBudget` (lines and bytes over all files) is reached, and stop git
+  there. `DiffPage` holds whole files in the order read, always at least one when there is one, and says whether the list
+  is `Complete`; the host passes the changes left over for the next page.
+- `GitDiff.WriteCommitFilePatchAsync` and `WriteWorkTreePatchAsync`: copy the patch git prints for one file to a stream,
+  unparsed and uncapped.
+- `GitRunCompleted.StopReason` (`GitRunStopReason`): tells a run its consumer stopped (`Budget`) from a cancelled one.
+- `GitBlame.StreamAsync`: yields each `BlameBlock` as `git blame --incremental` finds it, the blocks of one commit
+  sharing one `BlameCommit`. The run takes a scheduler slot at the caller's priority and never waits for the reader:
+  blocks the reader has not taken yet wait in memory.
+- `DiffView.TooLargeAction`, `TooLargeText`, `OpenExternallyText`, `BusyText` and `OpenExternally`: a too-large diff can
+  offer a host action, busy until its task ends, in place of "Show anyway". `LayoutFailedText` shows when a diff cannot
+  be laid out, and `LayoutChanged` reports each finished or failed layout.
+- `CodeDisplay.EditApplied`: raised once per undo unit (an edit, a multi-caret edit, a batch, an undo, a redo) with all of
+  its changes. `CodeDisplay.ReplaceLinesBatch` replaces several line ranges (`LineReplacement`) as one undo step.
+- `ContainerControl.ReplaceChildren`: makes the children exactly the given sequence with one layout, keeping the controls
+  that stay.
+- `Control.BatchHostLayouts` is public: the host layouts requested while its body runs are held back, and each distinct
+  host is laid out once, in request order, when the outermost batch ends, also when the body throws.
+
+- `GitIgnoreCheck.Create` (`Darkraise.Git.Watching`): answers, per work-tree-relative path, whether events under it may
+  be dropped, through one `git check-ignore` run per batch that takes no scheduler slot.
+  `RepositoryWatcherOptions.IgnoreCheck` takes it: the watcher then drops events under ignored paths through a verdict
+  cache, cleared by `.gitignore`, `info/exclude`, config and index changes, overflows, restarts and
+  `RepositoryWatcher.ClearIgnoreCache()`. Null by default, which keeps today's filter.
+- `WriteSuppression`, returned by `RepositoryWatcher.SuppressDuringWrite()`: `Observed` holds every change kind the
+  watcher heard while it was held, an overflow included, and `IsWorkTreeObserved` says whether the work tree had a live
+  watcher throughout. With `RepositoryWatcherOptions.ReportFullAfterWrite = false` the write's end reports nothing and
+  the host refreshes what `Observed` names; the default `true` keeps the one `Full` change.
+- `RepositoryWatcher.SuppressDuringWrite(bool touchesWorkTree)`: with `false` (a fetch, say) a work-tree change heard
+  while the write is held is still in `Observed` but is not taken for the write's late echo, so an outside work-tree
+  edit inside the grace window after it is reported. `SuppressDuringWrite()` is `SuppressDuringWrite(true)`.
+- `RepositoryWatcher.PollingPaused`: a polling watcher captures nothing while it is true; setting it false re-arms the
+  poll timer so the next poll runs at once on the timer thread.
+- `GitWriteQueue.IsIdle`: false while an operation runs or waits for its turn.
+- `StatusOptions.UntrackedLimit` and `StatusSnapshot.IsUntrackedTruncated`: `GitStatus.ReadAsync` streams git's output
+  and stops git after the limit-th untracked entry; tracked, renamed and unmerged entries are never capped.
+  `GitStatus.HasChangesAsync` stops git at its first entry.
+- `PathspecArguments.BuildAllExcept` and `GitStaging.StageAllExceptAsync`: `git add --all` from the top of the work
+  tree, except literal paths such as conflicted ones, through stdin.
+- `BranchListingOptions` with `IncludeTracking = false` for `GitListing.BranchesAsync` (no ahead and behind counts;
+  `UpstreamGone` from the listing), `GitListing.TrackingAsync` for the named branches and
+  `GitListing.HeadTrackingAsync` for the checked-out branch, returning `BranchTracking`.
 
 - `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
   hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
@@ -607,6 +663,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
+- A `Panel` or `ContainerControl` with no layout, and a `Window`, no longer arrange their hidden children. A hidden
+  child keeps its last bounds until it is shown; showing it lays the host out, which arranges it at the size of that
+  moment.
+- `GitBlame.ReadAsync` resolves its revision once and returns the lines of the file as committed; a path with a textconv
+  driver (Git for Windows sets one for `.docx` and `.pdf`) used to return the converted text. On Windows a path holding
+  `\` now throws `ArgumentException`, as `GitTree.ReadBlobAsync` does; `git blame` used to accept it.
+- `GitDiff.ReadUntrackedAsync` reports a file over `DiffOptions.MaxBytes` as binary when its first 8,000 bytes hold a NUL;
+  it used to report every such file as truncated.
+- `MergePanes`: ticking every conflict of one side is one edit, so one undo reverts it, except where an empty conflict
+  starts on the line of the one below it: then each conflict is its own edit.
+- `DiffView` lays out a diff of more than 20,000 lines or 1,000,000 characters on the thread pool, showing "Preparing
+  diff…" meanwhile, and draws, highlights and measures only the visible part of a line over 1,000 cells.
+- `CodeDisplay` joins its whole text only when `Code` is read after an edit, and an edit recomputes search matches and
+  bracket depths only for the lines it touched and the lines painted.
+
+- `RepositoryWatcher` watches the work tree and the git directory as separate roots: the work-tree root drops paths
+  under its own `.git/`, and its buffer overflow is reported as `WorkingTree` rather than `Full`, with a back-off
+  between such reports (3 s doubling to 30 s, reset after a quiet minute). A git root's overflow is still `Full`.
+- `RepositoryWatcher.SuppressDuringWrite()` returns `WriteSuppression`, which implements `IDisposable`, in place of
+  `IDisposable`.
 
 - `Darkraise.Win32UI` windows repaint only what changed: `Invalidate()`, `InvalidateBoxStyle()` and `Enabled` on a
   visual node dirty its box plus its shadow and focus-ring reach (at least 32 px), and the window paints that
@@ -1022,6 +1098,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the hosted runner's 1024x768 desktop. A window a user can see keeps the work-area limit.
 - The SMTP client no longer sends a UTF-8 byte-order mark before its first command on a connection and before its
   first command after `STARTTLS`.
+- `CommitGraph.ScrollToIndex`, `DataGrid.ScrollIntoView` and `DataGrid.VerticalOffset` called while the control or an
+  ancestor is hidden wait until it is shown, instead of scrolling against the size it had when it was hidden. The image
+  editor's command search is sized and centred on the canvas host instead of the canvas, which is hidden with no
+  document open, and an open search follows a resize of the host with no document open.
 - `CommitGraph` hit-testing, hover and the scrollbar now work inside `Padding` and a border instead of an outer box;
   a row cut by the bottom edge is painted, and the End key reveals the last row again after it was scrolled away.
 - `TreeView` no longer starts a drag on a later hover when the press that armed it lost its capture or handed it to a

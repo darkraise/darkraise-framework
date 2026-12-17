@@ -52,6 +52,65 @@ internal sealed class RecoveryStore
         _dir = Path.Combine(sessionDir, _faultScope);
     }
 
+    private RecoveryStore(string folder)
+    {
+        _faultScope = Path.GetFileName(folder);
+        _dir = folder;
+    }
+
+    // A store in a folder the host owns (RecoveryManager.WriteSnapshotAsync), not under a session of this engine.
+    // Numbering goes on from the generation the folder already holds: starting again at 0 would write over files
+    // that current.json still points at, and a process killed in between would leave a store that cannot be read.
+    internal static RecoveryStore InFolder(string folder)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var store = new RecoveryStore(folder);
+        if (File.Exists(Path.Combine(folder, "current.json")))
+        {
+            try
+            {
+                store._generation = store.ReadPointer().Generation;
+            }
+            catch (MalformedFileException)
+            {
+                // Unreadable: nothing in it is worth keeping, so a full write from generation 0 is right.
+            }
+        }
+
+        return store;
+    }
+
+    // Deletes the files of generations the head no longer needs: every older manifest, and each tile file that no
+    // entry of the head manifest points at. Runs after current.json was swapped, so a process killed at any moment
+    // leaves the head whole; a file that cannot be deleted now is tried again after the next write.
+    internal void PruneSuperseded()
+    {
+        if (_lastManifest is null)
+            return;
+        var needed = new HashSet<int>();
+        foreach (var entry in _lastManifest.TileMap.Entries)
+            if (!string.Equals(entry.Encoding, "Uniform", StringComparison.Ordinal))
+                needed.Add(entry.Chunk);
+        foreach (var file in Directory.EnumerateFiles(_dir, "tiles-g*.bin"))
+            if (TryParseGeneration(file, out int generation) && generation != _generation && !needed.Contains(generation))
+                TryDelete(file);
+        string head = $"manifest-g{_generation:D4}.json";
+        foreach (var file in Directory.EnumerateFiles(_dir, "manifest-g*.json"))
+            if (!string.Equals(Path.GetFileName(file), head, StringComparison.OrdinalIgnoreCase))
+                TryDelete(file);
+    }
+
+    internal int TileFileCount => Directory.Exists(_dir) ? Directory.EnumerateFiles(_dir, "tiles-g*.bin").Count() : 0;
+
+    private static void TryDelete(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     public int HeadGeneration => _generation;
 
     public int WriteSnapshot(

@@ -58,7 +58,8 @@ public sealed class DatabaseServerException : DatabaseException
     /// <summary>
     /// The five-character SQLSTATE code. SQL Server sends none, so its driver maps the error number: 2627, 2601, 547 and
     /// 515 give <c>23000</c>; 1205 and 3960 <c>40001</c>; 2628 and 8152 <c>22001</c>; 8115 <c>22003</c>; 245
-    /// <c>22018</c>; 8134 <c>22012</c>; any other number <c>HY000</c>.
+    /// <c>22018</c>; 8134 <c>22012</c>; 512 <c>21000</c>; 208 <c>42S02</c>; 207 <c>42S22</c>; any other
+    /// number <c>HY000</c>.
     /// </summary>
     public string SqlState { get; }
 

@@ -1,6 +1,6 @@
 namespace Darkraise.Data.Sample;
 
-/// <summary>A row of the genre count <c>SqlQuery</c> reads: <c>count(*)</c> is <c>bigint</c>, so the count is a long.</summary>
+/// <summary>A row of the genre count <c>SqlQuery</c> reads: the count is a <c>bigint</c> in each provider's text, so it is a long.</summary>
 public sealed class GenreCount
 {
     public string Genre { get; set; } = "";

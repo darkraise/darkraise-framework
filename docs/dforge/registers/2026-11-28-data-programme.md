@@ -1,5 +1,7 @@
 # Data module programme — epics
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** owner's request, 2026-11-28: "porting Current EF core to nativeAOT, support SQL server, SQlite, My SQL and postgres ... include in Darkraise framework as a core data module and built-in support for above providers"; base first, advanced features later.
 **Covers:** docs/dforge/specs/2026-11-28-data-module-design.md
 

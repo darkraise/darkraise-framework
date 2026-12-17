@@ -355,7 +355,7 @@ internal static partial class QueryTranslator
             {
                 string carry = "v" + Carried.Count;
                 Carried.Add(new SqlProjection(column, carry));
-                read = new SqlColumnRef(KeyedSource, carry, column.Kind, column.StoreType, column.MayBeNull);
+                read = column with { Table = KeyedSource, Name = carry };
                 carried.Add((column.Table, column.Name), read);
             }
             return read;

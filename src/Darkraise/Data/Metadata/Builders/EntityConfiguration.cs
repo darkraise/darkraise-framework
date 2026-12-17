@@ -28,6 +28,9 @@ internal abstract class EntityConfiguration(
     /// <summary>Whether a fluent call set <see cref="Schema"/>, null included.</summary>
     public bool SchemaSet { get; set; }
 
+    /// <summary>The triggers <c>HasTrigger</c> declared on the table.</summary>
+    public HashSet<string> Triggers { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The configured key; a later <c>HasKey</c> replaces it.</summary>
     public KeyConfiguration? Key { get; set; }
 
@@ -149,7 +152,7 @@ internal sealed class EntityConfiguration<
             }
             BinderSource source = sources[i];
             binders[i] =
-                properties[i].IsRowVersion ? ColumnBinders.RowVersion<TEntity>(source)
+                properties[i].IsRowVersion && source.PropertyType == typeof(uint) ? ColumnBinders.RowVersion<TEntity>(source)
                 : FindProperty(source.PropertyName)?.NamedBinder is Func<BinderSource, ColumnBinder<TEntity>> named
                     ? named(source)
                 : ColumnBinders.Create<TEntity>(source)

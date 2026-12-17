@@ -6,6 +6,9 @@ public sealed class LaneLayoutBuilder
     private readonly List<string?> _lanes = [];
     private readonly List<int> _colors = [];
     private int _nextColor;
+    private readonly List<GraphEdge> _edges = [];
+    private GraphBlock? _block;
+    private int _blockIndex;
 
     public static IReadOnlyList<GraphRow> Compute(IEnumerable<(string Sha, IReadOnlyList<string> Parents)> commits)
     {
@@ -23,7 +26,13 @@ public sealed class LaneLayoutBuilder
         ArgumentNullException.ThrowIfNull(sha);
         ArgumentNullException.ThrowIfNull(parents);
 
-        var edges = new List<GraphEdge>();
+        if (_block is null || _blockIndex == GraphBlock.Capacity)
+        {
+            _block = new GraphBlock(ActiveLanes());
+            _blockIndex = 0;
+        }
+        var edges = _edges;
+        edges.Clear();
         var lane = -1;
         for (var i = 0; i < _lanes.Count; i++)
         {
@@ -46,10 +55,14 @@ public sealed class LaneLayoutBuilder
             color = _colors[lane];
         }
 
-        for (var j = 0; j < _lanes.Count; j++)
+        var maxLane = lane;
+        for (var j = _lanes.Count - 1; j > maxLane; j--)
         {
             if (_lanes[j] is not null)
-                edges.Add(new GraphEdge(GraphEdgeKind.PassThrough, j, j, _colors[j]));
+            {
+                maxLane = j;
+                break;
+            }
         }
 
         if (parents.Count > 0)
@@ -71,7 +84,6 @@ public sealed class LaneLayoutBuilder
             }
         }
 
-        var maxLane = lane;
         foreach (var edge in edges)
             maxLane = Math.Max(maxLane, Math.Max(edge.FromLane, edge.ToLane));
 
@@ -81,7 +93,30 @@ public sealed class LaneLayoutBuilder
             _colors.RemoveAt(_colors.Count - 1);
         }
 
-        return new GraphRow(lane, color, edges, maxLane + 1);
+        GraphEdge[] row = edges.Count == 0 ? [] : [.. edges];
+        _block.Set(_blockIndex, row);
+        return new GraphRow(lane, color, _block, _blockIndex++, maxLane + 1);
+    }
+
+    private GraphLane[] ActiveLanes()
+    {
+        var count = 0;
+        foreach (var sha in _lanes)
+        {
+            if (sha is not null)
+                count++;
+        }
+        if (count == 0)
+            return [];
+
+        var lanes = new GraphLane[count];
+        count = 0;
+        for (var i = 0; i < _lanes.Count; i++)
+        {
+            if (_lanes[i] is not null)
+                lanes[count++] = new GraphLane(i, _colors[i]);
+        }
+        return lanes;
     }
 
     private int FreeLane()

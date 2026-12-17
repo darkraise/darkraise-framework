@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Testing.Model;
 using Darkraise.Logging;
 using static Darkraise.Data.Testing.Behaviour.Orm.SavingFailures;
@@ -33,9 +33,11 @@ public static class SchemaCreation
                 + $"Missing: {Q(scope, "Note")}, {Q(scope, "Shelf")}. Drop the existing ones or create the missing ones."
                 // DDL commits implicitly on MySQL, so an interrupted create can leave such a set: the refusal gives its drop.
                 + (
-                    scope.Provider == "mysql"
-                        ? " If an interrupted EnsureCreatedAsync left them, drop them with: DROP TABLE IF EXISTS `Loan`"
-                        : ""
+                    scope.Ddl(
+                        "",
+                        " If an interrupted EnsureCreatedAsync left them, drop them with: DROP TABLE IF EXISTS `Loan`",
+                        ""
+                    )
                 ),
             refusal.Message,
             "the refusal names the existing and the missing tables in model order (by CLR type name)"
@@ -63,7 +65,9 @@ public static class SchemaCreation
             1L,
             await QueryCountAsync(
                     scope,
-                    $"SELECT count(*) FROM information_schema.schemata WHERE schema_name = {Current(scope)}",
+                    scope.InformationSchema(
+                        $"SELECT count(*) FROM information_schema.schemata WHERE schema_name = {Current(scope)}"
+                    ),
                     cancellation
                 )
                 .ConfigureAwait(false),
@@ -90,8 +94,8 @@ public static class SchemaCreation
     private static string[] Commands(QsLog log) =>
         [.. log.Lines(LogLevel.Information).Where(line => line.StartsWith("Executed", StringComparison.Ordinal))];
 
-    // The schema on PostgreSQL's search path, or the connection's database on MySQL.
-    private static string Current(ServerScope scope) => scope.Ddl("current_schema()", "DATABASE()");
+    // The connection's schema, or its database on MySQL.
+    private static string Current(ServerScope scope) => scope.Ddl("current_schema()", "DATABASE()", "SCHEMA_NAME()");
 
     private static Task<long> ModelTablesAsync(ServerScope scope, CancellationToken cancellation) =>
         TablesAsync(scope, "'" + string.Join("', '", ModelTables) + "'", cancellation);
@@ -99,7 +103,9 @@ public static class SchemaCreation
     private static Task<long> TablesAsync(ServerScope scope, string names, CancellationToken cancellation) =>
         QueryCountAsync(
             scope,
-            $"SELECT count(*) FROM information_schema.tables WHERE table_schema = {Current(scope)} AND table_name IN ({names})",
+            scope.InformationSchema(
+                $"SELECT count(*) FROM information_schema.tables WHERE table_schema = {Current(scope)} AND table_name IN ({names})"
+            ),
             cancellation
         );
 
@@ -141,9 +147,11 @@ public static class SchemaCreation
             await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
             await context
                 .Database.ExecuteSqlAsync(
-                    scope.Provider == "mysql"
-                        ? (FormattableString)$"INSERT INTO `Note` (`Text`) VALUES ({"kept"})"
-                        : (FormattableString)$"INSERT INTO \"Note\" (\"Text\") VALUES ({"kept"})",
+                    scope.By<FormattableString>(
+                        $"INSERT INTO \"Note\" (\"Text\") VALUES ({"kept"})",
+                        $"INSERT INTO `Note` (`Text`) VALUES ({"kept"})",
+                        $"INSERT INTO [Note] ([Text]) VALUES ({"kept"})"
+                    ),
                     cancellation
                 )
                 .ConfigureAwait(false);

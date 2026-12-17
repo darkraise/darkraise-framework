@@ -1,0 +1,181 @@
+using System.Text;
+using Darkraise.Assets;
+
+namespace Darkraise.Tests.Assets;
+
+public sealed class AssetClassificationTests : IDisposable
+{
+    private readonly AssetFolder _folder = new();
+
+    public void Dispose() => _folder.Dispose();
+
+    [Theory]
+    [InlineData("a.png", AssetKind.Image)]
+    [InlineData("a.JPG", AssetKind.Image)]
+    [InlineData("a.jpeg", AssetKind.Image)]
+    [InlineData("a.gif", AssetKind.Image)]
+    [InlineData("a.bmp", AssetKind.Image)]
+    [InlineData("a.dds", AssetKind.Image)]
+    [InlineData("a.svg", AssetKind.Image)]
+    [InlineData("a.gltf", AssetKind.Model)]
+    [InlineData("a.GLB", AssetKind.Model)]
+    [InlineData("a.obj", AssetKind.Model)]
+    [InlineData("a.fbx", AssetKind.Model)]
+    [InlineData("a.wav", AssetKind.Audio)]
+    [InlineData("a.ogg", AssetKind.Audio)]
+    [InlineData("a.Mp3", AssetKind.Audio)]
+    [InlineData("a.png.txt", AssetKind.Other)]
+    [InlineData("png", AssetKind.Other)]
+    [InlineData("a.cs", AssetKind.Other)]
+    public async Task ScanAsync_ContentWithoutASignature_ClassifiesByExtension(string name, AssetKind kind)
+    {
+        _folder.WriteText(name, "no signature in this text");
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(kind, Assert.Single(catalog.Entries).Kind);
+    }
+
+    [Theory]
+    [InlineData("a.dat", "png", AssetKind.Image)]
+    [InlineData("a.dat", "jpeg", AssetKind.Image)]
+    [InlineData("a.dat", "gif", AssetKind.Image)]
+    [InlineData("a.dat", "bmp", AssetKind.Image)]
+    [InlineData("a.dat", "dds", AssetKind.Image)]
+    [InlineData("a.dat", "glb", AssetKind.Model)]
+    [InlineData("a.dat", "fbx", AssetKind.Model)]
+    [InlineData("a.dat", "wav", AssetKind.Audio)]
+    [InlineData("a.dat", "ogg", AssetKind.Audio)]
+    [InlineData("a.dat", "mp3", AssetKind.Audio)]
+    [InlineData("a.png", "glb", AssetKind.Model)]
+    [InlineData("a.wav", "png", AssetKind.Image)]
+    [InlineData("a.txt", "riff-other", AssetKind.Other)]
+    [InlineData("a.txt", "id3-word", AssetKind.Other)]
+    public async Task ScanAsync_ContentWithASignature_ClassifiesByIt(string name, string content, AssetKind kind)
+    {
+        _folder.WriteFile(name, Sample(content));
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(kind, Assert.Single(catalog.Entries).Kind);
+    }
+
+    // A compiled object file is named .obj too.
+    [Theory]
+    [InlineData("a.obj", "binary", AssetKind.Other)]
+    [InlineData("a.gltf", "binary", AssetKind.Other)]
+    [InlineData("a.svg", "binary", AssetKind.Other)]
+    [InlineData("a.svg", "utf16", AssetKind.Image)]
+    [InlineData("a.fbx", "binary", AssetKind.Model)]
+    [InlineData("a.png", "binary", AssetKind.Image)]
+    public async Task ScanAsync_ExtensionOfATextFormat_CountsOnlyForTextContent(string name, string content, AssetKind kind)
+    {
+        _folder.WriteFile(name, Sample(content));
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(kind, Assert.Single(catalog.Entries).Kind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_Image_CarriesItsDimensions()
+    {
+        _folder.WriteFile("five-by-three.png", AssetFolder.EncodeImage("png", 5, 3));
+        _folder.WriteFile("renamed.dat", AssetFolder.EncodeImage("gif", 7, 2));
+        _folder.WriteText("notes.txt", "text");
+        _folder.WriteText("broken.png", "not a png");
+        _folder.WriteFile("empty.png", 0);
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(
+            [
+                ("broken.png", AssetKind.Image, 0, 0),
+                ("empty.png", AssetKind.Image, 0, 0),
+                ("five-by-three.png", AssetKind.Image, 5, 3),
+                ("notes.txt", AssetKind.Other, 0, 0),
+                ("renamed.dat", AssetKind.Image, 7, 2),
+            ],
+            catalog.Entries.Select(e => (e.RelativePath, e.Kind, e.Width, e.Height))
+        );
+    }
+
+    // The bitmap signature is two letters, so text can start with it.
+    [Fact]
+    public async Task ScanAsync_ImageSignatureOnContentThatIsNoImage_FallsBackToTheExtension()
+    {
+        _folder.WriteText("notes.txt", "BM is short for bitmap");
+        _folder.WriteText("broken.bmp", "BM is short for bitmap");
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(
+            [("broken.bmp", AssetKind.Image, 0, 0), ("notes.txt", AssetKind.Other, 0, 0)],
+            catalog.Entries.Select(e => (e.RelativePath, e.Kind, e.Width, e.Height))
+        );
+    }
+
+    private static byte[] Sample(string content) =>
+        content switch
+        {
+            "png" or "jpeg" or "gif" => AssetFolder.EncodeImage(content, 4, 4),
+            // A 2 by 2 bitmap of 24 bits a pixel: the file header, the 40-byte info header, two padded rows.
+            "bmp" =>
+            [
+                .. "BM"u8,
+                70,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                54,
+                0,
+                0,
+                0,
+                40,
+                0,
+                0,
+                0,
+                2,
+                0,
+                0,
+                0,
+                2,
+                0,
+                0,
+                0,
+                1,
+                0,
+                24,
+                0,
+                0,
+                0,
+                0,
+                0,
+                16,
+                0,
+                0,
+                0,
+                .. new byte[16],
+                .. new byte[16],
+            ],
+            "dds" => [.. "DDS "u8, 124, 0, 0, 0, .. new byte[120]],
+            "glb" => [.. "glTF"u8, 2, 0, 0, 0, 20, 0, 0, 0, .. new byte[8]],
+            "fbx" => [.. "Kaydara FBX Binary  "u8, 0, 0x1A, 0, 0xE8, 0x1C, 0, 0],
+            "wav" => [.. "RIFF"u8, 36, 0, 0, 0, .. "WAVEfmt "u8, .. new byte[24]],
+            "ogg" => [.. "OggS"u8, 0, 2, .. new byte[22]],
+            "mp3" => [.. "ID3"u8, 4, 0, 0, 0, 0, 0, 10, .. new byte[10]],
+            "riff-other" => [.. "RIFF"u8, 36, 0, 0, 0, .. "AVI LIST"u8, .. new byte[24]],
+            "id3-word" => Encoding.ASCII.GetBytes("ID3 tags are described in this note"),
+            "binary" => [0x64, 0x86, 0x03, 0x00, 0x5B, 0x1C, 0x00, 0x00, 0x10, 0x02, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00],
+            "utf16" =>
+            [
+                .. Encoding.Unicode.GetPreamble(),
+                .. Encoding.Unicode.GetBytes("<svg xmlns='http://www.w3.org/2000/svg'/>"),
+            ],
+            _ => throw new ArgumentOutOfRangeException(nameof(content)),
+        };
+}

@@ -1,5 +1,6 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Globalization;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Query;
 using static Darkraise.Data.Testing.Behaviour.Orm.SavingFailures;
 using Bank = Darkraise.Data.Testing.Model.Concurrency;
@@ -14,7 +15,8 @@ public static class BulkStatements
     private static string GroupTable(ServerScope scope) =>
         scope.Ddl(
             "CREATE TABLE \"BulkGroup\" (\"Id\" int PRIMARY KEY, \"Bonus\" int NOT NULL)",
-            "CREATE TABLE `BulkGroup` (`Id` int PRIMARY KEY, `Bonus` int NOT NULL)"
+            "CREATE TABLE `BulkGroup` (`Id` int PRIMARY KEY, `Bonus` int NOT NULL)",
+            "CREATE TABLE [BulkGroup] ([Id] int PRIMARY KEY, [Bonus] int NOT NULL)"
         );
 
     private static string TileTable(ServerScope scope) =>
@@ -22,7 +24,9 @@ public static class BulkStatements
             "CREATE TABLE \"BulkTile\" (\"Id\" int PRIMARY KEY, \"A\" int NOT NULL, \"B\" int NOT NULL, \"C\" int NOT NULL, "
                 + "\"GroupId\" int NOT NULL REFERENCES \"BulkGroup\" (\"Id\"))",
             "CREATE TABLE `BulkTile` (`Id` int PRIMARY KEY, `A` int NOT NULL, `B` int NOT NULL, `C` int NOT NULL, "
-                + "`GroupId` int NOT NULL REFERENCES `BulkGroup` (`Id`))"
+                + "`GroupId` int NOT NULL REFERENCES `BulkGroup` (`Id`))",
+            "CREATE TABLE [BulkTile] ([Id] int PRIMARY KEY, [A] int NOT NULL, [B] int NOT NULL, [C] int NOT NULL, "
+                + "[GroupId] int NOT NULL REFERENCES [BulkGroup] ([Id]))"
         );
 
     public static async Task Chained_setters(DatabaseServer server, CancellationToken cancellation)
@@ -59,7 +63,7 @@ public static class BulkStatements
                 set => set.SetProperty(t => t.A, t => t.B).SetProperty(t => t.B, t => t.A),
                 cancellation
             );
-        if (scope.Provider == "mysql")
+        if (scope.By(postgres: false, mysql: true, sqlserver: false))
         {
             NotSupportedException refused = await Check
                 .ThrowsAsync<NotSupportedException>(Swap, "a swap on MySQL")
@@ -168,7 +172,7 @@ public static class BulkStatements
                     set => set.SetProperty(t => t.A, t => t.A + one).SetProperty(t => t.B, t => t.A),
                     cancellation
                 );
-        if (scope.Provider == "mysql")
+        if (scope.By(postgres: false, mysql: true, sqlserver: false))
         {
             NotSupportedException refused = await Check
                 .ThrowsAsync<NotSupportedException>(CrossRead, "a keyed cross-read on MySQL")
@@ -444,6 +448,28 @@ public static class BulkStatements
         Bank.Account free = oracle.Accounts.Last(a => a.Entries.Count == 0);
         int id = free.Id;
         int moved = oracle.Accounts.Max(a => a.Id) + 45;
+        // SQL Server updates no identity column, and Account's key is one.
+        if (oracle.Scope.By(postgres: false, mysql: false, sqlserver: true))
+        {
+            await using Bank.BankContext bank = oracle.Bank();
+            DatabaseServerException refused = await Check
+                .ThrowsAsync<DatabaseServerException>(
+                    () =>
+                        bank
+                            .Accounts.Where(a => a.Id == id)
+                            .ExecuteUpdateAsync(set => set.SetProperty(a => a.Id, moved), cancellation),
+                    "an identity key set to a new value"
+                )
+                .ConfigureAwait(false);
+            Check.Equal(8102, refused.ErrorNumber, "the server's error");
+            Check.True(refused.Message.Contains("'Id'", StringComparison.Ordinal), $"it names the column: {refused.Message}");
+            Check.Equal(
+                1,
+                await bank.Accounts.CountAsync(a => a.Id == id, cancellation).ConfigureAwait(false),
+                "the account under its key after the refusal"
+            );
+            return;
+        }
         await UpdatedAsync(
                 oracle,
                 "a key property set to a new value",
@@ -717,7 +743,7 @@ public static class BulkStatements
     public static async Task Keyed_forms(DatabaseServer server, CancellationToken cancellation)
     {
         await using BankOracle oracle = await BankOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        bool mysql = oracle.Scope.Provider == "mysql";
+        bool mysql = oracle.Scope.By(postgres: false, mysql: true, sqlserver: false);
         int skip = 1;
         int take = 2;
         decimal floor = 60m;

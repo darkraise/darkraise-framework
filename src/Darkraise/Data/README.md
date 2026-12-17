@@ -1,6 +1,6 @@
 # Darkraise.Data
 
-The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping and the SQL tree (`Darkraise.Data.Sql`), LINQ queries (`Darkraise.Data.Query`, and the asynchronous extensions in `Darkraise.Data`) and the PostgreSQL provider (`Darkraise.Data.Providers`, `.Providers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
+The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`), the PostgreSQL, MySQL and SQL Server drivers (`Darkraise.Data.Drivers.Postgres`, `.MySql`, `.SqlServer`), and the entity model: the context, sets and options (`Darkraise.Data`), the runtime model and its builders (`Darkraise.Data.Metadata`, `.Metadata.Builders`), store-type mapping and the SQL tree (`Darkraise.Data.Sql`), LINQ queries (`Darkraise.Data.Query`, and the asynchronous extensions in `Darkraise.Data`) and the PostgreSQL, MySQL and SQL Server providers (`Darkraise.Data.Providers`, `.Providers.Postgres`, `.MySql`, `.SqlServer`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
 Porting from EF Core: [`PORTING.md`](PORTING.md) is the guide, with the steps for an EF Core 10 app on Npgsql, the behaviour that differs, and every member of the everyday EF Core types mapped to its counterpart here. [`samples/Darkraise.Data.Sample`](../../../samples/Darkraise.Data.Sample) is a complete NativeAOT app that uses the public API through `AddDbContext` and checks itself against PostgreSQL.
 
@@ -345,7 +345,7 @@ await using (connection)
 }
 ```
 
-**Encryption.** No login, and so no password, ever leaves without TLS. `Encrypt=Mandatory` (the default; `true`, `yes`) runs TLS inside the pre-login exchange and fails before the login when the server does not agree. `Optional` (`false`, `no`) encrypts the whole session when the server asks for it and only the login message when it does not (TDS login-only encryption, as SqlClient), and fails rather than log in without TLS when the server cannot encrypt. `Strict` is TDS 8.0: TLS first (ALPN `tds/8.0`, TLS 1.2 or 1.3), then everything under it; the 2022 Linux image refuses it, so it is proved on 2025. Under every mode the certificate's chain and host name are validated, against the system trust store or the PEM file of `Root Certificate`, which then replaces the store; `HostNameInCertificate` names the host the certificate must carry when it differs from `Server`, and `ServerCertificate` names a file the certificate must equal byte for byte instead (only the file's first certificate counts, so a chain file must start with the server's own). SqlClient's `Encrypt=Optional` does not validate the certificate; this driver does, so a stock server's self-signed certificate fails here until `Root Certificate` names its CA. `TrustServerCertificate=true` turns validation off, and together with `Strict` or `ServerCertificate` it throws `ArgumentException`. Outside `Strict` the driver offers TLS 1.2 only. Certificate revocation is not checked.
+**Encryption.** No login, and so no password, ever leaves without TLS. `Encrypt=Mandatory` (the default; `true`, `yes`) runs TLS inside the pre-login exchange and fails before the login when the server does not agree. `Optional` (`false`, `no`) encrypts the whole session when the server asks for it and only the login message when it does not (TDS login-only encryption, as SqlClient), and fails rather than log in without TLS when the server cannot encrypt. `Strict` is TDS 8.0: TLS first (ALPN `tds/8.0`, TLS 1.2 or 1.3), then everything under it; a server without it closes the connection during the handshake, which under `Strict` is a permanent failure (`IsTransient` false) that names the mode, though a broken network looks the same; the 2022 Linux image is such a server, so `Strict` is proved on 2025. Under every mode the certificate's chain and host name are validated, against the system trust store or the PEM file of `Root Certificate`, which then replaces the store; `HostNameInCertificate` names the host the certificate must carry when it differs from `Server`, and `ServerCertificate` names a file the certificate must equal byte for byte instead (only the file's first certificate counts, so a chain file must start with the server's own). SqlClient's `Encrypt=Optional` does not validate the certificate; this driver does, so a stock server's self-signed certificate fails here until `Root Certificate` names its CA. `TrustServerCertificate=true` turns validation off, and together with `Strict` or `ServerCertificate` it throws `ArgumentException`. Outside `Strict` the driver offers TLS 1.2 only. Certificate revocation is not checked.
 
 **Authentication.** A SQL login sends `User ID` and `Password` (UTF-16, never logged). `Integrated Security=true` (or `SSPI`) runs Negotiate through `NegotiateAuthentication` with target `Server SPN`, by default `MSSQLSvc/<fully qualified host>:<port>`; on Linux Kerberos needs `libgssapi_krb5` and a ticket, and NTLM the `gss-ntlmssp` package. Integrated login is tested against SQL Server Express on the Windows dispatch with a local account; Kerberos against a domain is untested. A refused login is a `DatabaseConnectionException` whose inner exception is the server's error; SQL Server sends 18456 with state 1 whatever the cause, so read the server's error log to learn which part was wrong.
 
@@ -371,11 +371,104 @@ await using (connection)
 
 **Transactions.** `BeginTransactionAsync` sets the requested isolation level and begins in one request; commit and rollback end the transaction and restore `READ COMMITTED` in the same request. A transaction the server rolled back (a deadlock, an `XACT_ABORT` error), one the caller committed or rolled back with raw SQL, and one the server ended are lost: every later command on it throws, naming the cause and the statement that lost it.
 
-**Values.** A parameter's declaration follows its `ScalarKind`, not the column's type: a `DateTime` is `datetime2(7)`, a string `nvarchar(4000)` (or `nvarchar(max)` above 4,000 characters), a `decimal` `decimal(29, s)`. Compared with a `datetime` column a `datetime2(7)` value can miss rows under compatibility level 130 or later, an `nvarchar` value compared with an indexed `varchar` column converts the column and can defeat the index, and `decimal(29, s)` in arithmetic can round differently from a narrower column; the cure is `CAST(@p0 AS <column type>)` in the SQL. `AddNull()` without a kind declares `nvarchar(4000)`, which fails with error 257 against `binary`, `varbinary` and `rowversion` columns: pass the kind. `varchar` and `char` results decode through their collation's code page (a UTF-8 collation as UTF-8); an unknown code page or invalid bytes throw `InvalidCastException` naming the column and the collation. `text`, `ntext`, `image`, `xml`, `sql_variant` and CLR types are framed and skipped: every getter on them throws `InvalidCastException`. Arrays have no SQL Server type and throw `NotSupportedException`.
+**Values.** A parameter's declaration follows its `ScalarKind`, not the column's type: a `DateTime` is `datetime2(7)`, a string `nvarchar(4000)` (or `nvarchar(max)` above 4,000 characters), a `decimal` `decimal(p, s)` with `s` its own scale and `p` the fewest of 9, 19 and 29 digits that hold it. Compared with a `datetime` column a `datetime2(7)` value can miss rows under compatibility level 130 or later, an `nvarchar` value compared with an indexed `varchar` column converts the column and can defeat the index, and the server keeps fewer decimals of a product or quotient the more digits its operands declare; the cure is `CAST(@p0 AS <column type>)` in the SQL. `AddNull()` without a kind declares `nvarchar(4000)`, which fails with error 257 against `binary`, `varbinary` and `rowversion` columns: pass the kind. `varchar` and `char` results decode through their collation's code page (a UTF-8 collation as UTF-8); an unknown code page or invalid bytes throw `InvalidCastException` naming the column and the collation. `text`, `ntext`, `image`, `xml`, `sql_variant` and CLR types are framed and skipped: every getter on them throws `InvalidCastException`. Arrays have no SQL Server type and throw `NotSupportedException`.
 
 **Pooling and the reset.** A used connection is reset on its next use, with the `RESETCONNECTION` bit on the next command's first packet (no extra round trip). The reset restores the login's database, language and `SET` options, drops `#temp` tables, releases session application locks and closes cursors. It keeps an isolation level a caller set with a raw `SET TRANSACTION ISOLATION LEVEL` in a command without parameters: SQL Server's reset does not restore it, so such a caller sets `READ COMMITTED` again before returning the connection; driver transactions restore it themselves. As with the other drivers the reset runs on the next use, so an idle pooled connection keeps its session application locks and `#temp` tables until then. At return an unread result is drained up to `MaxDrainBytes` and `Cancellation Timeout`, then cancelled with an attention; an open transaction, driver or raw, is rolled back, and a connection whose rollback fails is closed.
 
 **User options.** The driver reads `@@OPTIONS` once per physical connection, after login, and not again after a reset. `IMPLICIT_TRANSACTIONS` in the server's `user options` (2) does not reach the driver's sessions on SQL Server 2022 and 2025; `NOCOUNT` (512) is refused at login with a message naming it; `XACT_ABORT` (16384) is allowed. A reset applies the server's current `user options`, so a change made while a pool is live reaches each pooled session at its next use, unchecked: once `NOCOUNT` is turned on, pooled sessions report `RecordsAffected` -1, so callers that compare counts fail (the ORM's saves among them), while new connections are refused. The cure is to clear the bit with `sp_configure 'user options'` and then recreate the `SqlServerSource` or restart the host, so that no session opened under the old value is left; `Connection Lifetime` bounds how long such a session lives.
+
+## SQL Server provider
+
+`UseSqlServer` (namespace `Darkraise.Data`) puts a context on SQL Server 2022 or 2025 through the SQL Server driver: a
+connection string (one `SqlServerSource` per distinct string, shared process-wide) or a `SqlServerSource` the
+application owns and disposes. A server older than 2022 is refused at the first connection, naming its version.
+`s => s.ManageDatabase()` lets `EnsureCreatedAsync` and `EnsureDeletedAsync` create and drop the database itself, and
+`s => s.UseQuerySplittingBehavior(…)` sets the context's default as on PostgreSQL.
+`Readme.Sqlserver_readme_provider_sample` runs this code against every SQL Server of the behaviour suite, with `Tea` and
+`ShopDb` a plain entity and context (`Name` has `HasMaxLength(64)`, `Version` is a `byte[]` with `IsRowVersion()`):
+
+```csharp
+DbContextOptions<ShopDb> options = new DbContextOptionsBuilder<ShopDb>().UseSqlServer(source).Options;
+await using (var db = new ShopDb(options))
+{
+    await db.Database.EnsureCreatedAsync(cancellation); // nvarchar(64), decimal(38,18), datetime2(7), rowversion
+    sencha = new Tea
+    {
+        Name = "Sencha",
+        Price = 4.50m,
+        AddedAt = DateTime.UtcNow,
+    };
+    db.Teas.Add(sencha);
+    await db.SaveChangesAsync(cancellation); // Id from IDENTITY and Version from the server, read back with OUTPUT
+    inserted = sencha.Version;
+
+    sencha.Price = 4.75m;
+    await db.SaveChangesAsync(cancellation); // UPDATE ... WHERE ... AND [Version] = @p2; the new Version is read back
+}
+
+await using (var db = new ShopDb(options))
+{
+    found = await db.Teas.AsNoTracking().Where(t => t.Price > 4m).ToListAsync(cancellation);
+}
+```
+
+**Store types.** A property with no `HasColumnType` takes:
+
+| Kind | Store type | Notes |
+|---|---|---|
+| `Boolean` | `bit` | |
+| `Int16`, `Int32`, `Int64` | `smallint`, `int`, `bigint` | identity: `IDENTITY`; a save that sets the key itself turns `IDENTITY_INSERT` on around that insert, which needs `ALTER` on the table |
+| `Single`, `Double` | `real`, `float` | |
+| `Decimal` | `decimal(38,18)` | keeps 18 decimals and 20 digits before them; the server rounds a value to a column's scale without an error, so `HasColumnType("decimal(18,2)")` stores 1.005 as 1.01 |
+| `String` | `nvarchar(max)`; `nvarchar(n)` with `HasMaxLength(n)` up to 4,000 | `nvarchar(450)` when unbounded and in a key, index or foreign key |
+| `Bytes` | `varbinary(max)`; `varbinary(n)` with `HasMaxLength(n)` up to 8,000 | `varbinary(900)` when unbounded and in a key, index or foreign key |
+| `Guid` | `uniqueidentifier` | sorts in SQL Server's order, not C#'s |
+| `DateOnly` | `date` | |
+| `TimeOnly`, `TimeSpan` | `time(7)` | a `TimeSpan` from zero to less than one day |
+| `DateTime` | `datetime2(7)` | `Kind` `Utc` only; a column mapped as `datetime` or `smalldatetime` takes and returns `Unspecified` |
+| `DateTimeOffset` | `datetimeoffset(7)` | keeps its offset, so its date members read its own clock |
+| `byte[]` row version | `rowversion` | written by the server on every update, by anyone |
+| `uint` row version | `bigint` | a counter the save increments, as on MySQL |
+
+`text`, `ntext`, `image`, `xml`, `json` and `sql_variant` column types fail model building with the type to use instead.
+
+**Strings.** Comparison is the server's: the column's collation decides case, and `=` ignores trailing spaces.
+Concatenation never truncates, `Length` counts UTF-16 units as C# does, and `Contains`, `StartsWith`, `EndsWith` and
+`IsNullOrEmpty` hold for empty text, trailing spaces and `[`. A `varchar` key whose collation is one of the old `SQL_…`
+collations scans its index, because the parameter is `nvarchar`; naming that collation in the model
+(`Property(…).HasColumnType("varchar(40)").UseCollation("SQL_Latin1_General_CP1_CI_AS")`) makes it seek and still match exactly.
+
+**Lists.** Up to 2,098 parameters in one statement, a `Contains` list is written as a padded `IN` list, as on MySQL.
+Above that the longest lists each become one JSON parameter read with `OPENJSON`, which needs database compatibility
+level 130 or later; below it only these long lists fail. A long list of `float` or `double` that holds a NaN, an
+infinity or a subnormal value is refused before any I/O.
+
+**Saving.** A save is one transaction, or one statement without a transaction when it sends only one. Every statement
+reports its own row count, so a trigger can neither hide nor fake a conflict. Generated values come back through
+`OUTPUT`, which SQL Server refuses on a table with a trigger (error 334): declare it with
+`ToTable(t => t.HasTrigger("name"))`, and the save reads the values from the table after the trigger ran. A deadlock
+(1205) or a conversion error ends the transaction: inside a user transaction every later command is refused until
+`RollbackAsync`.
+
+**Raw SQL.** A text with holes may hold several statements or call a procedure. Outside a user transaction
+`ExecuteSqlAsync` runs it in a transaction of its own, as it runs a text without holes, because `SET NOCOUNT ON` would
+otherwise hide from a retry that a part had committed. Statements SQL Server refuses in a transaction (`BACKUP`,
+`CREATE DATABASE`) fail with error 226. `SqlQuery` and `FromSql` with nothing composed run in no transaction: once such a
+text was sent, every failure carries `OutcomeUnknown` and is not retried, a deadlock of a plain `SELECT` included. Compose
+an operator on a text that only reads, or begin a transaction around one that writes.
+
+**`READ_COMMITTED_SNAPSHOT`.** The server's default is off, and then a reader waits for a writer and can deadlock with
+it. Turn it on for an application database (`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`); a database that
+`ManageDatabase` creates has it on, and one that exists is left as it is. The job store needs it most: sixteen workers
+claiming 200 jobs deadlocked about a hundred times without it and never with it.
+
+**Schema creation.** `EnsureCreatedAsync` runs its DDL in one transaction under an application lock, so a failure leaves
+no table behind. A unique index over nullable columns is filtered to the rows that have values, as EF Core writes it.
+`Restrict` is written as no action, and a model with two cascade paths to one table, or a cascade from a table to
+itself, is refused by the server (error 1785). Names are limited to SQL Server's 128 characters.
+
+`src/Darkraise/Data/PORTING.md` §SQL Server lists every behaviour that differs from PostgreSQL and from EF Core's
+provider.
 
 ## Model
 
@@ -736,7 +829,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 }
 ```
 
-`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL and MySQL.
+`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL, MySQL and SQL Server. The statements below are PostgreSQL's and MySQL's; on SQL Server a savepoint is `SAVE TRANSACTION` under a server name of its own (`darkraise_user_<n>`), a rollback takes it again in the same command, and a release sends nothing.
 
 | Call | Sends | The names the transaction holds |
 |---|---|---|
@@ -744,7 +837,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 | `RollbackToSavepointAsync(name)` | `ROLLBACK TO SAVEPOINT "name"` | loses every name created after the newest `name`, and keeps `name` |
 | `ReleaseSavepointAsync(name)` | `RELEASE SAVEPOINT "name"` | loses the newest `name` and every name created after it |
 
-**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than the provider's identifier limit (63 UTF-8 bytes on PostgreSQL, which would truncate it; 64 characters on MySQL) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: on PostgreSQL the newer shadows the older until it is released; on MySQL the newer replaces the older, so once it is released the name is held no more.
+**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than the provider's identifier limit (63 UTF-8 bytes on PostgreSQL, which would truncate it; 64 characters on MySQL, 128 on SQL Server) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: on PostgreSQL and SQL Server the newer shadows the older until it is released; on MySQL the newer replaces the older, so once it is released the name is held no more.
 
 **Unknown names.** Rolling back to or releasing a name the transaction does not hold throws `InvalidOperationException` before any I/O, because the server's refusal (SQLSTATE 3B001) would abort the whole transaction. The transaction tracks only the savepoints these methods take: one created by raw SQL text is not held, and raw SQL that rolls back to or releases a held name leaves the bookkeeping wrong, so the next command aborts the transaction with SQLSTATE 3B001. End a savepoint taken through these methods through these methods only.
 
@@ -1368,9 +1461,9 @@ int seeded = await db.Database.ExecuteSqlRawAsync(
 
 **Keyless entity types.** `HasNoKey()` registers a type that is read like an entity and never tracked, saved or found: `Add`, `Attach`, `Remove` and `FindAsync` throw `InvalidOperationException` ("has no key, so it is read only"). `ToView("name")` maps it to a view that queries read and the ensure operations never create; `ToView(null)` gives it no table, so it is read only through raw SQL. `ToView` without `HasNoKey()` fails the model build, `[Key]` with `HasNoKey()` is keyless (the fluent call wins), and EF Core's `[Keyless]` is written `HasNoKey()`.
 
-**Failures and retries.** A composed raw query is classified, wrapped and retried as a LINQ query is. A raw query with nothing composed, the only form in which a data-modifying statement can run, is classified as a one-statement save (the table under Saving): once its statement was sent it throws the driver's exception unchanged, and it is retried only for a failure before the statement was sent, for the buffered operators and every step of a stream alike. That holds for a plain `SELECT` too, which is then not retried after a connection breaks while its rows are read: compose an operator, or retry in the caller, when the text only reads. The module does not inspect the text, so a text that writes through a function (`SELECT place_order({id})`) is classified by its form alone: run it with nothing composed, or through `ExecuteSqlAsync`, so that it is never sent twice. An uncomposed statement cancelled after it was sent throws `OperationCanceledException`, as every query does, with no flag, and may have run.
+**Failures and retries.** A composed raw query is classified, wrapped and retried as a LINQ query is. A raw query with nothing composed, the only form in which a data-modifying statement can run, is classified as a one-statement save (the table under Saving): once its statement was sent it throws the driver's exception unchanged, and it is retried only for a failure before the statement was sent, for the buffered operators and every step of a stream alike. That holds for a plain `SELECT` too, which is then not retried after a connection breaks while its rows are read: compose an operator, or retry in the caller, when the text only reads. The module does not inspect the text, so a text that writes through a function (`SELECT place_order({id})`) is classified by its form alone: run it with nothing composed, or through `ExecuteSqlAsync`, so that it is never sent twice. An uncomposed statement cancelled after it was sent throws `OperationCanceledException`, as every query does, and may have run; on SQL Server its inner exception then carries `OutcomeUnknown`.
 
-**ExecuteSql.** A text with holes is one statement, sent with the extended protocol; a second statement in it fails on the server (SQLSTATE 42601). A text with no hole runs as a script through the simple-query protocol: any number of statements, and the result is the sum of their row counts (a `SELECT` counts its rows, a command whose tag has no number counts 0, and a text that changes no row returns 0). A count over `int.MaxValue` returns `int.MaxValue` and logs a Warning. Outside a user transaction the statement runs through the context's retrying strategy as `SaveChangesAsync` does: a transient failure is retried and an outcome-unknown one never is. Inside a user transaction it runs in a save savepoint, rolled back to on failure, so the transaction stays usable. A script is the caller's as a whole: a hole-less text holding `BEGIN`, `COMMIT` or `ROLLBACK` defeats both the retries (a retried script repeats what it committed) and the savepoint. A failure throws the driver's `DatabaseException`, rewrapped only when the classification changes a flag, never `DbUpdateException`; cancellation throws `OperationCanceledException`. Every form enters the context's concurrency detector and logs its SQL at `Information`, its values only under sensitive data logging. A script has no parameters: any value in it is part of its text, which is logged as written, so keep secrets such as a password in `ALTER ROLE` out of a hole-less text when the log must not hold them.
+**ExecuteSql.** A text with holes is one statement, sent with the extended protocol; a second statement in it fails on the server (SQLSTATE 42601; SQL Server runs it, see its section). A text with no hole runs as a script through the simple-query protocol: any number of statements, and the result is the sum of their row counts (a `SELECT` counts its rows, a command whose tag has no number counts 0, and a text that changes no row returns 0). A count over `int.MaxValue` returns `int.MaxValue` and logs a Warning. Outside a user transaction the statement runs through the context's retrying strategy as `SaveChangesAsync` does: a transient failure is retried and an outcome-unknown one never is. Inside a user transaction it runs in a save savepoint, rolled back to on failure, so the transaction stays usable. A script is the caller's as a whole: a hole-less text holding `BEGIN`, `COMMIT` or `ROLLBACK` defeats both the retries (a retried script repeats what it committed) and the savepoint. A failure throws the driver's `DatabaseException`, rewrapped only when the classification changes a flag, never `DbUpdateException`; cancellation throws `OperationCanceledException`. Every form enters the context's concurrency detector and logs its SQL at `Information`, its values only under sensitive data logging. A script has no parameters: any value in it is part of its text, which is logged as written, so keep secrets such as a password in `ALTER ROLE` out of a hole-less text when the log must not hold them.
 
 ## Schema creation
 
@@ -1395,7 +1488,7 @@ bool gone = await db.Database.EnsureDeletedAsync(cancellation); // false: nothin
 
 **Transactions and concurrency.** Each operation refuses to run inside the context's transaction (`InvalidOperationException`), and runs its statements in one transaction of its own, so a failed `EnsureCreatedAsync` leaves no table behind. It first takes a transaction-scoped advisory lock keyed by each schema the model names, then one keyed by the model's table names, so concurrent calls on one model run one after the other, and models that share a schema do not race on creating it: of two `EnsureCreatedAsync` calls started together, one returns `true` and the other `false`. Under `EnableRetryOnFailure` a transient failure replays the whole operation. In tables mode a model with no table returns `false` from both and runs nothing. Both enter the context's concurrency detector, and every statement is logged through the context's logger.
 
-**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8; MySQL's limit is 64 characters, and the MySQL provider counts characters where this paragraph counts bytes. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
+**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8; MySQL's limit is 64 characters, and the MySQL provider counts characters where this paragraph counts bytes; SQL Server's limit is 128 characters. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
 
 **Database mode.** `UsePostgres(…, postgres => postgres.ManageDatabase())` (or `ManageDatabase("template1")` to name the maintenance database, `postgres` by default) needs a connection string that names a database. `EnsureCreatedAsync` then creates that database first when it is missing, from a connection to the maintenance database, and creates the tables in it; the database is created outside any transaction, so when its tables then fail it stays, and the next call creates them. `EnsureDeletedAsync` closes the source's idle pooled connections and drops the database, without `WITH (FORCE)`: while another session is connected to it, the server refuses (SQLSTATE 55006) and the database stays. A database that a concurrent caller created or dropped first counts as present or absent. Without `ManageDatabase()`, no ensure operation creates or drops a database.
 

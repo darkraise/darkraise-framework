@@ -373,6 +373,85 @@
       "passCriteriaRef": "conformance/png"
     },
     {
+      "id": "conformance.gltf",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R31",
+        "asset-viewer R40"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/gltf/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "Khronos glTF-Sample-Assets at commit e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea, copied unchanged by tools/assets/gltf_conformance.py --fetch; source.json names each model's licence (CC0 1.0 or CC BY 4.0) and each file's SHA-256",
+      "passCriteriaRef": "every case of expected.json reads with its counts, bounds and note kinds, or is refused naming its required extension, and every reference pose matches ModelPose within poseTolerance (GltfConformanceTests)"
+    },
+    {
+      "id": "conformance.fbx",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R52"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/fbx/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "made by tools/assets/fbx_conformance.py --generate: scenes Blender 5.3.0 builds and exports as FBX and GLB (tools/assets/fbx_blender_scenes.py), and FBX files the script writes with expected worlds from the FBX SDK's formula; no third-party content",
+      "passCriteriaRef": "each Blender scene's FBX reads as its GLB (world vertices with normals, UVs and colours, area per material, materials, images), and each generated file's node worlds and positions match expected.json within 1e-4 (FbxConformanceTests)"
+    },
+    {
+      "id": "conformance.vorbis",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R49"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/vorbis/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "encoded and decoded by libvorbis through libsndfile 1.2.2 (tools/assets/vorbis_conformance.py) from signals the script makes; no third-party content",
+      "passCriteriaRef": "every case decodes to its reference's frame count with every sample within 2^-15 (VorbisConformanceTests)"
+    },
+    {
+      "id": "conformance.dds",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R45"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/dds/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "dds_generate.py (seeded DDS files: every BC mode, DXGI and legacy pixel formats, mips, cubes, arrays and volumes); references from Pillow 12.1.1 decoding each sub-image written alone",
+      "passCriteriaRef": "conformance/dds"
+    },
+    {
+      "id": "conformance.dds-rounding",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R45"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/dds-rounding/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "dds_generate.py (seeded DDS files: every BC mode, DXGI and legacy pixel formats, mips, cubes, arrays and volumes); references from Pillow 12.1.1 decoding each sub-image written alone",
+      "passCriteriaRef": "conformance/dds-rounding"
+    },
+    {
+      "id": "golden.models",
+      "kind": "golden",
+      "requirementIds": [
+        "asset-viewer R34"
+      ],
+      "owningDoc": "src/Darkraise/Models/README.md",
+      "pathGlob": "golden/models/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "self-basis: the software renderer's images of the procedural scenes of RenderGoldenTests (160x120, supersampling 2), written with DARKRAISE_MODEL_GOLDENS=record and checked by eye",
+      "passCriteriaRef": "models/software"
+    },
+    {
       "id": "conformance.bmp",
       "kind": "corpus",
       "requirementIds": [
@@ -868,6 +947,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.dds-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/dds-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.webp-decode",
       "kind": "corpus",
       "requirementIds": [
@@ -972,6 +1063,90 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/riff/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.gltf-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/gltf-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.obj-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/obj-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.fbx-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/fbx-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.svg-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/svg-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.unity-meta",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/unity-meta/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.wav-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/wav-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.vorbis-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/vorbis-decode/**",
       "storage": "git",
       "gate": "commit"
     },
@@ -1189,6 +1364,19 @@
       "pathGlob": "fuzz/data-postgres-connstring/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "fixtures.assets",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R7"
+      ],
+      "owningDoc": "tests/Darkraise.Assets.Sweep/README.md",
+      "pathGlob": "fixtures/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "small files of each format the asset viewer has in scope; fixtures/fixtures.json names each file's source and each source's origin and licence, and AssetFixtureTests fails for a file without one",
+      "passCriteriaRef": "every file whose format has a reader in the sweep tool loads through it"
     },
     {
       "id": "fuzz.data-mysql-connstring",

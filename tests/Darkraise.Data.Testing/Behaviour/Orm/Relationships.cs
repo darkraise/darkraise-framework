@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
@@ -129,9 +129,9 @@ public static class Relationships
 
             int before = log.Count;
             Check.Equal(7, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "rows the save writes");
-            // Chained saves are PostgreSQL's alone: MySQL saves a round trip per level.
+            // Chained saves are PostgreSQL's alone: the others save a round trip per level.
             Check.Equal(
-                chained && scope.Provider == "postgres" ? 2 : 4,
+                chained && scope.By(postgres: true, mysql: false, sqlserver: false) ? 2 : 4,
                 log.Count - before,
                 "round trips of the save: its batches and the COMMIT"
             );
@@ -428,27 +428,51 @@ public static class Relationships
             Check.Equal(1L, await CountAsync(scope, "\"Order\"", cancellation).ConfigureAwait(false), "orders left");
         }
 
-        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
+        await SeveredOptionalAsync(server, chained, cancellation).ConfigureAwait(false);
+    }
+
+    private static async Task SeveredOptionalAsync(DatabaseServer server, bool chained, CancellationToken cancellation)
+    {
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        var child = new Rel.Folder();
+        await using (var seed = new CascadeTree(Options<CascadeTree>(scope, chained)))
         {
-            var child = new Rel.Folder();
-            await using (var seed = new CascadeTree(Options<CascadeTree>(scope, chained)))
+            if (scope.By(postgres: true, mysql: true, sqlserver: false))
             {
                 await seed.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
-                seed.Add(new Rel.Folder { Children = { child } });
-                await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
             }
-            await using var context = new CascadeTree(Options<CascadeTree>(scope, chained));
-            List<Rel.Folder> folders = await context.Set<Rel.Folder>().ToListAsync(cancellation).ConfigureAwait(false);
-            Rel.Folder root = folders.Single(f => f.ParentId is null);
-            root.Children.Remove(folders.Single(f => f.Id == child.Id));
-            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
-            Check.Equal(
-                1L,
-                await CountAsync(scope, $"\"Folder\" WHERE \"Id\" = {child.Id} AND \"ParentId\" IS NULL", cancellation)
-                    .ConfigureAwait(false),
-                "an optional Cascade severing keeps the dependent with a NULL foreign key"
-            );
+            else
+            {
+                // SQL Server refuses a cascade from a table to itself, so the table is created without one: the save
+                // severs the folder itself and never relies on the server's cascade.
+                DatabaseServerException refused = await Check
+                    .ThrowsAsync<DatabaseServerException>(
+                        () => seed.Database.EnsureCreatedAsync(cancellation),
+                        "the creation of a self-referencing cascade"
+                    )
+                    .ConfigureAwait(false);
+                Check.Equal(1785, refused.ErrorNumber, "the error of a self-referencing cascade");
+                await scope
+                    .ExecuteAsync(
+                        "CREATE TABLE [Folder] ([Id] int IDENTITY(1,1) PRIMARY KEY, [ParentId] int NULL REFERENCES [Folder] ([Id]))",
+                        cancellation
+                    )
+                    .ConfigureAwait(false);
+            }
+            seed.Add(new Rel.Folder { Children = { child } });
+            await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
         }
+        await using var context = new CascadeTree(Options<CascadeTree>(scope, chained));
+        List<Rel.Folder> folders = await context.Set<Rel.Folder>().ToListAsync(cancellation).ConfigureAwait(false);
+        Rel.Folder root = folders.Single(f => f.ParentId is null);
+        root.Children.Remove(folders.Single(f => f.Id == child.Id));
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            1L,
+            await CountAsync(scope, $"\"Folder\" WHERE \"Id\" = {child.Id} AND \"ParentId\" IS NULL", cancellation)
+                .ConfigureAwait(false),
+            "an optional Cascade severing keeps the dependent with a NULL foreign key"
+        );
     }
 
     // A11: a required cycle fails before any I/O; an optional cycle, a three-level tree and a one-to-one swap save.
@@ -881,9 +905,12 @@ public static class Relationships
 
             await scope
                 .ExecuteAsync(
-                    Sql(
-                        scope,
-                        $"INSERT INTO \"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\") VALUES ({updated.Id}, {kept}, 1, now())"
+                    scope.WithKeys(
+                        "Order",
+                        Sql(
+                            scope,
+                            $"INSERT INTO \"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\") VALUES ({updated.Id}, {kept}, 1, {scope.Ddl("now()", "now()", "SYSUTCDATETIME()")})"
+                        )
                     ),
                     cancellation
                 )
@@ -921,7 +948,13 @@ public static class Relationships
             );
 
             await scope
-                .ExecuteAsync(Sql(scope, $"INSERT INTO \"Customer\" (\"Id\", \"Name\") VALUES ({gone}, 'back')"), cancellation)
+                .ExecuteAsync(
+                    scope.WithKeys(
+                        "Customer",
+                        Sql(scope, $"INSERT INTO \"Customer\" (\"Id\", \"Name\") VALUES ({gone}, 'back')")
+                    ),
+                    cancellation
+                )
                 .ConfigureAwait(false);
             Check.Equal(3, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the same save, cause removed");
         }
@@ -1029,38 +1062,26 @@ public static class Relationships
     >(ServerScope scope, bool chained, ISimpleLogger? log = null)
         where TContext : DbContext
     {
-#if DATA_DRIVER_POSTGRES
-        if (scope is PostgresServerScope postgres)
-        {
-            DbContextOptionsBuilder<TContext> builder = new DbContextOptionsBuilder<TContext>().UsePostgres(
-                postgres.Schema.Source,
-                options => options.UseChainedSaves(chained)
-            );
-            if (log is not null)
-                builder.UseLogger(log);
-            return builder.Options;
-        }
-#endif
-        return scope.Options<TContext>(builder =>
-        {
-            if (log is not null)
-                builder.UseLogger(log);
-        });
+        return scope.Options<TContext>(
+            builder =>
+            {
+                if (log is not null)
+                    builder.UseLogger(log);
+            },
+            chained
+        );
     }
 
-    // PostgreSQL's SQLSTATE 23503; MySQL's 23000 covers every integrity violation, so its error number (1452: no parent row) is checked.
+    // PostgreSQL's SQLSTATE 23503; the 23000 of the others covers every integrity violation, so their error numbers are
+    // checked (MySQL 1452: no parent row; SQL Server 547: any foreign key or check).
     private static void CheckForeignKeyViolation(ServerScope scope, DbUpdateException failure)
     {
         var inner = failure.InnerException as DatabaseServerException;
         Check.True(inner is not null, "the inner exception is the server's");
-        if (scope.Provider == "mysql")
-            Check.Equal(1452, inner!.ErrorNumber, "the inner error number");
-        else
-            Check.Equal("23503", inner!.SqlState, "the inner SQLSTATE");
+        SavingFailures.CheckError(scope, inner!, "23503", 1452, 547, "the inner error");
     }
 
-    // The callers write PostgreSQL's double-quoted identifiers; MySQL's are back-quoted.
-    private static string Sql(ServerScope scope, string sql) => scope.Ddl(sql, sql.Replace('"', '`'));
+    private static string Sql(ServerScope scope, string sql) => scope.Quoted(sql);
 
     internal static async Task<long> CountAsync(ServerScope scope, string from, CancellationToken cancellation) =>
         (long)(await scope.ReadAsync(Sql(scope, "SELECT count(*) FROM " + from), cancellation).ConfigureAwait(false))[0][0]!;
@@ -1176,7 +1197,7 @@ public static class Relationships
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            Rel.ShopContext.Configure(modelBuilder);
+            Rel.ShopContext.Configure(modelBuilder, Options);
             modelBuilder.Entity<Rel.Note>().HasOne(n => n.Customer).WithMany().OnDelete(DeleteBehavior.Restrict);
         }
     }
@@ -1186,7 +1207,7 @@ public static class Relationships
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            Rel.ShopContext.Configure(modelBuilder);
+            Rel.ShopContext.Configure(modelBuilder, Options);
             modelBuilder
                 .Entity<Rel.Customer>()
                 .HasMany(c => c.Orders)

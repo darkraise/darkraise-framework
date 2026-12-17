@@ -196,6 +196,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
     {
         public override ParameterWriter Parameters => parameters;
 
+        internal override void MayCommitUnseen() => inner.MayCommitUnseen();
+
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             log.RunAsync(connection, Text, () => inner.ExecuteAsync(cancellationToken));
 
@@ -215,6 +217,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             statements.Add((sql, parameters));
             return parameters;
         }
+
+        internal override void MakeAtomic() => inner.MakeAtomic();
 
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             log.RunAsync(connection, Text, () => inner.ExecuteAsync(cancellationToken));

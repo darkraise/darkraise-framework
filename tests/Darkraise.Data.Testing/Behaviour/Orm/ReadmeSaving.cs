@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Darkraise.Data.ChangeTracking;
@@ -155,7 +155,8 @@ public static class ReadmeSaving
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)",
-                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL)"
+                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL)",
+                    "CREATE TABLE [Notes] ([Id] int IDENTITY PRIMARY KEY, [Body] nvarchar(max) NOT NULL)"
                 ),
                 cancellation
             )

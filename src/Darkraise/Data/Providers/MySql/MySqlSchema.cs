@@ -15,7 +15,7 @@ namespace Darkraise.Data.Providers.MySql;
 /// <param name="source">The context's source.</param>
 /// <param name="settings">The provider's server settings, read on the first rent; null until then.</param>
 [Experimental("DRDATA001")]
-internal sealed class MySqlSchema(MySqlSource source, Func<MySqlServerSettings?> settings) : DatabaseSchema
+internal sealed class MySqlSchema(MySqlSource source, Func<MySqlServerSettings?> settings) : SessionLockedSchema
 {
     /// <summary>Every schema lock's name starts with it.</summary>
     internal const string LockPrefix = "darkraise_schema_";
@@ -35,9 +35,6 @@ internal sealed class MySqlSchema(MySqlSource source, Func<MySqlServerSettings?>
 
     /// <summary>A row when the database exists.</summary>
     internal const string DatabaseExists = "SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?";
-
-    /// <inheritdoc/>
-    public override bool TransactionalDdl => false;
 
     /// <inheritdoc/>
     /// <remarks>The name is a prefix and hexadecimal digits (<see cref="LockName"/>), so it needs no escaping.</remarks>

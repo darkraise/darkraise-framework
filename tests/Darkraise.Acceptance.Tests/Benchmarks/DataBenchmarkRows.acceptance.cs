@@ -164,6 +164,13 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "data.mysql.orm.page",
                 "data.mysql.orm.projection",
                 "data.mysql.orm.insert",
+                "data.sqlserver.orm.coldstart",
+                "data.sqlserver.orm.bykey",
+                "data.sqlserver.orm.list",
+                "data.sqlserver.orm.list-tracked",
+                "data.sqlserver.orm.page",
+                "data.sqlserver.orm.projection",
+                "data.sqlserver.orm.insert",
             ],
             stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))
         );

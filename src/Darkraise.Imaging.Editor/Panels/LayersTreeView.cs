@@ -66,7 +66,8 @@ public sealed partial class LayersTreeView : TreeView
     /// process-wide and a headless test has no way to put a key into it, so the Alt half of this
     /// gesture would otherwise be untestable. Shipping code never replaces it.
     /// </summary>
-    internal Func<bool> IsAltDown { get; set; } = () => (GetKeyState(VkMenu) & 0x8000) != 0;
+    internal Func<bool> IsAltDown { get; set; } =
+        () => Darkraise.Win32UI.Controls.Window.DrivenKeyState?.Invoke(VkMenu) ?? (GetKeyState(VkMenu) & 0x8000) != 0;
 
     /// <summary>
     /// Where the eye for <paramref name="id"/> was last painted, in this control's own coordinates —

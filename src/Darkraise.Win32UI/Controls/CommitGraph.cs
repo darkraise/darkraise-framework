@@ -1,3 +1,4 @@
+using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -17,6 +18,7 @@ public sealed partial class CommitGraph : Control
 
     private readonly List<CommitGraphRow> _rows = [];
     private readonly ScrollbarPainter _scrollbar = new();
+    private readonly List<GraphLane> _passThrough = [];
     private int _offset;
     private int _selected = -1;
     private int _hovered = -1;
@@ -60,6 +62,7 @@ public sealed partial class CommitGraph : Control
             _hovered = -1;
             _offset = 0;
             _pendingReveal = -1;
+            PendingTopSha = null;
             var hadSelection = _selected != -1;
             _selected = -1;
             if (hadSelection)
@@ -71,18 +74,64 @@ public sealed partial class CommitGraph : Control
     public int SelectedIndex
     {
         get => _selected;
-        set
-        {
-            var index = _rows.Count == 0 ? -1 : Math.Clamp(value, -1, _rows.Count - 1);
-            if (index == _selected)
-                return;
-            _selected = index;
-            if (index >= 0)
-                ScrollToIndex(index);
-            SelectionChanged?.Invoke(this, EventArgs.Empty);
-            Invalidate();
-        }
+        set => Select(value, reveal: true);
     }
+
+    // The top visible row, null at the top of the list or without rows.
+    public string? TopRowSha => _offset == 0 || _rows.Count == 0 ? null : _rows[TopRow()].Sha;
+
+    // While set, the appended row with this SHA is scrolled to the top of the viewport; a scroll or a selection by the
+    // user, or new rows, clear it.
+    public string? PendingTopSha { get; set; }
+
+    public void Select(int index, bool reveal)
+    {
+        index = _rows.Count == 0 ? -1 : Math.Clamp(index, -1, _rows.Count - 1);
+        if (index == _selected)
+            return;
+        _selected = index;
+        if (index >= 0 && reveal)
+            ScrollToIndex(index);
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        Invalidate();
+    }
+
+    // Swaps every row in place: the top visible row keeps its pixel offset while it is still listed, and the selection
+    // is set without scrolling or SelectionChanged. Row-bound state (hover, an armed drag, the badge tip, a pending
+    // reveal) is recomputed or dropped.
+    public void ReplaceRows(IReadOnlyList<CommitGraphRow> rows, int selectedIndex)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var copy = rows.ToArray();
+        string? topSha = null;
+        var within = 0f;
+        if (_offset > 0 && _rows.Count > 0)
+        {
+            var top = TopRow();
+            topSha = _rows[top].Sha;
+            within = _offset - top * RowHeight;
+        }
+        _rows.Clear();
+        _rows.AddRange(copy);
+        ResetDragState();
+        CloseBadgeTooltip();
+        _trailingBadges.Clear();
+        _pendingReveal = -1;
+        var offset = _offset;
+        if (topSha is not null)
+        {
+            var index = _rows.FindIndex(row => row.Sha == topSha);
+            if (index >= 0)
+                offset = (int)MathF.Round(index * RowHeight + within);
+        }
+        _offset = ClampOffset(offset, ContentHeight, ViewportHeight);
+        _selected = _rows.Count == 0 ? -1 : Math.Clamp(selectedIndex, -1, _rows.Count - 1);
+        _hovered =
+            _pointer is not { } pointer || _scrollbar.IsHovered || _scrollbar.IsDragging ? -1 : RowAtPoint(pointer.X, pointer.Y);
+        Invalidate();
+    }
+
+    private int TopRow() => Math.Clamp((int)(_offset / RowHeight), 0, _rows.Count - 1);
 
     // Follows the theme's ListRowHeight until a value is set.
     public float RowHeight
@@ -226,13 +275,26 @@ public sealed partial class CommitGraph : Control
         }
     }
 
-    // Appends without moving the scroll position or the selection, so streaming batches do not disturb the user.
+    // Appends without moving the selection, and without moving the scroll position unless an appended row is the
+    // PendingTopSha a restore waits for, which is then scrolled to the top; streaming batches do not disturb the user.
     public void AppendRows(IReadOnlyList<CommitGraphRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Count == 0)
             return;
+        var first = _rows.Count;
         _rows.AddRange(rows);
+        if (PendingTopSha is { } pending)
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Sha != pending)
+                    continue;
+                PendingTopSha = null;
+                ScrollTo((int)MathF.Round((first + i) * RowHeight));
+                break;
+            }
+        }
         Invalidate();
     }
 
@@ -242,8 +304,9 @@ public sealed partial class CommitGraph : Control
             return;
 
         // Before the first arrangement there is no viewport to reveal into (an explicit Height is not the arranged
-        // height yet); do it once there is one.
-        if (!_arranged || ViewportHeight <= 0)
+        // height yet); do it once there is one. A hidden graph keeps its last arranged height, which a resize while it
+        // is hidden makes stale, so the reveal waits for the arrange that shows it.
+        if (!_arranged || ViewportHeight <= 0 || !IsVisibleInTree)
         {
             _pendingReveal = index;
             return;
@@ -273,6 +336,8 @@ public sealed partial class CommitGraph : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var tokens = Tokens;
+        // Rebuilt by walking every visible row, also when only two rows are dirty after a hover change, so hit
+        // testing never loses a chip outside the repainted rows.
         _badgeBounds.Clear();
         _trailingBadges.Clear();
         var state = ctx.SaveState();
@@ -335,7 +400,7 @@ public sealed partial class CommitGraph : Control
         else if (index == _hovered)
             ctx.FillRectangle(left, top, width, RowHeight, tokens.SubtleHoverFill);
 
-        foreach (var segment in Segments(row.Graph, top, RowHeight, _laneWidth))
+        foreach (var segment in Segments(row.Graph, top, RowHeight, _laneWidth, _passThrough))
             PaintSegment(ctx, segment, left);
         PaintDot(ctx, tokens, row, left, top, background, index);
 
@@ -630,6 +695,7 @@ public sealed partial class CommitGraph : Control
     {
         base.OnMouseDown(button, x, y);
         _pressRow = -1;
+        PendingTopSha = null;
         if (button == MouseButton.Left && _scrollbar.BeginDrag(Track, x, y, _offset, ContentHeight, ViewportHeight) is int offset)
         {
             ScrollTo(offset);
@@ -677,13 +743,15 @@ public sealed partial class CommitGraph : Control
         var scrollbarChanged = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
         var row = _scrollbar.IsHovered ? -1 : RowAtPoint(x, y);
         SyncBadgeTooltip(row, x, y);
-        if (row != _hovered)
+        if (row != _hovered && !scrollbarChanged)
+        {
+            InvalidateRow(_hovered);
+            InvalidateRow(row);
+            _hovered = row;
+        }
+        else if (row != _hovered || scrollbarChanged)
         {
             _hovered = row;
-            Invalidate();
-        }
-        else if (scrollbarChanged)
-        {
             Invalidate();
         }
     }
@@ -716,10 +784,21 @@ public sealed partial class CommitGraph : Control
         base.OnMouseLeave();
         CloseBadgeTooltip();
         _pointer = null;
-        var changed = _scrollbar.ClearHover() | _hovered != -1;
+        var scrollbarChanged = _scrollbar.ClearHover();
+        var hovered = _hovered;
         _hovered = -1;
-        if (changed)
+        if (scrollbarChanged)
             Invalidate();
+        else
+            InvalidateRow(hovered);
+    }
+
+    private void InvalidateRow(int index)
+    {
+        if (index < 0)
+            return;
+        var content = Content;
+        Invalidate(new RectangleF(content.X, content.Y + index * RowHeight - _offset, content.Width - Track.Width, RowHeight));
     }
 
     // Three rows per wheel notch; returning false at an edge lets an outer scroller take the wheel.
@@ -727,6 +806,7 @@ public sealed partial class CommitGraph : Control
     {
         if (e.Horizontal || !Overflowing)
             return false;
+        PendingTopSha = null;
         return ScrollTo(_offset - (int)MathF.Round(e.Delta / 120f * 3f * RowHeight));
     }
 
@@ -747,6 +827,7 @@ public sealed partial class CommitGraph : Control
         var target = NavigationTarget(keyCode, _selected, _rows.Count, PageRows(ViewportHeight, RowHeight));
         if (target == int.MinValue)
             return base.OnKeyDown(keyCode);
+        PendingTopSha = null;
         // Setting the selection it already has reveals nothing, and the row may have been scrolled out of view.
         if (target == _selected)
             ScrollToIndex(target);

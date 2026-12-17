@@ -16,23 +16,58 @@ public static class RepositoryLocator
         if (!Directory.Exists(path))
             return new RepositoryOpenResult(null, RepositoryOpenError.NotFound, $"Directory not found: {path}");
 
-        var probe = await runner
-            .RunAsync(
-                new GitInvocation(
-                    path,
-                    [
-                        "rev-parse",
-                        "--path-format=absolute",
-                        "--absolute-git-dir",
-                        "--git-common-dir",
-                        "--is-bare-repository",
-                        "--show-object-format",
-                        "--show-superproject-working-tree",
-                    ]
-                ),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        // The open is on the first screen's path, so its three reads run together instead of one after another;
+        // the results are still judged in the order the reads used to run.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var probeRun = runner.RunAsync(
+            new GitInvocation(
+                path,
+                [
+                    "rev-parse",
+                    "--path-format=absolute",
+                    "--absolute-git-dir",
+                    "--git-common-dir",
+                    "--is-bare-repository",
+                    "--show-object-format",
+                    "--show-superproject-working-tree",
+                ]
+            ),
+            linked.Token
+        );
+        var topRun = runner.RunAsync(new GitInvocation(path, ["rev-parse", "--show-toplevel"]), linked.Token);
+        // extensions.refStorage is git's own record of the backend; a directory named reftable is not proof.
+        var refFormatRun = runner.RunAsync(
+            new GitInvocation(path, ["config", "--local", "--get", "extensions.refStorage"]),
+            linked.Token
+        );
+        Task<GitRunResult>[] runs = [probeRun, topRun, refFormatRun];
+        try
+        {
+            return await JudgeAsync(probeRun, topRun, refFormatRun).ConfigureAwait(false);
+        }
+        finally
+        {
+            // An early return leaves the other reads running: stop them and wait, so none outlives the open.
+            if (!runs.All(run => run.IsCompleted))
+                await linked.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                await Task.WhenAll(runs).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A read whose result was not needed may fail or be cancelled; the judged outcome stands.
+            }
+        }
+    }
+
+    private static async Task<RepositoryOpenResult> JudgeAsync(
+        Task<GitRunResult> probeRun,
+        Task<GitRunResult> topRun,
+        Task<GitRunResult> refFormatRun
+    )
+    {
+        var probe = await probeRun.ConfigureAwait(false);
         if (!probe.Success)
             return Failure(probe);
 
@@ -52,21 +87,17 @@ public static class RepositoryLocator
         var objectFormat = lines[3] == "sha256" ? ObjectFormat.Sha256 : ObjectFormat.Sha1;
         var isSubmodule = lines.Length > 4;
 
+        // A bare repository has no work tree, so its --show-toplevel read fails and its result is not used.
+        var top = await topRun.ConfigureAwait(false);
         string? workTree = null;
         if (!isBare)
         {
-            var top = await runner
-                .RunAsync(new GitInvocation(path, ["rev-parse", "--show-toplevel"]), cancellationToken)
-                .ConfigureAwait(false);
             if (!top.Success)
                 return Failure(top);
             workTree = NormalizePath(top.OutputText.Trim());
         }
 
-        // extensions.refStorage is git's own record of the backend; a directory named reftable is not proof.
-        var refFormat = await runner
-            .RunAsync(new GitInvocation(path, ["config", "--local", "--get", "extensions.refStorage"]), cancellationToken)
-            .ConfigureAwait(false);
+        var refFormat = await refFormatRun.ConfigureAwait(false);
         if (refFormat.ExitCode is not (0 or 1))
             return Failure(refFormat);
         var refStorage = refFormat.Success && refFormat.OutputText.Trim() == "reftable" ? RefStorage.Reftable : RefStorage.Files;

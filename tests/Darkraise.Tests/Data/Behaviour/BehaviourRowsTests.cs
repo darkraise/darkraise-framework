@@ -97,6 +97,26 @@ public sealed class BehaviourRowsTests
     }
 
     [Fact]
+    public void A_local_check_of_one_provider_runs_beside_its_servers_or_with_none()
+    {
+        BehaviourTest local = new("needs postgres", (_, _) => Task.CompletedTask, ["postgres"]);
+        BehaviourTest t = new("t", (_, _) => Task.CompletedTask, []);
+        BehaviourRow row = new("local", "needs postgres", null, null);
+
+        Assert.Contains(row, BehaviourRows.For(new DatabaseAnnouncement(false, [], []), [t], [local], null));
+        Assert.Contains(row, BehaviourRows.For(new DatabaseAnnouncement(true, [S2, S1], []), [t], [local], null));
+        Assert.Equal(
+            [new BehaviourRow("mysql-8.4", "t", null, null)],
+            BehaviourRows.For(new DatabaseAnnouncement(true, [S2], []), [t], [local], null)
+        );
+        Assert.Contains(
+            "an announced server runs",
+            Assert.Single(BehaviourRows.For(new DatabaseAnnouncement(true, [S2], []), [t], [local], "needs")).Fail,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void Filter_reaches_local_checks()
     {
         BehaviourTest t = new("t", (_, _) => Task.CompletedTask, ["postgres"]);

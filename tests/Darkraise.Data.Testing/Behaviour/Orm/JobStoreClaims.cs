@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics;
@@ -110,18 +110,18 @@ public static class JobStoreClaims
                 )
                 .ConfigureAwait(false);
         }
-        // Every claim changes no row: what a fetcher sees when another worker takes each candidate first. A MySQL
-        // trigger cannot skip a row, so there each read is followed by a raise of every job's RetryCount, which no
+        // Every claim changes no row: what a fetcher sees when another worker takes each candidate first. Only
+        // PostgreSQL's trigger can skip a row, so elsewhere each read is followed by a raise of every job's RetryCount, which no
         // claim of a candidate read before it matches.
         string home = scope.Home;
-        if (schema.Provider == "mysql")
+        if (schema.By(postgres: false, mysql: true, sqlserver: true))
         {
             scope.OnCommandText = text =>
             {
                 if (text.StartsWith("SELECT ", StringComparison.Ordinal))
                 {
                     schema
-                        .ExecuteAsync("UPDATE `Jobs` SET `RetryCount` = `RetryCount` + 1", cancellation)
+                        .ExecuteAsync(schema.Quoted("UPDATE \"Jobs\" SET \"RetryCount\" = \"RetryCount\" + 1"), cancellation)
                         .ConfigureAwait(false)
                         .GetAwaiter()
                         .GetResult();

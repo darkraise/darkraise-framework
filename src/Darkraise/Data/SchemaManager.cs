@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Data;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
@@ -112,7 +113,7 @@ internal sealed class SchemaManager(DbContext context)
         IReadOnlyList<SqlTable> tables = SchemaOperations.Tables(context.GetModel());
         if (tables.Count == 0)
             return false;
-        string drop = context.Options.Provider!.Dialect.Generate(new DropTableOperation(tables));
+        string drop = context.Options.Provider!.Dialect.Generate(SchemaOperations.Drop(context.GetModel()));
         return await RunAsync(
                 operation,
                 null,
@@ -181,7 +182,11 @@ internal sealed class SchemaManager(DbContext context)
     /// and only when some table is unqualified: two hosts whose connections name different default databases then
     /// still share every lock of a fully qualified model.
     /// </summary>
-    public static IReadOnlyList<string> SessionLockNames(DatabaseSchema schema, IReadOnlyList<SqlTable> tables, string? database)
+    public static IReadOnlyList<string> SessionLockNames(
+        SessionLockedSchema schema,
+        IReadOnlyList<SqlTable> tables,
+        string? database
+    )
     {
         ArgumentNullException.ThrowIfNull(schema);
         IReadOnlyList<long> keys = LockKeys(tables);
@@ -240,6 +245,7 @@ internal sealed class SchemaManager(DbContext context)
         return await OnMaintenanceAsync(
                 operation,
                 maintenance,
+                database,
                 async (connection, phase, token) =>
                 {
                     if (await DatabaseExistsAsync(connection, provider.Schema, database, token).ConfigureAwait(false))
@@ -273,6 +279,7 @@ internal sealed class SchemaManager(DbContext context)
         return await OnMaintenanceAsync(
                 operation,
                 maintenance,
+                database,
                 async (connection, phase, token) =>
                 {
                     if (!await DatabaseExistsAsync(connection, provider.Schema, database, token).ConfigureAwait(false))
@@ -296,11 +303,13 @@ internal sealed class SchemaManager(DbContext context)
             .ConfigureAwait(false);
     }
 
-    // One attempt on a connection of the maintenance source, logged as the context's commands; each statement runs alone,
-    // outside any transaction, classified as a lone statement once written and as a read before.
+    // One attempt on a connection of the maintenance source, under the provider's lock on the database where it has one,
+    // logged as the context's commands; each statement runs alone, outside any transaction, classified as a lone statement
+    // once written and as a read before.
     private async Task<bool> OnMaintenanceAsync(
         string operation,
         DatabaseSource maintenance,
+        string database,
         Func<DatabaseConnection, PhaseHolder, CancellationToken, Task<bool>> work,
         CancellationToken cancellationToken
     )
@@ -315,6 +324,12 @@ internal sealed class SchemaManager(DbContext context)
             await using (connection.ConfigureAwait(false))
             {
                 phase.Value = SavePhase.Find;
+                if (context.Options.Provider!.Schema.DatabaseLockStatement is { } take)
+                {
+                    DatabaseCommand command = connection.CreateCommand(take);
+                    command.Parameters.Add(database);
+                    await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+                }
                 return await work(connection, phase, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -366,7 +381,7 @@ internal sealed class SchemaManager(DbContext context)
                 + ". Missing: "
                 + string.Join(", ", names.Where(name => !existing.Contains(name)))
                 + ". Drop the existing ones or create the missing ones.";
-            if (!provider.Schema.TransactionalDdl)
+            if (provider.Schema is SessionLockedSchema)
             {
                 // DDL commits implicitly here, so an interrupted EnsureCreatedAsync can leave such a set behind.
                 SqlTable[] present = [.. tables.Where((_, i) => existing.Contains(names[i]))];
@@ -376,7 +391,7 @@ internal sealed class SchemaManager(DbContext context)
             }
             throw new InvalidOperationException(message);
         }
-        if (provider.Schema.TransactionalDdl)
+        if (provider.Schema is TransactionalSchema)
         {
             foreach (string statement in ddl)
                 await connection.CreateCommand(statement).ExecuteAsync(cancellationToken).ConfigureAwait(false);
@@ -497,19 +512,22 @@ internal sealed class SchemaManager(DbContext context)
         Func<DatabaseConnection, HashSet<string>, string[], CancellationToken, Task<bool>> work,
         CancellationToken cancellationToken
     ) =>
-        context.Options.Provider!.Schema.TransactionalDdl
-            ? TransactionalAttemptAsync(operation, tables, work, cancellationToken)
-            : SessionLockedAttemptAsync(operation, tables, work, cancellationToken);
+        context.Options.Provider!.Schema switch
+        {
+            TransactionalSchema schema => TransactionalAttemptAsync(operation, schema, tables, work, cancellationToken),
+            SessionLockedSchema schema => SessionLockedAttemptAsync(operation, schema, tables, work, cancellationToken),
+            _ => throw new UnreachableException(),
+        };
 
     private async Task<bool> TransactionalAttemptAsync(
         string operation,
+        TransactionalSchema schema,
         IReadOnlyList<SqlTable> tables,
         Func<DatabaseConnection, HashSet<string>, string[], CancellationToken, Task<bool>> work,
         CancellationToken cancellationToken
     )
     {
         DatabaseProvider provider = context.Options.Provider!;
-        DatabaseSchema schema = provider.Schema;
         string[] names = [.. tables.Select(provider.Dialect.Table)];
         SavePhase phase = SavePhase.Renting;
         try
@@ -566,13 +584,13 @@ internal sealed class SchemaManager(DbContext context)
     // every statement after the reads is classified as a lone statement written.
     private async Task<bool> SessionLockedAttemptAsync(
         string operation,
+        SessionLockedSchema schema,
         IReadOnlyList<SqlTable> tables,
         Func<DatabaseConnection, HashSet<string>, string[], CancellationToken, Task<bool>> work,
         CancellationToken cancellationToken
     )
     {
         DatabaseProvider provider = context.Options.Provider!;
-        DatabaseSchema schema = provider.Schema;
         string[] names = [.. tables.Select(provider.Dialect.Table)];
         SavePhase phase = SavePhase.Renting;
         try
@@ -630,7 +648,7 @@ internal sealed class SchemaManager(DbContext context)
     private static async Task AcquireAsync(
         string operation,
         DatabaseConnection connection,
-        DatabaseSchema schema,
+        SessionLockedSchema schema,
         string name,
         CancellationToken cancellationToken
     )
@@ -658,7 +676,7 @@ internal sealed class SchemaManager(DbContext context)
 
     // A failed release must not hide the operation's own outcome or exception. The connection is kept out of the pool
     // instead: a pool without reset (Connection Reset=false) would hand the locks to its next rent.
-    private static async Task ReleaseQuietlyAsync(DatabaseConnection connection, DatabaseSchema schema)
+    private static async Task ReleaseQuietlyAsync(DatabaseConnection connection, SessionLockedSchema schema)
     {
         try
         {
@@ -691,7 +709,7 @@ internal sealed class SchemaManager(DbContext context)
 
     private static async Task LockAsync(
         DatabaseConnection connection,
-        DatabaseSchema schema,
+        TransactionalSchema schema,
         long key,
         CancellationToken cancellationToken
     )

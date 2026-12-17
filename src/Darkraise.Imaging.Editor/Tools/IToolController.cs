@@ -260,6 +260,17 @@ public interface IToolController
     void PointerUp(in CanvasPointerEvent e);
 
     /// <summary>
+    /// The press in hand ended without a release: the mouse capture was taken away (another window came to the front)
+    /// or the focus moved to another control. <paramref name="e"/> is where the pointer was last seen, with the button
+    /// and the modifiers the drag had there; no <see cref="PointerUp"/> follows.
+    ///
+    /// <para>Defaults to <see cref="PointerUp"/>: what a drag has done is already on the picture, so it is kept as the
+    /// one undo step its release would have made, rather than left open for the next press to throw away. A tool whose
+    /// release is a click, or opens something that needs the keyboard, drops the press instead.</para>
+    /// </summary>
+    void PointerInterrupted(in CanvasPointerEvent e) => PointerUp(in e);
+
+    /// <summary>
     /// The pointer left the canvas surface. Default no-op; only tools that track hover state (the
     /// brush outline) need to react.
     /// </summary>

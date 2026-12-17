@@ -8,6 +8,7 @@ public sealed class ShapedText : IDisposable
     {
         Runs = runs;
         Placements = placements;
+        DrawBatches = GlyphDrawBatch.Build(runs, placements);
         Ascent = ascent;
         Descent = descent;
         Advance = advance;
@@ -28,6 +29,7 @@ public sealed class ShapedText : IDisposable
     public bool IsDisposed { get; private set; }
     internal GlyphRunData[] Runs { get; }
     internal GlyphPlacement[] Placements { get; }
+    internal GlyphDrawBatch[] DrawBatches { get; }
 
     public static long ReservationBytes(int utf16Length)
     {

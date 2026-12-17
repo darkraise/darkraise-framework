@@ -382,6 +382,8 @@ public class SegmentedControlTests
 
     private static SegmentedControl IconOnlyPair()
     {
+        // A tooltip another test has just closed would make this one open at once, as a real window.
+        Tooltip.ResetWarmChainForTest();
         var seg = new SegmentedControl { Width = 200 };
         seg.AddItem("", IconKind.LayoutGrid, "Grid view");
         seg.AddItem("", IconKind.LayoutList, "List view");

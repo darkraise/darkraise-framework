@@ -26,8 +26,9 @@ internal static class ServerErrors
 
     // Errors whose arguments are identifiers, counts or nothing, checked against sys.messages of SQL Server 2022 and
     // 2025 (spec §3.3): 207, 208, 2714, 3701, 4902, 1913, 547 and 515 from the spec; 266, 1088, 1205, 1222, 1779, 2705,
-    // 2812, 3621, 3726, 3902, 3903, 3960, 4060, 8134 and 17142 added. 18401 and 18456 end on a reason argument whose
-    // text is not known, and 102, 156, 245, 2627, 2628 and 8114 quote SQL text or values.
+    // 2812, 3621, 3726, 3902, 3903, 3960, 4060, 8134 and 17142 added; 1785, 1801, 3702 and 8102 for what a context's
+    // schema operations and bulk updates are refused with. 18401 and 18456 end on a reason argument whose text is not
+    // known, and 102, 156, 245, 2627, 2628 and 8114 quote SQL text or values.
     internal static readonly FrozenSet<int> Allowlist = FrozenSet.ToFrozenSet([
         207,
         208,
@@ -38,18 +39,22 @@ internal static class ServerErrors
         1205,
         1222,
         1779,
+        1785,
+        1801,
         1913,
         2705,
         2714,
         2812,
         3621,
         3701,
+        3702,
         3726,
         3902,
         3903,
         3960,
         4060,
         4902,
+        8102,
         8134,
         17142,
     ]);
@@ -87,8 +92,11 @@ internal static class ServerErrors
             Deadlock or SnapshotConflict => "40001",
             2628 or 8152 => "22001",
             8115 => "22003",
+            512 => "21000",
             245 => "22018",
             8134 => "22012",
+            208 => "42S02",
+            207 => "42S22",
             _ => GeneralSqlState,
         };
 

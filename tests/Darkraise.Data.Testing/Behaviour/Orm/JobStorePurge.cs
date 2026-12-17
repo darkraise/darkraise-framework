@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
@@ -238,11 +238,14 @@ public static class JobStorePurge
                     text == "BEGIN" ? "["
                     : text == "COMMIT" ? "]"
                     : text.StartsWith("SELECT ", StringComparison.Ordinal) ? "R"
-                    : text.Contains(scope.Q("DELETE FROM \"Jobs\""), StringComparison.Ordinal) ? "J"
-                    : text.Contains(scope.Q("DELETE FROM \"JobHistory\""), StringComparison.Ordinal) ? "H"
+                    : text.Contains(DeleteFrom(scope, "Jobs"), StringComparison.Ordinal) ? "J"
+                    : text.Contains(DeleteFrom(scope, "JobHistory"), StringComparison.Ordinal) ? "H"
                     : "?"
                 )
         );
+
+    private static string DeleteFrom(JobStoreScope scope, string table) =>
+        scope.Server.By($"DELETE FROM \"{table}\"", $"DELETE FROM `{table}`", $"DELETE [t0] FROM [{table}]");
 
     // The command texts a call sent, one per line.
     private static async Task<string> SentAsync(JobStoreScope scope, Func<Task> call)
@@ -274,22 +277,30 @@ public static class JobStorePurge
             + "UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)";
         await scope
             .Server.ExecuteAsync(
-                scope.Provider == "mysql"
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"INSERT INTO `Jobs` (`Id`, `JobTypeName`, `State`, `CreatedAt`, `RetryCount`, `MaxRetries`, "
-                            + $"`CompletedAt`) SELECT CONCAT('old-', LPAD(i, 4, '0')), 'Sample', {succeeded}, "
-                            + $"TIMESTAMP '{threshold}' - INTERVAL 1 DAY, 0, 3, TIMESTAMP '{threshold}' - INTERVAL i SECOND "
-                            + $"FROM (SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 1 AS i FROM {digit} AS a, {digit} AS b, "
-                            + $"{digit} AS c, {digit} AS e) AS n WHERE i <= {count}"
-                    )
-                    : string.Create(
+                scope.Server.Ddl(
+                    string.Create(
                         CultureInfo.InvariantCulture,
                         $"INSERT INTO \"Jobs\" (\"Id\", \"JobTypeName\", \"State\", \"CreatedAt\", \"RetryCount\", "
                             + $"\"MaxRetries\", \"CompletedAt\") SELECT 'old-' || lpad(i::text, 4, '0'), 'Sample', "
                             + $"{succeeded}, TIMESTAMPTZ '{threshold}+00' - interval '1 day', 0, 3, "
                             + $"TIMESTAMPTZ '{threshold}+00' - i * interval '1 second' FROM generate_series(1, {count}) AS i"
                     ),
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"INSERT INTO `Jobs` (`Id`, `JobTypeName`, `State`, `CreatedAt`, `RetryCount`, `MaxRetries`, "
+                            + $"`CompletedAt`) SELECT CONCAT('old-', LPAD(i, 4, '0')), 'Sample', {succeeded}, "
+                            + $"TIMESTAMP '{threshold}' - INTERVAL 1 DAY, 0, 3, TIMESTAMP '{threshold}' - INTERVAL i SECOND "
+                            + $"FROM (SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 1 AS i FROM {digit} AS a, {digit} AS b, "
+                            + $"{digit} AS c, {digit} AS e) AS n WHERE i <= {count}"
+                    ),
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"INSERT INTO [Jobs] ([Id], [JobTypeName], [State], [CreatedAt], [RetryCount], [MaxRetries], [CompletedAt]) "
+                            + $"SELECT CONCAT('old-', FORMAT(value, '0000')), 'Sample', {succeeded}, "
+                            + $"DATEADD(day, -1, CAST('{threshold}' AS datetime2)), 0, 3, "
+                            + $"DATEADD(second, -value, CAST('{threshold}' AS datetime2)) FROM GENERATE_SERIES(1, {count})"
+                    )
+                ),
                 cancellation
             )
             .ConfigureAwait(false);

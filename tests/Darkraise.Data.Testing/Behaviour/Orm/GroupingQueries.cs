@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Query;
 using Led = Darkraise.Data.Testing.Model.Grouping;
@@ -19,8 +19,12 @@ public static class GroupingQueries
         List<Led.Order> orders = await ledger.Orders.OrderBy(o => o.Id).ToListAsync(cancellation).ConfigureAwait(false);
         LedgerOracle.SameOrder(oracle.Orders.Select(OrderText), orders.Select(OrderText), "the orders, member by member");
         Check.True(orders.All(o => o.PlacedOn.Kind == DateTimeKind.Utc), "PlacedOn reads back as UTC");
-        // MySQL's datetime(6) reads Utc (decision 6); PostgreSQL's timestamp reads Unspecified.
-        DateTimeKind wallClock = oracle.Scope.Provider == "mysql" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+        // MySQL's datetime(6) and SQL Server's datetime2 read Utc; PostgreSQL's timestamp reads Unspecified.
+        DateTimeKind wallClock = oracle.Scope.By(
+            postgres: DateTimeKind.Unspecified,
+            mysql: DateTimeKind.Utc,
+            sqlserver: DateTimeKind.Utc
+        );
         Check.True(orders.All(o => o.LocalStamp.Kind == wallClock), $"LocalStamp reads back {wallClock}");
         Check.True(orders.All(o => o.Stamped.Offset == TimeSpan.Zero), "Stamped reads back with offset zero");
         Check.True(orders.Any(o => o.Note is null), "a NULL note reads back as null");
@@ -976,7 +980,7 @@ public static class GroupingQueries
                 .Customers.Where(c => c.MinTotal > m)
                 .Union(
                     ledger.Database.SqlQueryRaw<Led.Customer>(
-                        oracle.Scope.Ddl("SELECT * FROM \"Customer\"", "SELECT * FROM `Customer`")
+                        oracle.Scope.Ddl("SELECT * FROM \"Customer\"", "SELECT * FROM `Customer`", "SELECT * FROM [Customer]")
                     )
                 )
                 .ToListAsync(cancellation)
@@ -988,7 +992,11 @@ public static class GroupingQueries
                         .Customers.Select(c => c.Id)
                         .Union(
                             ledger.Database.SqlQueryRaw<int>(
-                                oracle.Scope.Ddl("SELECT \"Id\" AS \"Value\" FROM \"Order\"", "SELECT `Id` AS Value FROM `Order`")
+                                oracle.Scope.Ddl(
+                                    "SELECT \"Id\" AS \"Value\" FROM \"Order\"",
+                                    "SELECT `Id` AS Value FROM `Order`",
+                                    "SELECT [Id] AS Value FROM [Order]"
+                                )
                             )
                         ),
                     "Union with a SqlQuery<int>",

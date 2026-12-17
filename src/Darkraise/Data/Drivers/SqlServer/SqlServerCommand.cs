@@ -8,18 +8,22 @@ internal sealed class SqlServerCommand(SqlServerConnection connection, string sq
 {
     private readonly SqlServerParameterWriter _parameters = new();
 
+    private bool _commitsUnseen;
+
     public override ParameterWriter Parameters => _parameters;
+
+    internal override void MayCommitUnseen() => _commitsUnseen = true;
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         SqlServerRowReader reader = await connection
-            .ExecuteAsync(sql, _parameters, Timeout, cancellationToken)
+            .ExecuteAsync(sql, _parameters, Timeout, _commitsUnseen, cancellationToken)
             .ConfigureAwait(false);
         return await SumAffectedAsync(reader, cancellationToken).ConfigureAwait(false);
     }
 
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
-        await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteAsync(sql, _parameters, Timeout, _commitsUnseen, cancellationToken).ConfigureAwait(false);
 
     // Reads the response to its end, dropping rows, and disposes the reader: the sum of every result's RecordsAffected,
     // a result without a count adding 0.

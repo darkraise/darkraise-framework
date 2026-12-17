@@ -4,15 +4,18 @@ using Darkraise.Data.Drivers;
 namespace Darkraise.Data.Sql;
 
 /// <summary>The column a provider maps a row version to.</summary>
-/// <param name="Column">The column's name.</param>
+/// <param name="Column">The name of the server's system column; empty when the model names the column, which is created with the table.</param>
 /// <param name="StoreType">The column's store type.</param>
 /// <param name="Kind">The kind the row version is written and read as.</param>
 /// <param name="ClientBumped">
-/// Whether the save writes the next value itself (a counter column the model names), rather than the server changing a
-/// system column on every write.
+/// Whether the save writes the next value itself, rather than the server changing the column on every write.
 /// </param>
 [Experimental("DRDATA001")]
-internal readonly record struct RowVersionColumn(string Column, string StoreType, ScalarKind Kind, bool ClientBumped = false);
+internal readonly record struct RowVersionColumn(string Column, string StoreType, ScalarKind Kind, bool ClientBumped = false)
+{
+    /// <summary>Whether the row version is a column every table of the server has (PostgreSQL's <c>xmin</c>).</summary>
+    public bool IsSystemColumn => Column.Length > 0;
+}
 
 /// <summary>The refusals of a server that generates only an identity key on insert, each naming the server.</summary>
 /// <param name="NotSoleKey">An identity that is not the primary key's only column.</param>
@@ -62,6 +65,9 @@ internal abstract class StoreTypeMapping
     /// <summary>What a row version is on this provider: the problem text of a model that maps it otherwise.</summary>
     public abstract string RowVersionRequirement { get; }
 
+    /// <summary>How a model that maps a row version otherwise is fixed.</summary>
+    public virtual string RowVersionFix => "declare the property as uint.";
+
     /// <summary>
     /// Whether a column of <paramref name="storeType"/> can be compared with <c>=</c>, which a concurrency token's
     /// condition needs.
@@ -73,6 +79,9 @@ internal abstract class StoreTypeMapping
     /// <summary>Why the server cannot take <paramref name="collation"/> as a column's collation; null when it can.</summary>
     /// <param name="collation">The name <c>UseCollation</c> was given.</param>
     public virtual string? CollationProblem(string collation) => null;
+
+    /// <summary>A collation the server has, which the fix of a refused one names.</summary>
+    public virtual string CollationExample => "utf8mb4_0900_bin";
 
     /// <summary>
     /// Whether a foreign key's string column with no collation of its own takes its principal key column's, and the
@@ -86,6 +95,9 @@ internal abstract class StoreTypeMapping
     /// building; null when the server has no such limit.
     /// </summary>
     public virtual IdentityKeyRules? IdentityKeysOnly => null;
+
+    /// <summary>The default SQL that generates a <see cref="Guid"/>, which the fix of a column without a default names.</summary>
+    public virtual string GuidDefaultSql => "gen_random_uuid()";
 
     /// <summary>Why the server's columns of <paramref name="storeType"/> cannot be mapped; null when they can.</summary>
     /// <param name="storeType">A store type configured with <c>HasColumnType</c> or <c>[Column(TypeName)]</c>.</param>

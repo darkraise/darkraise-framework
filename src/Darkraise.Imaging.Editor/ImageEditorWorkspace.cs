@@ -2739,16 +2739,20 @@ public sealed class ImageEditorWorkspace : IDisposable
                 return false;
             }
 
+            // Sized from the overlay, not the canvas: the canvas is hidden with no document open, and a hidden child
+            // keeps its last arranged size (none before it is first shown), while the overlay always fills the host.
             void PlaceCommandSearch()
             {
                 int gap = ThemeManager.Current.SpacingSm;
-                int width = Math.Max(0, Math.Min(EditorMetrics.SearchWidth, canvas.Width - 2 * gap));
+                int area = searchOverlay.Width;
+                int width = Math.Max(0, Math.Min(EditorMetrics.SearchWidth, area - 2 * gap));
                 commandSearch.Root.Width = width;
-                searchLayout.SetPosition(commandSearch.Root, left: (canvas.Width - width) / 2, top: gap);
+                searchLayout.SetPosition(commandSearch.Root, left: (area - width) / 2, top: gap);
             }
 
-            // The canvas reports its resizes through ChromeInvalidated, so an open card follows a window resize.
-            void OnCanvasChromeForSearch(object? sender, EventArgs e)
+            // The host, not the canvas, reports the resize, so an open card follows a window resize with no document
+            // open too: the hidden canvas is not arranged then.
+            void OnCanvasHostResizedForSearch()
             {
                 if (!commandSearch.IsOpen)
                     return;
@@ -2756,7 +2760,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 searchOverlay.PerformLayout();
             }
 
-            canvas.ChromeInvalidated += OnCanvasChromeForSearch;
+            CanvasHost.Resized += OnCanvasHostResizedForSearch;
             commands.Register(
                 CommandId.CommandSearch,
                 () =>
@@ -2770,7 +2774,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             );
             var commandSearchAttachment = new Attachment(() =>
             {
-                canvas.ChromeInvalidated -= OnCanvasChromeForSearch;
+                CanvasHost.Resized -= OnCanvasHostResizedForSearch;
                 commands.Unregister(CommandId.CommandSearch);
                 // Hidden before the overlay removes it: removing the focused field raises its FocusLost, and an open
                 // card's Close would hand the keyboard to the canvas, which is being torn down too.

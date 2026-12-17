@@ -38,6 +38,7 @@ MANAGED_ROWS = (
     "data.mysql.driver.list",
     "data.mysql.driver.insert",
     *(f"data.mysql.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    *(f"data.sqlserver.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
     "data.sqlserver.driver.bykey",
     "data.sqlserver.driver.list",
     "data.sqlserver.driver.insert",

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "note": "Encoded and decoded by tools/assets/vorbis_conformance.py from signals it makes; no third-party content.",
+  "licence": "the repository's own",
+  "reference": {
+    "libsndfile": "1.2.2",
+    "soundfile": "0.14.0"
+  },
+  "tolerance": "every sample within 2^-15 of the reference, and the frame count equal",
+  "cases": {
+    "mono-8000-best": {
+      "sampleRate": 8000,
+      "channels": 1,
+      "frames": 4000,
+      "case": "e2a8f1f688a4df27de9e80f8be304620b156f447931c45420c82d94304ef854a",
+      "reference": "0433d9e3d27c68ab65ba03aa839a8cc0683bbfe674a39d16ec9bf41d00e198f5"
+    },
+    "mono-22050-default": {
+      "sampleRate": 22050,
+      "channels": 1,
+      "frames": 11025,
+      "case": "86c4f25a4ffcdc8c5893f155dc399b5460f50fc940eb444e15d4e38eca46429b",
+      "reference": "971a437aee08210ed90eaadf72ccca4fddf7657b3f5eaafc21a452711173932c"
+    },
+    "mono-44100-odd-length": {
+      "sampleRate": 44100,
+      "channels": 1,
+      "frames": 12345,
+      "case": "d7ae59fa63a1800d036f454fa5b753640355a2c6bbc48e57af92fb36f81e8e77",
+      "reference": "0bf6eedfe6ed8c9e49927382c689207925fc840962ddde2071b4dc1111afb1cc"
+    },
+    "stereo-44100-transients": {
+      "sampleRate": 44100,
+      "channels": 2,
+      "frames": 22050,
+      "case": "20b191af5d9c98f283ee43ee2fb79cc53b9d0dc3f4f5a70cc91d834bbaf4c6ac",
+      "reference": "246b7e8ebfeb561afdd333bab8efc1750ca2299ff1419c6d9134d346c9f32a20"
+    },
+    "stereo-48000-lowest": {
+      "sampleRate": 48000,
+      "channels": 2,
+      "frames": 14400,
+      "case": "7fb36b71968be190b1cd6afa90ffae6cdf76e52b9b37b5935cca516438518169",
+      "reference": "737e38a93e31da76bb504eb6ed32a186db5816bdc46a84e657fbafde074b0375"
+    },
+    "stereo-32000-silence-gap": {
+      "sampleRate": 32000,
+      "channels": 2,
+      "frames": 9600,
+      "case": "6d0262b3f222938f0a275473a77be2d378b30d0fb4086e863bada1c2850e56b6",
+      "reference": "253a21796a8ea044eadbfad03dbe8ba787b36f806e75095e5fdede5291fcf5c3"
+    },
+    "three-44100": {
+      "sampleRate": 44100,
+      "channels": 3,
+      "frames": 4410,
+      "case": "aba3d6ee3df27eb443621bab7e847ffd900e1782434eebee362b6f8a6b445709",
+      "reference": "1c1cd12d9cf1c8de4c5628c40321c39807a3648a36a1898c41eee0898321dfa9"
+    },
+    "six-48000": {
+      "sampleRate": 48000,
+      "channels": 6,
+      "frames": 4800,
+      "case": "2c73b4495ba6d8e842e183868539670fe150d457f2f96a0315660c1588918990",
+      "reference": "51522477996c51e24da5bdd81902d37a0a325d424c063432d8614110f35abd01"
+    }
+  }
+}

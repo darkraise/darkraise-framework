@@ -1,0 +1,37 @@
+{
+  "asset": {
+    "version": "2..py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "noÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+ "attributes": {
+            "POSITION": 1,
+            "COLOR_0": 2
+          },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5124,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {
+         "componentType": 5126,
+      "count": 3,
+      "type": "VECVECAAAAIA/AAAAAAAAAAAAAAAAAAgD8="
+    }
+  ]
+}

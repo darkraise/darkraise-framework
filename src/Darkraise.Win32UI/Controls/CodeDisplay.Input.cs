@@ -532,7 +532,7 @@ public partial class CodeDisplay
             return;
         if ((OwnerWindow ?? FindOwnerWindow())?.Handle is not { } host || host == IntPtr.Zero)
             return;
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         menu.Show(host, pt.X, pt.Y, this);
     }
 
