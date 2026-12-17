@@ -5,6 +5,7 @@ using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
 using Darkraise.Imaging.Codecs.JpegXl.Render;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -31,7 +32,8 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// YCbCr frame, an XYB image in an encoding the codec cannot output and blending in an XYB image's substitute encoding
 /// throw <see cref="UnsupportedFormatException"/>. Alpha is delivered straight or premultiplied as the file signals; an
 /// image with a black channel is delivered as inverted CMYK (JPEG XL stores 1 - ink), its alpha through
-/// <see cref="DecodeExtraChannels"/>.
+/// <see cref="DecodeExtraChannels"/>. <see cref="TryReconstructJpeg"/> rebuilds a recompressed JPEG from its
+/// <c>jbrd</c> box.
 /// Failures are <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
 /// <see cref="ImageLimitExceededException"/>. Encoding is not supported.
 /// </remarks>
@@ -235,6 +237,81 @@ public sealed class JpegXlCodec : IImageCodec
             JxlFrameDecoder.Decode(file.Codestream, preview, codec, budget, new JxlDecoderState(), cancellationToken)
             ?? throw new MalformedFileException("The JPEG XL preview frame is not shown.");
         Write(file, file.ToImageInfo(), decoded, new RectI(0, 0, decoded.Width, decoded.Height), sink, cancellationToken);
+        return true;
+    }
+
+    /// <summary>Rebuilds the original JPEG of a recompressed file byte for byte from its <c>jbrd</c> box, its single
+    /// frame's quantised coefficients, its ICC profile and its Exif and <c>xml </c> boxes.</summary>
+    /// <param name="source">The JPEG XL file.</param>
+    /// <param name="output">Receives the JPEG; nothing is written unless the whole file was rebuilt.</param>
+    /// <param name="limits">The limits to enforce; the coefficients, the box's inflated segments and the rebuilt file
+    /// count against <see cref="DecodeLimits.MaxDecompressedBytes"/>.</param>
+    /// <param name="cancellationToken">Cancels the rebuild.</param>
+    /// <returns>False, writing nothing, when the file has no <c>jbrd</c> box.</returns>
+    /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file, or its <c>jbrd</c> box is
+    /// damaged or disagrees with the codestream.</exception>
+    /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
+    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="OperationCanceledException">The rebuild was cancelled.</exception>
+    public bool TryReconstructJpeg(IByteSource source, Stream output, DecodeLimits limits, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        var file = Read(source, limits, cancellationToken);
+        if (!file.HasJpegReconstruction)
+        {
+            return false;
+        }
+
+        var budget = new JxlDecodeBudget(limits);
+        var box = file.Codestream.Boxes.First(candidate => candidate.Type == JxlBoxes.Jbrd);
+        budget.Charge(box.PayloadSize, "jbrd box");
+        byte[] payload = new byte[box.PayloadSize];
+        if (source.ReadAt(box.PayloadOffset, payload) != payload.Length)
+        {
+            throw new MalformedFileException($"The JPEG XL jbrd box at {box.Offset} ends early.");
+        }
+
+        var jpeg = JxlJpegDataReader.Decode(payload, budget, cancellationToken);
+        int? exifSize = JxlJpegMetadata.ExifBoxSize(jpeg);
+        int? xmpSize = JxlJpegMetadata.XmpBoxSize(jpeg);
+
+        // The frame libjxl rebuilds is the first one decoded; a preview or any further frame is refused, as libjxl
+        // decodes no frame after it and would take a preview's coefficients.
+        if (file.Scan.Preview is not null || file.Scan.Frames.Count != 1)
+        {
+            throw new MalformedFileException("A JPEG XL file with a jbrd box holds more than one frame.");
+        }
+
+        jpeg.SetFromIcc(file.Header.Icc ?? []);
+        JxlFrameDecoder.Decode(
+            file.Codestream,
+            file.Scan.Frames[0],
+            file.Header.Codec,
+            budget,
+            new JxlDecoderState(),
+            cancellationToken,
+            jpeg
+        );
+        if (exifSize is not null)
+        {
+            JxlJpegMetadata.SetExif(
+                jpeg,
+                MetadataBox(source, file.Codestream.Boxes, JxlBoxes.Exif, limits)
+                    ?? throw new MalformedFileException("The JPEG XL jbrd box has an Exif segment, the file no Exif box.")
+            );
+        }
+
+        if (xmpSize is not null)
+        {
+            JxlJpegMetadata.SetXmp(
+                jpeg,
+                MetadataBox(source, file.Codestream.Boxes, JxlBoxes.Xml, limits)
+                    ?? throw new MalformedFileException("The JPEG XL jbrd box has an XMP segment, the file no xml box.")
+            );
+        }
+
+        var (bytes, length) = JxlJpegWriter.Write(jpeg, budget, cancellationToken);
+        output.Write(bytes, 0, length);
         return true;
     }
 
@@ -444,6 +521,29 @@ public sealed class JpegXlCodec : IImageCodec
         }
 
         return bytes;
+    }
+
+    // The whole payload of the first box of the type, inflated when it is a brob box; null when there is none.
+    private static byte[]? MetadataBox(IByteSource source, IReadOnlyList<JxlBox> boxes, uint type, DecodeLimits limits)
+    {
+        foreach (var box in boxes)
+        {
+            if (box.Type == type)
+            {
+                return Payload(source, box.PayloadOffset, box.PayloadSize, limits);
+            }
+
+            if (
+                box.Type == JxlBoxes.Brob
+                && box.PayloadSize >= 4
+                && BinaryPrimitives.ReadUInt32BigEndian(Payload(source, box.PayloadOffset, 4, limits)) == type
+            )
+            {
+                return Inflate(source, box, limits);
+            }
+        }
+
+        return null;
     }
 
     // An Exif box holds the offset of the TIFF header after a 4-byte field, then the block.

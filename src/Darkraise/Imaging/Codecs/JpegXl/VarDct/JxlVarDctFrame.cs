@@ -50,7 +50,8 @@ internal sealed class JxlVarDctFrame
         JxlImageMetadata metadata,
         JxlModularFrame modular,
         float[][]? dcFrame,
-        JxlDecodeBudget budget
+        JxlDecodeBudget budget,
+        bool jpeg = false
     )
     {
         _header = header;
@@ -84,7 +85,8 @@ internal sealed class JxlVarDctFrame
         long tiles = (long)TilesX * ((YBlocks + 7) >> 3);
         YToX = budget.Allocate<sbyte>(tiles, "colour correlation map");
         YToB = budget.Allocate<sbyte>(tiles, "colour correlation map");
-        long pixels = 64L * blocks;
+        // A frame rebuilt as a JPEG is never rendered.
+        long pixels = jpeg ? 0 : 64L * blocks;
         Pixels =
         [
             budget.Allocate<float>(pixels, "XYB plane"),

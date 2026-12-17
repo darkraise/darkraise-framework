@@ -65,6 +65,9 @@ internal sealed class JxlQuantizer
         return MathF.FusedMultiplyAdd(-biases[3], 1.0f / quant, quant);
     }
 
+    // ClearDCMul: a frame rebuilt as a JPEG keeps its DC quantised.
+    public void ClearDcMul() => Array.Fill(MulDc, 1.0f);
+
     // RecomputeFromGlobalScale.
     private void Recompute(JxlQuantWeights matrices)
     {

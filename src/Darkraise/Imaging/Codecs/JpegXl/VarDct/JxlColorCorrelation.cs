@@ -13,14 +13,23 @@ namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 internal sealed class JxlColorCorrelation
 {
     public const int TileDimInBlocks = 8;
+    public const int CflFixedPointPrecision = 11;
     private const uint DefaultColorFactor = 84;
 
+    private uint _colorFactor = DefaultColorFactor;
     private float _colorScale = 1.0f / DefaultColorFactor;
     private float _baseX;
     private float _baseB = 1.0f;
 
     // dc_factors_: the X and B ratios of the DC (index 1 unused).
     public float[] DcFactors { get; } = new float[3];
+
+    // IsJPEGCompatible: no base correlation, no DC correlation and the default colour factor, as a recompressed JPEG
+    // signals.
+    public bool IsJpegCompatible { get; private set; }
+
+    // RatioJPEG: a map factor as the fixed-point ratio a recompressed JPEG's chroma takes from its luma.
+    public static int RatioJpeg(int factor) => factor * (1 << CflFixedPointPrecision) / (int)DefaultColorFactor;
 
     public float YToXRatio(int factor) => _baseX + (factor * _colorScale);
 
@@ -40,6 +49,7 @@ internal sealed class JxlColorCorrelation
                 JxlU32.BitsOffset(8, 2),
                 JxlU32.BitsOffset(16, 258)
             );
+            result._colorFactor = factor;
             result._colorScale = 1.0f / factor;
             var fields = JxlFields.Reading(reader);
             result._baseX = fields.F16(0);
@@ -58,6 +68,8 @@ internal sealed class JxlColorCorrelation
             ytobDc = (int)reader.ReadBits(8) + sbyte.MinValue;
         }
 
+        result.IsJpegCompatible =
+            result._baseX == 0 && result._baseB == 0 && ytoxDc == 0 && ytobDc == 0 && result._colorFactor == DefaultColorFactor;
         result.DcFactors[0] = result.YToXRatio(ytoxDc);
         result.DcFactors[2] = result.YToBRatio(ytobDc);
         return result;

@@ -9,7 +9,7 @@ namespace Darkraise.AotTests.Modules;
 // The JPEG XL codec on three embedded corpus files: Identify's size, displayed frames, delays and synthesised profile,
 // and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here (modular since phase 4,
 // the palette transform since phase 5, VarDCT since phase 6, LF frames and restoration filters since phase 7, cropped
-// frames coalesced over an empty canvas since phase 10).
+// frames coalesced over an empty canvas since phase 10, the original JPEG rebuilt from a jbrd box since phase 11).
 internal static class JpegXlChecks
 {
     private const string Module = "Imaging/Codecs/JpegXl";
@@ -32,6 +32,9 @@ internal static class JpegXlChecks
     // The three 48x40 RGBA frames of synth-crop-empty-canvas (its reference_image.npy times 255), one after another.
     private const string AnimationFramesSha256 = "3887416de0acb0c75bdb88f1a6b1a79648a9aa8ae60406ca5f9289e669818b94";
 
+    // The original JPEG of jbrd-progressive (its reconstructed.jpg).
+    private const string ReconstructedSha256 = "7e79537fa2247e64a88469472695ce4eccb62e1fe099564218dfdd3838dc2edc";
+
     // The sRGB profile libjxl 0.11.2 synthesises (the corpus's reference.icc).
     private const string SrgbProfileSha256 = "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51";
 
@@ -45,6 +48,7 @@ internal static class JpegXlChecks
         checks.Add(new(Module, "an XYB VarDCT image decodes to djxl's samples", VarDctDecode));
         checks.Add(new(Module, "an image with an LF frame and restoration filters decodes to djxl's samples", LfFrameDecode));
         checks.Add(new(Module, "cropped frames over an empty canvas coalesce to their stored samples", AnimationDecode));
+        checks.Add(new(Module, "a recompressed JPEG rebuilds its original from the jbrd box", Reconstruction));
     }
 
     private static void AnimationDecode(CheckContext context)
@@ -110,6 +114,16 @@ internal static class JpegXlChecks
         context.Require(info.Width == 32 && info.Height == 32, $"size {info.Width}x{info.Height}");
         context.Require(info.HasJpegReconstruction, "the jbrd box is found");
         context.Require(info.FrameNames.Count == 1 && info.BitsPerSample == 8, $"{info.FrameNames.Count} frames");
+    }
+
+    private static void Reconstruction(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(JpegXlSamples.Container);
+        using var output = new MemoryStream();
+        bool rebuilt = new JpegXlCodec().TryReconstructJpeg(source, output, DecodeLimits.Default, CancellationToken.None);
+        context.Require(rebuilt, "the jbrd box is found");
+        string sha = Convert.ToHexStringLower(SHA256.HashData(output.ToArray()));
+        context.Require(sha == ReconstructedSha256, $"{output.Length} bytes, sha256 {sha}");
     }
 
     private static void Profile(CheckContext context)

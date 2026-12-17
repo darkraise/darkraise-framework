@@ -133,6 +133,11 @@ internal sealed record JxlChromaSubsampling(uint[] ChannelMode)
 
     public int VShift(int channel) => MaxVShift - VShifts[ChannelMode[channel]];
 
+    // RawHShift and RawVShift: the channel's own shift, whose power of two is its JPEG sampling factor.
+    public int RawHShift(int channel) => HShifts[ChannelMode[channel]];
+
+    public int RawVShift(int channel) => VShifts[ChannelMode[channel]];
+
     public bool Is444 => HShift(0) == 0 && VShift(0) == 0 && HShift(1) == 0 && VShift(1) == 0 && HShift(2) == 0 && VShift(2) == 0;
 
     public static JxlChromaSubsampling Read(JxlFields fields) => new([fields.Bits(2, 0), fields.Bits(2, 0), fields.Bits(2, 0)]);

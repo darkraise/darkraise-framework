@@ -7,6 +7,7 @@
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
+using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
 using Darkraise.Imaging.Codecs.JpegXl.Render;
 using Darkraise.Imaging.Codecs.JpegXl.VarDct;
@@ -29,18 +30,25 @@ internal static class JxlFrameDecoder
     public const int ReferenceSlots = 4;
 
     // The frame's pixels, or null for a frame that is not shown: an LF frame, whose XYB planes are kept in the state's
-    // DcFrames[level - 1] for the frames that use them, and a reference-only frame, kept in its reference slot.
+    // DcFrames[level - 1] for the frames that use them, and a reference-only frame, kept in its reference slot. With
+    // jpeg, the frame fills its components and quantisation tables instead and is not rendered (null).
     public static JxlDecodedFrame? Decode(
         JxlCodestream codestream,
         JxlFrame frame,
         JxlCodecMetadata codec,
         JxlDecodeBudget budget,
         JxlDecoderState state,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        JxlJpegData? jpeg = null
     )
     {
         var header = frame.Header;
         var dimensions = frame.Dimensions;
+        if (jpeg is not null)
+        {
+            JxlJpegFrame.InitOutput(jpeg, header, dimensions, codec.Image, budget);
+        }
+
         RefuseWhatIsNotBuilt(header, codec.Image);
         state.Index = state.Index.Next(header);
         float[][]?[] dcFrames = state.DcFrames;
@@ -62,7 +70,7 @@ internal static class JxlFrameDecoder
                 }
             }
 
-            vardct = new JxlVarDctFrame(header, dimensions, codec.Image, modular, dcFrame, budget);
+            vardct = new JxlVarDctFrame(header, dimensions, codec.Image, modular, dcFrame, budget, jpeg is not null);
         }
 
         // ProcessDCGlobal.
@@ -99,6 +107,11 @@ internal static class JxlFrameDecoder
         if (vardct is not null)
         {
             vardct.ReadDcGlobal(reader);
+            if (jpeg is not null)
+            {
+                // DecodeGlobalDCInfo: the DC is not dequantised.
+                vardct.Quantizer.ClearDcMul();
+            }
         }
         else
         {
@@ -150,7 +163,19 @@ internal static class JxlFrameDecoder
         {
             vardct.FinishDc();
             vardct.ReadAcGlobal(sections.Reader(1 + dimensions.NumDcGroups), cancellationToken);
-            groups = new JxlGroupDecoder(vardct, codec.Transform.QuantBiases, header.XQmScale, header.BQmScale);
+            if (jpeg is not null)
+            {
+                JxlJpegFrame.SetQuantTables(jpeg, header, vardct.Matrices);
+            }
+
+            groups = new JxlGroupDecoder(
+                vardct,
+                codec.Transform.QuantBiases,
+                header.XQmScale,
+                header.BQmScale,
+                header.ColorTransform,
+                jpeg
+            );
         }
 
         int passes = header.Passes.NumPasses;
@@ -186,6 +211,12 @@ internal static class JxlFrameDecoder
                     cancellationToken
                 );
             }
+        }
+
+        // FinalizeFrame: a frame rebuilt as a JPEG has nothing more to do.
+        if (jpeg is not null)
+        {
+            return null;
         }
 
         var planes = modular.Finish(matrices.DcQuant, cancellationToken);

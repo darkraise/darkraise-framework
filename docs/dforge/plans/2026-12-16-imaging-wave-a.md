@@ -193,7 +193,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 10 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 10 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 34: JPEG XL phase 11 — JPEG reconstruction
+### Phase 34: JPEG XL phase 11 — JPEG reconstruction (done)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 11 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 11 as written there (D2).
 - Check: that phase's Check.
@@ -340,3 +340,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 32 · session 27 · JPEG XL phase 9 built (`bff399f7e`, `5123a1ec8`, `b60193fd7`, `554b6fd15`, `54a44bc39`) and marked done; owner choice 2 extended to `features` and owner choice 5 (the spot row joins phase 10's check) are in the JPEG XL plan's Log. Session 28 is left unused.
 - 2026-12-18 · phase 33 · session 29 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 33 · session 29 · JPEG XL phase 10 built (`8a4434a57` and the next commit fix phase 9's spline bounds after a background security review; the phase commit follows) and marked done; its build decisions and owner choice 5's completion are in the JPEG XL plan's Log.
+- 2026-12-18 · phase 34 · session 31 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 34 · session 31 · JPEG XL phase 11 built (one commit) and marked done; its build decisions are in the JPEG XL plan's Log.

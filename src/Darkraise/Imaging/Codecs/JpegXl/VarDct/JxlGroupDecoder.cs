@@ -5,6 +5,8 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
@@ -12,7 +14,9 @@ namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 // group (DecodeACVarBlock, each pass's shifted into the same block), dequantised with chroma from luma (DequantBlock),
 // its lowest frequencies taken from the DC image, and transformed into the frame's pixel planes. A subsampled channel
 // has a block only where the block's position is a multiple of its subsampling (LoadBlock), at the shifted position
-// of its DC, non-zero counts and pixels. One decoder serves a frame's groups in turn.
+// of its DC, non-zero counts and pixels. One decoder serves a frame's groups in turn. A frame rebuilt as a JPEG keeps
+// each block's quantised coefficients in its JPEG component instead, transposed, with the chroma from luma a
+// recompressed 4:4:4 JPEG signals added back in fixed point, and the DC from the undequantised DC image.
 internal sealed class JxlGroupDecoder
 {
     // kGroupDimInBlocks: the non-zero count planes are this square whatever the group size (GroupDecCache).
@@ -30,7 +34,23 @@ internal sealed class JxlGroupDecoder
     private readonly float _xDmMultiplier;
     private readonly float _bDmMultiplier;
 
-    public JxlGroupDecoder(JxlVarDctFrame frame, float[] quantBiases, uint xQmScale, uint bQmScale)
+    // The JPEG mode's components, each channel's component, its DC offset (1024 / the DC step without a colour
+    // transform) and the fixed-point chroma-from-luma table; the Y block kept for the chroma blocks.
+    private readonly JxlJpegData? _jpeg;
+    private readonly int[] _jpegOrder = [];
+    private readonly bool _jpegGray;
+    private readonly int[] _dcOff = new int[3];
+    private readonly int[] _scaledQtable = [];
+    private readonly int[] _transposedY = new int[64];
+
+    public JxlGroupDecoder(
+        JxlVarDctFrame frame,
+        float[] quantBiases,
+        uint xQmScale,
+        uint bQmScale,
+        JxlColorTransform transform,
+        JxlJpegData? jpeg
+    )
     {
         int log2 = 0;
         for (int raw = 0; raw < JxlAcStrategy.NumValidStrategies; raw++)
@@ -59,6 +79,41 @@ internal sealed class JxlGroupDecoder
         // PassesDecoderState::Init.
         _xDmMultiplier = MathF.Pow(1 / 1.25f, xQmScale - 2.0f);
         _bDmMultiplier = MathF.Pow(1 / 1.25f, bQmScale - 2.0f);
+        if (jpeg is null)
+        {
+            return;
+        }
+
+        if (!frame.Correlation.IsJpegCompatible)
+        {
+            throw new MalformedFileException("A JPEG XL frame's chroma from luma cannot be rebuilt as a JPEG.");
+        }
+
+        _jpeg = jpeg;
+        _jpegGray = jpeg.Components.Length == 1;
+        _jpegOrder = JxlJpegFrame.Order(transform, _jpegGray);
+        int[] qtable = JxlJpegFrame.RawTable(frame.Matrices);
+        _scaledQtable = new int[3 * 64];
+        for (int c = 0; c < 3; c++)
+        {
+            if (transform == JxlColorTransform.None)
+            {
+                _dcOff[c] = 1024 / qtable[64 * c];
+            }
+
+            for (int i = 0; i < 64; i++)
+            {
+                // Transposed, as it applies to the transposed block.
+                int n = qtable[64 + i];
+                int d = qtable[(64 * c) + i];
+                if (n <= 0 || d <= 0 || n >= 65536 || d >= 65536)
+                {
+                    throw new MalformedFileException("A JPEG XL frame's JPEG quantisation table is out of range.");
+                }
+
+                _scaledQtable[(64 * c) + ((i % 8) * 8) + (i / 8)] = (1 << JxlColorCorrelation.CflFixedPointPrecision) * n / d;
+            }
+        }
     }
 
     // The group of blocks at (x0, y0), width x height, read from readers, one per pass; shifts are the passes'
@@ -174,6 +229,13 @@ internal sealed class JxlGroupDecoder
                         }
                     }
 
+                    if (_jpeg is not null)
+                    {
+                        StoreJpeg(frame, type, x0, y0, bx, by, sbx, sby, hshift, vshift, dcOffset, tile);
+                        bx += coveredX;
+                        continue;
+                    }
+
                     Dequantize(frame, type, size, invGlobalScale / frame.QuantField[row + bx], xcc, bcc);
                     for (int c = 0; c < 3; c++)
                     {
@@ -201,6 +263,102 @@ internal sealed class JxlGroupDecoder
             decoder.CheckFinalState();
         }
     }
+
+    // The block's coefficients into its JPEG components: transposed, saturated to 16 bits, chroma from luma restored in
+    // a 4:4:4 frame, the DC from the DC image; any coefficient past +-4095 is refused.
+    private void StoreJpeg(
+        JxlVarDctFrame frame,
+        JxlAcStrategyType type,
+        int x0,
+        int y0,
+        int bx,
+        int by,
+        ReadOnlySpan<int> sbx,
+        ReadOnlySpan<int> sby,
+        ReadOnlySpan<int> hshift,
+        ReadOnlySpan<int> vshift,
+        ReadOnlySpan<int> dcOffset,
+        int tile
+    )
+    {
+        if (type != JxlAcStrategyType.Dct)
+        {
+            throw new MalformedFileException("A JPEG XL frame rebuilt as a JPEG uses a transform other than the 8x8 DCT.");
+        }
+
+        var jpeg = _jpeg!;
+        bool noCfl = !frame.Subsampling.Is444 || (frame.YToX[tile] == 0 && frame.YToB[tile] == 0);
+        foreach (int c in ChannelOrder)
+        {
+            if ((_jpegGray && c != 1) || !HasBlock(c, bx, by, sbx, sby, hshift, vshift))
+            {
+                continue;
+            }
+
+            var component = jpeg.Components[_jpegOrder[c]];
+            long position = ((long)component.WidthInBlocks * ((y0 >> vshift[c]) + sby[c]) + (x0 >> hshift[c]) + sbx[c]) * 64;
+            if (position < 0 || position + 64 > component.Coefficients.Length)
+            {
+                throw new MalformedFileException("The JPEG XL jbrd box's components do not hold the frame's blocks.");
+            }
+
+            var target = component.Coefficients.AsSpan((int)position, 64);
+            var block = _quantized.AsSpan(c * 64, 64);
+            Transpose8x8(block);
+            if (noCfl)
+            {
+                for (int i = 0; i < 64; i++)
+                {
+                    target[i] = Saturate(block[i]);
+                }
+            }
+            else if (c == 1)
+            {
+                block.CopyTo(_transposedY);
+                for (int i = 0; i < 64; i++)
+                {
+                    target[i] = Saturate(block[i]);
+                }
+            }
+            else
+            {
+                int scale = JxlColorCorrelation.RatioJpeg(c == 0 ? frame.YToX[tile] : frame.YToB[tile]);
+                const int Round = 1 << (JxlColorCorrelation.CflFixedPointPrecision - 1);
+                for (int i = 0; i < 64; i++)
+                {
+                    int coefficientScale =
+                        unchecked((_scaledQtable[(c * 64) + i] * scale) + Round) >> JxlColorCorrelation.CflFixedPointPrecision;
+                    int cfl =
+                        unchecked((_transposedY[i] * coefficientScale) + Round) >> JxlColorCorrelation.CflFixedPointPrecision;
+                    target[i] = Saturate(unchecked(block[i] + cfl));
+                }
+            }
+
+            target[0] = (short)Math.Clamp(frame.Dc[c][dcOffset[c]] - _dcOff[c], -2047f, 2047f);
+            foreach (short coefficient in target)
+            {
+                if (coefficient is > 4095 or < -4095)
+                {
+                    throw new MalformedFileException("A JPEG XL frame's JPEG DCT coefficients are out of range.");
+                }
+            }
+        }
+    }
+
+    // Transpose8x8InPlace.
+    private static void Transpose8x8(Span<int> block)
+    {
+        for (int y = 0; y < 8; y++)
+        {
+            for (int x = y + 1; x < 8; x++)
+            {
+                (block[(y * 8) + x], block[(x * 8) + y]) = (block[(x * 8) + y], block[(y * 8) + x]);
+            }
+        }
+    }
+
+    // DemoteTo of 32-bit lanes to 16 bits, which saturates.
+    private static short Saturate(int value) => (short)Math.Clamp(value, short.MinValue, short.MaxValue);
 
     // Whether channel c has a block at (bx, by): the position is a multiple of its subsampling.
     private static bool HasBlock(
