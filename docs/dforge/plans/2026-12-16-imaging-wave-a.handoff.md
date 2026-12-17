@@ -12,7 +12,7 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: the `docs(imaging)` commit
-  that adds this note, after `docs(notices): add the HM section`; nothing pushed.
+  that updates this note, after the merge of `master` (`5696bb033`); nothing pushed.
 - Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-13 done (13 is HEIC phase 1, closed in
   `5304d1d3c`). Next: wave phase 14, HEIC phase 2 "Bitstream and parameter sets" of
   `docs/dforge/plans/2026-12-16-heic-decode.md`; nothing of it is started.
@@ -25,13 +25,16 @@
   scaling lists, deblocking, SAO). Whichever later phase first ports from HM uses the origin
   `https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0` and lists its files in the HM section of
   `THIRD-PARTY-NOTICES.md` (HEIC Log, the last entry).
-- The LFS files of `conformance/hevc` (100) and `hevc-vectors` (10) are fetched in this checkout. `conformance/heic`
+- The LFS files of `conformance/hevc` (100), `hevc-vectors` (10) and `conformance/dds` are fetched in this checkout. `conformance/heic`
   is not committed until HEIC phase 7.
 - HM, libheif, libde265 and x265 are built in
   `~/.cache/darkraise-tools/hevc/HM-18.0-libheif-1.23.7-de265-1.1.3-9fec5d9d02ed/` (`bin/`, sources in `src/`). All
   147 JCT-VC zips are in `~/.cache/darkraise-conformance/<sha256>.zip`.
-- Gate 1 fails at the head: `master` is not merged into the wave branch (477 commits behind on 2026-12-17). The owner
-  decides when `master` is merged. The AVIF plan stays open until the owner accepts its report.
+- `master` (`46a89b369`) was merged into the branch at the owner's request on 2026-12-17 (`5696bb033`): gate 1 passes.
+  The conflicts were list merges (master's DDS, Vorbis and model formats beside the branch's AVIF decoder): the codec
+  lists in `CLAUDE.md` and `CodecRegistry.cs`, the fuzz selector targets in `tools/fuzz/run.py` and the fuzz README,
+  `.gitattributes`, and the AOT check count, 159 at the base + 12 + 15 = 186 in `CheckRegistryTests` and the three
+  workflow `--minimum-expected-checks`. The AVIF plan stays open until the owner accepts its report.
 
 ## Commands
 
@@ -57,6 +60,19 @@ tools/warnings.sh core Imaging/Codecs/Heic/                                     
   `$f "FullyQualifiedName~PortedFileHeader"` passed after the change.
 
 ## Not verified
+
+- Eight core tests fail on the merged head, none from the merge (judged from the code, not by running either parent):
+  - On the branch before the merge (the AVIF epic's lines left them unchanged; its verify filter did not include them):
+    `CodecRegistryResolutionTests.Detect_IsContentOnlyAndAsksOnlyDecoders` (the AVIF decoder's 32-byte sniff is now
+    the longest, the test still expects 22), `ServingLayeringTests.Layering` (A31 says `Codecs.Avif` references
+    nothing beyond IO, the codec root, `Pixels` and `Primitives`; the AV1 decoder now uses `Codecs.Heif`), and the
+    acceptance tests `a25_the_fuzz_job_passes_seeds_only_for_the_decode_targets…` (the `avif-decode` and `av1-frame`
+    seed lines) and `FuzzHarnessAcceptanceTests.a1_list_prints_every_target_as_json` (the AVIF targets missing from
+    its expected list).
+  - On `master`: `src/Darkraise/Models/Editing` (since `93da80392`) has no AOT check, which fails
+    `ModuleGuardTests.Every_module_folder_has_a_check` and the acceptance tests that call it (WebP A26, simple formats
+    A28, AOT matrix A12).
+  The push run (gate 15) fails until they are fixed; the owner decides who fixes the `master` one.
 
 - HEIC phase 1's check (`HevcCorpusFloor` and the three tool test files) was not rerun after `57ea1b1ad`; handoff 23
   recorded them passing before it. Run them once before phase 2 if anything looks off.
