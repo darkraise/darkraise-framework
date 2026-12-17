@@ -1,4 +1,4 @@
-# Imaging wave A handoff 35 — 2026-12-18
+# Imaging wave A handoff 36 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -12,46 +12,51 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `9b082e610` (the HEIC report); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-23 done (AVIF and HEIC built and verified).
-  Next is phase 24, JPEG XL phase 1 (Corpus and references): `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 1,
-  built as written there. First step: mark phase 24 `(building from <head>)` in the wave plan and phase 1 in the JPEG XL
-  plan, commit, then read the JPEG XL plan's decisions on the corpus (`jxl_generate.py`, `jpeg-xl`, `jpeg-xl-full`).
-- The HEIC report `docs/dforge/plans/2026-12-16-heic-decode.verify.md`: asked 1-5, 7-9 done and checked; 6 (fuzz
-  campaigns), 10 (four platforms) and A12 (serving job) not verified, waiting on the owner's push and dispatches; gap
-  D4 (no real-device files; the public-sample nightly set deferred by owner choice 2). The AVIF and HEIC plans stay open
-  until the owner accepts their reports.
-- HM, libheif, libde265 and x265 are built in `~/.cache/darkraise-tools/hevc/HM-18.0-libheif-1.23.7-de265-1.1.3-9fec5d9d02ed/`;
-  the 140 `hevc-jctvc` streams are materialized in this checkout's ignored `conformance/hevc-jctvc/cases/`.
+  `6d8ec8e43`; nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-24 done (AVIF and HEIC built and verified, JPEG
+  XL phase 1). Next is phase 25, JPEG XL phase 2 (move the shared readers, clamp LZ77, libjxl notices):
+  `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 2 and D2, D14, D18, built as written there. First step: mark
+  phase 25 `(building from <head>)` in the wave plan and phase 2 in the JPEG XL plan, commit, then read
+  `src/Darkraise/Imaging/Metadata/Jxl/` and `Metadata/Containers/JxlContainer.cs`.
+- JPEG XL corpora: `tests/assets/verification/conformance/jpeg-xl` (71 cases, LFS, committed) and `jpeg-xl-full`
+  (27 suite rows; its 620 MB of files are materialized in this checkout's ignored `cases/`). The JPEG XL plan's Log
+  holds phase 1's decisions and the findings phases 6-10 need (VarDCT limit risk, spot unrendered, no preview case).
+- libjxl 0.11.2's `cjxl`/`djxl`/`jxlinfo` are in `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`;
+  its source is cached as `~/.cache/darkraise-conformance/ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea.tar.gz`.
+- The HEIC and AVIF reports stay open until the owner accepts them; HEIC's asked 6 and 10 and A12 wait on the owner's
+  push and dispatches (`docs/dforge/plans/2026-12-16-heic-decode.verify.md`).
 
 ## Commands
 
 ```bash
 f="tools/test.sh --project core"
-python3 tools/tool-tests.py tools/tests/test_conformance_values.py      # JPEG XL phase 1's check, with:
-DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlCorpusFloor"
+DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~Imaging.Tests.Metadata|FullyQualifiedName~MetadataReadConformance|FullyQualifiedName~Architecture|FullyQualifiedName~JpegXlOrigin|FullyQualifiedName~ModuleGuard|FullyQualifiedName~MetadataFuzzTarget"   # phase 2's check
+python3 tools/conformance/generate.py jpeg-xl <new dir>          # regenerate the commit set (~10 s), --verify <new> <committed>
 python3 tools/conformance/generate.py jpeg-xl-full --materialize tests/assets/verification/conformance/jpeg-xl-full
+python3 tools/tool-tests.py tools/tests/test_conformance_values.py
 git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tools/gates/conformance_pending.py; python3 tools/gates/ratchet_held.py
 ```
 
 ## Done and checked
 
-- Phase 23 (HEIC Verify): nine `dforge:judge-opus` reviewers and one judge; 4 High and 5 Medium findings fixed or
-  recorded (`8c0ebff4b`..`705f692a8`), each confirmed by the judge; 26 Low listed in the report. After the fixes: the
-  Release line (`Heic|Hevc|Fuzz|PortedFileHeader|ModuleGuard|SimdGuard|CheckRegistry|CodecRegistry|Serving.ServeBudget|Notices|HeifLayerContract`,
-  commit and nightly corpora) 29,410 of 29,412 passed, the two known failures below; NativeAOT publish with no warning
-  and 194 of 194 checks; gates 1, 2, 3, 12 pass; the touched tool tests pass with and without HM's references.
+- Phase 24 (JPEG XL phase 1): `jxl_generate.py`, `generate.py` `FORMATS` and `--inputs`, both corpora, register
+  entries, README section, `.gitignore`, `NpyReader`, `JxlCorpus`, `JxlCorpusFloorTests`. Checked: the tool test file
+  (13 passed, also with empty caches), `JxlCorpusFloor` 7 of 7 under gates commit,nightly, the register, manifest and
+  pointer guards (86 passed), nine register and workflow tool test files (220 passed), both corpora regenerated byte
+  for byte through `generate.py --verify`, and djxl 0.11.2 passing all 27 suite cases under the suite's runner (D14).
 
 ## Not verified
 
-- Everything the HEIC and AVIF reports leave to CI: the push run (gate 5 with `serving-memory`), gate 13, the fuzz
-  campaigns of gate 4 (`avif-decode`, `av1-frame`, `heic-decode`, `hevc-stream`, and the voided `serving`, `isobmff`,
-  `metadata-read`), gates 6 and 14, gate 10 at the M8 close. All wait on the owner's push and dispatches.
+- Everything the HEIC and AVIF reports leave to CI (push run, gates 4, 5, 6, 10, 13, 14); all wait on the owner's push
+  and dispatches. The JPEG XL corpora have not run on CI: the nightly corpus job materializes `jpeg-xl-full` only once
+  the owner pushes.
 
 ## Gaps against the ask
 
 - HEIC: no real-device files (decision 4) and no public-sample nightly set (owner choice 2); `hevc-jctvc` excludes
   seven zips.
+- JPEG XL: no preview case exists yet (the suite has none at its pinned commit and cjxl cannot write one); phase 10
+  must build one or report the gap.
 
 ## Gotchas
 
@@ -60,13 +65,15 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
   (`Models/Editing` from `master`). Wide filters also fail on LFS objects this checkout has not fetched (`dds-rounding`,
   `vorbis`, the WebP benchmark images): read failures by cause before calling them regressions.
 - `tools/test.sh` prints failed names only; the assertion text is in the newest `.superpowers/run/test-core-*.log`.
-- `docs/dforge` is git-ignored: new files there need `git add -f` (tracked ones commit normally, with a warning).
+- `docs/dforge` is git-ignored: new files there need `git add -f` (tracked ones need it too when staged by path).
 - `RectI` and `PixelBuffer` exist in both `Darkraise.Imaging.Primitives`/`.Pixels` and `Darkraise.Imaging.Testing`:
   alias them in test files. `register.json` is written with ASCII escapes (`json.dumps(..., indent=2)`).
 - `csharpier format <files>` by name, never a folder (it reformats untouched files).
 - A tool test that needs built references must sit under `skipUnless(references_built())` itself; check new tool
   tests with `XDG_CACHE_HOME` at an empty folder, as CI's `tools` job sees them.
+- A C# `u8` literal encodes `\x93` as two UTF-8 bytes: write binary magic as a byte collection.
+- `djxl --metadata_out` reports the output's bit depth (32-bit float), not the file's; `jxlinfo -v` gives the file's.
 
 ## Next
 
-1. Mark phase 24 (JPEG XL phase 1) building in the wave plan and the JPEG XL plan, then build it as written there.
+1. Mark phase 25 (JPEG XL phase 2) building in the wave plan and the JPEG XL plan, then build it as written there.
