@@ -278,6 +278,40 @@ public sealed class ConnectionTests
         Assert.Equal(new byte[left.Length], left);
     }
 
+    // The connection stays open while the buffer is read: closed, it would be back in the shared pool.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_handshake_response_of_a_failed_login_is_erased(bool sendFails)
+    {
+        ReadOnlyMemory<byte> sent = default;
+        byte[] copy = [];
+        MySqlSourceOptions options = Options(0);
+        options.WriteObserver = bytes =>
+        {
+            if (!sent.IsEmpty)
+                return;
+            (sent, copy) = (bytes, bytes.ToArray());
+            if (sendFails)
+                throw new IOException("reset");
+        };
+        byte[] refusal = [0xFF, 0x15, 0x04, .. "#28000denied"u8];
+        await using MySqlConnection connection = MySqlConnection.ForStream(
+            new MySqlScriptedStream(
+                MySqlScriptedStream.Join(
+                    MySqlScriptedStream.Packet(0, MySqlScriptedSession.HandshakePayload()),
+                    MySqlScriptedStream.Packet(2, refusal)
+                )
+            ),
+            options
+        );
+
+        await Assert.ThrowsAnyAsync<Exception>(() => connection.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("user", Encoding.ASCII.GetString(copy), StringComparison.Ordinal);
+        Assert.Equal(new byte[copy.Length], sent.ToArray());
+    }
+
     [Fact]
     public async Task Session_setup_keeps_a_bounded_number_of_rows()
     {

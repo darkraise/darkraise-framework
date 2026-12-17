@@ -135,7 +135,6 @@ Session 1: phase 1 · then each epic runs its own plan's sessions, the first of 
 - Per epic: the gates of `docs/dforge/gates.md` its files call for; gates 7-9 (untrusted input, documentation, data review) always.
 - On CI: the push run (gates 5, 13, 15, 16) and the nightly sweep (4, 6, 10, 14). While `master`'s nightly is red for another programme, prove gate 14 with a nightly dispatched on the branch.
 - On the dev host: filtered checks under the memory cap only. The core suite with MySQL announced peaks at 8.3 GB, over the cap, so it runs on CI.
-- Known: the timing-dependent tests listed for phase 3.
 
 ## Log
 

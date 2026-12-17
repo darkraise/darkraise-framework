@@ -194,11 +194,14 @@ internal sealed class StateManager
     }
 
     // Takes back the entity's own edits: its values, and with its foreign keys its reference navigations to its
-    // principals, detected or not. A change of a navigation to its dependents is theirs and stays for the next detection.
+    // principals, detected or not, and the other side of such an edit in the principal it left and the one it named. A
+    // change of a navigation to its dependents is theirs and stays for the next detection.
     private void RestoreOriginals(InternalEntry entry)
     {
         RuntimeEntityType type = entry.EntityType;
         EntityTracker tracker = TrackerOf(type);
+        foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
+            Fixer.RestorePrincipals(entry, foreignKey);
         for (int slot = 0; slot < type.Navigations.Count; slot++)
         {
             RuntimeNavigation navigation = type.Navigations[slot];
@@ -659,8 +662,9 @@ internal sealed class StateManager
     }
 
     /// <summary>
-    /// Reads every Added entry's key again and re-keys the identity map (spec §3.3): an entry outside the key index whose
-    /// key was assigned enters it, and one whose generated key holds its CLR default again leaves it.
+    /// Gives every entry the foreign keys it waits for whose principal's key is known by now, then reads every Added entry's
+    /// key again and re-keys the identity map (spec §3.3): an entry outside the key index whose key was assigned enters it,
+    /// and one whose generated key holds its CLR default again leaves it.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// A key equals another tracked instance's, or a key property holds null; the map is left as it was.
@@ -672,13 +676,14 @@ internal sealed class StateManager
         HashSet<(RuntimeEntityType, CompositeKey)> composites = [];
         foreach (InternalEntry entry in byEntity.Values)
         {
+            // A settled entry too can wait for a principal whose key the application assigned after the move.
+            Fixer.ResolvePending(entry);
             if (entry.State != EntityState.Added)
                 continue;
             RuntimeEntityType type = entry.EntityType;
             EntityTracker tracker = TrackerOf(type);
             IdentityMap map = MapOf(type);
             InternalEntry? other;
-            Fixer.ResolvePending(entry);
             if (Fixer.HasPendingKey(entry))
             {
                 added.Add((entry, false, default, default));

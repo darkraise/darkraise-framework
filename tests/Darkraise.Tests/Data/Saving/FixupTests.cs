@@ -421,6 +421,39 @@ public sealed class FixupTests
     }
 
     [Theory]
+    [InlineData("Add")]
+    [InlineData("Update")]
+    [InlineData("Attach")]
+    [InlineData("=Added")]
+    public async Task A_settled_entry_takes_the_key_its_principal_was_assigned(string op)
+    {
+        var source = new ScriptedSource(
+            op == "Attach"
+                ? ScriptStep.Rows(new StatementResult(1))
+                : ScriptStep.Rows(new StatementResult(1), new StatementResult(1)),
+            ScriptStep.Ok()
+        );
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source, chainedSaves: false));
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        context.Attach(new Rel.Customer { Id = 1 });
+        context.Attach(order);
+        var fresh = new Rel.Customer { Name = "new" };
+        order.Customer = fresh;
+        context.StateManager.DetectChanges();
+
+        fresh.Id = 7;
+        Apply(context, fresh, op);
+        await context.SaveChangesAsync();
+
+        Assert.Contains(
+            source.Parameters,
+            parameters => parameters.SequenceEqual([(ScalarKind.Int32, (object?)7), (ScalarKind.Int32, 10)])
+        );
+        Assert.Equal(7, order.CustomerId);
+        Assert.Equal(EntityState.Unchanged, context.Entry(order).State);
+    }
+
+    [Theory]
     [InlineData("Attach")]
     [InlineData("=Unchanged")]
     [InlineData("=Modified")]

@@ -1626,7 +1626,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
-    private async Task StartAsync(CancellationToken cancellationToken)
+    internal async Task StartAsync(CancellationToken cancellationToken)
     {
         ReadOnlyMemory<byte> first = await _reader.ReadAsync(PacketKind.Handshake, cancellationToken).ConfigureAwait(false);
         if (!first.IsEmpty && first.Span[0] == PacketHeaders.Err)

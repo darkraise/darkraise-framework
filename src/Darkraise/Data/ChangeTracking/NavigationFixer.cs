@@ -256,6 +256,43 @@ internal sealed class NavigationFixer(StateManager manager)
         }
     }
 
+    /// <summary>
+    /// Takes back what the application changed about <paramref name="dependent"/>, and no detection saw yet, in the
+    /// navigations of the principals its reference navigation names and its filed <paramref name="foreignKey"/> holds. One
+    /// that only another principal's collection names is that principal's change, as in EF Core.
+    /// </summary>
+    public void RestorePrincipals(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
+        if (foreignKey.PrincipalToDependent is not { } toDependent)
+            return;
+        foreach (InternalEntry principal in PrincipalsOf(dependent, foreignKey))
+        {
+            if (principal.EntityType != foreignKey.Principal || principal.Navigations is not { } recorded)
+                continue;
+            int slot = NavigationSnapshot.SlotOf(principal.EntityType, toDependent.Name);
+            if (toDependent.Accessor is CollectionAccessor collection)
+            {
+                bool held = recorded.Members(slot).Contains(dependent.Entity);
+                if (held == collection.Contains(principal.Entity, dependent.Entity))
+                    continue;
+                if (held)
+                    collection.Add(principal.Entity, dependent.Entity);
+                else
+                    collection.Remove(principal.Entity, dependent.Entity);
+                continue;
+            }
+            object? now = toDependent.Accessor.Get(principal.Entity);
+            object? before = recorded.Reference(slot);
+            if (
+                !ReferenceEquals(now, before)
+                && (ReferenceEquals(now, dependent.Entity) || (now is null && ReferenceEquals(before, dependent.Entity)))
+            )
+            {
+                toDependent.Accessor.Set(principal.Entity, before);
+            }
+        }
+    }
+
     private void FollowKey(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
         CompositeKey? value = ForeignKeyOf(dependent, foreignKey);

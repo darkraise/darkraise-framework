@@ -118,6 +118,84 @@ public sealed class DiscardTests
         Assert.Empty(source.Sent);
     }
 
+    [Theory]
+    [InlineData("move")]
+    [InlineData("null")]
+    [InlineData("removal")]
+    public async Task A_discarded_edit_of_both_sides_is_restored(string change)
+    {
+        var source = new ScriptedSource();
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var first = new Rel.Customer { Id = 1 };
+        var second = new Rel.Customer { Id = 2 };
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        context.Attach(first);
+        context.Attach(second);
+        context.Attach(order);
+
+        first.Orders.Remove(order);
+        if (change == "move")
+        {
+            order.Customer = second;
+            second.Orders.Add(order);
+        }
+        else if (change == "null")
+        {
+            order.Customer = null!;
+        }
+        context.Entry(order).State = EntityState.Unchanged;
+
+        Assert.Same(first, order.Customer);
+        Assert.Same(order, Assert.Single(first.Orders));
+        Assert.Empty(second.Orders);
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Equal((1, EntityState.Unchanged), (order.CustomerId, context.Entry(order).State));
+        Assert.Empty(source.Sent);
+    }
+
+    [Fact]
+    public async Task A_discarded_one_to_one_edit_of_both_sides_is_restored()
+    {
+        var source = new ScriptedSource();
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var first = new Rel.Customer { Id = 1 };
+        var second = new Rel.Customer { Id = 2 };
+        var note = new Rel.Profile { CustomerId = 1 };
+        var held = new Rel.Profile { CustomerId = 2 };
+        context.Attach(first);
+        context.Attach(second);
+        context.Attach(note);
+        context.Attach(held);
+
+        first.Profile = null;
+        second.Profile = note;
+        note.Customer = second;
+        context.Entry(note).State = EntityState.Unchanged;
+
+        Assert.Equal((note, held), (first.Profile, second.Profile));
+        Assert.Equal((first, second), (note.Customer, held.Customer));
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Empty(source.Sent);
+    }
+
+    [Fact]
+    public async Task An_entity_added_only_to_another_collection_keeps_that_change()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var second = new Rel.Customer { Id = 2 };
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        context.Attach(new Rel.Customer { Id = 1 });
+        context.Attach(second);
+        context.Attach(order);
+
+        second.Orders.Add(order);
+        context.Entry(order).State = EntityState.Unchanged;
+
+        Assert.Equal(1, await context.SaveChangesAsync());
+        Assert.Equal((2, second), (order.CustomerId, order.Customer));
+    }
+
     [Fact]
     public async Task A_moved_child_keeps_its_change_when_its_principal_is_restored()
     {

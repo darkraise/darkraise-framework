@@ -508,6 +508,22 @@ public static class RelationshipQueries
 
         await using (Rel.ShopContext shop = oracle.Shop())
         {
+            // The raw text lists two columns of one type the other way round: the split root still reads them by name.
+            List<Rel.Order> raw = await shop.Set<Rel.Order>()
+                .FromSqlRaw(oracle.Scope.Quoted("SELECT \"CustomerId\", \"Id\", \"Total\", \"PlacedOn\" FROM \"Order\""))
+                .Include(o => o.Lines)
+                .AsSplitQuery()
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            JoinOracle.SameRows(
+                oracle.Orders.Select(o => $"{o.Id}:{o.CustomerId}:{string.Join(',', o.Lines.Select(l => l.LineNo).Order())}"),
+                raw.Select(o => $"{o.Id}:{o.CustomerId}:{string.Join(',', o.Lines.Select(l => l.LineNo).Order())}"),
+                "a raw root split from its collection"
+            );
+        }
+
+        await using (Rel.ShopContext shop = oracle.Shop())
+        {
             List<Rel.Customer> streamed = [];
             await foreach (
                 Rel.Customer customer in Included(shop.Set<Rel.Customer>())

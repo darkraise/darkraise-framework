@@ -365,7 +365,7 @@ A fix text is the investigator's proposal. Where the plan says otherwise, the pl
 | relations 50 | PARTLY | SaveOrderTests.cs:138 `Unique_index_release_before_new_take` covers a new Passport taking the old customer, as one fact with one tracking order. |
 | relations 51 | GONE | ChainedSaveTests.cs:126 `Cut_falls_back_to_a_later_batch` saves a hen and an egg whose fix-up updates the row the chain inserted and asserts it goes to the next batch; the "inserted row" case of `Cut_rules` (line 252) checks the rule directly. Commit bfdcdf354. Rule: Data/SaveChain.cs:134-147. |
 | relations 52 | HOLDS | unreachable, and the null is used on purpose elsewhere |
-| relations 56 | HOLDS | Data/PORTING.md:1384, between the relationship-builder rows and the other provider option rows. |
+| relations 56 | HOLDS | Data/PORTING.md:1384, between the relationship-builder rows and the other provider option rows. Closed: only the order of rows in a lookup table; every row is there and found by search. |
 | relations 59 | PARTLY | ChainedSaveTests.cs:27 still uses `StartsWith` for A5. The full text of a chain that went through `SaveChangesAsync` is asserted at ChainedSaveTests.cs:146-154, and a three-member text with an insert and an update at tests/Darkraise.Tests/Data/Sql/PostgresStatementTests.cs:107-120. The same A5 test checks the parameter count and every key applied, and servers run such chains in the acceptance rows. |
 | relations 66 | GONE | --- tests/Darkraise.Tests/Data/Query/IncludeGoldenTests.cs:131 asserts the SQL of `Set<Customer>().SelectMany(c => c.Orders).Include(o => o.Lines)`; commit 0b8e23091. |
 | mysql-driver 12a | HOLDS | the order does not weaken the check |
@@ -382,9 +382,9 @@ A fix text is the investigator's proposal. Where the plan says otherwise, the pl
 | mysql-driver 15f | WRONG | `THIRD-PARTY-NOTICES.md:877-883` lists `KeywordTable.cs`, `CachingSha2.cs`, `NativePassword.cs`, `RsaPublicKey.cs` and `ErrorCodes.cs` at release 3.0.0: exactly the five files with a MySqlConnector `Origin:` header, at the same tag. The text was the same at 645fc2c58. |
 | mysql-driver 16a | WRONG | `B/Tls.cs:24-29` also checks `RemoteCertificateChainErrors`, `SslCa`, `Trust Server Certificate`, not transient, and that the password is absent. |
 | mysql-driver 16b | HOLDS | the content is proved elsewhere |
-| mysql-driver 16c | HOLDS | `Authenticating.cs:157-165` takes the first packet of each write only. |
-| mysql-driver 16f | HOLDS | `T/Drivers/MySql/TransactionTests.cs:220-224` ends on `InTransaction` and `IsBroken` both false. |
-| mysql-driver 16g | HOLDS | `CancellationTests.cs:216-221`: the kill's server offers TLS, so both modes ask for it. |
+| mysql-driver 16c | HOLDS | `Authenticating.cs:157-165` takes the first packet of each write only. Closed: the driver sends each login message in a write of its own (`AuthenticationFlow.SendAsync`), so the first packet is the whole write. |
+| mysql-driver 16f | HOLDS | `T/Drivers/MySql/TransactionTests.cs:220-224` ends on `InTransaction` and `IsBroken` both false. Closed: the two flags are what a later command is judged by; a command after them would test the scripted server. |
+| mysql-driver 16g | HOLDS | `CancellationTests.cs:216-221`: the kill's server offers TLS, so both modes ask for it. Closed: the kill connection takes the same options object, so a difference between the two modes has no code to live in. |
 | mysql-driver 16j | PARTLY | covered by the ORM rows; it is the same `BeginWrite` the command tests assert `ResetTests` runs single commands only. The path is exercised without being asserted: a return clears the statement cache (`OweReset`), so every batch after a used rent prepares first, with the reset leading that write (`PrepareColdAsync` -> `BeginWrite`), and the ORM rows save batches over pooled connections. |
 | mysql-provider 16 | GONE | `T/Saving/RowVersionCounterTests.cs:164-195`, `Fix_up_after_an_insert_bumps_the_version_the_insert_wrote` (17950b18d, 2026-12-11), asserts the update's text, its parameters (6 written, 5 checked) and the tracked versions. The neutral row `ConcurrencyTokens.Cycles_of_row_versioned_rows` runs the same shape on real MySQL servers. |
 | mysql-provider 20 | GONE | 1cd4af3e8. `src/Darkraise/Data/SchemaManager.cs:185-198` (`SessionLockNames`) passes the database only for the tables' lock, and only when a table is unqualified; `MySqlDdlTests.Session_lock_names_hold_the_database_only_for_unqualified_tables` covers it. |
@@ -399,7 +399,7 @@ A fix text is the investigator's proposal. Where the plan says otherwise, the pl
 | sqlserver 16 | HOLDS | the observer gets each TDS packet before TLS (`SqlServerConnection.cs:713`, `1409`, `1479`); the TLS handshake's own packets go through `TlsPreLoginStream` unseen. The comment at `SqlServerSourceOptions.cs:132` states exactly this. MySQL's observer also gets the bytes before TLS. |
 | sqlserver 17 | GONE | fixed `Break()` (`SqlServerConnection.cs:682-687`) now runs after a failed response read (`349-358`, `539-549`, `559`), after a message out of step (`523-527`), after a failed settle (`371-380`), and from the row reader (`SqlServerRowReader.cs:724-728`). `Abort()` sets the flag too (`693`). A failure during the login closes the connection (`150-154`). |
 | sqlserver 18 | GONE | fixed `Login7.Entry` checks the offset and the length and throws a `DatabaseConnectionException` naming the 64 KiB limit (`Login7.cs:158-172`, commit `f7c2c5631`). The over-long login test in `LoginTests.cs` (a 40,000-character application name, about lines 215-233) asserts the message, `IsTransient` false, and that no LOGIN7 was sent. |
-| sqlserver 21 | HOLDS | `Tests/TlsTests.cs:278-315` reads the ClientHello on the scripted server's side of the socket. |
+| sqlserver 21 | HOLDS | `Tests/TlsTests.cs:278-315` reads the ClientHello on the scripted server's side of the socket. Closed: the server side shows the bytes that arrived, which is the stronger evidence; only the contract text names the hook. |
 | sqlserver 22 | HOLDS | It fails safely with a clear message and the README has the rule; add the sentence only if that file is being changed anyway. |
 | sqlserver 23 | GONE | fixed both the factory call and every `Next` run inside `Negotiate(...)`, which wraps anything but a `DatabaseException` or a cancellation (`SqlServerConnection.cs:878`, `938`, `950-965`). `IntegratedAuthenticationTests.Package_exceptions_wrapped` covers both cases. |
 | sqlserver 24 | HOLDS | until a domain login can be tested. The failure is contained and typed, and a fix now would rest on a guess. |
@@ -420,20 +420,20 @@ A fix text is the investigator's proposal. Where the plan says otherwise, the pl
 | verify SqlServer/Querying.cs:68 | HOLDS | the skipped half would run the same SQL against the same types. |
 | verify BulkStatements.cs:452 | HOLDS | no code path of its own. |
 | verify BulkStatements.cs:746 | HOLDS | `bool mysql = …By(…)`, used as a two-way choice at 789, 915 and 935. All three names are given, as the rule asks, and the other arm is double-quoted SQL that SQL Server runs. |
-| verify JobStoreWrites.cs:384 | HOLDS | the read count now leaves out every text that also holds `UPDATE `, for all providers (since c4e57c035). |
+| verify JobStoreWrites.cs:384 | HOLDS | the read count now leaves out every text that also holds `UPDATE `, for all providers (since c4e57c035). Closed: a text that updates is a write and is counted there, so the read count is right for what it names. |
 | verify ProviderChoiceGuardTests.cs:38 | HOLDS | ; worth adding when the SQLite provider starts. |
 | verify SqlServerExpressionTests.cs:42 | HOLDS | a safe fallback for a case the translator does not produce. |
 | verify SqlServerVersionTests.cs:18 | HOLDS | the test calls `CheckVersion` directly; `CheckServerAsync` (`SqlServerProvider.cs:45`) passes `LoginAck.Major`. |
 | verify PostgresOnlyRows.cs:46 | HOLDS | about 60 texts to rewrite for no reader. |
 | verify data-linq-queries.acceptance.cs:2647 | HOLDS | the Python test is stricter than the old assertion was. |
-| verify capture_statements.py:25 | HOLDS | `RANDOM = [0-9a-f]{12,}` also replaces a decimal number of 12 or more digits with `<random>`. |
+| verify capture_statements.py:25 | HOLDS | `RANDOM = [0-9a-f]{12,}` also replaces a decimal number of 12 or more digits with `<random>`. Closed: a development tool whose output a person reads. |
 | verify not-checked 1 | PARTLY | both; (a) is the same path as a string list once the name is read. |
 | grouping 16 | HOLDS | an exact count would only fail when a check is added. |
 | grouping 20 | HOLDS | harmless, and the change would alter golden texts. |
 | relations 21 | GONE | fixed bebd304bf (2026-12-07): `RawQueryRootExpression.Create` sets `Owner` (:62), `WithHoles` keeps it (:95), and `QueryExecutor.Prepare` refuses a foreign raw root (:92-101). Test: `CapturedQueryTests.Raw_roots_of_another_context` (`FromSql` and `FromSqlRaw` in a Join, `SqlQuery` in a Union, a captured query). |
 | relations 22 | HOLDS | here; take it up only with a benchmark row that shows the cost. The mistake it invites, rows merged wrongly, is worse than the plan it saves. |
 | bulk 11 | PARTLY | both (a) it is now `test_A9_the_run_step_has_a_timeout_a_results_file_and_the_measured_minimum` (:114) and reads the matrix's minimum. (b) `BulkExecuteTests.Arguments` compares `TextsPerShape().Sum()` before and after (105, 121) on the cache shared by every `BankContext` with a `ScriptedProvider`. I found no LINQ query on that context in the other Saving classes, so nothing else adds a text today. |
-| base-exit 13 | HOLDS | `ci.yml:205-228` defines `Get-InstalledServerState`; :363-383 computes the same lines again, now with SQL Server services as a third block in both. |
+| base-exit 13 | HOLDS | `ci.yml:205-228` defines `Get-InstalledServerState`; :363-383 computes the same lines again, now with SQL Server services as a third block in both. Closed: if the two copies drift apart, `Installed server unchanged` fails, which is loud. |
 | base-exit 14 | HOLDS | only a later, third step setting the variables would be missed, and that does no harm. |
 | base-exit 15 | GONE | fixed `test_data_servers.py` `test_a_stop_that_fails_keeps_the_cluster_and_fails`, `test_a_cluster_that_may_be_running_is_kept_without_pg_ctl` (:1280, d88cb9a53) for the remaining `postmaster.pid`, and `test_native_down_with_nothing_is_success` (:1152) for the missing directory. Only a missing cluster beside an existing servers file is untested, and it takes the same path. |
 | base-exit 20 | HOLDS | `data-base-exit.acceptance.cs:579` returns `File.ReadAllText` as it is; `Guide` and `Inventory` use `ReplaceLineEndings`. `Pin` matches with `\s+`, so CRLF does not matter to it. |

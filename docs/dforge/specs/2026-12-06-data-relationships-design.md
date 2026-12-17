@@ -349,7 +349,7 @@ failure leaves no entity of the walk tracked.
 
 **Fix-up.** Per foreign key, the state manager keeps an index from a dependent's foreign-key value to its tracked
 dependents. When an entity starts being tracked (query, `FindAsync`, `Add`/`Attach`/`Update`, a save's read-back) it is
-connected both ways (a state change of an entity already tracked connects nothing, amended 2026-12-17): as a
+connected both ways (a state change of an entity already tracked connects nothing unless it enters the key index under a new key, amended 2026-12-17): as a
 dependent, its reference navigation is set to the tracked principal with that key and it is
 added to the principal's collection; as a principal, its tracked dependents are connected to it. An `Added` principal
 whose generated key is still unassigned is connected through navigations only (the graph the application built), never
