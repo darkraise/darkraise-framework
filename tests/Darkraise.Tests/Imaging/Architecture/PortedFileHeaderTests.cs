@@ -45,6 +45,8 @@ public sealed class PortedFileHeaderTests
 
     private const string LibAom = "https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 ";
 
+    private const string Hm = "https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0 source/Lib/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -112,6 +114,7 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Avif/Av1/Filters/LoopRestoration.cs", LibAom + "av1/common/restoration.c", "libaom 3.14.1"),
         ("Imaging/Codecs/Avif/Av1/Filters/SuperResolution.cs", LibAom + "av1/common/resize.c", "libaom 3.14.1"),
         ("Imaging/Codecs/Avif/Av1/Simd/RestorationSimd.cs", LibAom + "av1/common/restoration.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Heic/Hevc/Transform/HevcInverseTransform.cs", Hm + "TLibCommon/TComTrQuant.cpp", "HM-18.0"),
         ("Imaging/Codecs/Avif/Av1/Decoding/Av1ItemDecoder.cs", LibAvif + "codec_aom.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Avif/AvifImage.cs", LibAvif + "read.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Avif/Container/AvifReader.cs", LibAvif + "read.c", "libavif 1.4.2"),
