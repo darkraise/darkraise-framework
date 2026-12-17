@@ -133,7 +133,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 8 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 8 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 22: HEIC phase 9 — Untrusted input, fuzz, documentation (building from 6b7f4d842)
+### Phase 22: HEIC phase 9 — Untrusted input, fuzz, documentation (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 9 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 9 as written there (D2).
 - Check: that phase's Check.
@@ -311,3 +311,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 21 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 21 · done (this commit); its Log lines are in the HEIC plan.
 - 2026-12-18 · phase 22 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 22 · done (`e86408317`, `69ef1480a`, `3586faf1e`); its Log lines, owner choice 1 and decision 2's measurement are in the HEIC plan.

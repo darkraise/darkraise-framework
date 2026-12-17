@@ -349,7 +349,7 @@ Delivers: asked 10 · Changes: `Heic/Hevc/Simd/`, `tests/Darkraise.AotTests/Modu
 - Check: `<f> "FullyQualifiedName~Aot|FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector|FullyQualifiedName~Heic.Hevc.FilterVector"`;
   a local NativeAOT publish of `darkraise-aot` under the memory cap passes `--module Imaging/Codecs/Heic --expect v128`.
 
-### Phase 9: Untrusted input, fuzz, documentation (building from 6b7f4d842)
+### Phase 9: Untrusted input, fuzz, documentation (done)
 Delivers: asked 5, 6, 9 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (two targets),
 `tests/assets/verification/fuzz/heic-decode/` and `hevc-stream/`, `register.json`, `ci.yml` (seed lines),
 `tests/Darkraise.Tests/Imaging/Codecs/Heic/` (limits, cancellation, threading, peak-input and README tests),
@@ -705,3 +705,34 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   4,515 passed, 285 skipped, 0 failed; `DARKRAISE_CONFORMANCE_GATES=nightly <f> "FullyQualifiedName~HevcConformanceJctvc"`:
   140 passed (this host decodes at 256 bits); `tools/warnings.sh core Imaging/Codecs/Heic/`: 0; tool tests
   `test_workflows.py`, `test_register_sweep_3_acceptance.py`, `test_testing_framework_acceptance.py`: 107, 0 failed.
+- 2026-12-18 · phase 9 · Owner choice 1 (selector: length size and picture count): D15 gives `fuzz.hevc-stream` "a selector byte for depth and size", and the HEVC decoder takes no depth or size setting — because what a run can vary beyond the units is the NAL length's size (hvcC's 1, 2 or 4 bytes) and how many pictures it decodes, so `selector % 3` is the length size (4, 2, 1) and `(selector / 3) % 2` one picture (as an item) or up to four through one decoder; not a bit-depth or picture-size limit per run, which the limits already fix; affects asked 6, phase 9, `HevcStreamTarget.cs`, the fuzz README
+- 2026-12-18, phase 9 (build): `heic-decode` reads the whole input as the file (no selector, so `run.py` writes its seeds
+  unchanged): Identify, Decode, the top-left quarter, `GetAuxiliaryImages` and `DecodeAuxiliary` of the first four,
+  each into its own `ContractSink`; a disagreement with Identify (size, format) or with the listing (size after the
+  clean aperture, bit depth) is a contract failure. Its limits are D15's three and the defaults; its seeds are the
+  `conformance/heic` cases through `ci.yml` (LFS include `conformance.heic`) and `fuzz-worst.heic`, its `corpus/` every
+  `heic` case (all under 4 KiB). `hevc-stream`'s seeds are every `conformance/hevc` case (100, malformed and
+  unsupported ones included) as 4-byte-length units behind selector 3, committed in its store so its campaign fetches no
+  LFS object; `corpus/` the 90 of at most 4,096 bytes. The peak inputs were written by a scratch script over
+  `heic_generate`'s tools (HM, the box writer), not committed; their recipes are in the tests' header comments.
+  `fuzz-worst.heic`: a 1024x1024 10-bit 4:2:0 image (seeded noise, QP 36) with four 1024x1024 10-bit 4:0:0 auxiliary
+  images (alpha, depth, gain map, unknown URN; QP 42), 930,049 bytes, 1.3 s in Release, 66 MB requested;
+  `fuzz-worst.hevc`: one such picture at QP 40 four times, 1,015,284 bytes, 0.74 s, 28 MB. The budgets in each
+  target's remarks hold them with room.
+- 2026-12-18, phase 9 (build): D11's caps and checkpoints have a test each: `HeicLimitsTests` (each cap one past the
+  smallest decoding value on a commit case, the size caps before any plane-sized request, the coded size held when
+  every `ispe` understates it, the HEVC decoder's SPS check before any charge, the auxiliary images' caps),
+  `HeicCancellationTests` (`heic.nal`, `heic.ctu-row` in a decode and in an auxiliary decode, `heic.filter-row`, the
+  layer's grid tile and band; a token cancelled before each of the four entries), `HeicThreadingTests` (eight threads,
+  four rounds each, on `alpha-grid` with its auxiliary images). `ReadmeHeicTests` holds the README's `## HEIC` sample.
+  The README's Codecs paragraph said `CreateDefault()` holds eleven codecs (stale since AVIF): it now lists thirteen.
+- 2026-12-18, phase 9 · decision 2's measurement, once, single-threaded on this host: a 4032x3024 grid of 48 distinct
+  512x512 HM tiles (Kodak crops, QP 27, 1.23 MB, scratch) decodes in 426 ms (median of 7, after 3 warm-up runs, RGB
+  conversion included) against 407 ms for libheif 1.23.7 with libde265 1.1.3 (`heif-dec --tile-threads 1
+  --codec-threads 1 -d libde265`, y4m output, process start included, median of 7): 1.05. The serving probe's grid
+  (one tile repeated, QP 37): 269 ms against 255 ms, 1.05. For the verification report.
+- 2026-12-18, phase 9 done. Check: `<f> "FullyQualifiedName~Heic|FullyQualifiedName~Fuzz|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~ModuleGuard"`:
+  29,054 passed, 25 skipped (Release-only timing bounds), 1 failed (`Every_module_folder_has_a_check`: `Models/Editing`,
+  from `master`); in Release, the two targets' tests and `HeicLimits`, `HeicCancellation`, `HeicThreading` and
+  `ReadmeHeic`: 189 passed, the timing bounds included; tool tests `test_workflows.py`: 64 passed. Code: `e86408317`,
+  `69ef1480a`, `3586faf1e`. The campaigns (gate 4) and the push run are Verify's.
