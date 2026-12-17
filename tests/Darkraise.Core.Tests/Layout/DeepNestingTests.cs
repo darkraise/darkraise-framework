@@ -76,6 +76,26 @@ public sealed class DeepNestingTests
     }
 
     [Fact]
+    public void Display_contents_elements_count_toward_the_depth_limit()
+    {
+        HtmlDocument document = HtmlDocument.Parse("<!DOCTYPE html><html><head></head><body></body></html>");
+        HtmlElement parent = document.Body!;
+        for (int level = 3; level <= LayoutLimits.MaxTreeDepth + 40; level++)
+        {
+            HtmlElement div = document.CreateElement("div");
+            div.SetAttribute("style", "display: contents");
+            parent.AppendChild(div);
+            parent = div;
+        }
+        HtmlElement leaf = document.CreateElement("span");
+        leaf.AppendChild(document.CreateTextNode("x"));
+        parent.AppendChild(leaf);
+        DocumentLayout layout = OnSmallStack(() => WebUnitLayout.LoadDocument(document));
+        Assert.Null(layout.BorderBox(leaf));
+        Assert.Equal(LayoutIssueKind.TreeDepth, Assert.Single(layout.Issues).Kind);
+    }
+
+    [Fact]
     public void Content_below_the_depth_limit_has_no_box_and_is_reported_once()
     {
         // Built in code: the parser itself stops nesting at 256 open elements.

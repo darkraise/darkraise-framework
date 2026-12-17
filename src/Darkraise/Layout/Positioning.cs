@@ -34,7 +34,9 @@ internal static class Positioning
             );
         if (box.ChildrenInline)
         {
-            WalkInline(box, box.Children, x, y, cb, context);
+            var moved = new Dictionary<LayoutBox, (float Dx, float Dy)>(ReferenceEqualityComparer.Instance);
+            WalkInline(box, box.Children, x, y, cb, moved, context);
+            ShiftLineFragments(box, moved);
             return;
         }
         foreach (LayoutBox child in box.Children)
@@ -42,7 +44,7 @@ internal static class Positioning
             if (child.IsOutOfFlow)
                 Place(child, x, y, cb, context);
             else if (child.Style.PositionScheme() == "relative")
-                Shift(box, child, Offset(child.Style, box), null);
+                Shift(child, Offset(child.Style, box), null);
             Walk(child, x, y, cb, context);
         }
     }
@@ -54,6 +56,7 @@ internal static class Positioning
         float x,
         float y,
         LayoutRect cb,
+        Dictionary<LayoutBox, (float Dx, float Dy)> moved,
         LayoutContext context
     )
     {
@@ -68,11 +71,7 @@ internal static class Positioning
             if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
                 continue;
             if (box.Style.PositionScheme() == "relative")
-            {
-                var moved = new HashSet<LayoutBox>(ReferenceEqualityComparer.Instance);
-                Shift(container, box, Offset(box.Style, container), moved);
-                ShiftLineFragments(container, moved, Offset(box.Style, container));
-            }
+                Shift(box, Offset(box.Style, container), moved);
             if (box.Kind == BoxKind.Inline)
                 WalkInline(
                     container,
@@ -80,6 +79,7 @@ internal static class Positioning
                     x,
                     y,
                     IsPositioned(box.Style) ? InlinePaddingBox(box, x, y) ?? cb : cb,
+                    moved,
                     context
                 );
             else
@@ -98,13 +98,15 @@ internal static class Positioning
         return (dx, dy);
     }
 
-    // Moves a box by an offset: a block or atomic box's position, an inline box's fragments with its content's.
-    private static void Shift(LayoutBox container, LayoutBox box, (float Dx, float Dy) offset, HashSet<LayoutBox>? moved)
+    // Moves a box by an offset: a block or atomic box's position, an inline box's fragments with its content's. Moved
+    // inline-level boxes sum their offsets in moved, so their line fragments move in one pass over the lines.
+    private static void Shift(LayoutBox box, (float Dx, float Dy) offset, Dictionary<LayoutBox, (float Dx, float Dy)>? moved)
     {
         (float dx, float dy) = offset;
         if (dx == 0 && dy == 0)
             return;
-        moved?.Add(box);
+        if (moved is not null)
+            moved[box] = moved.TryGetValue(box, out (float Dx, float Dy) sum) ? (sum.Dx + dx, sum.Dy + dy) : offset;
         if (box.IsOutOfFlow)
         {
             box.StaticX += dx;
@@ -122,10 +124,10 @@ internal static class Positioning
                 fragments[i] = fragments[i].Offset(dx, dy);
         if (box.Kind == BoxKind.Inline)
             foreach (LayoutBox child in box.Children)
-                Shift(container, child, offset, moved);
+                Shift(child, offset, moved);
     }
 
-    private static void ShiftLineFragments(LayoutBox container, HashSet<LayoutBox> moved, (float Dx, float Dy) offset)
+    private static void ShiftLineFragments(LayoutBox container, Dictionary<LayoutBox, (float Dx, float Dy)> moved)
     {
         if (moved.Count == 0 || container.Lines is null)
             return;
@@ -134,7 +136,7 @@ internal static class Positioning
             for (int i = 0; i < line.Fragments.Count; i++)
             {
                 LineFragment fragment = line.Fragments[i];
-                if (moved.Contains(fragment.Box))
+                if (moved.TryGetValue(fragment.Box, out (float Dx, float Dy) offset))
                     line.Fragments[i] = fragment with { Rect = fragment.Rect.Offset(offset.Dx, offset.Dy) };
             }
         }
