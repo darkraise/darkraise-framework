@@ -1,0 +1,116 @@
+using Darkraise.Css;
+using Darkraise.Css.Values;
+
+namespace Darkraise.Layout;
+
+/// <summary>The properties layout reads, and their used values in CSS pixels.</summary>
+internal static class BoxStyles
+{
+    internal static readonly CssProperty Display = P("display");
+    internal static readonly CssProperty Position = P("position");
+    internal static readonly CssProperty Width = P("width");
+    internal static readonly CssProperty Height = P("height");
+    internal static readonly CssProperty MinWidth = P("min-width");
+    internal static readonly CssProperty MaxWidth = P("max-width");
+    internal static readonly CssProperty MinHeight = P("min-height");
+    internal static readonly CssProperty MaxHeight = P("max-height");
+    internal static readonly CssProperty BoxSizing = P("box-sizing");
+    internal static readonly CssProperty AspectRatio = P("aspect-ratio");
+    internal static readonly CssProperty OverflowX = P("overflow-x");
+    internal static readonly CssProperty OverflowY = P("overflow-y");
+    internal static readonly CssProperty Content = P("content");
+    internal static readonly CssProperty FontFamily = P("font-family");
+    internal static readonly CssProperty FontWeight = P("font-weight");
+    internal static readonly CssProperty FontStyle = P("font-style");
+    internal static readonly CssProperty LineHeight = P("line-height");
+    internal static readonly CssProperty WhiteSpace = P("white-space");
+    internal static readonly CssProperty TextAlign = P("text-align");
+    internal static readonly CssProperty TextIndent = P("text-indent");
+    internal static readonly CssProperty TextTransform = P("text-transform");
+    internal static readonly CssProperty LetterSpacing = P("letter-spacing");
+    internal static readonly CssProperty WordSpacing = P("word-spacing");
+    internal static readonly CssProperty TabSize = P("tab-size");
+    internal static readonly CssProperty OverflowWrap = P("overflow-wrap");
+    internal static readonly CssProperty WordBreak = P("word-break");
+    internal static readonly CssProperty Hyphens = P("hyphens");
+    internal static readonly CssProperty VerticalAlign = P("vertical-align");
+    internal static readonly CssProperty TextOverflow = P("text-overflow");
+    internal static readonly CssProperty LineClamp = P("-webkit-line-clamp");
+    internal static readonly CssProperty BoxOrient = P("-webkit-box-orient");
+    internal static readonly CssProperty TextDecorationLine = P("text-decoration-line");
+
+    private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
+    private static readonly CssProperty[] Margins = Sides("margin-{0}");
+    private static readonly CssProperty[] Paddings = Sides("padding-{0}");
+    private static readonly CssProperty[] Borders = Sides("border-{0}-width");
+
+    private static CssProperty P(string name) => CssProperties.Find(name) ?? throw new InvalidOperationException(name);
+
+    private static CssProperty[] Sides(string pattern) => [.. SideNames.Select(side => P(string.Format(null, pattern, side)))];
+
+    // Lengths become layout units of 1/64 px, truncated, as Chrome stores them.
+    internal static float Snap(double value) => (float)(Math.Truncate(value * 64) / 64);
+
+    internal static string Keyword(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssKeyword keyword ? keyword.Name : "";
+
+    // A length or percentage, a percentage of the basis (0 without one); a keyword is 0.
+    internal static float Length(this ComputedStyle style, CssProperty property, float? basis) =>
+        style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
+            ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))
+            : 0;
+
+    // Null for auto, none, a keyword or a percentage without a basis.
+    internal static float? LengthOrNull(this ComputedStyle style, CssProperty property, float? basis) =>
+        style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
+            ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))
+            : null;
+
+    internal static bool IsAuto(this ComputedStyle style, CssProperty property) => style.Get(property) is CssKeyword;
+
+    internal static BoxEdges BorderWidths(this ComputedStyle style) =>
+        new(style.Length(Borders[0], 0), style.Length(Borders[1], 0), style.Length(Borders[2], 0), style.Length(Borders[3], 0));
+
+    internal static BoxEdges PaddingEdges(this ComputedStyle style, float? basis) =>
+        new(
+            Math.Max(0, style.Length(Paddings[0], basis)),
+            Math.Max(0, style.Length(Paddings[1], basis)),
+            Math.Max(0, style.Length(Paddings[2], basis)),
+            Math.Max(0, style.Length(Paddings[3], basis))
+        );
+
+    // A margin's used value; null for auto.
+    internal static float? Margin(this ComputedStyle style, int side, float? basis) =>
+        style.Get(Margins[side]) is CssKeyword ? null : style.Length(Margins[side], basis);
+
+    internal static bool IsBorderBox(this ComputedStyle style) => style.Keyword(BoxSizing) == "border-box";
+
+    // overflow other than visible and clip makes a scroll container, which establishes a formatting context.
+    internal static bool IsScrollContainer(this ComputedStyle style) =>
+        style.Keyword(OverflowX) is not ("visible" or "clip") || style.Keyword(OverflowY) is not ("visible" or "clip");
+
+    // A ratio width / height, or null for auto.
+    internal static double? Ratio(this ComputedStyle style)
+    {
+        CssValue value = style.Get(AspectRatio);
+        if (value is CssValueList { Separator: CssSeparator.Space, Items: [_, var ratio] })
+            value = ratio;
+        if (value is CssValueList { Separator: CssSeparator.Slash, Items: [CssNumeric w, CssNumeric h] })
+        {
+            double width = w.Resolve(style.Lengths, 0);
+            double height = h.Resolve(style.Lengths, 0);
+            return width > 0 && height > 0 ? width / height : null;
+        }
+        return null;
+    }
+
+    internal static bool IsLineClamped(this ComputedStyle style, out int lines)
+    {
+        lines = style.Get(LineClamp) is CssNumericLiteral { Value: var n } ? (int)n : 0;
+        return lines > 0
+            && style.Keyword(Display) is "-webkit-box" or "-webkit-inline-box"
+            && style.Keyword(BoxOrient) is "vertical" or "block-axis";
+    }
+
+    internal static bool HasTextDecoration(this ComputedStyle style) => style.Keyword(TextDecorationLine) != "none";
+}

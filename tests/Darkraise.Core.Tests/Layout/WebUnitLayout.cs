@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Darkraise.Css;
+using Darkraise.Layout;
+using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Tests.Layout;
+
+// Lays out a page of tests/assets/verification/webview with the box font, as tools/webview/reference.mjs has Chrome
+// do, and compares every element's border box (1 CSS px per edge) and line count with the page's references.
+internal static class WebUnitLayout
+{
+    private const string FontSheet =
+        "*, *::before, *::after, *::marker, *::placeholder { font-family: WebBox !important; } * { scroll-behavior: auto !important; }";
+
+    private static readonly Lazy<FontFace> BoxFont = new(() =>
+        FontFile.Load(File.ReadAllBytes(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"))).Faces[0]
+    );
+
+    internal static FontFileTextMeasurer Measurer() => new(BoxFont.Value);
+
+    internal static (HtmlDocument Document, DocumentLayout Layout) Load(string html, float width = 1280, float height = 800)
+    {
+        HtmlDocument document = HtmlDocument.Parse(html);
+        HtmlElement style = document.CreateElement("style");
+        style.AppendChild(document.CreateTextNode(FontSheet));
+        (document.Head ?? document.DocumentElement!).AppendChild(style);
+        using var styles = new StyleEngine(
+            document,
+            new CssMedia
+            {
+                ViewportWidth = width,
+                ViewportHeight = height,
+                CanHover = false,
+            }
+        );
+        return (document, DocumentLayout.Run(document, styles, Measurer(), SimpleLineBreaker.Instance, width, height));
+    }
+
+    // Every difference from the reference, one line each; empty when the page matches.
+    internal static List<string> Compare(string page, string variant)
+    {
+        string html = File.ReadAllText(RepositoryFiles.Path($"tests/assets/verification/webview/{page}.html"));
+        using JsonDocument reference = JsonDocument.Parse(
+            File.ReadAllText(RepositoryFiles.Path($"tests/assets/verification/webview/{page}.{variant}.boxes.json"))
+        );
+        JsonElement viewport = reference.RootElement.GetProperty("viewport");
+        (HtmlDocument document, DocumentLayout layout) = Load(html, viewport[0].GetSingle(), viewport[1].GetSingle());
+        var differences = new List<string>();
+        foreach (JsonElement expected in reference.RootElement.GetProperty("elements").EnumerateArray())
+        {
+            string path = expected.GetProperty("path").GetString()!;
+            HtmlElement? element = Find(document, path);
+            if (element is null)
+            {
+                differences.Add($"{path}: not found");
+                continue;
+            }
+            LayoutRect? actual = layout.BorderBox(element);
+            JsonElement box = expected.GetProperty("box");
+            if (box.ValueKind == JsonValueKind.Null)
+            {
+                if (actual is not null)
+                    differences.Add($"{path}: box {Format(actual.Value)}, Chrome none");
+                continue;
+            }
+            float x = box[0].GetSingle(),
+                y = box[1].GetSingle(),
+                w = box[2].GetSingle(),
+                h = box[3].GetSingle();
+            if (actual is not { } a)
+                differences.Add($"{path}: no box, Chrome [{x}, {y}, {w}, {h}]");
+            else if (
+                Math.Abs(a.X - x) > 1
+                || Math.Abs(a.Y - y) > 1
+                || Math.Abs(a.Right - (x + w)) > 1
+                || Math.Abs(a.Bottom - (y + h)) > 1
+            )
+                differences.Add($"{path}: box {Format(a)}, Chrome [{x}, {y}, {w}, {h}]");
+            if (expected.TryGetProperty("lines", out JsonElement lines) && layout.LineCount(element) != lines.GetInt32())
+                differences.Add($"{path}: {layout.LineCount(element)} lines, Chrome {lines.GetInt32()}");
+        }
+        return differences;
+    }
+
+    internal static string Report(List<string> differences) =>
+        new StringBuilder()
+            .AppendJoin('\n', differences.Take(40))
+            .Append(differences.Count > 40 ? $"\n… {differences.Count - 40} more" : "")
+            .ToString();
+
+    private static string Format(LayoutRect r) =>
+        string.Create(CultureInfo.InvariantCulture, $"[{r.X:0.##}, {r.Y:0.##}, {r.Width:0.##}, {r.Height:0.##}]");
+
+    // A reference path: /html[1]/body[1]/div[3] counts an element among its siblings of the same name.
+    private static HtmlElement? Find(HtmlDocument document, string path)
+    {
+        HtmlElement? current = null;
+        foreach (string step in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int bracket = step.IndexOf('[', StringComparison.Ordinal);
+            string name = step[..bracket];
+            int index = int.Parse(step[(bracket + 1)..^1], CultureInfo.InvariantCulture);
+            IEnumerable<HtmlElement> candidates = current is null
+                ? document.DocumentElement is { } root
+                    ? [root]
+                    : []
+                : Children(current);
+            current = candidates.Where(e => e.LocalName == name).Skip(index - 1).FirstOrDefault();
+            if (current is null)
+                return null;
+        }
+        return current;
+    }
+
+    private static IEnumerable<HtmlElement> Children(HtmlElement element)
+    {
+        for (HtmlElement? child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
+            yield return child;
+    }
+}

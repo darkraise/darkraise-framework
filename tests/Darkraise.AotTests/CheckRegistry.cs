@@ -31,6 +31,7 @@ internal static class CheckRegistry
         AssetsChecks.Register(checks);
         SvgChecks.Register(checks);
         CssChecks.Register(checks);
+        LayoutChecks.Register(checks);
         return checks;
     }
 }

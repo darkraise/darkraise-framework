@@ -1,0 +1,105 @@
+using Darkraise.Css;
+using Darkraise.Css.Values;
+using Darkraise.Layout.Text;
+
+namespace Darkraise.Layout;
+
+/// <summary>
+/// A font as layout uses it: Chrome rounds the ascent and descent to whole pixels, and a normal line height is their
+/// sum and the rounded line gap.
+/// </summary>
+internal readonly record struct FontInfo(
+    FontHandle Handle,
+    FontLineMetrics Metrics,
+    float Ascent,
+    float Descent,
+    float LineHeight,
+    float Size
+);
+
+/// <summary>What one layout pass shares: the measurer, the breaker, the viewport and the fonts resolved so far.</summary>
+internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker, float viewportWidth, float viewportHeight)
+{
+    private static int s_passes;
+
+    private readonly Dictionary<ComputedStyle, FontInfo> _fonts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(FontHandle, string), float> _advances = [];
+
+    internal ITextMeasurer Measurer { get; } = measurer;
+
+    internal ILineBreaker Breaker { get; } = breaker;
+
+    internal float ViewportWidth { get; } = viewportWidth;
+
+    internal float ViewportHeight { get; } = viewportHeight;
+
+    // Tells this pass's memoized intrinsic sizes and inline contents from an earlier pass's.
+    internal int Pass { get; } = Interlocked.Increment(ref s_passes);
+
+    internal FontInfo FontOf(ComputedStyle style)
+    {
+        if (_fonts.TryGetValue(style, out FontInfo font))
+            return font;
+        var query = new FontQuery(Families(style.Get(BoxStyles.FontFamily)), (float)style.FontSize, Weight(style), Slant(style));
+        FontHandle handle = Measurer.ResolveFont(query);
+        FontLineMetrics metrics = Measurer.GetMetrics(handle);
+        float ascent = MathF.Floor(metrics.Ascent + 0.5f);
+        float descent = MathF.Floor(metrics.Descent + 0.5f);
+        float normal = ascent + descent + MathF.Floor(metrics.LineGap + 0.5f);
+        float lineHeight = style.Get(BoxStyles.LineHeight) switch
+        {
+            CssNumericLiteral { Unit: CssUnit.None } number => BoxStyles.Snap(number.Value * style.FontSize),
+            CssNumeric length => BoxStyles.Snap(length.Resolve(style.Lengths, style.FontSize)),
+            _ => normal,
+        };
+        font = new FontInfo(handle, metrics, ascent, descent, lineHeight, (float)style.FontSize);
+        _fonts[style] = font;
+        return font;
+    }
+
+    internal float AdvanceOf(FontInfo font, string text)
+    {
+        if (!_advances.TryGetValue((font.Handle, text), out float advance))
+        {
+            float[] carets = new float[text.Length + 1];
+            Measurer.MeasureRun(font.Handle, text, carets, out _);
+            _advances[(font.Handle, text)] = advance = carets[text.Length];
+        }
+        return advance;
+    }
+
+    internal float SpaceAdvance(FontInfo font) => AdvanceOf(font, " ");
+
+    private static IReadOnlyList<string> Families(CssValue value)
+    {
+        IReadOnlyList<CssValue> items = value is CssValueList list ? list.Items : [value];
+        return
+        [
+            .. items.Select(item =>
+                item switch
+                {
+                    CssString s => s.Text,
+                    CssKeyword k => k.Name,
+                    CssCustomIdent c => c.Name,
+                    _ => item.ToString() ?? "",
+                }
+            ),
+        ];
+    }
+
+    private static float Weight(ComputedStyle style) =>
+        style.Get(BoxStyles.FontWeight) is CssNumericLiteral weight ? (float)weight.Value : 400;
+
+    private static FontSlant Slant(ComputedStyle style)
+    {
+        CssValue value = style.Get(BoxStyles.FontStyle);
+        if (value is CssValueList { Items: [CssKeyword first, ..] })
+            value = first;
+        return value switch
+        {
+            CssKeyword { Name: "italic" } => FontSlant.Italic,
+            CssKeyword { Name: "oblique" } => FontSlant.Oblique,
+            _ => FontSlant.Normal,
+        };
+    }
+}

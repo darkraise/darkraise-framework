@@ -1,0 +1,166 @@
+using Darkraise.Css;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Layout;
+
+internal enum BoxKind : byte
+{
+    // A block-level block container (block, list-item, flow-root; flex, grid and table until their layouts exist).
+    Block,
+
+    // A non-atomic inline box (span), whose children are inline-level, or block-level for a block inside an inline.
+    Inline,
+
+    // An atomic inline: an inline-block, or a replaced element.
+    Atomic,
+
+    // A text node's text, or generated content; styled by its parent.
+    Text,
+
+    // A forced line break (br).
+    LineBreak,
+}
+
+/// <summary>Edges of a box in CSS pixels: margins, borders or padding.</summary>
+internal readonly record struct BoxEdges(float Top, float Right, float Bottom, float Left)
+{
+    internal float Horizontal => Left + Right;
+
+    internal float Vertical => Top + Bottom;
+}
+
+/// <summary>A rectangle in CSS pixels.</summary>
+internal readonly record struct LayoutRect(float X, float Y, float Width, float Height)
+{
+    internal float Right => X + Width;
+
+    internal float Bottom => Y + Height;
+
+    internal LayoutRect Offset(float dx, float dy) => new(X + dx, Y + dy, Width, Height);
+
+    internal LayoutRect Union(LayoutRect other)
+    {
+        float left = Math.Min(X, other.X);
+        float top = Math.Min(Y, other.Y);
+        return new(left, top, Math.Max(Right, other.Right) - left, Math.Max(Bottom, other.Bottom) - top);
+    }
+}
+
+/// <summary>
+/// A box of the box tree: what an element, a text node or a pseudo-element generates, with its layout results. Block
+/// and atomic boxes are placed relative to the border box of the box they are laid out in (the block container that
+/// holds them, or the block container whose lines hold them); fragments of inline and text boxes are relative to the
+/// border box of the block container whose lines hold them.
+/// </summary>
+internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? element)
+{
+    internal BoxKind Kind { get; } = kind;
+
+    internal ComputedStyle Style { get; } = style;
+
+    // The element the box is for; null for an anonymous box, a text box and generated content.
+    internal HtmlElement? Element { get; } = element;
+
+    // A text box's DOM node; null for generated text.
+    internal HtmlNode? Node { get; init; }
+
+    // An anonymous block: its non-inherited properties take their initial values.
+    internal bool IsAnonymous { get; init; }
+
+    internal string Text { get; init; } = "";
+
+    internal List<LayoutBox> Children { get; } = [];
+
+    // A block or atomic box whose children are all inline-level: it lays them out in lines.
+    internal bool ChildrenInline { get; set; }
+
+    // The boxes whose text-decoration lines reach this text box, outermost first.
+    internal IReadOnlyList<ComputedStyle> Decorations { get; init; } = [];
+
+    // Geometry.
+    internal float X { get; set; }
+
+    internal float Y { get; set; }
+
+    internal float Width { get; set; }
+
+    internal float Height { get; set; }
+
+    internal BoxEdges Margin { get; set; }
+
+    internal BoxEdges Border { get; set; }
+
+    internal BoxEdges Padding { get; set; }
+
+    // An atomic inline's baseline from its border-box top; null when it is its bottom margin edge.
+    internal float? Baseline { get; set; }
+
+    // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
+    internal List<LayoutRect>? Fragments { get; set; }
+
+    internal List<LineBox>? Lines { get; set; }
+
+    // The flattened contents of the lines, rebuilt once per pass.
+    internal InlineContent? Inline { get; set; }
+
+    internal int InlinePass { get; set; } = -1;
+
+    internal int IntrinsicPass { get; set; } = -1;
+
+    internal (float Min, float Max) Intrinsic { get; set; }
+
+    internal float ContentLeft => Border.Left + Padding.Left;
+
+    internal float ContentTop => Border.Top + Padding.Top;
+
+    internal float ContentWidth => Math.Max(0, Width - Border.Horizontal - Padding.Horizontal);
+
+    internal float ContentHeight => Math.Max(0, Height - Border.Vertical - Padding.Vertical);
+
+    internal bool IsBlockLevel => Kind == BoxKind.Block;
+
+    internal bool IsInlineLevel => Kind != BoxKind.Block;
+
+    public override string ToString() =>
+        $"{Kind} {(Element is not null ? Element.LocalName : IsAnonymous ? "(anonymous)" : Kind == BoxKind.Text ? $"\"{Text}\"" : "(generated)")}";
+}
+
+internal enum LineFragmentKind : byte
+{
+    Text,
+    Atomic,
+    Hyphen,
+}
+
+/// <summary>A piece of a line: a text box's characters, an atomic inline, or the hyphen a soft hyphen shows.</summary>
+internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect);
+
+/// <summary>One line of a block container, relative to the container's border box.</summary>
+internal sealed class LineBox
+{
+    internal float Top { get; set; }
+
+    internal float Height { get; set; }
+
+    internal float Baseline { get; set; }
+
+    // Where the line's content starts and how wide it is (hanging white space left out).
+    internal float Left { get; set; }
+
+    internal float ContentWidth { get; set; }
+
+    // The extra advance each justification opportunity takes.
+    internal float Expansion { get; set; }
+
+    // The ranges of the container's inline content the line holds.
+    internal int StartEvent { get; set; }
+
+    internal int EndEvent { get; set; }
+
+    internal List<LineFragment> Fragments { get; } = [];
+
+    // Where text-overflow or a line clamp puts an ellipsis: the character it replaces from and its x; -1 for none.
+    internal int EllipsisAt { get; set; } = -1;
+
+    internal float EllipsisX { get; set; }
+}

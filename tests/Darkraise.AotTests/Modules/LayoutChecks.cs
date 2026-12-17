@@ -1,0 +1,70 @@
+using Darkraise.Css;
+using Darkraise.Layout;
+using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.AotTests.Modules;
+
+internal static class LayoutChecks
+{
+    private const string Page = """
+        <!DOCTYPE html><html><head><style>
+          body { margin: 0; font-size: 20px; }
+          #a { width: 100px; margin: 10px auto 20px; padding: 5px; }
+          #b { margin-top: 15px; width: 40px; }
+          #c { display: inline-block; width: 30px; height: 30px; }
+        </style></head><body><div id=a>AAA</div><div id=b>A A A A A A</div><p>A <span id=c></span> A</p></body></html>
+        """;
+
+    internal static void Register(List<Check> checks)
+    {
+        checks.Add(new("Layout/Text", "The font file measurer and the simple line breaker measure and break text", Text));
+        checks.Add(
+            new("Layout", "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines", Blocks)
+        );
+    }
+
+    private static FontFileTextMeasurer Measurer() => new(FontFile.Load(FontSamples.TrueType).Faces[0]);
+
+    private static void Text(CheckContext context)
+    {
+        FontFileTextMeasurer measurer = Measurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["sans-serif"], 20));
+        float[] offsets = new float[4];
+        measurer.MeasureRun(font, "AAA", offsets, out FontLineMetrics metrics);
+        context.Require(
+            offsets[1] > 0 && Math.Abs(offsets[3] - 3 * offsets[1]) < 1e-3,
+            $"offsets [{string.Join(", ", offsets)}]"
+        );
+        context.Require(metrics.Ascent > 0 && metrics.Descent > 0, $"ascent {metrics.Ascent}, descent {metrics.Descent}");
+
+        var breaks = new LineBreakKind[11];
+        SimpleLineBreaker.Instance.FindBreaks("ab cd-ef\n\u4E2D\u6587", breaks);
+        context.Require(
+            breaks[2] == LineBreakKind.Allowed
+                && breaks[5] == LineBreakKind.Allowed
+                && breaks[8] == LineBreakKind.Mandatory
+                && breaks[9] == LineBreakKind.Allowed
+                && breaks[0] == LineBreakKind.None,
+            $"breaks [{string.Join(", ", breaks)}]"
+        );
+    }
+
+    private static void Blocks(CheckContext context)
+    {
+        HtmlDocument document = HtmlDocument.Parse(Page);
+        using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 });
+        DocumentLayout layout = DocumentLayout.Run(document, styles, Measurer(), SimpleLineBreaker.Instance, 400, 300);
+        LayoutRect a = layout.BorderBox(document.GetElementById("a")!) ?? default;
+        LayoutRect b = layout.BorderBox(document.GetElementById("b")!) ?? default;
+        LayoutRect c = layout.BorderBox(document.GetElementById("c")!) ?? default;
+        context.Require(a.Width == 110 && a.X == 145 && a.Y == 10, $"#a at {a}");
+        context.Require(
+            Math.Abs(b.Y - (a.Bottom + 20)) < 0.01,
+            $"#b at {b}, #a ends at {a.Bottom}: margins did not collapse to 20"
+        );
+        context.Require(layout.LineCount(document.GetElementById("b")!) > 1, "#b's text did not wrap");
+        context.Require(c.Width == 30 && c.Height == 30 && c.Y > b.Bottom, $"#c at {c}");
+    }
+}

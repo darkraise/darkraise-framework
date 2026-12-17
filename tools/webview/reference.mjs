@@ -18,7 +18,9 @@ import { inflateSync } from "node:zlib";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WEBVIEW = join(ROOT, "tests", "assets", "verification", "webview");
-const FOLDERS = ["pages", "blind"];
+// The corpus, the blind pages and the layout phases' unit pages, one folder per feature under units/.
+const FOLDERS = ["pages", "blind", ...readdirSync(join(WEBVIEW, "units"), { withFileTypes: true })
+  .filter((d) => d.isDirectory()).map((d) => `units/${d.name}`).sort()];
 const FONT = join(WEBVIEW, "WebBox.ttf");
 const STEP_TIMEOUT_MS = 30_000;
 

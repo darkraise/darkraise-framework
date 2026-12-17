@@ -13,7 +13,9 @@ ROOT = os.path.dirname(TOOLS)
 REFERENCE = os.path.join(TOOLS, "webview", "reference.mjs")
 JS_EXPECTED = os.path.join(TOOLS, "webview", "js_expected.mjs")
 WEBVIEW = os.path.join(ROOT, "tests", "assets", "verification", "webview")
-FOLDERS = ["pages", "blind"]
+UNITS = os.path.join(WEBVIEW, "units")
+FOLDERS = ["pages", "blind"] + sorted(
+    f"units/{name}" for name in os.listdir(UNITS) if os.path.isdir(os.path.join(UNITS, name)))
 CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
 NODE = shutil.which("node")
 PATH = re.compile(r"^/html\[1\](/[a-z][a-z0-9-]*\[[1-9][0-9]*\])*$")

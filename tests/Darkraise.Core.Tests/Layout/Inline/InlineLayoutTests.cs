@@ -1,0 +1,66 @@
+using Darkraise.Layout;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Tests.Layout.Inline;
+
+[Trait("Category", "Webview")]
+public sealed class InlineLayoutTests
+{
+    private static LayoutBox BoxOf(DocumentLayout layout, HtmlElement element) =>
+        Boxes(layout.Root!).First(b => ReferenceEquals(b.Element, element));
+
+    private static IEnumerable<LayoutBox> Boxes(LayoutBox box) => box.Children.SelectMany(Boxes).Prepend(box);
+
+    [Fact]
+    public void Text_overflow_marks_the_first_character_past_the_ellipsis()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div id=d style='width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>abcdefghijklmnop</div>"
+        );
+        LineBox line = Assert.Single(BoxOf(layout, document.GetElementById("d")!).Lines!);
+        Assert.Equal(9, line.EllipsisAt);
+        Assert.Equal(144, line.EllipsisX);
+        Assert.Equal(256, line.ContentWidth);
+    }
+
+    [Fact]
+    public void Line_clamp_ends_the_height_at_its_last_line_and_marks_its_end()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div id=d style='display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:160px'>aaaa bbbb cccc dddd eeee ffff</div>"
+        );
+        LayoutBox box = BoxOf(layout, document.GetElementById("d")!);
+        Assert.Equal(3, box.Lines!.Count);
+        Assert.Equal(32, box.Height);
+        Assert.Equal(-1, box.Lines[0].EllipsisAt);
+        Assert.Equal(19, box.Lines[1].EllipsisAt);
+        Assert.Equal(144, box.Lines[1].EllipsisX);
+    }
+
+    [Fact]
+    public void Decorations_propagate_to_text_but_not_into_inline_blocks()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<div id=d style='text-decoration:underline'>a <span id=s style='text-decoration:line-through'>b</span> <span id=i style='display:inline-block'>c</span></div>"
+        );
+        LayoutBox div = BoxOf(layout, document.GetElementById("d")!);
+        LayoutBox span = BoxOf(layout, document.GetElementById("s")!);
+        LayoutBox block = BoxOf(layout, document.GetElementById("i")!);
+        Assert.Equal([div.Style], div.Children[0].Decorations);
+        Assert.Equal([div.Style, span.Style], span.Children[0].Decorations);
+        Assert.Empty(block.Children[0].Decorations);
+    }
+
+    [Fact]
+    public void Justified_lines_spread_their_spaces_but_the_last_line_does_not()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><p id=p style='width:160px;text-align:justify;margin:0'>aa bb cc dd ee ff</p>"
+        );
+        LayoutBox box = BoxOf(layout, document.GetElementById("p")!);
+        Assert.Equal(2, box.Lines!.Count);
+        Assert.Equal(160, box.Lines[0].ContentWidth);
+        Assert.Equal(16, box.Lines[0].Expansion);
+        Assert.Equal(0, box.Lines[1].Expansion);
+    }
+}
