@@ -112,7 +112,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 4b · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 4b as written there (D2).
 - Check: that phase's Check.
 
-### Phase 18: HEIC phase 5 — Deblocking and SAO
+### Phase 18: HEIC phase 5 — Deblocking and SAO (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 5 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 5 as written there (D2).
 - Check: that phase's Check.

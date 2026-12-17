@@ -316,7 +316,7 @@ Delivers: asked 1 · Changes: `Heic/Hevc/Syntax/`, `HevcDecoder.cs`, `HevcPictur
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered"`:
   the traced syntax elements and each `unfiltered` stream's picture MD5s match.
 
-### Phase 5: Deblocking and SAO
+### Phase 5: Deblocking and SAO (done)
 Delivers: asked 1 · Changes: `Heic/Hevc/Filters/`
 - Boundary strength, luma and chroma filters with PPS and slice overrides, PCM and bypass exemptions; SAO band and edge
   with depth scaling and boundary rules.
@@ -595,3 +595,25 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   `HevcMalformedTests.Parameter_sets_sent_again_inside_a_picture_are_malformed` builds the stream from two corpus
   cases. Check: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Heic.Hevc.HevcMalformed|FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered"`:
   72 passed. Code: `f6858220d`.
+- 2026-12-17, phase 5 (build): `Hevc/Filters/` holds `HevcDeblocking` (HM's `TComLoopFilter`: `Beta`, `Tc`,
+  `ChromaQp`, `FilterLuma` with `xEdgeFilterLuma`'s decisions, `FilterChroma`, and `Deblock`, every vertical edge of
+  the picture and then every horizontal one) and `HevcSaoFilter` (HM's `offsetBlock` line for line, sign buffers
+  included, and `Apply`, which offsets each CTB from a copy of the deblocked planes with
+  `deriveLoopFilterBoundaryAvailibility`'s neighbours and then restores PCM-under-`pcm_loop_filter_disabled_flag` and
+  bypass samples, as `xPCMRestoration`). The picture is intra, so every filtered edge has bS 2 and no cbf or edge
+  strength map is kept: `HevcPictureDecoder` marks a left-edge and a top-edge bit per 4x4 unit at each CU and TU, and
+  keeps each CTB's slice header; an edge is filtered on the 8x8 grid (4:2:0 chroma every 16 luma samples) unless q0's
+  slice disables deblocking or the edge is a slice boundary q0's slice does not filter across, with q0's slice offsets
+  and the PPS chroma QP offsets, as HM does. The SAO copy of the planes is charged with the picture when the SPS
+  enables SAO. `heic.filter-row` (`HeicCheckpoint.FilterRow`) is checked per CTU row in each deblocking pass and in
+  SAO; tiles stay refused, so phase 6 adds `loop_filter_across_tiles_enabled_flag` to both filters' neighbour tests.
+  The commit corpus has no `filtered` stream with several slices or with SAO beside PCM or bypass; a scratch run (not
+  kept) of the 140 materialized `hevc-jctvc` streams through `DecodePicture`, access unit by access unit, matched HM's
+  output MD5s for every one of the 106 without dependent segments, tiles or WPP (DBLK_A-C, SAO_A and C-H, SAODBLK_A,
+  SLICES_A, ipcm_A-E, LS_A-B among them); phase 6's jctvc test makes that a kept check. Check:
+  `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"`:
+  2,237 passed (the 2,200 kernel vectors, each deblocking one also transposed across a horizontal edge, the table and
+  coverage checks, the 12 `filtered` streams' hash SEI and output MD5s, the `filter-row` cadence); with the phase 4b
+  and malformed sets added: 2,309 passed; with `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests|FullyQualifiedName~Notices`:
+  4,305 passed, 140 jctvc rows skipped, 1 failed (`Models/Editing`'s missing AOT check from `master`); `tools/warnings.sh
+  core Imaging/Codecs/Heic/`: 0. Code: `f4fcdef77`.
