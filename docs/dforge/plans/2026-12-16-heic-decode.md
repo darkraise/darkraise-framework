@@ -322,7 +322,7 @@ Delivers: asked 1 · Changes: `Heic/Hevc/Filters/`
   with depth scaling and boundary rules.
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"`
 
-### Phase 6: Picture structure and the conformance sets
+### Phase 6: Picture structure and the conformance sets (building from a5debbd26)
 Delivers: asked 1, 5 · Changes: `Heic/Hevc/Syntax/`, `Heic/Hevc/Filters/`
 - Multiple slices, dependent slice segments, tiles, wavefront entry points and context storage, filtering across slice
   and tile edges by their flags; Main 10 and mixed depths; the malformed streams whose fault lies in slice data.
