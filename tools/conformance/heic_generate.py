@@ -96,6 +96,8 @@ STREAMS = {s["id"]: s for s in [
            depth=(10, 10), **REXT),
     stream("alpha-small", kodak("kodim19", 300, 150), (64, 48), VUI_FULL + hg.REXT_OFF, layout="400", **REXT),
     stream("depth", kodak("kodim13", 100, 100), (64, 48), VUI_FULL + hg.REXT_OFF, layout="400", **REXT),
+    stream("depth-10bit", kodak("kodim13", 100, 100), (64, 48), VUI_FULL + hg.REXT_OFF, layout="400", depth=(10, 10),
+           **REXT),
     stream("gain-map", kodak("kodim15", 100, 100), (64, 48), VUI_FULL + hg.REXT_OFF, layout="400", **REXT),
     stream("format-422", kodak("kodim23", 300, 150), (64, 64), hg.REXT_OFF, layout="422", **REXT),
     *[tile(n) for n in range(4)],
@@ -463,6 +465,9 @@ def cases(coded, p_slice):
                     "D8: a depth map with its depth representation information SEI in auxC", aux=[depth]))
     f, colour, depth = with_aux(coded, "depth", DEPTH_HEVC)
     add(decode_case("depth", ["depth", "colour-default"], f, colour, "D8: a depth map without SEI", aux=[depth]))
+    f, colour, depth = with_aux(coded, "depth-10bit", DEPTH_HEVC, depth_subtype())
+    add(decode_case("depth-10bit", ["depth", "depth-sei", "depth-10bit", "colour-default"], f, colour,
+                    "D8: a 10-bit depth map, delivered as its coded values", aux=[depth]))
     f, colour, depth = with_aux(coded, "depth", DEPTH_MPEGB)
     add(decode_case("depth-mpegb", ["depth", "depth-mpegb", "colour-default"], f, colour,
                     "D8: the MPEG-B depth URN", aux=[depth]))

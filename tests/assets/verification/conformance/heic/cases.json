@@ -1576,6 +1576,105 @@
    "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
   },
   {
+   "id": "depth-10bit",
+   "file": "cases/depth-10bit.heic",
+   "sha256": "f03d1e0a210ca90772702efcd58c4dc4ca1a18ed2a87bb833fcbb2177dbae3e3",
+   "bytes": 1546,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["depth", "depth-sei", "depth-10bit", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: a 10-bit depth map, delivered as its coded values",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [10, 10],
+     "planes": {"y": "64d024749153b24d6d456fb0b7ee971c"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:2",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 10,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 10, "md5": "64d024749153b24d6d456fb0b7ee971c"}
+       ]
+      }
+     }
+    ],
+    "depth": [
+     {
+      "id": 2,
+      "representation": {"type": 0, "disparity_reference_view": 0, "z_near": 0.5, "z_far": 3, "d_min": 0.25, "d_max": 12.5}
+     }
+    ],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Depth",
+     "urn": "urn:mpeg:hevc:2015:auxid:2",
+     "width": 64,
+     "height": 48,
+     "depth": 10,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": {"type": 0, "disparityReferenceView": 0, "zNear": 0.5, "zFar": 3.0, "dMin": 0.25, "dMax": 12.5}
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
    "id": "depth-mpegb",
    "file": "cases/depth-mpegb.heic",
    "sha256": "7dffd76688f92b0ed9b391edd77e1fd0c71856237c86fa4a48ca3b386a04261b",

@@ -32,6 +32,7 @@ public sealed class HeicCorpusFloorTests
         "depth",
         "depth-sei",
         "depth-mpegb",
+        "depth-10bit",
         "aux-transforms",
         "aux-other",
         "clap",
