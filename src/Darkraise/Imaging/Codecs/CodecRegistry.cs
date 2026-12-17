@@ -5,6 +5,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
@@ -37,7 +38,7 @@ public sealed class CodecRegistry
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
     /// <summary>
-    /// A registry of the built-in PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI, DDS, AVIF and HEIC codecs at
+    /// A registry of the built-in PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM, QOI, DDS, AVIF and HEIC codecs at
     /// <see cref="CodecPriority.Default"/>.
     /// </summary>
     /// <remarks>
@@ -51,6 +52,7 @@ public sealed class CodecRegistry
             .Add(new BmpCodec())
             .Add(new GifCodec())
             .Add(new JpegCodec())
+            .Add(new JpegXlCodec())
             .Add(new WebPCodec())
             .Add(new IcoCodec())
             .Add(new CurCodec())

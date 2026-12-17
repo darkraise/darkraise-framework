@@ -14,6 +14,7 @@ internal static class CheckRegistry
         AvifChecks.Register(checks);
         HeifChecks.Register(checks);
         HeicChecks.Register(checks);
+        JpegXlChecks.Register(checks);
         ServingChecks.Register(checks);
         PixelChecks.Register(checks);
         EngineChecks.Register(checks);

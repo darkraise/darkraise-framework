@@ -6,6 +6,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
@@ -98,6 +99,7 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<BmpCodec>(codec),
             codec => Assert.IsType<GifCodec>(codec),
             codec => Assert.IsType<JpegCodec>(codec),
+            codec => Assert.IsType<JpegXlCodec>(codec),
             codec => Assert.IsType<WebPCodec>(codec),
             codec => Assert.IsType<IcoCodec>(codec),
             codec => Assert.IsType<CurCodec>(codec),

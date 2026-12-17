@@ -153,7 +153,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 2 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 2 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 26: JPEG XL phase 3 — Codec, headers, frame headers, Identify (building from 99066a7)
+### Phase 26: JPEG XL phase 3 — Codec, headers, frame headers, Identify (done)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 3 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 3 as written there (D2).
 - Check: that phase's Check.
@@ -320,3 +320,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 25 · done (this commit); its Log lines are in the JPEG XL plan.
 - 2026-12-18 · phase 26 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 26 · split at the handoff budget: 3a in this commit, 3b next; its Log lines and owner choice 1 are in the JPEG XL plan.
+- 2026-12-18 · phase 26 · session 16 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 26 · done (this commit and `5e2bdcd8a`); its Log lines are in the JPEG XL plan.

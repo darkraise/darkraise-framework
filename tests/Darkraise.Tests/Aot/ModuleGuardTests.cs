@@ -38,7 +38,9 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Heic/Hevc/Syntax"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Transform"] = HevcStage,
         ["Imaging/Codecs/JpegXl/Bitstream"] = JxlStage,
+        ["Imaging/Codecs/JpegXl/Color"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Container"] = JxlStage,
+        ["Imaging/Codecs/JpegXl/Frames"] = JxlStage,
     };
 
     [Fact]
@@ -121,6 +123,7 @@ public sealed class ModuleGuardTests
             "Darkraise.Imaging.Codecs.Heic.HeicCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.JpegXl.JpegXlCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Tga.TgaCodec: no codec check lists this codec",
