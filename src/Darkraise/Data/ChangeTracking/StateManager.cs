@@ -535,8 +535,7 @@ internal sealed class StateManager
         }
     }
 
-    // What a navigation gained: an untracked entity reached is tracked first, then the fixer moves it. The snapshot takes
-    // each change as it is applied, so when a later one is refused and the application takes this one back, that is seen.
+    // What a navigation gained: an untracked entity reached is tracked first, then the fixer moves it.
     private void Gained(NavigationChange change)
     {
         InternalEntry entry = change.Entry;
@@ -549,11 +548,8 @@ internal sealed class StateManager
             if (change.Added is not { } members)
                 return;
             foreach (object member in members)
-            {
                 Discover(skip.TargetType, member, null);
-                Fixer.CollectionChanged(entry, skip, [member], []);
-                entry.Navigations?.Add(change.Slot, member);
-            }
+            Fixer.CollectionChanged(entry, skip, members, []);
             return;
         }
 
@@ -565,17 +561,13 @@ internal sealed class StateManager
         if (change.Added is { } added)
         {
             foreach (object member in added)
-            {
                 Discover(navigation.TargetType, member, named);
-                Fixer.CollectionChanged(entry, navigation, [member], []);
-                entry.Navigations?.Add(change.Slot, member);
-            }
+            Fixer.CollectionChanged(entry, navigation, added, []);
         }
         else if (!navigation.IsCollection && change.New is { } target)
         {
             Discover(navigation.TargetType, target, named);
             Fixer.NavigationChanged(entry, navigation, change.Old, target);
-            entry.Navigations?.SetReference(change.Slot, target);
         }
     }
 

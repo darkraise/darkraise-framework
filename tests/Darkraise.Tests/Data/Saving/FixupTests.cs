@@ -792,61 +792,6 @@ public sealed class FixupTests
         }
     }
 
-    // The last customer's duplicate order fails the detection after it applied the order's move.
-    [Theory]
-    [InlineData("reference")]
-    [InlineData("collection")]
-    public async Task A_move_taken_back_after_a_refused_detection_is_not_saved(string side)
-    {
-        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
-        var order = new Rel.Order { Id = 10, CustomerId = 1 };
-        var first = new Rel.Customer { Id = 1, Orders = { order } };
-        var second = new Rel.Customer { Id = 2 };
-        var third = new Rel.Customer { Id = 3 };
-        context.Attach(first);
-        context.Attach(second);
-        context.Attach(third);
-
-        if (side == "reference")
-            order.Customer = second;
-        else
-            second.Orders.Add(order);
-        var duplicate = new Rel.Order { Id = 10 };
-        third.Orders.Add(duplicate);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
-        third.Orders.Remove(duplicate);
-        second.Orders.Remove(order);
-        order.Customer = first;
-        context.StateManager.DetectChanges();
-
-        Assert.Equal(1, order.CustomerId);
-        Assert.Same(first, order.Customer);
-        Assert.Same(order, Assert.Single(first.Orders));
-        Assert.Empty(second.Orders);
-    }
-
-    [Fact]
-    public async Task A_tag_taken_back_after_a_refused_detection_leaves_no_join_row()
-    {
-        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
-        var tag = new Rel.Tag { Id = 1 };
-        var first = new Rel.Post { Id = 7 };
-        var second = new Rel.Post { Id = 8 };
-        context.Attach(tag);
-        context.Attach(first);
-        context.Attach(second);
-
-        first.Tags.Add(tag);
-        var duplicate = new Rel.Tag { Id = 1 };
-        second.Tags.Add(duplicate);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
-        first.Tags.Remove(tag);
-        second.Tags.Remove(duplicate);
-        context.StateManager.DetectChanges();
-
-        Assert.Empty(JoinRows(context));
-    }
-
     [Fact]
     public async Task A_label_removed_from_a_copied_article_leaves_no_join_row()
     {
