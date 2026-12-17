@@ -16,6 +16,9 @@ internal sealed class NavigationFixer(StateManager manager)
     private readonly Dictionary<InternalEntry, List<(InternalEntry Dependent, RuntimeForeignKey Key)>> waitingFor = [];
     private readonly Dictionary<InternalEntry, List<(RuntimeForeignKey Key, InternalEntry Principal)>> waitingOn = [];
 
+    // The key a re-keyed principal's dependents are filed under where the identity map does not tell; null when they wait.
+    private readonly Dictionary<InternalEntry, CompositeKey?> filedUnder = [];
+
     // Tracked principals whose navigations can hold a dependent, per type: what a new dependent's collection scan reads.
     private readonly Dictionary<RuntimeEntityType, HashSet<InternalEntry>> holders = [];
     private readonly Dictionary<RuntimeEntityType, RuntimeSkipNavigation[]> joins = [];
@@ -258,24 +261,30 @@ internal sealed class NavigationFixer(StateManager manager)
 
     /// <summary>
     /// Takes back what the application changed about <paramref name="dependent"/>, and no detection saw yet, in the
-    /// navigations of the principals its reference navigation names and its filed <paramref name="foreignKey"/> holds. One
-    /// that only another principal's collection names is that principal's change, as in EF Core.
+    /// navigations of the principals its reference navigation names and its <paramref name="foreignKey"/> holds, filed and
+    /// current. One that only another principal's collection names is that principal's change, as in EF Core.
     /// </summary>
     public void RestorePrincipals(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
         if (foreignKey.PrincipalToDependent is not { } toDependent)
             return;
-        foreach (InternalEntry principal in PrincipalsOf(dependent, foreignKey))
+        List<InternalEntry> principals = PrincipalsOf(dependent, foreignKey);
+        if (
+            ForeignKeyOf(dependent, foreignKey) is { } value
+            && manager.TryGetIndexed(foreignKey.Principal, value, out InternalEntry? held)
+        )
+            principals.Add(held);
+        foreach (InternalEntry principal in principals)
         {
             if (principal.EntityType != foreignKey.Principal || principal.Navigations is not { } recorded)
                 continue;
             int slot = NavigationSnapshot.SlotOf(principal.EntityType, toDependent.Name);
             if (toDependent.Accessor is CollectionAccessor collection)
             {
-                bool held = recorded.Members(slot).Contains(dependent.Entity);
-                if (held == collection.Contains(principal.Entity, dependent.Entity))
+                bool member = recorded.Members(slot).Contains(dependent.Entity);
+                if (member == collection.Contains(principal.Entity, dependent.Entity))
                     continue;
-                if (held)
+                if (member)
                     collection.Add(principal.Entity, dependent.Entity);
                 else
                     collection.Remove(principal.Entity, dependent.Entity);
@@ -314,9 +323,9 @@ internal sealed class NavigationFixer(StateManager manager)
     }
 
     /// <summary>
-    /// Runs <paramref name="change"/>, a fix-up call made inside a graph walk, with each navigation and foreign-key value
-    /// it changes recorded in the walk's log, so a walk that fails later takes them back; a change that throws is taken
-    /// back before the exception leaves.
+    /// Runs <paramref name="change"/>, a fix-up call, with each navigation and foreign-key value it changes recorded: in the
+    /// log of the graph walk it is part of, if any, so a walk that fails later takes them back; a change that throws is
+    /// taken back before the exception leaves.
     /// </summary>
     public void InWalk(Action change)
     {
@@ -669,10 +678,104 @@ internal sealed class NavigationFixer(StateManager manager)
             waiting.Remove((dependent, foreignKey));
             if (waiting.Count == 0)
                 waitingFor.Remove(principal);
+            undo?.Add(() =>
+            {
+                index.Set(foreignKey, dependent, null);
+                Wait(dependent, foreignKey, principal);
+            });
             CopyKey(dependent, foreignKey, principal);
         }
         if (on.Count == 0)
             waitingOn.Remove(dependent);
+    }
+
+    /// <summary>
+    /// <paramref name="entry"/>, whose dependents are filed under <paramref name="left"/>, entered the key index under
+    /// another key; they follow it at the next <see cref="FollowKeys"/>.
+    /// </summary>
+    public void Rekeyed(InternalEntry entry, CompositeKey left) => filedUnder.TryAdd(entry, left);
+
+    /// <summary>
+    /// The dependents of every entry of <paramref name="entries"/> whose assigned key the application changed take the new
+    /// key, or wait when the entry has none any more, as EF Core's key propagation does.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The foreign key is part of a settled dependent's key.</exception>
+    public void FollowKeys(IReadOnlyCollection<InternalEntry> entries)
+    {
+        List<(InternalEntry Principal, RuntimeForeignKey Key, InternalEntry Dependent)> moves = [];
+        // A dependent whose own key holds the foreign key passes the change on, one level a round.
+        do
+        {
+            moves.Clear();
+            foreach (InternalEntry entry in entries)
+            {
+                if (entry.EntityType.ReferencingForeignKeys.Count > 0 && KeyLeft(entry) is { } left)
+                    CollectMoves(entry, left, moves);
+            }
+            foreach ((InternalEntry principal, RuntimeForeignKey foreignKey, InternalEntry dependent) in moves)
+            {
+                if (KeyPending(principal))
+                {
+                    index.Set(foreignKey, dependent, null);
+                    Wait(dependent, foreignKey, principal);
+                }
+                else
+                {
+                    CopyKey(dependent, foreignKey, principal);
+                }
+                StateManager.MarkForeignKey(dependent, foreignKey);
+            }
+        } while (moves.Count > 0);
+    }
+
+    /// <summary>Every dependent follows its principal's key, and the identity map holds every known key.</summary>
+    public void KeysIndexed() => filedUnder.Clear();
+
+    // The key the entry's dependents are filed under, when its key is another one by now. Recorded as followed.
+    private CompositeKey? KeyLeft(InternalEntry entry)
+    {
+        bool recorded = filedUnder.TryGetValue(entry, out CompositeKey? left);
+        if (!recorded)
+        {
+            if (entry.State != EntityState.Added || !entry.InKeyIndex)
+                return null;
+            left =
+                entry.EntityType.RequiredKey.Properties.Count > 1
+                    ? entry.IndexedCompositeKey
+                    : new CompositeKey([entry.IndexedKey]);
+        }
+        CompositeKey? now = KeyPending(entry) ? null : KeyOf(entry);
+        if (now == left)
+            return null;
+        filedUnder[entry] = now;
+        return left;
+    }
+
+    private void CollectMoves(
+        InternalEntry entry,
+        CompositeKey left,
+        List<(InternalEntry Principal, RuntimeForeignKey Key, InternalEntry Dependent)> moves
+    )
+    {
+        foreach (RuntimeForeignKey foreignKey in entry.EntityType.ReferencingForeignKeys)
+        {
+            foreach (InternalEntry dependent in index.Dependents(foreignKey, left))
+            {
+                if (
+                    dependent.State == EntityState.Deleted
+                    || (
+                        foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is { } named
+                        && !ReferenceEquals(named, entry.Entity)
+                    )
+                )
+                {
+                    continue;
+                }
+                if (dependent.State != EntityState.Added && TouchesKey(dependent.EntityType, foreignKey))
+                    throw StateManager.KeyChanged(dependent.EntityType, FirstKeyProperty(dependent.EntityType, foreignKey));
+                moves.Add((entry, foreignKey, dependent));
+            }
+        }
     }
 
     /// <summary>Whether a key property of <paramref name="dependent"/> waits for a principal's unassigned key.</summary>
@@ -786,6 +889,7 @@ internal sealed class NavigationFixer(StateManager manager)
     /// <summary>The entry stopped being tracked: it leaves the index, the waiting lists and the scan.</summary>
     public void Untracked(InternalEntry entry)
     {
+        filedUnder.Remove(entry);
         ForgetDependent(entry);
         if (waitingFor.Remove(entry, out List<(InternalEntry Dependent, RuntimeForeignKey Key)>? waiting))
         {

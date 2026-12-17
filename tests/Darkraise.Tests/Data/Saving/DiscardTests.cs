@@ -122,6 +122,8 @@ public sealed class DiscardTests
     [InlineData("move")]
     [InlineData("null")]
     [InlineData("removal")]
+    [InlineData("key and collections")]
+    [InlineData("key and collection")]
     public async Task A_discarded_edit_of_both_sides_is_restored(string change)
     {
         var source = new ScriptedSource();
@@ -133,8 +135,14 @@ public sealed class DiscardTests
         context.Attach(second);
         context.Attach(order);
 
-        first.Orders.Remove(order);
-        if (change == "move")
+        if (change != "key and collection")
+            first.Orders.Remove(order);
+        if (change.StartsWith("key", StringComparison.Ordinal))
+        {
+            order.CustomerId = 2;
+            second.Orders.Add(order);
+        }
+        else if (change == "move")
         {
             order.Customer = second;
             second.Orders.Add(order);

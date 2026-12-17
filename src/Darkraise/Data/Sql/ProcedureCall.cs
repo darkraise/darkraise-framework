@@ -2,13 +2,13 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Data.Sql;
 
-/// <summary>Recognises a raw text that calls a stored procedure, which may commit by itself.</summary>
+/// <summary>Recognises a raw text that runs procedural code, which may commit by itself.</summary>
 [Experimental("DRDATA001")]
 internal static class ProcedureCall
 {
     /// <summary>
-    /// Whether the first word of <paramref name="sql"/> after white space and comments is <c>CALL</c>.
-    /// <paramref name="mySql"/> takes MySQL's comments: <c>#</c>, <c>--</c> only before white space, block comments that do
+    /// Whether the first word of <paramref name="sql"/> after white space and comments is <c>CALL</c> or, on PostgreSQL,
+    /// <c>DO</c>, whose block may commit; MySQL's <c>DO</c> evaluates expressions and cannot. <paramref name="mySql"/> takes MySQL's comments: <c>#</c>, <c>--</c> only before white space, block comments that do
     /// not nest, and <c>/*! … */</c>, whose content MySQL runs. PostgreSQL's block comments nest.
     /// </summary>
     public static bool Leads(string sql, bool mySql)
@@ -28,9 +28,12 @@ internal static class ProcedureCall
             else
                 break;
         }
-        return rest.StartsWith("CALL", StringComparison.OrdinalIgnoreCase)
-            && (rest.Length == 4 || !(char.IsLetterOrDigit(rest[4]) || rest[4] is '_' or '$'));
+        return StartsWithWord(rest, "CALL") || (!mySql && StartsWithWord(rest, "DO"));
     }
+
+    private static bool StartsWithWord(ReadOnlySpan<char> text, string word) =>
+        text.StartsWith(word, StringComparison.OrdinalIgnoreCase)
+        && (text.Length == word.Length || !(char.IsLetterOrDigit(text[word.Length]) || text[word.Length] is '_' or '$'));
 
     private static bool IsLineComment(ReadOnlySpan<char> text, bool mySql) =>
         mySql

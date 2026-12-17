@@ -78,6 +78,26 @@ internal static class RawProcedures
             }
         }
 
+        if (scope.By(postgres: true, mysql: false, sqlserver: false))
+        {
+            const string what = "a DO block that commits and then deadlocks";
+            await ResetAsync(scope, cancellation).ConfigureAwait(false);
+            DatabaseServerException failure = await Check
+                .ThrowsAsync<DatabaseServerException>(
+                    () =>
+                        context.Database.ExecuteSqlRawAsync(
+                            $"DO $$ BEGIN INSERT INTO \"Calls\" VALUES (7); COMMIT; {fail} END $$",
+                            cancellation
+                        ),
+                    what
+                )
+                .ConfigureAwait(false);
+            Check.Equal((true, false), (failure.OutcomeUnknown, failure.IsTransient), $"{what}: OutcomeUnknown, IsTransient");
+            Check.Equal(1L, await AttemptsAsync(scope, cancellation).ConfigureAwait(false), $"{what}: runs");
+            long rows = await SavingFailures.CountAsync(scope, "Calls", cancellation).ConfigureAwait(false);
+            Check.Equal(1L, rows, $"{what}: rows it committed");
+        }
+
         await ResetAsync(scope, cancellation).ConfigureAwait(false);
         string insert = $"INSERT INTO {Q(scope, "Calls")} SELECT fails_once({{0}})";
         int inserted = await context.Database.ExecuteSqlRawAsync(insert, [7], cancellation).ConfigureAwait(false);

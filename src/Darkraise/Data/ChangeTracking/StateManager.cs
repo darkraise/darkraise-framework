@@ -356,6 +356,7 @@ internal sealed class StateManager
         }
         if (related is not null)
             DetectRelationshipChanges(related);
+        Fixer.FollowKeys(byEntity.Values);
         foreach (InternalEntry entry in byEntity.Values)
             DetectScalarChanges(entry);
     }
@@ -674,47 +675,51 @@ internal sealed class StateManager
         List<(InternalEntry Entry, bool Indexed, ScalarValue Key, CompositeKey Composite)> added = [];
         HashSet<(RuntimeEntityType, ScalarValue)> singles = [];
         HashSet<(RuntimeEntityType, CompositeKey)> composites = [];
-        foreach (InternalEntry entry in byEntity.Values)
+        // A refused key must leave no dependent holding it.
+        Fixer.InWalk(() =>
         {
-            // A settled entry too can wait for a principal whose key the application assigned after the move.
-            Fixer.ResolvePending(entry);
-            if (entry.State != EntityState.Added)
-                continue;
-            RuntimeEntityType type = entry.EntityType;
-            EntityTracker tracker = TrackerOf(type);
-            IdentityMap map = MapOf(type);
-            InternalEntry? other;
-            if (Fixer.HasPendingKey(entry))
+            foreach (InternalEntry entry in byEntity.Values)
             {
-                added.Add((entry, false, default, default));
-            }
-            else if (type.RequiredKey.Properties.Count > 1)
-            {
-                CompositeKey key = tracker.GetCompositeKey(entry);
-                for (int i = 0; i < key.Count; i++)
+                // A settled entry too can wait for a principal whose key the application assigned after the move.
+                Fixer.ResolvePending(entry);
+                if (entry.State != EntityState.Added)
+                    continue;
+                RuntimeEntityType type = entry.EntityType;
+                EntityTracker tracker = TrackerOf(type);
+                IdentityMap map = MapOf(type);
+                InternalEntry? other;
+                if (Fixer.HasPendingKey(entry))
                 {
-                    if (key[i].IsNull)
-                        throw NullKey(type);
+                    added.Add((entry, false, default, default));
                 }
-                // Another Added entry's slot is free: that entry is re-keyed too, and the set catches two equal new keys.
-                if (!composites.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
-                    throw Conflict(type, key.ToInvariantText());
-                added.Add((entry, true, default, key));
+                else if (type.RequiredKey.Properties.Count > 1)
+                {
+                    CompositeKey key = tracker.GetCompositeKey(entry);
+                    for (int i = 0; i < key.Count; i++)
+                    {
+                        if (key[i].IsNull)
+                            throw NullKey(type);
+                    }
+                    // Another Added entry's slot is free: that entry is re-keyed too, and the set catches two equal new keys.
+                    if (!composites.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                        throw Conflict(type, key.ToInvariantText());
+                    added.Add((entry, true, default, key));
+                }
+                else if (tracker.IsUnassigned(entry))
+                {
+                    added.Add((entry, false, default, default));
+                }
+                else
+                {
+                    ScalarValue key = tracker.GetKey(entry);
+                    if (key.IsNull)
+                        throw NullKey(type);
+                    if (!singles.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                        throw Conflict(type, key.ToInvariantText());
+                    added.Add((entry, true, key, default));
+                }
             }
-            else if (tracker.IsUnassigned(entry))
-            {
-                added.Add((entry, false, default, default));
-            }
-            else
-            {
-                ScalarValue key = tracker.GetKey(entry);
-                if (key.IsNull)
-                    throw NullKey(type);
-                if (!singles.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
-                    throw Conflict(type, key.ToInvariantText());
-                added.Add((entry, true, key, default));
-            }
-        }
+        });
 
         List<InternalEntry>? entered = null;
         foreach ((InternalEntry entry, bool indexed, _, _) in added)
@@ -735,6 +740,7 @@ internal sealed class StateManager
         }
         foreach (InternalEntry entry in entered ?? [])
             Fixer.KeysApplied(entry);
+        Fixer.KeysIndexed();
     }
 
     /// <summary>Stops tracking the entry and frees its identity-map slot; the entity is not changed.</summary>
@@ -1010,6 +1016,8 @@ internal sealed class StateManager
 
         if (prior is null)
             entry.Navigations = NavigationSnapshot.Take(type, entity);
+        else if (entersIndex && prior.InKeyIndex)
+            Fixer.Rekeyed(entry, type.HasCompositeKey ? prior.CompositeKey : new CompositeKey([prior.Key]));
         if (state == EntityState.Deleted && start != EntityState.Deleted)
             Deletes.PrincipalRemoved(entry);
 

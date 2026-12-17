@@ -453,6 +453,122 @@ public sealed class FixupTests
         Assert.Equal(EntityState.Unchanged, context.Entry(order).State);
     }
 
+    [Fact]
+    public async Task A_refused_key_reaches_no_dependent()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(new StatementResult(1), new StatementResult(1), new StatementResult(1)),
+            ScriptStep.Ok()
+        );
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source, chainedSaves: false));
+        var settled = new Rel.Order { Id = 10, CustomerId = 1 };
+        var added = new Rel.Order { Id = 11 };
+        context.Attach(new Rel.Customer { Id = 1 });
+        context.Attach(new Rel.Customer { Id = 7 });
+        context.Attach(settled);
+        var fresh = new Rel.Customer { Name = "new" };
+        settled.Customer = fresh;
+        added.Customer = fresh;
+        context.Add(added);
+        context.StateManager.DetectChanges();
+
+        fresh.Id = 7;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        Assert.Empty(source.Sent);
+        fresh.Id = 8;
+        await context.SaveChangesAsync();
+
+        Assert.Equal((8, 8), (settled.CustomerId, added.CustomerId));
+        Assert.Contains(
+            source.Parameters,
+            parameters => parameters.SequenceEqual([(ScalarKind.Int32, (object?)8), (ScalarKind.Int32, 10)])
+        );
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Dependents_follow_a_changed_key_of_an_added_principal(bool settled, bool addedAgain)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        if (settled)
+            context.Attach(order);
+        var customer = new Rel.Customer { Id = 7 };
+        customer.Orders.Add(order);
+        context.Add(customer);
+        context.StateManager.DetectChanges();
+        Assert.Equal(7, order.CustomerId);
+
+        foreach (int key in new[] { 8, 9 })
+        {
+            customer.Id = key;
+            if (addedAgain)
+                context.Add(customer);
+            context.StateManager.DetectChanges();
+            Assert.Equal(key, order.CustomerId);
+        }
+        Assert.Equal(settled ? EntityState.Modified : EntityState.Added, context.StateManager.Find(order)!.State);
+
+        customer.Id = 0;
+        context.StateManager.DetectChanges();
+        customer.Id = 5;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(5, order.CustomerId);
+        Assert.Same(customer, order.Customer);
+        Assert.Same(order, Assert.Single(customer.Orders));
+    }
+
+    [Fact]
+    public async Task Exchanged_keys_take_their_own_dependents()
+    {
+        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var first = new Rel.Post { Id = 7, Tags = { new Rel.Tag { Id = 1 } } };
+        var second = new Rel.Post { Id = 8, Tags = { new Rel.Tag { Id = 2 } } };
+        context.Add(first);
+        context.Add(second);
+        context.StateManager.DetectChanges();
+
+        (first.Id, second.Id) = (8, 7);
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        string[] rows =
+        [
+            .. context
+                .StateManager.Entries.Where(entry => entry.EntityType.Name.Contains("PostTag", StringComparison.Ordinal))
+                .Select(entry => context.StateManager.TrackerOf(entry.EntityType).GetCompositeKey(entry).ToInvariantText())
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(["7, 2", "8, 1"], rows);
+    }
+
+    [Fact]
+    public async Task A_changed_key_passes_through_a_dependents_own_key()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var line = new Rel.Line { LineNo = 1 };
+        var order = new Rel.Order
+        {
+            Id = 7,
+            CustomerId = 1,
+            Lines = { line },
+        };
+        context.Add(order);
+        context.StateManager.DetectChanges();
+
+        order.Id = 8;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(8, line.OrderId);
+        Assert.Equal(Key(8, 1), context.StateManager.Find(line)!.IndexedCompositeKey);
+    }
+
     [Theory]
     [InlineData("Attach")]
     [InlineData("=Unchanged")]
