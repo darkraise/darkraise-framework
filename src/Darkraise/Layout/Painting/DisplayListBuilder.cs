@@ -114,16 +114,20 @@ internal sealed class DisplayListBuilder
         if (child.Kind is BoxKind.Text or BoxKind.LineBreak)
             return;
         ComputedStyle style = child.Style;
-        string position = style.PositionScheme();
+        string position = child.Position;
         bool positioned = position is "relative" or "absolute" or "fixed" or "sticky";
         int? z = style.ZIndexOf();
         bool atomicOrBlock = child.Kind != BoxKind.Inline;
+        // An anonymous box shares its parent's style object: the parent's effects are the parent's alone.
         bool stacking =
-            (positioned && (z is not null || position is "fixed" or "sticky"))
-            || style.OpacityOf() < 1
-            || (atomicOrBlock && style.HasTransform())
-            || style.HasClipPath()
-            || (z is not null && parent.Style.BlockifiesChildren);
+            !child.IsAnonymous
+            && (
+                (positioned && (z is not null || position is "fixed" or "sticky"))
+                || style.OpacityOf() < 1
+                || (atomicOrBlock && style.HasTransform())
+                || style.HasClipPath()
+                || (z is not null && parent.Style.BlockifiesChildren)
+            );
         if (!positioned && !stacking)
         {
             CollectLayers(child, context, container, path);
@@ -185,6 +189,7 @@ internal sealed class DisplayListBuilder
         || (
             box.Replaced == ReplacedKind.None
             && box.Kind != BoxKind.Inline
+            && !box.IsAnonymous
             && (box.Style.Keyword(BoxStyles.OverflowX) == "clip" || box.Style.Keyword(BoxStyles.OverflowY) == "clip")
         );
 

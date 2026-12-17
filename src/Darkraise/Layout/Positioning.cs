@@ -16,8 +16,7 @@ internal static class Positioning
         Walk(root, 0, 0, viewport, null, context);
     }
 
-    private static bool IsPositioned(ComputedStyle style) =>
-        style.PositionScheme() is "relative" or "absolute" or "fixed" or "sticky";
+    private static bool IsPositioned(LayoutBox box) => box.Position is "relative" or "absolute" or "fixed" or "sticky";
 
     // Origin: where the coordinates of the box's X and Y start; cb: the containing block of absolutely positioned
     // descendants, from the viewport's top left, and cbBox its box (null for the initial containing block).
@@ -25,7 +24,7 @@ internal static class Positioning
     {
         float x = originX + box.X;
         float y = originY + box.Y;
-        if (IsPositioned(box.Style))
+        if (IsPositioned(box))
         {
             cbBox = box;
             cb = new LayoutRect(
@@ -46,7 +45,7 @@ internal static class Positioning
         {
             if (child.IsOutOfFlow)
                 Place(child, x, y, cb, cbBox, context);
-            else if (child.Style.PositionScheme() == "relative")
+            else if (child.Position == "relative")
                 Shift(child, Offset(child.Style, box), null);
             Walk(child, x, y, cb, cbBox, context);
         }
@@ -74,11 +73,11 @@ internal static class Positioning
             }
             if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
                 continue;
-            if (box.Style.PositionScheme() == "relative")
+            if (box.Position == "relative")
                 Shift(box, Offset(box.Style, container), moved);
             if (box.Kind == BoxKind.Inline)
             {
-                LayoutRect? padding = IsPositioned(box.Style) ? InlinePaddingBox(box, x, y) : null;
+                LayoutRect? padding = IsPositioned(box) ? InlinePaddingBox(box, x, y) : null;
                 WalkInline(container, box.Children, x, y, padding ?? cb, padding is null ? cbBox : box, moved, context);
             }
             else

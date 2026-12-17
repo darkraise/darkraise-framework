@@ -40,6 +40,17 @@ public sealed class PositionedLayoutTests
     public void Counters_format_in_their_style_and_fall_back_to_decimal(int n, string style, string expected) =>
         Assert.Equal(expected, ListMarkers.Format(n, style));
 
+    // The absolute boxes after a block go into an anonymous block, which is not their containing block.
+    [Fact]
+    public void Absolute_boxes_in_an_anonymous_block_use_the_positioned_ancestor()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='position:relative;top:5px;height:300px'><div style='height:300px'></div>"
+                + "<i id=a style='position:absolute;left:99px;top:74px;width:2px;height:2px'></i></div>"
+        );
+        Assert.Equal(new LayoutRect(99, 79, 2, 2), layout.BorderBox(document.GetElementById("a")!));
+    }
+
     [Fact]
     public void Outside_markers_end_before_the_content_and_sit_on_the_first_baseline()
     {

@@ -187,6 +187,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A flex or grid container, whose baseline is its items' (ContainerBaseline).
     internal bool HasItems => IsFlexContainer || IsGridContainer;
 
+    // The positioning scheme: an anonymous box shares its parent's style object but is never positioned itself.
+    internal string Position => IsAnonymous ? "static" : Style.PositionScheme();
+
     internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
 
     internal bool IsInlineLevel => Kind != BoxKind.Block && !IsOutOfFlow;

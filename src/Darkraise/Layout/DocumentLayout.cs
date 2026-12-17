@@ -163,7 +163,7 @@ internal sealed class DocumentLayout
     )
     {
         var rect = new LayoutRect(originX + box.X - shiftX, originY + box.Y - shiftY, box.Width, box.Height);
-        if (box.Style.PositionScheme() == "sticky")
+        if (box.Position == "sticky")
         {
             (box.StickyX, box.StickyY) = Sticky(box.Style, rect, box.Margin, port.View, cb);
             rect = rect.Offset(box.StickyX, box.StickyY);
@@ -198,7 +198,7 @@ internal sealed class DocumentLayout
             // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
             content = inner.Area;
         }
-        if (box.Style.PositionScheme() is not ("static" or ""))
+        if (box.Position is not ("static" or ""))
             _shifts[box] = (shiftX, shiftY, inner);
         float x = originX + box.X;
         float y = originY + box.Y;
@@ -285,7 +285,7 @@ internal sealed class DocumentLayout
     private void InlineBox(LayoutBox box, float x, float y, float shiftX, float shiftY, LayoutRect cb, in Scrollport port)
     {
         List<LayoutRect> fragments = box.Fragments ?? [];
-        if (box.Style.PositionScheme() == "sticky" && fragments.Count > 0)
+        if (box.Position == "sticky" && fragments.Count > 0)
         {
             LayoutRect union = fragments[0];
             foreach (LayoutRect fragment in fragments)
@@ -297,7 +297,7 @@ internal sealed class DocumentLayout
         (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
         foreach (LayoutRect fragment in fragments)
             Add(box.Element, fragment.Offset(x - shiftX, y - shiftY));
-        if (box.Style.PositionScheme() is not ("static" or ""))
+        if (box.Position is not ("static" or ""))
             _shifts[box] = (shiftX, shiftY, port);
         CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port);
     }

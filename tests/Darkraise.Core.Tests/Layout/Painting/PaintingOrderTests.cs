@@ -80,6 +80,18 @@ public sealed class PaintingOrderTests
         Assert.Contains(group, Paint.Enclosing(list, list.Items.OfType<TextRunItem>().Single()));
     }
 
+    // The anonymous block around the text after a block shares the box's style object, not its effects.
+    [Fact]
+    public void Anonymous_blocks_do_not_repeat_their_parents_opacity_or_position()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><div id=o style='opacity:0.5;position:relative;z-index:1;overflow:clip'><p>a</p>b</div></body>"
+        );
+        Paint.AssertBalanced(list);
+        Assert.Single(list.Items.OfType<PushOpacityItem>());
+        Assert.All(list.Items.OfType<PushClipItem>(), clip => Assert.Equal("o", Paint.Id(clip)));
+    }
+
     [Fact]
     public void A_transform_rotates_about_its_origin()
     {
