@@ -140,6 +140,20 @@ internal static class JxlImageOutput
             }
         }
 
+        // D5: an XYB image the frame decoder delivered in linear sRGB (OutputEncoding) goes to an integer format sRGB-encoded,
+        // the header's profile describing the rows either way.
+        var output = image.OutputEncoding;
+        if (output != image.ColorEncoding)
+        {
+            if (format.SampleType is SampleType.UInt8 or SampleType.UInt16)
+            {
+                JxlFromLinearStage.Apply(JxlTransfer.Srgb, frame.Color, frame.Width * frame.Height, cancellationToken);
+                output = output with { Transfer = JxlTransfer.Srgb };
+            }
+
+            iccProfile = JxlIccProfiles.Create(output);
+        }
+
         sink.Begin(new ImageHeader(new SizeI(frame.Width, frame.Height), format, orientation, iccProfile, extent));
         var sources = Sources(frame, image);
         int channels = sources.Length;

@@ -19,10 +19,10 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// <remarks>
 /// <see cref="Identify"/> and <see cref="ReadInfo"/> read the headers, every frame header and table of contents, and
 /// the metadata boxes, never pixel data: frame counts and delays count displayed frames, as libjxl coalesces layers
-/// into them, and <see cref="ImageInfo.IccProfile"/> describes the pixels delivered: the embedded profile or, for an
-/// enumerated colour encoding, the profile libjxl synthesises; an XYB image whose encoding libjxl does not output to
-/// (an ICC profile among them) is delivered in linear sRGB, or linear gray, with that encoding's synthesised profile.
-/// Orientation is reported, never applied. Pixels decode for a still image, after the LF frames it takes its DC from,
+/// into them, and <see cref="ImageInfo.IccProfile"/> is the embedded profile or, for an enumerated colour encoding, the
+/// profile libjxl synthesises. An XYB image whose encoding libjxl does not output to (an ICC profile among them) is
+/// delivered in linear sRGB to a float choice and in sRGB to an integer one (gray for a gray image), the header's profile
+/// describing the rows. Orientation is reported, never applied. Pixels decode for a still image, after the LF frames it takes its DC from,
 /// whose frames are modular without a colour transform or in XYB, or 4:4:4 XYB VarDCT with Gaborish, the edge-preserving
 /// filter and any number of passes, without noise, patches, splines, upsampling, reference frames, layers or spot
 /// colours, its extra channels through <see cref="DecodeExtraChannels"/>; any other valid file throws
@@ -441,10 +441,7 @@ public sealed class JpegXlCodec : IImageCodec
                 FrameCount = displayed.Count,
                 Animation = animation,
                 Orientation = Image.Orientation,
-                IccProfile =
-                    Image.OutputEncoding == Image.ColorEncoding
-                        ? Header.Icc ?? JxlIccProfiles.Create(Image.ColorEncoding)
-                        : JxlIccProfiles.Create(Image.OutputEncoding),
+                IccProfile = Header.Icc ?? JxlIccProfiles.Create(Image.ColorEncoding),
                 Exif = Exif,
                 Xmp = Xmp,
             };
