@@ -1,0 +1,2994 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "alpha_nonpremultiplied",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "alpha"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/alpha_nonpremultiplied",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "15acbe3edbfd5a75c7609726ae60526ffc812642b5dd6be8475f0b990ce9b1db",
+          "bytes": 30,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/alpha_nonpremultiplied/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "a1d53ce1679cc7ff146433feb7920a27b14a62ce7e72c07acf627fe7e7765969",
+          "bytes": 553,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/alpha_nonpremultiplied/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "cad070b944d8aff6b7865c211e44bc469b08addf5b4a19d11fdc4ef2f7494d1b",
+          "bytes": 16777298,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fcad070b944d8aff6b7865c211e44bc469b08addf5b4a19d11fdc4ef2f7494d1b?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1024,
+        1024,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 6.1035e-05,
+          "peak_error": 6.1035e-05
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          12,
+          12
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "alpha_premultiplied",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "alpha",
+        "alpha-premultiplied"
+      ],
+      "mode": "vardct",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/alpha_premultiplied",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "5028e630dc358bf4031cbf06e8a80f2bfbfa21fd0d088af74d83b473d3dd540a",
+          "bytes": 8772,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/alpha_premultiplied/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "25e183fea4c96583f1d17f63e7547392f6d4f7f7047509c5ba1e42f8e1245fde",
+          "bytes": 551,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/alpha_premultiplied/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "073c1d942ba408f94f6c0aed2fef3d442574899901c616afa060dbd8044bbdb9",
+          "bytes": 16777298,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F073c1d942ba408f94f6c0aed2fef3d442574899901c616afa060dbd8044bbdb9?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1024,
+        1024,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 3.815e-06
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          12,
+          16
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "alpha_triangles",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "alpha"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/alpha_triangles",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "19ac7752a23ad2b22814064cb6b62a581b48be18ed73b5ccc2340888c114d2c9",
+          "bytes": 61,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/alpha_triangles/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "5f1cd610e9533b589896b91c2e6f0ee87ba12a94b36f7cd51a8f92cd089073c0",
+          "bytes": 553,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/alpha_triangles/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "1d8471e3b7f0768f408b5e5bf5fee0de49ad6886d846712b1aaa702379722e2b",
+          "bytes": 16777298,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F1d8471e3b7f0768f408b5e5bf5fee0de49ad6886d846712b1aaa702379722e2b?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1024,
+        1024,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.001953125,
+          "peak_error": 0.001953125
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          9,
+          9
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "imageLicence": "CC0 (source: Jon Sneyers)"
+    },
+    {
+      "id": "animation_icos4d",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "animation",
+        "alpha"
+      ],
+      "mode": "vardct",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/animation_icos4d",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "6df934e61b07779626988daa0c4a9f05f89e6142a030f915e8b8ea52c37b3fe2",
+          "bytes": 352478,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/animation_icos4d/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "f6bdbe191091852edbe89bc27970c09573818345c92f9eda632b0061987d32cd",
+          "bytes": 5642,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/animation_icos4d/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "77a060cfa0d4df183255424e13e4f41a90b3edcea1248e3f22a3b7fcafe89e49",
+          "bytes": 12582993,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F77a060cfa0d4df183255424e13e4f41a90b3edcea1248e3f22a3b7fcafe89e49?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        48,
+        128,
+        128,
+        4
+      ],
+      "frames": [
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.005
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "imageLicence": "CC0 (source: Jason Hise)"
+    },
+    {
+      "id": "animation_newtons_cradle",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "animation",
+        "palette"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/animation_newtons_cradle",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "35a13d365f5eb88c3249afe073b7d8b0174d74e38f7edaa8805ca8ab46a59ab4",
+          "bytes": 238305,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/animation_newtons_cradle/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "003a5b4c4df09970c5fdbf4d67ff1d3141917194a322e5adddce6d249d48fda3",
+          "bytes": 4742,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/animation_newtons_cradle/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "4309286cd22fa4008db3dcceee6a72a806c9291bd7e035cf555f3b470d0693d8",
+          "bytes": 99532881,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F4309286cd22fa4008db3dcceee6a72a806c9291bd7e035cf555f3b470d0693d8?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        36,
+        360,
+        480,
+        4
+      ],
+      "frames": [
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.04,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.05,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.04,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "imageLicence": "CC BY-SA 3.0 (source: Dominique Toussaint)"
+    },
+    {
+      "id": "animation_spline",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "animation",
+        "splines"
+      ],
+      "mode": null,
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/animation_spline",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "87793cac33d05eaa380011e3b0754ff6f228967431a126fd0a0ace2106940c79",
+          "bytes": 9581,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/animation_spline/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "8f54bb412f1081378aa86b842fde4b38f12c33bae180870701bfb982f8cc82dd",
+          "bytes": 6909,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/animation_spline/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "a571c5cbba58affeeb43c44c13f81e2b1962727eb9d4e017e4f25d95c7388f10",
+          "bytes": 73728081,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fa571c5cbba58affeeb43c44c13f81e2b1962727eb9d4e017e4f25d95c7388f10?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        60,
+        320,
+        320,
+        3
+      ],
+      "frames": [
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        },
+        {
+          "duration": 0.02,
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "bench_oriented_brg",
+      "set": "suite",
+      "area": "jbrd",
+      "features": [
+        "jbrd",
+        "orientation",
+        "icc"
+      ],
+      "mode": "jpeg",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/bench_oriented_brg",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "e223fed907c6238622b2b6ec1c80609050c9d2db4d759cf3ca6f0db304cbb82a",
+          "bytes": 184341,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/bench_oriented_brg/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "529b351888a633f8b8687ebc317cbeb67bbe2c26c79b725815342c3a2aa6dce2",
+          "bytes": 772,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/bench_oriented_brg/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "eac8c30907e41e53a73a0c002bc39e998e0ceb021bd523f5bff4580b455579e6",
+          "bytes": 3636080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Feac8c30907e41e53a73a0c002bc39e998e0ceb021bd523f5bff4580b455579e6?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "6603ae12a4ac1ac742cacd887e9b35552a12c354ff25a00cae069ad4b932e6cc",
+          "bytes": 2712,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F6603ae12a4ac1ac742cacd887e9b35552a12c354ff25a00cae069ad4b932e6cc?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "6603ae12a4ac1ac742cacd887e9b35552a12c354ff25a00cae069ad4b932e6cc",
+          "bytes": 2712,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F6603ae12a4ac1ac742cacd887e9b35552a12c354ff25a00cae069ad4b932e6cc?alt=media"
+          }
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "cad665c67d74e3e5cf775ef618c73b0e70dfece33db7dbe0130bc889f2214e1b",
+          "bytes": 218481,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fcad665c67d74e3e5cf775ef618c73b0e70dfece33db7dbe0130bc889f2214e1b?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        500,
+        606,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "pixelArea": "colour",
+      "reconstructedJpeg": true,
+      "originalIcc": true
+    },
+    {
+      "id": "bicycles",
+      "set": "suite",
+      "area": "filters",
+      "features": [
+        "squeeze",
+        "xyb-modular"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/bicycles",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "8ef03ccccb45bdb5f3d37c9a4c392f745e3e4ad7f4ffc2cbc1e1ba68487a75a6",
+          "bytes": 73501,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/bicycles/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "3e4c70d88f4ae4cff21150a0946b1cd4532ab3dc2103f0901c8a174d2c126463",
+          "bytes": 524,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/bicycles/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "6f71d8ca122872e7d850b672e7fb46b818c2dfddacd00b3934fe70aa8e0b327e",
+          "bytes": 7753809,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F6f71d8ca122872e7d850b672e7fb46b818c2dfddacd00b3934fe70aa8e0b327e?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        631,
+        1024,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "bike",
+      "set": "suite",
+      "area": "filters",
+      "features": [
+        "vardct"
+      ],
+      "mode": "vardct",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/bike",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "639efe13b89868688234ebb9ec36a0ed848ba01bde43681d3d37438d2e0c0370",
+          "bytes": 388268,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/bike/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "37a1bc1ddd89eff62493d2f7b0afe7c12e8c183bb2f688424de701635088789b",
+          "bytes": 635,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/bike/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "815c89d1fe0bf67b6a1c8139d0af86b6e3f11d55c5a0ed9396256fb05744469e",
+          "bytes": 62914642,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F815c89d1fe0bf67b6a1c8139d0af86b6e3f11d55c5a0ed9396256fb05744469e?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "809e189d1bf1fadb66f130ed0463d0de374b46497d299997e7c84619cbd35ed3",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F809e189d1bf1fadb66f130ed0463d0de374b46497d299997e7c84619cbd35ed3?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "045567821c2b986ea4218c62d67068c26415cb5c7655fe7ae0f6c9ce0f5f6daf",
+          "bytes": 536,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F045567821c2b986ea4218c62d67068c26415cb5c7655fe7ae0f6c9ce0f5f6daf?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        2560,
+        2048,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.007
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "imageLicence": "ITU-T T.24 test image (source: itu-t.24_ReadMe.txt)",
+      "originalIcc": true
+    },
+    {
+      "id": "blendmodes",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "layers",
+        "blend-modes"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/blendmodes",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b22d487440dd591fbadd4e75398506070497283f38525433961b1e809c75c860",
+          "bytes": 145,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/blendmodes/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "6156f2882cf0b9cfad975c78848355c1b20c53cbfc4e48812f3dab3a255b1576",
+          "bytes": 544,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/blendmodes/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "6ef265631818f313a70cb23788d1185408ce07243db8d5940553e7ea7467b786",
+          "bytes": 16777298,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F6ef265631818f313a70cb23788d1185408ce07243db8d5940553e7ea7467b786?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1024,
+        1024,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.004,
+          "peak_error": 0.0001
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          12,
+          12
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "cafe",
+      "set": "suite",
+      "area": "jbrd",
+      "features": [
+        "jbrd",
+        "chroma-upsampling"
+      ],
+      "mode": "jpeg",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/cafe",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "cb4603bd089483fc1d63a039a3b758ec510f0090b74ce245b88b1e8feb54f0eb",
+          "bytes": 381505,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/cafe/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "7dd25c17377907066c81cfbff6417847dd751d85b66691f617359d347a124ec4",
+          "bytes": 772,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/cafe/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "4aaea4e1bda3771e62643fcdf2003ffe6048ee2870c93f67d34d6cc16cb7da4b",
+          "bytes": 24576082,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F4aaea4e1bda3771e62643fcdf2003ffe6048ee2870c93f67d34d6cc16cb7da4b?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "bef95ce5cdb139325f2a299b943158e00e39a7ca3cf597ab3dfa3098e42fc707",
+          "bytes": 896,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fbef95ce5cdb139325f2a299b943158e00e39a7ca3cf597ab3dfa3098e42fc707?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "bef95ce5cdb139325f2a299b943158e00e39a7ca3cf597ab3dfa3098e42fc707",
+          "bytes": 896,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fbef95ce5cdb139325f2a299b943158e00e39a7ca3cf597ab3dfa3098e42fc707?alt=media"
+          }
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "b6f6e4f820ac69234184434e5b77156401fb782bb46b96e26255ff51be1ec290",
+          "bytes": 436641,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fb6f6e4f820ac69234184434e5b77156401fb782bb46b96e26255ff51be1ec290?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1600,
+        1280,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "imageLicence": "ITU-T T.24 test image (source: itu-t.24_ReadMe.txt)",
+      "pixelArea": "colour",
+      "reconstructedJpeg": true,
+      "originalIcc": true
+    },
+    {
+      "id": "cmyk_layers",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "black",
+        "layers",
+        "icc"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/cmyk_layers",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "d732c8836bf1abeadf310d2e07387a32813ed4690d32650c1c25e541b80eed4a",
+          "bytes": 387140,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/cmyk_layers/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "f8faed062a3e6d1613f755a2a802eaee5d6f2dc50510c8021e60df600df29c2f",
+          "bytes": 708,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/cmyk_layers/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "a01913d4e4b1a89bd96e5de82a5dfb9925c7827ee6380ad60c0b1c4becb53880",
+          "bytes": 5242960,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fa01913d4e4b1a89bd96e5de82a5dfb9925c7827ee6380ad60c0b1c4becb53880?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662",
+          "bytes": 557168,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662",
+          "bytes": 557168,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        512,
+        512,
+        5
+      ],
+      "frames": [
+        {
+          "name": "Black",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Black",
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0,
+          0
+        ]
+      },
+      "originalIcc": true
+    },
+    {
+      "id": "delta_palette",
+      "set": "suite",
+      "area": "modular",
+      "features": [
+        "delta-palette"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/delta_palette",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "00e24cc453cdf84897d62b0aafc7a9f7024205bbce1922e99d7ad0003759ae7c",
+          "bytes": 107899,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/delta_palette/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "85097aecceb3b775877de92d8fb3d0179d9b80f4255d8afb5dbbce3e1eed57a9",
+          "bytes": 524,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/delta_palette/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "952b9e16aa0ae23df38c6b358cb4835b5f9479838f6855b96845ea54b0528c1f",
+          "bytes": 5001740,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F952b9e16aa0ae23df38c6b358cb4835b5f9479838f6855b96845ea54b0528c1f?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        751,
+        555,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "grayscale_jpeg",
+      "set": "suite",
+      "area": "jbrd",
+      "features": [
+        "jbrd",
+        "grayscale"
+      ],
+      "mode": "jpeg",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/grayscale_jpeg",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "346cc92b55864b0efb9f85cdddd02b586473ff18b03718e5a02fa03cb3e86844",
+          "bytes": 7799,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/grayscale_jpeg/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "7da1ab64ebc42af8464a5158a48a6a0f47baf22c9e330363839458d9c794aaac",
+          "bytes": 772,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/grayscale_jpeg/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c0b86989e287649b944f1734ce182d1c1ac0caebf12cec7d487d9793f51f5b8f",
+          "bytes": 160080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fc0b86989e287649b944f1734ce182d1c1ac0caebf12cec7d487d9793f51f5b8f?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "78001f4bf342ecf417b8dac5e3c7cf8da3ee25701951bc2a7e0868bc6dc81cac",
+          "bytes": 912,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F78001f4bf342ecf417b8dac5e3c7cf8da3ee25701951bc2a7e0868bc6dc81cac?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "78001f4bf342ecf417b8dac5e3c7cf8da3ee25701951bc2a7e0868bc6dc81cac",
+          "bytes": 912,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F78001f4bf342ecf417b8dac5e3c7cf8da3ee25701951bc2a7e0868bc6dc81cac?alt=media"
+          }
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "a170600cc02b2b029dc79c5ee72dbf9107e8de5a64f1d8b1732c759e09a3d41d",
+          "bytes": 9218,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fa170600cc02b2b029dc79c5ee72dbf9107e8de5a64f1d8b1732c759e09a3d41d?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        200,
+        200,
+        1
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "pixelArea": "filters",
+      "reconstructedJpeg": true,
+      "originalIcc": true
+    },
+    {
+      "id": "grayscale",
+      "set": "suite",
+      "area": "filters",
+      "features": [
+        "grayscale",
+        "icc"
+      ],
+      "mode": "vardct",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/grayscale",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "78fbbba852e99946d187dcf0bcbd7fb0e7c22be2f0852523aaae6ed91e7e3c39",
+          "bytes": 1069,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/grayscale/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "a67ad16783c258356f84e802961504f08509cc78da4e41df807d6ed7b02027f2",
+          "bytes": 635,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/grayscale/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "59162e158e042dc44710eb4d334cea78135399613461079582d963fe79251b68",
+          "bytes": 160080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F59162e158e042dc44710eb4d334cea78135399613461079582d963fe79251b68?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "57363d9ec00043fe6e3f40b1c3e0cc4676773011fd0818710fb26545002ac27d",
+          "bytes": 328,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F57363d9ec00043fe6e3f40b1c3e0cc4676773011fd0818710fb26545002ac27d?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "3f62598dfd40d6642ca5fd962559bb6615af15448a57a3972a4089c109e62fbd",
+          "bytes": 912,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F3f62598dfd40d6642ca5fd962559bb6615af15448a57a3972a4089c109e62fbd?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        200,
+        200,
+        1
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "originalIcc": true
+    },
+    {
+      "id": "grayscale_public_university",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "squeeze",
+        "grayscale"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/grayscale_public_university",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b1c6fe79167858f86a23e0f32c1c5ee7602dae6f82991c1dd53bcb89a7d78606",
+          "bytes": 63377,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/grayscale_public_university/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "28a2c414f54f5695a130e60d12ae4db7a59a3d42910ac10ac72db8dc6fd40d99",
+          "bytes": 646,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/grayscale_public_university/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "851abd36b93948cfaeabeb65c8bb8727ebca4bb1d2697bce73461e05ccf24c1e",
+          "bytes": 18662482,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F851abd36b93948cfaeabeb65c8bb8727ebca4bb1d2697bce73461e05ccf24c1e?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1620,
+        2880,
+        1
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "imageLicence": "CC BY 3.0 (source: Arnold and Richter Cine Technik GmbH)",
+      "originalIcc": true
+    },
+    {
+      "id": "lossless_pfm",
+      "set": "suite",
+      "area": "modular",
+      "features": [
+        "float32"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/lossless_pfm",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "61ae52b5851ab2e156aec1d22502e8e1ec0cdf6bc0d6a3956ac6d7d6d2969d5e",
+          "bytes": 774294,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/lossless_pfm/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "7086f95f318178163c561e375a2db06be92083a5bb0cb78cb0076a3506b6d3e9",
+          "bytes": 509,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/lossless_pfm/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "1eac3ced5c60ef8a3a602f54c6a9d28162dfee51cd85b8dd7e52f6e3212bbb52",
+          "bytes": 3000080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F1eac3ced5c60ef8a3a602f54c6a9d28162dfee51cd85b8dd7e52f6e3212bbb52?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fd7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        500,
+        500,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          32
+        ],
+        "exp_bits_per_sample": [
+          8
+        ]
+      }
+    },
+    {
+      "id": "lz77_flower",
+      "set": "suite",
+      "area": "modular",
+      "features": [
+        "lz77"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/lz77_flower",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "41046f0de4dd36177aefa9b53fe6c3cd35a8e2c215a8d41ca89a6a9bc7f27541",
+          "bytes": 103540,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/lz77_flower/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "e78ca0f0a0f088baaa625c6e09ee0977d58c53f728c64064f0b96d3adc764637",
+          "bytes": 646,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/lz77_flower/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "953d3ada476e3218653834c9addc9c16bb6f9f03b18be1be8a85c07a596ea32d",
+          "bytes": 2442032,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F953d3ada476e3218653834c9addc9c16bb6f9f03b18be1be8a85c07a596ea32d?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "793cb9df4e4ce93ce8fe827fde34e7fb925b7079fcb68fba1e56fc4b35508ccb",
+          "bytes": 740,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F793cb9df4e4ce93ce8fe827fde34e7fb925b7079fcb68fba1e56fc4b35508ccb?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "c102d13c98a6a9f47c2cbf9d45f40350c2b9fd45009bb501537b95601f086f28",
+          "bytes": 504,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fc102d13c98a6a9f47c2cbf9d45f40350c2b9fd45009bb501537b95601f086f28?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        244,
+        834,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "originalIcc": true
+    },
+    {
+      "id": "mul_no_extra_channels",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "blend-modes"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/mul_no_extra_channels",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "9c25489b645c9715de1cf7d9b27360ae982401e350622ef0fe46368b369592ee",
+          "bytes": 32,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/mul_no_extra_channels/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "d1293005fe34743b240deb9d050232115649aadad6a85dcbace71381cd04da3c",
+          "bytes": 419,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/mul_no_extra_channels/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "ff062d75fbcbf1d75bc99d13549b08202ef401f3150e3aed7cd015b711ba509b",
+          "bytes": 844,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/mul_no_extra_channels/reference_image.npy"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fd7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        8,
+        8,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "noise",
+      "set": "suite",
+      "area": "features",
+      "features": [
+        "noise"
+      ],
+      "mode": null,
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/noise",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "20cddadc3fdbae331a912dba0d14e6326008094d7a16d006961ccdeac2bc9950",
+          "bytes": 118125,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/noise/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "15f606d4f3cacfc122f854c8115b663e1ea6f70f942e0e6c5b01382bbd7c49b8",
+          "bytes": 513,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/noise/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "b7bb25b911ab5f4b9a6a6da9c220c9ea738de685f9df25eb860e6bbe1302237d",
+          "bytes": 3636080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fb7bb25b911ab5f4b9a6a6da9c220c9ea738de685f9df25eb860e6bbe1302237d?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        606,
+        500,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "opsin_inverse",
+      "set": "suite",
+      "area": "filters",
+      "features": [
+        "opsin-inverse"
+      ],
+      "mode": null,
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/opsin_inverse",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "5c25ba126e6fb3536a12ca191b92f1c3be86ee74683688ed56c94804db5d2e16",
+          "bytes": 118148,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/opsin_inverse/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "7bd7a82820724d965624b64655b36dbad057d8995515ef03e9a3915bad444fe2",
+          "bytes": 513,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/opsin_inverse/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "a3142a144c112160b8e5a12eb17723fa5fe0cfeb00577e4fb59a5f6cea126a9b",
+          "bytes": 3636080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fa3142a144c112160b8e5a12eb17723fa5fe0cfeb00577e4fb59a5f6cea126a9b?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        606,
+        500,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "patches",
+      "set": "suite",
+      "area": "features",
+      "features": [
+        "patches"
+      ],
+      "mode": "vardct",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/patches",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "3d8d3847ba40844b1d829366065261f34cc4b4acc3d9006342c64127c1052a3e",
+          "bytes": 66562,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/patches/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "f048a7c27cea177de9a33cda40d2aa6d9b58ffbf34685920a731ee21b5fc770e",
+          "bytes": 664,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/patches/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "7f1309014d9c30efe4342a0e0a46767967b756fdfdc393e2e702edea4b1fd0bd",
+          "bytes": 28057682,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F7f1309014d9c30efe4342a0e0a46767967b756fdfdc393e2e702edea4b1fd0bd?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "956c9b6ecfef8ef1420e8e93e30a89d3c1d4f7ce5c2f3e2612f95c05a7097064",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F956c9b6ecfef8ef1420e8e93e30a89d3c1d4f7ce5c2f3e2612f95c05a7097064?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115",
+          "bytes": 2924,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1096,
+        1600,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "originalIcc": true
+    },
+    {
+      "id": "patches_lossless",
+      "set": "suite",
+      "area": "features",
+      "features": [
+        "patches"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/patches_lossless",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "2a47b6766264ac6243a43bbb85684688717591bb3bd9b4c2db56226192418b4e",
+          "bytes": 34207,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/patches_lossless/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "2f6999728367904ca34997a69163d032c9ae32ac74cb210acc6356ed3e82a48b",
+          "bytes": 675,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/patches_lossless/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "806201a2c99d27a54c400134b3db7bfc57476f9bc0775e59eea802d28aba75de",
+          "bytes": 28057682,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F806201a2c99d27a54c400134b3db7bfc57476f9bc0775e59eea802d28aba75de?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115",
+          "bytes": 2924,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115",
+          "bytes": 2924,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1096,
+        1600,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.000976562,
+          "peak_error": 0.000976562
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "originalIcc": true
+    },
+    {
+      "id": "progressive",
+      "set": "suite",
+      "area": "filters",
+      "features": [
+        "lf-frame",
+        "passes",
+        "toc-permutation"
+      ],
+      "mode": "vardct",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/progressive",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "bb4722ab780dce609a7b007fe7fe235962b351691f60ffb2cde7b4808c8601e1",
+          "bytes": 467605,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/progressive/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "e81f7448c71a50f9dd24649dd3e0340b6a2ac3b221d0a8836289fc21ad6f8537",
+          "bytes": 634,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/progressive/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5a9d25412e2393ee11632942b4b683cda3f838dd72ab2550cfffc8f34d69c852",
+          "bytes": 131868754,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F5a9d25412e2393ee11632942b4b683cda3f838dd72ab2550cfffc8f34d69c852?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "956c9b6ecfef8ef1420e8e93e30a89d3c1d4f7ce5c2f3e2612f95c05a7097064",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F956c9b6ecfef8ef1420e8e93e30a89d3c1d4f7ce5c2f3e2612f95c05a7097064?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "bef95ce5cdb139325f2a299b943158e00e39a7ca3cf597ab3dfa3098e42fc707",
+          "bytes": 896,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fbef95ce5cdb139325f2a299b943158e00e39a7ca3cf597ab3dfa3098e42fc707?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        2704,
+        4064,
+        3
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.02
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "imageLicence": "Microsoft Reference Photo Library: use for any purpose with Microsoft's copyright notice (source file)",
+      "originalIcc": true
+    },
+    {
+      "id": "spot",
+      "set": "suite",
+      "area": "features",
+      "features": [
+        "spot",
+        "layers"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/spot",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "69d48f7ace25683db9eb908f112cef112bd1583870abab0fbf166018889893fa",
+          "bytes": 392254,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/spot/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "6f2f0d6d37faa979d11fe8e1ca31bfa658563b16ca8f2212645d81fd636aac29",
+          "bytes": 741,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/spot/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "82de72e756db992792b8e3eb5eac5194ef83e9ab4dc03e846492fbedde7b58da",
+          "bytes": 5760080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F82de72e756db992792b8e3eb5eac5194ef83e9ab4dc03e846492fbedde7b58da?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "ce0caee9506116ea94d7367d646f7fd6d0b7e82feb8d1f3de4edb3ba57bae07e",
+          "bytes": 940,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fce0caee9506116ea94d7367d646f7fd6d0b7e82feb8d1f3de4edb3ba57bae07e?alt=media"
+          }
+        },
+        {
+          "name": "original.icc",
+          "sha256": "ce0caee9506116ea94d7367d646f7fd6d0b7e82feb8d1f3de4edb3ba57bae07e",
+          "bytes": 940,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fce0caee9506116ea94d7367d646f7fd6d0b7e82feb8d1f3de4edb3ba57bae07e?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        400,
+        600,
+        6
+      ],
+      "frames": [
+        {
+          "name": "TEST",
+          "rms_error": 3.815e-06,
+          "peak_error": 3.815e-06
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha",
+          "SpotColor",
+          "SpotColor"
+        ],
+        "bits_per_sample": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "originalIcc": true
+    },
+    {
+      "id": "sunset_logo",
+      "set": "suite",
+      "area": "animation",
+      "features": [
+        "layers",
+        "orientation",
+        "rct"
+      ],
+      "mode": "modular",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/sunset_logo",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "6617480923e1fdef555e165a1e7df9ca648068dd0bdbc41a22c0e4213392d834",
+          "bytes": 218,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/sunset_logo/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "54a0324f62e3ceee867913ec976c59aaa73a70fbb9c733168cba3f0c1b2c34b9",
+          "bytes": 555,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/sunset_logo/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "bf1c1d5626ced3746df867cf3e3a25f3d17512c2e837b5e3a04743660e42ad81",
+          "bytes": 20490705,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2Fbf1c1d5626ced3746df867cf3e3a25f3d17512c2e837b5e3a04743660e42ad81?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        1386,
+        924,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.000244141,
+          "peak_error": 0.000244141
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          10,
+          10
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "imageLicence": "CC0 (source: Jon Sneyers)"
+    },
+    {
+      "id": "upsampling",
+      "set": "suite",
+      "area": "features",
+      "features": [
+        "upsampling",
+        "alpha"
+      ],
+      "mode": "vardct",
+      "origin": "libjxl conformance suite b1d0f990b03e testcases/upsampling",
+      "licence": "BSD-3-Clause",
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "d3d97aa5f91401ad6df137b647164e402c7a99d66f8a6f72734562bf844b69d2",
+          "bytes": 10567,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/upsampling/input.jxl"
+          }
+        },
+        {
+          "name": "test.json",
+          "sha256": "102dac2f0e9cf190f378ff0cb053a89f7688f9f6a5ebe3a705b53e7f839553e4",
+          "bytes": 542,
+          "fetch": {
+            "url": "https://raw.githubusercontent.com/libjxl/conformance/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases/upsampling/test.json"
+          }
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "9b83952c4bba9dc93fd5c5c49e27eab29301e848bf70dceccfec96b48d3ab975",
+          "bytes": 7680080,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F9b83952c4bba9dc93fd5c5c49e27eab29301e848bf70dceccfec96b48d3ab975?alt=media"
+          }
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19",
+          "bytes": 732,
+          "fetch": {
+            "url": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F80a1d9ea2892c89ab10a05fcbd1d752069557768fac3159ecd91c33be0d74a19?alt=media"
+          }
+        }
+      ],
+      "referenceShape": [
+        1,
+        600,
+        800,
+        4
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0001,
+          "peak_error": 0.004
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

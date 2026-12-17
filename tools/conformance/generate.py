@@ -15,8 +15,9 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample, metadata, serving, fonts, the AVIF corpora; kind "values") is written whole by its own generator script, which builds its pinned
-reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
+A values corpus (icc, resample, metadata, serving, fonts, the AVIF, HEVC, HEIC and JPEG XL corpora; kind "values") is
+written whole by its own generator script, which builds its pinned reference itself: no tool option applies, nothing
+is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
@@ -61,6 +62,12 @@ FORMATS = {
         "tolerance": "conformance/jpeg",
         "kind": "encode",
     },
+    # The JPEG XL decode corpora: jxl_generate.py encodes and decodes the commit set with libjxl 0.11.2's released
+    # cjxl and djxl (metadata_tools.json); the nightly set is the libjxl conformance suite, of which only source.json
+    # and cases.json are committed and --materialize fetches each file by its row's URL and SHA-256.
+    "jpeg-xl": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl"]},
+    "jpeg-xl-full": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl-full"],
+                     "materialize": ["--materialize", "jpeg-xl-full"]},
     "png-apng": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "decode"},
     "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
     "gif": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "decode"},
@@ -441,6 +448,12 @@ def main(argv):
             # Its streams come from the pinned zips: the generator reads no committed file.
             if args.format == "hevc-jctvc":
                 paths = []
+            # The suite's files are fetched by their pins; the commit set recompresses conformance/jpeg's JPEGs.
+            if args.format == "jpeg-xl-full":
+                paths = []
+            if args.format == "jpeg-xl":
+                paths = [f"{corpus}/cases/**"] + run(
+                    [sys.executable, os.path.join(HERE, "jxl_generate.py"), "--inputs"]).stdout.split()
             if args.format in AVIF_BUILD_FORMATS[1:]:
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_decode_generate.py"), "--inputs", args.format]).stdout.split()

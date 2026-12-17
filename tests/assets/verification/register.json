@@ -345,6 +345,34 @@
       "passCriteriaRef": "conformance/jpeg"
     },
     {
+      "id": "conformance.jpeg-xl",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R28"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/jpeg-xl/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "jxl_generate.py over libjxl 0.11.2's released cjxl, djxl and jxlinfo (metadata_tools.json): small images it draws encoded modular lossless without transforms, with the default transforms, as float32, as float16 (a 16-bit image's BitDepth rewritten), with depth and thermal channels, in every orientation, split into jxlp boxes and with brob metadata, in each D5 colour encoding lossless and XYB lossy, PQ and HLG at 10, 12 and 16 bits, VarDCT with Gaborish and EPF off, each filter alone, LF frames, each upsampling factor and crop frames over a never-saved reference slot; and conformance/jpeg's JPEGs recompressed with --lossless_jpeg=1 (jbrd-*, two derived with a COM segment and tail data or icc/gamma-1.8.icc); references are djxl's float .npy, its profile and the source JPEG, run as the suite's conformance.py runs a decoder; limits in cases.json",
+      "passCriteriaRef": "conformance/jpeg-xl"
+    },
+    {
+      "id": "conformance.jpeg-xl-full",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R28"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/jpeg-xl-full/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "jxl_generate.py: the 27 level-10 cases of the libjxl conformance suite (github.com/libjxl/conformance, BSD-3-Clause) at b1d0f990b03e, each case's input.jxl, test.json and references kept unchanged, the limits and metadata keys of its test.json copied into cases.json; cases.json pins each file by URL and SHA-256 and generate.py jpeg-xl-full --materialize fetches them, never committed",
+      "passCriteriaRef": "conformance/jpeg-xl"
+    },
+    {
       "id": "conformance.jpeg-encode",
       "kind": "corpus",
       "requirementIds": [

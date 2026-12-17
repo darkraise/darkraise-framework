@@ -1,0 +1,49 @@
+{
+  "set": "nightly",
+  "generator": "tools/conformance/jxl_generate.py",
+  "suite": {
+    "repository": "https://github.com/libjxl/conformance",
+    "commit": "b1d0f990b03e57bf6d137c365cd5dc8b470b9191",
+    "list": "testcases/main_level10.txt",
+    "licence": "BSD-3-Clause",
+    "objects": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F<sha256>?alt=media"
+  },
+  "areas": [
+    "modular-core",
+    "modular",
+    "vardct",
+    "filters",
+    "colour",
+    "features",
+    "animation",
+    "jbrd"
+  ],
+  "limits": {
+    "lossless": {
+      "rms_error": 0.0,
+      "peak_error": 0.0
+    },
+    "vardct": {
+      "rms_error": 3.815e-06,
+      "peak_error": 3.815e-06,
+      "from": "alpha_premultiplied"
+    },
+    "jpeg": {
+      "rms_error": 1e-05,
+      "peak_error": 0.004,
+      "from": "bench_oriented_brg"
+    }
+  },
+  "limitsNote": "synthetic lossless cases must match exactly; a lossy one takes the tightest limit the suite states for its mode (the from case), written once and loosened only by the owner (D16)",
+  "fetched": true,
+  "cases": 27,
+  "excluded": [
+    {
+      "set": "the 18 level-5 cases (testcases/main_level5.txt: the same images encoded at codestream level 5, named <case>_5, and alpha_triangles, delta_palette and the other level-10 cases listed again)",
+      "reason": "the plan's D15 takes the suite's 27 cases (main_level10.txt); the level-5 encodings repeat their images and decoder paths at 400 MB more fetched per nightly"
+    }
+  ],
+  "bytes": 621828641,
+  "note": "only source.json and cases.json are committed; generate.py jpeg-xl-full --materialize fetches each file by its row's URL into cases/<id>/ and checks its sha256",
+  "reference": "the suite's own references; the decoder each was made with is not recorded in the suite (see the conformance README's JPEG XL section for djxl 0.11.2's run of it)"
+}

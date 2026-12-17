@@ -961,3 +961,67 @@ The serving probe's HEIC inputs live beside it in `serving/heic-probe/` (asset `
 Git LFS): `python3 tools/conformance/heic_generate.py --probe-out <dir>` writes a grid of one 512x512 HM tile, repeated,
 at 1008x756, 2016x1512, 3024x2268 and 4032x3024 with `probe.json`, under 400 KB. The probe cannot encode HEIC, so
 `MemoryProbeTests` decodes these files for the `heic` row of `serving-memory.json`.
+
+## JPEG XL corpora
+
+Two `values` corpora check the JPEG XL decoder (plan `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md`, D15 and D16).
+`tools/conformance/jxl_generate.py` writes both with libjxl 0.11.2's released `cjxl`, `djxl` and `jxlinfo`
+(`metadata_tools.json`'s `libjxl` pin, never built); `JxlCorpus` and `NpyReader` in `tests/Darkraise.Imaging.Testing`
+read them.
+
+```
+conformance/jpeg-xl/          asset conformance.jpeg-xl, gate commit, about 10 MB
+  source.json                 tools, limits per mode, total bytes and the 25 MB cap (git)
+  cases.json                  {schemaVersion, cases}: one row per case (git)
+  cases/<id>/                 input.jxl, reference_image.npy, reference.icc, and for jbrd-* reconstructed.jpg (LFS)
+conformance/jpeg-xl-full/     asset conformance.jpeg-xl-full, gate nightly, storage generated, about 620 MB
+  source.json, cases.json     the suite's pin and the 27 rows (git)
+  cases/<id>/                 the suite's files, unchanged, written by --materialize (ignored)
+```
+
+`jpeg-xl-full` is the libjxl conformance suite (`github.com/libjxl/conformance`, BSD-3-Clause) at
+`b1d0f990b03e`: the 27 level-10 cases of `testcases/main_level10.txt`, each with `input.jxl`, `test.json` and the
+references `test.json` pins (`reference_image.npy`, `reference.icc`, and `original.icc`, `reconstructed.jpg` where
+it names them), fetched from GitHub at that commit and from the suite's object bucket by SHA-256. The 18 level-5 cases
+repeat the same images at codestream level 5 and are excluded (`source.json`). No case at that commit has a preview.
+The suite decodes with `--norender_spotcolors`, so `spot`'s reference holds its two spot colours as channels 5 and 6,
+unrendered; `cmyk_layers`' holds five channels: three colour, Black, Alpha. Images beyond the suite's own licence
+(`imageLicence`): `bike` and `cafe` are ITU-T T.24 test images, `progressive` is from Microsoft's reference photo
+library, and five are CC0, CC BY 3.0 or CC BY-SA 3.0; nothing is committed.
+
+The pinned `djxl` 0.11.2 passes all 27 cases under the suite's own `scripts/conformance.py` (run 2026-12-18), so the
+references agree with the version the decoder ports and no ported file moves to a later tag (D14). Its largest
+differences from the suite's references are on VarDCT cases: peak 2.5e-4 on `bike`, 2.3e-4 on `grayscale`, 4.1e-5 on
+`upsampling`; lossless cases are exact.
+
+`jpeg-xl` holds generated cases only. `synth-*` are images the script draws in integer arithmetic, encoded by `cjxl`
+with the options its `origin` names: modular lossless without transforms (`-C 0`, no palettes) and with the defaults,
+float32 from a PFM, float16 (a 16-bit integer image of half-float bit patterns whose BitDepth the script rewrites to
+float, checked against `djxl`'s samples), depth and thermal channels from a PAM, the eight orientations from a PNG's
+EXIF, a codestream split into three `jxlp` boxes, `brob` EXIF and XMP, each colour encoding of D5 lossless and XYB
+lossy, PQ and HLG at 10, 12 and 16 bits, VarDCT with Gaborish and EPF off, each filter alone, LF frames
+(`--progressive_dc`), each upsampling factor (`--resampling`), and an APNG whose full first frame is disposed to the
+background, so its two crop frames lie over a reference slot nothing saved. `jbrd-*` are `conformance/jpeg`'s JPEGs
+recompressed with `--lossless_jpeg=1`, each rebuilt byte for byte by `djxl` before it is kept; two are derived from
+the baseline JPEG, one with a COM segment and 64 bytes after EOI, one with `icc/gamma-1.8.icc` in APP2 (the JPEG
+corpus's own ICC case holds a header-only profile libjxl refuses). References are `djxl <input> reference_image.npy
+--icc_out=reference.icc --norender_spotcolors`, as `conformance.py` runs a decoder, made on an x86-64 host with AVX2.
+
+A row is `{id, set, area, features, mode, origin, licence, files, frames, metadata}`: `set` is `suite`, `synthetic` or
+`jbrd`; `area` is the last decoder phase whose code the case needs (`modular-core`, `modular`, `vardct`, `filters`,
+`colour`, `features`, `animation`, `jbrd`), and a row that rebuilds a JPEG adds `pixelArea`, the phase its pixels
+decode in; `mode` is `lossless`, `vardct`, `jpeg`, or for a suite case the mode the suite's README names (`modular`, or
+null where it names none); `files` holds each file's `name`, `sha256` and `bytes`, and in `jpeg-xl-full` its `fetch`
+URL; `frames` holds each displayed frame's `name`, `rms_error` and `peak_error`; `metadata` holds `test.json`'s keys
+(`intensity_target`, `min_nits`, `relative_to_max_display`, `linear_below`, `extra_channel_type`, `bits_per_sample`,
+`exp_bits_per_sample`), for generated cases from `djxl --metadata_out` and the bit depths `jxlinfo -v` prints.
+`reconstructedJpeg`, `originalIcc` and `preview` follow `test.json`. The suite's limits are its own; a synthetic
+lossless case's are 0 and a lossy one's the tightest the suite states for its mode (`source.json`'s `limits`: VarDCT
+from `alpha_premultiplied`, 3.815e-6 for both; JPEG from `bench_oriented_brg`, 1e-5 and 0.004), loosened only by the
+owner. `JxlCorpusFloorTests` reads `cases.json`, `source.json` and the commit set's files: every D15 feature has a
+case, all 27 suite cases are present, rows are complete and the commit set stays under its cap.
+
+To regenerate, run `python3 tools/conformance/generate.py jpeg-xl <new dir>` (about ten seconds once the tools are
+cached) or `jpeg-xl-full <new dir>` and replace the directory's files with the result; two runs write the same bytes.
+`generate.py jpeg-xl-full --materialize tests/assets/verification/conformance/jpeg-xl-full` fetches the suite's files;
+the nightly corpus job does that for every `generated` asset.
