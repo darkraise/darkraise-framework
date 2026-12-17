@@ -229,7 +229,7 @@ runs after `git lfs pull --include "tests/assets/verification/conformance/jpeg-x
 (cached after the first fetch), so every row a check names is decoded and a missing file fails. A check may take a few
 minutes in Debug; it never runs the whole suite.
 
-### Phase 1: Corpus and references
+### Phase 1: Corpus and references (building from aa1269514)
 Delivers: asked 7 (R5), the evidence for 1-6 · Changes: `tools/conformance/jxl_generate.py`,
 `tools/conformance/generate.py` (`FORMATS`), `tools/tests/test_conformance_values.py`,
 `tests/assets/verification/conformance/jpeg-xl/`, `jpeg-xl-full/` (`source.json`, `cases.json`), `register.json`,
@@ -374,3 +374,4 @@ One phase per session in phase order (sessions 1-13), each ending on its passing
   phase 4); the YCbCr-coded recompressed JPEGs and the chroma upsampling stage moved to phase 8; corpus preparation
   starts at phase 3; CMYK `Float32` is offered to choosing sinks and black is the fourth channel; every phase that adds
   a folder edits `ModuleGuardTests` and runs `~ModuleGuard` and `~Aot`; phase 10 creates `JxlUninitialisedTests`.
+- 2026-12-18 · phase 1 · Owner's files: `.superpowers/` (tool run logs, untracked).
