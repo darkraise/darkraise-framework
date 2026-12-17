@@ -378,15 +378,47 @@ internal sealed class DisplayListBuilder
     {
         if (box.ChildrenInline)
             return;
+        if (box.Table is { } grid)
+        {
+            PaintTableBlocks(grid);
+            return;
+        }
         foreach (LayoutBox child in box.Children)
         {
             if (child.Kind != BoxKind.Block || child.IsOutOfFlow || IsLayer(child))
                 continue;
-            PaintDecorations(child);
-            bool clipped = PushOverflowClip(child);
-            PaintBlocks(child);
-            if (clipped)
-                Pop(1);
+            PaintBlock(child);
+        }
+    }
+
+    private void PaintBlock(LayoutBox box)
+    {
+        PaintDecorations(box);
+        bool clipped = PushOverflowClip(box);
+        PaintBlocks(box);
+        if (clipped)
+            Pop(1);
+    }
+
+    // Chrome's table layers: the captions, then every row group, every row, and every cell, so a later row's background
+    // never covers a cell spanning into it. A row or row group that is a layer paints its own rows and cells.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintTableBlocks(TableGrid grid)
+    {
+        foreach (LayoutBox caption in grid.Captions)
+            if (!caption.IsOutOfFlow && !IsLayer(caption))
+                PaintBlock(caption);
+        foreach (LayoutBox section in grid.Sections)
+            if (!IsLayer(section))
+                PaintDecorations(section);
+        foreach (TableRow row in grid.Rows)
+            if (!IsLayer(row.Box) && !IsLayer(row.Section))
+                PaintDecorations(row.Box);
+        foreach (TableCell cell in grid.Cells)
+        {
+            TableRow row = grid.Rows[cell.Row];
+            if (!IsLayer(cell.Box) && !IsLayer(row.Box) && !IsLayer(row.Section))
+                PaintBlock(cell.Box);
         }
     }
 
@@ -435,8 +467,27 @@ internal sealed class DisplayListBuilder
             _hits.Add(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
         if (!style.IsVisible() || box.IsAnonymous || box.Replaced == ReplacedKind.MarkerSymbol)
             return;
+        // A table's background and border are its grid's, without the captions.
+        if (box.Table is not null)
+            rect = new DisplayRect(
+                box.PaintX + box.GridArea.X,
+                box.PaintY + box.GridArea.Y,
+                box.GridArea.Width,
+                box.GridArea.Height
+            );
         BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
-        PaintBox(box.Element, style, rect, radii, box.Border, box.Padding, true, true, !ReferenceEquals(box, _canvasSource));
+        PaintBox(
+            box.Element,
+            style,
+            rect,
+            radii,
+            box.Border,
+            box.Padding,
+            true,
+            true,
+            !ReferenceEquals(box, _canvasSource),
+            box.CollapsedEdges
+        );
         AddOutline(box.Element, style, rect, radii);
     }
 
@@ -451,7 +502,8 @@ internal sealed class DisplayListBuilder
         BoxEdges padding,
         bool start,
         bool end,
-        bool background = true
+        bool background = true,
+        (ComputedStyle Style, int Side)[]? collapsed = null
     )
     {
         if (!start)
@@ -497,13 +549,17 @@ internal sealed class DisplayListBuilder
         for (int i = shadows.Count - 1; i >= 0; i--)
             if (shadows[i] is CssShadow { Inset: true } shadow)
                 AddShadow(element, style, shadow, paddingBox, paddingRadii);
-        BorderSide top = style.Side(0, border.Top);
-        BorderSide right = style.Side(1, border.Right);
-        BorderSide bottom = style.Side(2, border.Bottom);
-        BorderSide left = style.Side(3, border.Left);
+        BorderSide top = Side(style, collapsed, 0, border.Top);
+        BorderSide right = Side(style, collapsed, 1, border.Right);
+        BorderSide bottom = Side(style, collapsed, 2, border.Bottom);
+        BorderSide left = Side(style, collapsed, 3, border.Left);
         if (top.IsVisible || right.IsVisible || bottom.IsVisible || left.IsVisible)
             _items.Add(new BorderItem(element, rect, radii, top, right, bottom, left));
     }
+
+    // A side in its own style, or in a collapsed table's or cell's in the style of the border that won its edge.
+    private static BorderSide Side(ComputedStyle style, (ComputedStyle Style, int Side)[]? collapsed, int side, float width) =>
+        collapsed is null ? style.Side(side, width) : collapsed[side].Style.Side(collapsed[side].Side, width);
 
     private void AddShadow(HtmlElement? element, ComputedStyle style, CssShadow shadow, DisplayRect rect, BoxRadii radii)
     {
