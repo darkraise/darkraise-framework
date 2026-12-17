@@ -258,6 +258,17 @@ public sealed class AvifLimitsTests
         Assert.Contains(site, refused.Message, StringComparison.Ordinal);
     }
 
+    // Only the ICC profile the colour comes from is metadata: a still or a sequence whose colour is an nclx box decodes
+    // under a MaxMetadataBytes of 0.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void An_nclx_box_is_not_charged_as_metadata(int frameCount)
+    {
+        var (error, _) = Decode(Encode(frameCount), With(nameof(DecodeLimits.MaxMetadataBytes), 0), identify: true);
+        Assert.True(error is null, $"{error?.GetType().Name}: {error?.Message}");
+    }
+
     // The eight frame headers of one temporal unit are the most an item or sample may hold. The units go through one
     // decoder in order, since the sequence header is in the first.
     [Fact]

@@ -162,8 +162,10 @@ internal static class AvifTrackReader
                     configuration = Kept(reader, child, limits);
                     break;
                 case "colr":
-                    // The profile counts against MaxMetadataBytes, as ICC, EXIF, XMP and IPTC together do.
-                    if (child.PayloadSize - 4 > limits.MaxMetadataBytes)
+                    // The profile the track's colour comes from (the first prof or rICC of a track no other track's
+                    // auxiliary) counts against MaxMetadataBytes, as a still's primary item profile does; an nclx box,
+                    // a later profile and an auxiliary track's are not metadata the decoder delivers.
+                    if (icc is null && auxFor == 0 && child.PayloadSize - 4 > limits.MaxMetadataBytes && IsProfile(reader, child))
                     {
                         throw new ImageLimitExceededException(
                             $"box 'colr' at {child.Offset} declares {child.PayloadSize} payload bytes, over the MaxMetadataBytes cap of {limits.MaxMetadataBytes}."
@@ -376,6 +378,16 @@ internal static class AvifTrackReader
         }
 
         return found;
+    }
+
+    // Whether a colr box holds an ICC profile, from its colour_type alone: the four bytes a full box header would be.
+    private static bool IsProfile(IsoBmffReader reader, IsoBox colr)
+    {
+        if (colr.PayloadSize < 4)
+            return false;
+        (byte version, uint flags) = reader.ReadFullBoxHeader(colr);
+        uint type = ((uint)version << 24) | flags;
+        return type is 0x70726F66 or 0x72494343; // 'prof', 'rICC'
     }
 
     private static byte[] Kept(IsoBmffReader reader, IsoBox box, DecodeLimits limits)
