@@ -11,6 +11,18 @@ public sealed class InlineLayoutTests
 
     private static IEnumerable<LayoutBox> Boxes(LayoutBox box) => box.Children.SelectMany(Boxes).Prepend(box);
 
+    // The min-content width of text that cannot break holds its spaces; breakable text's ends before a space.
+    [Theory]
+    [InlineData("nowrap", 128)]
+    [InlineData("normal", 32)]
+    public void Min_content_widths_keep_the_spaces_of_unbreakable_text(string whiteSpace, float width)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:grid;grid-template-columns:min-content'><div id=d style='white-space:{whiteSpace}'>ab cd ef</div></div>"
+        );
+        Assert.Equal(width, layout.BorderBox(document.GetElementById("d")!)!.Value.Width);
+    }
+
     [Fact]
     public void Text_overflow_marks_the_first_character_past_the_ellipsis()
     {

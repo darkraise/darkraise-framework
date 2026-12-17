@@ -38,6 +38,8 @@ internal static class InlineLayout
         float line = indent;
         float piece = indent;
         float trailing = 0;
+        // The hanging white space at the end of the piece, which a break after it leaves out.
+        float pieceTrailing = 0;
         bool lineStart = true;
         int textItem = -1;
         bool lineText = false;
@@ -78,12 +80,16 @@ internal static class InlineLayout
                 minAdvance = maxAdvance = content.Advance[c];
             bool hangs = Hangs(flags, item.Style);
             line += maxAdvance;
+            piece += minAdvance;
             if (hangs)
+            {
                 trailing += maxAdvance;
+                pieceTrailing += minAdvance;
+            }
             else
             {
                 trailing = 0;
-                piece += minAdvance;
+                pieceTrailing = 0;
                 lineStart = false;
             }
             if (!hangs && BreaksAnywhere(item.Style))
@@ -96,8 +102,8 @@ internal static class InlineLayout
             if (kind == LineBreakKind.Mandatory || item.Kind == InlineItemKind.BlockInInline)
             {
                 max = Math.Max(max, CeilToUnit(line - trailing));
-                min = Math.Max(min, CeilToUnit(piece));
-                line = piece = trailing = 0;
+                min = Math.Max(min, CeilToUnit(piece - pieceTrailing));
+                line = piece = trailing = pieceTrailing = 0;
                 lineStart = true;
                 lineText = pieceText = false;
                 textItem = -1;
@@ -106,13 +112,13 @@ internal static class InlineLayout
             {
                 if (flags == CharFlags.SoftHyphen)
                     piece += context.AdvanceOf(context.FontOf(item.Style), "\u2010");
-                min = Math.Max(min, CeilToUnit(piece));
-                piece = 0;
+                min = Math.Max(min, CeilToUnit(piece - pieceTrailing));
+                piece = pieceTrailing = 0;
                 pieceText = false;
             }
         }
         max = Math.Max(max, CeilToUnit(line - trailing));
-        min = Math.Max(min, CeilToUnit(piece));
+        min = Math.Max(min, CeilToUnit(piece - pieceTrailing));
         return (min, Math.Max(min, max));
     }
 
