@@ -143,7 +143,7 @@ Delivers: asked 2 for `2026-12-16-heic-decode.md` · Changes: `docs/dforge/plans
 - dforge:verifying on `docs/dforge/plans/2026-12-16-heic-decode.md` (D3).
 - Check: the report exists and gives every asked item of that plan a row.
 
-### Phase 24: JPEG XL phase 1 — Corpus and references (building from aa1269514)
+### Phase 24: JPEG XL phase 1 — Corpus and references (done)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 1 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 1 as written there (D2).
 - Check: that phase's Check.
@@ -315,3 +315,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 23 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 23 · done: `docs/dforge/plans/2026-12-16-heic-decode.verify.md`; review fixes `8c0ebff4b`..`705f692a8`; owner choice 2 (the public-sample nightly set deferred) is in the HEIC plan's Log; the HEIC plan stays open until the owner accepts its report.
 - 2026-12-18 · phase 24 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 24 · done (this commit and the one before); its Log lines are in the JPEG XL plan.
