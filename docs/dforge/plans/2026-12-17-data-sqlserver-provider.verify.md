@@ -1,6 +1,6 @@
 # Verification: SQL Server dialect and provider
 
-**Plan:** `docs/dforge/plans/2026-12-17-data-sqlserver-provider.md` · **Head:** `d4548f52f` on `feat/data-sqlserver-provider`, not pushed · **Date:** 2026-12-17
+**Plan:** `docs/dforge/plans/2026-12-17-data-sqlserver-provider.md` · **Source head:** `d4548f52f` on `feat/data-sqlserver-provider`; later commits change only tests, the benchmark ledger and this report. Pushed with the owner's word · **Date:** 2026-12-17
 
 ## Choices made for the owner
 
@@ -15,22 +15,25 @@ Found after choice 2, on the same subject: `SqlQuery` and `FromSql` with nothing
 
 | # | Asked | Result | Evidence or what is missing |
 |---|---|---|---|
-| 1 | The dialect and provider pass the behaviour suite on SQL Server 2022 and 2025 | not verified: CI only | On the dev host 315 of 315 results pass on each version under the JIT, and 624 of 624 for both as a native binary. No shared row is left out for SQL Server; where it differs, the row asserts what it does. The sample's 11 scenarios pass natively on both versions. Missing: the same on hosted runners (A1, A12) and on SQL Server Express (A13) |
+| 1 | The dialect and provider pass the behaviour suite on SQL Server 2022 and 2025 | not verified: the Windows run is not read | On the dev host 315 of 315 results pass on each version under the JIT, and 624 of 624 for both as a native binary. No shared row is left out for SQL Server; where it differs, the row asserts what it does. The sample's 11 scenarios pass natively on both versions. On hosted runners (run 49961866952) every `data-jit` and `data-aot` leg and the sample passed. Missing: `data-agree` (A1, A12) and SQL Server Express (A13) |
 | 2 | Job storage runs on SQL Server | done and checked | All 67 `Jobs_` rows pass on both versions, JIT and native, sixteen concurrent fetchers among them |
-| 3 | The `data.sqlserver.orm.*` benchmark rows run | not verified: no recorded run | All seven ran on the dev host at phase 8 with ratios of 0.04 to 0.65 against EF Core; the stop line is 2. A11 asks for a recorded bench dispatch |
-| 4 | Carried rows mysql-provider 17 and 30 and sqlserver 20 are closed | not verified: CI only | 17: the rows moved to the shared block, and each provider's own native build passes its rows (PostgreSQL 18: 356, MySQL 8.4: 324, SQL Server: 624). 30: `DatabaseSchema` is split, with no member that throws for the other mode. 20: `Sqlserver_tls_strict_not_transient` passes. Missing: `data-agree` and `Data driver selection` on CI (A12) |
+| 3 | The `data.sqlserver.orm.*` benchmark rows run | done and checked | Bench dispatch 49961966632: all seven rows ran, at 0.06 to 0.69 of EF Core's time; the stop line is 2. Recorded in `results.jsonl` |
+| 4 | Carried rows mysql-provider 17 and 30 and sqlserver 20 are closed | not verified: `data-agree` is not read | 17: the rows moved to the shared block, and each provider's own native build passes its rows (PostgreSQL 18: 356, MySQL 8.4: 324, SQL Server: 624). 30: `DatabaseSchema` is split, with no member that throws for the other mode. 20: `Sqlserver_tls_strict_not_transient` passes. `data-selection` passed on CI. Missing: `data-agree` (A12) |
 
-Acceptance lines: A2 to A10 and A14 are done and checked; A10's repeat on CI is extra. A1, A11, A12 and A13 wait for the runs below.
+Acceptance lines: A2 to A10 and A14 are done and checked; A10's repeat on CI is extra. A11 is done. A1, A12 and A13 wait for the runs below.
 
 - **A2:** 1,652 PostgreSQL and 1,709 MySQL statement texts were captured again at the head. PostgreSQL's equal those from before the epic. One MySQL text differs, a test's own `CREATE TABLE` that phase 3 qualified with its schema.
 - **A3 to A9, A14:** each named test passes on both versions, JIT and native. A5's bulk statement cancelled after its commit is tested against a scripted server, because a real one leaves no moment to cancel in.
 
-**To finish the open rows,** with the owner's word to push the branch:
+**First push run (49961866952, `a5fac1585`):** red on `test (3/4)` alone. Two guards from the MySQL epic (`QaGuardTests` A44 and A45) list the files that may name a database product or create a server user, and did not know SQL Server's. Fixed in `d313a2442`. The local offline gate had not run them, because its filter left out the namespace `Darkraise.Tests.Data.Acceptance`; with every data test of both assemblies selected, they pass.
 
-1. Push `feat/data-sqlserver-provider` and read the push run: gates 5, 13, 15 and 16, the `data-jit`, `data-aot`, `data-agree`, `data-selection` and `data-sample` jobs, and their times against 12 minutes. The tightest is `data-aot` on `sqlserver-2025`, estimated at 515 to 600 s.
-2. Dispatch the Windows run: 979 results on Express, PostgreSQL 17 and MySQL 8.4, and the sample.
-3. Dispatch `bench=true bench_rows=data.sqlserver.orm.*` and record its results.
-4. Dispatch the nightly on the branch: gates 4, 6, 10 and 14.
+Times of the new jobs against their 720 s: `data-aot` 625 s (2025) and 494 s (2022), `data-jit` 549 s (2025) and 509 s (2022), `data-selection` 625 s, `data-sample` 350 s. `data-aot (sqlserver-2025)` and `data-selection` have about 95 s to spare.
+
+**To finish the open rows:**
+
+1. Read the push run of the branch's head: gates 5, 13, 15 and 16, and `data-agree`.
+2. Read the `windows` job of the Windows dispatch 49961883136: 979 results on Express, PostgreSQL 17 and MySQL 8.4, and the sample. Its Linux part ran before the guard fix, so `test (3/4)` is red there.
+3. Read the nightly dispatched on the branch: gates 4, 6, 10 and 14.
 
 ## Gates
 
@@ -50,8 +53,8 @@ Acceptance lines: A2 to A10 and A14 are done and checked; A10's repeat on CI is 
 | 11 Start gate | `start_gate.py` | not applicable: no file of the framework-improvement roadmap changes | - |
 | 12 Ratchet held | `ratchet_held.py` | pass | under 1 s |
 | 7, 8, 9 | by review | pass; 7 after the fuzz target reached the decimal rounding | - |
-| 5, 13, 15, 16 | push run | on CI, not started | - |
-| 4, 6, 10, 14 | branch nightly | on CI, not started; 14 is red on `master` for another programme's reasons | - |
+| 5, 13, 15, 16 | push run | on CI; the first run was red on two guards, since fixed | - |
+| 4, 6, 10, 14 | branch nightly | on CI; 14 is red on `master` for another programme's reasons | - |
 
 ## UI
 
@@ -116,6 +119,7 @@ Tests and guards:
 
 ## Not in scope, noticed
 
+- `DataContextSavingAcceptance.a14_a_token_cancelled_during_a_retry_delay_ends_the_wait` failed once in a full local run and passed five times alone and on CI. It races a 300 ms cancel against a random retry delay. Neither the test nor the retry code changed here; it belongs with the timing-dependent tests of the programme's phase 3.
 - **MySQL has the same double write** for a raw text that calls a procedure of several statements, through `ExecuteSqlAsync` and, by reading the code, through `SqlQuery` and `FromSql`. It predates this plan.
 - Without `READ_COMMITTED_SNAPSHOT`, sixteen fetchers claiming 200 jobs met 82 to 129 deadlocks and took about 25 s; with it, none and about 5 s. Every job was claimed once either way. It is documented, but nothing in the code warns a host.
 - MySQL's refusal of a generated column without a default suggests PostgreSQL's `gen_random_uuid()`; it predates this plan.
