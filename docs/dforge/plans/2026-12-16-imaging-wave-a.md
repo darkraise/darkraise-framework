@@ -178,7 +178,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 7 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 7 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 31: JPEG XL phase 8 — Colour output and HDR
+### Phase 31: JPEG XL phase 8 — Colour output and HDR (done)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 8 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 8 as written there (D2).
 - Check: that phase's Check.
@@ -335,3 +335,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 30 · session 24 · JPEG XL phase 7 built (7b `70f2b25f2`, 7c this commit) and marked done; owner choice 3 (bike and progressive wait for phase 9's patches) is in the JPEG XL plan's Log.
 - 2026-12-18 · phase 31 · session 25 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 31 · session 25 · JPEG XL phase 8 split: 8a (XYB in every encoding) committed; 8b (colour YCbCr) next.
+- 2026-12-18 · phase 31 · session 25 · JPEG XL phase 8 built (8a `104849717`, 8b this commit) and marked done; owner choice 4 (the colour area's limits) is in the JPEG XL plan's Log. Session 26 is left unused.

@@ -96,6 +96,11 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/Render/JxlXybStage.cs", Libjxl + "render_pipeline/stage_xyb.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Render/JxlFromLinearStage.cs", Libjxl + "render_pipeline/stage_from_linear.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Render/JxlOutputEncoding.cs", Libjxl + "dec_xyb.cc", "libjxl 0.11.2"),
+        (
+            "Imaging/Codecs/JpegXl/Render/JxlChromaUpsamplingStage.cs",
+            Libjxl + "render_pipeline/stage_chroma_upsampling.cc",
+            "libjxl 0.11.2"
+        ),
         ("Imaging/Codecs/JpegXl/VarDct/JxlColorCorrelation.cs", Libjxl + "chroma_from_luma.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/VarDct/JxlDcDequant.cs", Libjxl + "compressed_dc.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/VarDct/JxlFastMath.cs", Libjxl + "base/fast_math-inl.h", "libjxl 0.11.2"),

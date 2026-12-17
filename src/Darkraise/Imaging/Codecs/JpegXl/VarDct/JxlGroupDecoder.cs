@@ -8,10 +8,11 @@ using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
-// DecodeGroup and DecodeGroupImpl for a 4:4:4 frame: each varblock's quantised coefficients read from every pass's
-// entropy stream of the group (DecodeACVarBlock, each pass's shifted into the same block), dequantised with chroma from
-// luma (DequantBlock), its lowest frequencies taken from the DC image, and transformed into the frame's pixel planes.
-// One decoder serves a frame's groups in turn.
+// DecodeGroup and DecodeGroupImpl: each varblock's quantised coefficients read from every pass's entropy stream of the
+// group (DecodeACVarBlock, each pass's shifted into the same block), dequantised with chroma from luma (DequantBlock),
+// its lowest frequencies taken from the DC image, and transformed into the frame's pixel planes. A subsampled channel
+// has a block only where the block's position is a multiple of its subsampling (LoadBlock), at the shifted position
+// of its DC, non-zero counts and pixels. One decoder serves a frame's groups in turn.
 internal sealed class JxlGroupDecoder
 {
     // kGroupDimInBlocks: the non-zero count planes are this square whatever the group size (GroupDecCache).
@@ -100,9 +101,20 @@ internal sealed class JxlGroupDecoder
         float invGlobalScale = quantizer.InvGlobalScale;
         int xBlocks = frame.XBlocks;
         int stride = 8 * xBlocks;
+        var subsampling = frame.Subsampling;
+        Span<int> hshift = [subsampling.HShift(0), subsampling.HShift(1), subsampling.HShift(2)];
+        Span<int> vshift = [subsampling.VShift(0), subsampling.VShift(1), subsampling.VShift(2)];
+        Span<int> sbx = stackalloc int[3];
+        Span<int> sby = stackalloc int[3];
+        Span<int> dcOffset = stackalloc int[3];
         for (int by = 0; by < height; by++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            for (int c = 0; c < 3; c++)
+            {
+                sby[c] = by >> vshift[c];
+            }
+
             int row = ((y0 + by) * xBlocks) + x0;
             int ty = (y0 + by) / JxlColorCorrelation.TileDimInBlocks;
             int bx = 0;
@@ -127,8 +139,19 @@ internal sealed class JxlGroupDecoder
                     int size = covered * 64;
                     Array.Clear(_quantized, 0, 3 * size);
                     int ord = JxlCoeffOrder.StrategyOrder(type);
+                    for (int c = 0; c < 3; c++)
+                    {
+                        sbx[c] = bx >> hshift[c];
+                        dcOffset[c] = ((((y0 >> vshift[c]) + sby[c]) * xBlocks) + (x0 >> hshift[c])) + sbx[c];
+                    }
+
                     foreach (int c in ChannelOrder)
                     {
+                        if (!HasBlock(c, bx, by, sbx, sby, hshift, vshift))
+                        {
+                            continue;
+                        }
+
                         int blockCtx = blockContext.Context(frame.QuantDc[row + bx], frame.QuantField[row + bx], ord, c);
                         for (int pass = 0; pass < passes; pass++)
                         {
@@ -141,8 +164,8 @@ internal sealed class JxlGroupDecoder
                                 type,
                                 log2,
                                 _nonZeros[pass][c],
-                                bx,
-                                by,
+                                sbx[c],
+                                sby[c],
                                 orders[pass],
                                 JxlCoeffOrder.Offset(ord, c),
                                 c * size,
@@ -152,15 +175,19 @@ internal sealed class JxlGroupDecoder
                     }
 
                     Dequantize(frame, type, size, invGlobalScale / frame.QuantField[row + bx], xcc, bcc);
-                    int dcOffset = row + bx;
                     for (int c = 0; c < 3; c++)
                     {
-                        _transforms.LowestFrequenciesFromDc(type, frame.Dc[c], dcOffset, xBlocks, _block, c * size);
+                        _transforms.LowestFrequenciesFromDc(type, frame.Dc[c], dcOffset[c], xBlocks, _block, c * size);
                     }
 
-                    int pixel = (8 * (y0 + by) * stride) + (8 * (x0 + bx));
                     foreach (int c in ChannelOrder)
                     {
+                        if (!HasBlock(c, bx, by, sbx, sby, hshift, vshift))
+                        {
+                            continue;
+                        }
+
+                        int pixel = (8 * ((y0 >> vshift[c]) + sby[c]) * stride) + (8 * ((x0 >> hshift[c]) + sbx[c]));
                         _transforms.ToPixels(type, _block, c * size, frame.Pixels[c], pixel, stride);
                     }
 
@@ -174,6 +201,17 @@ internal sealed class JxlGroupDecoder
             decoder.CheckFinalState();
         }
     }
+
+    // Whether channel c has a block at (bx, by): the position is a multiple of its subsampling.
+    private static bool HasBlock(
+        int c,
+        int bx,
+        int by,
+        ReadOnlySpan<int> sbx,
+        ReadOnlySpan<int> sby,
+        ReadOnlySpan<int> hshift,
+        ReadOnlySpan<int> vshift
+    ) => sbx[c] << hshift[c] == bx && sby[c] << vshift[c] == by;
 
     // DecodeACVarBlock: the number of non-zero coefficients, predicted from the blocks above and to the left, then each
     // coefficient in the channel's order until that many were read.

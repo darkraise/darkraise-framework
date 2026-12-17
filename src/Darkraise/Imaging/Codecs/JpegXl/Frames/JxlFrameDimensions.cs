@@ -74,5 +74,5 @@ internal readonly record struct JxlFrameDimensions(
         );
     }
 
-    private static long DivCeil(long value, long divisor) => (value + divisor - 1) / divisor;
+    internal static long DivCeil(long value, long divisor) => (value + divisor - 1) / divisor;
 }

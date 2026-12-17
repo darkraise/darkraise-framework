@@ -4,18 +4,21 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
+
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
-// DequantDC (4:4:4 only: every frame this port decodes in VarDCT is XYB) and AdaptiveDCSmoothing over the DC image,
-// three planes X, Y, B of width x height blocks.
+// DequantDC and AdaptiveDCSmoothing over the DC image, three planes X, Y, B of width x height blocks; a subsampled
+// channel fills the top left of its plane at its own size.
 internal static class JxlDcDequant
 {
     private const float W1 = 0.20345139757231578f;
     private const float W2 = 0.0334829185968739f;
     private const float W0 = 1.0f - (4.0f * (W1 + W2));
 
-    // DequantDC: the quantised Y, X and B planes of a DC group (modular channels 0, 1 and 2, groupWidth wide) into the
-    // DC image at (x0, y0), with the chroma-from-luma DC factors, and each block's DC context into quantDc.
+    // DequantDC: the quantised Y, X and B planes of a DC group (modular channels 0, 1 and 2, each groupWidth wide
+    // shifted by its channel's subsampling) into the DC image at (x0, y0), with the chroma-from-luma DC factors when no
+    // channel is subsampled, and each block's DC context into quantDc.
     public static void Dequantize(
         float[][] dc,
         byte[] quantDc,
@@ -30,34 +33,62 @@ internal static class JxlDcDequant
         float[] dcFactors,
         float mul,
         float[] cflFactors,
-        JxlBlockContextMap blockContext
+        JxlBlockContextMap blockContext,
+        JxlChromaSubsampling subsampling
     )
     {
-        float facX = dcFactors[0] * mul;
-        float facY = dcFactors[1] * mul;
-        float facB = dcFactors[2] * mul;
-        float cflX = cflFactors[0];
-        float cflB = cflFactors[2];
-        for (int y = 0; y < groupHeight; y++)
+        if (subsampling.Is444)
         {
-            int row = ((y0 + y) * stride) + x0;
-            int input = y * groupWidth;
-            for (int x = 0; x < groupWidth; x++)
+            float facX = dcFactors[0] * mul;
+            float facY = dcFactors[1] * mul;
+            float facB = dcFactors[2] * mul;
+            float cflX = cflFactors[0];
+            float cflB = cflFactors[2];
+            for (int y = 0; y < groupHeight; y++)
             {
-                float inX = quantX[input + x] * facX;
-                float inY = quantY[input + x] * facY;
-                float inB = quantB[input + x] * facB;
-                dc[1][row + x] = inY;
-                dc[0][row + x] = MathF.FusedMultiplyAdd(inY, cflX, inX);
-                dc[2][row + x] = MathF.FusedMultiplyAdd(inY, cflB, inB);
+                int row = ((y0 + y) * stride) + x0;
+                int input = y * groupWidth;
+                for (int x = 0; x < groupWidth; x++)
+                {
+                    float inX = quantX[input + x] * facX;
+                    float inY = quantY[input + x] * facY;
+                    float inB = quantB[input + x] * facB;
+                    dc[1][row + x] = inY;
+                    dc[0][row + x] = MathF.FusedMultiplyAdd(inY, cflX, inX);
+                    dc[2][row + x] = MathF.FusedMultiplyAdd(inY, cflB, inB);
+                }
+            }
+        }
+        else
+        {
+            int[][] quant = [quantX, quantY, quantB];
+            foreach (int c in (ReadOnlySpan<int>)[1, 0, 2])
+            {
+                int hshift = subsampling.HShift(c);
+                int vshift = subsampling.VShift(c);
+                int width = groupWidth >> hshift;
+                float fac = dcFactors[c] * mul;
+                for (int y = 0; y < groupHeight >> vshift; y++)
+                {
+                    int row = (((y0 >> vshift) + y) * stride) + (x0 >> hshift);
+                    for (int x = 0; x < width; x++)
+                    {
+                        dc[c][row + x] = quant[c][(y * width) + x] * fac;
+                    }
+                }
             }
         }
 
         var thresholds = blockContext.DcThresholds;
+        int widthX = groupWidth >> subsampling.HShift(0);
+        int widthY = groupWidth >> subsampling.HShift(1);
+        int widthB = groupWidth >> subsampling.HShift(2);
         for (int y = 0; y < groupHeight; y++)
         {
             int row = ((y0 + y) * stride) + x0;
-            int input = y * groupWidth;
+            int inputX = (y >> subsampling.VShift(0)) * widthX;
+            int inputY = (y >> subsampling.VShift(1)) * widthY;
+            int inputB = (y >> subsampling.VShift(2)) * widthB;
             for (int x = 0; x < groupWidth; x++)
             {
                 if (blockContext.NumDcCtxs <= 1)
@@ -66,9 +97,9 @@ internal static class JxlDcDequant
                     continue;
                 }
 
-                int bucketX = Bucket(thresholds[0], quantX[input + x]);
-                int bucketY = Bucket(thresholds[1], quantY[input + x]);
-                int bucketB = Bucket(thresholds[2], quantB[input + x]);
+                int bucketX = Bucket(thresholds[0], quantX[inputX + (x >> subsampling.HShift(0))]);
+                int bucketY = Bucket(thresholds[1], quantY[inputY + (x >> subsampling.HShift(1))]);
+                int bucketB = Bucket(thresholds[2], quantB[inputB + (x >> subsampling.HShift(2))]);
                 int bucket = bucketX;
                 bucket *= thresholds[2].Length + 1;
                 bucket += bucketB;

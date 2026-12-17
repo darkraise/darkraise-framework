@@ -12,10 +12,11 @@ using Darkraise.Imaging.Codecs.JpegXl.Render;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
-// PassesDecoderState and PassesSharedState of a 4:4:4 VarDCT frame: the DC image (its own, or an LF frame's) and its
+// PassesDecoderState and PassesSharedState of a VarDCT frame: the DC image (its own, or an LF frame's) and its
 // contexts, the quant field, the AC strategy and colour correlation maps per block, the frame's global VarDCT data with
-// each pass's coefficient orders and histograms, and the padded XYB pixel planes the AC groups write (8 XBlocks x 8
-// YBlocks). The section readers come from dec_frame.cc
+// each pass's coefficient orders and histograms, and the padded pixel planes the AC groups write (8 XBlocks x 8
+// YBlocks; XYB, or Cb, Y and Cr), a subsampled channel at the top left of its DC and pixel planes at its own size. The
+// section readers come from dec_frame.cc
 // (DecodeGlobalDCInfo, ProcessACGlobal) and dec_modular.cc (DecodeVarDCTDC, DecodeAcMetadata, DecodeQuantTable).
 internal sealed class JxlVarDctFrame
 {
@@ -92,6 +93,8 @@ internal sealed class JxlVarDctFrame
         ];
     }
 
+    public JxlChromaSubsampling Subsampling => _header.ChromaSubsampling;
+
     public int XBlocks { get; }
 
     public int YBlocks { get; }
@@ -160,9 +163,12 @@ internal sealed class JxlVarDctFrame
         int extraPrecision = (int)reader.ReadBits(2);
         float mul = 1.0f / (1 << extraPrecision);
         var image = new JxlModularImage(width, height, _bitDepth);
-        for (int c = 0; c < 3; c++)
+        var subsampling = _header.ChromaSubsampling;
+        for (int i = 0; i < 3; i++)
         {
-            image.Channels.Add(JxlChannel.Placeholder(width, height, 0, 0));
+            // Channels Y, X, B: each shrunk by its colour channel's subsampling.
+            int c = i < 2 ? i ^ 1 : i;
+            image.Channels.Add(JxlChannel.Placeholder(width >> subsampling.HShift(c), height >> subsampling.VShift(c), 0, 0));
         }
 
         _modular.DecodeStream(reader, image, JxlModularFrame.VarDctDcStream(group), cancellationToken);
@@ -180,7 +186,8 @@ internal sealed class JxlVarDctFrame
             Quantizer.MulDc,
             mul,
             Correlation.DcFactors,
-            BlockContext
+            BlockContext,
+            subsampling
         );
         image.RemoveChannels(0, image.Channels.Count, _budget);
     }
@@ -254,6 +261,16 @@ internal sealed class JxlVarDctFrame
 
                 used |= 1u << raw;
                 var type = (JxlAcStrategyType)raw;
+                if (
+                    (JxlAcStrategy.CoveredBlocksX(type) > 1 || JxlAcStrategy.CoveredBlocksY(type) > 1)
+                    && !_header.ChromaSubsampling.Is444
+                )
+                {
+                    throw new MalformedFileException(
+                        "A JPEG XL varblock of several blocks is in a frame that subsamples chroma."
+                    );
+                }
+
                 int nextX = x + JxlAcStrategy.CoveredBlocksX(type);
                 int nextY = y + JxlAcStrategy.CoveredBlocksY(type);
                 if (nextX > ((x / GroupDimInBlocks) + 1) * GroupDimInBlocks || nextX > xlim)
@@ -350,22 +367,39 @@ internal sealed class JxlVarDctFrame
         );
     }
 
-    // The XYB pixel planes cut to the frame's size, through the restoration filters (Gaborish, then the EPF passes).
+    // The pixel planes cut to the frame's size, a subsampled channel cut to its own and upsampled, through the
+    // restoration filters (Gaborish, then the EPF passes).
     public float[][] Render(CancellationToken cancellationToken)
     {
         int width = (int)_dimensions.XSize;
         int height = (int)_dimensions.YSize;
         int stride = 8 * XBlocks;
+        var subsampling = _header.ChromaSubsampling;
         var planes = new float[3][];
         for (int c = 0; c < 3; c++)
         {
-            planes[c] = _budget.Allocate<float>((long)width * height, "float plane");
-            for (int y = 0; y < height; y++)
+            int hshift = subsampling.HShift(c);
+            int vshift = subsampling.VShift(c);
+            int channelWidth = (int)JxlFrameDimensions.DivCeil(width, 1 << hshift);
+            int channelHeight = (int)JxlFrameDimensions.DivCeil(height, 1 << vshift);
+            planes[c] = _budget.Allocate<float>((long)channelWidth * channelHeight, "float plane");
+            for (int y = 0; y < channelHeight; y++)
             {
-                Pixels[c].AsSpan(y * stride, width).CopyTo(planes[c].AsSpan(y * width, width));
+                Pixels[c].AsSpan(y * stride, channelWidth).CopyTo(planes[c].AsSpan(y * channelWidth, channelWidth));
             }
 
             _budget.Release(Pixels[c]);
+            planes[c] = JxlChromaUpsamplingStage.Apply(
+                planes[c],
+                channelWidth,
+                channelHeight,
+                hshift,
+                vshift,
+                width,
+                height,
+                _budget,
+                cancellationToken
+            );
         }
 
         var filter = _header.LoopFilter;
