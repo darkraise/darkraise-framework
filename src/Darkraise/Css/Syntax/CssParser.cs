@@ -51,6 +51,20 @@ internal sealed class CssParser
         return new StyleSheet(rules, parser._hits);
     }
 
+    // §5.3.10: a value's text as component values, as the initial values and var() substitution need it.
+    internal static List<CssComponentValue> ParseComponentValues(
+        string text,
+        CssLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        var parser = new CssParser(CssTokenizer.Tokenize(text, cancellationToken), limits, CssLimitHits.None, cancellationToken);
+        var values = new List<CssComponentValue>();
+        while (!parser.AtEnd)
+            values.Add(parser.ConsumeComponentValue());
+        return values;
+    }
+
     private bool AtEnd => _index >= _tokens.Count;
 
     private CssToken Peek => _tokens[_index];

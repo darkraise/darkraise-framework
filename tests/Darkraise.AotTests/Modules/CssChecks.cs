@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Values;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -15,6 +16,7 @@ internal static class CssChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Css/Syntax", "StyleSheet parses rules, nesting, at-rules and malformed declarations", Parse));
+        checks.Add(new("Css/Values", "Declarations parse by their grammars: shorthands, calc(), colours, gradients", Values));
     }
 
     private static void Parse(CheckContext context)
@@ -51,5 +53,33 @@ internal static class CssChecks
 
         StyleSheet capped = StyleSheet.Parse("a{} b{} c{}", new CssParseOptions { Limits = new CssLimits { MaxRules = 2 } });
         context.Require(capped.Rules.Count == 2 && capped.LimitHits == CssLimitHits.Rules, "the rule cap did not stop the parse");
+    }
+
+    private static void Values(CheckContext context)
+    {
+        StyleSheet sheet = StyleSheet.Parse(
+            ".a { margin: 4px auto; width: calc(100% - 2em); color: oklch(60% 0.15 50); "
+                + "background: linear-gradient(to right, red, blue) no-repeat center / cover; "
+                + "grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); font: bold 12px/1.5 serif; --x: 1 }"
+        );
+        var rule = (CssStyleRule)sheet.Rules[0];
+        CssParsedDeclaration[] parsed = [.. rule.Declarations.Select(CssDeclarationParser.Parse)];
+        context.Require(
+            parsed.Take(6).All(p => p.Status == CssDeclarationStatus.Valid),
+            $"statuses [{string.Join(", ", parsed.Select(p => p.Status))}]"
+        );
+        context.Require(parsed[6].Status == CssDeclarationStatus.Custom, "the custom property was not set apart");
+        context.Require(parsed[0].Values.Count == 4 && parsed[0].Values[1].Value == CssKeyword.Auto, "margin did not expand");
+
+        var width = (CssNumeric)parsed[1].Values[0].Value;
+        double pixels = width.Resolve(new CssLengthContext(16, 16, 8, 8, 1280, 800), percentBasis: 600);
+        context.Require(pixels == 568, $"calc(100% - 2em) resolved to {pixels}");
+
+        (byte r, byte g, byte b, byte _) = ((CssAbsoluteColor)parsed[2].Values[0].Value).Color.ToBytes();
+        context.Require(Math.Abs(r - 196) <= 1 && Math.Abs(g - 96) <= 1 && Math.Abs(b - 22) <= 1, $"oklch gave {r} {g} {b}");
+
+        var images = (CssValueList)parsed[3].Values.First(v => v.Property.Name == "background-image").Value;
+        context.Require(images.Items[0] is CssGradient { SideX: 1 }, "the gradient was not read");
+        context.Require(parsed[5].Values.Count == 10, $"font set {parsed[5].Values.Count} longhands, not 10");
     }
 }
