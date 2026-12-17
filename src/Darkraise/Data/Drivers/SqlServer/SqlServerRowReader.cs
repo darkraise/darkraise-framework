@@ -47,6 +47,7 @@ internal sealed class SqlServerRowReader : RowReader
     private bool _disposed;
 
     // A statement finished with a count (a DONE or DONEINPROC with Count and without Error), and did so before _error.
+    // True from the start for a text that may commit unseen.
     private bool _counted;
     private bool _errorAfterCount;
 
@@ -58,12 +59,19 @@ internal sealed class SqlServerRowReader : RowReader
     private int _errorCall;
     private bool _nextIsCall;
 
-    internal SqlServerRowReader(SqlServerConnection connection, TokenReader tokens, bool batch = false, BatchWrap? wrap = null)
+    internal SqlServerRowReader(
+        SqlServerConnection connection,
+        TokenReader tokens,
+        bool batch = false,
+        BatchWrap? wrap = null,
+        bool commitsUnseen = false
+    )
     {
         _connection = connection;
         _tokens = tokens;
         _batch = batch;
         _wrap = wrap;
+        _counted = commitsUnseen;
         _autocommit = wrap is null && !connection.InTransaction;
     }
 

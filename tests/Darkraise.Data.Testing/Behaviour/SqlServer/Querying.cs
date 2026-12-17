@@ -550,6 +550,25 @@ public static class Querying
             .SingleAsync(cancellation)
             .ConfigureAwait(false);
         Check.Equal(3.5m, ends, "a quotient of two aggregates over int columns");
+        // Row 3's value is money, the others' have more decimals than money holds.
+        decimal rate = 1.00001m;
+        Check.Equal(
+            1.3333m * rate * 2 + 1.3334m,
+            await rows.Select(m => new Chosen(m.Id, m.Id == 3 ? m.Cash : m.Cash * rate))
+                .Distinct()
+                .SumAsync(c => c.Value, cancellation)
+                .ConfigureAwait(false),
+            "a sum over a money column or its product"
+        );
+        decimal half = 0.5m;
+        Check.Equal(
+            11.5m,
+            await rows.Select(m => new Chosen(m.Id, m.Id == 1 ? half : m.Whole))
+                .Distinct()
+                .SumAsync(c => c.Value, cancellation)
+                .ConfigureAwait(false),
+            "a sum over a value or an int column"
+        );
 
         DateTime day = await rows.Where(m => m.Id == 1).Select(m => m.Seen.Date).SingleAsync(cancellation).ConfigureAwait(false);
         Check.Equal((late.Date, DateTimeKind.Unspecified), (day, day.Kind), "a DateTimeOffset's own date");
@@ -759,6 +778,8 @@ public static class Querying
 
         public decimal Product { get; set; }
     }
+
+    private sealed record Chosen(int Id, decimal Value);
 
     public sealed class Mapped
     {

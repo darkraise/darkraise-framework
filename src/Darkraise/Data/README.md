@@ -453,7 +453,9 @@ reports its own row count, so a trigger can neither hide nor fake a conflict. Ge
 **Raw SQL.** A text with holes may hold several statements or call a procedure. Outside a user transaction
 `ExecuteSqlAsync` runs it in a transaction of its own, as it runs a text without holes, because `SET NOCOUNT ON` would
 otherwise hide from a retry that a part had committed. Statements SQL Server refuses in a transaction (`BACKUP`,
-`CREATE DATABASE`) fail with error 226.
+`CREATE DATABASE`) fail with error 226. `SqlQuery` and `FromSql` with nothing composed run in no transaction: once such a
+text was sent, every failure carries `OutcomeUnknown` and is not retried, a deadlock of a plain `SELECT` included. Compose
+an operator on a text that only reads, or begin a transaction around one that writes.
 
 **`READ_COMMITTED_SNAPSHOT`.** The server's default is off, and then a reader waits for a writer and can deadlock with
 it. Turn it on for an application database (`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT ON`); a database that

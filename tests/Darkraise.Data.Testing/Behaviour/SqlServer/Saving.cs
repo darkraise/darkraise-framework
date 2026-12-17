@@ -1,5 +1,6 @@
 #if DATA_DRIVER_SQLSERVER
 using System.Data;
+using System.Globalization;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.SqlServer;
@@ -346,6 +347,17 @@ public static class Saving
                         .CreateCommand("UPDATE [Plain] SET [Label] = N'held' WHERE [Id] = 2")
                         .ExecuteAsync(cancellation)
                         .ConfigureAwait(false);
+                    await LostQueryAsync(40, sql => context.Database.SqlQueryRaw<int>(sql, 40).ToListAsync(cancellation))
+                        .ConfigureAwait(false);
+                    await LostQueryAsync(
+                            41,
+                            async sql =>
+                            {
+                                IAsyncEnumerable<int> stream = context.Database.SqlQueryRaw<int>(sql, 41).AsAsyncEnumerable();
+                                await foreach (int _ in stream.WithCancellation(cancellation).ConfigureAwait(false)) { }
+                            }
+                        )
+                        .ConfigureAwait(false);
                     Task<int> text = context.Database.ExecuteSqlRawAsync(
                         $"SET NOCOUNT ON; INSERT INTO {table} VALUES ({{0}}, N'once'); SET LOCK_TIMEOUT 0; "
                             + $"UPDATE {table} SET [Label] = N'raw' WHERE [Id] = 2",
@@ -389,6 +401,40 @@ public static class Saving
                 await ScalarAsync(scope, "SELECT count(*) FROM [Plain] WHERE [Id] = 31", cancellation).ConfigureAwait(false),
                 "rows of the text that timed out"
             );
+
+            // A query runs in no transaction, so the part that committed stays: its failure is reported as unknown, and the
+            // text is not sent again.
+            async Task LostQueryAsync(int id, Func<string, Task> read)
+            {
+                DatabaseServerException lost = await Check
+                    .ThrowsAsync<DatabaseServerException>(
+                        () =>
+                            read(
+                                $"SET NOCOUNT ON; INSERT INTO {table} VALUES ({{0}}, N'query'); SET LOCK_TIMEOUT 0; "
+                                    + $"UPDATE {table} SET [Label] = N'raw' WHERE [Id] = 2; SELECT 1 AS [Value]"
+                            ),
+                        "a raw query whose second statement meets a lock"
+                    )
+                    .ConfigureAwait(false);
+                Check.Equal(
+                    (1222, true, false),
+                    (lost.ErrorNumber, lost.OutcomeUnknown, lost.IsTransient),
+                    "the query's failure"
+                );
+                Check.True(!Retried(), "a raw query that may have written is not retried");
+                Check.Equal(
+                    "query",
+                    (
+                        await scope
+                            .ReadAsync(
+                                string.Create(CultureInfo.InvariantCulture, $"SELECT [Label] FROM [Plain] WHERE [Id] = {id}"),
+                                cancellation
+                            )
+                            .ConfigureAwait(false)
+                    ).Single()[0],
+                    "the part that committed"
+                );
+            }
 
             bool Retried() =>
                 log.Lines(Logging.LogLevel.Warning).Any(line => line.StartsWith("Retry 1 of 3", StringComparison.Ordinal));

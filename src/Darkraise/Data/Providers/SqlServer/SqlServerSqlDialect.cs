@@ -103,6 +103,26 @@ internal sealed class SqlServerSqlDialect : SqlDialect
             };
 
     /// <inheritdoc/>
+    // A decimal kept as money beside one computed, or as int beside a parameter, gives a decimal: named after one branch
+    // alone, a later cast to that branch's type would round the other's values. A parameter has its value's own precision.
+    public override (SqlExpression First, SqlExpression Second, string StoreType) Branches(
+        SqlExpression first,
+        SqlExpression second,
+        string storeType
+    )
+    {
+        if (first.Kind != ScalarKind.Decimal || second.Kind != ScalarKind.Decimal || TypeOf(first) == TypeOf(second))
+            return (first, second, storeType);
+        return (Exact(first), Exact(second), SqlServerTypeNames.ComputedDecimal);
+
+        static string TypeOf(SqlExpression branch) =>
+            branch is SqlParameter ? SqlServerTypeNames.ComputedDecimal : SqlServerTypeNames.Normalize(branch.StoreType);
+
+        SqlExpression Exact(SqlExpression branch) =>
+            ComputedAs(ScalarKind.Decimal, TypeOf(branch)) is { } type ? new SqlCast(branch, type, ScalarKind.Decimal) : branch;
+    }
+
+    /// <inheritdoc/>
     // The driver reads every datetime2 as UTC and a date as Unspecified, the Kind of a DateTimeOffset's own date.
     private protected override string? ReadThrough(string storeType) =>
         storeType == "timestamp without time zone" ? "date" : null;

@@ -577,6 +577,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         string sql,
         SqlServerParameterWriter parameters,
         TimeSpan? timeout,
+        bool commitsUnseen,
         CancellationToken cancellationToken
     )
     {
@@ -605,7 +606,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
 
         await StartResponseAsync(cancellationToken).ConfigureAwait(false);
-        var reader = new SqlServerRowReader(this, _tokens);
+        var reader = new SqlServerRowReader(this, _tokens, commitsUnseen: commitsUnseen);
         _reader = reader;
         await reader.StartAsync(cancellationToken).ConfigureAwait(false);
         return reader;

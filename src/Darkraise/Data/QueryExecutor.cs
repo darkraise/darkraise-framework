@@ -172,6 +172,17 @@ internal sealed class QueryExecutor(DbContext context)
         : inUserTransaction ? SavePhase.UserTransaction
         : SavePhase.LoneStatementWritten;
 
+    /// <summary>The command that runs <paramref name="text"/> with the values of <paramref name="slots"/>.</summary>
+    internal DatabaseCommand CommandOf(DatabaseConnection connection, QueryText text, object?[] slots)
+    {
+        DatabaseCommand command = connection.CreateCommand(text.Sql);
+        if (text.UncomposedRaw)
+            command.MayCommitUnseen();
+        foreach (ParameterPlan plan in text.Parameters)
+            plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
+        return command;
+    }
+
     // One attempt: it builds its own result, so a retried attempt never returns rows of a failed one twice.
     private async Task<TResult> RunAsync<TElement, TResult>(
         QueryText text,
@@ -200,9 +211,7 @@ internal sealed class QueryExecutor(DbContext context)
                         .ConfigureAwait(false);
                     return Reduce<TElement, TResult>(roots, terminal);
                 }
-                DatabaseCommand command = connection.CreateCommand(text.Sql);
-                foreach (ParameterPlan plan in text.Parameters)
-                    plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
+                DatabaseCommand command = CommandOf(connection, text, slots);
                 RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (reader.ConfigureAwait(false))
                 {

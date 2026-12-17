@@ -511,10 +511,12 @@ the text uncomposed.
 **Several statements in one text.** A text with a hole may hold several statements here, where the other providers refuse it.
 Outside a transaction of yours `ExecuteSqlAsync` runs it in one of its own, so a failure leaves nothing and a retry repeats
 nothing; EF Core commits each statement alone. A procedure that rolls back therefore ends that transaction, and the call
-fails although the procedure handled its error.
+fails although the procedure handled its error. `SqlQuery` and `FromSql` run the text in no transaction, each statement
+committing alone, as in EF Core. With nothing composed they are not retried once the text was sent, where EF Core retries a
+deadlock: the text may have written a part.
 
-**`CREATE DATABASE` in a raw script.** Every raw text runs in a transaction, with holes or without, and `CREATE DATABASE`, `ALTER DATABASE` and
-`DROP DATABASE` are refused there (error 226). Use `ManageDatabase()`, or run them through a tool.
+**`CREATE DATABASE` in a raw script.** `ExecuteSqlAsync` and `ExecuteSqlRawAsync` run every text in a transaction, with
+holes or without, and `CREATE DATABASE`, `ALTER DATABASE` and `DROP DATABASE` are refused there (error 226). Use `ManageDatabase()`, or run them through a tool.
 
 **`ManageDatabase` and `READ_COMMITTED_SNAPSHOT`.** A database that `EnsureCreatedAsync` creates gets `READ_COMMITTED_SNAPSHOT`
 on, as in EF Core, which takes about three seconds and ends any session that had connected to it. One that already exists

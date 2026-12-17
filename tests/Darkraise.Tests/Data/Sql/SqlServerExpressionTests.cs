@@ -294,6 +294,19 @@ public sealed class SqlServerExpressionTests
             TerminalOperator.Sum
         );
         Check(
+            "SELECT COALESCE(SUM([t1].[c0]), 0) FROM (SELECT DISTINCT CASE WHEN [t0].[Flag] = CAST(1 AS bit) THEN "
+                + "CAST([t0].[Cash] AS decimal(19,4)) ELSE CAST([t0].[Cash] AS decimal(19,4)) * @p0 END AS [c0] FROM [Rows] "
+                + "AS [t0]) AS [t1]",
+            Rows.Select(r => r.Flag ? r.Cash : r.Cash * D).Distinct(),
+            TerminalOperator.Sum
+        );
+        Check(
+            "SELECT AVG([t1].[c0]) FROM (SELECT DISTINCT COALESCE(CAST([t0].[MaybeWhole] AS decimal(10,0)), @p0) AS [c0] "
+                + "FROM [Mapped] AS [t0]) AS [t1]",
+            Context.Mapped.Select(r => r.MaybeWhole ?? D).Distinct(),
+            TerminalOperator.Average
+        );
+        Check(
             "SELECT COUNT_BIG(*) FROM [Rows] AS [t0] WHERE [t0].[Flag] = CAST(1 AS bit)",
             Rows.Where(r => r.Flag),
             TerminalOperator.Count
@@ -439,6 +452,8 @@ public sealed class SqlServerMapped
 
     public decimal Whole { get; set; }
 
+    public decimal? MaybeWhole { get; set; }
+
     public decimal Loose { get; set; }
 
     public string Body { get; set; } = "";
@@ -455,6 +470,7 @@ public sealed class SqlServerExpressionContext(DbContextOptions options) : DbCon
         modelBuilder.Entity<SqlServerMapped>(mapped =>
         {
             mapped.Property(m => m.Whole).HasColumnType("int");
+            mapped.Property(m => m.MaybeWhole).HasColumnType("int");
             mapped.Property(m => m.Loose).HasColumnType("float");
             mapped.Property(m => m.Body).HasColumnType("varchar(max)").UseCollation("Cyrillic_General_CI_AS");
         });

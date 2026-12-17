@@ -57,6 +57,17 @@ internal abstract class SqlDialect
     private protected virtual string? ComputedAs(ScalarKind kind, string storeType) => null;
 
     /// <summary>
+    /// The two values a <c>CASE</c> or a <c>COALESCE</c> chooses between and the store type of its result, given the type
+    /// <paramref name="storeType"/> the translation gives it. A later cast trusts that type, so a database that computes in
+    /// the store type brings values of two types to one first.
+    /// </summary>
+    public virtual (SqlExpression First, SqlExpression Second, string StoreType) Branches(
+        SqlExpression first,
+        SqlExpression second,
+        string storeType
+    ) => (first, second, storeType);
+
+    /// <summary>
     /// The type a selected value the server computed in <paramref name="storeType"/> is cast to, where the driver would read
     /// it with another Kind; null reads it as it is.
     /// </summary>
