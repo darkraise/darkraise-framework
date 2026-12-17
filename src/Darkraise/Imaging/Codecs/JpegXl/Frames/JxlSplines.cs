@@ -138,20 +138,25 @@ internal sealed class JxlSplines
 
         var intermediate = new List<(float X, float Y)>();
         var toDraw = new List<((float X, float Y) Point, float Multiplier)>();
+        long pointsCharged = 0;
         foreach (var spline in splines)
         {
             cancellationToken.ThrowIfCancellationRequested();
             intermediate.Clear();
             toDraw.Clear();
+            // libjxl sizes these lists by the curve's length alone; the budget follows the longest one, which the
+            // lists' capacity keeps.
+            pointsCharged = ChargePoints((16L * spline.ControlPoints.Count) + 1, pointsCharged, budget);
             DrawCentripetalCatmullRomSpline(spline.ControlPoints, intermediate);
-            ForEachEquallySpacedPoint(intermediate, toDraw);
+            pointsCharged = ChargePoints(EquallySpacedPointBound(intermediate), pointsCharged, budget);
+            ForEachEquallySpacedPoint(intermediate, toDraw, cancellationToken);
             float arcLength = ((toDraw.Count - 2) * DesiredRenderingDistance) + toDraw[^1].Multiplier;
             if (arcLength <= 0.0f)
             {
                 continue;
             }
 
-            SegmentsFromPoints(spline, toDraw, arcLength, segmentsByY, budget);
+            SegmentsFromPoints(spline, toDraw, arcLength, ysize, segmentsByY, budget);
         }
 
         segmentsByY.Sort();
@@ -216,6 +221,7 @@ internal sealed class JxlSplines
         Spline spline,
         List<((float X, float Y) Point, float Multiplier)> toDraw,
         float arcLength,
+        long ysize,
         List<(long Y, int Index)> segmentsByY,
         JxlDecodeBudget budget
     )
@@ -233,7 +239,7 @@ internal sealed class JxlSplines
             }
 
             float sigma = ContinuousIdct(spline.SigmaDct, (32 - 1) * progress);
-            ComputeSegments(point, multiplier, color, sigma, segmentsByY, budget);
+            ComputeSegments(point, multiplier, color, sigma, ysize, segmentsByY, budget);
         }
     }
 
@@ -242,6 +248,7 @@ internal sealed class JxlSplines
         float intensity,
         ReadOnlySpan<float> color,
         float sigma,
+        long ysize,
         List<(long Y, int Index)> segmentsByY,
         JxlDecodeBudget budget
     )
@@ -268,10 +275,11 @@ internal sealed class JxlSplines
             .25f * sigma * intensity,
             maximumDistance
         );
-        long y0 = LRound(center.Y - maximumDistance);
-        long y1 = LRound(center.Y + maximumDistance) + 1;
-        budget.Charge(Math.Max(0, y1 - Math.Max(y0, 0)) * 16 + 40, "spline segments");
-        for (long y = Math.Max(y0, 0); y < y1; y++)
+        // libjxl indexes every row from y0 to y1; the rows at or past ysize are never drawn, so only the frame's are.
+        long y0 = Math.Max(LRound(center.Y - maximumDistance), 0);
+        long y1 = Math.Min(LRound(center.Y + maximumDistance), ysize - 1) + 1;
+        budget.Charge((Math.Max(0, y1 - y0) * 16) + 40, "spline segments");
+        for (long y = y0; y < y1; y++)
         {
             segmentsByY.Add((y, _segments.Count));
         }
@@ -396,9 +404,37 @@ internal sealed class JxlSplines
     // glibc's hypotf: the double result rounded once.
     private static float Hypot(float x, float y) => (float)Math.Sqrt(((double)x * x) + ((double)y * y));
 
+    // At least as many points as ForEachEquallySpacedPoint gives for the polyline: one per DesiredRenderingDistance of
+    // its length, the first and last, and one per vertex for rounding.
+    private static long EquallySpacedPointBound(List<(float X, float Y)> points)
+    {
+        double length = 0;
+        for (int i = 1; i < points.Count; i++)
+        {
+            length += Math.Sqrt(
+                Math.Pow(points[i].X - (double)points[i - 1].X, 2) + Math.Pow(points[i].Y - (double)points[i - 1].Y, 2)
+            );
+        }
+
+        double bound = (length / DesiredRenderingDistance) + points.Count + 2;
+        return double.IsFinite(bound) && bound < Array.MaxLength ? (long)bound : long.MaxValue / 16;
+    }
+
+    private static long ChargePoints(long points, long charged, JxlDecodeBudget budget)
+    {
+        if (points > charged)
+        {
+            budget.Charge((points - charged) * 16, "spline points");
+            return points;
+        }
+
+        return charged;
+    }
+
     private static void ForEachEquallySpacedPoint(
         List<(float X, float Y)> points,
-        List<((float X, float Y) Point, float Multiplier)> output
+        List<((float X, float Y) Point, float Multiplier)> output,
+        CancellationToken cancellationToken
     )
     {
         var current = points[0];
@@ -406,6 +442,11 @@ internal sealed class JxlSplines
         int next = 0;
         while (next < points.Count)
         {
+            if ((output.Count & 0xFFFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var previous = current;
             float arclengthFromPrevious = 0.0f;
             while (true)
