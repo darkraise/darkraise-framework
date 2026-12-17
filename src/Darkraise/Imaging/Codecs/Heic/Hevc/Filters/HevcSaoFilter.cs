@@ -1,4 +1,4 @@
-// Origin: https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0 source/Lib/TLibCommon/TComSampleAdaptiveOffset.cpp
+// Origin: https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0 source/Lib/TLibCommon/TComSampleAdaptiveOffset.cpp, source/Lib/TLibCommon/TComPicSym.cpp
 // Version: HM-18.0, ported to C#.
 // Licence: BSD 3-Clause (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
@@ -284,8 +284,9 @@ internal static class HevcSaoFilter
         return p.EdgeClass;
     }
 
-    // HM's deriveLoopFilterBoundaryAvailibility without tiles: a neighbour inside the picture is available when it is
-    // in the same slice, or else when the later of the two slices filters across its boundaries.
+    // HM's deriveLoopFilterBoundaryAvailibility: a neighbour inside the picture is available when it is in the same
+    // slice, or else when the later of the two slices in tile scan filters across its boundaries; and, unless the PPS
+    // filters across tiles, when it is in the same tile.
     private static HevcSaoNeighbours Neighbours(HevcPictureDecoder maps, int ctbX, int ctbY)
     {
         int widthInCtbs = maps.Sps.PicWidthInCtbs;
@@ -311,6 +312,8 @@ internal static class HevcSaoFilter
                 return;
             ReadOnlySpan<int> slice = maps.CtbSlice;
             int other = ctb + step;
+            if (!maps.Pps.LoopFilterAcrossTilesEnabled && maps.CtbTile[ctb] != maps.CtbTile[other])
+                return;
             int later = slice[ctb] > slice[other] ? ctb : other;
             if (slice[ctb] == slice[other] || maps.CtbHeader[later].LoopFilterAcrossSlicesEnabled)
                 available |= neighbour;

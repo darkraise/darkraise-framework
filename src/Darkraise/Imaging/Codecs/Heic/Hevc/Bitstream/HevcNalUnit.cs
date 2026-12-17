@@ -64,6 +64,41 @@ internal sealed class HevcNalUnit
         return length;
     }
 
+    // The RBSP offsets at which the substreams of slice segment data starting at dataOffset begin, given the sizes of
+    // all but the last in NAL unit bytes (entry points, 7.4.7.1), then the RBSP's length: substream k is
+    // [starts[k], starts[k + 1]). The slice segment header has checked that the sizes lie inside the data.
+    internal int[] SubstreamStarts(int dataOffset, int[] sizes)
+    {
+        int[] starts = AllocationHook.Allocate<int>(sizes.Length + 2);
+        starts[0] = dataOffset;
+        int rbsp = dataOffset;
+        int removed = 0;
+        while (_removed is not null && removed < _removed.Count && _removed[removed] < dataOffset)
+            removed++;
+        for (int k = 0; k < sizes.Length; k++)
+        {
+            long remaining = sizes[k];
+            while (true)
+            {
+                int next = _removed is not null && removed < _removed.Count ? _removed[removed] : int.MaxValue;
+                if (remaining <= next - rbsp)
+                {
+                    rbsp += (int)remaining;
+                    break;
+                }
+
+                remaining -= next - rbsp + 1;
+                rbsp = next;
+                removed++;
+            }
+
+            starts[k + 1] = rbsp;
+        }
+
+        starts[^1] = _length;
+        return starts;
+    }
+
     internal static HevcNalUnit Parse(ReadOnlySpan<byte> nal)
     {
         if (nal.Length < 2)

@@ -14,10 +14,12 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 
 // slice_segment_data() of an intra picture, 7.3.8, read as HM's TDecSlice, TDecCu, TDecEntropy and TDecSbac read it,
 // each transform block reconstructed as soon as it is read (8.4.4.1, 8.6): HM reads a whole CTU before reconstructing
-// it, in the same z-order, so the samples are the same. Per 4x4 luma unit the decoder keeps the coding tree depth, the
-// luma intra mode (DC for a PCM CU, as 8.4.2 reads it), QpY, the PCM and bypass flags, whether a transform or coding
-// block edge runs along its left or top side, and whether the unit is reconstructed; per CTB its slice, slice header
-// and SAO parameters. The in-loop filters read the flags, QpY and the per-CTB maps.
+// it, in the same z-order, so the samples are the same. CTBs are read in tile scan, each tile and, under wavefront
+// entry points, each CTB row of a tile from its own substream (9.3.1, HM's decompressSlice). Per 4x4 luma unit the
+// decoder keeps the coding tree depth, the luma intra mode (DC for a PCM CU, as 8.4.2 reads it), QpY, the PCM and
+// bypass flags, whether a transform or coding block edge runs along its left or top side, and the region (one slice
+// within one tile, 6.4.1) that reconstructed it; per CTB its slice, tile, region, slice header and SAO parameters. The
+// in-loop filters read the flags, QpY and the per-CTB maps.
 internal sealed class HevcPictureDecoder
 {
     internal const byte PcmFlag = 1;
@@ -42,7 +44,15 @@ internal sealed class HevcPictureDecoder
     private readonly sbyte[] _qpY;
     private readonly int[] _reconstructed;
     private readonly int[] _ctbSlice;
+    private readonly int[] _ctbTile;
+    private readonly int[] _ctbRegion;
+    private readonly int[] _tsToRs;
     private readonly HevcSliceHeader[] _ctbHeader;
+
+    // TableStateIdxWpp and TableStateIdxDs (9.3.1): the contexts after a tile row's second CTB, and at the end of a
+    // slice segment.
+    private readonly byte[] _wppContexts = new byte[HevcContexts.Count];
+    private readonly byte[] _segmentEndContexts = new byte[HevcContexts.Count];
 
     private readonly int[] _levels = new int[32 * 32];
     private readonly int[] _coefficients = new int[32 * 32];
@@ -52,9 +62,13 @@ internal sealed class HevcPictureDecoder
     private readonly bool[] _available = new bool[(4 * 32) + 1];
 
     private HevcSliceHeader _header = null!;
-    private int _sliceAddress;
+    private int _sliceAddressRs;
+    private int _sliceAddressTs;
+    private int _region;
     private byte[] _data = [];
-    private int _dataEnd;
+    private int[] _substreamStarts = [];
+    private int _substream;
+    private int _substreamEnd;
 
     private int _previousQpY;
     private int _qpYPredicted;
@@ -85,8 +99,31 @@ internal sealed class HevcPictureDecoder
         _reconstructed = AllocationHook.Allocate<int>(units);
         _ctbSlice = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
         Array.Fill(_ctbSlice, -1);
+        _ctbTile = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
+        _ctbRegion = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
+        _tsToRs = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
         _ctbHeader = new HevcSliceHeader[sps.PicSizeInCtbs];
         Sao = AllocationHook.Allocate<HevcSaoParameters>(3L * sps.PicSizeInCtbs);
+
+        // CtbAddrTsToRs and TileId of 6.5.1, with the tiles in raster order.
+        int[] columns = pps.ColumnBoundaries;
+        int[] rows = pps.RowBoundaries;
+        int ts = 0;
+        for (int tileY = 0; tileY < pps.TileRows; tileY++)
+        {
+            for (int tileX = 0; tileX < pps.TileColumns; tileX++)
+            {
+                for (int y = rows[tileY]; y < rows[tileY + 1]; y++)
+                {
+                    for (int x = columns[tileX]; x < columns[tileX + 1]; x++)
+                    {
+                        int rs = (y * sps.PicWidthInCtbs) + x;
+                        _tsToRs[ts++] = rs;
+                        _ctbTile[rs] = (tileY * pps.TileColumns) + tileX;
+                    }
+                }
+            }
+        }
     }
 
     // Each CTB's SAO parameters, three components each, for the in-loop filters.
@@ -103,8 +140,11 @@ internal sealed class HevcPictureDecoder
 
     internal ReadOnlySpan<sbyte> QpY => _qpY;
 
-    // Per CTB in raster order: the address of the slice that holds it, and that slice's header.
+    // Per CTB in raster order: the tile scan address of the slice that holds it (HM's SliceCurStartCtuTsAddr, so a
+    // later slice has a larger value), its tile, and its slice's header.
     internal ReadOnlySpan<int> CtbSlice => _ctbSlice;
+
+    internal ReadOnlySpan<int> CtbTile => _ctbTile;
 
     internal ReadOnlySpan<HevcSliceHeader> CtbHeader => _ctbHeader;
 
@@ -112,7 +152,7 @@ internal sealed class HevcPictureDecoder
     internal static long MapBytes(HevcSps sps)
     {
         long units = (long)(sps.Width >> 2) * (sps.Height >> 2);
-        return (units * 8) + (sps.PicSizeInCtbs * (4L + 8 + (3 * 28)));
+        return (units * 8) + (sps.PicSizeInCtbs * (16L + 8 + (3 * 28)));
     }
 
     internal void Decode(HevcSliceSegment segment, HevcNalUnit unit, CancellationToken cancellationToken)
@@ -121,34 +161,72 @@ internal sealed class HevcPictureDecoder
         // segment by other parameters than the picture's maps, so it is refused, an identical copy included.
         if (!ReferenceEquals(segment.Pps, _pps))
             throw Malformed("An HEVC picture's parameter sets change between its slice segments.");
-        if (segment.Dependent || _pps.TilesEnabled || _pps.EntropyCodingSyncEnabled)
+
+        bool sync = _pps.EntropyCodingSyncEnabled;
+        int widthInCtbs = _sps.PicWidthInCtbs;
+        int start = segment.TileScanAddress;
+        _header = segment.Header;
+        if (!segment.Dependent)
         {
-            throw new UnsupportedFormatException(
-                "This HEVC decoder does not decode dependent slice segments, tiles or wavefront entry points yet."
-            );
+            _sliceAddressRs = segment.Address;
+            _sliceAddressTs = start;
+            _previousQpY = _header.QpY;
         }
 
-        _header = segment.Header;
-        _sliceAddress = segment.Address;
         _data = unit.RbspBuffer;
-        _dataEnd = unit.RbspLength;
-        _previousQpY = _header.QpY;
+        _substreamStarts = unit.SubstreamStarts(segment.DataOffset, segment.EntryPointOffsets);
+        _substream = -1;
+        NextSubstream();
         HevcContexts.Initialize(_contexts, _header.QpY);
-        _cabac.Start(_data, segment.DataOffset, _dataEnd);
-        _trace?.Add("slice_segment", 0, 0, $" {_header.PicOrderCntLsb} {segment.TileScanAddress} {(segment.Dependent ? 1 : 0)}");
+        _trace?.Add("slice_segment", 0, 0, $" {_header.PicOrderCntLsb} {start} {(segment.Dependent ? 1 : 0)}");
 
-        int widthInCtbs = _sps.PicWidthInCtbs;
-        int ctb = segment.TileScanAddress;
-        while (true)
+        // A dependent segment carries on from the contexts the previous segment ended with, unless it starts a tile,
+        // or a tile row under wavefronts where the tile is one CTB wide (HM's decompressSlice).
+        if (segment.Dependent && !FirstInTile(segment.Address) && (TileColumnWidth(segment.Address) >= 2 || !sync))
         {
+            _segmentEndContexts.CopyTo(_contexts, 0);
+        }
+
+        for (int ts = start; ; ts++)
+        {
+            if (ts >= _sps.PicSizeInCtbs)
+                throw Malformed("An HEVC slice segment's data continue past the picture's last CTB.");
+            int ctb = _tsToRs[ts];
             int ctbX = ctb % widthInCtbs;
             int ctbY = ctb / widthInCtbs;
-            if (ctbX == 0)
-                HeicCheckpoints.Check(HeicCheckpoint.CtuRow, ctbY, cancellationToken);
+            int tile = _ctbTile[ctb];
+            int tileLeft = _pps.ColumnBoundaries[tile % _pps.TileColumns];
+            int tileRight = _pps.ColumnBoundaries[(tile % _pps.TileColumns) + 1];
+            int tileBottom = _pps.RowBoundaries[(tile / _pps.TileColumns) + 1];
+            bool firstInTile = FirstInTile(ctb);
+            bool rowStart = ctbX == tileLeft;
+
+            if ((ts == start && !segment.Dependent) || firstInTile)
+                _region++;
             if (_ctbSlice[ctb] >= 0)
                 throw Malformed("A CTB is coded by two slice segments.");
-            _ctbSlice[ctb] = _sliceAddress;
+            _ctbSlice[ctb] = _sliceAddressTs;
+            _ctbRegion[ctb] = _region;
             _ctbHeader[ctb] = _header;
+
+            // 9.3.1: a tile, and a tile's CTB row under wavefronts, start a substream with fresh contexts; a row's
+            // first CTB takes the contexts stored after the second CTB of the row above when that CTB is in the same
+            // slice and tile. qPY_PREV starts again at SliceQpY there too (8.6.1).
+            if (firstInTile || (sync && rowStart))
+            {
+                if (ts != start)
+                {
+                    NextSubstream();
+                    HevcContexts.Initialize(_contexts, _header.QpY);
+                }
+
+                if (!firstInTile && ctbY > 0 && ctbX + 1 < widthInCtbs && _ctbRegion[ctb - widthInCtbs + 1] == _region)
+                    _wppContexts.CopyTo(_contexts, 0);
+                _previousQpY = _header.QpY;
+            }
+
+            if (rowStart)
+                HeicCheckpoints.Check(HeicCheckpoint.CtuRow, ctbY, cancellationToken);
 
             int x0 = ctbX << _sps.Log2CtbSize;
             int y0 = ctbY << _sps.Log2CtbSize;
@@ -159,16 +237,47 @@ internal sealed class HevcPictureDecoder
 
             int end = _cabac.DecodeTerminate();
             _trace?.Add("end_of_slice_segment_flag", _cuX, _cuY, $" {end}");
-            ctb++;
+            if (sync && ctbX == tileLeft + 1)
+                _contexts.CopyTo(_wppContexts, 0);
             if (end != 0)
             {
                 _cabac.Finish();
+                if (_pps.DependentSliceSegmentsEnabled)
+                    _contexts.CopyTo(_segmentEndContexts, 0);
                 return;
             }
 
-            if (ctb >= _sps.PicSizeInCtbs)
-                throw Malformed("An HEVC slice segment's data continue past the picture's last CTB.");
+            if (ctbX + 1 == tileRight && (sync || ctbY + 1 == tileBottom))
+            {
+                if (_cabac.DecodeTerminate() == 0)
+                    throw Malformed("An HEVC substream does not end with end_of_subset_one_bit.");
+                _cabac.Finish();
+            }
         }
+    }
+
+    // The engine starts on the slice segment's next substream (entry points, 7.4.7.1).
+    private void NextSubstream()
+    {
+        _substream++;
+        if (_substream + 1 >= _substreamStarts.Length)
+            throw Malformed("An HEVC slice segment has more substreams than entry points.");
+        _substreamEnd = _substreamStarts[_substream + 1];
+        _cabac.Start(_data, _substreamStarts[_substream], _substreamEnd);
+    }
+
+    private bool FirstInTile(int ctb)
+    {
+        int tile = _ctbTile[ctb];
+        int widthInCtbs = _sps.PicWidthInCtbs;
+        return ctb % widthInCtbs == _pps.ColumnBoundaries[tile % _pps.TileColumns]
+            && ctb / widthInCtbs == _pps.RowBoundaries[tile / _pps.TileColumns];
+    }
+
+    private int TileColumnWidth(int ctb)
+    {
+        int column = _ctbTile[ctb] % _pps.TileColumns;
+        return _pps.ColumnBoundaries[column + 1] - _pps.ColumnBoundaries[column];
     }
 
     // Every CTB of the picture belongs to a decoded slice segment.
@@ -178,11 +287,16 @@ internal sealed class HevcPictureDecoder
             throw Malformed("An HEVC picture's slice segments do not cover all of its CTBs.");
     }
 
+    // sao_merge_left_flag and sao_merge_up_flag are sent when that CTB is in the slice and the tile, as 7.3.8.3 tests
+    // the slice: by raster address against SliceAddrRs.
     private void ReadSao(int ctb, int ctbX, int ctbY, int x0, int y0)
     {
         int widthInCtbs = _sps.PicWidthInCtbs;
-        int left = ctbX > 0 && _ctbSlice[ctb - 1] == _sliceAddress ? ctb - 1 : -1;
-        int up = ctbY > 0 && _ctbSlice[ctb - widthInCtbs] == _sliceAddress ? ctb - widthInCtbs : -1;
+        int left = ctbX > 0 && ctb - 1 >= _sliceAddressRs && _ctbTile[ctb - 1] == _ctbTile[ctb] ? ctb - 1 : -1;
+        int up =
+            ctbY > 0 && ctb - widthInCtbs >= _sliceAddressRs && _ctbTile[ctb - widthInCtbs] == _ctbTile[ctb]
+                ? ctb - widthInCtbs
+                : -1;
         Span<bool> enabled = [_header.SaoLuma, _header.SaoChroma, _header.SaoChroma];
         Span<int> depths = [_sps.BitDepthLuma, _sps.BitDepthChroma, _sps.BitDepthChroma];
         HevcSao.Read(_cabac, _contexts, Sao, ctb, left, up, enabled, Components, depths, _trace, x0, y0);
@@ -308,7 +422,7 @@ internal sealed class HevcPictureDecoder
             int side = c == 0 ? size : size / _sps.SubWidthC;
             int pcmDepth = c == 0 ? _sps.PcmBitDepthLuma : _sps.PcmBitDepthChroma;
             int shift = (c == 0 ? _sps.BitDepthLuma : _sps.BitDepthChroma) - pcmDepth;
-            if (bit + ((long)side * side * pcmDepth) > (long)_dataEnd * 8)
+            if (bit + ((long)side * side * pcmDepth) > (long)_substreamEnd * 8)
                 throw Malformed("An HEVC CU's PCM samples run past the end of its slice data.");
             ushort[] plane = _picture.Plane(c);
             int stride = c == 0 ? _picture.Width : _picture.ChromaWidth;
@@ -328,7 +442,7 @@ internal sealed class HevcPictureDecoder
             _trace?.Add("pcm_sample", x0, y0, $" {c} {string.Join(',', traced!)}");
         }
 
-        _cabac.Start(_data, (int)(bit >> 3), _dataEnd);
+        _cabac.Start(_data, (int)(bit >> 3), _substreamEnd);
         MarkReconstructed(x0, y0, size);
     }
 
@@ -691,20 +805,21 @@ internal sealed class HevcPictureDecoder
         HevcIntraPredictor.Predict(references, target, stride, log2Size, mode, cIdx == 0, bitDepth);
     }
 
-    // 6.4.1 for a neighbour the current block reads samples of: inside the picture, in the current slice, and already
-    // reconstructed.
-    private bool Reconstructed(int x, int y) => _reconstructed[Unit(x, y)] == _sliceAddress + 1;
+    // 6.4.1 for a neighbour the current block reads samples of: inside the picture, in the current slice and tile, and
+    // already reconstructed. A slice and a tile each take consecutive CTBs in tile scan, so the CTBs of one slice in
+    // one tile are a run that no other region shares, numbered from 1 as they start.
+    private bool Reconstructed(int x, int y) => _reconstructed[Unit(x, y)] == _region;
 
     // 6.4.1 for a left or above neighbour, which always precedes the current block in z-scan order: inside the
-    // picture and in the current slice.
+    // picture and in the current slice and tile.
     private bool Parsed(int x, int y) =>
         x >= 0
         && y >= 0
         && x < _sps.Width
         && y < _sps.Height
-        && _ctbSlice[((y >> _sps.Log2CtbSize) * _sps.PicWidthInCtbs) + (x >> _sps.Log2CtbSize)] == _sliceAddress;
+        && _ctbRegion[((y >> _sps.Log2CtbSize) * _sps.PicWidthInCtbs) + (x >> _sps.Log2CtbSize)] == _region;
 
-    private void MarkReconstructed(int x0, int y0, int size) => Fill(_reconstructed, x0, y0, size, _sliceAddress + 1);
+    private void MarkReconstructed(int x0, int y0, int size) => Fill(_reconstructed, x0, y0, size, _region);
 
     // 8.7.2.3: a coding or transform block's left and top sides are the edges deblocking may filter.
     private void MarkEdges(int x0, int y0, int size)

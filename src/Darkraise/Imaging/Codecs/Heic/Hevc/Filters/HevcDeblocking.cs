@@ -225,8 +225,8 @@ internal static class HevcDeblocking
 
     // Every edge of one direction: an edge lies along the left (vertical) or top (horizontal) side of a 4x4 unit on
     // the 8x8 grid that a coding or transform block starts at, and is filtered unless it is the picture's boundary,
-    // the slice of q0 turns deblocking off, or it is a slice boundary that slice does not filter across (HM's
-    // xSetLoopfilterParam and getPULeft/getPUAbove). Each 4x4 unit's side is one segment, with the QpY of its two units
+    // the slice of q0 turns deblocking off, it is a slice boundary that slice does not filter across, or a tile
+    // boundary the PPS does not filter across (HM's xSetLoopfilterParam and getPULeft/getPUAbove). Each 4x4 unit's side is one segment, with the QpY of its two units
     // and the offsets of q0's slice.
     private static void Filter(HevcPicture picture, HevcPictureDecoder maps, bool vertical, CancellationToken cancellationToken)
     {
@@ -235,6 +235,7 @@ internal static class HevcDeblocking
         ReadOnlySpan<byte> flags = maps.Flags;
         ReadOnlySpan<sbyte> qpY = maps.QpY;
         ReadOnlySpan<int> ctbSlice = maps.CtbSlice;
+        ReadOnlySpan<int> ctbTile = maps.CtbTile;
         ReadOnlySpan<HevcSliceHeader> ctbHeader = maps.CtbHeader;
         int unitsWide = maps.UnitsWide;
         int log2Ctb = sps.Log2CtbSize;
@@ -270,6 +271,8 @@ internal static class HevcDeblocking
                     int p = vertical ? q - 1 : q - unitsWide;
                     int ctbP = ((yP >> log2Ctb) * sps.PicWidthInCtbs) + (xP >> log2Ctb);
                     if (ctbSlice[ctbP] != ctbSlice[ctbQ] && !header.LoopFilterAcrossSlicesEnabled)
+                        continue;
+                    if (ctbTile[ctbP] != ctbTile[ctbQ] && !pps.LoopFilterAcrossTilesEnabled)
                         continue;
 
                     bool noP = Exempt(flags[p], pcmExempt);

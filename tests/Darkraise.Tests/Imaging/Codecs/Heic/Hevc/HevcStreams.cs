@@ -94,6 +94,39 @@ internal static class HevcStreams
         return units;
     }
 
+    // Access units, 7.4.2.4.4: one starts at each slice segment with first_slice_segment_in_pic_flag. Units after a
+    // picture's last slice segment belong to it while they are suffix units (end of sequence or bitstream, filler data,
+    // suffix SEI); the parameter sets and prefix SEI that follow lead the next access unit.
+    public static List<List<byte[]>> AccessUnits(List<byte[]> units)
+    {
+        var accessUnits = new List<List<byte[]>>();
+        List<byte[]>? current = null;
+        var pending = new List<byte[]>();
+        foreach (byte[] unit in units)
+        {
+            int type = (unit[0] >> 1) & 63;
+            if (HevcNalTypes.IsSlice(type))
+            {
+                if (current is null || (unit[2] & 0x80) != 0)
+                    accessUnits.Add(current = []);
+                current.AddRange(pending);
+                pending.Clear();
+                current.Add(unit);
+            }
+            else if (current is not null && pending.Count == 0 && type is 36 or 37 or 38 or HevcNalTypes.SuffixSei)
+            {
+                current.Add(unit);
+            }
+            else
+            {
+                pending.Add(unit);
+            }
+        }
+
+        current?.AddRange(pending);
+        return accessUnits;
+    }
+
     public static HevcRun Run(byte[] stream, HevcSyntaxTrace? trace = null)
     {
         var reader = new HevcHeaderReader(trace);
