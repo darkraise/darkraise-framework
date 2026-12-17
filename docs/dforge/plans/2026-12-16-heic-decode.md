@@ -303,7 +303,7 @@ Delivers: asked 1 · Changes: `Heic/Hevc/Transform/`, `Heic/Hevc/Intra/`
   substitution and filtering, planar, DC and 33 angular modes, chroma mode derivation.
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector"`
 
-### Phase 4a: CABAC engine and binarizations
+### Phase 4a: CABAC engine and binarizations (done)
 Delivers: asked 1 · Changes: `Heic/Hevc/Entropy/`
 - Context initialization tables and per-slice initialization, the arithmetic engine with bypass and terminate bins,
   every binarization (truncated Rice, exp-Golomb of order k, fixed length, the coefficient escape).
@@ -543,3 +543,26 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   one availability flag per sample. `intra.json` feeds unfiltered references to the predictors, so substitution,
   the filter decision, the [1 2 1] and strong filters and Table 8-2 are checked by `IntraVectorTests` against values
   worked out from H.265; the `strong-intra-smoothing` conformance streams cover them end to end in phase 4b.
+- 2026-12-17, phase 4a (build): `Hevc/Entropy/` holds `HevcCabacDecoder` (HM's `TDecBinCABAC` with its LPS,
+  renormalization and state-transition tables; a context is HM's state byte, pStateIdx << 1 | valMps), `HevcContexts`
+  (initialization and the context tables) and `HevcBinarization` (truncated unary, k-th order Exp-Golomb,
+  `coeff_abs_level_remaining` and the last significant position; a fixed-length code is `DecodeBypassBins`). The
+  engine reads a `byte[]` between an offset and an end, so phase 4b starts it per substream at the entry points and
+  after PCM samples; a read past the end is malformed, and `Finish` after a terminating bin of 1 refuses a last byte
+  without HM's stop-bit pattern (HM asserts it) and gives the position the next data starts at. HM's aligned bypass
+  path (`cabac_bypass_alignment`, a range extension) is not ported: at range 256 the general path gives the same bins.
+- 2026-12-17, phase 4a (build): `HevcContexts` keeps only each table's I-slice row (D2), laid out as HM's `TDecSbac`
+  lays out its context buffers, unused entries included (169 contexts, among them the range extensions' fifth chroma
+  cbf and transform-skip significance contexts), so phase 4b uses HM's indexes unchanged. Elements an intra slice never
+  sends (skip, merge, prediction mode, motion, `rqt_root_cbf`, the range extensions' RDPCM, cross-component and chroma
+  QP adjustment) have no block. The binarization vectors check the `INIT_LAST` row through `HevcContexts.Initialize`;
+  the other rows are checked end to end by phase 4b's syntax traces.
+- 2026-12-17, phase 4a (build): HM's prefix loops have no bound; here a `coeff_abs_level_remaining` prefix of more than
+  17 ones is malformed, since 7.4.9.11 keeps TransCoeffLevel within 16 bits and 18 ones start above 32767 at any Rice
+  parameter (`binarization.json` reaches 17), and an Exp-Golomb prefix that would leave 31 bits is malformed. So the
+  `escape-prefix` fault (33 ones) fails in the binarization; the `coeff-range` fault (a value raised by 40000) does so
+  only at Rice parameter 0, and otherwise reaches phase 4b's 16-bit level check. Check: `DARKRAISE_CONFORMANCE_GATES=commit <f>
+  "FullyQualifiedName~Heic.Hevc.CabacVector|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests"`:
+  680 of 681 passed, all 256 `cabac-init`, 160 `cabac` and 240 `binarization` cases and their coverage and malformed
+  facts; the failure is `Models/Editing`'s missing AOT check from `master` (handoff). `<f> "FullyQualifiedName~Heic"`
+  under the commit gate: 2,021 passed, 140 jctvc rows skipped; `tools/warnings.sh core Imaging/Codecs/Heic/`: 0.

@@ -102,7 +102,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 3 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 3 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 16: HEIC phase 4a — CABAC engine and binarizations
+### Phase 16: HEIC phase 4a — CABAC engine and binarizations (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 4a · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 4a as written there (D2).
 - Check: that phase's Check.
