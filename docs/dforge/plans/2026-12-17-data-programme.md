@@ -50,6 +50,7 @@ Delivers: asked 1 · Changes: `Data/Providers/SqlServer`, `Data/Sql`, saving, sc
 
 ### Phase 3: Findings sweep
 Delivers: asked 5 · Changes: tests first, then the data module
+- Plan: `docs/dforge/plans/2026-12-17-data-findings-sweep.md`, with every carried row's verdict in `2026-12-17-data-findings-sweep.rows.md`.
 - Timing-dependent tests and test memory, then defects and credential hygiene, then test gaps.
 - Check: every row under "Carried findings" assigned to this phase is fixed, or closed with its evidence.
 
