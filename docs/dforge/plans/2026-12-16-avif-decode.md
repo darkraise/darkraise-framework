@@ -835,3 +835,7 @@ may each take two sessions, split at the handoff.
   range; YCgCo-R; identity with subsampled chroma), as libavif's reformat does. Only two rows changed: the HDR
   Chimera file (nclx 9/16/10, BT.2020 constant luminance) is refused, its libavif difference recorded, and
   Summer_Nature_4k (no colr, no colour description) warns.
+- 2026-12-17 · phase 12 · The CDEF fix's failing case: libaom left CDEF off (`enable_cdef` 0) in every generated sb128
+  case, so none could show it. Two rows add `--aom enable-cdef=1`; `gen-sb128-smooth-cdef-d8` (four 128x128 blocks)
+  fails with `ModeInfoReader.cs` at `1cb0ab30f` (Y differs, in av1-streams and avif-decode) and passes with the fix.
+  `min-partition-size=128` was not needed.

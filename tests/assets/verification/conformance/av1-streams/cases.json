@@ -11203,6 +11203,60 @@
    }
   },
   {
+   "id": "gen-sb128-large-cdef-d8--item-1",
+   "file": "cases/items/gen-sb128-large-cdef-d8--item-1.obu",
+   "sha256": "254f06ffb510638042f444c33fb97d7cd0fd4ea0166289e070eaea00855711e1",
+   "bytes": 1590,
+   "origin": "item-1.obu of avif-decode's gen-sb128-large-cdef-d8",
+   "licence": "generated",
+   "classes": [
+    "item"
+   ],
+   "expected": {
+    "outcome": "decode",
+    "frames": 1
+   },
+   "ruling": "every frame decodes",
+   "frames": [
+    {
+     "width": 384,
+     "height": 296,
+     "depth": 8,
+     "layout": "420",
+     "grain": {
+      "y": "f02bd4774cfe48331002826f7a049843",
+      "u": "778392aec5257e8a5bf76c50e997a131",
+      "v": "cc8e7a498bbabbccead2c9182eb6a622"
+     },
+     "noGrain": {
+      "y": "f02bd4774cfe48331002826f7a049843",
+      "u": "778392aec5257e8a5bf76c50e997a131",
+      "v": "cc8e7a498bbabbccead2c9182eb6a622"
+     },
+     "frame": "2bd91a1fd8efdc4176da5fea977150a3"
+    }
+   ],
+   "uses": {
+    "blocks": 321,
+    "cdef": 1,
+    "cfl": 16,
+    "depth-8": 1,
+    "filter-intra": 56,
+    "key-frame": 1,
+    "layout-420": 1,
+    "profile-0": 1,
+    "restoration-wiener": 3,
+    "sb128": 1,
+    "tx-ADST_ADST": 67,
+    "tx-ADST_DCT": 64,
+    "tx-DCT_ADST": 63,
+    "tx-DCT_DCT": 175,
+    "tx-H_DCT": 5,
+    "tx-V_DCT": 1,
+    "tx-all-zero": 188
+   }
+  },
+  {
    "id": "gen-sb128-large-d8--item-1",
    "file": "cases/items/gen-sb128-large-d8--item-1.obu",
    "sha256": "9e57d339abc084e33a136377666ec8fb24c902407a0488d9e241b7ebc10eb163",
@@ -11254,6 +11308,53 @@
     "tx-H_DCT": 5,
     "tx-V_DCT": 1,
     "tx-all-zero": 188
+   }
+  },
+  {
+   "id": "gen-sb128-smooth-cdef-d8--item-1",
+   "file": "cases/items/gen-sb128-smooth-cdef-d8--item-1.obu",
+   "sha256": "96d37632e7819f07ad7b852ee5544dfb72892b9c09c6195595c27db5691ad2f0",
+   "bytes": 116,
+   "origin": "item-1.obu of avif-decode's gen-sb128-smooth-cdef-d8",
+   "licence": "generated",
+   "classes": [
+    "item"
+   ],
+   "expected": {
+    "outcome": "decode",
+    "frames": 1
+   },
+   "ruling": "every frame decodes",
+   "frames": [
+    {
+     "width": 256,
+     "height": 256,
+     "depth": 8,
+     "layout": "420",
+     "grain": {
+      "y": "f3a599e0c8a594aad7933a0e4d982c9a",
+      "u": "e5a43bd2f234694e09da20e51763387f",
+      "v": "599b50de7a30751e3712c911acd4e9ab"
+     },
+     "noGrain": {
+      "y": "f3a599e0c8a594aad7933a0e4d982c9a",
+      "u": "e5a43bd2f234694e09da20e51763387f",
+      "v": "599b50de7a30751e3712c911acd4e9ab"
+     },
+     "frame": "73bf0ac28fc698cced8871d107f2f66d"
+    }
+   ],
+   "uses": {
+    "blocks": 4,
+    "cdef": 1,
+    "depth-8": 1,
+    "key-frame": 1,
+    "layout-420": 1,
+    "profile-0": 1,
+    "restoration-wiener": 1,
+    "sb128": 1,
+    "tx-DCT_DCT": 15,
+    "tx-all-zero": 1
    }
   },
   {

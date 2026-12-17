@@ -1219,6 +1219,11 @@ def generated_cases():
     for name, source, quality in (("large", "photo-x2", "25"), ("smooth", "smooth", "40")):
         add(f"sb128-{name}-d8", "tool depth-8 layout-420 sb128", [source],
             ["--depth", "8", "--yuv", "420", "--speed", "2", "--quality", quality, "--aom", "sb-size=128"])
+        # libaom leaves CDEF off for these stills unless asked; with it on, a 128x128 block's CDEF index covers four
+        # 64x64 units.
+        add(f"sb128-{name}-cdef-d8", "tool depth-8 layout-420 sb128 cdef", [source],
+            ["--depth", "8", "--yuv", "420", "--speed", "2", "--quality", quality, "--aom", "sb-size=128",
+             "--aom", "enable-cdef=1"])
     for layout in ("400", "422", "444"):
         add(f"palette-{layout}-d8", f"tool depth-8 layout-{layout} palette", ["screen"],
             ["--depth", "8", "--yuv", layout] + FORCED[1][2])

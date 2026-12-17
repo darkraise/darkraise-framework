@@ -18279,6 +18279,125 @@
    ]
   },
   {
+   "id": "gen-sb128-large-cdef-d8",
+   "file": "cases/gen-sb128-large-cdef-d8.avif",
+   "sha256": "67ef786720f812206fb9f87823feabfe934b612fccc4fd1e8a03692f4877d565",
+   "bytes": 1865,
+   "origin": "generated",
+   "licence": "generated",
+   "classes": [
+    "tool",
+    "depth-8",
+    "layout-420",
+    "sb128",
+    "cdef"
+   ],
+   "recipe": {
+    "sources": [
+     "photo-x2"
+    ],
+    "options": [
+     "--depth",
+     "8",
+     "--yuv",
+     "420",
+     "--speed",
+     "2",
+     "--quality",
+     "25",
+     "--aom",
+     "sb-size=128",
+     "--aom",
+     "enable-cdef=1"
+    ]
+   },
+   "facts": {
+    "width": 384,
+    "height": 296,
+    "depth": 8,
+    "layout": "420",
+    "range": "full",
+    "cicp": [
+     1,
+     13,
+     6
+    ],
+    "icc": 0,
+    "alpha": false,
+    "premultiplied": false,
+    "clap": null,
+    "irot": -1,
+    "imir": -1,
+    "frames": 1,
+    "repetition_count": 0,
+    "timescale": 1,
+    "durations": [
+     1
+    ],
+    "planes": [
+     {
+      "width": 384,
+      "height": 296,
+      "y": "f02bd4774cfe48331002826f7a049843",
+      "u": "778392aec5257e8a5bf76c50e997a131",
+      "v": "cc8e7a498bbabbccead2c9182eb6a622",
+      "a": null
+     }
+    ]
+   },
+   "expected": {
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
+   },
+   "ruling": "the primary item decodes",
+   "primary": 1,
+   "payloads": [
+    {
+     "name": "item-1.obu",
+     "role": "primary",
+     "frames": [
+      {
+       "width": 384,
+       "height": 296,
+       "depth": 8,
+       "layout": "420",
+       "grain": {
+        "y": "f02bd4774cfe48331002826f7a049843",
+        "u": "778392aec5257e8a5bf76c50e997a131",
+        "v": "cc8e7a498bbabbccead2c9182eb6a622"
+       },
+       "noGrain": {
+        "y": "f02bd4774cfe48331002826f7a049843",
+        "u": "778392aec5257e8a5bf76c50e997a131",
+        "v": "cc8e7a498bbabbccead2c9182eb6a622"
+       },
+       "frame": "2bd91a1fd8efdc4176da5fea977150a3"
+      }
+     ],
+     "uses": {
+      "blocks": 321,
+      "cdef": 1,
+      "cfl": 16,
+      "depth-8": 1,
+      "filter-intra": 56,
+      "key-frame": 1,
+      "layout-420": 1,
+      "profile-0": 1,
+      "restoration-wiener": 3,
+      "sb128": 1,
+      "tx-ADST_ADST": 67,
+      "tx-ADST_DCT": 64,
+      "tx-DCT_ADST": 63,
+      "tx-DCT_DCT": 175,
+      "tx-H_DCT": 5,
+      "tx-V_DCT": 1,
+      "tx-all-zero": 188
+     }
+    }
+   ]
+  },
+  {
    "id": "gen-sb128-large-d8",
    "file": "cases/gen-sb128-large-d8.avif",
    "sha256": "eace728ea3ef5fab85d7894218a6fe4ecb83913844c87371ee4ae2d139adf57f",
@@ -18390,6 +18509,118 @@
       "tx-H_DCT": 5,
       "tx-V_DCT": 1,
       "tx-all-zero": 188
+     }
+    }
+   ]
+  },
+  {
+   "id": "gen-sb128-smooth-cdef-d8",
+   "file": "cases/gen-sb128-smooth-cdef-d8.avif",
+   "sha256": "8dfc36ed5cd178837c5ef9ce854a7089d0219b8ad4ddb578973da4483367b905",
+   "bytes": 391,
+   "origin": "generated",
+   "licence": "generated",
+   "classes": [
+    "tool",
+    "depth-8",
+    "layout-420",
+    "sb128",
+    "cdef"
+   ],
+   "recipe": {
+    "sources": [
+     "smooth"
+    ],
+    "options": [
+     "--depth",
+     "8",
+     "--yuv",
+     "420",
+     "--speed",
+     "2",
+     "--quality",
+     "40",
+     "--aom",
+     "sb-size=128",
+     "--aom",
+     "enable-cdef=1"
+    ]
+   },
+   "facts": {
+    "width": 256,
+    "height": 256,
+    "depth": 8,
+    "layout": "420",
+    "range": "full",
+    "cicp": [
+     1,
+     13,
+     6
+    ],
+    "icc": 0,
+    "alpha": false,
+    "premultiplied": false,
+    "clap": null,
+    "irot": -1,
+    "imir": -1,
+    "frames": 1,
+    "repetition_count": 0,
+    "timescale": 1,
+    "durations": [
+     1
+    ],
+    "planes": [
+     {
+      "width": 256,
+      "height": 256,
+      "y": "f3a599e0c8a594aad7933a0e4d982c9a",
+      "u": "e5a43bd2f234694e09da20e51763387f",
+      "v": "599b50de7a30751e3712c911acd4e9ab",
+      "a": null
+     }
+    ]
+   },
+   "expected": {
+    "outcome": "decode",
+    "frames": 1,
+    "warnings": []
+   },
+   "ruling": "the primary item decodes",
+   "primary": 1,
+   "payloads": [
+    {
+     "name": "item-1.obu",
+     "role": "primary",
+     "frames": [
+      {
+       "width": 256,
+       "height": 256,
+       "depth": 8,
+       "layout": "420",
+       "grain": {
+        "y": "f3a599e0c8a594aad7933a0e4d982c9a",
+        "u": "e5a43bd2f234694e09da20e51763387f",
+        "v": "599b50de7a30751e3712c911acd4e9ab"
+       },
+       "noGrain": {
+        "y": "f3a599e0c8a594aad7933a0e4d982c9a",
+        "u": "e5a43bd2f234694e09da20e51763387f",
+        "v": "599b50de7a30751e3712c911acd4e9ab"
+       },
+       "frame": "73bf0ac28fc698cced8871d107f2f66d"
+      }
+     ],
+     "uses": {
+      "blocks": 4,
+      "cdef": 1,
+      "depth-8": 1,
+      "key-frame": 1,
+      "layout-420": 1,
+      "profile-0": 1,
+      "restoration-wiener": 1,
+      "sb128": 1,
+      "tx-DCT_DCT": 15,
+      "tx-all-zero": 1
      }
     }
    ]
