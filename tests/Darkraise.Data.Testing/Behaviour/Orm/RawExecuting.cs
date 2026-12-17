@@ -199,6 +199,9 @@ public static class RawExecuting
             "the row the failed INSERT collided with"
         );
         Check.Equal(0L, await CountAsync(scope, "b", cancellation).ConfigureAwait(false), "rows the failed INSERT wrote");
+
+        await RawProcedures.SentOnceAsync(server, cancellation).ConfigureAwait(false);
+        await RawProcedures.LateFailureAsync(server, cancellation).ConfigureAwait(false);
     }
 
     private static async Task<long> CountAsync(ServerScope scope, string code, CancellationToken cancellation)

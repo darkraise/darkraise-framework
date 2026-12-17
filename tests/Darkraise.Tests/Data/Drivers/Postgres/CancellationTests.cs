@@ -14,8 +14,10 @@ public sealed class CancellationTests
     private const int Int4 = 23;
     private static readonly byte[] Key = [1, 2, 3, 4];
 
-    [Fact]
-    public async Task Timeout_sends_cancel_to_the_same_endpoint()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Timeout_sends_cancel_to_the_same_endpoint(bool mayCommitUnseen)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var cancels = new ConcurrentQueue<(int ProcessId, byte[] Key)>();
@@ -53,13 +55,18 @@ public sealed class CancellationTests
         };
         await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+        if (mayCommitUnseen)
+        {
+            command.MayCommitUnseen();
+        }
+
         command.Timeout = TimeSpan.FromMilliseconds(200);
         DatabaseTimeoutException failure = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
             command.ExecuteAsync(timeout.Token).AsTask()
         );
 
         Assert.False(failure.IsTransient);
-        Assert.False(failure.OutcomeUnknown);
+        Assert.Equal(mayCommitUnseen, failure.OutcomeUnknown);
         Assert.Equal("57014", Assert.IsType<DatabaseServerException>(failure.InnerException).SqlState);
         (int processId, byte[] key) = Assert.Single(cancels);
         Assert.Equal(1, resolves);

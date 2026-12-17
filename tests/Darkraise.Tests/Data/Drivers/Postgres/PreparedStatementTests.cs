@@ -209,6 +209,51 @@ public sealed class PreparedStatementTests
         }
     }
 
+    // A procedure raises the error itself after a part of it committed, so the driver leaves the call to the caller.
+    [Fact]
+    public async Task A_statement_that_may_commit_unseen_is_not_sent_again()
+    {
+        var stream = new ScriptedStream(
+            Backend.Join(
+                Unnamed(1),
+                Preparing(1),
+                Error("0A000", "RevalidateCachedQuery", "cached plan must not change result type"),
+                Ready('I'),
+                Closed(),
+                Error("40P01", "DeadLockReport", "deadlock detected"),
+                Ready('I'),
+                Error("40P01", "DeadLockReport", "deadlock detected"),
+                Ready('I')
+            )
+        );
+        var pipelines = new Pipelines(stream);
+        await using PostgresConnection connection = PostgresConnection.ForStream(stream, Options(maxAutoPrepare: 64));
+        await RunAsync(connection, "CALL p()");
+        await RunAsync(connection, "CALL p()");
+        pipelines.Next();
+
+        DatabaseServerException stale = await Failure(connection, mark: true);
+        Assert.Equal(("0A000", true, false), (stale.SqlState, stale.OutcomeUnknown, stale.IsTransient));
+        Assert.Equal("BES", pipelines.Next().Types);
+
+        // The stale statement left the cache, and the mark is the command's own.
+        DatabaseServerException marked = await Failure(connection, mark: true);
+        Assert.Equal(("40P01", true, false), (marked.SqlState, marked.OutcomeUnknown, marked.IsTransient));
+        DatabaseServerException plain = await Failure(connection, mark: false);
+        Assert.Equal(("40P01", false, true), (plain.SqlState, plain.OutcomeUnknown, plain.IsTransient));
+
+        static Task<DatabaseServerException> Failure(PostgresConnection connection, bool mark)
+        {
+            DatabaseCommand command = connection.CreateCommand("CALL p()");
+            if (mark)
+            {
+                command.MayCommitUnseen();
+            }
+
+            return Assert.ThrowsAsync<DatabaseServerException>(() => command.ExecuteAsync().AsTask());
+        }
+    }
+
     [Fact]
     public async Task Repeated_prepared_executions_allocate_alike()
     {

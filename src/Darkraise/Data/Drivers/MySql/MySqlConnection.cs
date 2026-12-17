@@ -39,6 +39,9 @@ internal sealed class MySqlConnection : DatabaseConnection
     private MySqlRowReader? _openReader;
     private int _disposed;
     private bool _broken;
+
+    // The caller's statement was sent outside a transaction and may have committed a part by itself.
+    private bool _commitsUnseen;
     private string? _brokenReason;
     private MySqlTransaction? _transaction;
     private readonly CommandCancellation _cancellation;
@@ -147,6 +150,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     // Starts a command under its timeout (DatabaseCommand.Timeout, else Default Command Timeout; zero means none).
     internal void BeginCommand(TimeSpan? timeout = null)
     {
+        _commitsUnseen = false;
         _commandTimeout = Bounded(timeout ?? _options.DefaultCommandTimeout);
         if (!_killConnection)
         {
@@ -429,7 +433,11 @@ internal sealed class MySqlConnection : DatabaseConnection
     // in the same write, so no other command ever runs more than one statement. Outside an explicit transaction the
     // batch's wrap surrounds it, which makes its DML all-or-nothing and costs a second round trip for the closing write.
     // MySQL stops a script at its first error; its rows are read and dropped, and the affected counts summed.
-    internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    internal override async ValueTask<long> ExecuteScriptAsync(
+        string sql,
+        bool mayCommitUnseen,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(sql);
         CheckIdle();
@@ -455,6 +463,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _writer.EndPacket();
             byte scriptAnswer = _writer.SequenceId;
             WriteSetOption(MultiStatementsOff);
+            _commitsUnseen = mayCommitUnseen && !InTransaction;
             int answers = 3 + (wrap is null ? 0 : BatchWrap.PrefixAnswers);
             await SendWrittenAsync(answers, prepares: 0, several: true, cancellationToken).ConfigureAwait(false);
             if (wrap is not null)
@@ -551,14 +560,17 @@ internal sealed class MySqlConnection : DatabaseConnection
     // once and cached (spec §3.4), executed with its parameters in binary; a statement the server refuses to prepare
     // runs through COM_QUERY. Outside an explicit transaction a statement the server lost (1243) or wants re-prepared
     // (1615) is prepared and run once more, since its answer began with the error and nothing reached the caller.
+    // A statement that may commit unseen is never run again: a procedure can raise either error itself.
     // Under ForceTextProtocolForTest a statement without parameters goes through COM_QUERY instead.
     internal async ValueTask<MySqlRowReader> ExecuteAsync(
         string sql,
         MySqlParameterWriter parameters,
         TimeSpan? timeout,
+        bool mayCommitUnseen,
         CancellationToken cancellationToken
     )
     {
+        mayCommitUnseen &= !InTransaction;
         CheckIdle();
         BeginCommand(timeout);
         CheckPacketSize(1 + Encoding.UTF8.GetByteCount(sql), statementIndex: null);
@@ -571,6 +583,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                 throw new NotSupportedException("The text protocol carries no parameters; this statement has some.");
             }
 
+            _commitsUnseen = mayCommitUnseen;
             return await QueryReaderAsync(sql, cancellationToken).ConfigureAwait(false);
         }
 
@@ -578,6 +591,8 @@ internal sealed class MySqlConnection : DatabaseConnection
         {
             PreparedStatements.Entry statement = await PrepareAsync(sql, parameters.Count, cancellationToken)
                 .ConfigureAwait(false);
+            // A refused COM_STMT_PREPARE ran nothing, so its error keeps its own outcome.
+            _commitsUnseen = mayCommitUnseen;
             if (statement.IsRefused)
             {
                 return await QueryReaderAsync(sql, cancellationToken).ConfigureAwait(false);
@@ -630,7 +645,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                     close: e.ErrorNumber == ErrorCodes.NeedReprepare && statement.IsCached,
                     _pendingCloses
                 );
-                if (rerun || InTransaction)
+                if (rerun || InTransaction || mayCommitUnseen)
                 {
                     throw;
                 }
@@ -680,7 +695,9 @@ internal sealed class MySqlConnection : DatabaseConnection
             _broken = true;
         }
 
-        return _cancellation.Answered(ServerErrors.ToException(error, _options, statementIndex, committedBefore));
+        return _cancellation.Answered(
+            ServerErrors.ToException(error, _options, statementIndex, committedBefore || _commitsUnseen)
+        );
     }
 
     // An OK packet: of the caller's statement at the given index, which the wrap and the transaction watch, or (null)

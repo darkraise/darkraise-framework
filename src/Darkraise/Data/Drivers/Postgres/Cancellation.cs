@@ -175,7 +175,7 @@ internal sealed class CommandCancellation(PostgresConnection connection) : IDisp
             : new DatabaseTimeoutException(
                 "The command did not finish within its timeout; the server stopped it.",
                 isTransient: false,
-                outcomeUnknown: false,
+                outcomeUnknown: error.OutcomeUnknown,
                 error
             );
     }

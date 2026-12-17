@@ -141,6 +141,11 @@ run such a text uncomposed or through `ExecuteSqlAsync` ([`RelationalQueryableEx
 **One statement per text with holes.** A text with holes is one statement; a script of several runs only without
 holes ([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
 
+**Stored procedures.** On PostgreSQL and MySQL a raw text that begins with `CALL` is not retried once it was sent, where
+EF Core sends it again after a deadlock and repeats what the procedure had committed: its failure has `OutcomeUnknown`.
+Call a procedure that does not commit by itself in a transaction of yours inside `CreateExecutionStrategy().ExecuteAsync`
+to keep the retries. A procedure that fails after its first result set fails `SqlQuery` and `FromSql`.
+
 **Row counts.** `ExecuteSqlAsync` saturates at `int.MaxValue`, and a text that changes no row returns 0, not -1
 ([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
 

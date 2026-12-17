@@ -24,12 +24,13 @@ public sealed class CancellationTests
 
     [Theory]
     [InlineData(Outcome.Interrupted, false)]
+    [InlineData(Outcome.Interrupted, false, true)]
     [InlineData(Outcome.Interrupted, true)]
     [InlineData(Outcome.Completes, false)]
     [InlineData(Outcome.Completes, true)]
     [InlineData(Outcome.NoAnswer, false)]
     [InlineData(Outcome.NoAnswer, true)]
-    public async Task Kill_outcomes(Outcome outcome, bool byToken)
+    public async Task Kill_outcomes(Outcome outcome, bool byToken, bool mayCommitUnseen = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var killed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -85,6 +86,11 @@ public sealed class CancellationTests
         await using (connection)
         {
             DatabaseCommand command = connection.CreateCommand("SELECT 1 FROM probe_one WHERE SLEEP(10) = 0");
+            if (mayCommitUnseen)
+            {
+                command.MayCommitUnseen();
+            }
+
             using var cancel = new CancellationTokenSource();
             if (byToken)
             {
@@ -107,7 +113,7 @@ public sealed class CancellationTests
                     {
                         DatabaseTimeoutException e = await Assert.ThrowsAsync<DatabaseTimeoutException>(() => run);
                         Assert.False(e.IsTransient);
-                        Assert.False(e.OutcomeUnknown);
+                        Assert.Equal(mayCommitUnseen, e.OutcomeUnknown);
                     }
 
                     Assert.Equal(["1"], await ReadAllAsync(connection.CreateCommand("SELECT 1"), timeout.Token));

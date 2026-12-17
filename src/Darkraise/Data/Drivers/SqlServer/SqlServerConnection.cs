@@ -382,8 +382,13 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     // A caller's script as one SQL batch at session scope (spec §3.4 Scripts). Outside any transaction it runs in the
     // wrap whatever its statement count, so its DML is all-or-nothing; a statement SQL Server refuses inside a
-    // transaction (CREATE DATABASE, BACKUP, RECONFIGURE) therefore fails with 226. Rows are read and dropped.
-    internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    // transaction (CREATE DATABASE, BACKUP, RECONFIGURE) therefore fails with 226. Rows are read and dropped. The wrap
+    // sees every commit inside the script, so mayCommitUnseen adds nothing.
+    internal override async ValueTask<long> ExecuteScriptAsync(
+        string sql,
+        bool mayCommitUnseen,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(sql);
         CheckReady();

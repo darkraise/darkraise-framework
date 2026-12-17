@@ -735,10 +735,17 @@ internal abstract class SqlDialect
     public virtual bool SavepointLeadsScript => true;
 
     /// <summary>
-    /// Whether a raw text with parameters may hold several statements, each committing alone outside a transaction. It then
-    /// runs in a transaction of the driver's, so that a failure leaves nothing and a retry applies nothing twice.
+    /// Whether <c>ExecuteSqlAsync</c> runs a text with parameters in a transaction of the driver's when none is open: such a
+    /// text may hold several statements, each committing alone, so a failure leaves nothing and a retry applies nothing
+    /// twice.
     /// </summary>
-    public virtual bool RawTextMayCommitInParts => false;
+    public virtual bool RawTextRunsInDriverTransaction => false;
+
+    /// <summary>
+    /// Whether <paramref name="sql"/>, a raw text sent with nothing composed and no transaction open, may commit a part that
+    /// neither its answer nor its error tells. A failure of it then has an unknown outcome and is not retried.
+    /// </summary>
+    public virtual bool RawTextMayCommitInParts(string sql) => false;
 
     /// <summary>Whether a save's inserts and foreign-key updates connected by read-back values may run as one statement.</summary>
     public virtual bool SupportsChainedSaves => false;

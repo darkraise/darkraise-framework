@@ -241,7 +241,7 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
                 : new DatabaseTimeoutException(
                     "The command did not finish within its timeout; the server stopped it.",
                     isTransient: false,
-                    outcomeUnknown: false,
+                    outcomeUnknown: error.OutcomeUnknown,
                     error
                 );
         }

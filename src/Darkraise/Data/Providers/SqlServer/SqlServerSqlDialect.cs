@@ -597,8 +597,11 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     public override bool SavepointLeadsScript => false;
 
     /// <inheritdoc/>
+    public override bool RawTextRunsInDriverTransaction => true;
+
+    /// <inheritdoc/>
     // NOCOUNT hides the counts by which the driver would know that a statement of the text had committed.
-    public override bool RawTextMayCommitInParts => true;
+    public override bool RawTextMayCommitInParts(string sql) => true;
 
     /// <inheritdoc/>
     public override bool SupportsArrayParameters => false;
