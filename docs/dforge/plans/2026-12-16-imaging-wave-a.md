@@ -3,7 +3,7 @@
 **Asked:** 1. Build the four approved wave A plans in one auto run in the home worktree, one after another: AVIF decode (`docs/dforge/plans/2026-12-16-avif-decode.md`), HEIC decode (`docs/dforge/plans/2026-12-16-heic-decode.md`), JPEG XL decode (`docs/dforge/plans/2026-12-16-jpeg-xl-decode.md`), text shaping (`docs/dforge/plans/2026-12-16-text-shaping.md`) 2. Each epic delivers its own plan's asked items and ends with its own verification report
 **Panel:** none for this plan: it adds no work, it orders four plans each reviewed by the panel (see their Panel lines)
 **Approved:** 2026-12-16 by the owner (order AVIF, HEIC, JPEG XL, shaping; no early merge; one wave branch merged at epic boundaries when the owner chooses)
-**Closed:** filled when the owner accepts the last report or gives the plan up
+**Closed:** <the date and why, once the owner accepts the last report or gives the plan up>
 
 ## What reading found
 
@@ -15,9 +15,10 @@
 
 - D1: One branch, `feat/imaging-wave-a`, in the home worktree `/root/repositories/darkraise-framework-imaging`, cut from `master` at `8edf3bb4b`. The branch is linear, so the owner can merge it into `master` at any epic boundary.
 - D2: A phase here is the epic plan's phase of the same name, built exactly as that plan writes it: its Delivers, Changes, steps and Check apply, and its decisions, rules and Log are that plan's. The session marks the phase heading in both plans (`(building from <sha7>)`, then `(done)` in the phase's commit) and logs build decisions in the epic plan's Log.
-- D3: An epic's Verify phase runs dforge:verifying on that epic plan and writes its `<epic>.verify.md`. Gates its plan sends to CI are reported as left to CI. The run goes on to the next epic when the report is written; a report's open gaps go to the owner in that report, not into the next epic.
+- D3: An epic's Verify phase runs dforge:verifying on that epic plan and writes its `<epic>.verify.md`. Gates its plan sends to CI are reported as left to CI. The run goes on to the next epic when the report is written; a report's open gaps go to the owner in that report, not into the next epic. An epic report's `**Plan:**` line names its epic plan alone, never this one, because the cockpit takes a report that names this plan for this plan's own.
 - D4: The run pushes nothing and merges nothing. The owner pushes the wave branch for CI push runs and nightlies and merges finished epics into `master`, or asks a session to with `ALLOW_PUSH=1`.
 - D5: One handoff note for the run, `docs/dforge/plans/2026-12-16-imaging-wave-a.handoff.md`, naming the epic plan and phase in hand.
+- D6: After phase 51, the run's last session runs dforge:verifying on this plan and writes `docs/dforge/plans/2026-12-16-imaging-wave-a.verify.md`: Acceptance A1 and A2 checked, its Gates rows taken from the four epic reports, no long gate run again.
 - Out of scope: anything none of the four plans asks for.
 - Rules: `CLAUDE.md`, the four plans, `docs/dforge/gates.md`, the HEIF rulings record.
 
@@ -284,7 +285,7 @@ Delivers: asked 2 for `2026-12-16-text-shaping.md` · Changes: `docs/dforge/plan
 
 ## Sessions
 
-One phase per session, phases 1 to 51 in order; any phase may split at a handoff, as its epic plan allows · each session ends with the run's handoff note (D5).
+Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5: 20 · Session 6: 21 · Session 7: 21 · Session 8: 22 · Session 9: 22 · Session 10: 23 · Session 11: 24 · Session 12: 24 · Session 13: 25 · Session 14: 25 · Session 15: 26 · Session 16: 26 · Session 17: 27 · Session 18: 27 · Session 19: 28 · Session 20: 28 · Session 21: 29 · Session 22: 29 · Session 23: 30 · Session 24: 30 · Session 25: 31 · Session 26: 31 · Session 27: 32 · Session 28: 32 · Session 29: 33 · Session 30: 33 · Session 31: 34 · Session 32: 34 · Session 33: 35 · Session 34: 35 · Session 35: 36 · Session 36: 36 · Session 37: 37 · Session 38: 38 · Session 39: 38 · Session 40: 39 · Session 41: 39 · Session 42: 40 · Session 43: 40 · Session 44: 41 · Session 45: 41 · Session 46: 42 · Session 47: 42 · Session 48: 43 · Session 49: 43 · Session 50: 44 · Session 51: 44 · Session 52: 45 · Session 53: 45 · Session 54: 46 · Session 55: 46 · Session 56: 47 · Session 57: 47 · Session 58: 48 · Session 59: 48 · Session 60: 49 · Session 61: 49 · Session 62: 50 · Session 63: 50 · Session 64: 51 · Session 65: Verify — session 1 stands for the sessions that built phases 1 to 18 (handoffs 1 to 29). Each later build phase is given two sessions and each epic Verify phase one, so the auto run's session cap (planned plus three) holds the splits a phase may take at a handoff, as its epic plan allows; a phase that ends in one session leaves its second unused. Every session ends with the run's handoff note (D5); the last one is the wave Verify (D6).
 
 ## Acceptance
 
@@ -294,6 +295,7 @@ One phase per session, phases 1 to 51 in order; any phase may split at a handoff
 ## Gates
 
 - Each epic plan's Gates, run in its Verify phase; those its plan leaves to CI are reported as left to CI until the owner pushes the wave branch (D4).
+- The wave Verify (D6) runs none of them again: its report copies each epic report's gate results.
 
 ## Log
 
