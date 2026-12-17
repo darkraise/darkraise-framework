@@ -1,4 +1,4 @@
-# Imaging wave A handoff 41 — 2026-12-18
+# Imaging wave A handoff 42 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -13,26 +13,63 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `90f16c6eb` (phase 28) and `d8efd3e46` (the `PointD` guard fix); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-28 done; next is phase 29 (JPEG XL phase 6,
-  VarDCT core), session 21 (session 20, phase 28's second, went unused). Build it as
-  `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 6 writes; mark both headings `(building from <sha7>)` first.
-  Its rows: `synth-vardct-d1`, `-d4`, `-gray`, `-groups` (commit corpus only). The commit set's LFS objects are pulled
-  and `jpeg-xl-full` is materialized in this checkout.
+  `0140a2572` (phase 6a); nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-28 done; phase 29 (JPEG XL phase 6, VarDCT
+  core) is `(building from 619b536)` in both plans and split at the handoff budget: 6a is committed (Log line in the
+  JPEG XL plan), 6b is next, session 22. Its rows: `synth-vardct-d1`, `-d4`, `-gray`, `-groups` (commit corpus, all
+  `RGB_D65_SRG_Rel_SRG` or gray sRGB, 8-bit, XYB; references are sRGB-encoded floats, unclamped).
+- 6a gave `VarDct/`: `JxlDctScales` (Wc multipliers, resample scales), `JxlDct` (`ScaledIdct(rows, cols, from,
+  fromOffset, to, toOffset, toStride, scratch)` overwrites `from`; `ScaledDct(rows, cols, from, off, stride, to, toOff,
+  scratch, scratchOff)`; `ScratchSize`), `JxlAcStrategy` (type enum, covered blocks, `NaturalCoeffOrder`),
+  `JxlCoeffOrder` (`Decode(reader, usedOrders, usedAcs, order)`, `Offset(ord, c)`, `Size(usedAcs)`, `StrategyOrder`),
+  `JxlBlockContextMap` (`Read`, `Context`, `NonZeroContext`, `ZeroDensityContextsOffset`, `ZeroDensityContext`,
+  `NumAcContexts`). None is called yet.
 - libjxl 0.11.2 source: `~/.cache/darkraise-conformance/ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea.tar.gz`
   (extract to the session scratchpad); `cjxl`/`djxl`/`jxlinfo` in `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`.
-- What phases 4-5 left for phase 6 to build on:
-  - `Frames/JxlFrameDecoder.Decode` runs the sections in order (LF global with `ReadDcQuant`, LF groups, HF global,
-    pass groups) for modular frames only; `RefuseWhatIsNotBuilt` lists what each later phase lifts (VarDCT, XYB and
-    YCbCr are phase 6's; spot colours and upsampled extra channels phase 9's).
-  - `Modular/JxlModularFrame`: `ModularDcStream`/`ModularAcStream` ids, `DecodeGroup` (min/max shift brackets) and
-    `Finish` (undo transforms, then colour and extra planes as float, `int_to_float` for float samples). VarDCT needs
-    its modular DC, AC metadata and quant-table streams (ids already laid out) and dec_modular.cc's XYB branch of
-    `ModularImageToDecodedRect` (`MultiplySum`, the DC quant factors) for the modular part of a VarDCT frame.
-  - `JxlDecodedFrame(Width, Height, Color, Extra)` feeds `Render/JxlImageOutput.Write`, which delivers colour plus
-    alpha (or black, as inverted CMYK) and writes 8-bit output with libjxl's dither.
-  - `JxlChannel` is a placeholder until allocated; `JxlDecodeBudget.Release` gives back replaced buffers.
-  - `JpegXlChecks` has 5 checks (pinned count 199 in four workflow lines and `CheckRegistryTests`).
+- What 6b ports, and what reading found (so it need not be re-read in full):
+  - `dec_frame.cc` ProcessDCGlobal: (patches, splines, noise: phase 9) then `DequantMatrices::DecodeDC` (keep the three
+    `dc_quant` values; `JxlFrameDecoder.ReadDcQuant` discards them today), then for VarDCT `DecodeGlobalDCInfo`:
+    `Quantizer::Decode` (global_scale U32(BitsOffset(11,1), (11,2049), (12,4097), (16,8193)), quant_dc U32(Val 16,
+    BitsOffset(5,1), (8,1), (16,1))), `JxlBlockContextMap.Read`, `ColorCorrelation::DecodeDC` (bit; else color_factor
+    U32(Val 84, Val 256, BitsOffset(8,2), (16,258)), F16 base x and b (|v| <= 4), two bytes - 128), then the modular
+    global info. Quantizer numerics: `inv_global_scale = (float)(65536.0 / global_scale)`, `global_scale_float =
+    (float)(global_scale / 65536.0)`, `inv_quant_dc = inv_global_scale / quant_dc` (float), `mul_dc[c] = inv_quant_dc *
+    dc_quant[c]`. Colour correlation base: color_factor 84, scale `1f / factor`, base x 0, base b 1.0 (kYToBRatio, also
+    for non-XYB: the decoder's map is created with XYB true), `YtoXRatio(f) = base_x + f * scale`; `dc_factors[0]` and
+    `[2]` from ytox_dc and ytob_dc.
+  - ProcessDCGroup: `DecodeVarDCTDC` (2 bits extra precision, `mul = 1f / (1 << p)`; a 3-channel image of the DC group's
+    block rect, channel order Y, X, B (`c < 2 ? c ^ 1 : c`), stream id 1 + group, global tree, undo transforms), then
+    the modular DC group as today, then `DecodeAcMetadata` (`count = ReadBits(CeilLog2Nonzero(w*h)) + 1`; 4 channels:
+    ytox and ytob maps (ceil(w/8) x ceil(h/8), shift 3), strategies and qf (count x 2), sharpness (w x h); stream id
+    1 + 2 * numDcGroups + group; clamp the maps to int8; per block: sharpness 0-7, skip already-valid blocks, validate
+    the strategy and that it stays inside its 256 group and the image, set it, `qf = 1 + clamp(row2[num], 0, 255)`,
+    collect used_acs). `compressed_dc.cc` `DequantDC` (444: `in_y = q_y * (mul_dc[1] * mul)`, x and b fused with the
+    cfl dc factors; `quant_dc` bucket bytes when `num_dc_ctxs > 1`) and, after all DC groups, `AdaptiveDCSmoothing`
+    unless flag SkipAdaptiveDcSmoothing (w1 0.20345139757231578f, w2 0.0334829185968739f, w0 = 1 - 4(w1 + w2); fused
+    as written; gap starts 0.5; edges copied).
+  - ProcessACGlobal: `DequantMatrices::Decode` (bit all-default, else 17 encodings: 3-bit mode; library, ID, DCT2,
+    DCT4, DCT4X8, AFV (x64 on the first 6 weights), DCT (bands: 4-bit count + 1, F16s, first *64), RAW (F16 den, a
+    modular stream id 1 + 3 * numDcGroups + table, 3 channels of 8*sx x 8*sy, all > 0)); EnsureComputed per used
+    table (`GetQuantWeights` with fused `dx*dx + dy2`, `FastPowf` from base/fast_math-inl.h, then table = 1 / weight
+    and the LLF entries of inv_table zeroed); `num_histograms = 1 + ReadBits(CeilLog2Nonzero(numGroups))`; per pass:
+    used_orders U32(Val 0x5F, Val 0x13, Val 0, Bits 13), `JxlCoeffOrder.Decode`, histograms over `num_histograms *
+    NumAcContexts` contexts; a context past them (up to 16 more) maps to cluster 0.
+  - dec_group.cc: per group a histogram selector (`CeilLog2Nonzero(num_histograms)` bits), one ANS decoder per pass,
+    non-zero counts predicted from top and left (32 default); `qf_row[sbx]` and `qdc_row[bx]`; coefficients added
+    `(magnitude ^ (neg - 1)) << shift`; ANS final state checked. Dequant: `scaled = inv_global_scale / quant`; x and b
+    multipliers `MathF.Pow(0.8f, x_qm_scale - 2f)` (powf, float); `AdjustQuantBias` (|q| < 1.125: sign * bias[c] for
+    q != 0, else `q - bias[3] / q` with an exact division, logged); x and b get `fma(cfl, y, x)`; then
+    `LowestFrequenciesFromDC` and `TransformToPixels` (dec_transforms-inl.h; the AFV basis table and all the scales
+    are generated from the C++ text as `JxlDctScales` was, the script is in this session's Log line's spirit: literals
+    without `f` become `(float)x`).
+  - Render: XYB stage (`opsin_biases_cbrt = cbrtf`, gamma = y +/- x - cbrt bias, cube fused with the bias, then the
+    inverse matrix fused in order); the matrix is the metadata's float inverse matrix (double), times
+    `(float)(255f / intensity_target)` per entry; a gray original multiplies by the sRGB luminances (0.2126, 0.7152,
+    0.0722) first (all three outputs are luma). Then from-linear: identity for linear, `TF_SRGB::EncodedFromDisplay`
+    for sRGB (JXL_HIGH_PRECISION is 1: rational polynomial of `sqrt(|x|)` fused, sign kept, linear below 0.0031308).
+    Other encodings, ICC originals and YCbCr stay refused until phase 8.
+  - `JxlModularFrame.DecodeGlobalInfo` for VarDCT: tree limit still uses 3 (or 1) colour channels, but no colour
+    channel is created; with no extra channel the global stream reads no header, so `Finish` must allow a null one.
 - The HEIC and AVIF reports stay open until the owner accepts them; HEIC's asked 6 and 10 and A12 wait on the owner's
   push and dispatches (`docs/dforge/plans/2026-12-16-heic-decode.verify.md`).
 
@@ -49,15 +86,10 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Done and checked
 
-- Phase 28 (JPEG XL phase 5, `90f16c6eb`): build 0 errors 0 warnings; the phase check: 12 of 12, all eight `modular`
-  rows within their limits (synthetic ones exact). With the phase 4 regression set and the origin, header, identify,
-  profile, registry and guard tests: 693 tests, 690 passed, 3 failed — the two known failures and
-  `CodecModuleBoundaryTests` (`PointD` from phase 3), fixed in `d8efd3e46`; `~Imaging.Tests.Architecture` then: 58
-  tests, the one failure the known `ServingLayeringTests`. Gates 1, 3 and 12 pass. The new AOT check passed under the
-  JIT (`CheckRegistryTests`).
-- Squeeze, alpha (straight and premultiplied), gray with alpha, CMYK and CMYK with alpha, multi-group RCT and squeeze,
-  16-bit and float squeeze, an RGBA palette and a lossy delta palette with the weighted predictor: 14 cjxl-made files
-  equal djxl's float output exactly, every channel, through a temporary test (not committed; see the Log).
+- Phase 6a (`0140a2572`): `tools/build.sh src/Darkraise/Darkraise.csproj` 0 errors 0 warnings; `~JpegXlOrigin|
+  ~PortedFileHeader|~ModuleGuard|~CodecModuleBoundary|~JxlModularCoreConformance`: 53 tests, 52 passed, the one
+  failure the known `Models/Editing` one. 6a's code has no caller yet, so nothing checks its numerics.
+- Phase 28 (JPEG XL phase 5, `90f16c6eb`) and earlier: as handoff 41 recorded (plan Log).
 
 ## Not verified
 
@@ -111,6 +143,6 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Next
 
-1. Mark phase 29 and JPEG XL phase 6 `(building from <head>)`, then read libjxl's `dec_group.cc`, `ac_strategy.cc`,
-   `quant_weights.cc`, `quantizer.cc`, `chroma_from_luma.cc`, `dct_scales.cc`, `dct-inl.h`, `dec_transforms-inl.h`
-   and `dec_xyb.cc`, and build phase 6 as the JPEG XL plan writes it.
+1. Build phase 6b as the Log's split line lists, on 6a's files, then run phase 6's check (Commands) and the phase 4-5
+   regression run; add the `VarDct` and `Render` files to `PortedFileHeaderTests.Ported`, a `JpegXlChecks` VarDCT
+   decode (raise the five pinned counts to 200), mark phase 29 and JPEG XL phase 6 `(done)`, commit.
