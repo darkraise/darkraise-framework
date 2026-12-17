@@ -54,7 +54,8 @@ internal static class LayoutChecks
                 "Layout",
                 "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines, absolute boxes,"
                     + " images and list markers are placed, a scroll container scrolls and holds its sticky box, flex items grow,"
-                    + " follow their order and centre, grid items take their areas and align in them",
+                    + " follow their order and centre, grid items take their areas and align in them, table cells take their"
+                    + " columns and rows",
                 Blocks
             )
         );
@@ -153,6 +154,21 @@ internal static class LayoutChecks
         LayoutRect scrolled = layout.BorderBox(document.GetElementById("u")!) ?? default;
         context.Require(Math.Abs(scrolled.Y - (u.Y - 100)) < 0.01, $"#u at {scrolled}, before the scroll at {u}");
         context.Require(t.Y == s.Y, $"sticky #t at {t} did not stay at the top of #s at {s}");
+
+        HtmlDocument tables = HtmlDocument.Parse(
+            "<body style='margin:0'><table style='border-spacing:0'><tr><td id=a rowspan=2 style='padding:0;width:50px'>a</td>"
+                + "<td id=b style='padding:0;width:30px;height:20px'></td></tr><tr><td id=c style='padding:0;height:20px'></td></tr>"
+                + "</table>"
+        );
+        using var tableStyles = new StyleEngine(tables, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 });
+        DocumentLayout table = DocumentLayout.Run(tables, tableStyles, Measurer(), SimpleLineBreaker.Instance, 400, 300);
+        LayoutRect ta = table.BorderBox(tables.GetElementById("a")!) ?? default;
+        LayoutRect tb = table.BorderBox(tables.GetElementById("b")!) ?? default;
+        LayoutRect tc = table.BorderBox(tables.GetElementById("c")!) ?? default;
+        context.Require(
+            tb.X == ta.X + 50 && tc.X == tb.X && tc.Y == tb.Y + 20 && ta.Height == 40 && tc.Width == 30,
+            $"cells #a {ta}, #b {tb}, #c {tc}: not in their columns and rows"
+        );
     }
 
     private static void Painting(CheckContext context)
