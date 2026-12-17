@@ -181,6 +181,10 @@ FORMATS = {
     # The HEVC stream corpus: hevc_generate.py encodes and checks every stream with the patched HM and dec265,
     # which hevc_build.py builds (HM with make and C++, libheif's libraries with the pinned cmake).
     "hevc": {"kind": "values", "generator": "hevc_generate.py", "timeout": 3600},
+    # The JCT-VC conformance streams, cut to their intra pictures: only source.json and cases.json are committed, and
+    # --materialize fetches each row's zip by its pin and cuts it again without HM.
+    "hevc-jctvc": {"kind": "values", "generator": "hevc_jctvc_generate.py", "timeout": 3600,
+                   "materialize": ["--materialize"]},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -402,7 +406,7 @@ def main(argv):
             # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
             fonts = " c++ make" if args.format == "fonts" else ""
             # hevc_build.py builds HM (make, C++, patch) and libheif, libde265 and x265 with the pinned cmake.
-            hevc = " c++ make patch" if args.format == "hevc" else ""
+            hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc") else ""
             print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
@@ -429,6 +433,9 @@ def main(argv):
             if args.format == "hevc":
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "hevc_generate.py"), "--inputs"]).stdout.split()
+            # Its streams come from the pinned zips: the generator reads no committed file.
+            if args.format == "hevc-jctvc":
+                paths = []
             if args.format in AVIF_BUILD_FORMATS[1:]:
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_decode_generate.py"), "--inputs", args.format]).stdout.split()

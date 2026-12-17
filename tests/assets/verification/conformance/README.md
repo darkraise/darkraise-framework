@@ -833,3 +833,32 @@ is above zero, each group and each fault stage has a case, and the corpus stays 
 `python3 tools/conformance/generate.py hevc <new dir>`, replace the directory's files with the result, and rewrite the
 syntax trace (`hevc_vectors.py syntax-trace`); `generate.py hevc --verify <new dir> <committed dir>` compares a
 regeneration byte for byte.
+
+### JCT-VC streams (`hevc-jctvc`)
+
+`conformance/hevc-jctvc` (asset `conformance.hevc-jctvc`, gate `nightly`, storage `generated`) holds the HEVC_v1
+conformance bitstreams of ITU-T H.265.1, each cut to its intra pictures. ITU publishes them under "All rights
+reserved", so only `source.json` and `cases.json` are committed; `tools/conformance/hevc_jctvc_generate.py` writes
+them, and `tools/conformance/hevc_jctvc.json` pins all 147 zips of ITU's listing by SHA-256 (`--pin` rewrites it).
+
+```
+conformance/hevc-jctvc/
+  source.json            the oracle, the licence, the totals and each excluded zip with its reason (git)
+  cases.json             {schemaVersion, cases}: one row per zip (git)
+  cases/<id>.hevc        the cut streams, written by --materialize (ignored)
+```
+
+The cut keeps every VPS, SPS, PPS, end of sequence and end of bitstream NAL unit, and every access unit whose slice
+segments are all I slices, with its other non-VCL NAL units; it drops reserved VCL types. A zip becomes a row only when
+HM's decode of the whole stream equals the zip's own MD5 of the decoded YUV, HM checks each kept picture's hash SEI in
+the cut, and each kept picture's samples equal the whole decode's. A row holds the zip's `fetch` pin (`url`,
+`sha256`, the bitstream's `member`), the cut stream's `sha256` and `bytes`, `classes` (`main` or `main10`) and
+`pictures` in decoding order: NAL unit type, POC, size, layout, depths, the hash SEI (MD5, CRC or checksum, or null)
+and the `output` plane MD5s as 16-bit little-endian samples (null for `pic_output_flag` 0). Zips the checks refuse are
+in `source.json`'s `excluded`; seven are excluded now, among them cuts that keep an intra picture whose reference
+picture set names a picture the cut removed, for which HM inserts a lost picture or asserts.
+
+`generate.py hevc-jctvc --materialize <dir>` fetches each row's zip (eight at a time), cuts it again in Python and
+checks the cut's SHA-256; the nightly corpus job does that. To regenerate, run `python3 tools/conformance/generate.py
+hevc-jctvc <new dir>` (about 12 minutes once `hevc_build.py` has built the references and the zips are cached) and
+replace the two files with the result.

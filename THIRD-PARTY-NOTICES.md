@@ -1162,3 +1162,17 @@ Files of `testFiles/` in https://github.com/AOMediaCodec/av1-avif at commit
 - `CC-BY-3.0`: `Xiph/fruits_2layer_thumbsize.avif`, from "Fruits oranges, jardin japonais 2.JPG" by Léna, on
   Wikimedia Commons under the Creative Commons Attribution 3.0 Unported licence
   (https://creativecommons.org/licenses/by/3.0/legalcode), encoded by Xiph.Org as AV1 layers.
+
+## HEVC conformance corpora
+
+The HEVC stream corpus `tests/assets/verification/conformance/hevc` (written by `tools/conformance/hevc_generate.py`)
+holds streams HM-18.0 encodes; `source.json` gives each one of two licence ids:
+
+- `Kodak-unrestricted`: streams encoded from crops of the Kodak Lossless True Color Image Suite files of
+  `tests/assets/verification/benchmark/png/images/`, under the terms of the Kodak section above.
+- `generated`: streams encoded from the generator's own seeded patterns.
+
+The nightly set `hevc-jctvc` commits no stream. Its cases are the HEVC_v1 conformance bitstreams of Recommendation
+ITU-T H.265.1, an electronic attachment of the Recommendation published under ITU's notice "All rights reserved. No
+part of this publication may be reproduced, by any means whatsoever, without the prior written permission of ITU".
+`cases.json` pins each zip by URL and SHA-256, and the nightly run fetches it from ITU and cuts it again.

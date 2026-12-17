@@ -404,4 +404,7 @@ tests/assets/verification/conformance/metadata-raw/cases/
 # --materialize); their files are never committed.
 tests/assets/verification/conformance/avif-decode-full/cases/
 tests/assets/verification/conformance/av1-streams-full/cases/
+# The nightly JCT-VC HEVC streams are cut from ITU's zips, fetched by URL and SHA-256 (generate.py hevc-jctvc
+# --materialize); ITU's terms forbid reproducing them, so they are never committed.
+tests/assets/verification/conformance/hevc-jctvc/cases/
 !tests/assets/verification/conformance/webp-encode/maths.log

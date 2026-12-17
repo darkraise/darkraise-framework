@@ -676,6 +676,19 @@
       "passCriteriaRef": "conformance/hevc"
     },
     {
+      "id": "conformance.hevc-jctvc",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/hevc-jctvc/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "hevc_jctvc_generate.py over HM-18.0 with conformance/hevc's patches (hevc_build.py): every HEVC_v1 bitstream of ITU-T H.265.1 (147 zips pinned by SHA-256 in tools/conformance/hevc_jctvc.json) cut to its parameter sets and all-intra access units, HM's whole-stream decode equal to the zip's own YUV MD5, each kept picture checked against its hash SEI and the whole decode; ITU's terms forbid reproduction, so cases.json pins each zip and generate.py hevc-jctvc --materialize fetches and cuts it again, never committed",
+      "passCriteriaRef": "conformance/hevc"
+    },
+    {
       "id": "conformance.metadata",
       "kind": "corpus",
       "requirementIds": [

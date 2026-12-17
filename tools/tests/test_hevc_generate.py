@@ -2,7 +2,9 @@
 YUV sources, the trace cut, the committed conformance/hevc corpus, and (where hevc_build.py's references are built)
 one case encoded, decoded and rewritten here."""
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import struct
@@ -10,11 +12,13 @@ import sys
 import tempfile
 import unittest
 import zlib
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFORMANCE = os.path.join(os.path.dirname(HERE), "conformance")
 sys.path.insert(0, CONFORMANCE)
 
+import generate  # noqa: E402
 import hevc_build  # noqa: E402
 import hevc_generate as g  # noqa: E402
 import hevc_jctvc_generate as j  # noqa: E402
@@ -427,6 +431,32 @@ class JctvcZipTests(unittest.TestCase):
                 del os.environ["DARKRAISE_CONFORMANCE_CACHE"]
             else:
                 os.environ["DARKRAISE_CONFORMANCE_CACHE"] = cache
+
+
+class JctvcGenerateEntryTests(unittest.TestCase):
+    """generate.py hevc-jctvc: the lines the references job reads and the nightly job's --materialize."""
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = generate.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_tools_line_builds_hm(self):
+        code, out, err = self.run_main("hevc-jctvc", "--tools")
+        self.assertEqual((code, out), (0, "cc=gcc python3 curl git-lfs c++ make patch\n"), err)
+
+    def test_reads_no_committed_input(self):
+        code, out, err = self.run_main("hevc-jctvc", "--inputs")
+        self.assertEqual((code, out), (0, "\n"), err)
+
+    def test_materialize_runs_the_generator_with_the_target(self):
+        with mock.patch.object(generate, "run", return_value=mock.Mock(stdout="")) as run:
+            code, out, err = self.run_main("hevc-jctvc", "--materialize", "/x/hevc-jctvc")
+        self.assertEqual(code, 0, out + err)
+        command = run.call_args.args[0]
+        self.assertEqual(command[1:], [os.path.join(CONFORMANCE, "hevc_jctvc_generate.py"), "--materialize",
+                                       "/x/hevc-jctvc"])
 
 
 @unittest.skipUnless(os.path.isfile(os.path.join(JCTVC, "cases.json")), "conformance/hevc-jctvc is not committed")
