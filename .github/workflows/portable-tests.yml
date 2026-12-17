@@ -174,14 +174,14 @@ jobs:
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
-            --filter-not-trait "Category=ServingMemory" \
+            --filter-not-trait "Category=ServingMemory" --filter-not-trait "Category=Webview" \
             ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
             --minimum-expected-tests ${{ matrix.core-minimum }} --timeout 600s --report-trx --report-trx-filename core-${{ matrix.shard }}.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
           if [ "${{ matrix.acceptance-minimum }}" != 0 ]; then
             dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
               --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
-              --filter-not-trait "Category=ServingMemory" \
+              --filter-not-trait "Category=ServingMemory" --filter-not-trait "Category=Webview" \
               ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
               --minimum-expected-tests ${{ matrix.acceptance-minimum }} --timeout 600s --report-trx --report-trx-filename core-acceptance-${{ matrix.shard }}.trx \
               --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
@@ -444,7 +444,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
           dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --minimum-expected-tests 5821 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal"
 
@@ -461,7 +461,7 @@ jobs:
         timeout-minutes: 10
         run: |
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"
-          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --not-trait Category=Timing --minimum-expected-tests 5821 \
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot" --report-trx --report-trx-filename core-tests-aot.trx \
             --journal "$RUNNER_TEMP/core-tests-aot.journal"
 
@@ -481,7 +481,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --minimum-expected-tests 5821 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
             --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
           grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
@@ -509,6 +509,67 @@ jobs:
           suites=()
           if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
           if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # The renderer's tests (Category=Webview: the Css, Layout, Scripting and Web namespaces of the framework tests) run
+  # here alone, under the JIT only; aot-framework and the shards leave them out, and the AOT check app proves the
+  # renderer under NativeAOT. Their assets are committed to git, so the job fetches no LFS object.
+  webview:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build the Webview tests
+        id: webview
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+
+      - name: Webview tests (JIT)
+        if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 2 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/webview" --report-trx --report-trx-filename webview.trx \
+            --journal "$RUNNER_TEMP/webview.journal"
+
+      # As in aot-framework: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
+      - name: Rebuild the Webview report from its journal
+        if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
+        run: |
+          journal="$RUNNER_TEMP/webview.journal" report="test-results/webview/webview.trx"
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+          fi
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ "${{ steps.webview.outcome }}" = success ]; then suites+=(--suite webview=test-results/webview); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
