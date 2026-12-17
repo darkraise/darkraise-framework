@@ -248,6 +248,37 @@ internal sealed class IsoTrack
         }
     }
 
+    // Whether every sample is a sync sample, as Samples().All(s => s.IsSync) says, without a visit per sample where the
+    // table decides it: no 'stss' marks every sample, one with fewer entries than samples leaves one out. Otherwise the
+    // walk is bounded by the entries the 'stss' payload holds, which the container budget already charged.
+    public bool AllSync()
+    {
+        if (_stss is null)
+        {
+            return true;
+        }
+
+        if (Read32(_stss, 4) < SampleCount)
+        {
+            return false;
+        }
+
+        for (long i = 0; i < SampleCount; i++)
+        {
+            if (i % CancellationStride == 0)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (!IsSync(i))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // The last run starting at or before the index; an empty run shares its start with the next one, so it is never chosen.
     private static int Run(long[] firsts, long index)
     {

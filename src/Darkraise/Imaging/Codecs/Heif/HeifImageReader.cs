@@ -58,7 +58,7 @@ internal static class HeifImageReader
         HeifItem primary =
             model.Find(model.PrimaryItemId)
             ?? throw new MalformedFileException($"box 'pitm' names item {model.PrimaryItemId}, which box 'iinf' does not list.");
-        var context = new Context(model, understoodProperties, budget.Limits, inputOf);
+        var context = new Context(model, understoodProperties, budget.Limits, inputOf, cancellationToken);
         HeifImageNode image = context.Node(primary, 0, []);
         HeifTransforms transforms = HeifTransformReader.Read(primary.Id, primary.Properties, image.Size);
         (CicpColour? nclx, byte[]? icc) = Colour(primary);
@@ -75,7 +75,15 @@ internal static class HeifImageReader
             CheckAlpha(primary, image, alpha, model);
         }
 
-        long metadataBytes = 0;
+        // MaxMetadataBytes covers ICC, EXIF, XMP and IPTC together: the colr profile is the first charge.
+        long metadataBytes = icc?.LongLength ?? 0;
+        if (metadataBytes > budget.Limits.MaxMetadataBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"item {primary.Id}'s ICC profile takes {metadataBytes} bytes, over the MaxMetadataBytes cap of {budget.Limits.MaxMetadataBytes}."
+            );
+        }
+
         byte[]? exif = null;
         if (Describing(model, primary, "Exif", null) is { } exifItem)
         {
@@ -213,7 +221,8 @@ internal static class HeifImageReader
         HeifMeta model,
         IReadOnlySet<string> understood,
         DecodeLimits limits,
-        IReadOnlyDictionary<uint, uint> inputOf
+        IReadOnlyDictionary<uint, uint> inputOf,
+        CancellationToken cancellationToken
     )
     {
         public HeifImageNode Node(HeifItem item, int depth, HashSet<uint> path)
@@ -279,19 +288,41 @@ internal static class HeifImageReader
         // alpha grid of those items in the colour grid's layout; a tile without one means no alpha.
         public HeifAuxiliaryItem? TileAlpha(HeifItem primary, HeifGridNode grid)
         {
+            // One pass over the items and their auxl references, so a tile's lookup does not rescan the file.
+            var alphasOf = new Dictionary<uint, List<HeifItem>>();
+            foreach (HeifItem candidate in model.Items)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (
+                    !candidate
+                        .Properties.Select(p => p.Property)
+                        .OfType<HeifAuxC>()
+                        .Any(a => HeifAuxiliaryItem.IsAlphaUrn(a.AuxType))
+                )
+                {
+                    continue;
+                }
+
+                foreach (uint target in candidate.References.Where(r => r.Type == "auxl").SelectMany(r => r.To))
+                {
+                    if (!alphasOf.TryGetValue(target, out List<HeifItem>? list))
+                    {
+                        alphasOf[target] = list = [];
+                    }
+
+                    if (list.Count == 0 || list[^1] != candidate)
+                    {
+                        list.Add(candidate);
+                    }
+                }
+            }
+
             var tiles = new List<HeifImageNode>(grid.Tiles.Count);
             HeifAuxC? first = null;
             foreach (HeifImageNode tile in grid.Tiles)
             {
-                HeifItem[] alphas =
-                [
-                    .. model.Items.Where(i =>
-                        i.References.Any(r => r.Type == "auxl" && r.To.Contains(tile.ItemId))
-                        && i.Properties.Select(p => p.Property)
-                            .OfType<HeifAuxC>()
-                            .Any(a => HeifAuxiliaryItem.IsAlphaUrn(a.AuxType))
-                    ),
-                ];
+                cancellationToken.ThrowIfCancellationRequested();
+                HeifItem[] alphas = alphasOf.TryGetValue(tile.ItemId, out List<HeifItem>? found) ? [.. found] : [];
                 if (alphas.Length == 0)
                 {
                     return null;
@@ -355,6 +386,7 @@ internal static class HeifImageReader
             var tiles = new List<HeifImageNode>(inputs.Count);
             foreach (uint id in inputs)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 tiles.Add(Tile(Input(item, id), depth + 1, path));
             }
 

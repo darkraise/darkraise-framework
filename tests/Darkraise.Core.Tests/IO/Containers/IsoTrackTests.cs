@@ -115,6 +115,7 @@ public sealed class IsoTrackTests
 
         Assert.Equal(expected, Enumerable.Range(0, N).Select(i => track.Sample(i)));
         Assert.Equal(expected, track.Samples());
+        Assert.Equal(expected.All(s => s.IsSync), track.AllSync());
         Assert.Throws<ArgumentOutOfRangeException>(() => track.Sample(N));
     }
 
@@ -138,6 +139,7 @@ public sealed class IsoTrackTests
             Assert.Equal(4_294_967_295L, track.SampleCount);
             Assert.Equal(new IsoSample(0, 100, 2, 0, 1, 0, true), track.Sample(0));
             Assert.Equal(new IsoSample(1L << 31, 200, 2, 1L << 31, 1, 0, true), track.Sample(1L << 31));
+            Assert.True(track.AllSync());
             long lastIndex = (1L << 32) - 2;
             Assert.Equal(
                 new IsoSample(lastIndex, 200 + (((1L << 31) - 2) * 2), 2, lastIndex, 1, 0, true),
@@ -150,6 +152,9 @@ public sealed class IsoTrackTests
         }
 
         Assert.True(allocated < 65_536, $"{allocated} bytes allocated");
+
+        byte[] fewSync = FullBox("stss", 0, 0, U32(2), U32(1), U32(5));
+        Assert.False(Read(Trak(0, stsd, stts, stsc, stsz, stco, fewSync)).AllSync());
 
         var counts = Assert.Throws<MalformedFileException>(() =>
             Read(Trak(0, stsd, stts, stsc, FullBox("stsz", 0, 0, U32(2), U32(N - 1)), stco))
@@ -241,6 +246,25 @@ public sealed class IsoTrackTests
             Assert.Equal(strides, HeifMetaTests.Firings(id, token => Read(file, token)));
             Assert.Equal(strides[..2], HeifMetaTests.FiringsUntilCancelled(id, token => Read(file, token)));
         }
+    }
+
+    [Theory]
+    [InlineData("1,2,3,4", true)]
+    [InlineData("1,2,4,5", false)]
+    [InlineData("1,2,3,4,5", true)]
+    [InlineData("1,3", false)]
+    public void All_sync_agrees_with_every_sample(string numbers, bool expected)
+    {
+        uint[] sync = [.. numbers.Split(',').Select(uint.Parse)];
+        byte[] stts = FullBox("stts", 0, 0, U32(1), U32(4), U32(1));
+        byte[] stsz = FullBox("stsz", 0, 0, U32(2), U32(4));
+        byte[] stsc = FullBox("stsc", 0, 0, U32(1), U32(1), U32(4), U32(1));
+        byte[] stco = FullBox("stco", 0, 0, U32(1), U32(100));
+        byte[] stss = FullBox("stss", 0, 0, U32(sync.Length), [.. sync.SelectMany(s => U32(s))]);
+        IsoTrack track = Read(Trak(0, FullBox("stsd", 0, 0, U32(0)), stts, stsc, stsz, stco, stss));
+
+        Assert.Equal(expected, track.Samples().All(s => s.IsSync));
+        Assert.Equal(expected, track.AllSync());
     }
 
     private static IsoTrack Read(byte[] file, CancellationToken cancellationToken)

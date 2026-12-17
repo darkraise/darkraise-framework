@@ -276,6 +276,41 @@ public sealed class HeifLayerContractTests
         Assert.Throws<MalformedFileException>(() => Open(TwoTileGrid(tile, width: 64).Reference("dimg", 1, 2, 3).Build()));
         Assert.Throws<MalformedFileException>(() => Open(TwoTileGrid(tile, width: 140).Reference("dimg", 1, 2, 3).Build()));
         Assert.Throws<MalformedFileException>(() => Open(TwoTileGrid(tile).Reference("dimg", 1, 2).Build()));
+
+        // A tile unlike the first in layout, depth or range, and an item whose ispe is not its coded size, are malformed.
+        foreach (
+            FakeImage other in new[]
+            {
+                tile with
+                {
+                    Layout = YuvLayout.Y444,
+                    Seed = 7,
+                },
+                tile with
+                {
+                    LumaDepth = 10,
+                    ChromaDepth = 10,
+                    Seed = 7,
+                },
+                tile with
+                {
+                    FullRange = false,
+                    Seed = 7,
+                },
+            }
+        )
+        {
+            byte[] mismatched = new F()
+                .Item(1, "grid", F.Grid(1, 2, 128, 64))
+                .Item(2, "av01", tile.Data(), F.Av1C(), F.Ispe(64, 64))
+                .Item(3, "av01", other.Data(), F.Av1C(), F.Ispe(64, 64))
+                .Reference("dimg", 1, 2, 3)
+                .Build();
+            Assert.Throws<MalformedFileException>(() => Compose(Open(mismatched)));
+        }
+
+        byte[] wrongIspe = new F().Item(1, "av01", tile.Data(), F.Av1C(), F.Ispe(64, 48)).Build();
+        Assert.Throws<MalformedFileException>(() => Compose(Open(wrongIspe)));
     }
 
     [Fact]
