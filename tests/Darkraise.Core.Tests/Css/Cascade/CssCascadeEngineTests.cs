@@ -30,6 +30,20 @@ public sealed class CssCascadeEngineTests
         ];
 
     [Fact]
+    public void A_class_written_many_times_adds_its_rules_once()
+    {
+        // 200,000 class names: a scan of the earlier names per name would be quadratic in them.
+        string classes = string.Join(" ", Enumerable.Repeat("a b\tc", 100_000));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>.a {{ margin-top: 1px }} .b {{ margin-left: 2px }} .a.b {{ margin-right: 3px }}</style><div id=x class='{classes}'></div>"
+        );
+        var candidates = new List<CascadeRule>();
+        engine.Rules.CollectCandidates(document.GetElementById("x")!, candidates);
+        Assert.Equal(3, candidates.Count(r => r.Origin == CssOrigin.Author));
+        Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
+    }
+
+    [Fact]
     public void Var_substitution_past_64_KiB_is_invalid()
     {
         // Each level doubles the value: 2^14 copies of "aaaa " pass 64 KiB.

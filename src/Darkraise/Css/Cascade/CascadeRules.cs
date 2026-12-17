@@ -98,6 +98,7 @@ internal sealed class CascadeRuleSet
 
     private readonly Dictionary<string, List<CascadeRule>> _byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<CascadeRule>> _byClass = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<CascadeRule>>.AlternateLookup<ReadOnlySpan<char>> _byClassLookup;
     private readonly Dictionary<string, List<CascadeRule>> _byType = new(StringComparer.Ordinal);
     private readonly List<CascadeRule> _universal = [];
     private readonly Dictionary<CssPseudoElement, List<CascadeRule>> _pseudo = [];
@@ -105,7 +106,7 @@ internal sealed class CascadeRuleSet
     private readonly List<CssFontFace> _fontFaces = [];
     private int _order;
 
-    private CascadeRuleSet() { }
+    private CascadeRuleSet() => _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
 
     internal int RuleCount { get; private set; }
 
@@ -158,6 +159,9 @@ internal sealed class CascadeRuleSet
 
     private void AddClasses(string classes, List<CascadeRule> into)
     {
+        // A class written twice adds its rules once; the set holds buckets, so its size is bounded by the sheets.
+        HashSet<List<CascadeRule>>? added = null;
+        List<CascadeRule>? first = null;
         int i = 0;
         while (i < classes.Length)
         {
@@ -168,27 +172,14 @@ internal sealed class CascadeRuleSet
                 i++;
             if (i == start)
                 break;
-            string name = classes[start..i];
-            // A class written twice adds its rules once.
-            if (_byClass.TryGetValue(name, out List<CascadeRule>? rules) && !SeenBefore(classes, start, name))
-                into.AddRange(rules);
+            if (!_byClassLookup.TryGetValue(classes.AsSpan(start, i - start), out List<CascadeRule>? rules))
+                continue;
+            if (first is null)
+                first = rules;
+            else if (ReferenceEquals(first, rules) || !(added ??= new(ReferenceEqualityComparer.Instance) { first }).Add(rules))
+                continue;
+            into.AddRange(rules);
         }
-    }
-
-    private static bool SeenBefore(string classes, int end, string name)
-    {
-        int i = 0;
-        while (i < end)
-        {
-            while (i < end && ClassSelector.IsAsciiWhitespace(classes[i]))
-                i++;
-            int start = i;
-            while (i < end && !ClassSelector.IsAsciiWhitespace(classes[i]))
-                i++;
-            if (i > start && classes.AsSpan(start, i - start).SequenceEqual(name))
-                return true;
-        }
-        return false;
     }
 
     private void Add(ComplexSelector selector, CssOrigin origin, DeclarationBlock block, int order)
