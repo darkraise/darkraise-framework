@@ -15,8 +15,8 @@ internal static class NullabilityReaders
     /// <summary>A reader over one <see cref="NullabilityInfoContext"/>, which is not thread-safe.</summary>
     public static NullabilityReader Create()
     {
-        // NullabilityInfoContextSupport=false sets this switch, and NullabilityInfoContext.Create then throws for every
-        // property; the runtime reads the same switch. Any other exception of Create propagates.
+        // NullabilityInfoContextSupport=false sets this switch, which asks for the annotations to be trimmed: what Create
+        // then reads may be missing. Any exception of Create propagates.
         if (AppContext.TryGetSwitch("System.Reflection.NullabilityInfoContext.IsSupported", out bool supported) && !supported)
             return static _ => null;
         NullabilityInfoContext context = new();

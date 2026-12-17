@@ -82,7 +82,7 @@ Delivers: asked 3 · Changes: `SqlDialect`, `SqlServerSqlDialect`, `EntityMateri
 - The date branch (casting it to `datetime2(7)`, direct and captured), `ISNULL` for a nested default, and the four messages.
 - Check: `tools/test.sh --project core Data.Sql`, and the SQL Server query rows on `sqlserver-2022`. No expected text of a PostgreSQL or MySQL test changes.
 
-### Phase 6: Test gaps and documents
+### Phase 6: Test gaps and documents (done)
 Delivers: asked 4, 5 · Changes: tests, `ci.yml`'s downloads, README, PORTING, `CLAUDE.md`, two XML comments, the programme plan
 - The section's rows. In the programme plan, mark phase 3 done and point "Carried findings" at the rows file.
 - Check: the documentation and porting tests, `python3 tools/tool-tests.py` on the touched files, and the isolation scan.
@@ -147,3 +147,6 @@ No parallel phases: the data work has one worktree, and phases 3 and 4 change th
 - Phase 5, `ISNULL` is written also where the subquery is cast inside the default. A default the application writes itself (`?? 0`) is a parameter and stays `COALESCE`.
 - Phase 5, the row version's refusal in MySQL's keyed updates still names the plain filter, which works, beside tracked entities and raw SQL.
 - Phase 5, seen to fail before the change: the date row on `sqlserver-2022` (3 of 5 values kept their time) and its golden, the `ISNULL` golden. The tests of the messages and of the join row's name were written with the fixes and not run before them.
+- Phase 6, decisions: the fact of verify not-checked 2 runs in `Sqlserver_saving_retries` with a lock timeout and not a `THROW`, whose error is never transient and so proves nothing about retries; a sequence counts the trigger's runs. Verify not-checked 3 runs in `Sqlserver_savepoints`: the error is 3952, as the guide says. The bulk `ROW_NUMBER` case orders by the subquery's own column, because an ordering that reads the target's row is refused (it needs `LATERAL`). CLAUDE.md's data test count (verify not-checked 4) waits for the push run, in Verify.
+- Phase 6, breaks seen to fail: a counted statement no longer reported as unknown (the trigger's save was then retried); implicit transactions left on after a rollback; a late kill's connection kept in the pool; a scope that keeps its login; the other spoke's key carried (bulk 8); MySQL's parameters in reverse (mysql-provider 19); the row number's ordering dropped (bulk 9). The isolation scan is proved by its own convicted texts. Not broken once: the SQL Server pool test's message list, because the scripted session already fails on any extra message but a last one; the two `ToString()` searches; `ResetProbe`'s 1205.
+- Phases 5 and 6, check: 979 database rows in Debug on `postgres-18`, `mysql-8.4` and `sqlserver-2022`, none failed, with both phases' code in the tree; 3,440 data tests of `Darkraise.Tests` in Debug, one failed on a wrong expected text (bulk 9's), which passed once corrected, in a run of the 1,115 query, guide and isolation tests; in Release with `postgres-14`, `postgres-18` and `mysql-8.4`, 947 acceptance tests, none failed, 31 skipped; the workflow tests, 64 passed.

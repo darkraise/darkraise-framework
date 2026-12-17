@@ -450,7 +450,8 @@ the column as `nvarchar`, the default, where that matters.
 
 **`DateTime` is UTC.** A `datetime2` column takes only `Kind` `Utc` and reads back as `Utc`, where EF Core accepts any `Kind`
 and reads `Unspecified`: convert columns that hold local time, or map them as `datetime`. A column mapped as `datetime`
-or `smalldatetime` takes and returns `Unspecified`, and an equality with it rounds the value to the column's type first.
+or `smalldatetime` takes and returns `Unspecified`, and an equality with it rounds the value to the column's type first;
+a value the type cannot hold (before 1753, or for `smalldatetime` outside 1900 to 2079) fails with error 242.
 A `DateTimeOffset`'s `Date` reads `Unspecified`, but `Utc` where a conditional or `??` pairs it with a `datetime2` or a value.
 
 **`DateTimeOffset` keeps its offset.** It is `datetimeoffset(7)`, so a value reads back with the offset it was saved with, and
@@ -462,7 +463,8 @@ longer or negative span as `long` ticks.
 **`decimal(38,18)`.** A `decimal` with no column type gets `decimal(38,18)`, where EF Core gives `decimal(18,2)` and rounds a
 stored 1.005 to 1.01. It affects only tables `EnsureCreatedAsync` creates; `HasColumnType("decimal(18,2)")` gives EF
 Core's column. The server keeps fewer decimals in a product or a quotient: 6 for two such columns, at least 8 for a
-column times a value of up to 9 digits, 6 for a longer value, in a query and in what `ExecuteUpdateAsync` stores.
+column times a value of up to 9 digits, 6 for a longer value, in a query and in what `ExecuteUpdateAsync` stores. A
+`float` or `real` column mapped as `decimal` computes as `decimal(38,18)` too.
 
 **`Guid` order.** `OrderBy` and `<` on a `uniqueidentifier` follow SQL Server's byte order, not C#'s, as in EF Core.
 
@@ -486,9 +488,9 @@ trigger left, not those from before it ran.
 leaves a save of a single statement with an unknown outcome, so it is not retried: start triggers with
 `SET NOCOUNT ON`.
 
-**Lost transactions.** A deadlock, a conversion error or another error that ends the whole transaction makes every later command
-fail until `RollbackAsync`; a savepoint cannot recover it. A constraint, length or overflow error leaves the transaction
-usable.
+**Lost transactions.** A deadlock, a conversion error, a command timeout, a cancelled command or another error that ends the
+whole transaction makes every later command fail until `RollbackAsync`; a savepoint cannot recover it. A constraint,
+length or overflow error leaves the transaction usable.
 
 **Two cascade paths.** The server refuses a model in which a delete reaches one table by two cascade paths, or a table's
 cascade to itself (error 1785), as in EF Core: give one of the relationships `DeleteBehavior.NoAction` or
@@ -527,7 +529,8 @@ holes or without, and `CREATE DATABASE`, `ALTER DATABASE` and `DROP DATABASE` ar
 
 **`ManageDatabase` and `READ_COMMITTED_SNAPSHOT`.** A database that `EnsureCreatedAsync` creates gets `READ_COMMITTED_SNAPSHOT`
 on, as in EF Core, which takes about three seconds and ends any session that had connected to it. One that already exists
-is left as it is: without the setting readers wait for writers and can deadlock with them.
+is left as it is: without the setting readers wait for writers and can deadlock with them. A create interrupted between
+its two statements can leave the database without it: check the setting, or drop the database and create it again.
 
 **Dropping a database in use.** `EnsureDeletedAsync` with `ManageDatabase()` waits about 20 seconds and then fails (error 3702)
 while another session is in the database; EF Core disconnects the other sessions instead.

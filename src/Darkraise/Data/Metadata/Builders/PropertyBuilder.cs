@@ -62,8 +62,9 @@ public sealed class PropertyBuilder<TProperty>
 
     /// <summary>
     /// Sets the collation of a string column, written after its type when the schema is created; it wins over the
-    /// model's <see cref="ModelBuilder.UseCollation(string)"/>. Queries are unchanged: they compare under the column's
-    /// collation. On MySQL the name has only letters, digits and underscores.
+    /// model's <see cref="ModelBuilder.UseCollation(string)"/>. Queries compare under the column's
+    /// collation; on SQL Server, naming the collation of a <c>varchar</c> column also lets an equality with it use the
+    /// column's index. On MySQL and SQL Server the name has only letters, digits and underscores.
     /// </summary>
     /// <param name="collation">The collation's name, such as <c>utf8mb4_0900_bin</c>.</param>
     /// <returns>This builder.</returns>
