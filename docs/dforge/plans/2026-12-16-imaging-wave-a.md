@@ -82,7 +82,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 11 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 11 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 12: AVIF Verify
+### Phase 12: AVIF Verify (done)
 Delivers: asked 2 for `2026-12-16-avif-decode.md` · Changes: `docs/dforge/plans/2026-12-16-avif-decode.verify.md`
 - dforge:verifying on `docs/dforge/plans/2026-12-16-avif-decode.md` (D3).
 - Check: the report exists and gives every asked item of that plan a row.

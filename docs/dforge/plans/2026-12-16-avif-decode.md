@@ -843,3 +843,7 @@ may each take two sessions, split at the handoff.
   `grid`, `tmap` and `sato`), so it cannot be the oracle A3 names. `An_iden_composes_its_source_items_reference_planes`
   holds `gen-iden` and `gen-iden-irot` to dav1d's planes of the source item, with film grain and without, and the
   third `iden` row is an expected refusal (C8).
+- 2026-12-17 · Verify · Owner rulings on two review Lows, as recommended: a track's `MaxMetadataBytes` charge covers
+  only the first `prof`/`rICC` of a track that is no other track's auxiliary (`e0a625f26`), and `ConsistentWith`
+  compares the colour values, not `color_description_present_flag`, as libaom does (`e099adc12`). Report:
+  `2026-12-16-avif-decode.verify.md`.
