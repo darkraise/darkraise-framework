@@ -510,6 +510,12 @@ def row_for(name, pins, decoder, work):
 
 # -- Writing --------------------------------------------------------------------------------------------------------
 
+def portable_reason(reason):
+    """A refusal's text without the build tree's path, which HM's assertion messages carry: source.json must be the
+    same bytes on any host."""
+    return re.sub(r"/\S*/src/HM/source/", "HM/source/", reason)
+
+
 def build_rows(pins, work):
     decoder = Decoder(hevc_build.load_pins())
     rows, excluded = [], []
@@ -517,7 +523,7 @@ def build_rows(pins, work):
         try:
             rows.append(row_for(name, pins, decoder, work))
         except CorpusError as error:
-            excluded.append({"zip": name, "reason": str(error)})
+            excluded.append({"zip": name, "reason": portable_reason(str(error))})
             print(f"hevc-jctvc: {name} excluded: {error}", file=sys.stderr)
     return rows, excluded
 

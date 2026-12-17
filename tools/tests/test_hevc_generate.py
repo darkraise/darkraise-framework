@@ -487,6 +487,17 @@ class JctvcCommittedTests(unittest.TestCase):
         self.assertEqual(listed | excluded, set(j.load_pins()["zips"]))
         self.assertFalse(listed & excluded)
 
+    def test_no_reason_names_a_local_path(self):
+        for entry in self.source["excluded"]:
+            self.assertEqual(entry["reason"], j.portable_reason(entry["reason"]), entry["zip"])
+            self.assertNotIn("/.cache/", entry["reason"], entry["zip"])
+
+    def test_a_reason_loses_the_build_tree(self):
+        reason = ("TAppDecoder exited -6: TAppDecoder: /home/runner/.cache/darkraise-tools/hevc/HM-18.0-x/src/HM/source/"
+                  "Lib/TLibCommon/TComSlice.cpp:912: Void f(): Assertion `a' failed.")
+        self.assertEqual(j.portable_reason(reason), "TAppDecoder exited -6: TAppDecoder: HM/source/Lib/TLibCommon/"
+                         "TComSlice.cpp:912: Void f(): Assertion `a' failed.")
+
 
 @unittest.skipUnless(references_built(), "hevc_build.py's references are not built")
 class ReferenceTests(unittest.TestCase):
