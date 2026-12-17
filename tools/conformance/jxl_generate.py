@@ -799,13 +799,15 @@ def suite_rows(work):
     return rows
 
 
-# The areas whose synthetic VarDCT cases the owner loosened (D16), over the mode's limit: the peak of vardct and filters
-# (owner choice 2 of the JPEG XL plan, phases 6 and 7), because djxl's AVX2 AdjustQuantBias divides through an
-# approximate reciprocal and the edge-preserving filter amplifies what that leaves; colour's peak and RMSE (owner choice
-# 4, phase 8), because the PQ, HLG and DCI curves are steep near zero and amplify the same difference.
+# The areas whose synthetic VarDCT cases the owner loosened (D16), over the mode's limit: the peak of vardct, filters
+# and features (owner choice 2 of the JPEG XL plan, phases 6, 7 and 9), because djxl's AVX2 AdjustQuantBias divides
+# through an approximate reciprocal and the edge-preserving filter and the upsampling kernels amplify what that leaves;
+# colour's peak and RMSE (owner choice 4, phase 8), because the PQ, HLG and DCI curves are steep near zero and amplify
+# the same difference.
 _OWNER_CHOICE_2 = {"rms_error": 3.815e-06, "peak_error": 0.0001, "from": "owner choice 2"}
 _OWNER_CHOICE_4 = {"rms_error": 3e-05, "peak_error": 0.0013, "from": "owner choice 4"}
-AREA_LIMITS = {"vardct": _OWNER_CHOICE_2, "filters": _OWNER_CHOICE_2, "colour": _OWNER_CHOICE_4}
+AREA_LIMITS = {"vardct": _OWNER_CHOICE_2, "filters": _OWNER_CHOICE_2, "colour": _OWNER_CHOICE_4,
+               "features": _OWNER_CHOICE_2}
 
 
 def mode_limits(rows):
@@ -851,8 +853,9 @@ def generate_corpus(name, out, root):
         "areaLimits": AREA_LIMITS,
         "areaLimitsNote": "a VarDCT-mode row of an area the owner loosened takes its area's limit over its mode's: "
                           "the peak, because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and "
-                          "the port divides exactly, and the edge-preserving filter amplifies what that leaves; for "
-                          "colour the RMSE too, because the PQ, HLG and DCI curves amplify it near zero",
+                          "the port divides exactly, and the edge-preserving filter and the upsampling kernels amplify "
+                          "what that leaves; for colour the RMSE too, because the PQ, HLG and DCI curves amplify it "
+                          "near zero",
     }
     if name == "jpeg-xl-full":
         source = {"set": "nightly", **common, "fetched": True, "cases": len(suite), "excluded": SUITE_EXCLUDED,

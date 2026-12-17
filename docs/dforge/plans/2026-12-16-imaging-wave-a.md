@@ -336,3 +336,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 31 · session 25 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 31 · session 25 · JPEG XL phase 8 split: 8a (XYB in every encoding) committed; 8b (colour YCbCr) next.
 - 2026-12-18 · phase 31 · session 25 · JPEG XL phase 8 built (8a `104849717`, 8b this commit) and marked done; owner choice 4 (the colour area's limits) is in the JPEG XL plan's Log. Session 26 is left unused.
+- 2026-12-18 · phase 32 · session 27 · Owner's files: `.superpowers/` (tool run logs, untracked).
