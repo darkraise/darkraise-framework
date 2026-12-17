@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
+using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.IO;
 using Xunit;
@@ -38,15 +39,9 @@ public sealed class AvifLimitsTests
     public void One_past_each_cap_is_refused(string cap, string caseId)
     {
         byte[] file = File(caseId);
-        long planeBytes;
-        using (IByteSource source = ByteSource.FromMemory(file))
-        {
-            ImageInfo info = new AvifCodec().Identify(source, DecodeLimits.Default, CancellationToken.None);
-            planeBytes = 2L * info.Width * info.Height;
-        }
-
-        long smallest = SmallestDecoding(file, cap);
-        var (error, largest) = Decode(file, With(cap, smallest - 1));
+        long planeBytes = PlaneBytes(file);
+        long smallest = SmallestDecoding(file, cap, identify: true);
+        var (error, largest) = Decode(file, With(cap, smallest - 1), identify: true);
         Assert.True(
             error is ImageLimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
@@ -55,6 +50,86 @@ public sealed class AvifLimitsTests
             Assert.True(largest < planeBytes, $"{cap}: a {largest}-byte request before the refusal");
         if (cap == nameof(DecodeLimits.MaxDecompressedBytes))
             Assert.True(largest <= smallest - 1, $"{cap}: a {largest}-byte request under a cap of {smallest - 1}");
+    }
+
+    // DecodeFrames refuses on its own, with no Identify before it to refuse first.
+    public static TheoryData<string, string> SizeCaps() =>
+        new()
+        {
+            { nameof(DecodeLimits.MaxWidth), "gen-intra-d10" },
+            { nameof(DecodeLimits.MaxHeight), "gen-intra-d10" },
+            { nameof(DecodeLimits.MaxPixels), "gen-intra-d10" },
+            { nameof(DecodeLimits.MaxWidth), "gen-superres-d10" },
+            { nameof(DecodeLimits.MaxWidth), "gen-grid" },
+            { nameof(DecodeLimits.MaxPixels), "gen-grid-overhang" },
+            { nameof(DecodeLimits.MaxHeight), "gen-sequence-d12-444" },
+        };
+
+    [Theory]
+    [MemberData(nameof(SizeCaps))]
+    public void Decoding_alone_refuses_one_past_each_size_cap(string cap, string caseId)
+    {
+        byte[] file = File(caseId);
+        long planeBytes = PlaneBytes(file);
+        long smallest = SmallestDecoding(file, cap, identify: false);
+        var (error, largest) = Decode(file, With(cap, smallest - 1), identify: false);
+        Assert.True(
+            error is ImageLimitExceededException,
+            $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
+        );
+        Assert.True(largest < planeBytes, $"{cap}: a {largest}-byte request before the refusal");
+    }
+
+    // Av1Decoder.Limits holds the sequence header's maximum frame size to the size caps. A frame larger than that
+    // maximum is refused by FrameHeaderReader, so the sequence check is the one a stream meets first; a superres frame
+    // is held to its upscaled width, which is the maximum, not to its narrower coded width.
+    public static TheoryData<string, string> StreamCaps() =>
+        new()
+        {
+            { nameof(DecodeLimits.MaxWidth), "gen-intra-d10--item-1" },
+            { nameof(DecodeLimits.MaxHeight), "gen-intra-d10--item-1" },
+            { nameof(DecodeLimits.MaxPixels), "gen-intra-d10--item-1" },
+            { nameof(DecodeLimits.MaxWidth), "gen-superres-d10--item-1" },
+            { nameof(DecodeLimits.MaxPixels), "gen-superres-d10--item-1" },
+            { nameof(DecodeLimits.MaxWidth), "gen-sequence-d12-444--track-1" },
+        };
+
+    [Theory]
+    [MemberData(nameof(StreamCaps))]
+    public void The_AV1_decoder_refuses_a_stream_one_past_each_size_cap(string cap, string id)
+    {
+        List<byte[]> units = StreamUnits(id);
+        Av1Picture first = DecodeStream(units, null)[0].Picture;
+        long at = cap switch
+        {
+            nameof(DecodeLimits.MaxWidth) => first.Y.Width,
+            nameof(DecodeLimits.MaxHeight) => first.Y.Height,
+            _ => (long)first.Y.Width * first.Y.Height,
+        };
+
+        Assert.NotEmpty(DecodeStream(units, With(cap, at)));
+        Exception? error = Record.Exception(() => DecodeStream(units, With(cap, at - 1)));
+        Assert.True(error is ImageLimitExceededException, $"{id} {cap} {at - 1}: {error?.GetType().Name ?? "decoded"}");
+    }
+
+    private static List<Av1DecodedFrame> DecodeStream(List<byte[]> units, DecodeLimits? limits)
+    {
+        var decoder = new Av1Decoder { Limits = limits };
+        var shown = new List<Av1DecodedFrame>();
+        foreach (byte[] unit in units)
+            shown.AddRange(decoder.Decode(unit, 0, unit.Length, CancellationToken.None));
+        return shown;
+    }
+
+    private static List<byte[]> StreamUnits(string id)
+    {
+        using var corpus = AvifCorpus.Load("av1-streams");
+        var row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == id);
+        string name = row.GetProperty("file").GetString()!;
+        byte[] stream = System.IO.File.ReadAllBytes(Path.Combine(corpus.Directory, name));
+        if (stream.AsSpan().StartsWith("version https://git-lfs"u8))
+            Assert.Skip("the av1-streams cases are not fetched from Git LFS");
+        return name.EndsWith(".ivf", StringComparison.Ordinal) ? IvfFile.Units(stream) : [stream];
     }
 
     // The eight frame headers of one temporal unit are the most an item or sample may hold. The units go through one
@@ -91,7 +166,7 @@ public sealed class AvifLimitsTests
     }
 
     // The smallest value of the cap at which the file decodes, by bisection from the default.
-    private static long SmallestDecoding(byte[] file, string cap)
+    private static long SmallestDecoding(byte[] file, string cap, bool identify)
     {
         long high = cap switch
         {
@@ -106,12 +181,12 @@ public sealed class AvifLimitsTests
             nameof(DecodeLimits.MaxNestingDepth) => DecodeLimits.Default.MaxNestingDepth,
             _ => DecodeLimits.Default.MaxDecompressedBytes,
         };
-        Assert.Null(Decode(file, With(cap, high)).Error);
+        Assert.Null(Decode(file, With(cap, high), identify).Error);
         long low = 0;
         while (high - low > 1)
         {
             long middle = low + ((high - low) / 2);
-            if (Decode(file, With(cap, middle)).Error is null)
+            if (Decode(file, With(cap, middle), identify).Error is null)
                 high = middle;
             else
                 low = middle;
@@ -134,8 +209,8 @@ public sealed class AvifLimitsTests
             _ => DecodeLimits.Default with { MaxDecompressedBytes = value },
         };
 
-    // Identify, then every frame; the error either ended with and the largest single request.
-    private static (Exception? Error, long Largest) Decode(byte[] file, DecodeLimits limits)
+    // Identify when asked, then every frame; the error either ended with and the largest single request.
+    private static (Exception? Error, long Largest) Decode(byte[] file, DecodeLimits limits, bool identify)
     {
         long largest = 0;
         AllocationHook.Requested = bytes =>
@@ -146,7 +221,8 @@ public sealed class AvifLimitsTests
         {
             var codec = new AvifCodec();
             using IByteSource source = ByteSource.FromMemory(file);
-            codec.Identify(source, limits, CancellationToken.None);
+            if (identify)
+                codec.Identify(source, limits, CancellationToken.None);
             codec.DecodeFrames(source, new DecodeRequest { Limits = limits }, new NullFrames(), CancellationToken.None);
             return (null, largest);
         }
@@ -158,6 +234,13 @@ public sealed class AvifLimitsTests
         {
             AllocationHook.Requested = null;
         }
+    }
+
+    private static long PlaneBytes(byte[] file)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        ImageInfo info = new AvifCodec().Identify(source, DecodeLimits.Default, CancellationToken.None);
+        return 2L * info.Width * info.Height;
     }
 
     private static byte[] File(string caseId)
