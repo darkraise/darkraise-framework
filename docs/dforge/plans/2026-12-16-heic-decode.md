@@ -450,3 +450,26 @@ does not push; the owner pushes the wave branch for CI Â· last session: Verify â
   `"trace": N` and keys each record by the case's SHA-256, so `hevc_generate.py` chooses the traced streams and
   `syntax-trace.json` is written in the commit that adds the corpus. `hevc-vectors/` is in Git LFS at the commit gate
   (`verification.hevc-vectors`, R5), as this plan's checks pull it; the nine harness kernels are 4.9 MB.
+- 2026-12-17, phase 1 (build): `hevc_generate.py` writes `conformance/hevc` (100 streams, 250 KB, 10 s once the
+  references are built; byte cap 4 MiB). Decode cases are HM intra streams from Kodak crops converted exactly to
+  BT.601 limited range at each depth, one picture each (an image item is one picture); each is kept only when HM
+  checks its hash SEI and `dec265`'s output equals HM's. A row records the trace's parameter sets and slice headers
+  under HM's element names (HM traces `pcm_loop_filter_disable_flag`), the hash SEI, the MD5s of the cropped output
+  planes as 16-bit little-endian samples, and `uses` (patch 2's counts with the header-level tools). Forcing tools:
+  PCM wins on seeded noise at QP 4; transform skip on a seeded two-colour glyph pattern; bypass by
+  `CUTransquantBypassFlagForce`, and mixed bypass and lossy CUs by `CostMode=mixed_lossless_lossy` at QP 8 with
+  deblocking offsets +6 so the filter still runs. Tile cases keep Main's 256x64 minimum tile (HM asserts it).
+- 2026-12-17, phase 1 (build): malformed streams rewrite one header element at the bit offset the trace gives (each
+  traced element's code length summed, checked against the RBSP), rebuild the trailing bits or the slice header's
+  alignment, and escape again; rewriting with the old values must give the base stream back, and HM's trace of every
+  rewritten stream reads the new value. `fault` names the element, its old and new value; the expected stage names
+  the NAL unit at fault (`nal`, `vps`, `sps`, `pps`, `sei`, `slice-header`, `slice-data`). Deviations from D11's list:
+  the SAO offsets and band position, and `num_extra_slice_header_bits`, have no malformed case, since their codes
+  cannot leave the range (`num_extra_slice_header_bits` is u(3) and a decoder accepts every value); instead two
+  decode cases rewrite HM streams with two extra slice header bits and with a slice header extension. `dec265`
+  accepts four malformed streams HM rejects (forbidden bit, SEI size, P slice, entry point past the data); the
+  expected outcomes are D11's, never an oracle's.
+- 2026-12-17, phase 1 (build): unsupported streams are HM's 4:2:2, 4:4:4, 12-bit and implicit-RDPCM encodes, each
+  checked by HM's hash, and Main streams with the multilayer, 3D, SCC or PPS range-extension flag set; HM-18 reads the
+  SPS flags after `sps_multilayer_extension_flag` as `sps_extension_6bits`, whose first two bits later editions name
+  `sps_3d_extension_flag` and `sps_scc_extension_flag`.
