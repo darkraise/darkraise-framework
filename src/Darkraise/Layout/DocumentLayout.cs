@@ -1,5 +1,7 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
+using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 
@@ -94,7 +96,62 @@ internal sealed class DocumentLayout
     internal Painting.DisplayList Paint() => Painting.DisplayListBuilder.Build(this);
 
     // The element's border box from the viewport's top left; null for one with no box.
-    internal LayoutRect? BorderBox(HtmlElement element) => _boxes.TryGetValue(element, out LayoutRect rect) ? rect : null;
+    internal LayoutRect? BorderBox(HtmlElement element)
+    {
+        if (!_boxes.TryGetValue(element, out LayoutRect rect))
+            return null;
+        _transformed ??= Transformed();
+        return _transformed.Count == 0 ? rect : Transform(element, rect);
+    }
+
+    // The boxes a transform applies to (block-level and atomic ones, CSS Transforms 1 §3), found once: the tree does
+    // not change after layout.
+    private Dictionary<HtmlElement, ComputedStyle>? _transformed;
+
+    private Dictionary<HtmlElement, ComputedStyle> Transformed()
+    {
+        var found = new Dictionary<HtmlElement, ComputedStyle>(ReferenceEqualityComparer.Instance);
+        if (Root is null)
+            return found;
+        var pending = new Stack<LayoutBox>();
+        pending.Push(Root);
+        while (pending.TryPop(out LayoutBox? box))
+        {
+            if (box.Element is { } element && !box.IsAnonymous && box.Kind != BoxKind.Inline && box.Style.HasTransform())
+                found[element] = box.Style;
+            foreach (LayoutBox child in box.Children)
+                pending.Push(child);
+        }
+        return found;
+    }
+
+    // The bounding box of a rect under the transforms of an element and its ancestors, the innermost first, each about
+    // its element's untransformed border box.
+    private LayoutRect Transform(HtmlElement element, LayoutRect rect)
+    {
+        Vector2[] corners =
+        [
+            new(rect.X, rect.Y),
+            new(rect.Right, rect.Y),
+            new(rect.X, rect.Bottom),
+            new(rect.Right, rect.Bottom),
+        ];
+        for (HtmlNode? node = element; node is not null; node = node.ParentNode)
+        {
+            if (
+                node is not HtmlElement ancestor
+                || !_transformed!.TryGetValue(ancestor, out ComputedStyle? style)
+                || !_boxes.TryGetValue(ancestor, out LayoutRect box)
+            )
+                continue;
+            Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
+            for (int i = 0; i < corners.Length; i++)
+                corners[i] = Vector2.Transform(corners[i], matrix);
+        }
+        float left = corners.Min(c => c.X),
+            top = corners.Min(c => c.Y);
+        return new LayoutRect(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
+    }
 
     // The number of distinct lines the element's own text nodes have fragments on; 0 without such text.
     internal int LineCount(HtmlElement element) => _lineTops.TryGetValue(element, out HashSet<int>? tops) ? tops.Count : 0;
