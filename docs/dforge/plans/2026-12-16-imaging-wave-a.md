@@ -138,7 +138,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 9 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 9 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 23: HEIC Verify (building from bdc1d99)
+### Phase 23: HEIC Verify (done)
 Delivers: asked 2 for `2026-12-16-heic-decode.md` · Changes: `docs/dforge/plans/2026-12-16-heic-decode.verify.md`
 - dforge:verifying on `docs/dforge/plans/2026-12-16-heic-decode.md` (D3).
 - Check: the report exists and gives every asked item of that plan a row.
@@ -313,3 +313,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 22 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 22 · done (`e86408317`, `69ef1480a`, `3586faf1e`); its Log lines, owner choice 1 and decision 2's measurement are in the HEIC plan.
 - 2026-12-18 · phase 23 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 23 · done: `docs/dforge/plans/2026-12-16-heic-decode.verify.md`; review fixes `8c0ebff4b`..`705f692a8`; owner choice 2 (the public-sample nightly set deferred) is in the HEIC plan's Log; the HEIC plan stays open until the owner accepts its report.
