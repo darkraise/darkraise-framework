@@ -45,9 +45,14 @@
       "rms_error": 3.815e-06,
       "peak_error": 0.0001,
       "from": "owner choice 2"
+    },
+    "colour": {
+      "rms_error": 3e-05,
+      "peak_error": 0.0013,
+      "from": "owner choice 4"
     }
   },
-  "areaLimitsNote": "a VarDCT-mode row of an area the owner loosened takes its area's limit over its mode's: the peak, because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and the port divides exactly, and the edge-preserving filter amplifies what that leaves",
+  "areaLimitsNote": "a VarDCT-mode row of an area the owner loosened takes its area's limit over its mode's: the peak, because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and the port divides exactly, and the edge-preserving filter amplifies what that leaves; for colour the RMSE too, because the PQ, HLG and DCI curves amplify it near zero",
   "tools": {
     "version": "0.11.2",
     "url": "https://github.com/libjxl/libjxl/releases/download/v0.11.2/jxl-linux-x86_64-static.zip",
