@@ -1205,6 +1205,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.css-parse",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/css-parse/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [

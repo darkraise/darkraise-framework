@@ -142,6 +142,14 @@ would pass the heap ceiling. `seeds/` holds a review page and one input per mode
 misnested formatting; `HtmlParseTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until
 the first campaign.
 
+## The CSS target
+
+`css-parse` reads the input as UTF-8 and parses it as a style sheet under the default `CssLimits`, then visits every
+rule, declaration and component value. The parser recovers from any malformed CSS and refuses nothing, so any exception
+is a finding. `seeds/` holds a review page's sheet, nesting, malformed input, escapes and URLs, and blocks nested past
+the cap; `CssParseTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until the first
+campaign.
+
 ## Running a campaign
 
 ```bash
