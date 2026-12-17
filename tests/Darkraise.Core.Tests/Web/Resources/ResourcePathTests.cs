@@ -45,6 +45,8 @@ public sealed class ResourcePathTests
     [InlineData("wss://example.com/socket")]
     [InlineData("//cdn.jsdelivr.net/npm/chart.js")]
     [InlineData("\\\\cdn.example.com\\x.js")]
+    [InlineData("%2F%2Fserver/share/a.css")]
+    [InlineData("%5C%5Cserver%5Cshare%5Ca.css")]
     public void Network_references_are_never_loadable(string reference)
     {
         WebReference resolved = WebReference.Resolve(reference, Base);
@@ -92,6 +94,9 @@ public sealed class ResourcePathTests
     [InlineData("/pages/lpt9.png", "The device name LPT9 is not read.")]
     [InlineData("/pages/COM\u00B9.css", "The device name COM\u00B9 is not read.")]
     [InlineData("/pages/conout$", "The device name CONOUT$ is not read.")]
+    [InlineData("/dev/zero", "Device paths are not read.")]
+    [InlineData("/proc/self/environ", "Device paths are not read.")]
+    [InlineData("/sys", "Device paths are not read.")]
     public void Network_and_device_paths_are_refused(string path, string reason) =>
         Assert.Equal(reason, LocalResourceLoader.RefusalOf(path));
 
@@ -99,6 +104,8 @@ public sealed class ResourcePathTests
     [InlineData("/pages/console.css")]
     [InlineData("/pages/com10.css")]
     [InlineData("/pages/contents/a.css")]
+    [InlineData("/devices/a.css")]
+    [InlineData("/home/me/dev/a.css")]
     [InlineData("C:\\pages\\auxiliary.png")]
     public void Names_that_only_start_like_devices_are_read(string path) => Assert.Null(LocalResourceLoader.RefusalOf(path));
 

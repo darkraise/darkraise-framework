@@ -18,6 +18,8 @@ internal sealed class LocalResourceLoader : IResourceLoader
 
     private static readonly HashSet<string> DeviceNames = BuildDeviceNames();
 
+    private static readonly string[] UnixDeviceFolders = ["/dev", "/proc", "/sys"];
+
     private readonly Func<string, bool> _isNetworkDrive;
 
     internal LocalResourceLoader(Func<string, bool> isNetworkDrive) => _isNetworkDrive = isNetworkDrive;
@@ -62,6 +64,11 @@ internal sealed class LocalResourceLoader : IResourceLoader
             return "Device paths are not read.";
         if (normalized.StartsWith("//", StringComparison.Ordinal))
             return "Network paths are not read.";
+        // Unix device and kernel folders: a read there can block or never end.
+        if (
+            UnixDeviceFolders.Any(folder => normalized == folder || normalized.StartsWith(folder + "/", StringComparison.Ordinal))
+        )
+            return "Device paths are not read.";
         foreach (string component in normalized.Split('/'))
         {
             if (component.Length == 0)

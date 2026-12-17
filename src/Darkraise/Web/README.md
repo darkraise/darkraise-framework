@@ -43,9 +43,9 @@ access is off); any other scheme but `file` and `data`, and `file://host/`, is r
 
 The default loader reads local files and `data:` URIs, read-only, up to `WebLimits.MaxResourceBytes` (256 MiB). It
 refuses UNC paths, `\\?\` and `\\.\` device paths, DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
-`LPT1`-`LPT9`, with any extension, in any folder), folders, files on network drives (Windows), and any path one of
+`LPT1`-`LPT9`, with any extension, in any folder), paths under `/dev`, `/proc` and `/sys`, folders, files on network drives (Windows), and any path one of
 whose components is a link (junction or symbolic link) resolving to any of these; the path rules apply on every system.
-A FIFO or device file reached by an ordinary Linux path is not detected (core has no native calls): its read can block a
+A FIFO or device file elsewhere is not detected (core has no native calls): its read can block a
 background thread indefinitely.
 
 ## Report

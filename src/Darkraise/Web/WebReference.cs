@@ -50,10 +50,11 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
                 return Refuse($"The {scheme.ToLowerInvariant()}: scheme is not supported.");
             return FileUrl(trimmed[(scheme.Length + 1)..].Replace('\\', '/'));
         }
-        string path = trimmed.Replace('\\', '/');
+        // Decoded before the network test, so %2F%2Fhost/ is a network reference too.
+        string path = Decode(StripQuery(trimmed.Replace('\\', '/'))).Replace('\\', '/');
         if (path.StartsWith("//", StringComparison.Ordinal))
             return new(WebReferenceKind.Network, trimmed, "network access is off");
-        return Local(Path.Combine(baseDirectory, Decode(StripQuery(path))));
+        return Local(Path.Combine(baseDirectory, path));
     }
 
     // A reference cut to a length a report row can show.
@@ -82,7 +83,11 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
     {
         try
         {
-            return new(WebReferenceKind.Local, Path.GetFullPath(path), null);
+            string full = Path.GetFullPath(path);
+            // A host's own loader is never given a network or device path, however the reference spelled it.
+            if (full.Replace('\\', '/').StartsWith("//", StringComparison.Ordinal))
+                return Refuse(LocalResourceLoader.RefusalOf(full)!);
+            return new(WebReferenceKind.Local, full, null);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
