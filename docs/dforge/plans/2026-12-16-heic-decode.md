@@ -275,7 +275,7 @@ with `DARKRAISE_CONFORMANCE_GATES=commit`, so a pointer file fails instead of sk
 2-6 do not need it. Each phase that creates a `Heic/Hevc/*` folder adds its `ModuleGuardTests` row, and each that
 ports from HM adds its headers, `Ported` rows and notices (D4).
 
-### Phase 1: Corpus, vectors and tools (building from 7f000393d; split at handoff 20)
+### Phase 1: Corpus, vectors and tools (done)
 Delivers: asked 7 and the evidence for 1-4 · Changes: `tools/conformance/hevc_build.py`, `hevc_vectors.py`,
 `hevc_vectors.cpp`, `hevc_hm_patches/`, `hevc_generate.py`, `heic_generate.py`, `heic_reference.c`, `generate.py`
 (`--materialize` of a
@@ -497,3 +497,12 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   rule. libheif resolves a stream with neither `colr` nor VUI colour to matrix 2 where ruling 5 gives BT.601, and
   decodes seven files the rulings refuse; each is a `difference` in `source.json`. The serving probe inputs (D16) are
   left to phase 7.
+- 2026-12-17, phase 1 (build): the full `hevc_jctvc_generate.py --out` run after the last fixes took 12 minutes with
+  the zips cached: 140 rows (129 `main`, 11 `main10`), 413 kept pictures, 15.8 MB of cut streams (not committed), and
+  seven zips excluded. Beyond NUT_A, BUMPING_A, HRD_A and NoOutPrior_A, three cuts fail where the whole stream passes:
+  RPS_D_ericsson_6 keeps intra TRAIL pictures whose reference picture set names pictures the cut removed, and HM
+  inserts a lost picture (POC 80) and outputs it; RPS_E_qualcomm_5's cut trips HM's `checkCRA` assertion on a long-term
+  reference the cut removed; RAP_B_Bossen_2's cut keeps two CRAs around an end of sequence and HM decodes three of its
+  four pictures. A cut that kept a picture only when its RPS's current entries are all kept would admit the first two;
+  that needs the slice header's RPS parsed, and is left undone. `generate.py hevc-jctvc` dispatches `--materialize`
+  to the generator, needs HM's tools for a regeneration and reads no committed input.

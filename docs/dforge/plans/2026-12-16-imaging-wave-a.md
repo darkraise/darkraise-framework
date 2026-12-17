@@ -87,7 +87,7 @@ Delivers: asked 2 for `2026-12-16-avif-decode.md` · Changes: `docs/dforge/plans
 - dforge:verifying on `docs/dforge/plans/2026-12-16-avif-decode.md` (D3).
 - Check: the report exists and gives every asked item of that plan a row.
 
-### Phase 13: HEIC phase 1 — Corpus, vectors and tools (building from 7f000393d; split at handoff 20)
+### Phase 13: HEIC phase 1 — Corpus, vectors and tools (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 1 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 1 as written there (D2).
 - Check: that phase's Check.
