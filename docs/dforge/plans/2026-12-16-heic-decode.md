@@ -506,3 +506,7 @@ does not push; the owner pushes the wave branch for CI Â· last session: Verify â
   four pictures. A cut that kept a picture only when its RPS's current entries are all kept would admit the first two;
   that needs the slice header's RPS parsed, and is left undone. `generate.py hevc-jctvc` dispatches `--materialize`
   to the generator, needs HM's tools for a regeneration and reads no committed input.
+- 2026-12-17, after phase 1: the HM section of `THIRD-PARTY-NOTICES.md` is added now rather than with the first port
+  (D4), because `hevc_hm_patches/` and `hevc_vectors.cpp` already redistribute HM's lines and its BSD licence asks
+  that the notice go with them. Its link `https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0` is the origin each
+  ported file's header names; a phase that ports adds its files to the section's first paragraph.
