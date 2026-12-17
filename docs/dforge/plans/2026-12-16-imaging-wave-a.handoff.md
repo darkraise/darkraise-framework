@@ -1,4 +1,4 @@
-# Imaging wave A handoff 25 — 2026-12-17
+# Imaging wave A handoff 26 — 2026-12-17
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -12,22 +12,23 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: the `docs(imaging)` commit
-  after `fd522eff2` (a security review's two fixes to phase 2: wrap-safe SPS size checks, a constant-time
-  `more_rbsp_data()`), on `e3de610b7` (HEIC phase 2); nothing pushed. `master` was merged in on 2026-12-17
-  (`5696bb033`): gate 1 passes.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-14 done. Next: wave phase 15, HEIC phase 3
-  "Transforms and intra prediction" of `docs/dforge/plans/2026-12-16-heic-decode.md` (`Heic/Hevc/Transform/`,
-  `Heic/Hevc/Intra/`; check `<f> "FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector"`).
-  It is the first phase that ports from HM (D4): each ported file gets the five-line origin header naming
-  `https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0`, a `PortedFileHeaderTests.Ported` row, and its files added
-  to the first paragraph of the HM section of `THIRD-PARTY-NOTICES.md`. Each new `Heic/Hevc/*` folder gets a
-  `ModuleGuardTests` allowlist row (`HevcStage`, as `Heic` and `Heic/Hevc/Bitstream` have).
-- Phase 2's code is `src/Darkraise/Imaging/Codecs/Heic/Hevc/Bitstream/`: `HevcHeaderReader.Accept` takes NAL units in
-  decoding order and returns `HevcSliceSegment`s; `HevcSps`/`HevcPps` carry the derived sizes, tile boundaries,
-  `HevcScalingList` (null coefficients mean the default list; phase 3 adds Tables 7-5/7-6 and the scaling factors)
-  and the QP offsets. Its decisions are the HEIC Log's three phase 2 entries.
-- The vectors phase 3 tests against are `tests/assets/verification/hevc-vectors/` (`transform.json`, `dequant.json`,
-  `intra.json`; fetched here, LFS). The HEVC tests' helper is `tests/Darkraise.Tests/Imaging/Codecs/Heic/Hevc/HevcStreams.cs`.
+  after `eadea6512` (HEIC phase 3 marked done); nothing pushed. `master` was merged in on 2026-12-17 (`5696bb033`).
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-15 done. Next: wave phase 16, HEIC phase 4a
+  "CABAC engine and binarizations" of `docs/dforge/plans/2026-12-16-heic-decode.md` (`Heic/Hevc/Entropy/`; check
+  `<f> "FullyQualifiedName~Heic.Hevc.CabacVector"`). It ports from HM (D4): each ported file gets the five-line origin
+  header naming `https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0 source/Lib/...`, a
+  `PortedFileHeaderTests.Ported` row (the `Hm` constant is there), and its file names added to the first paragraph of
+  the HM section of `THIRD-PARTY-NOTICES.md`; `Heic/Hevc/Entropy` gets a `ModuleGuardTests` row (`HevcStage`).
+- Phase 3's code (commits `0ed7bba9e`, `58aa2ba8e`, `362cbcc04`): `Hevc/Transform/` (`HevcInverseTransform`,
+  `HevcDequantizer`, `HevcScalingFactors`, `HevcScan` with the up-right diagonal only) and `Hevc/Intra/`
+  (`HevcIntraReferences`: the 4N+1 reference line, substitution, filtering; `HevcIntraPredictor`: planar, DC,
+  angular, Table 8-2). What phase 4b inherits (bypass copy, transform-skip scaling lists, horizontal and vertical
+  scans, per-sample availability) is in the HEIC Log's two phase 3 entries.
+- Phase 2's code is `Hevc/Bitstream/`: `HevcHeaderReader.Accept` takes NAL units in decoding order and returns
+  `HevcSliceSegment`s; `HevcSps`/`HevcPps` carry the derived sizes, tiles, `HevcScalingList` and QP offsets.
+- The vectors are `tests/assets/verification/hevc-vectors/` (LFS, fetched here): phase 4a reads `cabac-init.json`,
+  `cabac.json` and `binarization.json`, written by `tools/conformance/hevc_vectors.cpp`. The tests' helpers are
+  `tests/Darkraise.Tests/Imaging/Codecs/Heic/Hevc/HevcVectors.cs` (`Load`, `Indexes`, `Int16s`) and `HevcStreams.cs`.
 - The 140 `hevc-jctvc` streams are materialized in this checkout's ignored
   `tests/assets/verification/conformance/hevc-jctvc/cases/` (and in
   `/var/tmp/claude/claude-0/s/156562001553/scratchpad/jctvc`), so a run without `DARKRAISE_CONFORMANCE_GATES` reads
@@ -48,12 +49,12 @@ tools/warnings.sh core Imaging/Codecs/Heic/
 
 ## Done and checked
 
-- HEIC phase 2 (`e3de610b7`): `$f "FullyQualifiedName~Heic"` → 291 of 291 passed (the parameter-set, slice header and
-  hash SEI rows of all 44 traced `hevc` streams, 44 header-stage malformed and 8 unsupported streams with their
-  stages, the depth SEI from `heic_generate.py`, the corpus floor, and the headers of all 140 `hevc-jctvc` streams);
-  under `DARKRAISE_CONFORMANCE_GATES=commit` 142 passed, the 140 jctvc rows skipped. `test_hevc_generate.py` and
-  `test_conformance_generate.py` pass after the `malformed-pps-sps-missing` stage change. The core build has no new
-  warning (it treats warnings as errors).
+- HEIC phase 3, with `DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests"`:
+  1,222 of 1,223 passed: all 312 `transform.json`, 360 `dequant.json` and 490 `intra.json` cases, the coverage facts,
+  Table 7-6 against HM's defaults, the scan, transform skip, substitution, both filters and Table 8-2. The one failure
+  is `ModuleGuardTests.Every_module_folder_has_a_check`, whose log lists only `Models/Editing` (below).
+- `DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic"`: 1,357 passed, 0 failed, 140 jctvc rows skipped.
+- The core build treats warnings as errors and built; `tools/warnings.sh` was not run beyond that.
 
 ## Not verified
 
@@ -79,8 +80,9 @@ tools/warnings.sh core Imaging/Codecs/Heic/
 ## Gotchas
 
 - `tools/test.sh` prints failed names only; the assertion text is in the newest `.superpowers/run/test-core-*.log`.
-- An SPS's own short-term sets never carry `delta_idx_minus1`; only a slice header's set does (fixed in phase 2 after
-  99 jctvc streams failed).
+- `csharpier format <folder>` also reformats files the session did not touch (it rewrapped `HevcSps.cs`, split into
+  its own commit `088313558`): format the changed files by name.
+- An SPS's own short-term sets never carry `delta_idx_minus1`; only a slice header's set does.
 - HM's trace names are the parsers' trace names: a header element added later must use HM's string for its
   `ParameterSetTests` comparison to hold.
 - HM's headers put `std` in scope (a helper named `list` is ambiguous in `hevc_vectors.cpp`); HM writes its programs
@@ -89,5 +91,5 @@ tools/warnings.sh core Imaging/Codecs/Heic/
 
 ## Next
 
-1. Read HEIC plan D4 and phase 3, the `transform`, `dequant` and `intra` kernels in `tools/conformance/hevc_vectors.cpp`
-   and their JSON in `tests/assets/verification/hevc-vectors/`; write `TransformVectorTests` over `transform.json` first.
+1. Read HEIC plan phase 4a, the `cabac-init`, `cabac` and `binarization` kernels in `tools/conformance/hevc_vectors.cpp`
+   and their JSON; write `CabacVectorTests` over `cabac-init.json` first.
