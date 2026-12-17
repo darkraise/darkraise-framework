@@ -378,8 +378,10 @@ internal static class BlockLayout
             box.Margin = ListMarkers.InsideSymbolMargins((float)box.Style.FontSize);
         box.Baseline =
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
-            : box.IsScrollContainer ? null
+            // A scroll container's baseline is its bottom margin edge for a block container alone (CSS 2.1 §10.8.1);
+            // a flex or grid container keeps its items'.
             : box.HasItems ? box.ContainerBaseline
+            : box.IsScrollContainer ? null
             : LastBaseline(box);
     }
 
