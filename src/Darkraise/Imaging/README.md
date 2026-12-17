@@ -883,8 +883,8 @@ shared HEIF layer AVIF uses. It decodes only: `Encode` throws `NotSupportedExcep
 - **Auxiliary images:** `GetAuxiliaryImages` lists the primary image's alpha, depth maps and every other `auxC` image
   (an Apple gain map, say, as `HeicAuxiliaryKind.Other` with its URN unchanged), each with its own size, bit depth,
   clean aperture, orientation and, for a depth map, the `DepthRepresentation` of its SEI. `DecodeAuxiliary` delivers
-  one at its own size as `Gray8` or `Gray16` holding the coded values, unscaled, so the depth representation applies
-  to the samples directly.
+  one at its own size cropped by its own clean aperture, its orientation reported and not applied, as `Gray8` or
+  `Gray16` holding the coded values, unscaled, so the depth representation applies to the samples directly.
 - **Untrusted input:** every picture size of an SPS is checked against `DecodeLimits` before its planes are allocated,
   every picture, coding map and canvas is charged to `MaxDecompressedBytes` first, and the counts and value ranges of
   the parameter sets and slice headers are checked where they are parsed, before they size or index anything; the

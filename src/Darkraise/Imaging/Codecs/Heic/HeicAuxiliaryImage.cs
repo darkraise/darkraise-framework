@@ -4,9 +4,9 @@ namespace Darkraise.Imaging.Codecs.Heic;
 
 /// <summary>
 /// One auxiliary image of a HEIC file's primary image, as <see cref="HeicCodec.GetAuxiliaryImages"/> lists it. Its
-/// clean aperture and orientation are its own and are reported, not applied: a caller aligns a depth map with the
-/// primary by cropping it to <see cref="CleanAperture"/>, scaling it to the primary's size and applying each image's
-/// orientation.
+/// clean aperture and orientation are its own: <see cref="HeicCodec.DecodeAuxiliary"/> delivers it already cropped to
+/// <see cref="CleanAperture"/>, and reports its orientation without applying it. A caller aligns a depth map with the
+/// primary by scaling the delivered image to the primary's size and applying its <see cref="Orientation"/>.
 /// </summary>
 /// <param name="Index">The image's index, which <see cref="HeicCodec.DecodeAuxiliary"/> takes.</param>
 /// <param name="ItemId">The item id of the auxiliary image in the file.</param>
