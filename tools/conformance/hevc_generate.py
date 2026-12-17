@@ -848,7 +848,7 @@ REWRITES = [
      lambda s: [e("sps", "sps_seq_parameter_set_id", 16)], "sps_seq_parameter_set_id above 15"),
     ("malformed-pps-id", "unfiltered-main-ctb64", "pps", MALFORMED,
      lambda s: [e("pps", "pps_pic_parameter_set_id", 64)], "pps_pic_parameter_set_id above 63"),
-    ("malformed-pps-sps-missing", "unfiltered-main-ctb64", "pps", MALFORMED,
+    ("malformed-pps-sps-missing", "unfiltered-main-ctb64", "slice-header", MALFORMED,
      lambda s: [e("pps", "pps_seq_parameter_set_id", 1)], "a PPS naming an SPS the stream does not hold"),
     ("malformed-slice-pps-missing", "unfiltered-main-ctb64", "slice-header", MALFORMED,
      lambda s: [e("slice", "slice_pic_parameter_set_id", 1)], "a slice naming a PPS the stream does not hold"),

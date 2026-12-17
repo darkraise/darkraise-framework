@@ -92,7 +92,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 1 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 1 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 14: HEIC phase 2 — Bitstream and parameter sets
+### Phase 14: HEIC phase 2 — Bitstream and parameter sets (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 2 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 2 as written there (D2).
 - Check: that phase's Check.

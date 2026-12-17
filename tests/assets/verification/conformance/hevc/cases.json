@@ -808,7 +808,7 @@
    "licence": "Kodak-unrestricted",
    "group": "malformed",
    "classes": ["malformed", "stage-pps"],
-   "expected": {"outcome": "exception", "exception": "MalformedFileException", "stage": "pps"},
+   "expected": {"outcome": "exception", "exception": "MalformedFileException", "stage": "slice-header"},
    "ruling": "D11: a value or count outside its range is malformed",
    "base": "unfiltered-main-ctb64",
    "fault": [

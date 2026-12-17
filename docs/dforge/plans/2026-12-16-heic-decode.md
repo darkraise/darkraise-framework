@@ -288,7 +288,7 @@ Delivers: asked 7 and the evidence for 1-4 · Changes: `tools/conformance/hevc_b
 - Check: `<f> "FullyQualifiedName~Codecs.Heic.HevcCorpusFloor"` and `python3 tools/tool-tests.py
   tools/tests/test_hevc_vectors.py tools/tests/test_hevc_generate.py tools/tests/test_heic_generate.py`
 
-### Phase 2: Bitstream and parameter sets
+### Phase 2: Bitstream and parameter sets (done)
 Delivers: asked 1, 5 · Changes: `Codecs/Heic/Hevc/Bitstream/`, `Codecs/Heic/HeicCheckpoints.cs`,
 `tests/Darkraise.Tests/Imaging/Codecs/Heic/Hevc/`
 - NAL units, RBSP, VPS, SPS with VUI and HRD, PPS, slice header, SEI (hash, depth representation), D2's refusals,
@@ -510,3 +510,20 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   (D4), because `hevc_hm_patches/` and `hevc_vectors.cpp` already redistribute HM's lines and its BSD licence asks
   that the notice go with them. Its link `https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0` is the origin each
   ported file's header names; a phase that ports adds its files to the section's first paragraph.
+- 2026-12-17, phase 2 (build): the header parsers take an optional `HevcSyntaxTrace` that records each element under
+  HM's trace name, so `ParameterSetTests` compares every parameter set and slice segment header with `cases.json`
+  element by element in order; the 43 reserved bits of `profile_tier_level` are read in HM's groups for that reason
+  alone (a decoder ignores them). Annex B splitting lives in the tests: HEIF carries length-prefixed units.
+- 2026-12-17, phase 2 (build): a PPS is checked against the SPS it names and keeps it. It is read when it arrives if
+  that SPS is there, so a PPS fault fails at the PPS; one sent before its SPS (legal, 7.4.2.4.2; `VPSSPSPPS_A` and
+  `RPS_C` of `hevc-jctvc` do it) is read when a slice segment first activates it. So `malformed-pps-sps-missing`,
+  whose SPS never comes, fails at the slice segment header: its expected stage moved from `pps` to `slice-header` in
+  `hevc_generate.py` and `cases.json` (the stream is unchanged). Slice segments of one picture must name the same PPS
+  id. The picture size is capped at 16,888 luma samples per side (A.4.1, level
+  6.2) when the SPS is read, which keeps every derived count in `int`; `DecodeLimits.CheckImage` stays with the plane
+  allocation (phases 4b and 6).
+- 2026-12-17, phase 2 (build): SEI messages are read while `more_rbsp_data()` holds, with no trailing-bits check,
+  because the depth SEI libheif reads from an `auxC` (and `heic_generate.py` writes) ends inside its payload; a depth
+  element with the reserved exponent 127 is malformed. `HevcScopeTests` (D2's refusals, A1) and `HevcSeiTests` run
+  beside the phase check's two classes; `ParameterSetTests` also reads the headers of every `hevc-jctvc` stream
+  (nightly, skipped unless materialized), run here on the 140 streams cut from the cached zips.

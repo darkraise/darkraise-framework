@@ -12,6 +12,7 @@ namespace Darkraise.Tests.Aot;
 public sealed class ModuleGuardTests
 {
     private const string CodecOptionsOnly = "options only; the codec's epic removes the entry";
+    private const string HevcStage = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)";
     private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
 
     private static readonly Dictionary<string, string> Allowlist = new()
@@ -29,6 +30,8 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Avif/Av1/Search"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Transform"] = Av1Stage,
         ["Imaging/Codecs/Avif/Container"] = Av1Stage,
+        ["Imaging/Codecs/Heic"] = HevcStage,
+        ["Imaging/Codecs/Heic/Hevc/Bitstream"] = HevcStage,
     };
 
     [Fact]
