@@ -932,7 +932,8 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             // --- Block elements that implicitly close <p> ---
-            case var _ when PClosingElements.Contains(name):
+            // A table closes a p too, but then enters the table modes in its own case below.
+            case var _ when PClosingElements.Contains(name) && name != "table":
                 ClosePElementInScope();
                 InsertElement(tag);
                 return;
@@ -2175,7 +2176,7 @@ internal sealed class HtmlTreeBuilder
                 lastNode._parentNode.RemoveChild(lastNode);
             }
 
-            ContentOf(commonAncestor).AppendChild(lastNode);
+            InsertAt(commonAncestor, lastNode);
 
             // Step 4.16: Create a replacement for the original formatting element.
             var formattingReplacement = NewElement(formattingElement.LocalName);
@@ -2262,11 +2263,38 @@ internal sealed class HtmlTreeBuilder
     /// The node into which newly created nodes are inserted.
     /// When foster parenting is active this redirects to the foster parent node.
     /// </summary>
-    private HtmlNode InsertionTarget => _fosterParentingEnabled ? FindFosterParent() : ((HtmlNode?)CurrentNode ?? _document);
+    private void InsertNode(HtmlNode node) => InsertAt((HtmlNode?)CurrentNode ?? _document, node);
 
-    private void InsertNode(HtmlNode node)
+    // The appropriate place for inserting a node (§13.2.6.1): with foster parenting on and a table part as the target,
+    // just before the last open table, or into a template opened after it.
+    private void InsertAt(HtmlNode target, HtmlNode node)
     {
-        ContentOf(InsertionTarget).AppendChild(node);
+        if (_fosterParentingEnabled && target is HtmlElement { LocalName: "table" or "tbody" or "tfoot" or "thead" or "tr" })
+        {
+            for (var i = _openElements.Count - 1; i >= 0; i--)
+            {
+                var open = _openElements[i];
+                if (open.LocalName == "template")
+                {
+                    target = open;
+                    break;
+                }
+
+                if (open.LocalName == "table")
+                {
+                    if (open._parentNode is { } parent)
+                    {
+                        parent.InsertBefore(node, open);
+                        return;
+                    }
+
+                    target = i > 0 ? _openElements[i - 1] : _document;
+                    break;
+                }
+            }
+        }
+
+        ContentOf(target).AppendChild(node);
     }
 
     private HtmlElement InsertElement(StartTagToken tag) => InsertAndPush(CreateElementFromTag(tag));
@@ -2878,19 +2906,6 @@ internal sealed class HtmlTreeBuilder
     /// open elements stack. Content that cannot legally appear inside a table is redirected here.
     /// Falls back to the html element or the document when no table is open.
     /// </summary>
-    private HtmlNode FindFosterParent()
-    {
-        for (var i = _openElements.Count - 1; i >= 0; i--)
-        {
-            if (_openElements[i].LocalName == "table")
-            {
-                return (HtmlNode?)_openElements[i]._parentNode ?? (i > 0 ? _openElements[i - 1] : (HtmlNode)_document);
-            }
-        }
-
-        return _openElements.Count > 0 ? (HtmlNode)_openElements[0] : _document;
-    }
-
     // =========================================================================
     // Node insertion helpers
     // =========================================================================
