@@ -243,7 +243,7 @@ Delivers: asked 7 (R3, R6) · Changes: `Codecs/JpegXl/Bitstream/`, `Codecs/JpegX
 `THIRD-PARTY-NOTICES.md`
 - Check: `<f> "FullyQualifiedName~Imaging.Tests.Metadata|FullyQualifiedName~MetadataReadConformance|FullyQualifiedName~Architecture|FullyQualifiedName~JpegXlOrigin|FullyQualifiedName~ModuleGuard|FullyQualifiedName~MetadataFuzzTarget"`
 
-### Phase 3: Codec, headers, frame headers, Identify
+### Phase 3: Codec, headers, frame headers, Identify (building from 99066a7)
 Delivers: asked 3, 4, 5 · Changes: `Codecs/JpegXl/` (`JpegXlCodec`, `JpegXlInfo`, `JpegXlExtraChannelInfo`,
 `.editorconfig`), `Codecs/JpegXl/Frames/` (frame header, TOC), `Codecs/JpegXl/Color/` (ICC synthesis),
 `CodecRegistry.cs`, `ModuleGuardTests.cs`, `tests/Darkraise.AotTests/Modules/` (`CodecChecks`, `JpegXlChecks`), the
@@ -384,3 +384,4 @@ One phase per session in phase order (sessions 1-13), each ending on its passing
 - 2026-12-18 · phase 2 · Origins: `JxlEntropyDecoder` (`dec_ans.cc`), `JxlHeader` (`headers.cc`) and `JxlIccPredictor` (`icc_codec.cc`) are in `PortedFileHeaderTests.Ported`; `JpegXlOriginTests`' written list holds, beside the limits record D14 names, `JxlBitReader` (written from §B), `JxlBoxes` (from 18181-2 §9) and the metadata module's `JxlBitWriter`, `JxlHeaderWriter` and `JxlMetadataLimits`, none of which follows libjxl's code. The libjxl notice also covers the `jpeg-xl-full` suite corpus, which phase 1 left without a notice.
 - 2026-12-18 · phase 2 · Fuzz: the codec prefix and the `Bitstream` and `Container` folders went into `MetadataReadTarget`'s shared `Prefixes` and `Sources`, so `metadata-rewrite` (which shares both and rewrites JPEG XL headers through the moved code) and `xmp` (which shares `Sources`) change hash too, as every change under `Imaging/Metadata` already makes them: D17's campaign list gains `metadata-rewrite` and `xmp` for gate 4. `ModuleGuardTests` allowlists both folders with D18's wording; until phase 3 adds `JpegXlChecks`, `MetadataChecks`' JPEG XL check runs them in the AOT app.
 - 2026-12-18 · phase 2 · done (this commit): check run once, 725 tests, 721 passed, 2 skipped (`CodecParityTests` files no codec decodes), 2 failed, neither from this phase: `ModuleGuardTests.Every_module_folder_has_a_check` (`Models/Editing` from `master`, known) and `ServingLayeringTests.Layering`, whose AVIF allowlist omits the shared HEIF layer the AVIF codec names since `058cf3c03` (AVIF phase 3) — an adjacent finding for the AVIF report, left for the owner.
+- 2026-12-18 · phase 3 · Owner's files: `.superpowers/` (tool run logs, untracked).
