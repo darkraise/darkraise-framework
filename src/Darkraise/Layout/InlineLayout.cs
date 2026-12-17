@@ -39,11 +39,25 @@ internal static class InlineLayout
         float piece = indent;
         float trailing = 0;
         bool lineStart = true;
+        int textItem = -1;
+        bool lineText = false;
+        bool pieceText = false;
         foreach ((int itemIndex, int c) in content.Events)
         {
             InlineItem item = content.Items[itemIndex];
             if (item.Kind == InlineItemKind.OutOfFlow)
                 continue;
+            // FindEnd takes 1/64 px for each text fragment after a line's first, and the widths made of these sums are
+            // truncated to layout units: rounded up here, a box at its max-content width keeps its line.
+            if (c >= 0 && item.Kind == InlineItemKind.Text && itemIndex != textItem)
+            {
+                textItem = itemIndex;
+                if (lineText)
+                    line += TextRounding;
+                if (pieceText)
+                    piece += TextRounding;
+                lineText = pieceText = true;
+            }
             if (c < 0)
             {
                 float edge = item.Kind == InlineItemKind.Open ? StartEdge(item.Style, null) : EndEdge(item.Style, null);
@@ -74,29 +88,36 @@ internal static class InlineLayout
             }
             if (!hangs && BreaksAnywhere(item.Style))
             {
-                min = Math.Max(min, piece);
+                min = Math.Max(min, CeilToUnit(piece));
                 piece = 0;
+                pieceText = false;
             }
             LineBreakKind kind = content.Breaks[c];
             if (kind == LineBreakKind.Mandatory || item.Kind == InlineItemKind.BlockInInline)
             {
-                max = Math.Max(max, line - trailing);
-                min = Math.Max(min, piece);
+                max = Math.Max(max, CeilToUnit(line - trailing));
+                min = Math.Max(min, CeilToUnit(piece));
                 line = piece = trailing = 0;
                 lineStart = true;
+                lineText = pieceText = false;
+                textItem = -1;
             }
             else if (kind == LineBreakKind.Allowed)
             {
                 if (flags == CharFlags.SoftHyphen)
                     piece += context.AdvanceOf(context.FontOf(item.Style), "\u2010");
-                min = Math.Max(min, piece);
+                min = Math.Max(min, CeilToUnit(piece));
                 piece = 0;
+                pieceText = false;
             }
         }
-        max = Math.Max(max, line - trailing);
-        min = Math.Max(min, piece);
+        max = Math.Max(max, CeilToUnit(line - trailing));
+        min = Math.Max(min, CeilToUnit(piece));
         return (min, Math.Max(min, max));
     }
+
+    // Up to the next layout unit, a float sum's last bits of error left out.
+    private static float CeilToUnit(float width) => (float)(Math.Ceiling(width * 64.0 - 1e-3) / 64);
 
     private static bool Hangs(CharFlags flags, ComputedStyle style) =>
         flags == CharFlags.CollapsibleSpace
