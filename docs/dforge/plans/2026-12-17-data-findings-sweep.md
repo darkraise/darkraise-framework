@@ -54,7 +54,7 @@ EF Core's side of each change-tracking finding was read in its `release/10.0` so
 
 Each phase works from its section of the rows file. A fix starts with the failing test the row names; a test-only row is checked by breaking the code it guards once.
 
-### Phase 1: Tests under load
+### Phase 1: Tests under load (done)
 Delivers: asked 1 · Changes: `tests/Darkraise.Tests/Data`, `tests/Darkraise.Acceptance.Tests/Data`, `Darkraise.Data.Testing`, `jobs-reliability.acceptance.cs`
 - Add `tools/data/load_run.sh`: the data tests in a scope with a CPU quota, printing failures and the memory peak. It is the check of this phase and of Verify.
 - Apply D6 to the rows of the section.
@@ -121,3 +121,6 @@ No parallel phases: the data work has one worktree, and phases 3 and 4 change th
 
 - 2026-12-17, approval: the owner approved the plan with decisions 1-6 as recommended.
 - Owner's files: .superpowers/
+- Phase 1, decisions: `a14` waits in an injected retry delay that only the token ends, instead of cancelling on the log line, because the default delay of about a second could still pass first on a starved host. `a17` and `a18` count sessions in `session_account_connect_attrs`, which needs no grant, so no init script changes. The probe tests prove "ended by itself" by the message (no "no answer within"), not by a clock. `A13`'s second test, which the rows do not name, blocks pool threads the same way and got its own threads too. `tools/data/load_run.sh` is in `CLAUDE.md`'s command list now, not in phase 6.
+- Phase 1, check: `load_run.sh --quota 100 --runs 1` with `postgres-14`, `postgres-18` and `mysql-8.4`: 4,196 and 947 tests, none failed, 142 s and 114 s, memory peaks 0.94 GB and 1.27 GB. Apart from it: `sqlserver-2022`'s schema creation rows, 6 passed; the Jobs reliability tests, 46 passed.
+- Phase 1, breaks seen to fail: a retry delay without its token (`a14`); the drain without its timeout, the cancel without its bound, no drain limit (`Idle_rule_order`: `slow` and `notice`, `closed`, `cancelled`); MySQL without the bound after the kill (`Kill_outcomes`, `NoAnswer`); a pruning that ignores the minimum (`a18`); a wrong in-use count (`a17`, `a16_and_a28`); a probe that reads past a whole answer (both probe test files); a build that waits on itself (`A17`) or is not shared (`A13`'s waiter test, `A16`, `ModelTableTests`); a second source for one string (`A19`); an allocation per column (`Repeated_prepared_executions_allocate_alike`); a send without its timeout (`A_server_that_never_reads_times_out`). Not broken once, because only a bound or a wait changed: `a30` and its twin, `a3`, the TLS cancel, `BehaviourRowsTests`, the two reader disposals of `CancellationTests`, `Kill_without_an_answer`, `A13`'s waiting callers, the MySQL deadlock row, the SQL Server schema row and the Jobs A38.

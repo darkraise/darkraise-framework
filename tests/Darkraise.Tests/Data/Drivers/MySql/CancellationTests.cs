@@ -79,7 +79,7 @@ public sealed class CancellationTests
         // 500 ms failed on a loaded host with the kill never sent. An outcome that answers once the kill arrives ends on
         // that event, so its bound only has to outlast the load; NoAnswer has to see the bound expire after the kill.
         MySqlSourceOptions options = Options(server.Port);
-        options.CancellationTimeout = outcome == Outcome.NoAnswer ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(20);
+        options.CancellationTimeout = outcome == Outcome.NoAnswer ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(20);
         await using var source = new MySqlSource(options);
         DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         await using (connection)
@@ -281,7 +281,8 @@ public sealed class CancellationTests
         );
 
         MySqlSourceOptions options = Options(server.Port);
-        options.CancellationTimeout = TimeSpan.FromMilliseconds(500);
+        // It has to expire, but only after the kill was sent.
+        options.CancellationTimeout = TimeSpan.FromSeconds(5);
         await using var source = new MySqlSource(options);
         DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         await using (connection)

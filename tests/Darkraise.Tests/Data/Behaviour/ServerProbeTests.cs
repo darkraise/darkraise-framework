@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Darkraise.Data.Testing;
@@ -8,6 +7,9 @@ namespace Darkraise.Tests.Data.Behaviour;
 
 public sealed class ServerProbeTests
 {
+    // The limit of a probe that has to end by itself.
+    private static readonly TimeSpan Unreached = TimeSpan.FromSeconds(30);
+
     private static readonly byte[] SslRequest = [0x00, 0x00, 0x00, 0x08, 0x04, 0xD2, 0x16, 0x2F];
     private static readonly byte[] MySqlHandshake = MySqlPacket([0x0A, .. "8.4.7"u8, 0x00, .. new byte[20]]);
     private static readonly byte[] PreloginResponse = TdsPacket(
@@ -106,18 +108,22 @@ public sealed class ServerProbeTests
         ];
         foreach ((string name, Func<NetworkStream, Task>? peer) in peers)
         {
-            Stopwatch elapsed = Stopwatch.StartNew();
+            bool silent = name == "sends nothing";
+            TimeSpan limit = silent ? TimeSpan.FromMilliseconds(500) : Unreached;
 
             BehaviourFailedException failure = await WithPeerAsync(
                 peer,
                 port =>
                     Assert.ThrowsAsync<BehaviourFailedException>(() =>
-                        ServerProbe.OpenAsync(Server(provider, port), TimeSpan.FromMilliseconds(500), CancellationToken.None)
+                        ServerProbe.OpenAsync(Server(provider, port), limit, CancellationToken.None)
                     )
             );
 
             Assert.StartsWith($"{provider}-test: ", failure.Message, StringComparison.Ordinal);
-            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3), $"{name}: {elapsed.Elapsed}");
+            Assert.True(
+                silent == failure.Message.Contains("no answer within", StringComparison.Ordinal),
+                $"{name}: {failure.Message}"
+            );
         }
     }
 
@@ -172,10 +178,11 @@ public sealed class ServerProbeTests
     [InlineData("sqlserver")]
     public async Task A_wrong_peer_is_named_by_what_it_sent(string provider)
     {
-        Func<int, Task<BehaviourFailedException>> probe = port =>
-            Assert.ThrowsAsync<BehaviourFailedException>(() =>
-                ServerProbe.OpenAsync(Server(provider, port), TimeSpan.FromMilliseconds(500), CancellationToken.None)
-            );
+        Func<int, Task<BehaviourFailedException>> Probe(TimeSpan limit) =>
+            port =>
+                Assert.ThrowsAsync<BehaviourFailedException>(() =>
+                    ServerProbe.OpenAsync(Server(provider, port), limit, CancellationToken.None)
+                );
 
         BehaviourFailedException webServer = await WithPeerAsync(
             async stream =>
@@ -183,13 +190,13 @@ public sealed class ServerProbeTests
                 await stream.WriteAsync("HTTP/1.1 400 Bad"u8.ToArray());
                 await Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken);
             },
-            probe
+            Probe(Unreached)
         );
         Assert.Contains("received 48545450", webServer.Message, StringComparison.Ordinal);
 
         BehaviourFailedException silent = await WithPeerAsync(
             _ => Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken),
-            probe
+            Probe(TimeSpan.FromMilliseconds(500))
         );
         Assert.Equal($"{provider}-test: no answer within 500 ms", silent.Message);
     }
@@ -197,26 +204,28 @@ public sealed class ServerProbeTests
     [Fact]
     public async Task A_mysql_peer_that_is_not_a_handshake_is_named_by_what_it_sent()
     {
-        Func<int, Task<BehaviourFailedException>> probe = port =>
-            Assert.ThrowsAsync<BehaviourFailedException>(() =>
-                ServerProbe.OpenAsync(Server("mysql", port), TimeSpan.FromMilliseconds(500), CancellationToken.None)
-            );
+        static Func<int, Task<BehaviourFailedException>> Probe(TimeSpan limit) =>
+            port =>
+                Assert.ThrowsAsync<BehaviourFailedException>(() =>
+                    ServerProbe.OpenAsync(Server("mysql", port), limit, CancellationToken.None)
+                );
         byte[] error = MySqlPacket([0xFF, 0x10, 0x04, .. "Too many connections"u8]);
 
-        BehaviourFailedException refused = await WithPeerAsync(stream => stream.WriteAsync(error).AsTask(), probe);
+        BehaviourFailedException refused = await WithPeerAsync(stream => stream.WriteAsync(error).AsTask(), Probe(Unreached));
         Assert.Contains("not a MySQL protocol 10 handshake", refused.Message, StringComparison.Ordinal);
         Assert.Contains($"received {Convert.ToHexString(error[..16])}", refused.Message, StringComparison.Ordinal);
 
+        // The limit has to expire, but only after the four bytes have arrived.
         BehaviourFailedException stalled = await WithPeerAsync(
             async stream =>
             {
                 await stream.WriteAsync(MySqlHandshake.AsMemory(0, 4));
                 await Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken);
             },
-            probe
+            Probe(TimeSpan.FromSeconds(3))
         );
         Assert.Equal(
-            $"mysql-test: no answer within 500 ms; received {Convert.ToHexString(MySqlHandshake[..4])}",
+            $"mysql-test: no answer within 3000 ms; received {Convert.ToHexString(MySqlHandshake[..4])}",
             stalled.Message
         );
     }

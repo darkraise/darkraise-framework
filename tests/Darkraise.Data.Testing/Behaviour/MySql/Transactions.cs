@@ -355,7 +355,9 @@ public static class Transactions
                     second.V = 1;
                     context.LostRow.AddRange(new LostRow { Id = 500 }, new LostRow { Id = 501 });
                     Task<int> blocked = context.SaveChangesAsync(cancellationToken);
-                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+                    await MySqlServers
+                        .WhenUpdateWaitsAsync(scope, blocked, "the save waits on the other session's lock 2", cancellationToken)
+                        .ConfigureAwait(false);
                     await other
                         .CreateCommand("UPDATE `LostLock` SET `V` = `V` + 1 WHERE `Id` = 1")
                         .ExecuteAsync(cancellationToken)

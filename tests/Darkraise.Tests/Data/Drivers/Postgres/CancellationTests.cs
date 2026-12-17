@@ -458,9 +458,9 @@ public sealed class CancellationTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync(caller.Token).AsTask());
         var clock = Stopwatch.StartNew();
-        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
+        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20), timeout.Token);
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"the reader was disposed after {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"the reader was disposed after {clock.Elapsed}");
         Assert.Equal(1, Volatile.Read(ref cancels));
         await using RowReader next = await connection.CreateCommand("SELECT 1").ExecuteReaderAsync(timeout.Token);
         Assert.True(await next.ReadAsync(timeout.Token));
@@ -524,9 +524,9 @@ public sealed class CancellationTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync(caller.Token).AsTask());
         var clock = Stopwatch.StartNew();
-        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
+        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20), timeout.Token);
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"the reader was disposed after {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"the reader was disposed after {clock.Elapsed}");
         Assert.Equal(1, Volatile.Read(ref cancels));
         await using RowReader next = await connection.CreateCommand("SELECT 1").ExecuteReaderAsync(timeout.Token);
         Assert.True(await next.ReadAsync(timeout.Token));

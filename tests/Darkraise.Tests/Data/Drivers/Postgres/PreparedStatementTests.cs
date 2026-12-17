@@ -214,7 +214,8 @@ public sealed class PreparedStatementTests
     {
         long one = await PreparedExecutionBytesAsync(1);
         long ten = await PreparedExecutionBytesAsync(10);
-        Assert.Equal(one, ten);
+        // Tiered compilation may allocate during either pass; one object more per execution is at least 24 bytes times 49.
+        Assert.InRange(ten, one - 1_024, one + 1_024);
     }
 
     private static async Task<long> PreparedExecutionBytesAsync(int columns)

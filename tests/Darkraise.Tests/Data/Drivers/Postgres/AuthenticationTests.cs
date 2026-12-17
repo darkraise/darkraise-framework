@@ -79,7 +79,8 @@ public sealed class AuthenticationTests
 
         AssertRefused(outcome, "MaxScramIterations");
         Assert.Contains("2147483647 iterations", outcome.Error!.Message, StringComparison.Ordinal);
-        Assert.True(outcome.Elapsed < TimeSpan.FromSeconds(1), $"took {outcome.Elapsed}");
+        // The iterations this excludes take minutes.
+        Assert.True(outcome.Elapsed < TimeSpan.FromSeconds(10), $"took {outcome.Elapsed}");
     }
 
     [Theory]
