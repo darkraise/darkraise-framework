@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
+  button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
+  widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
+- `Button.LabelFontWeight`: the label's weight; null (the default) keeps the bold label, 400 gives a regular one, and
+  paint and measure both use it.
+
 - Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
   (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,
   style, metrics, character maps, glyph names, tables and outlines sent to an `IGlyphOutlineSink`;

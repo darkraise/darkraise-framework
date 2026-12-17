@@ -220,7 +220,70 @@ public class Button : Control, IFrameTickable
         }
     }
 
+    private bool _showsChevron;
+
+    /// <summary>
+    /// Draws a small ▾ that says the button opens a menu: right of the icon when the icon sits above the
+    /// label or the button is icon-only, otherwise at the end of the row, after the label. It takes the
+    /// icon's colour and has no hit area of its own: a click anywhere on the button is the button's.
+    /// It widens the measured button by its own width, so an icon-only button with it is no longer square.
+    /// Default false.
+    /// </summary>
+    public bool ShowsChevron
+    {
+        get => _showsChevron;
+        set
+        {
+            if (_showsChevron == value)
+                return;
+            _showsChevron = value;
+            Invalidate();
+            RequestHostLayout(); // the chevron widens the measured button
+        }
+    }
+
+    private int? _labelFontWeight;
+
+    /// <summary>
+    /// The label's font weight. Null (the default) keeps the bold label buttons always had; 400 gives a
+    /// regular one. Paint and measure both use it, so a regular label measures as narrow as it paints.
+    /// </summary>
+    public int? LabelFontWeight
+    {
+        get => _labelFontWeight;
+        set
+        {
+            if (_labelFontWeight == value)
+                return;
+            _labelFontWeight = value;
+            _measuredFor = null; // the cached label size was measured at the old weight
+            Invalidate();
+            RequestHostLayout(); // the weight changes the measured label width
+        }
+    }
+
     private bool HasIcon => _customIcon is not null || Icon.HasValue;
+
+    /// <summary>The weight paint and measure both hand the renderer: <see cref="LabelFontWeight"/>, else bold.</summary>
+    private int LabelWeight => _labelFontWeight ?? Tokens.FontWeightBold;
+
+    // The ▾ is a filled triangle this wide and half as tall.
+    private const float ChevronWidth = 8f;
+
+    /// <summary>The width the ▾ adds to its row: its gap from what precedes it plus its own width; 0 without it.</summary>
+    private float ChevronAdvance => _showsChevron ? Tokens.SpacingXs + ChevronWidth : 0f;
+
+    private static void PaintChevron(IDrawingContext ctx, float x, float centreY, Color color)
+    {
+        float height = ChevronWidth / 2f;
+        float top = MathF.Round(centreY - (height / 2f));
+        using var path = ctx.CreatePath();
+        path.MoveTo(x, top);
+        path.LineTo(x + ChevronWidth, top);
+        path.LineTo(x + (ChevronWidth / 2f), top + height);
+        path.CloseFigure();
+        ctx.FillPath(path, color);
+    }
 
     private bool IsIconOnly => HasIcon && string.IsNullOrEmpty(Text);
 
@@ -430,10 +493,11 @@ public class Button : Control, IFrameTickable
             return;
 
         var (_, padX, fontSize) = SizeMetrics();
-        // Bold by intent, not a >= 600 threshold check — must stay equal to the weight
-        // DrawText below actually renders (measure and draw share one style flag), or the
-        // cached MeasureText width above undershoots and the glyph tail clips.
-        const int fontStyle = 1;
+        // Measure and draw go through the renderer with the one LabelWeight, as MeasureOverride does, so the
+        // weight drawn is the weight measured, or the cached width undershoots and the glyph tail clips.
+        int weight = LabelWeight;
+        bool stacked = IconPosition == IconPlacement.Above && hasIcon && hasText;
+        float chevronAdvance = ChevronAdvance;
 
         float tw = 0f,
             th = 0f;
@@ -447,7 +511,7 @@ public class Button : Control, IFrameTickable
             string family = Tokens.FontFamily;
             if (_measuredFor != (Text, fontSize, family))
             {
-                _textSize = ctx.MeasureText(Text, family, fontSize, fontStyle, contentArea.Width);
+                _textSize = ThemeRenderer.MeasureText(ctx, Text, fontSize, weight, contentArea.Width);
                 _measuredFor = (Text, fontSize, family);
             }
             (tw, th) = _textSize;
@@ -458,7 +522,8 @@ public class Button : Control, IFrameTickable
                 float room =
                     contentArea.Width
                     - (padX * 2)
-                    - (IconPosition != IconPlacement.Above && hasIcon ? IconSize + Tokens.SpacingSm : 0f);
+                    - (!stacked && hasIcon ? IconSize + Tokens.SpacingSm : 0f)
+                    - (stacked ? 0f : chevronAdvance);
                 tw = MathF.Min(tw, MathF.Max(0f, room));
             }
         }
@@ -466,59 +531,55 @@ public class Button : Control, IFrameTickable
         float iconX,
             iconY,
             textX,
-            textY;
-        if (IconPosition == IconPlacement.Above && hasIcon && hasText)
+            textY,
+            chevronX,
+            chevronY;
+        if (stacked)
         {
-            // One centred column: icon, gap, label. Both are centred on the button's own axis rather
-            // than on each other, so a wide label and a narrow glyph still share a centre line.
+            // One centred column: icon row (the icon and any ▾ right of it), gap, label. Both rows are
+            // centred on the button's own axis rather than on each other, so a wide label and a narrow
+            // glyph still share a centre line.
             float stackH = IconSize + Tokens.SpacingSm + th;
             float stackTop = contentArea.Y + ((contentArea.Height - stackH) / 2f);
-            iconX = contentArea.X + ((contentArea.Width - IconSize) / 2f);
+            iconX = contentArea.X + ((contentArea.Width - IconSize - chevronAdvance) / 2f);
             iconY = stackTop;
             textX = contentArea.X + MathF.Floor((contentArea.Width - tw) / 2f);
             textY = stackTop + IconSize + Tokens.SpacingSm;
+            chevronX = iconX + IconSize + chevronAdvance - ChevronWidth;
+            chevronY = iconY + (IconSize / 2f);
         }
         else
         {
-            // Lay out icon + text as a single centred group so the icon reads as part
+            // Lay out icon + text (+ ▾ at the end) as a single centred group so the icon reads as part
             // of the button rather than sitting beside it.
             float iconW = hasIcon ? IconSize : 0f;
             float gap = hasIcon && hasText ? Tokens.SpacingSm : 0f;
-            float groupW = iconW + gap + tw;
+            float groupW = iconW + gap + tw + chevronAdvance;
             float startX = contentArea.X + (contentArea.Width - groupW) / 2f;
             iconX = IconPosition == IconPlacement.Leading ? startX : startX + tw + gap;
             textX = IconPosition == IconPlacement.Leading ? startX + iconW + gap : startX;
             iconY = contentArea.Y + (contentArea.Height - IconSize) / 2f;
             textY = contentArea.Y + MathF.Floor((contentArea.Height - th) / 2f);
+            chevronX = startX + groupW - ChevronWidth;
+            chevronY = contentArea.Y + (contentArea.Height / 2f);
         }
 
+        // The label keeps the button's own foreground; only the glyph (and the ▾ beside it) takes the
+        // override, so a coloured icon never drags the text off the variant's contrast ladder with it.
+        var iconFg = _iconColor ?? fg;
         if (hasIcon)
         {
-            // The label keeps the button's own foreground; only the glyph takes the override, so a
-            // coloured icon never drags the text off the variant's contrast ladder with it.
-            var iconFg = _iconColor ?? fg;
             if (_customIcon is { } custom)
                 custom(ctx, iconX, iconY, IconSize, iconFg);
             else if (Icon is { } icon)
                 IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, iconFg);
         }
+        if (_showsChevron)
+            PaintChevron(ctx, chevronX, chevronY, iconFg);
         if (hasText)
         {
             var textFg = _textColor is { } textColor ? ResolveColor(textColor) : fg;
-            ctx.DrawText(
-                Text,
-                Tokens.FontFamily,
-                fontSize,
-                fontStyle,
-                textFg,
-                textX,
-                textY,
-                tw + 1,
-                th + 1,
-                hAlign: 0,
-                vAlign: 0,
-                trim: TrimText
-            );
+            ThemeRenderer.DrawText(ctx, Text, textFg, textX, textY, tw + 1, th + 1, fontSize, weight, trim: TrimText);
         }
     }
 
@@ -740,27 +801,27 @@ public class Button : Control, IFrameTickable
             return new Size(AuthoredWidth, AuthoredHeight);
         var (sizeHeight, padX, labelFontSize) = SizeMetrics();
         var h = HasExplicitHeight ? AuthoredHeight : sizeHeight;
+        // A ▾ widens whichever row it sits on: the icon row when stacked or icon-only, else the one row.
+        float chevron = ChevronAdvance;
         // Icon-only buttons are square at the control height (the web
-        // template's size="icon"); the text padding would otherwise widen a
+        // template's size="icon"), widened only by a ▾; the text padding would otherwise widen a
         // 16px glyph into a 40x32 pill. Exempt from the min-text-width clamp below.
         if (IsIconOnly)
-            return new Size(HasExplicitWidth ? AuthoredWidth : h, h);
+            return new Size(HasExplicitWidth ? AuthoredWidth : h + (int)MathF.Ceiling(chevron), h);
         if (IconPosition == IconPlacement.Above && HasIcon && !string.IsNullOrEmpty(Text))
         {
             // Stacked: the two boxes no longer share a row, so width is the wider of them and height
             // grows by the icon plus the gap. Height is computed rather than taken from SizeMetrics,
             // which describes a single-row button.
-            var stackedText = ThemeRenderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold);
-            int stackedW = (int)MathF.Ceiling(Math.Max(stackedText.Width, IconSize)) + (padX * 2);
+            var stackedText = ThemeRenderer.MeasureText(Text, labelFontSize, LabelWeight);
+            int stackedW = (int)MathF.Ceiling(Math.Max(stackedText.Width, IconSize + chevron)) + (padX * 2);
             int stackedH = (int)MathF.Ceiling(IconSize + Tokens.SpacingSm + stackedText.Height) + (Tokens.SpacingSm * 2);
             return new Size(HasExplicitWidth ? AuthoredWidth : stackedW, HasExplicitHeight ? AuthoredHeight : stackedH);
         }
-        var textW = string.IsNullOrEmpty(Text)
-            ? 0
-            : (int)ThemeRenderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
+        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)ThemeRenderer.MeasureText(Text, labelFontSize, LabelWeight).Width;
         int iconW = HasIcon ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = HasIcon && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
-        int contentW = textW + iconW + gap + padX * 2;
+        int contentW = textW + iconW + gap + (int)MathF.Ceiling(chevron) + padX * 2;
         // actions.md anatomy: "minimum text-button width 2 × Cell (64px)" — anchored to the md
         // Cell token at every size (not per-size), applied after content measurement. Explicit
         // Width (the early-return above) always wins over this clamp.
