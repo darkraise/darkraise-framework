@@ -1199,7 +1199,8 @@ change some of them. `tools/conformance/hevc_vectors.cpp` copies unchanged the l
 `source/Lib/TLibCommon/TComLoopFilter.cpp` that compute the deblocking decisions, and its `DEFAULT_INTRA_TC_OFFSET`
 definition. `HevcInverseTransform.cs`, `HevcDequantizer.cs` and `HevcScalingFactors.cs` of
 `src/Darkraise/Imaging/Codecs/Heic/Hevc/Transform/` are ported to C# from HM's `source/Lib/TLibCommon/TComTrQuant.cpp`
-and `TComRom.cpp`. HM is distributed under this licence (its `COPYING` file):
+and `TComRom.cpp`, and `HevcIntraReferences.cs` and `HevcIntraPredictor.cs` of
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Intra/` from its `TComPattern.cpp` and `TComPrediction.cpp`. HM is distributed under this licence (its `COPYING` file):
 
 The copyright in this software is being made available under the BSD
 License, included below. This software may be subject to other third party
