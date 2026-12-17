@@ -13,11 +13,15 @@ internal enum InlineItemKind : byte
     Atomic,
     ForcedBreak,
     BlockInInline,
+
+    // An absolutely positioned box among the inline content: no character, only its static position.
+    OutOfFlow,
 }
 
 /// <summary>
 /// One item of an inline formatting context: a text box's processed characters, the start or end of an inline box,
-/// an atomic inline or a block inside an inline (each one U+FFFC), or a forced break (a newline).
+/// an atomic inline or a block inside an inline (each one U+FFFC), a forced break (a newline), or an out-of-flow box's
+/// place (no character).
 /// </summary>
 internal readonly record struct InlineItem(InlineItemKind Kind, LayoutBox Box, ComputedStyle Style, int Start, int End);
 
@@ -59,7 +63,7 @@ internal sealed class InlineContent
         for (int i = 0; i < items.Count; i++)
         {
             InlineItem item = items[i];
-            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close)
+            if (item.Kind is InlineItemKind.Open or InlineItemKind.Close or InlineItemKind.OutOfFlow)
                 events.Add((i, -1));
             else
                 for (int c = item.Start; c < item.End; c++)
@@ -103,6 +107,11 @@ internal sealed class InlineContent
         {
             foreach (LayoutBox child in box.Children)
             {
+                if (child.IsOutOfFlow)
+                {
+                    _items.Add(new(InlineItemKind.OutOfFlow, child, child.Style, _text.Length, _text.Length));
+                    continue;
+                }
                 switch (child.Kind)
                 {
                     case BoxKind.Text:

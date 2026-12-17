@@ -7,28 +7,16 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Layout;
 
 /// <summary>Builds the box tree of a styled document (CSS Display 3 §2, CSS 2.1 §9.2).</summary>
-internal sealed class BoxTreeBuilder(StyleEngine styles)
+internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
 {
-    // Elements drawn by layout rather than by their children: replaced elements and form fields.
-    private static readonly HashSet<string> Replaced = new(StringComparer.Ordinal)
-    {
-        "img",
-        "svg",
-        "video",
-        "canvas",
-        "iframe",
-        "object",
-        "embed",
-        "input",
-        "select",
-        "textarea",
-        "audio",
-        "progress",
-        "meter",
-    };
-
     private readonly bool _hasBefore = styles.Rules.PseudoRules(CssPseudoElement.Before).Count > 0;
     private readonly bool _hasAfter = styles.Rules.PseudoRules(CssPseudoElement.After).Count > 0;
+    private readonly List<LayoutIssue> _issues = [];
+
+    // The list-item counters in scope, innermost last; the first is the document's own.
+    private readonly List<ListCounter> _counters = [new ListCounter(1, 1)];
+
+    internal IReadOnlyList<LayoutIssue> Issues => _issues;
 
     internal LayoutBox? Build(HtmlDocument document)
     {
@@ -38,9 +26,22 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
         if (style.Keyword(BoxStyles.Display) == "none")
             return null;
         var box = new LayoutBox(BoxKind.Block, style, root);
-        AddChildren(root, style, box, Propagate([], style, box.Kind));
+        AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
         FixChildren(box);
         return box;
+    }
+
+    private void Report(LayoutIssueKind kind, string subject)
+    {
+        foreach (LayoutIssue issue in _issues)
+        {
+            if (issue.Kind == kind && issue.Subject == subject)
+            {
+                issue.Count++;
+                return;
+            }
+        }
+        _issues.Add(new LayoutIssue(kind, subject));
     }
 
     // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).
@@ -50,7 +51,14 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
         return style.HasTextDecoration() ? [.. start, style] : start;
     }
 
-    private void AddChildren(HtmlElement element, ComputedStyle style, LayoutBox into, IReadOnlyList<ComputedStyle> decorations)
+    // Depth: the element's own, the root element's being 1.
+    private void AddChildren(
+        HtmlElement element,
+        ComputedStyle style,
+        LayoutBox into,
+        IReadOnlyList<ComputedStyle> decorations,
+        int depth
+    )
     {
         if (_hasBefore)
             AddGenerated(element, "::before", into, decorations);
@@ -68,8 +76,11 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
                         }
                     );
                     break;
+                case HtmlElement child when depth >= LayoutLimits.MaxTreeDepth:
+                    Report(LayoutIssueKind.TreeDepth, child.LocalName);
+                    break;
                 case HtmlElement child:
-                    AddElement(child, into, decorations);
+                    AddElement(child, into, decorations, depth + 1);
                     break;
             }
         }
@@ -77,18 +88,35 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
             AddGenerated(element, "::after", into, decorations);
     }
 
-    private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations)
+    private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
     {
         if (styles.StyleOf(element) is not { } style)
             return;
         string display = style.Keyword(BoxStyles.Display);
-        if (display == "none")
+        string name = element.LocalName;
+        // Chrome's user agent sheet hides an audio element without controls, !important.
+        if (display == "none" || (name == "audio" && !element.HasAttribute("controls")))
             return;
+        bool list = name is "ol" or "ul" or "menu" or "dir";
+        if (list)
+            _counters.Add(ListCounter.For(element));
         if (display == "contents")
-        {
-            AddChildren(element, style, into, decorations);
-            return;
-        }
+            AddChildren(element, style, into, decorations, depth);
+        else
+            AddBox(element, style, display, into, decorations, depth);
+        if (list)
+            _counters.RemoveAt(_counters.Count - 1);
+    }
+
+    private void AddBox(
+        HtmlElement element,
+        ComputedStyle style,
+        string display,
+        LayoutBox into,
+        IReadOnlyList<ComputedStyle> decorations,
+        int depth
+    )
+    {
         string name = element.LocalName;
         if (name == "br")
         {
@@ -101,15 +129,58 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
             into.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = "\u200B" });
             return;
         }
-        bool replaced = Replaced.Contains(name);
-        BoxKind kind = KindOf(display, replaced);
-        var box = new LayoutBox(kind, style, element);
+        ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
+        BoxKind kind = KindOf(display, replaced != ReplacedKind.None);
+        var box = new LayoutBox(kind, style, element) { Replaced = replaced, IsOutOfFlow = IsOutOfFlow(style) };
         into.Children.Add(box);
-        if (replaced)
+        if (display == "list-item")
+            AddMarker(element, style, box);
+        if (replaced != ReplacedKind.None)
             return;
-        AddChildren(element, style, box, Propagate(decorations, style, kind));
+        if (ReplacedLayout.ButtonLabel(element) is { } label)
+        {
+            if (label.Length > 0)
+                box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = label });
+            box.ChildrenInline = box.Children.Count > 0;
+            return;
+        }
+        AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
         if (kind != BoxKind.Inline)
             FixChildren(box);
+    }
+
+    private static bool IsOutOfFlow(ComputedStyle style) => style.PositionScheme() is "absolute" or "fixed";
+
+    // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
+    private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)
+    {
+        int ordinal = _counters[^1].Next(element);
+        ComputedStyle markerStyle = styles.GetComputedStyle(element, "::marker");
+        if (
+            ListMarkers.Content(style, markerStyle, ordinal, name => Report(LayoutIssueKind.ListStyle, name))
+            is not var (text, symbol)
+        )
+            return;
+        bool inside = style.Keyword(BoxStyles.ListStylePosition) == "inside";
+        LayoutBox marker;
+        if (symbol)
+            marker = new LayoutBox(BoxKind.Atomic, markerStyle, null)
+            {
+                IsMarker = true,
+                Replaced = ReplacedKind.MarkerSymbol,
+                Text = text,
+            };
+        else
+        {
+            marker = new LayoutBox(inside ? BoxKind.Inline : BoxKind.Atomic, markerStyle, null) { IsMarker = true };
+            if (text.Length > 0)
+                marker.Children.Add(new LayoutBox(BoxKind.Text, markerStyle, null) { Text = text });
+            marker.ChildrenInline = !inside && text.Length > 0;
+        }
+        if (inside)
+            item.Children.Add(marker);
+        else
+            item.Marker = marker;
     }
 
     private static BoxKind KindOf(string display, bool replaced) =>
@@ -127,7 +198,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
         if (display is "none" || ContentText(style) is not { } text)
             return;
         BoxKind kind = KindOf(display == "contents" ? "inline" : display, replaced: false);
-        var box = new LayoutBox(kind, style, null);
+        var box = new LayoutBox(kind, style, null) { IsOutOfFlow = IsOutOfFlow(style) };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
         if (text.Length > 0)
             box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = text, Decorations = inner });
@@ -161,6 +232,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
 
     // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes
     // among block-level ones go into anonymous blocks, and runs of collapsible white space among them go away.
+    // Out-of-flow boxes count as neither.
     private static void FixChildren(LayoutBox box)
     {
         bool anyBlock = false;
@@ -182,7 +254,8 @@ internal sealed class BoxTreeBuilder(StyleEngine styles)
         LayoutBox? run = null;
         foreach (LayoutBox child in children)
         {
-            if (child.IsBlockLevel)
+            // An out-of-flow box keeps its place: in the inline run it follows, else among the blocks.
+            if (child.IsBlockLevel || (child.IsOutOfFlow && run is null))
             {
                 Close(box, ref run);
                 box.Children.Add(child);

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Css;
+using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 using Darkraise.Layout;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
@@ -22,9 +24,40 @@ internal static class WebUnitLayout
 
     internal static FontFileTextMeasurer Measurer() => new(BoxFont.Value);
 
-    internal static (HtmlDocument Document, DocumentLayout Layout) Load(string html, float width = 1280, float height = 800)
+    private static readonly CodecRegistry Codecs = CodecRegistry.CreateDefault();
+
+    // An image source's natural size, read from its header as the page runtime will, swapped for EXIF orientations 5-8.
+    internal static ImageSize? ImageSize(HtmlElement element, string? directory)
+    {
+        if (directory is null || element.GetAttributeValue("src") is not { Length: > 0 } src)
+            return null;
+        string path = Path.GetFullPath(Path.Combine(directory, src));
+        if (!File.Exists(path))
+            return null;
+        using IByteSource source = ByteSource.FromFile(path);
+        ImageInfo info = Codecs.Identify(source, extensionHint: Path.GetExtension(path));
+        return info.Orientation >= 5 ? new(info.Height, info.Width) : new(info.Width, info.Height);
+    }
+
+    internal static (HtmlDocument Document, DocumentLayout Layout) Load(
+        string html,
+        float width = 1280,
+        float height = 800,
+        string? directory = null
+    )
     {
         HtmlDocument document = HtmlDocument.Parse(html);
+        return (document, LoadDocument(document, width, height, directory));
+    }
+
+    // Lays out a document built in code, which the parser's depth cap does not reach.
+    internal static DocumentLayout LoadDocument(
+        HtmlDocument document,
+        float width = 1280,
+        float height = 800,
+        string? directory = null
+    )
+    {
         HtmlElement style = document.CreateElement("style");
         style.AppendChild(document.CreateTextNode(FontSheet));
         (document.Head ?? document.DocumentElement!).AppendChild(style);
@@ -37,18 +70,32 @@ internal static class WebUnitLayout
                 CanHover = false,
             }
         );
-        return (document, DocumentLayout.Run(document, styles, Measurer(), SimpleLineBreaker.Instance, width, height));
+        return DocumentLayout.Run(
+            document,
+            styles,
+            Measurer(),
+            SimpleLineBreaker.Instance,
+            width,
+            height,
+            element => ImageSize(element, directory)
+        );
     }
 
     // Every difference from the reference, one line each; empty when the page matches.
     internal static List<string> Compare(string page, string variant)
     {
-        string html = File.ReadAllText(RepositoryFiles.Path($"tests/assets/verification/webview/{page}.html"));
+        string file = RepositoryFiles.Path($"tests/assets/verification/webview/{page}.html");
+        string html = File.ReadAllText(file);
         using JsonDocument reference = JsonDocument.Parse(
             File.ReadAllText(RepositoryFiles.Path($"tests/assets/verification/webview/{page}.{variant}.boxes.json"))
         );
         JsonElement viewport = reference.RootElement.GetProperty("viewport");
-        (HtmlDocument document, DocumentLayout layout) = Load(html, viewport[0].GetSingle(), viewport[1].GetSingle());
+        (HtmlDocument document, DocumentLayout layout) = Load(
+            html,
+            viewport[0].GetSingle(),
+            viewport[1].GetSingle(),
+            Path.GetDirectoryName(file)
+        );
         var differences = new List<string>();
         foreach (JsonElement expected in reference.RootElement.GetProperty("elements").EnumerateArray())
         {

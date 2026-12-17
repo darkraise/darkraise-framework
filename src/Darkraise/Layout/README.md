@@ -39,3 +39,24 @@ Chrome: ascent and descent round to whole pixels and a normal line height is the
 wider than its glyphs, so two fragments that fill a line exactly do not fit; a break after spaces follows the
 `white-space` of the character before them. The unit pages under `tests/assets/verification/webview/units/` hold
 Chrome's boxes for these features.
+
+## Replaced elements, lists and positioning
+
+Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §10.3.2, §10.6.2 and §10.4's min and max
+table: an image's natural size comes from the host (`DocumentLayout.Run`'s image sizes, already turned for EXIF
+orientations 5-8; none known is an empty box), an outer `svg` has its `viewBox` ratio only and fills its line when no
+size is set (300x150 without either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` shows its
+fallback content while scripts do not run. Fields take Chrome 150's sizes from their font: a text field is `size`
+average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar wide and
+`rows` lines high, a select its widest option and 20 px; checkboxes and radios are 13x13, ranges 129x16, progress bars
+10em x 1em and meters 5em x 1em; checkboxes, radios and ranges sit on their bottom border edge and text fields and
+selects on their text's baseline. Button inputs are inline blocks around their label. `ListMarkers` numbers list items
+(`ol` `start` and `reversed`, `li` `value`), formats `disc circle square decimal decimal-leading-zero lower-alpha
+upper-alpha lower-roman upper-roman none`, strings and `::marker` `content` (any other counter style counts in decimal
+and is reported), puts an inside marker first in the item's line and an outside one before its first line, where an
+item with no line gets one. `Positioning` runs after the flow: relative offsets, then absolutely positioned and fixed
+boxes in their containing blocks (the padding box of the nearest positioned ancestor, the viewport for fixed boxes)
+from the static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one
+starts the next line, as in Chrome. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root
+included, the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's
+recursion keeps a small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.

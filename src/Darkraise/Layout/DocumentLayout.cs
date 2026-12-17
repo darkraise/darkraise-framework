@@ -18,13 +18,16 @@ internal sealed class DocumentLayout
 
     internal LayoutBox? Root { get; }
 
+    internal IReadOnlyList<LayoutIssue> Issues { get; private init; } = [];
+
     internal static DocumentLayout Run(
         HtmlDocument document,
         StyleEngine styles,
         ITextMeasurer measurer,
         ILineBreaker breaker,
         float viewportWidth,
-        float viewportHeight
+        float viewportHeight,
+        Func<HtmlElement, ImageSize?>? imageSizes = null
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -32,14 +35,16 @@ internal sealed class DocumentLayout
         (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
-        var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight);
-        LayoutBox? root = new BoxTreeBuilder(styles).Build(document);
-        var layout = new DocumentLayout(root);
+        var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight) { ImageSizes = imageSizes };
+        var builder = new BoxTreeBuilder(styles);
+        LayoutBox? root = builder.Build(document);
+        var layout = new DocumentLayout(root) { Issues = builder.Issues };
         if (root is not null)
         {
             BlockLayout.Layout(root, viewportWidth, viewportHeight, context, isRoot: true);
             root.X = root.Margin.Left;
             root.Y = root.Margin.Top;
+            Positioning.Run(root, context);
             layout.Collect(root, 0, 0);
         }
         return layout;

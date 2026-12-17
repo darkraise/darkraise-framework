@@ -22,10 +22,12 @@ public sealed class ComputedStyle
         CssColor color,
         bool usesDarkScheme,
         CssLengthContext lengths,
-        bool blockifiesChildren
+        bool blockifiesChildren,
+        bool originallyInline = false
     )
     {
         BlockifiesChildren = blockifiesChildren;
+        OriginallyInline = originallyInline;
         _values = values;
         CustomProperties = custom;
         FontSize = fontSize;
@@ -50,6 +52,10 @@ public sealed class ComputedStyle
 
     // A flex or grid container, or display: contents inside one: its children are blockified.
     internal bool BlockifiesChildren { get; }
+
+    // The display was inline-level before blockification: an absolutely positioned box's static position is then on
+    // its line rather than at the start of the next one.
+    internal bool OriginallyInline { get; }
 
     internal bool UsesDarkScheme { get; }
 

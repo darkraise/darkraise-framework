@@ -122,6 +122,8 @@ internal static class StyleComputer
         }
 
         FixBorderWidths(values);
+        bool originallyInline =
+            values[Display.Id] is CssKeyword { Name: var original } && original.StartsWith("inline", StringComparison.Ordinal);
         values[Display.Id] = Blockify(values[Display.Id], values[Position.Id], parent, isRoot);
         // Chrome computes an outside marker as an inline block.
         if (pseudo == Selectors.CssPseudoElement.Marker && values[ListStylePosition.Id] is CssKeyword { Name: "outside" })
@@ -133,7 +135,18 @@ internal static class StyleComputer
             CssKeyword { Name: "contents" } => parent?.BlockifiesChildren == true,
             _ => false,
         };
-        return new ComputedStyle(values, custom, fontSize, keyword, factor, color, dark, lengths, blockifiesChildren);
+        return new ComputedStyle(
+            values,
+            custom,
+            fontSize,
+            keyword,
+            factor,
+            color,
+            dark,
+            lengths,
+            blockifiesChildren,
+            originallyInline
+        );
     }
 
     // The specified value: the cascaded value with var() substituted, or the defaulting keyword (CSS Cascade 5 §7).

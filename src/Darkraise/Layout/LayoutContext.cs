@@ -1,6 +1,7 @@
 using Darkraise.Css;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Text;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
 
@@ -32,6 +33,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     internal float ViewportWidth { get; } = viewportWidth;
 
     internal float ViewportHeight { get; } = viewportHeight;
+
+    // The natural size of an image element's source, oriented; null while none is known.
+    internal Func<HtmlElement, ImageSize?>? ImageSizes { get; init; }
 
     // Tells this pass's memoized intrinsic sizes and inline contents from an earlier pass's.
     internal int Pass { get; } = Interlocked.Increment(ref s_passes);

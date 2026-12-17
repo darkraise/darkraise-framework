@@ -74,6 +74,24 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A block or atomic box whose children are all inline-level: it lays them out in lines.
     internal bool ChildrenInline { get; set; }
 
+    // A replaced element or form field: sized by its natural size and CSS, with no children.
+    internal ReplacedKind Replaced { get; init; }
+
+    // position: absolute or fixed: out of flow, placed once the flow is laid out (Positioning).
+    internal bool IsOutOfFlow { get; init; }
+
+    // Where an out-of-flow box's margin box would start in the flow: relative to the border box of the block
+    // container whose layout met it, as X and Y are.
+    internal float StaticX { get; set; }
+
+    internal float StaticY { get; set; }
+
+    // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
+    internal LayoutBox? Marker { get; set; }
+
+    // A marker box: a list item's outside marker, or its inside marker among the item's inline content.
+    internal bool IsMarker { get; init; }
+
     // The boxes whose text-decoration lines reach this text box, outermost first.
     internal IReadOnlyList<ComputedStyle> Decorations { get; init; } = [];
 
@@ -117,9 +135,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal float ContentHeight => Math.Max(0, Height - Border.Vertical - Padding.Vertical);
 
-    internal bool IsBlockLevel => Kind == BoxKind.Block;
+    internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
 
-    internal bool IsInlineLevel => Kind != BoxKind.Block;
+    internal bool IsInlineLevel => Kind != BoxKind.Block && !IsOutOfFlow;
 
     public override string ToString() =>
         $"{Kind} {(Element is not null ? Element.LocalName : IsAnonymous ? "(anonymous)" : Kind == BoxKind.Text ? $"\"{Text}\"" : "(generated)")}";

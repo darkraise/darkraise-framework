@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Text;
@@ -41,6 +42,8 @@ internal static class InlineLayout
         foreach ((int itemIndex, int c) in content.Events)
         {
             InlineItem item = content.Items[itemIndex];
+            if (item.Kind == InlineItemKind.OutOfFlow)
+                continue;
             if (c < 0)
             {
                 float edge = item.Kind == InlineItemKind.Open ? StartEdge(item.Style, null) : EndEdge(item.Style, null);
@@ -167,9 +170,17 @@ internal static class InlineLayout
         private readonly List<Entry> _entries = [];
         private readonly FontInfo _rootFont = context.FontOf(container.Style);
 
+        // The items' own layout (atomic inlines and blocks in inlines recurse into BlockLayout), then the lines: two
+        // steps, so that a deep tree's levels hold only this frame while the recursion runs.
         internal float Run()
         {
-            var events = content.Events;
+            LayoutItems();
+            return LayoutLines();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void LayoutItems()
+        {
             for (int i = 0; i < content.Items.Count; i++)
             {
                 InlineItem item = content.Items[i];
@@ -196,7 +207,12 @@ internal static class InlineLayout
                         break;
                 }
             }
+        }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private float LayoutLines()
+        {
+            var events = content.Events;
             ComputedStyle style = container.Style;
             float indent = Indent(style, width);
             bool eachLine = IndentsEachLine(style);
@@ -423,6 +439,7 @@ internal static class InlineLayout
             float lineStart = x;
             var texts = new List<(int Item, int Start, int End, float X, float Width, int Entry)>();
             var objects = new List<(int Entry, int Char, float X)>();
+            var outOfFlow = new List<(LayoutBox Box, float X)>();
             LayoutBox? blockInInline = null;
             int textItem = -1;
             int textStart = 0;
@@ -441,6 +458,11 @@ internal static class InlineLayout
                 (int itemIndex, int c) = events[ev];
                 InlineItem item = content.Items[itemIndex];
                 int current = Innermost();
+                if (item.Kind == InlineItemKind.OutOfFlow)
+                {
+                    outOfFlow.Add((item.Box, x));
+                    continue;
+                }
                 if (c < 0)
                 {
                     Flush(item.Start);
@@ -522,6 +544,7 @@ internal static class InlineLayout
             float lineTop = container.ContentTop + y;
             if (blockInInline is not null)
             {
+                SetStaticPositions(outOfFlow, lineTop, blockInInline.Height + blockInInline.Margin.Vertical);
                 float height = blockInInline.Height + blockInInline.Margin.Vertical;
                 blockInInline.X = container.ContentLeft + blockInInline.Margin.Left;
                 blockInInline.Y = lineTop + blockInInline.Margin.Top;
@@ -540,6 +563,7 @@ internal static class InlineLayout
             line.Baseline = lineTop + baseline;
 
             float left = container.ContentLeft;
+            SetStaticPositions(outOfFlow, lineTop, line.Height);
             for (int i = 1; i < _entries.Count; i++)
             {
                 Entry entry = _entries[i];
@@ -613,6 +637,18 @@ internal static class InlineLayout
                 );
             }
             return line;
+        }
+
+        // An out-of-flow box that was inline-level stays where it is on the line; a block-level one goes to the start of
+        // the next line, as Chrome places them.
+        private void SetStaticPositions(List<(LayoutBox Box, float X)> boxes, float lineTop, float lineHeight)
+        {
+            foreach ((LayoutBox box, float x) in boxes)
+            {
+                bool inline = box.Style.OriginallyInline;
+                box.StaticX = inline ? container.ContentLeft + x : container.ContentLeft;
+                box.StaticY = inline ? lineTop : lineTop + lineHeight;
+            }
         }
 
         private int Innermost()

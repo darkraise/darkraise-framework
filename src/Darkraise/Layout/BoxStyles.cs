@@ -38,11 +38,14 @@ internal static class BoxStyles
     internal static readonly CssProperty LineClamp = P("-webkit-line-clamp");
     internal static readonly CssProperty BoxOrient = P("-webkit-box-orient");
     internal static readonly CssProperty TextDecorationLine = P("text-decoration-line");
+    internal static readonly CssProperty ListStyleType = P("list-style-type");
+    internal static readonly CssProperty ListStylePosition = P("list-style-position");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
     private static readonly CssProperty[] Margins = Sides("margin-{0}");
     private static readonly CssProperty[] Paddings = Sides("padding-{0}");
     private static readonly CssProperty[] Borders = Sides("border-{0}-width");
+    private static readonly CssProperty[] Insets = [.. SideNames.Select(P)];
 
     private static CssProperty P(string name) => CssProperties.Find(name) ?? throw new InvalidOperationException(name);
 
@@ -82,6 +85,11 @@ internal static class BoxStyles
     // A margin's used value; null for auto.
     internal static float? Margin(this ComputedStyle style, int side, float? basis) =>
         style.Get(Margins[side]) is CssKeyword ? null : style.Length(Margins[side], basis);
+
+    // An inset (top, right, bottom, left); null for auto or a percentage without a basis.
+    internal static float? Inset(this ComputedStyle style, int side, float? basis) => style.LengthOrNull(Insets[side], basis);
+
+    internal static string PositionScheme(this ComputedStyle style) => style.Keyword(Position);
 
     internal static bool IsBorderBox(this ComputedStyle style) => style.Keyword(BoxSizing) == "border-box";
 

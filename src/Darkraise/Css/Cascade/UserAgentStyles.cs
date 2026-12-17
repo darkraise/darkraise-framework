@@ -103,6 +103,7 @@ internal static class UserAgentStyles
           border: 1px solid rgb(118, 118, 118); background-color: buttonface; white-space: pre; box-sizing: border-box;
           cursor: default
         }
+        progress, meter { display: inline-block; box-sizing: border-box; vertical-align: -0.2em }
         fieldset {
           margin-inline: 2px; padding-block: 0.35em 0.625em; padding-inline: 0.75em;
           border: 2px groove rgb(239, 239, 239); min-inline-size: min-content

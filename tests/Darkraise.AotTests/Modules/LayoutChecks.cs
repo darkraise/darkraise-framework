@@ -14,14 +14,23 @@ internal static class LayoutChecks
           #a { width: 100px; margin: 10px auto 20px; padding: 5px; }
           #b { margin-top: 15px; width: 40px; }
           #c { display: inline-block; width: 30px; height: 30px; }
-        </style></head><body><div id=a>AAA</div><div id=b>A A A A A A</div><p>A <span id=c></span> A</p></body></html>
+          #r { position: relative; width: 200px; height: 100px; }
+          #p { position: absolute; right: 10px; bottom: 10px; width: 20px; height: 20px; }
+          #i { width: 32px; }
+        </style></head><body><div id=a>AAA</div><div id=b>A A A A A A</div><p>A <span id=c></span> A</p>
+        <div id=r><div id=p></div></div><img id=i><ul><li id=l>A</li></ul></body></html>
         """;
 
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Layout/Text", "The font file measurer and the simple line breaker measure and break text", Text));
         checks.Add(
-            new("Layout", "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines", Blocks)
+            new(
+                "Layout",
+                "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines, absolute boxes,"
+                    + " images and list markers are placed",
+                Blocks
+            )
         );
     }
 
@@ -55,7 +64,15 @@ internal static class LayoutChecks
     {
         HtmlDocument document = HtmlDocument.Parse(Page);
         using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 });
-        DocumentLayout layout = DocumentLayout.Run(document, styles, Measurer(), SimpleLineBreaker.Instance, 400, 300);
+        DocumentLayout layout = DocumentLayout.Run(
+            document,
+            styles,
+            Measurer(),
+            SimpleLineBreaker.Instance,
+            400,
+            300,
+            element => element.Id == "i" ? new ImageSize(64, 32) : null
+        );
         LayoutRect a = layout.BorderBox(document.GetElementById("a")!) ?? default;
         LayoutRect b = layout.BorderBox(document.GetElementById("b")!) ?? default;
         LayoutRect c = layout.BorderBox(document.GetElementById("c")!) ?? default;
@@ -66,5 +83,23 @@ internal static class LayoutChecks
         );
         context.Require(layout.LineCount(document.GetElementById("b")!) > 1, "#b's text did not wrap");
         context.Require(c.Width == 30 && c.Height == 30 && c.Y > b.Bottom, $"#c at {c}");
+
+        LayoutRect r = layout.BorderBox(document.GetElementById("r")!) ?? default;
+        LayoutRect p = layout.BorderBox(document.GetElementById("p")!) ?? default;
+        context.Require(p.X == r.X + 170 && p.Y == r.Y + 70, $"#p at {p} in #r at {r}");
+        LayoutRect i = layout.BorderBox(document.GetElementById("i")!) ?? default;
+        context.Require(i.Width == 32 && i.Height == 16, $"#i at {i}: the 64x32 image did not keep its ratio");
+        LayoutBox? item = Find(layout.Root, document.GetElementById("l")!);
+        context.Require(item?.Marker is { X: < 0, Width: > 0 }, "#l has no outside marker before its content");
+    }
+
+    private static LayoutBox? Find(LayoutBox? box, HtmlElement element)
+    {
+        if (box is null || ReferenceEquals(box.Element, element))
+            return box;
+        foreach (LayoutBox child in box.Children)
+            if (Find(child, element) is { } found)
+                return found;
+        return null;
     }
 }

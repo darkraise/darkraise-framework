@@ -1,0 +1,276 @@
+using Darkraise.Css;
+using Darkraise.Css.Values;
+
+namespace Darkraise.Layout;
+
+/// <summary>
+/// Positioning once the flow is laid out (CSS 2.1 §9.3, §9.4.3, §10.3.7, §10.6.4): relative offsets, then absolutely
+/// positioned and fixed boxes, each laid out in its containing block from the static position the flow noted. Box
+/// coordinates stay relative to the block container whose layout holds the box, as the flow left them.
+/// </summary>
+internal static class Positioning
+{
+    internal static void Run(LayoutBox root, LayoutContext context)
+    {
+        var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
+        Walk(root, 0, 0, viewport, context);
+    }
+
+    private static bool IsPositioned(ComputedStyle style) =>
+        style.PositionScheme() is "relative" or "absolute" or "fixed" or "sticky";
+
+    // Origin: where the coordinates of the box's X and Y start; cb: the containing block of absolutely positioned
+    // descendants, from the viewport's top left.
+    private static void Walk(LayoutBox box, float originX, float originY, LayoutRect cb, LayoutContext context)
+    {
+        float x = originX + box.X;
+        float y = originY + box.Y;
+        if (IsPositioned(box.Style))
+            cb = new LayoutRect(
+                x + box.Border.Left,
+                y + box.Border.Top,
+                Math.Max(0, box.Width - box.Border.Horizontal),
+                Math.Max(0, box.Height - box.Border.Vertical)
+            );
+        if (box.ChildrenInline)
+        {
+            WalkInline(box, box.Children, x, y, cb, context);
+            return;
+        }
+        foreach (LayoutBox child in box.Children)
+        {
+            if (child.IsOutOfFlow)
+                Place(child, x, y, cb, context);
+            else if (child.Style.PositionScheme() == "relative")
+                Shift(box, child, Offset(child.Style, box), null);
+            Walk(child, x, y, cb, context);
+        }
+    }
+
+    // The inline-level boxes of a line container at (x, y).
+    private static void WalkInline(
+        LayoutBox container,
+        List<LayoutBox> boxes,
+        float x,
+        float y,
+        LayoutRect cb,
+        LayoutContext context
+    )
+    {
+        foreach (LayoutBox box in boxes)
+        {
+            if (box.IsOutOfFlow)
+            {
+                Place(box, x, y, cb, context);
+                Walk(box, x, y, cb, context);
+                continue;
+            }
+            if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
+                continue;
+            if (box.Style.PositionScheme() == "relative")
+            {
+                var moved = new HashSet<LayoutBox>(ReferenceEqualityComparer.Instance);
+                Shift(container, box, Offset(box.Style, container), moved);
+                ShiftLineFragments(container, moved, Offset(box.Style, container));
+            }
+            if (box.Kind == BoxKind.Inline)
+                WalkInline(
+                    container,
+                    box.Children,
+                    x,
+                    y,
+                    IsPositioned(box.Style) ? InlinePaddingBox(box, x, y) ?? cb : cb,
+                    context
+                );
+            else
+                Walk(box, x, y, cb, context);
+        }
+    }
+
+    // A relatively positioned box's offset (CSS 2.1 §9.4.3): left wins over right, top over bottom; percentages of
+    // the containing block, top and bottom only when its height is definite.
+    private static (float Dx, float Dy) Offset(ComputedStyle style, LayoutBox container)
+    {
+        float width = container.ContentWidth;
+        float? height = container.Style.LengthOrNull(BoxStyles.Height, null) is not null ? container.ContentHeight : null;
+        float dx = style.Inset(3, width) ?? -(style.Inset(1, width) ?? 0);
+        float dy = style.Inset(0, height) ?? -(style.Inset(2, height) ?? 0);
+        return (dx, dy);
+    }
+
+    // Moves a box by an offset: a block or atomic box's position, an inline box's fragments with its content's.
+    private static void Shift(LayoutBox container, LayoutBox box, (float Dx, float Dy) offset, HashSet<LayoutBox>? moved)
+    {
+        (float dx, float dy) = offset;
+        if (dx == 0 && dy == 0)
+            return;
+        moved?.Add(box);
+        if (box.IsOutOfFlow)
+        {
+            box.StaticX += dx;
+            box.StaticY += dy;
+            return;
+        }
+        if (box.Kind is BoxKind.Block or BoxKind.Atomic)
+        {
+            box.X += dx;
+            box.Y += dy;
+            return;
+        }
+        if (box.Fragments is { } fragments)
+            for (int i = 0; i < fragments.Count; i++)
+                fragments[i] = fragments[i].Offset(dx, dy);
+        if (box.Kind == BoxKind.Inline)
+            foreach (LayoutBox child in box.Children)
+                Shift(container, child, offset, moved);
+    }
+
+    private static void ShiftLineFragments(LayoutBox container, HashSet<LayoutBox> moved, (float Dx, float Dy) offset)
+    {
+        if (moved.Count == 0 || container.Lines is null)
+            return;
+        foreach (LineBox line in container.Lines)
+        {
+            for (int i = 0; i < line.Fragments.Count; i++)
+            {
+                LineFragment fragment = line.Fragments[i];
+                if (moved.Contains(fragment.Box))
+                    line.Fragments[i] = fragment with { Rect = fragment.Rect.Offset(offset.Dx, offset.Dy) };
+            }
+        }
+    }
+
+    // A positioned inline box's padding boxes, joined, from the viewport's top left; null without fragments.
+    private static LayoutRect? InlinePaddingBox(LayoutBox box, float x, float y)
+    {
+        if (box.Fragments is not { Count: > 0 } fragments)
+            return null;
+        BoxEdges border = box.Style.BorderWidths();
+        LayoutRect union = fragments[0];
+        foreach (LayoutRect fragment in fragments)
+            union = union.Union(fragment);
+        return new LayoutRect(
+            x + union.X + border.Left,
+            y + union.Y + border.Top,
+            Math.Max(0, union.Width - border.Horizontal),
+            Math.Max(0, union.Height - border.Vertical)
+        );
+    }
+
+    // Lays out an absolutely positioned or fixed box whose flow container's border box is at (flowX, flowY).
+    private static void Place(LayoutBox box, float flowX, float flowY, LayoutRect cb, LayoutContext context)
+    {
+        ComputedStyle style = box.Style;
+        LayoutRect rect =
+            style.PositionScheme() == "fixed" ? new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight) : cb;
+        float cbWidth = rect.Width;
+        float cbHeight = rect.Height;
+        float staticX = flowX + box.StaticX - rect.X;
+        float staticY = flowY + box.StaticY - rect.Y;
+
+        BoxEdges border = style.BorderWidths();
+        BoxEdges padding = style.PaddingEdges(cbWidth);
+        float bpWidth = border.Horizontal + padding.Horizontal;
+        float bpHeight = border.Vertical + padding.Vertical;
+        bool borderBox = style.IsBorderBox();
+        float? left = style.Inset(3, cbWidth);
+        float? right = style.Inset(1, cbWidth);
+        float? top = style.Inset(0, cbHeight);
+        float? bottom = style.Inset(2, cbHeight);
+        float? marginLeft = style.Margin(3, cbWidth);
+        float? marginRight = style.Margin(1, cbWidth);
+        float? marginTop = style.Margin(0, cbWidth);
+        float? marginBottom = style.Margin(2, cbWidth);
+
+        float? width = ContentSize(style, BoxStyles.Width, cbWidth, borderBox, bpWidth);
+        float? height = ContentSize(style, BoxStyles.Height, cbHeight, borderBox, bpHeight);
+        bool replaced = box.Replaced != ReplacedKind.None;
+        if (replaced)
+        {
+            float available = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
+            (float w, float h) = BlockLayout.ReplacedSize(box, cbWidth, cbHeight, available, context);
+            (width, height) = (w, h);
+        }
+
+        // Horizontally (§10.3.7): no inset given starts the box at its static position.
+        if (left is null && right is null)
+            left = staticX;
+        float usedWidth;
+        if (width is null)
+        {
+            marginLeft ??= 0;
+            marginRight ??= 0;
+            float available = cbWidth - (left ?? 0) - (right ?? 0) - marginLeft.Value - marginRight.Value - bpWidth;
+            if (left is not null && right is not null)
+                usedWidth = Math.Max(0, available);
+            else
+            {
+                (float min, float max) = BlockLayout.ContentIntrinsic(box, context);
+                usedWidth = Math.Min(Math.Max(min, available), max);
+            }
+            usedWidth = ClampWidth(style, usedWidth, cbWidth, borderBox, bpWidth);
+            left ??= cbWidth - right!.Value - marginLeft.Value - marginRight.Value - bpWidth - usedWidth;
+        }
+        else
+        {
+            usedWidth = replaced ? width.Value : ClampWidth(style, width.Value, cbWidth, borderBox, bpWidth);
+            if (left is not null && right is not null && (marginLeft is null || marginRight is null))
+            {
+                float free = cbWidth - left.Value - right.Value - usedWidth - bpWidth;
+                if (marginLeft is null && marginRight is null)
+                    (marginLeft, marginRight) = free >= 0 ? (free / 2, free / 2) : (0, free);
+                else if (marginLeft is null)
+                    marginLeft = free - marginRight!.Value;
+                else
+                    marginRight = free - marginLeft.Value;
+            }
+            marginLeft ??= 0;
+            marginRight ??= 0;
+            left ??= cbWidth - right!.Value - marginLeft.Value - marginRight.Value - bpWidth - usedWidth;
+        }
+
+        // Vertically (§10.6.4): with top and bottom given and the height auto, the box stretches between them.
+        if (top is null && bottom is null)
+            top = staticY;
+        float? givenHeight = replaced ? height : null;
+        if (height is null && top is not null && bottom is not null)
+            givenHeight = Math.Max(0, cbHeight - top.Value - bottom.Value - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight);
+        BlockLayout.Layout(
+            box,
+            cbWidth,
+            cbHeight,
+            context,
+            shrinkToFit: true,
+            contentWidth: usedWidth,
+            contentHeight: givenHeight
+        );
+        float outerHeight = box.Height;
+        if (top is not null && bottom is not null && height is not null && (marginTop is null || marginBottom is null))
+        {
+            float free = cbHeight - top.Value - bottom.Value - outerHeight;
+            if (marginTop is null && marginBottom is null)
+                (marginTop, marginBottom) = (free / 2, free / 2);
+            else if (marginTop is null)
+                marginTop = free - marginBottom!.Value;
+            else
+                marginBottom = free - marginTop.Value;
+        }
+        marginTop ??= 0;
+        marginBottom ??= 0;
+        top ??= cbHeight - bottom!.Value - marginTop.Value - marginBottom.Value - outerHeight;
+
+        box.Margin = new BoxEdges(marginTop.Value, marginRight.Value, marginBottom.Value, marginLeft.Value);
+        box.X = rect.X + left.Value + marginLeft.Value - flowX;
+        box.Y = rect.Y + top.Value + marginTop.Value - flowY;
+    }
+
+    private static float? ContentSize(ComputedStyle style, CssProperty property, float basis, bool borderBox, float bp) =>
+        style.LengthOrNull(property, basis) is { } value ? Math.Max(0, borderBox ? value - bp : value) : null;
+
+    private static float ClampWidth(ComputedStyle style, float width, float cbWidth, bool borderBox, float bp)
+    {
+        float max = ContentSize(style, BoxStyles.MaxWidth, cbWidth, borderBox, bp) ?? float.PositiveInfinity;
+        float min = ContentSize(style, BoxStyles.MinWidth, cbWidth, borderBox, bp) ?? 0;
+        return Math.Max(min, Math.Min(width, max));
+    }
+}

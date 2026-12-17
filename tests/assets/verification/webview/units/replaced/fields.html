@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Form fields</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .row { width: 900px; margin-bottom: 10px; background: #eee; }
+  .wide { width: 240px; }
+  .full { width: 100%; box-sizing: border-box; }
+  .big { font-size: 20px; padding: 6px 10px; }
+  .styled { padding: 8px 14px; border: 1px solid #333; }
+</style>
+</head>
+<body>
+  <div class="row">Text <input type="text" value="value"> field.</div>
+  <div class="row">Sized <input type="text" size="8"> and <input type="text" placeholder="placeholder text" class="wide"> fields.</div>
+  <div class="row"><input type="text" class="full"></div>
+  <div class="row">Search <input type="search"> and email <input type="email"> and number <input type="number"> fields.</div>
+  <div class="row">Big <input type="text" class="big"> field.</div>
+  <div class="row">Checks <input type="checkbox"> and <input type="checkbox" checked> and radios <input type="radio" name="r"> <input type="radio" name="r" checked> on a line.</div>
+  <div class="row">Range <input type="range"> and <input type="range" class="wide"> sliders.</div>
+  <div class="row">Area <textarea></textarea> default.</div>
+  <div class="row">Area <textarea rows="3" cols="10">Some text</textarea> sized.</div>
+  <div class="row">Choose <select><option>One</option><option>A longer option</option></select> here.</div>
+  <div class="row">Buttons <button>Plain</button> <button class="styled">Styled</button> <input type="submit" value="Send"> <input type="button" value="Go"> <input type="reset"> here.</div>
+</body>
+</html>
