@@ -1,0 +1,23 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    {
+      "name": "scrolled", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false,
+      "steps": [
+        { "scroll": { "selector": "#auto-blocks", "x": 0, "y": 1000 } },
+        { "scroll": { "selector": "#scroll-wide", "x": 100, "y": 50 } },
+        { "scroll": { "selector": "#hidden-text", "x": 1000, "y": 30 } },
+        { "scroll": { "selector": "#x-only", "x": 1000, "y": 1000 } },
+        { "scroll": { "selector": "#abs-inside", "x": 0, "y": 60 } },
+        { "scroll": { "selector": "#abs-outside", "x": 0, "y": 40 } },
+        { "scroll": { "selector": "#nested", "x": 0, "y": 30 } },
+        { "scroll": { "selector": "#nested .inner", "x": 0, "y": 20 } },
+        { "scroll": { "selector": "#clip", "x": 0, "y": 50 } },
+        { "scroll": { "selector": "#fixed-in", "x": 0, "y": 30 } },
+        { "scroll": { "selector": "#exact", "x": 0, "y": 100 } },
+        { "scroll": { "selector": "#inline-overflow", "x": 1000, "y": 0 } },
+        { "scroll": { "selector": "page", "x": 0, "y": 100000 } }
+      ]
+    }
+  ]
+}

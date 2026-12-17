@@ -13,39 +13,42 @@ internal static class Positioning
     internal static void Run(LayoutBox root, LayoutContext context)
     {
         var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
-        Walk(root, 0, 0, viewport, context);
+        Walk(root, 0, 0, viewport, null, context);
     }
 
     private static bool IsPositioned(ComputedStyle style) =>
         style.PositionScheme() is "relative" or "absolute" or "fixed" or "sticky";
 
     // Origin: where the coordinates of the box's X and Y start; cb: the containing block of absolutely positioned
-    // descendants, from the viewport's top left.
-    private static void Walk(LayoutBox box, float originX, float originY, LayoutRect cb, LayoutContext context)
+    // descendants, from the viewport's top left, and cbBox its box (null for the initial containing block).
+    private static void Walk(LayoutBox box, float originX, float originY, LayoutRect cb, LayoutBox? cbBox, LayoutContext context)
     {
         float x = originX + box.X;
         float y = originY + box.Y;
         if (IsPositioned(box.Style))
+        {
+            cbBox = box;
             cb = new LayoutRect(
                 x + box.Border.Left,
                 y + box.Border.Top,
                 Math.Max(0, box.Width - box.Border.Horizontal),
                 Math.Max(0, box.Height - box.Border.Vertical)
             );
+        }
         if (box.ChildrenInline)
         {
             var moved = new Dictionary<LayoutBox, (float Dx, float Dy)>(ReferenceEqualityComparer.Instance);
-            WalkInline(box, box.Children, x, y, cb, moved, context);
+            WalkInline(box, box.Children, x, y, cb, cbBox, moved, context);
             ShiftLineFragments(box, moved);
             return;
         }
         foreach (LayoutBox child in box.Children)
         {
             if (child.IsOutOfFlow)
-                Place(child, x, y, cb, context);
+                Place(child, x, y, cb, cbBox, context);
             else if (child.Style.PositionScheme() == "relative")
                 Shift(child, Offset(child.Style, box), null);
-            Walk(child, x, y, cb, context);
+            Walk(child, x, y, cb, cbBox, context);
         }
     }
 
@@ -56,6 +59,7 @@ internal static class Positioning
         float x,
         float y,
         LayoutRect cb,
+        LayoutBox? cbBox,
         Dictionary<LayoutBox, (float Dx, float Dy)> moved,
         LayoutContext context
     )
@@ -64,8 +68,8 @@ internal static class Positioning
         {
             if (box.IsOutOfFlow)
             {
-                Place(box, x, y, cb, context);
-                Walk(box, x, y, cb, context);
+                Place(box, x, y, cb, cbBox, context);
+                Walk(box, x, y, cb, cbBox, context);
                 continue;
             }
             if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
@@ -73,17 +77,12 @@ internal static class Positioning
             if (box.Style.PositionScheme() == "relative")
                 Shift(box, Offset(box.Style, container), moved);
             if (box.Kind == BoxKind.Inline)
-                WalkInline(
-                    container,
-                    box.Children,
-                    x,
-                    y,
-                    IsPositioned(box.Style) ? InlinePaddingBox(box, x, y) ?? cb : cb,
-                    moved,
-                    context
-                );
+            {
+                LayoutRect? padding = IsPositioned(box.Style) ? InlinePaddingBox(box, x, y) : null;
+                WalkInline(container, box.Children, x, y, padding ?? cb, padding is null ? cbBox : box, moved, context);
+            }
             else
-                Walk(box, x, y, cb, context);
+                Walk(box, x, y, cb, cbBox, context);
         }
     }
 
@@ -160,11 +159,12 @@ internal static class Positioning
     }
 
     // Lays out an absolutely positioned or fixed box whose flow container's border box is at (flowX, flowY).
-    private static void Place(LayoutBox box, float flowX, float flowY, LayoutRect cb, LayoutContext context)
+    private static void Place(LayoutBox box, float flowX, float flowY, LayoutRect cb, LayoutBox? cbBox, LayoutContext context)
     {
         ComputedStyle style = box.Style;
-        LayoutRect rect =
-            style.PositionScheme() == "fixed" ? new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight) : cb;
+        bool isFixed = style.PositionScheme() == "fixed";
+        box.ContainingBlock = isFixed ? null : cbBox;
+        LayoutRect rect = isFixed ? new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight) : cb;
         float cbWidth = rect.Width;
         float cbHeight = rect.Height;
         float staticX = flowX + box.StaticX - rect.X;

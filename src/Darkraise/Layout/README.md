@@ -60,3 +60,24 @@ from the static position the flow noted; a box that was inline-level keeps its p
 starts the next line, as in Chrome. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root
 included, the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's
 recursion keeps a small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
+
+## Scroll containers and sticky positioning
+
+A box whose `overflow` is neither `visible` nor `clip` on either axis is a scroll container (`LayoutBox.IsScrollContainer`),
+except the root, whose overflow belongs to the viewport, the body when the root's is visible on both axes (CSS Overflow
+3 §3.3), and replaced elements. Once boxes are positioned, `ScrollableOverflow` measures each scroll container's
+scrollable area as Chrome 150 does: its padding box, its in-flow children's margin boxes (an over-constrained child's
+end margin as specified) or its lines extended by its end padding, and the border boxes and overflow of its
+descendants, where an absolutely positioned box counts for its containing block and not for a scroll container
+between them, and a fixed box for nothing; `overflow: clip` keeps its content's overflow on its axis. The document's
+area is the viewport, the root's margin box and overflow, and the absolute boxes whose containing block is the initial
+one.
+
+`DocumentLayout.ScrollTo(element, x, y)` scrolls a scroll container, or the page for null or the root element, to an
+offset clamped to its area, as `scrollTo` does, and moves the boxes without laying them out again. Boxes in a scroll
+container move with its offset; an absolute box moves with its containing block's content and a fixed box with
+nothing. A sticky box (CSS Position 3 §3.4) is offset when it is collected, in Chrome's order (right, left, bottom,
+top): each inset keeps its border box inside the view rectangle, which is the nearest scroll container's padding box
+less its padding (the viewport for the page), with percentages of that rectangle, while its margin box stays inside
+its containing block's content box, or, when that block is the scroll container itself, its whole scrollable area less
+its padding. `LayoutBox.StickyX` and `StickyY` keep the offsets for painting.

@@ -1,0 +1,23 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    {
+      "name": "scrolled-300", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false,
+      "steps": [
+        { "scroll": { "selector": "page", "x": 0, "y": 300 } },
+        { "scroll": { "selector": "#sc", "x": 0, "y": 150 } },
+        { "scroll": { "selector": "#hsc", "x": 200, "y": 0 } },
+        { "scroll": { "selector": "#text-sc", "x": 300, "y": 0 } }
+      ]
+    },
+    {
+      "name": "scrolled-end", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false,
+      "steps": [
+        { "scroll": { "selector": "page", "x": 0, "y": 100000 } },
+        { "scroll": { "selector": "#sc", "x": 0, "y": 100000 } },
+        { "scroll": { "selector": "#hsc", "x": 100000, "y": 0 } },
+        { "scroll": { "selector": "#text-sc", "x": 100000, "y": 0 } }
+      ]
+    }
+  ]
+}

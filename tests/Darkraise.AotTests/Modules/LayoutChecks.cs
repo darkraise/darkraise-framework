@@ -17,8 +17,12 @@ internal static class LayoutChecks
           #r { position: relative; width: 200px; height: 100px; }
           #p { position: absolute; right: 10px; bottom: 10px; width: 20px; height: 20px; }
           #i { width: 32px; }
+          #s { height: 50px; overflow: auto; }
+          #t { position: sticky; top: 0; height: 10px; }
+          #u { height: 200px; }
         </style></head><body><div id=a>AAA</div><div id=b>A A A A A A</div><p>A <span id=c></span> A</p>
-        <div id=r><div id=p></div></div><img id=i><ul><li id=l>A</li></ul></body></html>
+        <div id=r><div id=p></div></div><img id=i><ul><li id=l>A</li></ul>
+        <div id=s><div id=t></div><div id=u></div></div></body></html>
         """;
 
     internal static void Register(List<Check> checks)
@@ -28,7 +32,7 @@ internal static class LayoutChecks
             new(
                 "Layout",
                 "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines, absolute boxes,"
-                    + " images and list markers are placed",
+                    + " images and list markers are placed, a scroll container scrolls and holds its sticky box",
                 Blocks
             )
         );
@@ -91,6 +95,15 @@ internal static class LayoutChecks
         context.Require(i.Width == 32 && i.Height == 16, $"#i at {i}: the 64x32 image did not keep its ratio");
         LayoutBox? item = Find(layout.Root, document.GetElementById("l")!);
         context.Require(item?.Marker is { X: < 0, Width: > 0 }, "#l has no outside marker before its content");
+
+        HtmlElement scroller = document.GetElementById("s")!;
+        LayoutRect u = layout.BorderBox(document.GetElementById("u")!) ?? default;
+        context.Require(layout.ScrollTo(scroller, 0, 100), "#s is not a scroll container");
+        LayoutRect s = layout.BorderBox(scroller) ?? default;
+        LayoutRect t = layout.BorderBox(document.GetElementById("t")!) ?? default;
+        LayoutRect scrolled = layout.BorderBox(document.GetElementById("u")!) ?? default;
+        context.Require(Math.Abs(scrolled.Y - (u.Y - 100)) < 0.01, $"#u at {scrolled}, before the scroll at {u}");
+        context.Require(t.Y == s.Y, $"sticky #t at {t} did not stay at the top of #s at {s}");
     }
 
     private static LayoutBox? Find(LayoutBox? box, HtmlElement element)

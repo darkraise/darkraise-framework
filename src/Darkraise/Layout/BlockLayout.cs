@@ -340,7 +340,7 @@ internal static class BlockLayout
         if (box.IsAnonymous)
             return false;
         ComputedStyle style = box.Style;
-        return style.IsScrollContainer()
+        return box.IsScrollContainer
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"
@@ -365,7 +365,7 @@ internal static class BlockLayout
             box.Margin = ListMarkers.InsideSymbolMargins((float)box.Style.FontSize);
         box.Baseline =
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
-            : box.Style.IsScrollContainer() ? null
+            : box.IsScrollContainer ? null
             : LastBaseline(box);
     }
 

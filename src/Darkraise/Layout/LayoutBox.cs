@@ -86,6 +86,28 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal float StaticY { get; set; }
 
+    // An absolute box's containing block (Positioning); null for the initial containing block and for a fixed box.
+    internal LayoutBox? ContainingBlock { get; set; }
+
+    // overflow other than visible and clip, on a box that is not the root's or the body's whose overflow the viewport
+    // takes (CSS Overflow 3 §3.3), and not replaced.
+    internal bool IsScrollContainer { get; init; }
+
+    // A scroll container's scroll offset, and the size of its scrollable overflow area from its padding box's top
+    // left (at least the padding box's).
+    internal float ScrollX { get; set; }
+
+    internal float ScrollY { get; set; }
+
+    internal float ScrollWidth { get; set; }
+
+    internal float ScrollHeight { get; set; }
+
+    // A sticky box's offset at the current scroll offsets, set as the boxes are collected.
+    internal float StickyX { get; set; }
+
+    internal float StickyY { get; set; }
+
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
 
@@ -130,6 +152,10 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal float ContentLeft => Border.Left + Padding.Left;
 
     internal float ContentTop => Border.Top + Padding.Top;
+
+    internal float ClientWidth => Math.Max(0, Width - Border.Horizontal);
+
+    internal float ClientHeight => Math.Max(0, Height - Border.Vertical);
 
     internal float ContentWidth => Math.Max(0, Width - Border.Horizontal - Padding.Horizontal);
 

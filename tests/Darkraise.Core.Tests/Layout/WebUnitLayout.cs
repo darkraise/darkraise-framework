@@ -97,6 +97,28 @@ internal static class WebUnitLayout
             Path.GetDirectoryName(file)
         );
         var differences = new List<string>();
+        foreach (JsonElement step in Steps(file, variant))
+        {
+            if (!step.TryGetProperty("scroll", out JsonElement scroll))
+                throw new NotSupportedException($"{page} {variant}: only scroll steps are replayed: {step}");
+            string selector = scroll.GetProperty("selector").GetString()!;
+            HtmlElement? target = selector == "page" ? null : document.QuerySelector(selector);
+            if (selector != "page" && target is null)
+                throw new InvalidOperationException($"{page} {variant}: no element matches {selector}");
+            layout.ScrollTo(target, scroll.GetProperty("x").GetSingle(), scroll.GetProperty("y").GetSingle());
+        }
+        if (reference.RootElement.TryGetProperty("scroll", out JsonElement pageScroll))
+        {
+            float sx = pageScroll[0].GetSingle(),
+                sy = pageScroll[1].GetSingle();
+            if (Math.Abs(layout.ScrollX - sx) > 1 || Math.Abs(layout.ScrollY - sy) > 1)
+                differences.Add(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"page scroll [{layout.ScrollX:0.##}, {layout.ScrollY:0.##}], Chrome [{sx}, {sy}]"
+                    )
+                );
+        }
         foreach (JsonElement expected in reference.RootElement.GetProperty("elements").EnumerateArray())
         {
             string path = expected.GetProperty("path").GetString()!;
@@ -131,6 +153,19 @@ internal static class WebUnitLayout
                 differences.Add($"{path}: {layout.LineCount(element)} lines, Chrome {lines.GetInt32()}");
         }
         return differences;
+    }
+
+    // The steps of a variant in the page's variants file; none for a variant without steps.
+    private static JsonElement[] Steps(string pageFile, string variant)
+    {
+        string path = Path.ChangeExtension(pageFile, ".variants.json");
+        using JsonDocument variants = JsonDocument.Parse(File.ReadAllText(path));
+        foreach (JsonElement entry in variants.RootElement.GetProperty("variants").EnumerateArray())
+            if (entry.GetProperty("name").GetString() == variant)
+                return entry.TryGetProperty("steps", out JsonElement steps)
+                    ? [.. steps.EnumerateArray().Select(step => step.Clone())]
+                    : [];
+        throw new InvalidOperationException($"{path}: no variant {variant}");
     }
 
     internal static string Report(List<string> differences) =>

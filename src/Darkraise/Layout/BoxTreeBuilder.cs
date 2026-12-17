@@ -131,7 +131,12 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         }
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
         BoxKind kind = KindOf(display, replaced != ReplacedKind.None);
-        var box = new LayoutBox(kind, style, element) { Replaced = replaced, IsOutOfFlow = IsOutOfFlow(style) };
+        var box = new LayoutBox(kind, style, element)
+        {
+            Replaced = replaced,
+            IsOutOfFlow = IsOutOfFlow(style),
+            IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
+        };
         into.Children.Add(box);
         if (display == "list-item")
             AddMarker(element, style, box);
@@ -148,6 +153,16 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         if (kind != BoxKind.Inline)
             FixChildren(box);
     }
+
+    // The body's overflow goes to the viewport when the root's is visible (the root's always does; Build makes its box).
+    private bool GivesOverflowToViewport(HtmlElement element) =>
+        element.LocalName == "body"
+        && element.OwnerDocument is { DocumentElement: { } root } document
+        && ReferenceEquals(element.ParentNode, root)
+        && ReferenceEquals(document.Body, element)
+        && styles.StyleOf(root) is { } rootStyle
+        && rootStyle.Keyword(BoxStyles.OverflowX) == "visible"
+        && rootStyle.Keyword(BoxStyles.OverflowY) == "visible";
 
     private static bool IsOutOfFlow(ComputedStyle style) => style.PositionScheme() is "absolute" or "fixed";
 
