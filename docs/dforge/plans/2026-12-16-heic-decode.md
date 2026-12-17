@@ -473,3 +473,27 @@ does not push; the owner pushes the wave branch for CI Â· last session: Verify â
   checked by HM's hash, and Main streams with the multilayer, 3D, SCC or PPS range-extension flag set; HM-18 reads the
   SPS flags after `sps_multilayer_extension_flag` as `sps_extension_6bits`, whose first two bits later editions name
   `sps_3d_extension_flag` and `sps_scc_extension_flag`.
+- 2026-12-17, phase 1 (build): ITU's terms keep `hevc-jctvc` out of the commit gate. H.265.1 makes the bitstreams an
+  electronic attachment of the Recommendation, whose notice reads "All rights reserved. No part of this publication
+  may be reproduced, by any means whatsoever, without the prior written permission of ITU"; the zips carry no other
+  licence. So the set is `storage: generated`, gate `nightly` (acceptance A11), as `avif-decode-full`: only
+  `source.json` and `cases.json` are committed. `tools/conformance/hevc_jctvc_generate.py` (its own file beside
+  `hevc_generate.py`) pins all 147 HEVC_v1 zips by SHA-256 in `tools/conformance/hevc_jctvc.json` (`--pin`), and
+  `--materialize` fetches each row's zip (eight at a time: ITU serves about 430 KB/s per connection) and cuts it
+  again in Python, with no reference decoder.
+- 2026-12-17, phase 1 (build): the cut keeps every VPS, SPS, PPS, end of sequence and end of bitstream NAL unit and
+  every access unit whose slice segments are all I (dependent segments take their slice's type), and drops reserved
+  VCL types. Generation checks that HM's decode of the whole stream equals the zip's own MD5 of the YUV, that HM checks
+  each kept picture's hash SEI in the cut, and that each kept picture's samples equal the whole decode's (by HM's
+  output order, or, for a stream of one geometry whose output that order does not model, by matching one of HM's
+  frames). A row lists the kept pictures in decoding order with the hash SEI (MD5, CRC or checksum, or null) and the
+  output plane MD5s (null for `pic_output_flag` 0). Zips the checks refuse go to `source.json`'s `excluded`: on the
+  last trial NUT_A (HM asserts on the cut's leading pictures), BUMPING_A, HRD_A and NoOutPrior_A.
+- 2026-12-17, phase 1 (build): `heic_generate.py` builds its files with `avif_decode_generate.Heif` around HM streams,
+  plus libheif-written files: `heif-enc` from a Y4M picture, and `heic_reference encode` for alpha, since `heif-enc`
+  here reads no input format with alpha (same libheif and x265 encoder, one thread). `heic_reference facts` decodes with
+  `output_image_nclx_profile_passthrough`, because otherwise libheif converts the samples to full-range sRGB. An
+  auxiliary's own `clap`, `irot` and `imir` are recorded raw (`transforms`) for the tests to put through the layer's
+  rule. libheif resolves a stream with neither `colr` nor VUI colour to matrix 2 where ruling 5 gives BT.601, and
+  decodes seven files the rulings refuse; each is a `difference` in `source.json`. The serving probe inputs (D16) are
+  left to phase 7.
