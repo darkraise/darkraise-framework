@@ -100,6 +100,15 @@ internal sealed class DeleteBehaviors(StateManager manager)
                 Delete(dependent);
             return;
         }
+        MarkSevered(dependent, foreignKey);
+    }
+
+    /// <summary>
+    /// <paramref name="dependent"/> has no principal for the required <paramref name="foreignKey"/>: it fails the save until
+    /// it takes one or leaves the tracker.
+    /// </summary>
+    public void MarkSevered(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
         if (!severed.TryGetValue(dependent, out List<RuntimeForeignKey>? keys))
         {
             keys = [];

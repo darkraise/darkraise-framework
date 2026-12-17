@@ -26,7 +26,8 @@ internal sealed class NavigationFixer(StateManager manager)
     private readonly Dictionary<RuntimeEntityType, HashSet<InternalEntry>> holders = [];
     private readonly Dictionary<RuntimeEntityType, RuntimeSkipNavigation[]> joins = [];
 
-    // While Tracked connects an entry, how to take back each navigation change made so far.
+    // While a connection or a step of a graph walk runs, how to take back each change made so far: of navigations, values,
+    // filings and waiting lists.
     private List<Action>? undo;
 
     /// <summary>The dependents of every foreign key by value.</summary>
@@ -464,7 +465,18 @@ internal sealed class NavigationFixer(StateManager manager)
         Release(dependent, foreignKey, principal);
         Displace(dependent, foreignKey, principal);
         StopWaiting(dependent, foreignKey);
+        if (manager.Deletes.IsSevered(dependent, foreignKey))
+            undo?.Add(() => manager.Deletes.MarkSevered(dependent, foreignKey));
         manager.Deletes.Rejoined(dependent, foreignKey);
+        if (settled && undo is not null)
+        {
+            (EntityState state, ulong[] toWrite) = (dependent.State, [.. dependent.ToWrite]);
+            undo.Add(() =>
+            {
+                dependent.State = state;
+                Array.Copy(toWrite, dependent.ToWrite, toWrite.Length);
+            });
+        }
         if (pending)
         {
             SetFiled(dependent, foreignKey, null, null);
@@ -672,16 +684,9 @@ internal sealed class NavigationFixer(StateManager manager)
             return;
         foreach ((RuntimeForeignKey key, InternalEntry principal) in on.ToArray())
         {
-            if (key != foreignKey)
-                continue;
-            on.Remove((key, principal));
-            List<(InternalEntry Dependent, RuntimeForeignKey Key)> waiting = waitingFor[principal];
-            waiting.Remove((dependent, key));
-            if (waiting.Count == 0)
-                waitingFor.Remove(principal);
+            if (key == foreignKey)
+                RemoveWaiting(dependent, key, principal);
         }
-        if (on.Count == 0)
-            waitingOn.Remove(dependent);
     }
 
     private static RuntimeProperty FirstKeyProperty(RuntimeEntityType type, RuntimeForeignKey foreignKey) =>
@@ -696,20 +701,9 @@ internal sealed class NavigationFixer(StateManager manager)
         {
             if (KeyPending(principal))
                 continue;
-            on.Remove((foreignKey, principal));
-            List<(InternalEntry Dependent, RuntimeForeignKey Key)> waiting = waitingFor[principal];
-            waiting.Remove((dependent, foreignKey));
-            if (waiting.Count == 0)
-                waitingFor.Remove(principal);
-            undo?.Add(() =>
-            {
-                SetFiled(dependent, foreignKey, null, null);
-                Wait(dependent, foreignKey, principal);
-            });
+            RemoveWaiting(dependent, foreignKey, principal);
             CopyKey(dependent, foreignKey, principal);
         }
-        if (on.Count == 0)
-            waitingOn.Remove(dependent);
     }
 
     /// <summary>
@@ -1021,6 +1015,33 @@ internal sealed class NavigationFixer(StateManager manager)
 
     private void Wait(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
     {
+        AddWaiting(dependent, foreignKey, principal);
+        undo?.Add(() => DropWaiting(dependent, foreignKey, principal));
+    }
+
+    private void RemoveWaiting(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
+    {
+        DropWaiting(dependent, foreignKey, principal);
+        undo?.Add(() => AddWaiting(dependent, foreignKey, principal));
+    }
+
+    private void DropWaiting(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
+    {
+        if (
+            !waitingOn.TryGetValue(dependent, out List<(RuntimeForeignKey Key, InternalEntry Principal)>? on)
+            || !on.Remove((foreignKey, principal))
+        )
+            return;
+        if (on.Count == 0)
+            waitingOn.Remove(dependent);
+        List<(InternalEntry Dependent, RuntimeForeignKey Key)> waiting = waitingFor[principal];
+        waiting.Remove((dependent, foreignKey));
+        if (waiting.Count == 0)
+            waitingFor.Remove(principal);
+    }
+
+    private void AddWaiting(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
+    {
         if (!waitingFor.TryGetValue(principal, out List<(InternalEntry Dependent, RuntimeForeignKey Key)>? waiting))
         {
             waiting = [];
@@ -1056,6 +1077,18 @@ internal sealed class NavigationFixer(StateManager manager)
     // value as its key; a null value only takes it out.
     private void SetFiled(InternalEntry dependent, RuntimeForeignKey foreignKey, CompositeKey? value, InternalEntry? principal)
     {
+        if (undo is not null)
+        {
+            CompositeKey? filed = index.Filed(dependent, foreignKey);
+            InternalEntry? linked = principalOf.GetValueOrDefault((dependent, foreignKey));
+            undo.Add(() =>
+            {
+                index.Set(foreignKey, dependent, filed);
+                Unlink(dependent, foreignKey);
+                if (linked is not null)
+                    Link(dependent, foreignKey, linked);
+            });
+        }
         index.Set(foreignKey, dependent, value);
         Unlink(dependent, foreignKey);
         if (value is { } held && principal is { State: EntityState.Added } && KeyOf(principal) == held)

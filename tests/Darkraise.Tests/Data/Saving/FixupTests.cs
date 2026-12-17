@@ -728,6 +728,70 @@ public sealed class FixupTests
         Assert.All(rows, entry => Assert.True(entry.InKeyIndex));
     }
 
+    // The walk moves the order first, then fails on the profile, whose key cannot change.
+    [Theory]
+    [InlineData("waiting")]
+    [InlineData("linked")]
+    [InlineData("settled")]
+    [InlineData("severed")]
+    public async Task A_failed_walk_leaves_a_moved_dependent_as_it_was(string start)
+    {
+        await using var context = new StrictContext(Scripted.Options<StrictContext>(new ScriptedSource()));
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        var profile = new Rel.Profile { CustomerId = 1 };
+        var settled = new Rel.Customer
+        {
+            Id = 1,
+            Orders = { order },
+            Profile = profile,
+        };
+        context.Attach(settled);
+        var customer = new Rel.Customer { Id = start == "linked" ? 7 : 0 };
+        if (start is "waiting" or "linked")
+        {
+            customer.Orders.Add(order);
+            context.Add(customer);
+        }
+        else if (start == "severed")
+        {
+            settled.Orders.Remove(order);
+        }
+        context.StateManager.DetectChanges();
+        InternalEntry entry = context.StateManager.Find(order)!;
+        (EntityState State, ulong ToWrite) before = (entry.State, entry.ToWrite[0]);
+
+        Assert.Throws<InvalidOperationException>(() => context.Add(new Rel.Customer { Orders = { order }, Profile = profile }));
+
+        Assert.Equal(before, (entry.State, entry.ToWrite[0]));
+        if (start == "severed")
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+            return;
+        }
+        if (start != "settled")
+            customer.Id = 8;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(start == "settled" ? 1 : 8, order.CustomerId);
+        Assert.Same(start == "settled" ? settled : customer, order.Customer);
+    }
+
+    // The shop, whose severed orders are not deleted but fail the save.
+    public sealed class StrictContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            Rel.ShopContext.Configure(modelBuilder, Options);
+            modelBuilder
+                .Entity<Rel.Customer>()
+                .HasMany(customer => customer.Orders)
+                .WithOne(order => order.Customer)
+                .HasForeignKey(order => order.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+        }
+    }
+
     // "cleared": the customer had a key, lost it and got a refused one; else the refused key is its first.
     [Theory]
     [InlineData(true)]
