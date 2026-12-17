@@ -688,8 +688,13 @@ internal static class GridLayout
             axis.Tracks.Clear();
             for (int line = start; line < end; line++)
                 axis.Tracks.Add(new Track { Size = axis.SizeOf(line) });
+            // Auto-placement can run past the limit the tracks stop at: such an item is held on the last track.
             foreach (Item item in _items)
-                item.Start[index] += axis.Offset;
+            {
+                int first = Math.Min(item.Start[index]!.Value, end - 1);
+                item.Start[index] = first + axis.Offset;
+                item.Span[index] = Math.Min(item.Span[index], end - first);
+            }
             if (axis.AutoFitStart < 0)
                 return;
             // repeat(auto-fit) tracks with no item collapse: no size, and their gaps go too.

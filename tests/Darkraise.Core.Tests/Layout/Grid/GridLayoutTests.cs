@@ -55,6 +55,22 @@ public sealed class GridLayoutTests
         Assert.NotNull(layout.BorderBox(document.GetElementById("c")!));
     }
 
+    // Auto-placement that runs past the track limit: the items past it are held on the grid's last track.
+    [Theory]
+    [InlineData("row", "grid-row:1;grid-column:span 10000")]
+    [InlineData("row", "grid-column:1;grid-row:span 10000")]
+    [InlineData("column", "grid-row:1;grid-column:span 10000")]
+    [InlineData("row dense", "grid-row:span 10000;grid-column:span 10000")]
+    public void Auto_placement_past_the_track_limit_finishes(string flow, string item)
+    {
+        var html = new StringBuilder("<body style='margin:0'><div style='display:grid;grid-auto-flow:").Append(flow).Append("'>");
+        html.Append("<div style='grid-row:-10000;grid-column:-10000'></div>");
+        for (int i = 0; i < 4; i++)
+            html.Append("<div style='").Append(item).Append("'>x</div>");
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html.Append("<div id=last>y</div></div>").ToString());
+        Assert.NotNull(layout.BorderBox(document.GetElementById("last")!));
+    }
+
     // Many auto-placed items that span many tracks: the cursor jumps past the areas it meets.
     [Fact]
     public void Auto_placement_of_many_wide_items_finishes()
