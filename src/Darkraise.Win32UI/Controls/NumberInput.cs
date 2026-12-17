@@ -31,9 +31,15 @@ public class NumberInput : Panel, IScrollable
         var dock = new DockLayout();
         Layout = dock;
 
-        // The wrapper owns the border; the field is chromeless. Its Submitted wiring below only
-        // commits the value, so Enter continues to the enclosing dialog's default action.
-        _input = new TextBox { Flat = true, SubmitConsumesEnter = false };
+        // The wrapper owns the border; the field is chromeless. Its Submitted and Cancelled wiring
+        // below only commits or restores the value, so Enter continues to the enclosing dialog's
+        // default action and Escape to its dismissal.
+        _input = new TextBox
+        {
+            Flat = true,
+            SubmitConsumesEnter = false,
+            CancelConsumesEscape = false,
+        };
 
         // Add the stepper first so the Right dock claims its 28px before the field fills the rest.
         _stepper = new NumberInputStepper { Width = StepperWidth };
@@ -220,6 +226,17 @@ public class NumberInput : Panel, IScrollable
     {
         get => _input.SubmitConsumesEnter;
         set => _input.SubmitConsumesEnter = value;
+    }
+
+    /// <summary>
+    /// Whether Escape stops at this field once its value is restored. False by default: the restore is
+    /// the field's own bookkeeping, so Escape goes on to close the enclosing dialog, drawer or popover.
+    /// Set true when a <see cref="Cancelled"/> handler is the whole action.
+    /// </summary>
+    public bool CancelConsumesEscape
+    {
+        get => _input.CancelConsumesEscape;
+        set => _input.CancelConsumesEscape = value;
     }
 
     /// <summary>Raised when the user presses Enter in the field (forwarded from the inner text box).</summary>

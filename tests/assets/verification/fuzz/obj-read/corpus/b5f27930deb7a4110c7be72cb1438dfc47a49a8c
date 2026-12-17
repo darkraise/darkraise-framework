@@ -1,0 +1,40 @@
+# d/assets/fixtures.py
+mtllvt 0 0
+vt 1 0
+vt 1 1 1
+vt 0 0
+vt 1 0 0
+vt 1 0
+vt 1  -1 -1 -1
+s\fixtures.o# darkr 
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1 -v -2 1 1
+vt 0 0
+vt 1 0 0
+vt 1 0
+vt 1 1
+vl cube
+0v
+o# darkr 
+vt 0 0
+vt 1 0
+vt 1 1 1
+vt 0 0
+vt 1 0 0
+vt 1 0
+vt 1  -1 -1 -1
+s\fikr 
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1 -v -2 1 1
+vt 0 0
+vt 1 0 01
+vt 0 0
+vt 1 0 0
+vt 1 0
+vt 1  -1 -1 -1
+s
+vt 1 0 - -12/2 m4/3fix

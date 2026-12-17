@@ -143,16 +143,27 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
 2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for `jpeg-decode`,
-   the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, and the
-   `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, and the
-   `conformance/icc` profiles and malformed list for `icc-profile`, and the small `conformance/fonts` cases for the three
-   font targets (see above); no other target is seeded. `png-decode` also
-   starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so
-   the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its limits admit),
-   `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation), each of the
-   five simple-format targets, `icc-profile` and the font targets from its own (see above). `run.py` writes each seed of the four
-   selector targets (`png-decode`, `gif-decode`, `webp-decode`, `ico-decode`) three times, behind selector bytes 3, 4
-   and 5; every other target's seeds are written unchanged.
+   the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, the
+   `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, the
+   `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
+   the `conformance/vorbis` cases for `vorbis-decode` and the small `conformance/fonts` cases for the three font
+   targets (see above); no other target is seeded from a conformance corpus.
+   `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
+   APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
+   limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
+   each of the five simple-format targets, `icc-profile` and the font targets from its own (see above), and `dds-decode` from its own
+   (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
+   `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
+   fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`
+   (the Ogg fixture), and `wav-decode` from its own alone (the WAV fixture and one short file per sample format:
+   unsigned 8-bit, 24-bit with a `LIST` chunk, 32-bit float in the extensible header with six channels, 64-bit float
+   with a `fact` chunk, A-law and µ-law). `fbx-read` starts from its store's `seeds/` alone (the FBX fixture, the
+   `pivots`, `wide-compressed` and `animation` files of `conformance/fbx/generated`, and its embedded-texture and
+   skinned Blender scenes). `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
+   units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
+   sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
+   `run.py` writes each seed of the five selector targets (`png-decode`, `gif-decode`, `dds-decode`, `webp-decode`,
+   `ico-decode`) three times, behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.

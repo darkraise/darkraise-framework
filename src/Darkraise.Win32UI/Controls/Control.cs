@@ -396,6 +396,13 @@ public abstract partial class Control : IDisposable
     }
 
     public Rectangle Bounds => new(X, Y, Width, Height);
+
+    /// <summary>
+    /// Maps a point in this control's local space to its window's client space, in logical pixels, through every
+    /// parent's offset and child render transform (scrolling, zoom). For tools that drive a window from outside.
+    /// </summary>
+    public (float X, float Y) PointToWindow(float localX, float localY) => CoordinateMapper.ToWindow(this, localX, localY);
+
     public Margin Margin
     {
         get => _margin;
@@ -465,10 +472,17 @@ public abstract partial class Control : IDisposable
             return false;
         _visible = value;
         (Parent as ContainerControl)?.InvalidatePaintSummary();
+        if (!value)
+            OwnerWindow?.InputRouter?.FocusMayBeLost();
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
-            NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
+            NativeMethods.ShowWindow(
+                Handle,
+                value
+                    ? (Window.DrivenWithoutFocus ? NativeConstants.SW_SHOWNA : NativeConstants.SW_SHOW)
+                    : NativeConstants.SW_HIDE
+            );
         return true;
     }
 
@@ -1927,10 +1941,11 @@ public abstract partial class Control : IDisposable
     /// Runs <paramref name="body"/> with host layouts coalesced. The layouts controls request of their render host while
     /// the body runs (a <see cref="Visible"/> flip, a changed desired size, a theme change) are held back, and when the
     /// outermost batch ends each distinct host that was asked is laid out once, in the order first asked. Without it, a
-    /// change that touches many controls of one window, such as showing one page and hiding another, lays the window
-    /// out once per control. Batches nest: an inner batch's hosts wait for the outermost one. The held layouts run even
-    /// when the body throws, before the exception leaves this method. Call it on the UI thread; each thread batches its
-    /// own requests.
+    /// change that touches many controls of one window, such as showing one page and hiding another, or a tree-wide
+    /// pass such as theme propagation, lays the window out once per control. Inside the body, sizes are still those of
+    /// the last layout. Batches nest: an inner batch's hosts wait for the outermost one. The held layouts run even when
+    /// the body throws, before the exception leaves this method. Call it on the UI thread; each thread batches its own
+    /// requests.
     /// </summary>
     /// <param name="body">The changes to make with their host layouts coalesced.</param>
     public static void BatchHostLayouts(Action body)
@@ -1957,7 +1972,7 @@ public abstract partial class Control : IDisposable
     }
 
     /// <summary>Lays <paramref name="host"/> out now, or once at the end of the current <see cref="BatchHostLayouts"/>.</summary>
-    internal static void LayoutHost(ContainerControl host)
+    public static void LayoutHost(ContainerControl host)
     {
         if (_hostLayoutBatchDepth == 0)
         {
@@ -1989,6 +2004,24 @@ public abstract partial class Control : IDisposable
         }
         if (OwnerWindow is { } window)
             LayoutHost(window);
+    }
+
+    /// <summary>
+    /// True when the control and everything it lies in is <see cref="Visible"/>: false on a page that is hidden, where
+    /// an animation has nobody to play for.
+    /// </summary>
+    public bool IsShownInWindow
+    {
+        get
+        {
+            for (Control? control = this; control is not null and not Window; control = control.Parent)
+            {
+                if (!control.Visible)
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>The active theme's tokens.</summary>

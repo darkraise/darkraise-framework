@@ -25,6 +25,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "png-decode",
         "jpeg-decode",
         "gif-decode",
+        "dds-decode",
         "webp-decode",
         "bmp-decode",
         "ico-decode",
@@ -35,6 +36,13 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "tiff-ifd",
         "riff",
         "isobmff",
+        "gltf-read",
+        "obj-read",
+        "fbx-read",
+        "svg-read",
+        "unity-meta",
+        "wav-decode",
+        "vorbis-decode",
         "data-postgres-messages",
         "data-postgres-values",
         "data-postgres-scram",
@@ -284,8 +292,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         var frames = new HashSet<int?>();
         for (int selector = 0; selector < 256; selector++)
         {
-            PngFrameChoice choice =
-                Choose(Input((byte)selector, apng)) ?? throw new InvalidOperationException($"selector {selector}");
+            PngFrameChoice choice = Choose(Input((byte)selector, apng))
+                ?? throw new InvalidOperationException($"selector {selector}");
             Assert.True(choice.FrameCount > 1);
             AssertChoice((byte)selector, choice);
             frames.Add(choice.Frame);

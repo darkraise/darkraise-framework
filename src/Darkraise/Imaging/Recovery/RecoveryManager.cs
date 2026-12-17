@@ -170,6 +170,107 @@ public sealed class RecoveryManager : IDisposable
 
     public int HeadGeneration(DocumentId id) => _stores.TryGetValue(id, out var store) ? store.HeadGeneration : -1;
 
+    // ---- Snapshots in a folder the host owns ---------------------------------------------------------
+
+    // Past this many tile files the next write is a full one, which leaves one file and lets the rest be deleted.
+    private const int MaxHostTileFiles = 48;
+
+    private sealed class HostStore(string folder)
+    {
+        public string Folder { get; } = folder;
+        public Recovery.RecoveryStore Store { get; } = Recovery.RecoveryStore.InFolder(folder);
+        public DocumentRevision? Last { get; set; } // retained, like _lastSnapshotted
+    }
+
+    private readonly ConcurrentDictionary<DocumentId, HostStore> _hostStores = new();
+
+    /// <summary>
+    /// Writes an open document as it is now, layers and all, into a folder the host owns: for a host that keeps its
+    /// own list of unsaved work instead of this manager's sessions. It works with <see cref="RecoveryOptions.Enabled"/>
+    /// off. Only tiles changed since the last write to the same folder are written, off the calling thread, and the
+    /// state written before stays readable until the new one is complete, so a process killed halfway loses nothing.
+    /// <see cref="OpenSnapshotAsync"/> opens the folder again, in this process or a later one.
+    /// </summary>
+    /// <returns>False when the document is closed or closing: nothing was written.</returns>
+    public Task<bool> WriteSnapshotAsync(DocumentId id, string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        return RunBackground(() => WriteHostSnapshot(id, Path.GetFullPath(folder)), ct);
+    }
+
+    /// <summary>Opens what <see cref="WriteSnapshotAsync"/> wrote as a new document, which reads as changed since its last save.</summary>
+    /// <exception cref="MalformedFileException">The folder holds no readable snapshot.</exception>
+    public Task<Document> OpenSnapshotAsync(string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        return RunBackground(
+                async () =>
+                {
+                    var revision = Recovery
+                        .RecoveryStore.InFolder(Path.GetFullPath(folder))
+                        .Load(_runtime, out _, out var unknownNodes);
+                    return await _runtime.Documents.AdoptRecoveredAsync(revision, unknownNodes).ConfigureAwait(false);
+                },
+                ct
+            )
+            .Unwrap();
+    }
+
+    private bool WriteHostSnapshot(DocumentId id, string folder)
+    {
+        if (_closing.ContainsKey(id))
+            return false;
+        // Waited for, not skipped when busy: the host asked for this state to be on disk.
+        object gate = GateFor(id);
+        Monitor.Enter(gate);
+        try
+        {
+            if (_closing.ContainsKey(id) || _runtime.Documents.Find(id) is not { } doc)
+                return false;
+            if (
+                !_hostStores.TryGetValue(id, out var host)
+                || !string.Equals(host.Folder, folder, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                host?.Last?.Release();
+                _hostStores[id] = host = new HostStore(folder);
+            }
+
+            var pinned = doc.Revisions.Pin(); // editing continues while this writes
+            try
+            {
+                if (ReferenceEquals(pinned, host.Last))
+                    return true; // the folder holds this state already
+                host.Store.WriteSnapshot(
+                    pinned,
+                    host.Store.TileFileCount > MaxHostTileFiles ? null : host.Last,
+                    default,
+                    doc.UnknownNodes
+                );
+                if (!pinned.TryRetain())
+                    throw new InvalidOperationException("snapshotted revision was released while this snapshot still held it");
+                host.Last?.Release();
+                host.Last = pinned;
+                host.Store.PruneSuperseded();
+                return true;
+            }
+            finally
+            {
+                pinned.Release();
+            }
+        }
+        finally
+        {
+            Monitor.Exit(gate);
+        }
+    }
+
+    private void ReleaseHostStore(DocumentId id)
+    {
+        if (_hostStores.TryRemove(id, out var host))
+            host.Last?.Release();
+    }
+
     // ---- Recovery-on-relaunch (doc 11 §Recovery-on-relaunch flow, Task 20) --------------------------
 
     // Enumerates every OTHER session's dead, dirty document stores. A live session (this one, or a
@@ -300,6 +401,8 @@ public sealed class RecoveryManager : IDisposable
         var remaining = new List<DocumentId>(_lastSnapshotted.Keys);
         foreach (var id in remaining)
             ReleaseDocumentState(id);
+        foreach (var id in _hostStores.Keys)
+            ReleaseHostStore(id);
         _sessionLock?.Dispose(); // released last: this session now reads as dead to a later ScanAsync
     }
 
@@ -399,6 +502,7 @@ public sealed class RecoveryManager : IDisposable
             _stores.TryRemove(id, out _);
             if (_lastSnapshotted.TryRemove(id, out var last))
                 last.Release();
+            ReleaseHostStore(id);
         }
         finally
         {
@@ -444,55 +548,43 @@ public sealed class RecoveryManager : IDisposable
     private Task RunBackground(Action action, CancellationToken ct = default)
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _runtime.Workers.Enqueue(
-            EngineJob.FromAction(
-                JobLane.Background,
-                _ =>
+        _runtime.Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ =>
+            {
+                try
                 {
-                    try
-                    {
-                        action();
-                        tcs.TrySetResult();
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        tcs.TrySetCanceled(ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        tcs.TrySetException(ex);
-                    }
+                    action();
+                    tcs.TrySetResult();
                 }
-            ),
-            ct
-        );
+                catch (OperationCanceledException)
+                {
+                    tcs.TrySetCanceled(ct);
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            }), ct);
         return tcs.Task;
     }
 
     private Task<T> RunBackground<T>(Func<T> func, CancellationToken ct = default)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _runtime.Workers.Enqueue(
-            EngineJob.FromAction(
-                JobLane.Background,
-                _ =>
+        _runtime.Workers.Enqueue(EngineJob.FromAction(JobLane.Background, _ =>
+            {
+                try
                 {
-                    try
-                    {
-                        tcs.TrySetResult(func());
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        tcs.TrySetCanceled(ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        tcs.TrySetException(ex);
-                    }
+                    tcs.TrySetResult(func());
                 }
-            ),
-            ct
-        );
+                catch (OperationCanceledException)
+                {
+                    tcs.TrySetCanceled(ct);
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            }), ct);
         return tcs.Task;
     }
 }

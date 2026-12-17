@@ -37,6 +37,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   benchmarked by the `colour.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § Colour
   management). The editor's `ColorEngine` now parses through `ColorProfile.Parse`, opening a file whose profile
   cannot be a working profile converts it to sRGB with a warning, and an export embeds the document's profile.
+
+- `ImageInspector` (`Darkraise.Win32UI.Controls`, `View.ImageInspector()`): a canvas that shows one image for
+  inspection. The wheel zooms about the pointer and a drag pans; `+` and `-` step from 6.25% to 6400%, `0` fits and
+  `1` shows actual size. It draws over a checkerboard or a solid backdrop, shows all channels or one of red, green,
+  blue and alpha as grey, draws a pixel grid from 800%, and names the pixel under the pointer with its colour in a
+  readout strip. `SetFrames` plays an animation by each frame's delay; Space pauses and `.` and `,` step a frame. The
+  host supplies the toolbar.
+
+- DDS decode in the portable `DdsCodec` (`CodecRegistry.CreateDefault()`): BC1 to BC7, the common uncompressed DXGI
+  formats and legacy bit-mask layouts, with every mip level, cube face, array item and volume slice a frame at its own
+  size; `DdsCodec.Describe` lists them as `DdsSubImage`s, and `DecodeRequest.TargetSize` picks the smallest covering
+  mip. Checked against Pillow by the `conformance/dds` and `dds-rounding` corpora and fuzzed as `dds-decode`
+  (`src/Darkraise/Imaging/README.md` § DDS).
 - Win32UI frame timings: `FrameTimings` and `Window.FrameTimed` report layout, record, paint and present time per
   painted frame while the event has a subscriber; `MotionSettings.Override` replaces the system's animation setting
   for the process.

@@ -57,7 +57,16 @@ internal static partial class D2DFactoryManager
             if (_initialized)
                 return;
 
-            InitializeCore();
+            try
+            {
+                InitializeCore();
+            }
+            catch
+            {
+                // A start that failed between the two factories must not leave half of them behind.
+                Shutdown();
+                throw;
+            }
             _initialized = true;
         }
     }
@@ -98,22 +107,25 @@ internal static partial class D2DFactoryManager
 
     public static void Shutdown()
     {
-        // Cleared first, so nothing takes a fast path to a factory that is being torn down.
-        _initialized = false;
+        lock (s_initLock)
+        {
+            // Cleared first, so nothing takes a fast path to a factory that is being torn down.
+            _initialized = false;
 
-        // Release via managed wrappers — they own the COM ref from CreateObjectFlags.UniqueInstance.
-        // Do NOT also Marshal.Release the raw pointer; that would double-free.
-        ComHelper.Release(ref _dwriteFactory);
-        _dwriteFactoryPtr = IntPtr.Zero;
+            // Release via managed wrappers — they own the COM ref from CreateObjectFlags.UniqueInstance.
+            // Do NOT also Marshal.Release the raw pointer; that would double-free.
+            ComHelper.Release(ref _dwriteFactory);
+            _dwriteFactoryPtr = IntPtr.Zero;
 
-        ComHelper.Release(ref _d2dFactory);
-        _d2dFactoryPtr = IntPtr.Zero;
+            ComHelper.Release(ref _d2dFactory);
+            _d2dFactoryPtr = IntPtr.Zero;
+        }
     }
 
     // ── P/Invoke declarations ──
 
     [LibraryImport("d2d1.dll")]
-    private static partial int D2D1CreateFactory(
+    internal static partial int D2D1CreateFactory(
         D2D1_FACTORY_TYPE factoryType,
         in Guid riid,
         IntPtr pFactoryOptions,

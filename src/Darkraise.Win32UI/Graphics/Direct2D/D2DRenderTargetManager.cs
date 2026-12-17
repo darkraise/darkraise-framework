@@ -23,6 +23,16 @@ internal sealed class D2DRenderTargetManager : IDisposable
     // the software target renders deterministically and is GDI-capturable.
     private static readonly bool s_softwareRender = Environment.GetEnvironmentVariable("DRUI_SOFTWARE_RENDER") is "1" or "true";
 
+    // Present without waiting for the display's vertical sync via
+    // DRUI_PRESENT_IMMEDIATELY=1. A diagnostic for measuring what presentation
+    // costs inside a paint; frames may tear, so it is not a setting for normal use.
+    private static readonly D2D1_PRESENT_OPTIONS s_presentOptions = PresentOptionsFor(
+        Environment.GetEnvironmentVariable("DRUI_PRESENT_IMMEDIATELY")
+    );
+
+    internal static D2D1_PRESENT_OPTIONS PresentOptionsFor(string? value) =>
+        value is "1" or "true" ? D2D1_PRESENT_OPTIONS.Immediately : D2D1_PRESENT_OPTIONS.None;
+
     private readonly Func<float>? _scaleSource;
 
     /// <param name="hwnd">The window the render target draws into.</param>
@@ -42,7 +52,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
     {
         if (_scaleSource is not null)
             return 96f * _scaleSource();
-        uint dpi = Core.NativeMethods.GetDpiForWindow(_hwnd);
+        uint dpi = Core.DpiUtil.WindowDpi(_hwnd);
         return dpi == 0 ? 96f : dpi;
     }
 
@@ -90,7 +100,8 @@ internal sealed class D2DRenderTargetManager : IDisposable
         {
             Hwnd = _hwnd,
             PixelSize = new D2D1_SIZE_U((uint)rect.Width, (uint)rect.Height),
-            PresentOptions = D2D1_PRESENT_OPTIONS.RetainContents,
+            // Retained always: a partial repaint draws over the last frame.
+            PresentOptions = D2D1_PRESENT_OPTIONS.RetainContents | s_presentOptions,
         };
 
         int hr = D2DFactoryManager.D2DFactory.CreateHwndRenderTarget(in rtProps, in hwndProps, out var rt);
@@ -181,14 +192,13 @@ internal sealed class D2DRenderTargetManager : IDisposable
     private unsafe void RecreateBitmaps(ID2D1RenderTarget renderTarget)
     {
         _deviceGeneration++;
-
-        for (int i = _retainedBitmaps.Count - 1; i >= 0; i--)
+        PruneRetainedBitmaps();
+        // Content-loss callbacks may dispose and allocate other images, changing the registry.
+        var pending = _retainedBitmaps.ToArray();
+        for (int i = pending.Length - 1; i >= 0; i--)
         {
-            if (!_retainedBitmaps[i].TryGetTarget(out var handle) || handle.NativeBitmap == IntPtr.Zero)
-            {
-                _retainedBitmaps.RemoveAt(i); // prune dead weak refs and disposed handles (Fix 1)
+            if (!pending[i].TryGetTarget(out var handle) || handle.NativeBitmap == IntPtr.Zero)
                 continue;
-            }
 
             var size = new D2D1_SIZE_U((uint)handle.Width, (uint)handle.Height);
             var props = new D2D1_BITMAP_PROPERTIES
@@ -269,10 +279,29 @@ internal sealed class D2DRenderTargetManager : IDisposable
         int hr = renderTarget.CreateBitmap(size, IntPtr.Zero, 0, (IntPtr)(&props), out IntPtr native);
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
 
-        var handle = new RetainedBitmap(native, width, height, _deviceGeneration, this);
-        _retainedBitmaps.Add(new WeakReference<RetainedBitmap>(handle));
-        return handle;
+        return AdoptRetainedBitmap(native, width, height);
     }
+
+    internal RetainedBitmap AdoptRetainedBitmap(IntPtr native, int width, int height)
+    {
+        try
+        {
+            var handle = new RetainedBitmap(native, width, height, _deviceGeneration, this);
+            PruneRetainedBitmaps();
+            _retainedBitmaps.Add(new WeakReference<RetainedBitmap>(handle));
+            return handle;
+        }
+        catch
+        {
+            ComHelper.ReleaseRaw(native);
+            throw;
+        }
+    }
+
+    private void PruneRetainedBitmaps() =>
+        _retainedBitmaps.RemoveAll(static reference =>
+            !reference.TryGetTarget(out var bitmap) || bitmap.NativeBitmap == IntPtr.Zero
+        );
 
     public void Dispose()
     {

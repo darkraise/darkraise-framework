@@ -1,0 +1,19 @@
+file 0001
+ModelImporter:
+  serializmexternalOb&ects:
+  - first:
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assemblEeModule
+      name: crate
+    sey: UnityED: 10500 []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+    name: crate
+    ÿ00_EmissionrnalObjects:
+  - first::
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: crasegacyGenerateimations: 9

@@ -730,6 +730,8 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
+          if [ "$FUZZ" = dds-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.dds)"; fi
+          if [ "$FUZZ" = vorbis-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"; fi
           if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi
           if [ "$FUZZ" = bmp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.bmp)"; fi
           if [ "$FUZZ" = ico-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.ico)"; fi
@@ -759,6 +761,14 @@ jobs:
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi
+          if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi
+          if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi
+          if [ "$FUZZ" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds); fi
+          if [ "$FUZZ" = wav-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/wav-decode/seeds); fi
+          if [ "$FUZZ" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds); fi
+          if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi
+          if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi
+          if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi
           if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi
           if [ "$FUZZ" = bmp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/bmp/cases --seeds tests/assets/verification/fuzz/bmp-decode/seeds); fi
           if [ "$FUZZ" = ico-decode ]; then seeds=(--seeds tests/assets/verification/conformance/ico/cases --seeds tests/assets/verification/fuzz/ico-decode/seeds); fi
@@ -851,7 +861,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 159
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 174
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -867,7 +877,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 159
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 174
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.
@@ -883,7 +893,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --minimum-expected-tests 4152
+          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --minimum-expected-tests 5821
           --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"
           --report-trx --report-trx-filename core-tests-aot.trx
           --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"

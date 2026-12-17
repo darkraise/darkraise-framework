@@ -186,7 +186,7 @@ public sealed class MalformedCorpusTests
     // name records the 10.0.15 path; the overshoot guard itself is pinned runtime-independently by
     // ReadCapped_RefusesAStreamThatProducesMoreThanTheCap below.
     [Fact]
-    public async Task MimetypeDeclaresUndersized_RejectedByReadCappedOvershootGuard()
+    public async Task MimetypeDeclaresUndersized_IsRejected()
     {
         string path = ResolveFixture("mimetype-declares-undersized.dfp");
         await using var engine = NewEngine();
@@ -419,8 +419,7 @@ public sealed class MalformedCorpusTests
         byte[]? mimetypeBytes = null
     )
     {
-        byte[]? json =
-            rawManifestBytes
+        byte[]? json = rawManifestBytes
             ?? (manifest is null ? null : JsonSerializer.SerializeToUtf8Bytes(manifest, DfpJsonContext.Default.DfpManifest));
 
         using var ms = new MemoryStream();

@@ -52,33 +52,22 @@ public sealed class AotMatrixAcceptanceTests
     }
 
     private static Check Fake(string module, string name, Action<CheckContext>? run = null, List<string>? ran = null) =>
-        new(
-            module,
-            name,
-            context =>
-            {
-                ran?.Add(module + " " + name);
-                run?.Invoke(context);
-            }
-        );
+        new(module, name, context =>
+        {
+            ran?.Add(module + " " + name);
+            run?.Invoke(context);
+        });
 
     private static Outcome Host(IReadOnlyList<string> arguments, IReadOnlyList<Check> checks, Platform? platform = null)
     {
         RecordingWriter output = new();
         RecordingWriter error = new();
         DateTimeOffset now = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
-        int code = CheckHost.Run(
-            arguments,
-            checks,
-            platform ?? V128Only,
-            output,
-            error,
-            () =>
-            {
-                now = now.AddMilliseconds(30);
-                return now;
-            }
-        );
+        int code = CheckHost.Run(arguments, checks, platform ?? V128Only, output, error, () =>
+        {
+            now = now.AddMilliseconds(30);
+            return now;
+        });
         return new Outcome(code, output.ToString(), error.ToString());
     }
 
@@ -710,11 +699,11 @@ public sealed class AotMatrixAcceptanceTests
     private static Type[] AllTypes(Assembly assembly) => assembly.GetTypes();
 
     [Fact(
-        DisplayName = "A8: with CheckContext's whole temp-directory lifecycle exempt (CreateTempDirectory and Dispose), nothing else offends"
+        DisplayName = "A8: with CheckContext's whole temp-directory lifecycle exempt (CreateTempDirectory, WriteFile and Dispose), nothing else offends"
     )]
     public void a8_nothing_but_the_temp_directory_lifecycle_offends()
     {
-        List<string> offences = FileAndNetworkReferences(exemptCheckContext: ["CreateTempDirectory", "Dispose"]);
+        List<string> offences = FileAndNetworkReferences(exemptCheckContext: ["CreateTempDirectory", "WriteFile", "Dispose"]);
         Assert.True(offences.Count == 0, string.Join(Environment.NewLine, offences));
     }
 
@@ -1098,15 +1087,12 @@ public sealed class AotMatrixAcceptanceTests
     {
         using CheckContext context = new();
         CheckFailedException failure = Assert.Throws<CheckFailedException>(() =>
-            FakeSimdCheck(
-                context,
-                (width, source, destination) =>
-                {
-                    source.CopyTo(destination);
-                    if (width == SimdWidth.V128 && destination.Length > 0)
-                        Unsafe.Add(ref MemoryMarshalReference(destination), destination.Length) = 1f;
-                }
-            )
+            FakeSimdCheck(context, (width, source, destination) =>
+            {
+                source.CopyTo(destination);
+                if (width == SimdWidth.V128 && destination.Length > 0)
+                    Unsafe.Add(ref MemoryMarshalReference(destination), destination.Length) = 1f;
+            })
         );
         Assert.Contains("V128", failure.Message);
         Assert.Contains("outside", failure.Message);
@@ -1117,15 +1103,12 @@ public sealed class AotMatrixAcceptanceTests
     {
         using CheckContext context = new();
         CheckFailedException failure = Assert.Throws<CheckFailedException>(() =>
-            FakeSimdCheck(
-                context,
-                (width, source, destination) =>
-                {
-                    source.CopyTo(destination);
-                    if (width == SimdWidth.V256 && source.Length > 0)
-                        Unsafe.AsRef(in source[0]) = 123f;
-                }
-            )
+            FakeSimdCheck(context, (width, source, destination) =>
+            {
+                source.CopyTo(destination);
+                if (width == SimdWidth.V256 && source.Length > 0)
+                    Unsafe.AsRef(in source[0]) = 123f;
+            })
         );
         Assert.Contains("V256", failure.Message);
         Assert.Contains("source", failure.Message);
@@ -1136,15 +1119,12 @@ public sealed class AotMatrixAcceptanceTests
     {
         using CheckContext context = new();
         CheckFailedException failure = Assert.Throws<CheckFailedException>(() =>
-            FakeSimdCheck(
-                context,
-                (width, source, destination) =>
-                {
-                    source.CopyTo(destination);
-                    if (width == SimdWidth.V128 && destination.Length > 5)
-                        destination[5] = BitConverter.UInt32BitsToSingle(BitConverter.SingleToUInt32Bits(destination[5]) ^ 1u);
-                }
-            )
+            FakeSimdCheck(context, (width, source, destination) =>
+            {
+                source.CopyTo(destination);
+                if (width == SimdWidth.V128 && destination.Length > 5)
+                    destination[5] = BitConverter.UInt32BitsToSingle(BitConverter.SingleToUInt32Bits(destination[5]) ^ 1u);
+            })
         );
         Assert.Contains("V128", failure.Message);
         Assert.Contains("element 5", failure.Message);
@@ -1169,16 +1149,14 @@ public sealed class AotMatrixAcceptanceTests
         {
             MethodBase[] methods = MethodsInFile(file);
             Assert.NotEmpty(methods);
-            Assert.DoesNotContain(
-                methods,
-                m => m.GetParameters().Any(p => p.Name == "vectorize" && p.ParameterType == typeof(bool))
+            Assert.DoesNotContain(methods, m =>
+                m.GetParameters().Any(p => p.Name == "vectorize" && p.ParameterType == typeof(bool))
             );
 
             if (file == "SpatialTileRenderer")
             {
-                Assert.DoesNotContain(
-                    methods,
-                    m => Members(m).OfType<MethodInfo>().Any(c => c.Name == "get_IsHardwareAccelerated")
+                Assert.DoesNotContain(methods, m =>
+                    Members(m).OfType<MethodInfo>().Any(c => c.Name == "get_IsHardwareAccelerated")
                 );
                 continue;
             }
@@ -1309,9 +1287,8 @@ public sealed class AotMatrixAcceptanceTests
     public void a11_the_scan_is_sensitive()
     {
         MethodInfo method = typeof(AcceptanceFakeFlagReader).GetMethod(nameof(AcceptanceFakeFlagReader.Wide), AllDeclared)!;
-        Assert.Contains(
-            Members(method).OfType<MethodInfo>(),
-            m => m.Name == "get_IsHardwareAccelerated" && m.DeclaringType == typeof(Vector256)
+        Assert.Contains(Members(method).OfType<MethodInfo>(), m =>
+            m.Name == "get_IsHardwareAccelerated" && m.DeclaringType == typeof(Vector256)
         );
     }
 
@@ -1468,10 +1445,8 @@ public sealed class AotMatrixAcceptanceTests
     public void a13_a_closure_counts_for_its_declaring_type()
     {
         IReadOnlyList<string> problems = Problems(typeof(AcceptanceFakeClosure), ["simd AcceptanceFakeClosure.Run"]);
-        Assert.Contains(
-            problems,
-            p =>
-                p.Contains(nameof(AcceptanceFakeClosure), StringComparison.Ordinal) && p.Contains("128", StringComparison.Ordinal)
+        Assert.Contains(problems, p =>
+            p.Contains(nameof(AcceptanceFakeClosure), StringComparison.Ordinal) && p.Contains("128", StringComparison.Ordinal)
         );
         Assert.DoesNotContain(problems, p => p.Contains("<>", StringComparison.Ordinal));
     }
@@ -1483,15 +1458,12 @@ public sealed class AotMatrixAcceptanceTests
             typeof(AcceptanceFakeLocalFunction),
             ["simd AcceptanceFakeLocalFunction.Outer"]
         );
-        Assert.Contains(
-            problems,
-            p =>
-                p.Contains("AcceptanceFakeLocalFunction.Outer", StringComparison.Ordinal)
-                && p.Contains("x86", StringComparison.OrdinalIgnoreCase)
+        Assert.Contains(problems, p =>
+            p.Contains("AcceptanceFakeLocalFunction.Outer", StringComparison.Ordinal)
+            && p.Contains("x86", StringComparison.OrdinalIgnoreCase)
         );
-        Assert.DoesNotContain(
-            problems,
-            p => p.Contains('|', StringComparison.Ordinal) || p.Contains('<', StringComparison.Ordinal)
+        Assert.DoesNotContain(problems, p =>
+            p.Contains('|', StringComparison.Ordinal) || p.Contains('<', StringComparison.Ordinal)
         );
     }
 
@@ -1616,12 +1588,10 @@ public sealed class AotMatrixAcceptanceTests
             Assert.NotEmpty(methods);
             MethodInfo[] callees = [.. methods.SelectMany(Members).OfType<MethodInfo>()];
 
-            Assert.DoesNotContain(
-                callees,
-                m =>
-                    (m.DeclaringType == typeof(Math) || m.DeclaringType == typeof(MathF))
-                    && m.Name is "Max" or "Min"
-                    && m.GetParameters().All(p => p.ParameterType == typeof(float))
+            Assert.DoesNotContain(callees, m =>
+                (m.DeclaringType == typeof(Math) || m.DeclaringType == typeof(MathF))
+                && m.Name is "Max" or "Min"
+                && m.GetParameters().All(p => p.ParameterType == typeof(float))
             );
             Assert.Contains(callees, m => m.DeclaringType == typeof(ColorRows) && m.Name is "MaxScalar" or "MinScalar");
         }
@@ -1634,9 +1604,8 @@ public sealed class AotMatrixAcceptanceTests
         {
             MethodBase[] found = [.. typeof(ColorRows).GetMethods(AllDeclared).Where(m => m.Name == method)];
             Assert.Single(found);
-            Assert.DoesNotContain(
-                Members(found[0]).OfType<MethodInfo>(),
-                m => m.DeclaringType == typeof(Math) || m.DeclaringType == typeof(MathF)
+            Assert.DoesNotContain(Members(found[0]).OfType<MethodInfo>(), m =>
+                m.DeclaringType == typeof(Math) || m.DeclaringType == typeof(MathF)
             );
         }
     }

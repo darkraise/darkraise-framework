@@ -59,7 +59,7 @@ internal sealed class DockPaneResizeGrip : Control
     {
         if (button != MouseButton.Left)
             return;
-        NativeMethods.GetCursorPos(out var p);
+        InputState.GetCursorPos(out var p);
         _startScreen = _owner.Edge == DockEdge.Right ? p.X : p.Y;
         _startExtent = _owner.CurrentExtentForGrip;
         if (IsVisualNode)
@@ -70,7 +70,7 @@ internal sealed class DockPaneResizeGrip : Control
     {
         if (!IsPressed)
             return;
-        NativeMethods.GetCursorPos(out var p);
+        InputState.GetCursorPos(out var p);
         int now = _owner.Edge == DockEdge.Right ? p.X : p.Y;
         // The cursor delta is physical screen px; the pane extent is logical.
         float scale = (OwnerWindow ?? FindOwnerWindow())?.DpiScale ?? 1f;

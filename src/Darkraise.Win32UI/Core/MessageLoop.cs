@@ -58,6 +58,14 @@ public static class MessageLoop
     public static event EventHandler<DispatchExceptionEventArgs>? UnhandledDispatchException;
 
     /// <summary>
+    /// Raised on the UI thread after each message <see cref="Run"/> dispatched, with the message and the
+    /// <see cref="Stopwatch"/> timestamps around its dispatch: how long the thread was away from the pump, and for
+    /// what. For measuring; a pump nobody subscribes to reads no timestamp. A nested pump (a menu, a native dialog)
+    /// counts as one dispatch.
+    /// </summary>
+    public static event Action<uint, long, long>? Dispatched;
+
+    /// <summary>
     /// Initialize the message loop's dispatcher window (called during app startup).
     /// Idempotent; a second call on the same thread is a no-op, and calling again after the
     /// pump stopped, or after the UI thread exited, re-arms marshaling for the calling thread.
@@ -153,6 +161,8 @@ public static class MessageLoop
                 break;
             }
 
+            var dispatched = Dispatched;
+            long dispatchStart = dispatched is null ? 0 : Stopwatch.GetTimestamp();
             UiThreadWatchdog.BeginDispatch(msg.message);
             try
             {
@@ -162,6 +172,8 @@ public static class MessageLoop
             {
                 UiThreadWatchdog.EndDispatch();
             }
+
+            dispatched?.Invoke(msg.message, dispatchStart, Stopwatch.GetTimestamp());
         }
 
         NotifyStopped();
@@ -171,6 +183,8 @@ public static class MessageLoop
 
     internal static void HandleMessageInline(in MSG msg)
     {
+        if (msg.message is >= NativeConstants.WM_KEYDOWN and <= 0x109 && Controls.Window.DrivenKeyState is not null)
+            Controls.Window.ApplyDrivenKeys();
         if (NativeWindow.TryDispatchNativeInput(in msg))
             return;
 

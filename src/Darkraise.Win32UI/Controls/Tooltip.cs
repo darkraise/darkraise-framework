@@ -282,7 +282,7 @@ public class Tooltip : Popover
 
     private void CaptureCursorAnchor()
     {
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         // A zero-size rect at the cursor: the positioner then places the popup relative to that point.
         _cursorAnchor = new RECT
         {
@@ -383,7 +383,7 @@ public class Tooltip : Popover
 
     private void UpdateCursorFollow()
     {
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         if (_cursorAnchorValid && pt.X == _cursorAnchor.Left && pt.Y == _cursorAnchor.Top)
             return; // cursor unchanged — skip the redundant window move
         _cursorAnchor = new RECT

@@ -21,6 +21,8 @@ public sealed record ConformanceCase(
     int? LoopCount = null,
     IReadOnlyList<long>? DelayTicks = null,
     IReadOnlyList<string>? Warnings = null,
+    // References of frames decoded one by one through Decode (DDS sub-images), where Frames are DecodeFrames' frames.
+    IReadOnlyList<string>? SubImages = null,
     string? PixelFormat = null,
     IReadOnlyList<SizeI>? FrameSizes = null,
     IReadOnlyList<string>? Groups = null,
@@ -84,8 +86,7 @@ public sealed record ConformanceManifest(
 {
     public static ConformanceManifest Load(string path)
     {
-        var file =
-            JsonSerializer.Deserialize(File.ReadAllText(path), ImagingTestingJsonContext.Default.ConformanceManifestFile)
+        var file = JsonSerializer.Deserialize(File.ReadAllText(path), ImagingTestingJsonContext.Default.ConformanceManifestFile)
             ?? throw new InvalidDataException($"{path}: empty manifest");
         string toleranceId = Required(file.ToleranceId, "toleranceId", path);
         var reference = file.Reference ?? throw new InvalidDataException($"{path}: missing reference");
@@ -105,6 +106,7 @@ public sealed record ConformanceManifest(
                 c.LoopCount,
                 c.DelayTicks,
                 c.Warnings,
+                c.SubImages,
                 c.PixelFormat,
                 c.FrameSizes?.Select(size => FrameSize(size, path)).ToArray(),
                 c.Groups,

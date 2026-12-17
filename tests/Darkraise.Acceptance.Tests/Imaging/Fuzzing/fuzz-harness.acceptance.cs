@@ -22,6 +22,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "png-decode",
         "jpeg-decode",
         "gif-decode",
+        "dds-decode",
         "webp-decode",
         "bmp-decode",
         "ico-decode",
@@ -32,6 +33,13 @@ public sealed class FuzzHarnessAcceptanceTests
         "tiff-ifd",
         "riff",
         "isobmff",
+        "gltf-read",
+        "obj-read",
+        "fbx-read",
+        "svg-read",
+        "unity-meta",
+        "wav-decode",
+        "vorbis-decode",
         "data-postgres-messages",
         "data-postgres-values",
         "data-postgres-scram",
@@ -129,6 +137,39 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The model reader targets instrument the model module; GltfReadTargetTests, ObjReadTargetTests and
+            // FbxReadTargetTests pin the rest.
+            if (id is "gltf-read" or "obj-read" or "fbx-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The SVG target instruments the SVG module; SvgReadTargetTests pins the rest.
+            if (id is "svg-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Imaging.Svg" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The Unity target instruments the asset module; UnityMetaTargetTests pins the rest.
+            if (id is "unity-meta")
+            {
+                Assert.Equal(new[] { "Darkraise.Assets" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The audio decoder targets instrument the audio module; AudioDecodeTargetTests pins the rest.
+            if (id is "wav-decode" or "vorbis-decode")
+            {
+                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The data driver targets instrument the driver module.
             if (id.StartsWith("data-", StringComparison.Ordinal))
             {
@@ -203,7 +244,7 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // AvifEncodeTargetTests pin the rest of those targets.
+            // DdsDecodeTargetTests and AvifEncodeTargetTests pin the rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -214,6 +255,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "tga-decode"
                     or "pnm-decode"
                     or "qoi-decode"
+                    or "dds-decode"
                     or "avif-encode"
             )
             {
@@ -344,23 +386,17 @@ public sealed class FuzzHarnessAcceptanceTests
         figure switch
         {
             "MaxRequest" => (Budgets(maxRequest: MiB), (_, _) => Request(2 * MiB)),
-            "IdentifyBudget" => (
-                Budgets(identify: MiB),
-                (_, _) =>
-                {
-                    for (int i = 0; i < 4; i++)
-                        Request(512 * KiB);
-                }
-            ),
-            "BufferBudget" => (
-                Budgets(buffer: 4 * MiB),
-                (_, context) =>
-                {
-                    context.MarkIdentifyDone();
-                    for (int i = 0; i < 10; i++)
-                        Request(512 * KiB);
-                }
-            ),
+            "IdentifyBudget" => (Budgets(identify: MiB), (_, _) =>
+            {
+                for (int i = 0; i < 4; i++)
+                    Request(512 * KiB);
+            }),
+            "BufferBudget" => (Budgets(buffer: 4 * MiB), (_, context) =>
+            {
+                context.MarkIdentifyDone();
+                for (int i = 0; i < 10; i++)
+                    Request(512 * KiB);
+            }),
             "HeapCeiling" => (Budgets(heap: 64 * MiB), (_, _) => GC.KeepAlive(new byte[128 * MiB])),
             _ => throw new ArgumentOutOfRangeException(nameof(figure)),
         };
@@ -981,9 +1017,8 @@ public sealed class FuzzHarnessAcceptanceTests
         Assert.Equal(committed, rows.Count);
         Assert.All(rows, row => Assert.Null(row.Skip));
         Assert.All(rows, row => Assert.False(FuzzTargets.Find(row.Data.Split('/')[0])!.SelfTest, row.Data));
-        Assert.Contains(
-            typeof(FuzzReplayTests).GetCustomAttributes(typeof(TraitAttribute), false).Cast<TraitAttribute>(),
-            t => t.Name == "Category" && t.Value == "Fuzz"
+        Assert.Contains(typeof(FuzzReplayTests).GetCustomAttributes(typeof(TraitAttribute), false).Cast<TraitAttribute>(), t =>
+            t.Name == "Category" && t.Value == "Fuzz"
         );
         string workflow = File.ReadAllText(
             Path.Combine(VerificationAssets.LocateRoot(), "..", "..", "..", ".github", "workflows", "portable-tests.yml")

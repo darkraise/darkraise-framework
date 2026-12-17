@@ -48,15 +48,17 @@ public class ScenesProjectTests
         var granted = typeof(Window)
             .Assembly.GetCustomAttributes<InternalsVisibleToAttribute>()
             .Select(grant => grant.AssemblyName);
-        Assert.DoesNotContain(
-            granted,
-            name =>
-                name.StartsWith("win32ui-scenes", StringComparison.OrdinalIgnoreCase)
-                || name.StartsWith("Darkraise.Win32UI.Scenes", StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain(granted, name =>
+            name.StartsWith("win32ui-scenes", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Darkraise.Win32UI.Scenes", StringComparison.OrdinalIgnoreCase)
         );
 
         var project = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Darkraise.Win32UI/Darkraise.Win32UI.csproj"));
-        Assert.Equal(TestAssembly, (string?)Assert.Single(project.Descendants("InternalsVisibleTo")).Attribute("Include"));
+        // Test assemblies alone: this suite, and Darkminal's, whose pixel tests draw through the Direct2D harness.
+        Assert.Equal(
+            [TestAssembly, "Darkminal.App.Tests"],
+            project.Descendants("InternalsVisibleTo").Select(grant => (string?)grant.Attribute("Include"))
+        );
     }
 
     [Fact]

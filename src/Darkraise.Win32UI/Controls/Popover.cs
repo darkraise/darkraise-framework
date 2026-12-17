@@ -441,22 +441,18 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (!IsOpen || _popupWidth <= 0 || _popupHeight <= 0)
             return null;
         using var scope = OffscreenRenderScope.Open(this);
-        var rendered = Graphics.ControlRasterizer.Render(
-            _popupWidth,
-            _popupHeight,
-            (ctx, w, h) =>
+        var rendered = Graphics.ControlRasterizer.Render(_popupWidth, _popupHeight, (ctx, w, h) =>
+        {
+            ctx.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
+            OnPaintContent(ctx, new Layout.Rectangle(0, 0, w, h));
+            if (_adopted is { IsVisualNode: true, Visible: true } content)
             {
-                ctx.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
-                OnPaintContent(ctx, new Layout.Rectangle(0, 0, w, h));
-                if (_adopted is { IsVisualNode: true, Visible: true } content)
-                {
-                    var state = ctx.SaveState();
-                    ctx.Translate(content.X, content.Y);
-                    VisualTreeRenderer.Render(content, ctx, content.Width, content.Height);
-                    ctx.RestoreState(state);
-                }
+                var state = ctx.SaveState();
+                ctx.Translate(content.X, content.Y);
+                VisualTreeRenderer.Render(content, ctx, content.Width, content.Height);
+                ctx.RestoreState(state);
             }
-        );
+        });
         if (rendered is not { } r)
             return null;
         width = r.Width;
@@ -795,7 +791,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // is a fully opaque panel — the flash this whole mechanism exists to remove.
         ApplyWindowAlpha(AnimateTransitions ? 0f : 1f);
 
-        // Show without activating — prevents parent window from losing focus
+        // Show without activating — prevents parent window from losing focus. A driven process that shows
+        // nothing (Window.DrivenPopupsOffScreen) keeps the popup hidden: it is open in every other way.
         NativeMethods.SetWindowPos(
             Handle,
             IntPtr.Zero,
@@ -803,7 +800,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             0,
             0,
             0,
-            NativeConstants.SWP_SHOWWINDOW
+            (Window.DrivenPopupsOffScreen ? 0u : NativeConstants.SWP_SHOWWINDOW)
                 | NativeConstants.SWP_NOACTIVATE
                 | NativeConstants.SWP_NOMOVE
                 | NativeConstants.SWP_NOSIZE
@@ -1480,7 +1477,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                     bool isOnTrigger = false;
                     if (_target is not null)
                     {
-                        NativeMethods.GetCursorPos(out var cursorPt);
+                        InputState.GetCursorPos(out var cursorPt);
                         var targetRect = GetTriggerScreenRect();
                         isOnTrigger =
                             cursorPt.X >= targetRect.Left

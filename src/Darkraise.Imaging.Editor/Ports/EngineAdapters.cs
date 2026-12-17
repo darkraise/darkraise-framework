@@ -74,6 +74,9 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
 {
     private readonly DocumentManager _manager;
     private readonly Document _document;
+
+    /// <summary>The engine document behind the surface, for this package's own readers (<see cref="LayerPixels"/>).</summary>
+    internal Document Document => _document;
     private readonly DocumentLayerTreeSource _layers;
     private readonly DocumentLayerScrubPort _layerScrub;
     private readonly DocumentShapePort _shapes;
@@ -724,8 +727,8 @@ public sealed class EngineDocumentCreatePort(EngineRuntime engine) : IDocumentCr
     )
     {
         ArgumentNullException.ThrowIfNull(read);
-        var content =
-            read.Decoded.Surface ?? throw new InvalidOperationException("The clipboard read carries no pixels to adopt.");
+        var content = read.Decoded.Surface
+            ?? throw new InvalidOperationException("The clipboard read carries no pixels to adopt.");
 
         // One import-colour rule for every source. Clipboard pixels are always untagged, so every policy
         // resolves to the working default with no warning — the value here is single-sourcing the rule.

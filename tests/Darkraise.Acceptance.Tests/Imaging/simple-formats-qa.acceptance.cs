@@ -871,190 +871,151 @@ public sealed class SimpleFormatsQaAcceptanceTests
         uint[] four = [Sq.Blue, Sq.White, Sq.Red, Sq.Green];
         foreach (int hs in new[] { 12, 16, 40, 52, 56, 64, 108, 124 })
         {
-            f.Try(
-                $"24-bit header {hs} bottom-up",
-                () => f.Px($"24-bit header {hs} bottom-up", four, Sq.Dec(Sq.Bmp, Sq.Bmp24x2(hs)).Sink.Argb())
+            f.Try($"24-bit header {hs} bottom-up", () =>
+                f.Px($"24-bit header {hs} bottom-up", four, Sq.Dec(Sq.Bmp, Sq.Bmp24x2(hs)).Sink.Argb())
             );
             if (hs != 12)
-                f.Try(
-                    $"24-bit header {hs} top-down",
-                    () => f.Px($"24-bit header {hs} top-down", four, Sq.Dec(Sq.Bmp, Sq.Bmp24x2(hs, true)).Sink.Argb())
+                f.Try($"24-bit header {hs} top-down", () =>
+                    f.Px($"24-bit header {hs} top-down", four, Sq.Dec(Sq.Bmp, Sq.Bmp24x2(hs, true)).Sink.Argb())
                 );
         }
 
         uint[] p4 = [Sq.Red, Sq.Green, Sq.Blue, Sq.White];
         // 1 bit, 9 wide: bits 101010101.
-        f.Try(
-            "1-bit",
-            () =>
-                f.Px(
-                    "1-bit",
-                    [Sq.White, Sq.Black, Sq.White, Sq.Black, Sq.White, Sq.Black, Sq.White, Sq.Black, Sq.White],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 9, 1, 1, 0, [0xAA, 0x80, 0, 0], Sq.Pal(Sq.Black, Sq.White), 2)).Sink.Argb()
-                )
+        f.Try("1-bit", () =>
+            f.Px(
+                "1-bit",
+                [Sq.White, Sq.Black, Sq.White, Sq.Black, Sq.White, Sq.Black, Sq.White, Sq.Black, Sq.White],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 9, 1, 1, 0, [0xAA, 0x80, 0, 0], Sq.Pal(Sq.Black, Sq.White), 2)).Sink.Argb()
+            )
         );
-        f.Try(
-            "2-bit",
-            () => f.Px("2-bit", p4, Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 4, 1, 2, 0, [0x1B, 0, 0, 0], Sq.Pal(p4), 4)).Sink.Argb())
+        f.Try("2-bit", () =>
+            f.Px("2-bit", p4, Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 4, 1, 2, 0, [0x1B, 0, 0, 0], Sq.Pal(p4), 4)).Sink.Argb())
         );
-        f.Try(
-            "4-bit",
-            () =>
-                f.Px(
-                    "4-bit",
-                    [Sq.Green, Sq.Blue, Sq.White],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 4, 0, [0x12, 0x30, 0, 0], Sq.Pal(p4), 4)).Sink.Argb()
-                )
+        f.Try("4-bit", () =>
+            f.Px(
+                "4-bit",
+                [Sq.Green, Sq.Blue, Sq.White],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 4, 0, [0x12, 0x30, 0, 0], Sq.Pal(p4), 4)).Sink.Argb()
+            )
         );
-        f.Try(
-            "8-bit",
-            () =>
-                f.Px(
-                    "8-bit",
-                    [Sq.Blue, Sq.Red, Sq.White],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 8, 0, [2, 0, 3, 0], Sq.Pal(p4), 4)).Sink.Argb()
-                )
+        f.Try("8-bit", () =>
+            f.Px(
+                "8-bit",
+                [Sq.Blue, Sq.Red, Sq.White],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 8, 0, [2, 0, 3, 0], Sq.Pal(p4), 4)).Sink.Argb()
+            )
         );
         byte[] pal3 = Sq.Cat(Sq.Bgr(Sq.Red), Sq.Bgr(Sq.Green), Sq.Bgr(Sq.Blue), Sq.Bgr(Sq.White));
-        f.Try(
-            "8-bit OS/2 12-byte header",
-            () =>
-                f.Px(
-                    "8-bit os2",
-                    [Sq.Blue, Sq.Red, Sq.White],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(12, 3, 1, 8, 0, [2, 0, 3, 0], pal3)).Sink.Argb()
-                )
+        f.Try("8-bit OS/2 12-byte header", () =>
+            f.Px(
+                "8-bit os2",
+                [Sq.Blue, Sq.Red, Sq.White],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(12, 3, 1, 8, 0, [2, 0, 3, 0], pal3)).Sink.Argb()
+            )
         );
         // 16 bit
-        f.Try(
-            "16-bit 555",
-            () =>
-                f.Px(
-                    "16-bit 555",
-                    [Sq.Red, Sq.Green, Sq.Blue],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 16, 0, [0x00, 0x7C, 0xE0, 0x03, 0x1F, 0x00, 0, 0])).Sink.Argb()
-                )
+        f.Try("16-bit 555", () =>
+            f.Px(
+                "16-bit 555",
+                [Sq.Red, Sq.Green, Sq.Blue],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 16, 0, [0x00, 0x7C, 0xE0, 0x03, 0x1F, 0x00, 0, 0])).Sink.Argb()
+            )
         );
-        f.Try(
-            "16-bit 565",
-            () =>
-                f.Px(
-                    "16-bit 565",
-                    [Sq.Red, Sq.Green, Sq.Blue, 0xFF848284],
-                    Sq.Dec(
-                            Sq.Bmp,
-                            Sq.BmpFile(
-                                40,
-                                4,
-                                1,
-                                16,
-                                3,
-                                [0x00, 0xF8, 0xE0, 0x07, 0x1F, 0x00, 0x10, 0x84],
-                                masks: [0xF800, 0x07E0, 0x001F]
-                            )
+        f.Try("16-bit 565", () =>
+            f.Px(
+                "16-bit 565",
+                [Sq.Red, Sq.Green, Sq.Blue, 0xFF848284],
+                Sq.Dec(
+                        Sq.Bmp,
+                        Sq.BmpFile(
+                            40,
+                            4,
+                            1,
+                            16,
+                            3,
+                            [0x00, 0xF8, 0xE0, 0x07, 0x1F, 0x00, 0x10, 0x84],
+                            masks: [0xF800, 0x07E0, 0x001F]
                         )
-                        .Sink.Argb()
-                )
+                    )
+                    .Sink.Argb()
+            )
         );
         // 32 bit
-        f.Try(
-            "32-bit BI_RGB",
-            () => f.Px("32-bit rgb", [0xFF1E140A], Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 1, 1, 32, 0, [10, 20, 30, 0])).Sink.Argb())
+        f.Try("32-bit BI_RGB", () =>
+            f.Px("32-bit rgb", [0xFF1E140A], Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 1, 1, 32, 0, [10, 20, 30, 0])).Sink.Argb())
         );
-        f.Try(
-            "32-bit BITFIELDS 40",
-            () =>
-                f.Px(
-                    "32-bit bitfields 40",
-                    [Sq.Red],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 1, 1, 32, 3, [0, 0, 0xFF, 0x80], masks: [0x00FF0000, 0x0000FF00, 0x000000FF]))
-                        .Sink.Argb()
-                )
+        f.Try("32-bit BITFIELDS 40", () =>
+            f.Px(
+                "32-bit bitfields 40",
+                [Sq.Red],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 1, 1, 32, 3, [0, 0, 0xFF, 0x80], masks: [0x00FF0000, 0x0000FF00, 0x000000FF]))
+                    .Sink.Argb()
+            )
         );
         foreach (int hs in new[] { 56, 108, 124 })
-            f.Try(
-                $"32-bit BITFIELDS alpha {hs}",
-                () =>
-                    f.Px(
-                        $"alpha {hs}",
-                        [0x80FF0000],
-                        Sq.Dec(
-                                Sq.Bmp,
-                                Sq.BmpFile(
-                                    hs,
-                                    1,
-                                    1,
-                                    32,
-                                    3,
-                                    [0, 0, 0xFF, 0x80],
-                                    masks: [0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000]
-                                )
-                            )
-                            .Sink.Argb()
-                    )
-            );
-        f.Try(
-            "32-bit ALPHABITFIELDS",
-            () =>
+            f.Try($"32-bit BITFIELDS alpha {hs}", () =>
                 f.Px(
-                    "alphabitfields",
+                    $"alpha {hs}",
                     [0x80FF0000],
                     Sq.Dec(
                             Sq.Bmp,
                             Sq.BmpFile(
-                                40,
+                                hs,
                                 1,
                                 1,
                                 32,
-                                6,
+                                3,
                                 [0, 0, 0xFF, 0x80],
                                 masks: [0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000]
                             )
                         )
                         .Sink.Argb()
                 )
+            );
+        f.Try("32-bit ALPHABITFIELDS", () =>
+            f.Px(
+                "alphabitfields",
+                [0x80FF0000],
+                Sq.Dec(
+                        Sq.Bmp,
+                        Sq.BmpFile(40, 1, 1, 32, 6, [0, 0, 0xFF, 0x80], masks: [0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000])
+                    )
+                    .Sink.Argb()
+            )
         );
         // RLE8: bottom row red x4; top row green green blue blue.
         byte[] pal4 = Sq.Pal(Sq.Black, Sq.Red, Sq.Green, Sq.Blue);
-        f.Try(
-            "RLE8",
-            () =>
-                f.Px(
-                    "rle8",
-                    [Sq.Green, Sq.Green, Sq.Blue, Sq.Blue, Sq.Red, Sq.Red, Sq.Red, Sq.Red],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 4, 2, 8, 1, [4, 1, 0, 0, 2, 2, 2, 3, 0, 1], pal4, 4)).Sink.Argb()
-                )
+        f.Try("RLE8", () =>
+            f.Px(
+                "rle8",
+                [Sq.Green, Sq.Green, Sq.Blue, Sq.Blue, Sq.Red, Sq.Red, Sq.Red, Sq.Red],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 4, 2, 8, 1, [4, 1, 0, 0, 2, 2, 2, 3, 0, 1], pal4, 4)).Sink.Argb()
+            )
         );
-        f.Try(
-            "RLE8 absolute",
-            () =>
-                f.Px(
-                    "rle8 absolute",
-                    [Sq.Red, Sq.Green, Sq.Blue],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 8, 1, [0, 3, 1, 2, 3, 0, 0, 1], pal4, 4)).Sink.Argb()
-                )
+        f.Try("RLE8 absolute", () =>
+            f.Px(
+                "rle8 absolute",
+                [Sq.Red, Sq.Green, Sq.Blue],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 8, 1, [0, 3, 1, 2, 3, 0, 0, 1], pal4, 4)).Sink.Argb()
+            )
         );
-        f.Try(
-            "RLE8 unpainted pixel is transparent",
-            () =>
-                f.Px(
-                    "rle8 unpainted",
-                    [Sq.Red, Sq.Clear, Sq.Green],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 8, 1, [1, 1, 0, 2, 1, 0, 1, 2, 0, 1], pal4, 4)).Sink.Argb()
-                )
+        f.Try("RLE8 unpainted pixel is transparent", () =>
+            f.Px(
+                "rle8 unpainted",
+                [Sq.Red, Sq.Clear, Sq.Green],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 3, 1, 8, 1, [1, 1, 0, 2, 1, 0, 1, 2, 0, 1], pal4, 4)).Sink.Argb()
+            )
         );
-        f.Try(
-            "RLE4",
-            () =>
-                f.Px(
-                    "rle4",
-                    [Sq.Red, Sq.Green, Sq.Red, Sq.Green],
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 4, 1, 4, 2, [4, 0x12, 0, 1], pal4, 4)).Sink.Argb()
-                )
+        f.Try("RLE4", () =>
+            f.Px(
+                "rle4",
+                [Sq.Red, Sq.Green, Sq.Red, Sq.Green],
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 4, 1, 4, 2, [4, 0x12, 0, 1], pal4, 4)).Sink.Argb()
+            )
         );
-        f.Try(
-            "RLE24",
-            () => f.Px("rle24", [Sq.Red, Sq.Red], Sq.Dec(Sq.Bmp, Sq.BmpFile(64, 2, 1, 24, 4, [2, 0, 0, 0xFF, 0, 1])).Sink.Argb())
+        f.Try("RLE24", () =>
+            f.Px("rle24", [Sq.Red, Sq.Red], Sq.Dec(Sq.Bmp, Sq.BmpFile(64, 2, 1, 24, 4, [2, 0, 0, 0xFF, 0, 1])).Sink.Argb())
         );
         f.Done();
     }
@@ -1206,50 +1167,42 @@ public sealed class SimpleFormatsQaAcceptanceTests
         var f = new SqFails();
         foreach (int bits in new[] { 1, 4, 8, 24 })
         {
-            f.Try(
-                $"{bits}-bit",
-                () =>
-                {
-                    // 2x1 entry... use 2x2: left column opaque (mask 0), right column masked (mask 1).
-                    int w = 2,
-                        h = 2;
-                    byte[] solid = Sq.SolidIcoBmp(w, h, bits, 0xFF3366CC);
-                    // rebuild the mask: each mask row byte 0b01000000 -> pixel x=1 masked.
-                    byte[] maskRows = [0x40, 0, 0, 0, 0x40, 0, 0, 0];
-                    byte[] entry = [.. solid[..^8], .. maskRows];
-                    var d = Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(w, h, bits, entry))).Sink.Argb();
-                    f.Eq($"{bits} alpha x0", 255u, d[0] >> 24);
-                    f.Eq($"{bits} alpha x1", 0u, d[1] >> 24);
-                    f.Eq($"{bits} alpha x0 row1", 255u, d[2] >> 24);
-                    f.Eq($"{bits} alpha x1 row1", 0u, d[3] >> 24);
-                    if (bits is 8 or 24)
-                        f.Eq($"{bits} colour x0", 0xFF3366CCu, d[0]);
-                }
-            );
+            f.Try($"{bits}-bit", () =>
+            {
+                // 2x1 entry... use 2x2: left column opaque (mask 0), right column masked (mask 1).
+                int w = 2,
+                    h = 2;
+                byte[] solid = Sq.SolidIcoBmp(w, h, bits, 0xFF3366CC);
+                // rebuild the mask: each mask row byte 0b01000000 -> pixel x=1 masked.
+                byte[] maskRows = [0x40, 0, 0, 0, 0x40, 0, 0, 0];
+                byte[] entry = [.. solid[..^8], .. maskRows];
+                var d = Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(w, h, bits, entry))).Sink.Argb();
+                f.Eq($"{bits} alpha x0", 255u, d[0] >> 24);
+                f.Eq($"{bits} alpha x1", 0u, d[1] >> 24);
+                f.Eq($"{bits} alpha x0 row1", 255u, d[2] >> 24);
+                f.Eq($"{bits} alpha x1 row1", 0u, d[3] >> 24);
+                if (bits is 8 or 24)
+                    f.Eq($"{bits} colour x0", 0xFF3366CCu, d[0]);
+            });
         }
         // 32 bit: stored alpha used; all-zero alpha falls back to the mask.
         byte[] a32 = Sq.SolidIcoBmp(2, 2, 32, 0xFF3366CC, maskBit: true, alpha: 0x80);
-        f.Try(
-            "32 stored",
-            () =>
-                f.Px(
-                    "32 stored alpha",
-                    [0x803366CC, 0x803366CC, 0x803366CC, 0x803366CC],
-                    Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(2, 2, 32, a32))).Sink.Argb()
-                )
+        f.Try("32 stored", () =>
+            f.Px(
+                "32 stored alpha",
+                [0x803366CC, 0x803366CC, 0x803366CC, 0x803366CC],
+                Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(2, 2, 32, a32))).Sink.Argb()
+            )
         );
         byte[] z = Sq.SolidIcoBmp(2, 2, 32, 0xFF3366CC, alpha: 0);
         // mask: x=1 masked in both rows
         byte[] zmask = [.. z[..^8], 0x40, 0, 0, 0, 0x40, 0, 0, 0];
-        f.Try(
-            "32 zero alpha uses the mask",
-            () =>
-            {
-                var d = Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(2, 2, 32, zmask))).Sink.Argb();
-                f.Eq("x0 alpha", 255u, d[0] >> 24);
-                f.Eq("x1 alpha", 0u, d[1] >> 24);
-            }
-        );
+        f.Try("32 zero alpha uses the mask", () =>
+        {
+            var d = Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(2, 2, 32, zmask))).Sink.Argb();
+            f.Eq("x0 alpha", 255u, d[0] >> 24);
+            f.Eq("x1 alpha", 0u, d[1] >> 24);
+        });
         f.Done();
     }
 
@@ -1260,143 +1213,89 @@ public sealed class SimpleFormatsQaAcceptanceTests
     {
         var f = new SqFails();
         byte[] two24 = Sq.Cat(Sq.Bgr(Sq.Red), Sq.Bgr(Sq.Green), Sq.Bgr(Sq.Blue), Sq.Bgr(Sq.White));
-        f.Try(
-            "origin 0x20",
-            () =>
-                f.Px(
-                    "0x20",
-                    [Sq.Red, Sq.Green, Sq.Blue, Sq.White],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x20, two24)).Sink.Argb()
-                )
+        f.Try("origin 0x20", () =>
+            f.Px("0x20", [Sq.Red, Sq.Green, Sq.Blue, Sq.White], Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x20, two24)).Sink.Argb())
         );
-        f.Try(
-            "origin 0x00",
-            () =>
-                f.Px(
-                    "0x00",
-                    [Sq.Blue, Sq.White, Sq.Red, Sq.Green],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x00, two24)).Sink.Argb()
-                )
+        f.Try("origin 0x00", () =>
+            f.Px("0x00", [Sq.Blue, Sq.White, Sq.Red, Sq.Green], Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x00, two24)).Sink.Argb())
         );
-        f.Try(
-            "origin 0x30",
-            () =>
-                f.Px(
-                    "0x30",
-                    [Sq.Green, Sq.Red, Sq.White, Sq.Blue],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x30, two24)).Sink.Argb()
-                )
+        f.Try("origin 0x30", () =>
+            f.Px("0x30", [Sq.Green, Sq.Red, Sq.White, Sq.Blue], Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x30, two24)).Sink.Argb())
         );
-        f.Try(
-            "origin 0x10",
-            () =>
-                f.Px(
-                    "0x10",
-                    [Sq.White, Sq.Blue, Sq.Green, Sq.Red],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x10, two24)).Sink.Argb()
-                )
+        f.Try("origin 0x10", () =>
+            f.Px("0x10", [Sq.White, Sq.Blue, Sq.Green, Sq.Red], Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x10, two24)).Sink.Argb())
         );
-        f.Try(
-            "16-bit",
-            () =>
-            {
-                var d = Sq.Dec(Sq.Tga, Sq.TgaFile(2, 3, 1, 16, 0x20, [0x00, 0xFC, 0xE0, 0x03, 0x10, 0x42]));
-                f.Px("16-bit", [Sq.Red, Sq.Green, SqSink.Pack(255, 131, 131, 131)], d.Sink.Argb());
-            }
+        f.Try("16-bit", () =>
+        {
+            var d = Sq.Dec(Sq.Tga, Sq.TgaFile(2, 3, 1, 16, 0x20, [0x00, 0xFC, 0xE0, 0x03, 0x10, 0x42]));
+            f.Px("16-bit", [Sq.Red, Sq.Green, SqSink.Pack(255, 131, 131, 131)], d.Sink.Argb());
+        });
+        f.Try("32-bit alpha kept", () =>
+            f.Px(
+                "32-bit",
+                [0x80030201, 0xFF030201],
+                Sq.Dec(Sq.Tga, Sq.TgaFile(2, 1, 2, 32, 0x28, [1, 2, 3, 0x80, 1, 2, 3, 0xFF])).Sink.Argb()
+            )
         );
-        f.Try(
-            "32-bit alpha kept",
-            () =>
-                f.Px(
-                    "32-bit",
-                    [0x80030201, 0xFF030201],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(2, 1, 2, 32, 0x28, [1, 2, 3, 0x80, 1, 2, 3, 0xFF])).Sink.Argb()
-                )
-        );
-        f.Try(
-            "gray8",
-            () =>
-            {
-                var d = Sq.Dec(Sq.Tga, Sq.TgaFile(3, 3, 1, 8, 0x20, [0, 128, 255]));
-                f.Eq("gray8 format", PixelFormat.Gray8, d.Sink.Header!.Format);
-                f.Eq("gray8 bytes", "0,128,255", string.Join(",", d.Sink.Data));
-            }
-        );
-        f.Try(
-            "gray16",
-            () =>
-            {
-                var d = Sq.Dec(Sq.Tga, Sq.TgaFile(3, 2, 1, 16, 0x28, [10, 200, 20, 255]));
-                f.Eq("gray16 format", PixelFormat.GrayAlpha8, d.Sink.Header!.Format);
-                f.Eq("gray16 bytes", "10,200,20,255", string.Join(",", d.Sink.Data));
-            }
-        );
+        f.Try("gray8", () =>
+        {
+            var d = Sq.Dec(Sq.Tga, Sq.TgaFile(3, 3, 1, 8, 0x20, [0, 128, 255]));
+            f.Eq("gray8 format", PixelFormat.Gray8, d.Sink.Header!.Format);
+            f.Eq("gray8 bytes", "0,128,255", string.Join(",", d.Sink.Data));
+        });
+        f.Try("gray16", () =>
+        {
+            var d = Sq.Dec(Sq.Tga, Sq.TgaFile(3, 2, 1, 16, 0x28, [10, 200, 20, 255]));
+            f.Eq("gray16 format", PixelFormat.GrayAlpha8, d.Sink.Header!.Format);
+            f.Eq("gray16 bytes", "10,200,20,255", string.Join(",", d.Sink.Data));
+        });
         byte[] cmap = Sq.Cat(Sq.Bgr(Sq.Red), Sq.Bgr(Sq.Green), Sq.Bgr(Sq.Blue));
-        f.Try(
-            "type 1",
-            () =>
-                f.Px(
-                    "type 1",
-                    [Sq.Red, Sq.Green, Sq.Blue, Sq.Red],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(1, 2, 2, 8, 0x20, [0, 1, 2, 0], cmap, 0, 3, 24)).Sink.Argb()
-                )
+        f.Try("type 1", () =>
+            f.Px(
+                "type 1",
+                [Sq.Red, Sq.Green, Sq.Blue, Sq.Red],
+                Sq.Dec(Sq.Tga, Sq.TgaFile(1, 2, 2, 8, 0x20, [0, 1, 2, 0], cmap, 0, 3, 24)).Sink.Argb()
+            )
         );
-        f.Try(
-            "type 1 first index 2",
-            () =>
-                f.Px(
-                    "cmap first 2",
-                    [Sq.Red, Sq.Green, Sq.Blue, Sq.Black],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(1, 2, 2, 8, 0x20, [2, 3, 4, 0], cmap, 2, 3, 24)).Sink.Argb()
-                )
+        f.Try("type 1 first index 2", () =>
+            f.Px(
+                "cmap first 2",
+                [Sq.Red, Sq.Green, Sq.Blue, Sq.Black],
+                Sq.Dec(Sq.Tga, Sq.TgaFile(1, 2, 2, 8, 0x20, [2, 3, 4, 0], cmap, 2, 3, 24)).Sink.Argb()
+            )
         );
-        f.Try(
-            "type 1 32-bit entries",
-            () =>
-                f.Px(
-                    "cmap 32",
-                    [0x80FF0000],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(1, 1, 1, 8, 0x20, [0], [0, 0, 255, 128], 0, 1, 32)).Sink.Argb()
-                )
+        f.Try("type 1 32-bit entries", () =>
+            f.Px(
+                "cmap 32",
+                [0x80FF0000],
+                Sq.Dec(Sq.Tga, Sq.TgaFile(1, 1, 1, 8, 0x20, [0], [0, 0, 255, 128], 0, 1, 32)).Sink.Argb()
+            )
         );
-        f.Try(
-            "type 9",
-            () =>
-                f.Px(
-                    "type 9",
-                    [Sq.Green, Sq.Red],
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(9, 2, 1, 8, 0x20, [0x01, 1, 0], Sq.Cat(Sq.Bgr(Sq.Red), Sq.Bgr(Sq.Green)), 0, 2, 24))
-                        .Sink.Argb()
-                )
+        f.Try("type 9", () =>
+            f.Px(
+                "type 9",
+                [Sq.Green, Sq.Red],
+                Sq.Dec(Sq.Tga, Sq.TgaFile(9, 2, 1, 8, 0x20, [0x01, 1, 0], Sq.Cat(Sq.Bgr(Sq.Red), Sq.Bgr(Sq.Green)), 0, 2, 24))
+                    .Sink.Argb()
+            )
         );
-        f.Try(
-            "type 11",
-            () =>
-                f.Eq(
-                    "type 11",
-                    "127,127,127",
-                    string.Join(",", Sq.Dec(Sq.Tga, Sq.TgaFile(11, 3, 1, 8, 0x20, [0x82, 0x7F])).Sink.Data)
-                )
+        f.Try("type 11", () =>
+            f.Eq(
+                "type 11",
+                "127,127,127",
+                string.Join(",", Sq.Dec(Sq.Tga, Sq.TgaFile(11, 3, 1, 8, 0x20, [0x82, 0x7F])).Sink.Data)
+            )
         );
-        f.Try(
-            "type 10 crossing a row",
-            () =>
-                f.Px(
-                    "type 10",
-                    [Sq.Red, Sq.Red, Sq.Red, Sq.Red, Sq.Green, Sq.Blue],
-                    Sq.Dec(
-                            Sq.Tga,
-                            Sq.TgaFile(
-                                10,
-                                3,
-                                2,
-                                24,
-                                0x20,
-                                Sq.Cat([0x83], Sq.Bgr(Sq.Red), [0x01], Sq.Bgr(Sq.Green), Sq.Bgr(Sq.Blue))
-                            )
-                        )
-                        .Sink.Argb()
-                )
+        f.Try("type 10 crossing a row", () =>
+            f.Px(
+                "type 10",
+                [Sq.Red, Sq.Red, Sq.Red, Sq.Red, Sq.Green, Sq.Blue],
+                Sq.Dec(
+                        Sq.Tga,
+                        Sq.TgaFile(10, 3, 2, 24, 0x20, Sq.Cat([0x83], Sq.Bgr(Sq.Red), [0x01], Sq.Bgr(Sq.Green), Sq.Bgr(Sq.Blue)))
+                    )
+                    .Sink.Argb()
+            )
         );
         // Attributes type of the extension area.
         foreach (int type in new[] { 0, 1, 2, 3, 4 })
@@ -1419,26 +1318,18 @@ public sealed class SimpleFormatsQaAcceptanceTests
     public void a9_pnm_pam_and_pfm_decode_to_hand_computed_samples()
     {
         var f = new SqFails();
-        void Bytes(string what, byte[] file, PixelFormat fmt, params int[] expected) =>
-            f.Try(
-                what,
-                () =>
-                {
-                    var d = Sq.Dec(Sq.Pnm, file);
-                    f.Eq(what + " format", fmt, d.Sink.Header!.Format);
-                    f.Eq(what + " samples", string.Join(",", expected), string.Join(",", d.Sink.Data));
-                }
-            );
-        void Words(string what, byte[] file, PixelFormat fmt, params int[] expected) =>
-            f.Try(
-                what,
-                () =>
-                {
-                    var d = Sq.Dec(Sq.Pnm, file);
-                    f.Eq(what + " format", fmt, d.Sink.Header!.Format);
-                    f.Eq(what + " samples", string.Join(",", expected), string.Join(",", d.Sink.U16s()));
-                }
-            );
+        void Bytes(string what, byte[] file, PixelFormat fmt, params int[] expected) => f.Try(what, () =>
+            {
+                var d = Sq.Dec(Sq.Pnm, file);
+                f.Eq(what + " format", fmt, d.Sink.Header!.Format);
+                f.Eq(what + " samples", string.Join(",", expected), string.Join(",", d.Sink.Data));
+            });
+        void Words(string what, byte[] file, PixelFormat fmt, params int[] expected) => f.Try(what, () =>
+            {
+                var d = Sq.Dec(Sq.Pnm, file);
+                f.Eq(what + " format", fmt, d.Sink.Header!.Format);
+                f.Eq(what + " samples", string.Join(",", expected), string.Join(",", d.Sink.U16s()));
+            });
         Bytes("P1", Sq.Ascii("P1\n3 2\n1 0 1\n0 1 0\n"), PixelFormat.Gray8, 0, 255, 0, 255, 0, 255);
         Bytes("P1 packed", Sq.Ascii("P1\n3 2\n101\n010\n"), PixelFormat.Gray8, 0, 255, 0, 255, 0, 255);
         Bytes("P2", Sq.Ascii("P2\n3 1\n255\n0 100 255\n"), PixelFormat.Gray8, 0, 100, 255);
@@ -1515,42 +1406,33 @@ public sealed class SimpleFormatsQaAcceptanceTests
 
         byte[] LeFloats(params float[] v) => [.. v.SelectMany(BitConverter.GetBytes)];
         byte[] BeFloats(params float[] v) => [.. v.SelectMany(x => BitConverter.GetBytes(x).Reverse())];
-        f.Try(
-            "PF little-endian",
-            () =>
-            {
-                // stored bottom row first: (0, .5, 1), (.25, .75, 2); then top row (3,4,5), (6,7,8)
-                var d = Sq.Dec(Sq.Pnm, Sq.Ascii("PF\n2 2\n-1.0\n", LeFloats(0, .5f, 1, .25f, .75f, 2, 3, 4, 5, 6, 7, 8)));
-                f.Eq("PF colour model", ColorModel.Rgb, d.Sink.Header!.Format.ColorModel);
-                f.Eq("PF sample type", SampleType.Float32, d.Sink.Header!.Format.SampleType);
-                f.Eq(
-                    "PF samples",
-                    "3,4,5,6,7,8,0,0.5,1,0.25,0.75,2",
-                    string.Join(",", d.Sink.Floats().Select(x => x.ToString(CultureInfo.InvariantCulture)))
-                );
-            }
-        );
-        f.Try(
-            "Pf big-endian",
-            () =>
-            {
-                var d = Sq.Dec(Sq.Pnm, Sq.Ascii("Pf\n2 2\n1.0\n", BeFloats(1.5f, 2.5f, -3.25f, 4f)));
-                f.Eq("Pf colour model", ColorModel.Gray, d.Sink.Header!.Format.ColorModel);
-                f.Eq(
-                    "Pf samples",
-                    "-3.25,4,1.5,2.5",
-                    string.Join(",", d.Sink.Floats().Select(x => x.ToString(CultureInfo.InvariantCulture)))
-                );
-            }
-        );
-        f.Try(
-            "PFM scale magnitude is not applied",
-            () =>
-            {
-                var d = Sq.Dec(Sq.Pnm, Sq.Ascii("Pf\n1 1\n-4.0\n", LeFloats(2f)));
-                f.Eq("PFM scaled", "2", string.Join(",", d.Sink.Floats()));
-            }
-        );
+        f.Try("PF little-endian", () =>
+        {
+            // stored bottom row first: (0, .5, 1), (.25, .75, 2); then top row (3,4,5), (6,7,8)
+            var d = Sq.Dec(Sq.Pnm, Sq.Ascii("PF\n2 2\n-1.0\n", LeFloats(0, .5f, 1, .25f, .75f, 2, 3, 4, 5, 6, 7, 8)));
+            f.Eq("PF colour model", ColorModel.Rgb, d.Sink.Header!.Format.ColorModel);
+            f.Eq("PF sample type", SampleType.Float32, d.Sink.Header!.Format.SampleType);
+            f.Eq(
+                "PF samples",
+                "3,4,5,6,7,8,0,0.5,1,0.25,0.75,2",
+                string.Join(",", d.Sink.Floats().Select(x => x.ToString(CultureInfo.InvariantCulture)))
+            );
+        });
+        f.Try("Pf big-endian", () =>
+        {
+            var d = Sq.Dec(Sq.Pnm, Sq.Ascii("Pf\n2 2\n1.0\n", BeFloats(1.5f, 2.5f, -3.25f, 4f)));
+            f.Eq("Pf colour model", ColorModel.Gray, d.Sink.Header!.Format.ColorModel);
+            f.Eq(
+                "Pf samples",
+                "-3.25,4,1.5,2.5",
+                string.Join(",", d.Sink.Floats().Select(x => x.ToString(CultureInfo.InvariantCulture)))
+            );
+        });
+        f.Try("PFM scale magnitude is not applied", () =>
+        {
+            var d = Sq.Dec(Sq.Pnm, Sq.Ascii("Pf\n1 1\n-4.0\n", LeFloats(2f)));
+            f.Eq("PFM scaled", "2", string.Join(",", d.Sink.Floats()));
+        });
         f.Done();
     }
 
@@ -1597,100 +1479,80 @@ public sealed class SimpleFormatsQaAcceptanceTests
             if (d.Info.Warnings.Count > 0 && !Regex.IsMatch(d.Info.Warnings[0].Message, @"\d"))
                 f.Add(what, "the warning message names no offset: " + d.Info.Warnings[0].Message);
         }
-        f.Try(
-            "bmp truncated",
-            () =>
-                Check("bmp", Sq.Dec(Sq.Bmp, Sq.Bmp24x2(40)[..(54 + 8)]), "bmp.truncated", [Sq.Clear, Sq.Clear, Sq.Red, Sq.Green])
+        f.Try("bmp truncated", () =>
+            Check("bmp", Sq.Dec(Sq.Bmp, Sq.Bmp24x2(40)[..(54 + 8)]), "bmp.truncated", [Sq.Clear, Sq.Clear, Sq.Red, Sq.Green])
         );
-        f.Try(
-            "bmp corrupt rle",
-            () =>
-                Check(
-                    "bmp rle",
-                    Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 1, 1, 8, 1, [0, 2, 0, 1, 1, 1, 0, 1], Sq.Pal(Sq.Black, Sq.Red), 2)),
-                    "bmp.corrupt-rle",
-                    [Sq.Clear]
-                )
+        f.Try("bmp corrupt rle", () =>
+            Check(
+                "bmp rle",
+                Sq.Dec(Sq.Bmp, Sq.BmpFile(40, 1, 1, 8, 1, [0, 2, 0, 1, 1, 1, 0, 1], Sq.Pal(Sq.Black, Sq.Red), 2)),
+                "bmp.corrupt-rle",
+                [Sq.Clear]
+            )
         );
-        f.Try(
-            "tga truncated",
-            () =>
-                Check(
-                    "tga",
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x20, Sq.Cat(Sq.Bgr(Sq.Red), Sq.Bgr(Sq.Green)))),
-                    "tga.truncated",
-                    [Sq.Red, Sq.Green, Sq.Clear, Sq.Clear]
-                )
+        f.Try("tga truncated", () =>
+            Check(
+                "tga",
+                Sq.Dec(Sq.Tga, Sq.TgaFile(2, 2, 2, 24, 0x20, Sq.Cat(Sq.Bgr(Sq.Red), Sq.Bgr(Sq.Green)))),
+                "tga.truncated",
+                [Sq.Red, Sq.Green, Sq.Clear, Sq.Clear]
+            )
         );
-        f.Try(
-            "tga corrupt rle",
-            () =>
-                Check(
-                    "tga rle",
-                    Sq.Dec(Sq.Tga, Sq.TgaFile(10, 2, 1, 24, 0x20, Sq.Cat([0x84], Sq.Bgr(Sq.Red)))),
-                    "tga.corrupt-rle",
-                    [Sq.Red, Sq.Red]
-                )
+        f.Try("tga corrupt rle", () =>
+            Check(
+                "tga rle",
+                Sq.Dec(Sq.Tga, Sq.TgaFile(10, 2, 1, 24, 0x20, Sq.Cat([0x84], Sq.Bgr(Sq.Red)))),
+                "tga.corrupt-rle",
+                [Sq.Red, Sq.Red]
+            )
         );
-        f.Try(
-            "pnm corrupt sample",
-            () =>
-                Check(
-                    "pnm plain",
-                    Sq.Dec(Sq.Pnm, Sq.Ascii("P2\n3 1\n255\n10 abc 30\n")),
-                    "pnm.corrupt-sample",
-                    [Sq.Pack(10), Sq.Pack(0), Sq.Pack(30)]
-                )
+        f.Try("pnm corrupt sample", () =>
+            Check(
+                "pnm plain",
+                Sq.Dec(Sq.Pnm, Sq.Ascii("P2\n3 1\n255\n10 abc 30\n")),
+                "pnm.corrupt-sample",
+                [Sq.Pack(10), Sq.Pack(0), Sq.Pack(30)]
+            )
         );
-        f.Try(
-            "pnm truncated",
-            () =>
-                Check(
-                    "pnm raw",
-                    Sq.Dec(Sq.Pnm, Sq.Ascii("P5\n2 2\n255\n", 1, 2, 3)),
-                    "pnm.truncated",
-                    [Sq.Pack(1), Sq.Pack(2), Sq.Pack(3), Sq.Pack(0)]
-                )
+        f.Try("pnm truncated", () =>
+            Check(
+                "pnm raw",
+                Sq.Dec(Sq.Pnm, Sq.Ascii("P5\n2 2\n255\n", 1, 2, 3)),
+                "pnm.truncated",
+                [Sq.Pack(1), Sq.Pack(2), Sq.Pack(3), Sq.Pack(0)]
+            )
         );
-        f.Try(
-            "qoi truncated",
-            () =>
-                Check(
-                    "qoi",
-                    Sq.Dec(Sq.Qoi, Sq.QoiFile(2, 2, 4, [0xFE, 10, 20, 30, 0xFE, 40, 50, 60], marker: false)),
-                    "qoi.truncated",
-                    [SqSink.Pack(255, 10, 20, 30), SqSink.Pack(255, 40, 50, 60), Sq.Clear, Sq.Clear]
-                )
+        f.Try("qoi truncated", () =>
+            Check(
+                "qoi",
+                Sq.Dec(Sq.Qoi, Sq.QoiFile(2, 2, 4, [0xFE, 10, 20, 30, 0xFE, 40, 50, 60], marker: false)),
+                "qoi.truncated",
+                [SqSink.Pack(255, 10, 20, 30), SqSink.Pack(255, 40, 50, 60), Sq.Clear, Sq.Clear]
+            )
         );
         // Icons.
-        f.Try(
-            "ico truncated entry",
-            () =>
-            {
-                byte[] entry = Sq.SolidIcoBmp(2, 2, 32, 0xFF3366CC);
-                // rows: bottom row first; keep the 40-byte header and the first row (8 bytes) only.
-                byte[] cut = entry[..(40 + 8)];
-                var d = Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(2, 2, 32, cut)));
-                f.Eq("ico truncated codes", "ico.truncated", string.Join(",", d.Codes));
-                f.Px("ico truncated pixels", [Sq.Clear, Sq.Clear, 0xFF3366CC, 0xFF3366CC], d.Sink.Argb());
-                f.Eq("ico message names entry 0", true, Regex.IsMatch(d.Info.Warnings[0].Message, @"\b0\b"));
-            }
-        );
-        f.Try(
-            "ico entry header outside the file",
-            () =>
-            {
-                byte[] good = Sq.SolidIcoBmp(2, 2, 32, 0xFF3366CC);
-                var bw = new SqBw().U16(0).U16(1).U16(2);
-                bw.U8(2).U8(2).U8(0).U8(0).U16(1).U16(32).U32(good.Length).U32(6 + 32);
-                bw.U8(2).U8(2).U8(0).U8(0).U16(1).U16(32).U32(40).U32(100_000);
-                bw.Bytes(good);
-                var d = Sq.Dec(Sq.Ico, bw.ToArray());
-                f.Eq("ico drop codes", "ico.truncated", string.Join(",", d.Codes));
-                f.Eq("ico drop message names entry 1", true, Regex.IsMatch(d.Info.Warnings[0].Message, @"\b1\b"));
-                f.Px("ico drop pixels", [.. Enumerable.Repeat(0xFF3366CCu, 4)], d.Sink.Argb());
-            }
-        );
+        f.Try("ico truncated entry", () =>
+        {
+            byte[] entry = Sq.SolidIcoBmp(2, 2, 32, 0xFF3366CC);
+            // rows: bottom row first; keep the 40-byte header and the first row (8 bytes) only.
+            byte[] cut = entry[..(40 + 8)];
+            var d = Sq.Dec(Sq.Ico, Sq.IcoFile(1, new Sq.IEntry(2, 2, 32, cut)));
+            f.Eq("ico truncated codes", "ico.truncated", string.Join(",", d.Codes));
+            f.Px("ico truncated pixels", [Sq.Clear, Sq.Clear, 0xFF3366CC, 0xFF3366CC], d.Sink.Argb());
+            f.Eq("ico message names entry 0", true, Regex.IsMatch(d.Info.Warnings[0].Message, @"\b0\b"));
+        });
+        f.Try("ico entry header outside the file", () =>
+        {
+            byte[] good = Sq.SolidIcoBmp(2, 2, 32, 0xFF3366CC);
+            var bw = new SqBw().U16(0).U16(1).U16(2);
+            bw.U8(2).U8(2).U8(0).U8(0).U16(1).U16(32).U32(good.Length).U32(6 + 32);
+            bw.U8(2).U8(2).U8(0).U8(0).U16(1).U16(32).U32(40).U32(100_000);
+            bw.Bytes(good);
+            var d = Sq.Dec(Sq.Ico, bw.ToArray());
+            f.Eq("ico drop codes", "ico.truncated", string.Join(",", d.Codes));
+            f.Eq("ico drop message names entry 1", true, Regex.IsMatch(d.Info.Warnings[0].Message, @"\b1\b"));
+            f.Px("ico drop pixels", [.. Enumerable.Repeat(0xFF3366CCu, 4)], d.Sink.Argb());
+        });
         f.Done();
     }
 
@@ -1952,11 +1814,8 @@ public sealed class SimpleFormatsQaAcceptanceTests
     {
         var f = new SqFails();
         // BMP: bands; RLE first pass (4 MiB that paints no row); RLE per-band re-walk.
-        CancelsAt(
-            f,
-            "bmp band",
-            "bmp.band",
-            ct => DecodeWith(Sq.Bmp, Sq.BmpFile(40, 16, 700, 24, 0, new byte[16 * 3 * 700]), ct)
+        CancelsAt(f, "bmp band", "bmp.band", ct =>
+            DecodeWith(Sq.Bmp, Sq.BmpFile(40, 16, 700, 24, 0, new byte[16 * 3 * 700]), ct)
         );
         int n = 4 * 1024 * 1024;
         var noOps = new byte[n + 2];
@@ -1982,11 +1841,8 @@ public sealed class SimpleFormatsQaAcceptanceTests
         );
         CancelsAt(f, "ico entry", "ico.entry", ct => DecodeWith(Sq.Ico, three, ct));
         // TGA: bands; bottom-up RLE first pass over 3 MiB of run packets.
-        CancelsAt(
-            f,
-            "tga band",
-            "tga.band",
-            ct => DecodeWith(Sq.Tga, Sq.TgaFile(2, 16, 700, 24, 0x20, new byte[16 * 3 * 700]), ct)
+        CancelsAt(f, "tga band", "tga.band", ct =>
+            DecodeWith(Sq.Tga, Sq.TgaFile(2, 16, 700, 24, 0x20, new byte[16 * 3 * 700]), ct)
         );
         int packets = 3 * 1024 * 1024 / 4;
         var rle = new byte[packets * 4];
@@ -2000,11 +1856,8 @@ public sealed class SimpleFormatsQaAcceptanceTests
         byte[] plain = Sq.Ascii("P2\n1250 1000\n255\n" + string.Concat(Enumerable.Repeat("7 ", 1250 * 1000)));
         CancelsAt(f, "pnm plain tokens", "pnm.token", ct => DecodeWith(Sq.Pnm, plain, ct));
         // QOI: bands; chunk stream.
-        CancelsAt(
-            f,
-            "qoi band",
-            "qoi.band",
-            ct => DecodeWith(Sq.Qoi, Sq.QoiFile(16, 700, 4, [.. Enumerable.Repeat((byte)0xFD, 200)], marker: false), ct)
+        CancelsAt(f, "qoi band", "qoi.band", ct =>
+            DecodeWith(Sq.Qoi, Sq.QoiFile(16, 700, 4, [.. Enumerable.Repeat((byte)0xFD, 200)], marker: false), ct)
         );
         var chunks = new byte[2_700_000];
         for (int i = 0; i < chunks.Length; i += 4)
@@ -2023,38 +1876,23 @@ public sealed class SimpleFormatsQaAcceptanceTests
         using var color = Sq.Buf(16, 700, px);
         using var gray = Sq.Buf(16, 700, px, PixelFormat.Gray8);
         using var small = Sq.Buf(64, 64, [.. Enumerable.Repeat(0xFF336699u, 64 * 64)]);
-        CancelsAt(
-            f,
-            "bmp rgb24",
-            "bmp.encode-band",
-            ct => EncodeWith(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Rgb24 }, ct, color)
+        CancelsAt(f, "bmp rgb24", "bmp.encode-band", ct =>
+            EncodeWith(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Rgb24 }, ct, color)
         );
-        CancelsAt(
-            f,
-            "bmp indexed4",
-            "bmp.encode-band",
-            ct => EncodeWith(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Indexed4 }, ct, color)
+        CancelsAt(f, "bmp indexed4", "bmp.encode-band", ct =>
+            EncodeWith(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Indexed4 }, ct, color)
         );
-        CancelsAt(
-            f,
-            "bmp indexed8 rle",
-            "bmp.encode-band",
-            ct => EncodeWith(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Indexed8, Rle = true }, ct, color)
+        CancelsAt(f, "bmp indexed8 rle", "bmp.encode-band", ct =>
+            EncodeWith(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Indexed8, Rle = true }, ct, color)
         );
-        CancelsAt(
-            f,
-            "ico",
-            "ico.encode-band",
-            ct => EncodeWith(Sq.Ico, new IcoEncoderOptions { PngThreshold = null }, ct, small, small)
+        CancelsAt(f, "ico", "ico.encode-band", ct =>
+            EncodeWith(Sq.Ico, new IcoEncoderOptions { PngThreshold = null }, ct, small, small)
         );
         CancelsAt(f, "tga", "tga.encode-band", ct => EncodeWith(Sq.Tga, new TgaEncoderOptions(), ct, color));
         CancelsAt(f, "tga rle", "tga.encode-band", ct => EncodeWith(Sq.Tga, new TgaEncoderOptions { Rle = true }, ct, color));
         CancelsAt(f, "pnm raw", "pnm.encode-band", ct => EncodeWith(Sq.Pnm, new PnmEncoderOptions(), ct, gray));
-        CancelsAt(
-            f,
-            "pnm plain",
-            "pnm.encode-band",
-            ct => EncodeWith(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pgm, Plain = true }, ct, gray)
+        CancelsAt(f, "pnm plain", "pnm.encode-band", ct =>
+            EncodeWith(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pgm, Plain = true }, ct, gray)
         );
         CancelsAt(f, "qoi", "qoi.encode-band", ct => EncodeWith(Sq.Qoi, new QoiEncoderOptions(), ct, color));
         f.Done();
@@ -2131,15 +1969,11 @@ public sealed class SimpleFormatsQaAcceptanceTests
     public void a17_the_default_registry_detects_each_format_from_content()
     {
         var f = new SqFails();
-        void Detect(string what, byte[] file, string? hint, string? expected) =>
-            f.Try(
-                what,
-                () =>
-                {
-                    using var s = Sq.Src(file);
-                    f.Eq(what, expected, Sq.Reg.Detect(s, hint)?.Id);
-                }
-            );
+        void Detect(string what, byte[] file, string? hint, string? expected) => f.Try(what, () =>
+            {
+                using var s = Sq.Src(file);
+                f.Eq(what, expected, Sq.Reg.Detect(s, hint)?.Id);
+            });
         Detect("bmp", Sq.Bmp24x2(40), null, "bmp");
         Detect("ico", Sq.IcoFile(1, new Sq.IEntry(2, 2, 32, Sq.SolidIcoBmp(2, 2, 32, Sq.Red))), null, "ico");
         Detect("cur", Sq.IcoFile(2, new Sq.IEntry(2, 2, 32, Sq.SolidIcoBmp(2, 2, 32, Sq.Red))), null, "cur");
@@ -2263,18 +2097,14 @@ public sealed class SimpleFormatsQaAcceptanceTests
         uint[] withAlpha = Pattern(7, 5, 4, alpha: true);
         uint[] two = Pattern(9, 3, 2),
             sixteen = Pattern(9, 5, 16);
-        void RoundTrip(string what, BmpEncoderOptions o, uint[] input, int w, int h, uint[]? expected = null) =>
-            f.Try(
-                what,
-                () =>
-                {
-                    using var buf = Sq.Buf(w, h, input);
-                    byte[] file = Sq.Enc(Sq.Bmp, o, buf);
-                    var d = Sq.Dec(Sq.Bmp, file);
-                    f.Px(what, expected ?? input, d.Sink.Argb());
-                    f.Eq(what + " warnings", 0, d.Info.Warnings.Count);
-                }
-            );
+        void RoundTrip(string what, BmpEncoderOptions o, uint[] input, int w, int h, uint[]? expected = null) => f.Try(what, () =>
+            {
+                using var buf = Sq.Buf(w, h, input);
+                byte[] file = Sq.Enc(Sq.Bmp, o, buf);
+                var d = Sq.Dec(Sq.Bmp, file);
+                f.Px(what, expected ?? input, d.Sink.Argb());
+                f.Eq(what + " warnings", 0, d.Info.Warnings.Count);
+            });
         RoundTrip("Rgb24", new BmpEncoderOptions { Depth = BmpDepth.Rgb24 }, opaque, 7, 5);
         RoundTrip("Argb32", new BmpEncoderOptions { Depth = BmpDepth.Argb32 }, withAlpha, 7, 5);
         RoundTrip(
@@ -2298,38 +2128,28 @@ public sealed class SimpleFormatsQaAcceptanceTests
         );
         RoundTrip("Rgb555", new BmpEncoderOptions { Depth = BmpDepth.Rgb555 }, [Sq.Red, Sq.Green, Sq.Blue, 0xFF848484], 2, 2);
         RoundTrip("Rgb565", new BmpEncoderOptions { Depth = BmpDepth.Rgb565 }, [Sq.Red, Sq.Green, Sq.Blue, 0xFF848284], 2, 2);
-        f.Try(
-            "Indexed1 of 3 colours is reduced",
-            () =>
-            {
-                uint[] three = [Sq.Red, Sq.Green, Sq.Blue, Sq.Red, Sq.Green, Sq.Blue];
-                using var buf = Sq.Buf(3, 2, three);
-                var d = Sq.Dec(
-                    Sq.Bmp,
-                    Sq.Enc(
-                        Sq.Bmp,
-                        new BmpEncoderOptions { Depth = BmpDepth.Indexed1, Dither = PaletteDither.FloydSteinberg },
-                        buf
-                    )
-                );
-                f.Eq("distinct colours", true, d.Sink.Argb().Distinct().Count() <= 2);
-            }
-        );
-        f.Try(
-            "Indexed8 of 257 colours is reduced to 256",
-            () =>
-            {
-                var px = new uint[257];
-                for (int i = 0; i < 257; i++)
-                    px[i] = SqSink.Pack(255, i & 255, i >> 1, 3);
-                using var buf = Sq.Buf(257, 1, px);
-                var d = Sq.Dec(
-                    Sq.Bmp,
-                    Sq.Enc(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Indexed8, Quantizer = PaletteQuantizer.Wu }, buf)
-                );
-                f.Eq("distinct colours", true, d.Sink.Argb().Distinct().Count() <= 256);
-            }
-        );
+        f.Try("Indexed1 of 3 colours is reduced", () =>
+        {
+            uint[] three = [Sq.Red, Sq.Green, Sq.Blue, Sq.Red, Sq.Green, Sq.Blue];
+            using var buf = Sq.Buf(3, 2, three);
+            var d = Sq.Dec(
+                Sq.Bmp,
+                Sq.Enc(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Indexed1, Dither = PaletteDither.FloydSteinberg }, buf)
+            );
+            f.Eq("distinct colours", true, d.Sink.Argb().Distinct().Count() <= 2);
+        });
+        f.Try("Indexed8 of 257 colours is reduced to 256", () =>
+        {
+            var px = new uint[257];
+            for (int i = 0; i < 257; i++)
+                px[i] = SqSink.Pack(255, i & 255, i >> 1, 3);
+            using var buf = Sq.Buf(257, 1, px);
+            var d = Sq.Dec(
+                Sq.Bmp,
+                Sq.Enc(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Indexed8, Quantizer = PaletteQuantizer.Wu }, buf)
+            );
+            f.Eq("distinct colours", true, d.Sink.Argb().Distinct().Count() <= 256);
+        });
         // Auto and the header sizes.
         void Header(string what, BmpEncoderOptions o, uint[] input, uint size, int bits, uint comp)
         {
@@ -2348,16 +2168,13 @@ public sealed class SimpleFormatsQaAcceptanceTests
         Header("Indexed8 rle", new BmpEncoderOptions { Depth = BmpDepth.Indexed8, Rle = true }, opaque, 40, 8, 1);
         Header("icc", new BmpEncoderOptions { Metadata = new ImageMetadata(IccProfile: [1, 2, 3, 4]) }, opaque, 124, 24, 0);
         // bottom-up rows
-        f.Try(
-            "bottom-up",
-            () =>
-            {
-                using var buf = Sq.Buf(1, 2, [Sq.Red, Sq.Blue]);
-                byte[] file = Sq.Enc(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Rgb24 }, buf);
-                f.Eq("height positive", 2, BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(22)));
-                f.Eq("first stored row is the bottom row", "255,0,0", string.Join(",", file[54..57]));
-            }
-        );
+        f.Try("bottom-up", () =>
+        {
+            using var buf = Sq.Buf(1, 2, [Sq.Red, Sq.Blue]);
+            byte[] file = Sq.Enc(Sq.Bmp, new BmpEncoderOptions { Depth = BmpDepth.Rgb24 }, buf);
+            f.Eq("height positive", 2, BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(22)));
+            f.Eq("first stored row is the bottom row", "255,0,0", string.Join(",", file[54..57]));
+        });
         f.Done();
     }
 
@@ -2436,25 +2253,22 @@ public sealed class SimpleFormatsQaAcceptanceTests
         {
             string tag = $"rle={rle} bottomUp={bottomUp}";
             void Tga(string what, TgaKind kind, uint[] input, PixelFormat fmt, uint[]? expected = null) =>
-                f.Try(
-                    $"{what} {tag}",
-                    () =>
-                    {
-                        using var buf = Sq.Buf(9, 4, input, fmt);
-                        byte[] file = Sq.Enc(
-                            Sq.Tga,
-                            new TgaEncoderOptions
-                            {
-                                Kind = kind,
-                                Rle = rle,
-                                BottomUp = bottomUp,
-                            },
-                            buf
-                        );
-                        var d = Sq.Dec(Sq.Tga, file);
-                        f.Px($"{what} {tag}", expected ?? input, d.Sink.Argb());
-                    }
-                );
+                f.Try($"{what} {tag}", () =>
+                {
+                    using var buf = Sq.Buf(9, 4, input, fmt);
+                    byte[] file = Sq.Enc(
+                        Sq.Tga,
+                        new TgaEncoderOptions
+                        {
+                            Kind = kind,
+                            Rle = rle,
+                            BottomUp = bottomUp,
+                        },
+                        buf
+                    );
+                    var d = Sq.Dec(Sq.Tga, file);
+                    f.Px($"{what} {tag}", expected ?? input, d.Sink.Argb());
+                });
             Tga("TrueColor24", TgaKind.TrueColor24, opaque, PixelFormat.Bgra8);
             Tga("TrueColor24 rgba", TgaKind.TrueColor24, opaque, PixelFormat.Rgba8);
             Tga("TrueColor32", TgaKind.TrueColor32, alpha, PixelFormat.Bgra8);
@@ -2476,129 +2290,102 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Tga("ColorMapped8", TgaKind.ColorMapped8, Pattern(9, 4, 16), PixelFormat.Bgra8);
         }
         // ColorMapped8: > 256 colours with alpha writes 24-bit entries and decodes opaque; <= 256 RGBA colours write 32-bit entries.
-        f.Try(
-            "colour map over 256",
-            () =>
-            {
-                var px = new uint[300];
-                for (int i = 0; i < 300; i++)
-                    px[i] = SqSink.Pack(0x40, i & 255, i >> 2, 9);
-                using var buf = Sq.Buf(300, 1, px);
-                byte[] file = Sq.Enc(Sq.Tga, new TgaEncoderOptions { Kind = TgaKind.ColorMapped8 }, buf);
-                f.Eq("entry size", 24, (int)file[7]);
-                f.Eq("opaque", true, Sq.Dec(Sq.Tga, file).Sink.Argb().All(p => p >> 24 == 255));
-            }
-        );
-        f.Try(
-            "colour map of RGBA colours",
-            () =>
-            {
-                uint[] px = [0x40FF0000, 0x8000FF00, 0xFF0000FF, 0x00FFFFFF];
-                using var buf = Sq.Buf(4, 1, px);
-                byte[] file = Sq.Enc(Sq.Tga, new TgaEncoderOptions { Kind = TgaKind.ColorMapped8 }, buf);
-                f.Eq("entry size", 32, (int)file[7]);
-                f.Px("exact", px, Sq.Dec(Sq.Tga, file).Sink.Argb());
-            }
-        );
+        f.Try("colour map over 256", () =>
+        {
+            var px = new uint[300];
+            for (int i = 0; i < 300; i++)
+                px[i] = SqSink.Pack(0x40, i & 255, i >> 2, 9);
+            using var buf = Sq.Buf(300, 1, px);
+            byte[] file = Sq.Enc(Sq.Tga, new TgaEncoderOptions { Kind = TgaKind.ColorMapped8 }, buf);
+            f.Eq("entry size", 24, (int)file[7]);
+            f.Eq("opaque", true, Sq.Dec(Sq.Tga, file).Sink.Argb().All(p => p >> 24 == 255));
+        });
+        f.Try("colour map of RGBA colours", () =>
+        {
+            uint[] px = [0x40FF0000, 0x8000FF00, 0xFF0000FF, 0x00FFFFFF];
+            using var buf = Sq.Buf(4, 1, px);
+            byte[] file = Sq.Enc(Sq.Tga, new TgaEncoderOptions { Kind = TgaKind.ColorMapped8 }, buf);
+            f.Eq("entry size", 32, (int)file[7]);
+            f.Px("exact", px, Sq.Dec(Sq.Tga, file).Sink.Argb());
+        });
 
         // PNM
         uint[] gray = [.. Enumerable.Range(0, 20).Select(i => SqSink.Pack(255, i * 12, i * 12, i * 12))];
         foreach (bool plain in new[] { false, true })
         {
-            f.Try(
-                $"Pgm plain={plain}",
-                () =>
-                {
-                    using var buf = Sq.Buf(5, 4, gray, PixelFormat.Gray8);
-                    byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pgm, Plain = plain }, buf);
-                    f.Eq("magic", plain ? "P2" : "P5", Encoding.ASCII.GetString(file[..2]));
-                    f.Px("pgm", gray, Sq.Dec(Sq.Pnm, file).Sink.Argb());
-                    if (plain)
-                        f.Eq("line over 70", 0, Encoding.ASCII.GetString(file).Split('\n').Count(l => l.Length > 70));
-                }
-            );
-            f.Try(
-                $"Ppm plain={plain}",
-                () =>
-                {
-                    uint[] rgb = Pattern(30, 3, 20);
-                    using var buf = Sq.Buf(30, 3, rgb, PixelFormat.Rgb8);
-                    byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Ppm, Plain = plain }, buf);
-                    f.Eq("magic", plain ? "P3" : "P6", Encoding.ASCII.GetString(file[..2]));
-                    f.Px("ppm", rgb, Sq.Dec(Sq.Pnm, file).Sink.Argb());
-                    if (plain)
-                        f.Eq("line over 70", 0, Encoding.ASCII.GetString(file).Split('\n').Count(l => l.Length > 70));
-                }
-            );
-            f.Try(
-                $"Pbm plain={plain}",
-                () =>
-                {
-                    uint[] bw = [.. Enumerable.Range(0, 70).Select(i => i % 3 == 0 ? Sq.White : Sq.Black)];
-                    using var buf = Sq.Buf(35, 2, bw, PixelFormat.Gray8);
-                    byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pbm, Plain = plain }, buf);
-                    f.Eq("magic", plain ? "P1" : "P4", Encoding.ASCII.GetString(file[..2]));
-                    f.Px("pbm", bw, Sq.Dec(Sq.Pnm, file).Sink.Argb());
-                    if (plain)
-                        f.Eq("line over 70", 0, Encoding.ASCII.GetString(file).Split('\n').Count(l => l.Length > 70));
-                }
-            );
+            f.Try($"Pgm plain={plain}", () =>
+            {
+                using var buf = Sq.Buf(5, 4, gray, PixelFormat.Gray8);
+                byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pgm, Plain = plain }, buf);
+                f.Eq("magic", plain ? "P2" : "P5", Encoding.ASCII.GetString(file[..2]));
+                f.Px("pgm", gray, Sq.Dec(Sq.Pnm, file).Sink.Argb());
+                if (plain)
+                    f.Eq("line over 70", 0, Encoding.ASCII.GetString(file).Split('\n').Count(l => l.Length > 70));
+            });
+            f.Try($"Ppm plain={plain}", () =>
+            {
+                uint[] rgb = Pattern(30, 3, 20);
+                using var buf = Sq.Buf(30, 3, rgb, PixelFormat.Rgb8);
+                byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Ppm, Plain = plain }, buf);
+                f.Eq("magic", plain ? "P3" : "P6", Encoding.ASCII.GetString(file[..2]));
+                f.Px("ppm", rgb, Sq.Dec(Sq.Pnm, file).Sink.Argb());
+                if (plain)
+                    f.Eq("line over 70", 0, Encoding.ASCII.GetString(file).Split('\n').Count(l => l.Length > 70));
+            });
+            f.Try($"Pbm plain={plain}", () =>
+            {
+                uint[] bw = [.. Enumerable.Range(0, 70).Select(i => i % 3 == 0 ? Sq.White : Sq.Black)];
+                using var buf = Sq.Buf(35, 2, bw, PixelFormat.Gray8);
+                byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pbm, Plain = plain }, buf);
+                f.Eq("magic", plain ? "P1" : "P4", Encoding.ASCII.GetString(file[..2]));
+                f.Px("pbm", bw, Sq.Dec(Sq.Pnm, file).Sink.Argb());
+                if (plain)
+                    f.Eq("line over 70", 0, Encoding.ASCII.GetString(file).Split('\n').Count(l => l.Length > 70));
+            });
         }
-        f.Try(
-            "Pam rgba",
-            () =>
+        f.Try("Pam rgba", () =>
+        {
+            using var buf = Sq.Buf(9, 4, alpha, PixelFormat.Rgba8);
+            byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pam }, buf);
+            f.Px("pam", alpha, Sq.Dec(Sq.Pnm, file).Sink.Argb());
+        });
+        f.Try("Auto alpha is PAM, Auto rgb is PPM", () =>
+        {
+            using var buf = Sq.Buf(9, 4, alpha, PixelFormat.Rgba8);
+            f.Eq("P7", "P7", Encoding.ASCII.GetString(Sq.Enc(Sq.Pnm, new PnmEncoderOptions(), buf)[..2]));
+            using var rgb = Sq.Buf(9, 4, opaque, PixelFormat.Rgb8);
+            f.Eq("P6", "P6", Encoding.ASCII.GetString(Sq.Enc(Sq.Pnm, new PnmEncoderOptions(), rgb)[..2]));
+        });
+        f.Try("Gray16 and Rgb16 round trip", () =>
+        {
+            using var g16 = PixelBuffer.Allocate(3, 2, PixelFormat.Gray16);
+            for (int y = 0; y < 2; y++)
+                MemoryMarshal.Cast<byte, ushort>(g16.GetRow(0, y))[..3].CopyTo(new ushort[3]);
+            for (int y = 0; y < 2; y++)
+            for (int x = 0; x < 3; x++)
+                MemoryMarshal.Cast<byte, ushort>(g16.GetRow(0, y))[x] = (ushort)((y * 3 + x) * 10_001);
+            foreach (bool plain in new[] { false, true })
             {
-                using var buf = Sq.Buf(9, 4, alpha, PixelFormat.Rgba8);
-                byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pam }, buf);
-                f.Px("pam", alpha, Sq.Dec(Sq.Pnm, file).Sink.Argb());
+                byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pgm, Plain = plain }, g16);
+                f.Eq(
+                    "gray16 samples plain=" + plain,
+                    "0,10001,20002,30003,40004,50005",
+                    string.Join(",", Sq.Dec(Sq.Pnm, file).Sink.U16s())
+                );
             }
-        );
-        f.Try(
-            "Auto alpha is PAM, Auto rgb is PPM",
-            () =>
-            {
-                using var buf = Sq.Buf(9, 4, alpha, PixelFormat.Rgba8);
-                f.Eq("P7", "P7", Encoding.ASCII.GetString(Sq.Enc(Sq.Pnm, new PnmEncoderOptions(), buf)[..2]));
-                using var rgb = Sq.Buf(9, 4, opaque, PixelFormat.Rgb8);
-                f.Eq("P6", "P6", Encoding.ASCII.GetString(Sq.Enc(Sq.Pnm, new PnmEncoderOptions(), rgb)[..2]));
-            }
-        );
-        f.Try(
-            "Gray16 and Rgb16 round trip",
-            () =>
-            {
-                using var g16 = PixelBuffer.Allocate(3, 2, PixelFormat.Gray16);
-                for (int y = 0; y < 2; y++)
-                    MemoryMarshal.Cast<byte, ushort>(g16.GetRow(0, y))[..3].CopyTo(new ushort[3]);
-                for (int y = 0; y < 2; y++)
-                for (int x = 0; x < 3; x++)
-                    MemoryMarshal.Cast<byte, ushort>(g16.GetRow(0, y))[x] = (ushort)((y * 3 + x) * 10_001);
-                foreach (bool plain in new[] { false, true })
-                {
-                    byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions { Format = PnmFormat.Pgm, Plain = plain }, g16);
-                    f.Eq(
-                        "gray16 samples plain=" + plain,
-                        "0,10001,20002,30003,40004,50005",
-                        string.Join(",", Sq.Dec(Sq.Pnm, file).Sink.U16s())
-                    );
-                }
-            }
-        );
-        f.Try(
-            "Pfm float round trip",
-            () =>
-            {
-                var fmt = new PixelFormat(ColorModel.Gray, SampleType.Float32);
-                using var buf = PixelBuffer.Allocate(2, 2, fmt);
-                float[] vals = [0.5f, -1.25f, 3f, 1e-3f];
-                for (int y = 0; y < 2; y++)
-                for (int x = 0; x < 2; x++)
-                    MemoryMarshal.Cast<byte, float>(buf.GetRow(0, y))[x] = vals[(y * 2) + x];
-                byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions(), buf);
-                f.Eq("magic", "Pf", Encoding.ASCII.GetString(file[..2]));
-                f.Eq("samples", string.Join(",", vals), string.Join(",", Sq.Dec(Sq.Pnm, file).Sink.Floats()));
-            }
-        );
+        });
+        f.Try("Pfm float round trip", () =>
+        {
+            var fmt = new PixelFormat(ColorModel.Gray, SampleType.Float32);
+            using var buf = PixelBuffer.Allocate(2, 2, fmt);
+            float[] vals = [0.5f, -1.25f, 3f, 1e-3f];
+            for (int y = 0; y < 2; y++)
+            for (int x = 0; x < 2; x++)
+                MemoryMarshal.Cast<byte, float>(buf.GetRow(0, y))[x] = vals[(y * 2) + x];
+            byte[] file = Sq.Enc(Sq.Pnm, new PnmEncoderOptions(), buf);
+            f.Eq("magic", "Pf", Encoding.ASCII.GetString(file[..2]));
+            f.Eq("samples", string.Join(",", vals), string.Join(",", Sq.Dec(Sq.Pnm, file).Sink.Floats()));
+        });
         f.Done();
     }
 
@@ -2684,23 +2471,20 @@ public sealed class SimpleFormatsQaAcceptanceTests
         foreach (var row in corpus.Cases)
         {
             n++;
-            f.Try(
-                row.Id,
-                () =>
-                {
-                    using var frame = SimpleEncodeCorpus.Frame(dir, corpus.SourceOf(row, 0), row.FrameFormat);
-                    var options = (QoiEncoderOptions)SimpleEncodeCorpus.Options(row, null);
-                    byte[] actual = Sq.Enc(Sq.Qoi, options, frame);
-                    int channels = frame.Format == PixelFormat.Rgb8 ? 3 : 4;
-                    byte[] expected = ReferenceQoi(frame, channels, options.LinearColorspace);
-                    if (!expected.AsSpan().SequenceEqual(actual))
-                        f.Add(
-                            row.Id,
-                            $"the encode ({actual.Length} bytes) differs from the reference encoder ({expected.Length}) at offset {expected.AsSpan().CommonPrefixLength(actual)}"
-                        );
-                    f.Px(row.Id + " round trip", Sq.ArgbOf(frame), Sq.Dec(Sq.Qoi, actual).Sink.Argb());
-                }
-            );
+            f.Try(row.Id, () =>
+            {
+                using var frame = SimpleEncodeCorpus.Frame(dir, corpus.SourceOf(row, 0), row.FrameFormat);
+                var options = (QoiEncoderOptions)SimpleEncodeCorpus.Options(row, null);
+                byte[] actual = Sq.Enc(Sq.Qoi, options, frame);
+                int channels = frame.Format == PixelFormat.Rgb8 ? 3 : 4;
+                byte[] expected = ReferenceQoi(frame, channels, options.LinearColorspace);
+                if (!expected.AsSpan().SequenceEqual(actual))
+                    f.Add(
+                        row.Id,
+                        $"the encode ({actual.Length} bytes) differs from the reference encoder ({expected.Length}) at offset {expected.AsSpan().CommonPrefixLength(actual)}"
+                    );
+                f.Px(row.Id + " round trip", Sq.ArgbOf(frame), Sq.Dec(Sq.Qoi, actual).Sink.Argb());
+            });
         }
         Assert.True(n >= 5, $"{n} cases");
         f.Done();
@@ -2725,14 +2509,11 @@ public sealed class SimpleFormatsQaAcceptanceTests
                     f.Add($"{name}/{row.Id}", "pending: " + row.Pending);
                     continue;
                 }
-                f.Try(
-                    $"{name}/{row.Id}",
-                    () =>
-                    {
-                        byte[] actual = corpus.Encode(dir, row, Sq.Reg);
-                        f.Eq($"{name}/{row.Id} hash", row.Sha256, SimpleEncodeCorpus.Hash(actual));
-                    }
-                );
+                f.Try($"{name}/{row.Id}", () =>
+                {
+                    byte[] actual = corpus.Encode(dir, row, Sq.Reg);
+                    f.Eq($"{name}/{row.Id} hash", row.Sha256, SimpleEncodeCorpus.Hash(actual));
+                });
             }
         }
         Assert.True(n > 100, $"{n} cases");
@@ -2883,17 +2664,12 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.Equal(8, files.Length);
             string[] serial = [.. files.Select(b => Digest(codec, b))];
             var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
-            Parallel.For(
-                0,
-                8 * 6,
-                new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = Ct },
-                i =>
-                {
-                    string got = Digest(codec, files[i % 8]);
-                    if (got != serial[i % 8])
-                        failures.Add($"{corpus} file {i % 8}");
-                }
-            );
+            Parallel.For(0, 8 * 6, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = Ct }, i =>
+            {
+                string got = Digest(codec, files[i % 8]);
+                if (got != serial[i % 8])
+                    failures.Add($"{corpus} file {i % 8}");
+            });
             Assert.Empty(failures);
         }
     }
@@ -3090,6 +2866,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
         foreach (string m in modules)
             Assert.Contains(all, c => c.Module == m);
         string root = Sq.RepoRoot();
+        // Later epics add checks: each workflow's minimum is the registry's count, which this epic left at 116.
         foreach (string wf in new[] { ".github/workflows/ci.yml", ".github/workflows/portable-tests.yml" })
             Assert.Contains($"--minimum-expected-checks {all.Count}", File.ReadAllText(Path.Combine(root, wf)));
 
@@ -3153,9 +2930,8 @@ public sealed class SimpleFormatsQaAcceptanceTests
     public void a29_the_range_check_names_a_project_its_range_adds()
     {
         string[] added = AddedProjects("f008ed1c8c1a6616e2f09ec393ac0d9b3139529a", "f69e86d5e25ee1d9e868da41f1420ec3588a260e");
-        Assert.Contains(
-            added,
-            l => l.EndsWith("tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj", StringComparison.Ordinal)
+        Assert.Contains(added, l =>
+            l.EndsWith("tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj", StringComparison.Ordinal)
         );
     }
 
@@ -3305,16 +3081,13 @@ public sealed class SimpleFormatsQaAcceptanceTests
     {
         string root = Sq.RepoRoot();
         string[] files = [.. Directory.EnumerateFiles(Path.Combine(root, "src/Darkraise/Imaging/Codecs/Qoi"), "*.cs")];
-        Assert.Contains(
-            files,
-            file =>
-            {
-                string head = string.Join("\n", File.ReadLines(file).Take(30));
-                return head.Contains("qoi.h", StringComparison.Ordinal)
-                    && Regex.IsMatch(head, "[0-9a-f]{40}")
-                    && Regex.IsMatch(head, "(?i)attest");
-            }
-        );
+        Assert.Contains(files, file =>
+        {
+            string head = string.Join("\n", File.ReadLines(file).Take(30));
+            return head.Contains("qoi.h", StringComparison.Ordinal)
+                && Regex.IsMatch(head, "[0-9a-f]{40}")
+                && Regex.IsMatch(head, "(?i)attest");
+        });
         string notices = File.ReadAllText(Path.Combine(root, "THIRD-PARTY-NOTICES.md"));
         Assert.Contains("qoi", notices, StringComparison.OrdinalIgnoreCase);
     }
@@ -3328,48 +3101,45 @@ public sealed class SimpleFormatsQaAcceptanceTests
         // BMP RLE
         foreach (var (depth, colors) in new[] { (BmpDepth.Indexed8, 16), (BmpDepth.Indexed4, 16), (BmpDepth.Indexed8, 3) })
         {
-            f.Try(
-                $"bmp rle {depth}/{colors}",
-                () =>
+            f.Try($"bmp rle {depth}/{colors}", () =>
+            {
+                uint[] px = [.. Pattern(17, 6, colors), .. Enumerable.Repeat(Sq.Red, 17 * 3)];
+                using var buf = Sq.Buf(17, 9, px);
+                byte[] file = Sq.Enc(Sq.Bmp, new BmpEncoderOptions { Depth = depth, Rle = true }, buf);
+                int at = (int)BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(10));
+                int eol = 0;
+                bool ended = false;
+                while (at < file.Length && !ended)
                 {
-                    uint[] px = [.. Pattern(17, 6, colors), .. Enumerable.Repeat(Sq.Red, 17 * 3)];
-                    using var buf = Sq.Buf(17, 9, px);
-                    byte[] file = Sq.Enc(Sq.Bmp, new BmpEncoderOptions { Depth = depth, Rle = true }, buf);
-                    int at = (int)BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(10));
-                    int eol = 0;
-                    bool ended = false;
-                    while (at < file.Length && !ended)
+                    byte n = file[at],
+                        c = file[at + 1];
+                    if (n > 0)
+                        at += 2;
+                    else if (c == 0)
                     {
-                        byte n = file[at],
-                            c = file[at + 1];
-                        if (n > 0)
-                            at += 2;
-                        else if (c == 0)
-                        {
-                            eol++;
-                            at += 2;
-                        }
-                        else if (c == 1)
-                        {
-                            ended = true;
-                            at += 2;
-                        }
-                        else if (c == 2)
-                        {
-                            f.Add($"bmp rle {depth}", "holds a delta escape");
-                            return;
-                        }
-                        else
-                        {
-                            int bytes = depth == BmpDepth.Indexed8 ? c : (c + 1) / 2;
-                            at += 2 + bytes + (bytes & 1);
-                        }
+                        eol++;
+                        at += 2;
                     }
-                    f.Eq($"bmp rle {depth} end-of-bitmap", true, ended);
-                    f.Eq($"bmp rle {depth} end-of-line count", 9, eol);
-                    f.Eq($"bmp rle {depth} nothing after", file.Length, at);
+                    else if (c == 1)
+                    {
+                        ended = true;
+                        at += 2;
+                    }
+                    else if (c == 2)
+                    {
+                        f.Add($"bmp rle {depth}", "holds a delta escape");
+                        return;
+                    }
+                    else
+                    {
+                        int bytes = depth == BmpDepth.Indexed8 ? c : (c + 1) / 2;
+                        at += 2 + bytes + (bytes & 1);
+                    }
                 }
-            );
+                f.Eq($"bmp rle {depth} end-of-bitmap", true, ended);
+                f.Eq($"bmp rle {depth} end-of-line count", 9, eol);
+                f.Eq($"bmp rle {depth} nothing after", file.Length, at);
+            });
         }
         // TGA RLE and footer
         foreach (
@@ -3382,58 +3152,51 @@ public sealed class SimpleFormatsQaAcceptanceTests
             }
         )
         {
-            f.Try(
-                $"tga {kind}",
-                () =>
-                {
-                    int w = 150;
-                    int h = 3;
-                    var px = new uint[w * h];
+            f.Try($"tga {kind}", () =>
+            {
+                int w = 150;
+                int h = 3;
+                var px = new uint[w * h];
+                for (int i = 0; i < px.Length; i++)
+                    px[i] = (i / w) % 2 == 0 ? Sq.Red : SqSink.Pack(255, i & 255, (i * 3) & 255, 9);
+                if (fmt != PixelFormat.Bgra8)
                     for (int i = 0; i < px.Length; i++)
-                        px[i] = (i / w) % 2 == 0 ? Sq.Red : SqSink.Pack(255, i & 255, (i * 3) & 255, 9);
-                    if (fmt != PixelFormat.Bgra8)
-                        for (int i = 0; i < px.Length; i++)
-                        {
-                            int v = (i / w) % 2 == 0 ? 100 : (i * 3) & 255;
-                            px[i] = SqSink.Pack(fmt == PixelFormat.GrayAlpha8 ? 200 : 255, v, v, v);
-                        }
-                    using var buf = Sq.Buf(w, h, px, fmt);
-                    byte[] file = Sq.Enc(Sq.Tga, new TgaEncoderOptions { Kind = kind, Rle = true }, buf);
-                    f.Eq($"tga {kind} footer", "TRUEVISION-XFILE.\0", Encoding.ASCII.GetString(file[^18..]));
-                    uint ext = BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(file.Length - 26));
-                    bool wantsExt = kind is TgaKind.TrueColor32 or TgaKind.GrayAlpha16;
-                    f.Eq($"tga {kind} has extension area", wantsExt, ext != 0);
-                    if (ext != 0)
                     {
-                        f.Eq(
-                            $"tga {kind} extension size",
-                            495,
-                            (int)BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan((int)ext))
-                        );
-                        f.Eq($"tga {kind} attributes type", 3, (int)file[(int)ext + 494]);
+                        int v = (i / w) % 2 == 0 ? 100 : (i * 3) & 255;
+                        px[i] = SqSink.Pack(fmt == PixelFormat.GrayAlpha8 ? 200 : 255, v, v, v);
                     }
-                    int bpp = bits / 8,
-                        at = 18 + file[0],
-                        end = ext != 0 ? (int)ext : file.Length - 26;
-                    for (int y = 0; y < h; y++)
-                    {
-                        int x = 0;
-                        while (x < w)
-                        {
-                            int header = file[at++];
-                            int count = (header & 0x7F) + 1;
-                            if (x + count > w)
-                            {
-                                f.Add($"tga {kind}", $"a packet of {count} pixels crosses the end of row {y}");
-                                return;
-                            }
-                            at += (header & 0x80) != 0 ? bpp : count * bpp;
-                            x += count;
-                        }
-                    }
-                    f.Eq($"tga {kind} pixel data ends at the extension area or footer", end, at);
+                using var buf = Sq.Buf(w, h, px, fmt);
+                byte[] file = Sq.Enc(Sq.Tga, new TgaEncoderOptions { Kind = kind, Rle = true }, buf);
+                f.Eq($"tga {kind} footer", "TRUEVISION-XFILE.\0", Encoding.ASCII.GetString(file[^18..]));
+                uint ext = BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(file.Length - 26));
+                bool wantsExt = kind is TgaKind.TrueColor32 or TgaKind.GrayAlpha16;
+                f.Eq($"tga {kind} has extension area", wantsExt, ext != 0);
+                if (ext != 0)
+                {
+                    f.Eq($"tga {kind} extension size", 495, (int)BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan((int)ext)));
+                    f.Eq($"tga {kind} attributes type", 3, (int)file[(int)ext + 494]);
                 }
-            );
+                int bpp = bits / 8,
+                    at = 18 + file[0],
+                    end = ext != 0 ? (int)ext : file.Length - 26;
+                for (int y = 0; y < h; y++)
+                {
+                    int x = 0;
+                    while (x < w)
+                    {
+                        int header = file[at++];
+                        int count = (header & 0x7F) + 1;
+                        if (x + count > w)
+                        {
+                            f.Add($"tga {kind}", $"a packet of {count} pixels crosses the end of row {y}");
+                            return;
+                        }
+                        at += (header & 0x80) != 0 ? bpp : count * bpp;
+                        x += count;
+                    }
+                }
+                f.Eq($"tga {kind} pixel data ends at the extension area or footer", end, at);
+            });
         }
         f.Done();
     }
@@ -3463,71 +3226,62 @@ public sealed class SimpleFormatsQaAcceptanceTests
             }
         }
         // TargetSize does not reach the JPEG payload.
-        f.Try(
-            "target size",
-            () =>
-            {
-                byte[] file = Sq.BmpFile(40, 16, 16, 0, 4, jpeg, imageSize: jpeg.Length);
-                var d = Sq.Dec(Sq.Bmp, file, new DecodeRequest { TargetSize = new SizeI(4, 4) });
-                f.Eq("width", 16, d.Sink.Width);
-                f.Eq("height", 16, d.Sink.Height);
-            }
-        );
+        f.Try("target size", () =>
+        {
+            byte[] file = Sq.BmpFile(40, 16, 16, 0, 4, jpeg, imageSize: jpeg.Length);
+            var d = Sq.Dec(Sq.Bmp, file, new DecodeRequest { TargetSize = new SizeI(4, 4) });
+            f.Eq("width", 16, d.Sink.Width);
+            f.Eq("height", 16, d.Sink.Height);
+        });
         // A truncated JPEG payload decodes with jpeg.truncated; Identify does not report it.
-        f.Try(
-            "truncated jpeg",
-            () =>
-            {
-                byte[] big = Sq.JpegOf(64, 64);
-                byte[] file = Sq.BmpFile(40, 64, 64, 0, 4, big[..(big.Length * 2 / 3)], imageSize: big.Length);
-                var d = Sq.Dec(Sq.Bmp, file);
-                f.Eq("decode codes", true, d.Codes.Contains("jpeg.truncated"));
-                f.Eq("identify codes", false, Sq.Ident(Sq.Bmp, file).Warnings.Any(w => w.Code == "jpeg.truncated"));
-            }
-        );
+        f.Try("truncated jpeg", () =>
+        {
+            byte[] big = Sq.JpegOf(64, 64);
+            byte[] file = Sq.BmpFile(40, 64, 64, 0, 4, big[..(big.Length * 2 / 3)], imageSize: big.Length);
+            var d = Sq.Dec(Sq.Bmp, file);
+            f.Eq("decode codes", true, d.Codes.Contains("jpeg.truncated"));
+            f.Eq("identify codes", false, Sq.Ident(Sq.Bmp, file).Warnings.Any(w => w.Code == "jpeg.truncated"));
+        });
         // An icon PNG entry whose IHDR reads but whose data is corrupt.
-        f.Try(
-            "corrupt png entry",
-            () =>
+        f.Try("corrupt png entry", () =>
+        {
+            byte[] png = Sq.PngOf(8, 8, 0xFF3366CC);
+            byte[] corrupt = (byte[])png.Clone();
+            int idat = Encoding.ASCII.GetString(corrupt).IndexOf("IDAT", StringComparison.Ordinal);
+            for (int i = idat + 6; i < idat + 14 && i < corrupt.Length - 12; i++)
+                corrupt[i] ^= 0xFF;
+            Exception? expected = null;
+            try
             {
-                byte[] png = Sq.PngOf(8, 8, 0xFF3366CC);
-                byte[] corrupt = (byte[])png.Clone();
-                int idat = Encoding.ASCII.GetString(corrupt).IndexOf("IDAT", StringComparison.Ordinal);
-                for (int i = idat + 6; i < idat + 14 && i < corrupt.Length - 12; i++)
-                    corrupt[i] ^= 0xFF;
-                Exception? expected = null;
-                try
-                {
-                    Sq.Dec(new Darkraise.Imaging.Codecs.Png.PngCodec(), corrupt);
-                }
-                catch (Exception e)
-                {
-                    expected = e;
-                }
-                f.Eq("the corrupt payload fails alone", true, expected is not null);
-                byte[] file = Sq.IcoFile(
-                    1,
-                    new Sq.IEntry(16, 16, 32, Sq.SolidIcoBmp(16, 16, 32, Sq.Green)),
-                    new Sq.IEntry(8, 8, 32, corrupt)
-                );
-                var frames = new SqFrames();
-                Exception? actual = null;
-                try
-                {
-                    Sq.DecFrames(Sq.Ico, file, frames: frames);
-                }
-                catch (Exception e)
-                {
-                    actual = e;
-                }
-                f.Eq("the icon fails with the payload's exception type", expected?.GetType(), actual?.GetType());
-                f.Eq(
-                    "the first frame was delivered",
-                    true,
-                    frames.Sinks.Count >= 1 && frames.Sinks[0].WriteCalls > 0 && frames.Sinks[0].Argb()[0] == Sq.Green
-                );
+                Sq.Dec(new Darkraise.Imaging.Codecs.Png.PngCodec(), corrupt);
             }
-        );
+            catch (Exception e)
+            {
+                expected = e;
+            }
+            f.Eq("the corrupt payload fails alone", true, expected is not null);
+            byte[] file = Sq.IcoFile(
+                1,
+                new Sq.IEntry(16, 16, 32, Sq.SolidIcoBmp(16, 16, 32, Sq.Green)),
+                new Sq.IEntry(8, 8, 32, corrupt)
+            );
+            var frames = new SqFrames();
+            Exception? actual = null;
+            try
+            {
+                Sq.DecFrames(Sq.Ico, file, frames: frames);
+            }
+            catch (Exception e)
+            {
+                actual = e;
+            }
+            f.Eq("the icon fails with the payload's exception type", expected?.GetType(), actual?.GetType());
+            f.Eq(
+                "the first frame was delivered",
+                true,
+                frames.Sinks.Count >= 1 && frames.Sinks[0].WriteCalls > 0 && frames.Sinks[0].Argb()[0] == Sq.Green
+            );
+        });
         f.Done();
     }
 }

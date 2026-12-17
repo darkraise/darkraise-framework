@@ -163,14 +163,12 @@ public class FocusRingSweepTests
         [typeof(CodeDisplay)] = One(() => new CodeDisplay()),
         [typeof(Collapsible)] =
         [
-            (
-                "titled",
-                () =>
-                    new Collapsible
-                    {
-                        Title = "Pane",
-                        Content = new Panel { Height = 10 },
-                    }
+            ("titled", () =>
+                new Collapsible
+                {
+                    Title = "Pane",
+                    Content = new Panel { Height = 10 },
+                }
             ),
             ("untitled", () => new Collapsible { Content = new Panel { Height = 10 } }),
         ],
@@ -190,6 +188,7 @@ public class FocusRingSweepTests
         [typeof(FilterChipGroup)] = One(PopulatedChipGroup),
         [typeof(HotkeyInput)] = One(() => new HotkeyInput()),
         [typeof(HueSlider)] = One(() => new HueSlider()),
+        [typeof(ImageInspector)] = One(() => new ImageInspector()),
         [typeof(InputGroup)] = One(() => new InputGroup()),
         [typeof(InputOTP)] = One(() => new InputOTP()),
         [typeof(ListBox)] =
@@ -203,6 +202,8 @@ public class FocusRingSweepTests
         [typeof(Menu)] = Items(PopulatedMenu, () => new Menu()),
         [typeof(MergePanes)] = One(() => new MergePanes()),
         [typeof(MergeView)] = One(() => new MergeView()),
+        [typeof(ModelInspector)] = One(() => new ModelInspector()),
+        [typeof(ModelView)] = One(() => new ModelView()),
         [typeof(MultiSelect)] = One(() => new MultiSelect()),
         [typeof(NavItem)] = One(() => new NavItem(IconKind.Folder, "Documents")),
         [typeof(NodeGraph)] = One(() => new NodeGraph { Height = 240 }),
@@ -250,11 +251,13 @@ public class FocusRingSweepTests
                 },
             () => new TimelineStrip()
         ),
+        [typeof(ThumbnailGrid)] = One(() => new ThumbnailGrid()),
         [typeof(TimePicker)] = One(() => new TimePicker()),
         [typeof(Toggle)] = One(() => new Toggle()),
         [typeof(ToggleSwitch)] = One(() => new ToggleSwitch()),
         [typeof(ToolBar)] = One(PopulatedToolBar),
         [typeof(TreeView)] = Items(PopulatedTree, () => new TreeView()),
+        [typeof(WaveformView)] = One(() => new WaveformView()),
     };
 
     private const string NoTabStop = "no Tab stop";

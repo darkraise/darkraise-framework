@@ -364,7 +364,8 @@ public partial class ContainerControl : Control
         {
             if (ReferenceEquals(control, subtree))
             {
-                router!.SetFocus(null);
+                router!.FocusMayBeLost();
+                router.SetFocus(null);
                 return;
             }
         }

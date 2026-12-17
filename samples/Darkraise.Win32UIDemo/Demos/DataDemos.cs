@@ -15,20 +15,14 @@ internal static class DataDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry(
-            "DataGrid",
-            IconKind.Table,
-            () => Page("DataGrid", "Sortable tabular data with selection.", BuildDataGrid())
+        yield return new Entry("DataGrid", IconKind.Table, () =>
+            Page("DataGrid", "Sortable tabular data with selection.", BuildDataGrid())
         );
-        yield return new Entry(
-            "TreeView",
-            IconKind.ListTree,
-            () => Page("TreeView", "Hierarchical, expandable node tree.", BuildTreeView())
+        yield return new Entry("TreeView", IconKind.ListTree, () =>
+            Page("TreeView", "Hierarchical, expandable node tree.", BuildTreeView())
         );
-        yield return new Entry(
-            "LogView",
-            IconKind.ScrollText,
-            () => Page("LogView", "Virtualized, append-only log lines.", BuildLogView())
+        yield return new Entry("LogView", IconKind.ScrollText, () =>
+            Page("LogView", "Virtualized, append-only log lines.", BuildLogView())
         );
         yield return new Entry("Chart", IconKind.BarChart3, () => Page("Chart", "Line, Area, and Bar plots.", BuildChart()));
     }
@@ -259,23 +253,17 @@ internal static class DataDemos
             )
         );
 
-        grid.Columns.Add(
-            DataGridColumn.Custom<RichRow>(
-                "Progress",
-                width: 160,
-                paint: c =>
-                {
-                    var r = (RichRow)c.RowItem;
-                    int h = 8;
-                    int y = c.Bounds.Y + (c.Bounds.Height - h) / 2;
-                    int w = c.Bounds.Width - c.Padding * 2;
-                    c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, w, h, 4, c.Tokens.Surface2);
-                    int fill = (int)(w * System.Math.Clamp(r.Progress, 0, 1));
-                    if (fill > 0)
-                        c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, fill, h, 4, c.Tokens.Primary.Base);
-                }
-            )
-        );
+        grid.Columns.Add(DataGridColumn.Custom<RichRow>("Progress", width: 160, paint: c =>
+            {
+                var r = (RichRow)c.RowItem;
+                int h = 8;
+                int y = c.Bounds.Y + (c.Bounds.Height - h) / 2;
+                int w = c.Bounds.Width - c.Padding * 2;
+                c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, w, h, 4, c.Tokens.Surface2);
+                int fill = (int)(w * System.Math.Clamp(r.Progress, 0, 1));
+                if (fill > 0)
+                    c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, fill, h, 4, c.Tokens.Primary.Base);
+            }));
 
         grid.Columns.Add(
             DataGridColumn.Custom<RichRow>(
@@ -1854,6 +1842,38 @@ internal static class DataDemos
                 // FolderNode adds New-File / New-Folder hover actions via node.Actions.
                 """,
                 explorerCard
+            )
+        );
+
+        // ── Cut rows: a row whose name or description the tree's width cuts short offers both whole in a tooltip
+        // when the pointer rests on it; a row shown whole offers none. ──
+        var narrow = new TreeView { Width = 220, Height = 120 };
+        narrow.Nodes.Add(
+            new TreeNode
+            {
+                Text = "Painted",
+                Icon = IconKind.Palette,
+                Description = "Assets/Props/Crates/Materials/crate-painted.mat · Opaque",
+            }
+        );
+        narrow.Nodes.Add(
+            new TreeNode
+            {
+                Text = "The material 'Painted' is remapped to a GUID no file of the project has",
+                Icon = IconKind.FileWarning,
+            }
+        );
+        narrow.Nodes.Add(new TreeNode { Text = "Shown whole", Icon = IconKind.Check });
+        narrow.RefreshNodes();
+        stack.Add(
+            Section(
+                "Cut rows (hover for the whole name and description)",
+                """
+                var narrow = new TreeView { Width = 220 };
+                narrow.Nodes.Add(new TreeNode { Text = "Painted", Description = "Assets/Props/Crates/Materials/crate-painted.mat" });
+                // A row the width cuts short offers its whole name and description in a tooltip.
+                """,
+                narrow
             )
         );
 

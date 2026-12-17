@@ -5,6 +5,18 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 
 public sealed class ShapedTextTests
 {
+    [Fact]
+    public void OutlineFontRunsAvoidColorTranslationAndEmojiRetainsIt()
+    {
+        using var outline = DirectWriteShaper.Shape("ABC", "Consolas", 15, 0, [new(0, 3, 27)]);
+        Assert.All(outline.Runs, run => Assert.False(run.HasColorGlyphs));
+        using var emoji = DirectWriteShaper.Shape("😀", "Segoe UI Emoji", 20, 0, [new(0, 2, 24)]);
+        Assert.Contains(emoji.Runs, run => run.HasColorGlyphs);
+        using var fallback = DirectWriteShaper.Shape("A😀", "Consolas", 20, 0, [new(0, 1, 12), new(1, 2, 24)]);
+        Assert.Contains(fallback.Runs, run => !run.HasColorGlyphs);
+        Assert.Contains(fallback.Runs, run => run.HasColorGlyphs);
+    }
+
     [Theory]
     [InlineData(0xd800)]
     [InlineData(0xdc00)]
@@ -82,16 +94,13 @@ public sealed class ShapedTextTests
     [Fact]
     public void NativeDrawingProducesPixelsAndRestoresTheTransform()
     {
-        var surface = D2DOffscreenHarness.Render(
-            96,
-            context =>
-            {
-                using var shaped = context.Shape("A界é", "Consolas", 20, 0, [new(0, 1, 12), new(1, 1, 24), new(2, 2, 12)]);
-                context.Translate(4, 4);
-                context.Draw(shaped, 0, 28, Color.White);
-                context.FillRectangle(60, 60, 4, 4, new Color(255, 0, 0));
-            }
-        );
+        var surface = D2DOffscreenHarness.Render(96, context =>
+        {
+            using var shaped = context.Shape("A界é", "Consolas", 20, 0, [new(0, 1, 12), new(1, 1, 24), new(2, 2, 12)]);
+            context.Translate(4, 4);
+            context.Draw(shaped, 0, 28, Color.White);
+            context.FillRectangle(60, 60, 4, 4, new Color(255, 0, 0));
+        });
         Assert.Contains(Enumerable.Range(4, 44), x => Enumerable.Range(4, 30).Any(y => surface.At(x, y).A != 0));
         Assert.Equal((B: (byte)0, G: (byte)0, R: (byte)255, A: (byte)255), surface.At(65, 65));
         Assert.True(surface.IsTransparent(61, 61));
@@ -101,15 +110,12 @@ public sealed class ShapedTextTests
     public void ColorGlyphsProduceColoredPixelsWhenTheTargetSupportsThem()
     {
         bool supported = false;
-        var surface = D2DOffscreenHarness.Render(
-            96,
-            context =>
-            {
-                supported = context.SupportsColorGlyphs;
-                using var shaped = context.Shape("😀", "Segoe UI Emoji", 40, 0, [new(0, 2, 48)]);
-                context.Draw(shaped, 4, 52, Color.White);
-            }
-        );
+        var surface = D2DOffscreenHarness.Render(96, context =>
+        {
+            supported = context.SupportsColorGlyphs;
+            using var shaped = context.Shape("😀", "Segoe UI Emoji", 40, 0, [new(0, 2, 48)]);
+            context.Draw(shaped, 4, 52, Color.White);
+        });
         Assert.Contains(surface.Bgra, component => component != 0);
         if (supported)
             Assert.True(
@@ -121,15 +127,12 @@ public sealed class ShapedTextTests
     [Fact]
     public void FractionalClippingPreservesTheEdgeCoverage()
     {
-        var surface = D2DOffscreenHarness.Render(
-            16,
-            context =>
-            {
-                context.SetClip(1.5f, 1.5f, 5f, 5f);
-                context.FillRectangle(0, 0, 16, 16, Color.White);
-                context.ResetClip();
-            }
-        );
+        var surface = D2DOffscreenHarness.Render(16, context =>
+        {
+            context.SetClip(1.5f, 1.5f, 5f, 5f);
+            context.FillRectangle(0, 0, 16, 16, Color.White);
+            context.ResetClip();
+        });
         Assert.True(surface.IsTransparent(0, 3));
         Assert.InRange(surface.At(1, 3).A, (byte)1, (byte)254);
         Assert.Equal(255, surface.At(3, 3).A);

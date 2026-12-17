@@ -1,0 +1,131 @@
+# Audio
+
+`Darkraise.Audio` decodes audio files to interleaved 32-bit floats. It references only .NET and `Darkraise.Imaging`
+(the `FileFormatException` family) and `Darkraise.IO` (`IByteSource`). Core decodes WAV and Ogg Vorbis; MP3 decodes on
+Windows through Media Foundation, in `Darkraise.Win32UI`.
+
+## Decoding a file
+
+```csharp
+AudioDecoderRegistry decoders = AudioDecoderRegistry.CreateDefault();
+using AudioStream stream = decoders.OpenFile(path);
+
+var buffer = new float[4096 * stream.Info.Channels];
+float peak = 0;
+int frames;
+while ((frames = stream.Read(buffer)) > 0)
+{
+    foreach (float sample in buffer.AsSpan(0, frames * stream.Info.Channels))
+        peak = Math.Max(peak, Math.Abs(sample));
+}
+```
+
+`OpenFile` picks the decoder by signature, then by extension, and closes the file when the stream is disposed. `Open`
+takes an `IByteSource`, which the stream reads until it is disposed and does not dispose. `AddAudio()` registers the
+default registry as a singleton; `With(...)` returns a registry with more decoders asked after these. A new decoder implements `IAudioDecoder`;
+[Adding a format](../../../docs/assets/adding-a-format.md) lists what it needs.
+
+## The stream
+
+- `Info` gives the codec's name, the sample rate, the channel count, the frame count (null when the file does not say),
+  the bit rate and, for an uncompressed codec, the stored bits per sample.
+- `Read` decodes up to `destination.Length / Channels` frames, interleaved, nominally in [-1, 1], and returns the frames
+  written: 0 only at the end, or when the destination holds less than a frame. `Position` is the next frame it returns.
+- `Seek(frame)` moves to a frame; past the end of a stream of known length it moves to the end. Every decoder seeks to
+  the exact frame: the samples after a seek are bit for bit those a sequential read gives there.
+- A stream is read by one caller at a time. Malformed data, wherever it is met, throws a `FileFormatException`; a read or
+  seek takes a `CancellationToken`.
+
+`AudioDecodeOptions.Limits` caps what a file can make a decoder allocate or do: the input size, channels, sample rate,
+declared frames, packet size, Ogg pages and Vorbis codebook values. A file over a cap throws
+`AudioLimitExceededException` before the allocation, even when it is well formed.
+
+## Waveform peaks
+
+`WaveformPeaks.Compute(stream, columns)` reads a stream from its position to its end and keeps, for each column, the
+lowest and highest sample of the frames under it: a lane per channel for one or two channels, one lane of their
+envelope for more (`Lanes`, `Minimum(lane)`, `Maximum(lane)`). Its memory is bounded by the columns, not the length: it
+keeps blocks of frames whose size doubles as the stream goes on, so a column's edge falls within half a column. A
+stream shorter than the columns repeats each frame under the columns it covers; an empty one is flat at 0.
+`FrameCount` is the frames actually read, which is the length of a file that does not declare one. Compute off the UI
+thread and pass a `CancellationToken`: it reads the whole file.
+
+`Darkraise.Assets.AudioPreviewProvider` draws the peaks as a thumbnail (a mid grey on transparent, twice as wide as
+high), through `ThumbnailServiceOptions.AudioDecoders`.
+
+## WAV
+
+`WavDecoder` reads little-endian RIFF WAVE files: integer PCM of 1 to 8 bytes a sample (8-bit unsigned, the rest
+signed, with the extensible header's valid bits), 32- and 64-bit IEEE float, A-law and µ-law, in the plain or the
+extensible format header. Chunks are walked to the end of the file, since the declared RIFF size is often wrong, and a
+`data` chunk declaring more than the file holds is cut to what is there. Big-endian (`RIFX`) and 64-bit (`RF64`) files
+are refused as unsupported.
+
+## Ogg Vorbis
+
+`VorbisDecoder` is written from the Vorbis I specification and matches libvorbis within 2^-15 on the conformance set
+(`tests/assets/verification/conformance`, `vorbis`). It indexes the Ogg pages when it opens, so the frame count is
+exact, and a seek restarts at the last page whose granule position is at or before the frame and decodes forward. A chained file decodes its first link; floor type 0, which no
+libvorbis release since 2002 writes, is refused as unsupported.
+
+## MP3 on Windows
+
+`Darkraise.Win32UI.Audio.MediaFoundationAudioDecoder` decodes MP3 with Media Foundation's source reader. Add it with
+`AudioDecoderRegistry.CreateDefault().WithWindowsAudio()`, or register that registry with `AddWindowsAudio()`. Its
+frame count is Media Foundation's duration, an estimate for a file without a Xing or VBRI header, so a stream may end
+before it and never reads past it. A seek decodes forward to the frame, from the start of the file when the frame is
+behind the position. Windows N editions without the Media Feature Pack have no Media Foundation: every file is refused
+there as unsupported.
+
+## Playing on Windows
+
+`Darkraise.Win32UI.Audio.AudioPlayer` plays a stream it owns on the default render device through WASAPI in shared
+mode, on a thread of its own, the only reader of the stream from then on. Windows converts the stream's rate and
+channels to the device's. `IsPlaying` plays or pauses, `Seek(frame)` drops what was queued, `Volume` (0 to 1) scales
+the samples sent and `Loop` starts over at the end; without loop the end pauses, and playing again from there starts
+over. The player raises no events: a view polls `Position` and `State` (`Paused`, `Playing`, `NoDevice`, `Failed` with
+`Error`). It follows a change of the default device within `DeviceCheckMilliseconds`, from the frame heard, and with
+no device waits, paused, for one. `Dispose` stops the sound at once.
+
+```csharp
+AudioDecoderRegistry decoders = AudioDecoderRegistry.CreateDefault().WithWindowsAudio();
+using (AudioStream stream = decoders.OpenFile(path))
+    waveform.SetAudio(stream.Info, WaveformPeaks.Compute(stream, WaveformView.PeakColumns));   // off the UI thread
+
+var player = new AudioPlayer(decoders.OpenFile(path)) { Volume = 0.8f };
+waveform.Player = player;
+```
+
+`Darkraise.Win32UI.Controls.WaveformView` (`View.WaveformView()`) draws the peaks, the played part in the primary
+colour, a playhead and a caption of the position, the length and the format. Given a `Player` it follows and seeks it;
+without one the host sets `Position`. `Clear`, `SetReading`, `SetAudio` and `SetFailed` set what it shows. A click or a
+drag seeks on release; focused, Space plays or pauses, Left and Right move five seconds, Home and End go to either end.
+It does not own the player: the host disposes it. The demo's WaveformView page shows each state.
+
+## Clips, edits and loudness
+
+`AudioClip` holds a whole sound in memory (interleaved floats, its rate and channels); `AudioClip.Read(stream)` and
+`ReadFile(decoders, path)` make one, `OpenStream()` reads it back as an `AudioStream` (for `AudioPlayer` or
+`WaveformPeaks`). A clip never changes: `AudioEdits` returns new ones, so a clip can be an undo step.
+
+- `Trim(clip, start, end)`, `SoundBounds(clip, thresholdDb, padding)` (the sound without the silence around it),
+  `Fade(clip, inFrames, outFrames, curve)` (linear, equal power or exponential), `Amplify(clip, dB)`, `ToMono`.
+- `Limit(clip, ceilingDb)`: a look-ahead limiter; the gain is the minimum needed within ±5 ms, averaged over the same
+  reach, so no sample passes the ceiling and the gain moves smoothly.
+- `Normalize(clip, targetLufs, ceilingDb = -1)`: gain to the target integrated loudness, then the limiter; the result
+  says the loudness before and after and whether the limiter worked.
+- `Loudness.Measure(clip)`: integrated loudness of ITU-R BS.1770-4 (K weighting designed for the clip's rate, 400 ms
+  blocks, gates at -70 LUFS and -10 LU), the sample peak and the RMS level. A full-scale 1 kHz sine reads -3.0 LUFS.
+- `Spectrogram.Compute(clip, columns, rows)`: Hann-windowed FFTs, levels in dB of full scale on logarithmic bands from
+  20 Hz to half the rate, plus the whole clip's average spectrum. `Darkraise.Win32UI.Controls.SpectrogramView` draws it.
+
+## Encoding
+
+`WavEncoder.Write(stream, clip, format)` writes 16-bit, 24-bit or float WAV. `VorbisEncoder.Write(stream, clip,
+options)` writes Ogg Vorbis: one block size of 2048, channels coded apart, a type-1 floor on 33 fixed points set from
+each band's level (`Quality` 0 to 1: noise 10 to 35 dB under the band), and residue classes silent, ±1, ±7 and ±127 (two
+passes). The last page's granule position makes the length exact. Its files decode in this decoder and in libvorbis
+(libsndfile) to the same samples; it has no short blocks, so a sharp attack can smear a few milliseconds early.
+
+`SoundAnalysis` gives figures that tell sounds apart: `CentroidHz` (the mean frequency of the power), `DecaySeconds`
+(from the loudest 5 ms to the last within 20 dB of it) and `ClippedSamples`.

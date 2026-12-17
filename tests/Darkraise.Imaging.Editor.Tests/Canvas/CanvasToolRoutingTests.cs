@@ -42,6 +42,36 @@ public sealed class CanvasToolRoutingTests
         Assert.Equal(10.0, tool.Moves[^1].Document.X - tool.Downs[0].Document.X, 3);
     }
 
+    /// <summary>
+    /// The release of a drag interrupted by a lost capture or a lost focus never reaches the canvas. The tool hears the
+    /// end of its press anyway, where the pointer was last seen, and nothing after it counts as part of that drag.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnInterruptedDrag_EndsOnceAtTheLastPoint(bool focusLost)
+    {
+        var tool = new RecordingTool();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(new FakeDocumentSurface());
+        canvas.Workspace = workspace;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        canvas.ActiveTool = tool;
+        canvas.HandleMouseDown(MouseButton.Left, 100, 100);
+        canvas.HandleMouseMove(120, 110);
+
+        if (focusLost)
+            canvas.HandleLostFocus();
+        else
+            canvas.HandleCaptureLost();
+        canvas.HandleMouseMove(300, 300);
+
+        var up = Assert.Single(tool.Ups);
+        Assert.Equal(PointerButton.Left, up.Button);
+        Assert.Equal(new PointD(120, 110), up.Document);
+        Assert.Equal(PointerButton.None, tool.Moves[^1].Button);
+    }
+
     [Fact]
     public async Task MiddleDragWithAnActiveTool_StillPans_AndDoesNotReachTheTool()
     {
