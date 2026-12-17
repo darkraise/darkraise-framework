@@ -587,3 +587,11 @@ does not push; the owner pushes the wave branch for CI Â· last session: Verify â
   streams equal their hash SEI and output MD5s); with `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests`:
   2,064 passed, 140 jctvc rows skipped, 1 failed (`Models/Editing`'s missing AOT check from `master`); `tools/warnings.sh
   core Imaging/Codecs/Heic/`: 0. Code: `620c91064`.
+- 2026-12-17, after phase 4b (security review): a PPS or SPS sent again between a picture's slice segments made the
+  next segment parse against other parameters than the picture's maps, and a slice address past the old CTB count
+  threw `IndexOutOfRangeException`. `HevcPictureDecoder.Decode` now refuses a segment whose PPS is not the picture's
+  with `MalformedFileException`, an identical re-sent copy included (7.4.2.4.2 allows that copy; if a `hevc-jctvc`
+  stream sends one inside a picture, phase 6 compares the sets' contents instead).
+  `HevcMalformedTests.Parameter_sets_sent_again_inside_a_picture_are_malformed` builds the stream from two corpus
+  cases. Check: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Heic.Hevc.HevcMalformed|FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered"`:
+  72 passed. Code: `f6858220d`.

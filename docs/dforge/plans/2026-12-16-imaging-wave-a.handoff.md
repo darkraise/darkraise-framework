@@ -11,8 +11,8 @@
 
 ## Where things are
 
-- `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head `a3fa780c2` (HEIC phase 4b
-  marked done; its code is `620c91064`); nothing pushed. `master` was merged in on 2026-12-17 (`5696bb033`).
+- `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: the `docs(imaging)` commit after
+  `f6858220d` (a fix refusing parameter sets changed mid-picture; HEIC phase 4b's code is `620c91064`); nothing pushed. `master` was merged in on 2026-12-17 (`5696bb033`).
 - Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-17 done. Next: wave phase 18, HEIC phase 5
   "Deblocking and SAO" of `docs/dforge/plans/2026-12-16-heic-decode.md` (`Heic/Hevc/Filters/`; check
   `<f> "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"`). It ports
@@ -61,6 +61,8 @@ csharpier format <the changed files by name>
   the commit gate: 2,064 passed, 140 jctvc rows skipped, 1 failed: `ModuleGuardTests.Every_module_folder_has_a_check`,
   whose log lists only `Models/Editing` (below); the new `Heic/Hevc` and `Heic/Hevc/Syntax` folders pass it.
 - `tools/warnings.sh core Imaging/Codecs/Heic/`: 0 warnings.
+- `f6858220d` (security review): with `FullyQualifiedName~Heic.Hevc.HevcMalformed|FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered`
+  under the commit gate: 72 passed, the new parameter-set refusal test among them.
 
 ## Not verified
 
