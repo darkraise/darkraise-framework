@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Darkraise.Imaging.Testing;
 using Xunit;
@@ -272,6 +273,45 @@ internal sealed class AvifCorpus : IDisposable
             JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "source.json"))),
             JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "cases.json")))
         );
+    }
+
+    // The rows of a commit corpus and of its nightly sibling (name-full), as (corpus, id).
+    public static TheoryData<string, string> Rows(string name, Func<JsonElement, bool> where)
+    {
+        var rows = new TheoryData<string, string>();
+        foreach (string corpusName in new[] { name, name + "-full" })
+        {
+            using AvifCorpus corpus = Load(corpusName);
+            foreach (JsonElement row in corpus.Cases.Where(where))
+                rows.Add(corpusName, row.GetProperty("id").GetString()!);
+        }
+
+        return rows;
+    }
+
+    // A row's file. A nightly corpus's files are materialized by generate.py, never committed: as ConformanceRunner
+    // rules, its rows skip when the nightly gate is not selected or, with no gate named, when the corpus is absent, and
+    // fail when the nightly gate is selected and a file is missing or is not the one the row names.
+    public static byte[] ReadFile(string name, AvifCorpus corpus, JsonElement row)
+    {
+        string path = Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!);
+        if (!name.EndsWith("-full", StringComparison.Ordinal))
+            return File.ReadAllBytes(path);
+        ConformanceGates gates = ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"));
+        if (gates is ConformanceGates.Unknown unknown)
+            Assert.Fail($"unknown gate {unknown.Name} in DARKRAISE_CONFORMANCE_GATES");
+        if (gates is ConformanceGates.Only only && !only.Gates.Contains(AssetGate.Nightly))
+            Assert.Skip("gate nightly not selected");
+        if (!File.Exists(path))
+        {
+            if (gates is ConformanceGates.Only)
+                Assert.Fail($"corpus not generated: {name}/{row.GetProperty("file").GetString()}");
+            Assert.Skip($"corpus not generated: {name}");
+        }
+
+        byte[] file = File.ReadAllBytes(path);
+        Assert.Equal(row.GetProperty("sha256").GetString(), Convert.ToHexStringLower(SHA256.HashData(file)));
+        return file;
     }
 
     public static HashSet<string> Classes(JsonElement row) =>

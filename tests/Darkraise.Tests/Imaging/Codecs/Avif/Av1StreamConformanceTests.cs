@@ -15,24 +15,17 @@ public sealed class Av1StreamConformanceTests
 {
     private const string Corpus = "av1-streams";
 
-    public static TheoryData<string> Cases()
-    {
-        using var corpus = AvifCorpus.Load(Corpus);
-        return
-        [
-            .. corpus
-                .Cases.Where(c => c.GetProperty("expected").GetProperty("outcome").GetString() == "decode")
-                .Select(c => c.GetProperty("id").GetString()!),
-        ];
-    }
+    // The commit rows and the nightly av1-streams-full rows (the libaom test vectors among them, owner choice 1).
+    public static TheoryData<string, string> Cases() =>
+        AvifCorpus.Rows(Corpus, c => c.GetProperty("expected").GetProperty("outcome").GetString() == "decode");
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void Frames_equal_the_reference_planes(string id)
+    public void Frames_equal_the_reference_planes(string corpusName, string id)
     {
-        using var corpus = AvifCorpus.Load(Corpus);
+        using var corpus = AvifCorpus.Load(corpusName);
         JsonElement row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == id);
-        byte[] file = File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
+        byte[] file = AvifCorpus.ReadFile(corpusName, corpus, row);
         Assert.Equal(row.GetProperty("sha256").GetString(), Convert.ToHexStringLower(SHA256.HashData(file)));
 
         var decoder = new Av1Decoder();
@@ -63,24 +56,16 @@ public sealed class Av1StreamConformanceTests
         Assert.True(Md5(picture.V) == planes.GetProperty("v").GetString(), $"{where}: V differs");
     }
 
-    public static TheoryData<string> Refusals()
-    {
-        using var corpus = AvifCorpus.Load(Corpus);
-        return
-        [
-            .. corpus
-                .Cases.Where(c => c.GetProperty("expected").GetProperty("outcome").GetString() == "exception")
-                .Select(c => c.GetProperty("id").GetString()!),
-        ];
-    }
+    public static TheoryData<string, string> Refusals() =>
+        AvifCorpus.Rows(Corpus, c => c.GetProperty("expected").GetProperty("outcome").GetString() == "exception");
 
     [Theory]
     [MemberData(nameof(Refusals))]
-    public void Refusals_throw_the_expected_exception(string id)
+    public void Refusals_throw_the_expected_exception(string corpusName, string id)
     {
-        using var corpus = AvifCorpus.Load(Corpus);
+        using var corpus = AvifCorpus.Load(corpusName);
         JsonElement row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == id);
-        byte[] file = File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
+        byte[] file = AvifCorpus.ReadFile(corpusName, corpus, row);
         Assert.Equal(row.GetProperty("sha256").GetString(), Convert.ToHexStringLower(SHA256.HashData(file)));
         string expected = row.GetProperty("expected").GetProperty("exception").GetString()!;
 

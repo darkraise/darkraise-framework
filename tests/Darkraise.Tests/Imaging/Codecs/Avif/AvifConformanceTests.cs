@@ -21,19 +21,16 @@ public sealed class AvifConformanceTests
 {
     private const string Corpus = "avif-decode";
 
-    public static TheoryData<string> Cases()
-    {
-        using var corpus = AvifCorpus.Load(Corpus);
-        return [.. corpus.Cases.Select(c => c.GetProperty("id").GetString()!)];
-    }
+    // The commit rows and the nightly avif-decode-full rows.
+    public static TheoryData<string, string> Cases() => AvifCorpus.Rows(Corpus, _ => true);
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void Decodes_as_the_reference_rules(string id)
+    public void Decodes_as_the_reference_rules(string corpusName, string id)
     {
-        using var corpus = AvifCorpus.Load(Corpus);
+        using var corpus = AvifCorpus.Load(corpusName);
         JsonElement row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == id);
-        byte[] file = File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
+        byte[] file = AvifCorpus.ReadFile(corpusName, corpus, row);
         JsonElement expected = row.GetProperty("expected");
         var codec = new AvifCodec();
         if (expected.GetProperty("outcome").GetString() == "exception")
@@ -69,6 +66,7 @@ public sealed class AvifConformanceTests
             applyFilmGrain: true,
             CancellationToken.None
         );
+        image.Identify(CancellationToken.None);
         JsonElement facts = row.GetProperty("facts");
         bool hasFacts = facts.ValueKind == JsonValueKind.Object && !facts.TryGetProperty("error", out _);
         if (hasFacts)
@@ -145,6 +143,35 @@ public sealed class AvifConformanceTests
         }
     }
 
+    // libavif decodes no iden (it is not among read.c's derived items), so an iden's oracle is its source item's own
+    // payload: the assembled planes, with grain and without, equal dav1d's planes of that item.
+    [Theory]
+    [InlineData("gen-iden")]
+    [InlineData("gen-iden-irot")]
+    public void An_iden_composes_its_source_items_reference_planes(string id)
+    {
+        using var corpus = AvifCorpus.Load(Corpus);
+        JsonElement row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == id);
+        byte[] file = AvifCorpus.ReadFile(Corpus, corpus, row);
+        JsonElement source = Assert.Single(row.GetProperty("payloads").EnumerateArray());
+        JsonElement reference = Assert.Single(source.GetProperty("frames").EnumerateArray());
+        foreach ((bool grain, string name) in new[] { (true, "grain"), (false, "noGrain") })
+        {
+            AvifImage image = AvifImage.Open(
+                ByteSource.FromMemory(file),
+                new HeifDecodeBudget(DecodeLimits.Default),
+                applyFilmGrain: grain,
+                CancellationToken.None
+            );
+            HeifIdentityNode iden = Assert.IsType<HeifIdentityNode>(image.Description!.Primary);
+            YuvPlanes planes = image.Composer!.ComposePlanes(iden, null, CancellationToken.None).Planes;
+            JsonElement expected = reference.GetProperty(name);
+            Assert.True(Md5(planes.Y, planes.LumaDepth) == expected.GetProperty("y").GetString(), $"{id}: Y ({name}) differs");
+            Assert.True(Md5(planes.U, planes.ChromaDepth) == Text(expected, "u"), $"{id}: U ({name}) differs");
+            Assert.True(Md5(planes.V, planes.ChromaDepth) == Text(expected, "v"), $"{id}: V ({name}) differs");
+        }
+    }
+
     // An ImageInfo without the members record equality compares by reference.
     private static ImageInfo Plain(ImageInfo info) => info with { Warnings = [], IccProfile = null, Exif = null, Xmp = null };
 
@@ -166,7 +193,7 @@ public sealed class AvifConformanceTests
 
         (YuvPlanes trackColour, YuvPlanes? trackAlpha) = image.TrackPlanes(frame, CancellationToken.None);
         bool premultiplied = image.Colour!.PremultipliedById != 0 && image.Colour.PremultipliedById == image.Alpha?.Id;
-        return (trackColour, trackAlpha, premultiplied, new HeifTransforms(null, 1));
+        return (trackColour, trackAlpha, premultiplied, image.TrackTransforms!);
     }
 
     // The payload row of the primary item when it shows one frame.
