@@ -215,7 +215,6 @@ class CaseTests(unittest.TestCase):
         self.assertTrue(all(p.startswith("tests/assets/verification/benchmark/png/images/kodim") for p in paths[:-1]))
 
 
-@unittest.skipUnless(references_built(), "hevc_build.py's references are not built")
 class ProbeTests(unittest.TestCase):
     def test_the_quarters_of_a_phone_photograph_in_512_tiles(self):
         self.assertEqual([g.probe_layout(q) for q in (1, 2, 3, 4)],
@@ -232,6 +231,7 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(all(heif.items[t]["hidden"] for t in tiles))
 
 
+@unittest.skipUnless(references_built(), "hevc_build.py's references are not built")
 class ReferenceTests(unittest.TestCase):
     def test_a_file_with_depth_is_referenced_by_dec265_and_libheif(self):
         tools = g.Tools()
