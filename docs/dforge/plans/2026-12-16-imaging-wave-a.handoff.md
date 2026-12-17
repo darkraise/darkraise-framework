@@ -1,4 +1,4 @@
-# Imaging wave A handoff 32 — 2026-12-18
+# Imaging wave A handoff 33 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -12,15 +12,16 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `491274c54` (phase 7b); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-20 done; next is phase 21, HEIC phase 8 (SIMD
-  and NativeAOT) of `docs/dforge/plans/2026-12-16-heic-decode.md`: D14's kernels in `Heic/Hevc/Simd` at three widths,
-  `tests/Darkraise.AotTests/Modules/HeicChecks.cs`, `SimdChecks.Hevc.cs`, the four pinned counts in
-  `.github/workflows/portable-tests.yml` and `ci.yml`. First step: mark phase 21 / HEIC phase 8 `(building from <head>)`
-  in both plans and commit, then read D14 (HEIC plan line 213) and the AVIF SIMD and AOT checks it mirrors.
-- `HeicCodec` is already in `CodecChecks.Codecs` and the registry check's built-ins (7b); the guard test
-  `ModuleGuardTests.Every_codec_in_core_is_checked` lists it among codecs with no check of their own, a line phase 8
-  removes when `HeicChecks` covers it (the expected list at `tests/Darkraise.Tests/Aot/ModuleGuardTests.cs` ~line 116).
+  `8eb7097be` (phase 21, HEIC phase 8); nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-21 done; next is phase 22, HEIC phase 9
+  (untrusted input, fuzz, documentation) of `docs/dforge/plans/2026-12-16-heic-decode.md`: the two fuzz targets
+  `fuzz.heic-decode` and `fuzz.hevc-stream` (D15) in `tests/Darkraise.Imaging.Testing/Fuzzing/`, their seeds under
+  `tests/assets/verification/fuzz/`, `register.json` and the `ci.yml` seed lines; limits, cancellation, threading,
+  peak-input and README tests in `tests/Darkraise.Tests/Imaging/Codecs/Heic/`; the `heic` README section (D16) and
+  CLAUDE.md's codec sentence and module list. First step: mark phase 22 / HEIC phase 9 `(building from <head>)` in both
+  plans and commit, then read D15 and D16 (HEIC plan lines 216-235) and the AVIF fuzz targets and README test they
+  mirror.
+- The HEVC kernels are in `src/Darkraise/Imaging/Codecs/Heic/Hevc/Simd`, forced per thread with `HevcSimd.Force`.
 - The 140 `hevc-jctvc` streams are materialized in this checkout's ignored `conformance/hevc-jctvc/cases/`. HM,
   libheif, libde265 and x265 are built in `~/.cache/darkraise-tools/hevc/HM-18.0-libheif-1.23.7-de265-1.1.3-9fec5d9d02ed/`.
 - The AVIF plan stays open until the owner accepts its report.
@@ -29,21 +30,21 @@
 
 ```bash
 f="tools/test.sh --project core"
-$f "FullyQualifiedName~Aot|FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector|FullyQualifiedName~Heic.Hevc.FilterVector"  # phase 8's check
+$f "FullyQualifiedName~Heic|FullyQualifiedName~Fuzz|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~ModuleGuard"  # phase 9's check
+DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Codecs.Heic|FullyQualifiedName~CodecRegistryOperation|FullyQualifiedName~Serving.ServeBudgetTests"  # 4,515 passed after phase 8
 export AOT_OUT=/var/tmp/aot-heic; systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2'
-"$AOT_OUT/darkraise-aot" --module Imaging/Codecs/Heic --expect v128
-DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Codecs.Heic|FullyQualifiedName~CodecRegistryOperation|FullyQualifiedName~Serving.ServeBudgetTests"  # phase 7's check, 4,512 passed
+"$AOT_OUT/darkraise-aot" --expect v128 --minimum-expected-checks 194
 tools/warnings.sh core Imaging/Codecs/Heic/
+python3 tools/tool-tests.py tools/tests/test_workflows.py   # after any ci.yml change
 csharpier format <the changed files by name>
 ```
 
 ## Done and checked
 
-- Phase 7 done (`50649c89d`, `491274c54`). Its check under the commit gate: 4,512 passed, 285 skipped, 0 failed.
-- The `heic` serving row (fixed 0, row multiple 5, divisor 1) in `serving-memory.json` and `ServingDecoderTable`;
-  `MemoryProbeTests`, `ServeBudgetTests`, `ModuleGuardTests` and `CheckRegistryTests`: 220 passed, 6 skipped,
-  1 failed (`Every_module_folder_has_a_check`: `Models/Editing`, from `master`). `-c Release ServeBudgetTests`: 15 passed.
-- `ServeRobustnessTests` alone: 24 passed; the wide run's `Cancel_within_100ms` failure was load, not HEIC.
+- Phase 8 done (`8eb7097be`). Its check: 3,722 passed, 1 failed (`Every_module_folder_has_a_check`: `Models/Editing`,
+  from `master`); the NativeAOT app: `--module Imaging/Codecs/Heic --expect v128` 8 passed, whole app 194 passed.
+- After phase 8, under the commit gate, the phase 7 check: 4,515 passed, 285 skipped, 0 failed; the 140 `hevc-jctvc`
+  streams under the nightly gate: 140 passed; warnings 0; workflow tool tests 107 passed.
 
 ## Not verified
 
@@ -74,4 +75,4 @@ csharpier format <the changed files by name>
 
 ## Next
 
-1. Mark phase 21 (HEIC phase 8) building in both plans, then read D14 and build the HEVC SIMD kernels.
+1. Mark phase 22 (HEIC phase 9) building in both plans, then read D15 and D16 and build the fuzz targets and tests.
