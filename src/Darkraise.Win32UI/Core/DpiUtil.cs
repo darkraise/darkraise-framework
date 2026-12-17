@@ -13,9 +13,13 @@ internal static class DpiUtil
     {
         if (hwnd == IntPtr.Zero)
             return 1f;
-        uint dpi = NativeMethods.GetDpiForWindow(hwnd);
+        uint dpi = WindowDpi(hwnd);
         return dpi == 0 ? 1f : dpi / 96f;
     }
+
+    /// <summary>GetDpiForWindow, or the scale a driven process asked for (<see cref="Controls.Window.DrivenMonitorScale"/>).</summary>
+    internal static uint WindowDpi(IntPtr hwnd) =>
+        Controls.Window.DrivenMonitorScale is { } scale ? (uint)MathF.Round(96f * scale) : NativeMethods.GetDpiForWindow(hwnd);
 
     /// <summary>UI scale for content hosted by <paramref name="hwnd"/>: the monitor scale times the app zoom.
     /// With no usable handle the monitor part is 1.0, so windowless measurement still follows zoom.</summary>

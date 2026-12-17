@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "sources": {
+    "script": {
+      "origin": "made for the tests by tools/assets/fixtures.py, which writes every byte itself (tools/assets/fixtures.py --check compares them)",
+      "licence": "MIT, as this repository (LICENSE)"
+    },
+    "script-encoded": {
+      "origin": "made for the tests by tools/assets/fixtures.py --encoded: a picture or a tone the script computes, encoded by Pillow 12.1.1 (jpg) or by libsndfile 1.2.2 through soundfile 0.14.0 (ogg, mp3)",
+      "licence": "MIT, as this repository (LICENSE)"
+    }
+  },
+  "files": {
+    "bmp/picture.bmp": "script",
+    "dds/bc1-mips.dds": "script",
+    "dds/bgra8.dds": "script",
+    "fbx/cube.fbx": "script",
+    "gif/quadrants.gif": "script",
+    "glb/quad.glb": "script",
+    "gltf/triangle.gltf": "script",
+    "jpg/picture.jpg": "script-encoded",
+    "mp3/tone.mp3": "script-encoded",
+    "ogg/tone.ogg": "script-encoded",
+    "png/picture.png": "script",
+    "svg/landscape.svg": "script",
+    "wav/tone.wav": "script",
+    "wavefront/cube.mtl": "script",
+    "wavefront/cube.obj": "script"
+  }
+}

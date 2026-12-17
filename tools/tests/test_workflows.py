@@ -957,6 +957,13 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi', fetch
         )
         self.assertIn(
+            'if [ "$FUZZ" = dds-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.dds)"; fi', fetch
+        )
+        self.assertIn(
+            'if [ "$FUZZ" = vorbis-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi', fetch
         )
         for simple in ("bmp", "ico", "tga", "pnm", "qoi"):
@@ -970,6 +977,14 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
+            'if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi',
+            'if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi',
+            'if [ "$FUZZ" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds); fi',
+            'if [ "$FUZZ" = wav-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/wav-decode/seeds); fi',
+            'if [ "$FUZZ" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds); fi',
+            'if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi',
+            'if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi',
+            'if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi',
             'if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi',
         ] + [
             f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
@@ -1444,7 +1459,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
-    FILTER = "--not-trait Category=Timing --minimum-expected-tests 4152"
+    FILTER = "--not-trait Category=Timing --minimum-expected-tests 5821"
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod

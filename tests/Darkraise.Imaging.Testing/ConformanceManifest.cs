@@ -21,6 +21,8 @@ public sealed record ConformanceCase(
     int? LoopCount = null,
     IReadOnlyList<long>? DelayTicks = null,
     IReadOnlyList<string>? Warnings = null,
+    // References of frames decoded one by one through Decode (DDS sub-images), where Frames are DecodeFrames' frames.
+    IReadOnlyList<string>? SubImages = null,
     string? PixelFormat = null,
     IReadOnlyList<SizeI>? FrameSizes = null,
     IReadOnlyList<string>? Groups = null,
@@ -105,6 +107,7 @@ public sealed record ConformanceManifest(
                 c.LoopCount,
                 c.DelayTicks,
                 c.Warnings,
+                c.SubImages,
                 c.PixelFormat,
                 c.FrameSizes?.Select(size => FrameSize(size, path)).ToArray(),
                 c.Groups,

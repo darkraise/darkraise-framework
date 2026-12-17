@@ -62,6 +62,21 @@ public static partial class View
     /// <summary>Creates a data grid with columns, sorting, selection, and inline cell editing.</summary>
     public static DataGridBuilder DataGrid() => new();
 
+    /// <summary>Creates a virtualised grid or list of thumbnails over any number of items.</summary>
+    public static ThumbnailGridBuilder ThumbnailGrid() => new();
+
+    /// <summary>Creates an <see cref="ImageInspectorBuilder"/>.</summary>
+    public static ImageInspectorBuilder ImageInspector() => new();
+
+    /// <summary>Creates a <see cref="WaveformViewBuilder"/>.</summary>
+    public static WaveformViewBuilder WaveformView() => new();
+
+    /// <summary>Creates a <see cref="ModelViewBuilder"/>: a 3D model under an orbit camera.</summary>
+    public static ModelViewBuilder ModelView() => new();
+
+    /// <summary>Creates a <see cref="ModelInspectorBuilder"/>: the tree of what a model holds.</summary>
+    public static ModelInspectorBuilder ModelInspector() => new();
+
     /// <summary>Creates a node graph, optionally from a preset such as <c>GraphOptions.DrawIo()</c>.</summary>
     public static NodeGraphBuilder NodeGraph(GraphOptions? options = null) => options is null ? new() : new(options);
 

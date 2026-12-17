@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
@@ -35,8 +36,8 @@ public sealed class CodecRegistry
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
     /// <summary>
-    /// A registry of the built-in PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM and QOI codecs and the encode-only AVIF
-    /// codec at <see cref="CodecPriority.Default"/>.
+    /// A registry of the built-in PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI and DDS codecs and the encode-only
+    /// AVIF codec at <see cref="CodecPriority.Default"/>.
     /// </summary>
     /// <remarks>
     /// Codecs of equal priority resolve in the order they were added, so a host codec for one of these formats, such as
@@ -55,6 +56,7 @@ public sealed class CodecRegistry
             .Add(new TgaCodec())
             .Add(new PnmCodec())
             .Add(new QoiCodec())
+            .Add(new DdsCodec())
             .Add(new AvifCodec())
             .Build();
 

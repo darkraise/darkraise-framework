@@ -42,6 +42,23 @@ public static class PathspecArguments
         return (["--pathspec-from-file=-", "--pathspec-file-nul"], Encoding.UTF8.GetBytes(input.ToString()));
     }
 
+    // Every path of the work tree, from the top whatever the command directory, except the given literal paths; always
+    // on stdin, since the exclusions can be many.
+    public static (IReadOnlyList<string> Arguments, ReadOnlyMemory<byte> StandardInput) BuildAllExcept(
+        IReadOnlyList<string> excluded
+    )
+    {
+        ArgumentNullException.ThrowIfNull(excluded);
+        var input = new StringBuilder(":(top)\0");
+        foreach (var path in excluded)
+        {
+            if (string.IsNullOrEmpty(path) || path.Contains('\0'))
+                throw new ArgumentException("Paths must be non-empty and must not contain NUL.", nameof(excluded));
+            input.Append(":(exclude,top,literal)").Append(path).Append('\0');
+        }
+        return (["--pathspec-from-file=-", "--pathspec-file-nul"], Encoding.UTF8.GetBytes(input.ToString()));
+    }
+
     // False for a path git normalizes even inside a literal pathspec, which can make it name the work-tree root and so
     // every file: ".", "./", "a/..", an absolute path, and on Windows "C:" or the same forms with '\'. A path with an
     // empty, "." or ".." segment is refused; one trailing separator (a directory entry) is allowed.

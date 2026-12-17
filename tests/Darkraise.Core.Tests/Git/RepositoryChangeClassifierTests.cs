@@ -144,10 +144,23 @@ public sealed class RepositoryChangeClassifierTests
     [Fact]
     public void Watch_roots_cover_the_work_tree_and_any_git_dir_outside_it()
     {
-        Assert.Equal(new[] { @"C:\repo" }, RepositoryChangeClassifier.WatchRoots(Normal));
-        Assert.Equal(new[] { @"C:\wt", @"C:\repo\.git" }, RepositoryChangeClassifier.WatchRoots(Linked));
-        Assert.Equal(new[] { @"C:\super\mod", @"C:\super\.git\modules\mod" }, RepositoryChangeClassifier.WatchRoots(Submodule));
-        Assert.Equal(new[] { @"C:\bare.git" }, RepositoryChangeClassifier.WatchRoots(Bare));
+        Assert.Equal(
+            new WatchRoot[] { new(@"C:\repo", WatchRootKind.WorkTree), new(@"C:\repo\.git", WatchRootKind.Git) },
+            RepositoryChangeClassifier.WatchRoots(Normal)
+        );
+        Assert.Equal(
+            new WatchRoot[] { new(@"C:\wt", WatchRootKind.WorkTree), new(@"C:\repo\.git", WatchRootKind.Git) },
+            RepositoryChangeClassifier.WatchRoots(Linked)
+        );
+        Assert.Equal(
+            new WatchRoot[]
+            {
+                new(@"C:\super\mod", WatchRootKind.WorkTree),
+                new(@"C:\super\.git\modules\mod", WatchRootKind.Git),
+            },
+            RepositoryChangeClassifier.WatchRoots(Submodule)
+        );
+        Assert.Equal(new WatchRoot[] { new(@"C:\bare.git", WatchRootKind.Git) }, RepositoryChangeClassifier.WatchRoots(Bare));
     }
 
     [Theory]
@@ -264,7 +277,13 @@ public sealed class RepositoryChangeClassifierTests
             RefStorage.Files
         );
 
-        Assert.Equal(new[] { "/home/u/repo" }, RepositoryChangeClassifier.WatchRoots(ordinary));
-        Assert.Equal(new[] { "/home/u/wt", "/home/u/repo/.git" }, RepositoryChangeClassifier.WatchRoots(linked));
+        Assert.Equal(
+            new[] { "/home/u/repo", "/home/u/repo/.git" },
+            RepositoryChangeClassifier.WatchRoots(ordinary).Select(root => root.Path)
+        );
+        Assert.Equal(
+            new[] { "/home/u/wt", "/home/u/repo/.git" },
+            RepositoryChangeClassifier.WatchRoots(linked).Select(root => root.Path)
+        );
     }
 }

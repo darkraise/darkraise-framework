@@ -1,0 +1,34 @@
+f: 0ef
+TextureImporter:
+  serirsio3
+  spriteMode: 2
+  ê0}
+  textureType: 8
+  spriteSheet:
+   sion: 2
+    sprites:
+    - seri
+      name: hero_0
+      rect:
+        seriarsion: 2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+   
+     ysicsShape: []
+    - serializedVersion: 4
+      name: hero_1
+      rect:
+        seriaion: 4
+        x: 16
+        y: 0
+        width: 32
+        height: 8
+      alignment:1
+      rect:
+         sproats:
+    - serializedVersion: 2
+      name: hÿero_0
+      rect:
+        sero_0: 1

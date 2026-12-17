@@ -13,6 +13,8 @@ public sealed class CodeDocument
     private readonly List<string> _lines = [""];
     private string? _text = "";
 
+    internal int WholeTextJoinsForTest { get; private set; }
+
     /// <summary>
     /// Raised after the document's text changes, carrying the affected line span so a consumer can
     /// re-tokenize incrementally instead of rebuilding the whole document.
@@ -25,7 +27,15 @@ public sealed class CodeDocument
     /// </summary>
     public string Text
     {
-        get => _text ??= string.Join('\n', _lines);
+        get
+        {
+            if (_text is null)
+            {
+                _text = string.Join('\n', _lines);
+                WholeTextJoinsForTest++;
+            }
+            return _text;
+        }
         set => SetText(value);
     }
 
@@ -40,7 +50,7 @@ public sealed class CodeDocument
     {
         text ??= "";
 
-        // Store the normalized form, not the input verbatim: every later edit rebuilds _text by
+        // Store the normalized form, not the input verbatim: a read after an edit rebuilds _text by
         // joining lines with a bare LF, so keeping CRLF here made Text silently change line
         // endings the first time the document was touched.
         _text = text.Replace("\r\n", "\n").Replace('\r', '\n');

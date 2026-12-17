@@ -327,8 +327,9 @@ public class FrameSchedulerTests
             Assert.True(window.PendingWholeWindowForTest, $"{mover}: pending {window.PendingDirtyForTest}");
             return;
         }
+        Assert.False(window.PendingWholeWindowForTest, $"{mover}: a tick repainted the whole window");
         Assert.True(
-            window.PendingWholeWindowForTest || (window.PendingDirtyForTest is { } dirty && Contains(dirty, box)),
+            window.PendingDirtyForTest is { } dirty && Contains(dirty, box),
             $"{mover}: pending {window.PendingDirtyForTest} does not cover {box}"
         );
     }

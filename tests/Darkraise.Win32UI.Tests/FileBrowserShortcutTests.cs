@@ -68,6 +68,20 @@ public sealed class FileBrowserShortcutTests : IDisposable
     }
 
     [Fact]
+    public void F4_OpensTheAddressEditor_AndEscapePreservesLocation()
+    {
+        var view = ListFocusedView(out var dir);
+        Assert.False(view.HandleShortcut(0x73, ctrl: true));
+        Assert.True(view.HandleShortcut(0x73, ctrl: false));
+        Assert.True(view.IsEditingPathForTest);
+        Assert.Equal(dir, view.PathEditorForTest!.Text);
+        view.PathEditorForTest.Text = "invalid path";
+        view.PathEditorForTest.HandleEscapeKey();
+        Assert.False(view.IsEditingPathForTest);
+        Assert.Equal(dir, view.CurrentDirForTest);
+    }
+
+    [Fact]
     public void F2_OnASingleSelectedRow_OpensTheRenameEditor()
     {
         var view = ListFocusedView(out _, "a.txt");

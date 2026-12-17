@@ -27,10 +27,10 @@ public sealed class RandomHistoryCrossCheckTests : IDisposable
             await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, revisions);
 
         await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
-        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
         foreach (var revisions in revisionSets)
-            await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, revisions);
-        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, maxCount: 7);
+            await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, revisions, incremental: true);
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, maxCount: 7, incremental: true);
     }
 
     public void Dispose() => _environment.Dispose();

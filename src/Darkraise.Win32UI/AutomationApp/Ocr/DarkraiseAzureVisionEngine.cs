@@ -160,7 +160,7 @@ public class AzurePoint
     public int y { get; set; }
 }
 
-// Source-generated metadata for the Azure Vision response shapes so deserialization works under
+// Source-generated metadata for the Azure Vision request and response shapes to support
 // trimming / NativeAOT. Mirrors the implicit System.Net.Http.Json web defaults (camelCase naming,
 // case-insensitive matching) previously used by the reflection-based ReadFromJsonAsync<T> overload.
 [JsonSourceGenerationOptions(
@@ -169,6 +169,7 @@ public class AzurePoint
     NumberHandling = JsonNumberHandling.AllowReadingFromString
 )]
 [JsonSerializable(typeof(AzureOcrResponse))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(ReadResult))]
 [JsonSerializable(typeof(AzureOcrBlock))]
 [JsonSerializable(typeof(AzureOcrText))]

@@ -1,9 +1,10 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Git.Objects;
 
-// Not thread-safe: one session serves one query batch on one thread.
+// Not thread-safe: one session serves one read, one caller at a time.
 public sealed class ObjectReadSession : IDisposable
 {
     // git writes chains of at most 4095; anything longer is a corrupt pack or a reference-delta cycle.
@@ -82,6 +83,8 @@ public sealed class ObjectReadSession : IDisposable
             _cache.Clear();
         _lastHit = null;
         _pending.Clear();
+        if (_run is not null)
+            ArrayPool<byte>.Shared.Return(_run);
         _run = null;
         _hash.Dispose();
     }
@@ -193,7 +196,13 @@ public sealed class ObjectReadSession : IDisposable
         var start = located[first].Offset;
         var length = (int)(located[last].End - start);
         if (_run is null || _run.Length < length)
-            _run = new byte[length];
+        {
+            if (_run is not null)
+                ArrayPool<byte>.Shared.Return(_run);
+            // No run exceeds RunLimit, so a first rental of that size lasts the session.
+            _run = ArrayPool<byte>.Shared.Rent(Math.Max(length, RunLimit));
+            _database.CountRunRent();
+        }
         pack.ReadExactlyAt(start, _run.AsSpan(0, length));
         for (var k = first; k <= last; k++)
         {
@@ -381,7 +390,9 @@ public sealed class ObjectReadSession : IDisposable
             if (!Directory.Exists(packDirectory))
                 continue;
 
-            foreach (var indexPath in ObjectDirectories.GetFiles(packDirectory, "*.idx"))
+            var indexPaths = ObjectDirectories.GetFiles(packDirectory, "*.idx");
+            _database.Prune(packDirectory, indexPaths);
+            foreach (var indexPath in indexPaths)
             {
                 // A pack the multi-pack-index covers opens only when a lookup lands in it.
                 if (_knownIndexes.Contains(indexPath) || _coveredIndexes.Contains(indexPath))
@@ -403,7 +414,7 @@ public sealed class ObjectReadSession : IDisposable
         foreach (var directory in _database.Directories)
         {
             var packDirectory = Path.Combine(directory, "pack");
-            var index = MultiPackIndex.TryRead(packDirectory);
+            var index = _database.ReadMultiPackIndex(packDirectory);
             if (index is null)
                 continue;
             _multiPackIndexes.Add((packDirectory, index));

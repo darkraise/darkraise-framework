@@ -636,6 +636,13 @@ public partial class TextBox : Control, IFrameTickable
     /// </summary>
     public bool SubmitConsumesEnter { get; set; } = true;
 
+    /// <summary>
+    /// Whether a <see cref="Cancelled"/> handler keeps Escape at this field (the default). Set false on a
+    /// field whose handler only restores its own value, so the key continues to the enclosing dialog,
+    /// drawer or popover.
+    /// </summary>
+    public bool CancelConsumesEscape { get; set; } = true;
+
     /// <summary>Forwards Enter to the owner window's <see cref="InputRouter.HandleEnter"/>, starting
     /// at this control, the way <see cref="HandleEscapeKey"/> forwards Escape.</summary>
     internal bool HandleEnterKey() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleEnter(this) == true;
@@ -747,6 +754,8 @@ public partial class TextBox : Control, IFrameTickable
         if (Cancelled is { } cancel)
         {
             cancel();
+            if (!CancelConsumesEscape && !IsDisposed)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleEscape(this);
             return true;
         }
         return (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleEscape(this) == true;
@@ -1360,7 +1369,7 @@ public partial class TextBox : Control, IFrameTickable
         base.OnGotFocus();
         _editHasFocus = true;
         if (_editHandle != IntPtr.Zero)
-            NativeMethods.SetFocus(_editHandle);
+            Window.TakeNativeFocus(_editHandle);
         OwnerWindow?.RegisterCaretBlinker(this);
         _caretBlinkRegistrar = OwnerWindow;
         InvalidateBoxStyle(animate: false);
@@ -1532,7 +1541,7 @@ public partial class TextBox : Control, IFrameTickable
         if (_editHandle == IntPtr.Zero)
             return;
 
-        NativeMethods.SetFocus(_editHandle); // target this field for the clipboard/selection commands
+        Window.TakeNativeFocus(_editHandle); // target this field for the clipboard/selection commands
 
         int selStart = 0,
             selEnd = 0;
@@ -1587,7 +1596,7 @@ public partial class TextBox : Control, IFrameTickable
         );
 
         var parent = (OwnerWindow ?? FindOwnerWindow())?.Handle ?? IntPtr.Zero;
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         menu.Show(parent, pt.X, pt.Y, this);
     }
 

@@ -109,6 +109,17 @@ public partial class ContainerControl : Control
         index = Math.Clamp(index, 0, _children.Count);
         _children.Insert(index, child);
         InvalidatePaintSummary();
+        Attach(child);
+
+        using (FrameTimer.EnterLayout(this))
+            PerformLayout();
+        PendingHostLayout.Clear(this);
+        RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
+    }
+
+    private void Attach(Control child)
+    {
         child.Parent = this; // Parent's setter bumps the host-surface generation
 
         if (child.IsVisualNode || IsVisualNode || OwnerWindow is not null)
@@ -142,6 +153,11 @@ public partial class ContainerControl : Control
                 }
             }
         }
+    }
+
+    public void Remove(Control child)
+    {
+        RemoveAndDispose(child);
 
         using (FrameTimer.EnterLayout(this))
             PerformLayout();
@@ -150,7 +166,42 @@ public partial class ContainerControl : Control
         InvalidateHostWhole();
     }
 
-    public void Remove(Control child)
+    /// <summary>
+    /// Makes the children exactly <paramref name="children"/>, in that order, with one layout however many
+    /// change. A child that is not in the sequence is removed and disposed as <see cref="Remove"/> does, one
+    /// that is in both stays attached as it is, and a new one is attached as <see cref="Insert"/> does.
+    /// </summary>
+    /// <param name="children">The new children: no null and no control twice.</param>
+    /// <exception cref="ArgumentException">A child is null or named twice; nothing has changed.</exception>
+    public void ReplaceChildren(IEnumerable<Control> children)
+    {
+        ArgumentNullException.ThrowIfNull(children);
+        Control[] next = [.. children];
+        var wanted = new HashSet<Control>(ReferenceEqualityComparer.Instance);
+        foreach (var child in next)
+            if (child is null || !wanted.Add(child))
+                throw new ArgumentException("The new children must hold no null and no control twice.", nameof(children));
+
+        var held = new HashSet<Control>(_children, ReferenceEqualityComparer.Instance);
+        foreach (var child in held)
+            if (!wanted.Contains(child))
+                RemoveAndDispose(child);
+
+        _children.Clear();
+        _children.AddRange(next);
+        foreach (var child in next)
+            if (!held.Contains(child))
+                Attach(child);
+
+        InvalidatePaintSummary();
+        using (FrameTimer.EnterLayout(this))
+            PerformLayout();
+        PendingHostLayout.Clear(this);
+        RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
+    }
+
+    private void RemoveAndDispose(Control child)
     {
         ReleaseFocusWithin(child);
         _children.Remove(child);
@@ -163,12 +214,6 @@ public partial class ContainerControl : Control
         // Dispose the child tree — releases cached COM resources (Icon paths, bindings,
         // native child HWNDs), unregisters from FrameScheduler, cleans up event handlers.
         DisposeTree(child);
-
-        using (FrameTimer.EnterLayout(this))
-            PerformLayout();
-        PendingHostLayout.Clear(this);
-        RequestHostLayoutIfNeeded();
-        InvalidateHostWhole();
     }
 
     /// <summary>
@@ -319,7 +364,8 @@ public partial class ContainerControl : Control
         {
             if (ReferenceEquals(control, subtree))
             {
-                router!.SetFocus(null);
+                router!.FocusMayBeLost();
+                router.SetFocus(null);
                 return;
             }
         }
@@ -488,8 +534,12 @@ public partial class ContainerControl : Control
         }
         else
         {
+            // A hidden child keeps its last bounds: showing it requests the layout that places it.
             foreach (var child in _children)
-                ArrangeFill(child, bounds);
+            {
+                if (child.Visible)
+                    ArrangeFill(child, bounds);
+            }
         }
     }
 

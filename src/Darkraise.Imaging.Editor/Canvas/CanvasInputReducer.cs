@@ -74,13 +74,9 @@ public sealed class CanvasInputReducer
     /// the key-up that would otherwise close the latch; and from CanvasControl.ResetInput, when the
     /// active document changes underneath the canvas.
     ///
-    /// This does NOT cover capture loss: the framework surfaces WM_CAPTURECHANGED only inside the
-    /// popup families, never to an ordinary control, and there is no other capture-loss hook this
-    /// type is reset from. A middle-drag interrupted by a modal or by alt-tab (which moves OS focus
-    /// without the framework ever clearing router focus) leaves the pan anchor armed, so hover moves
-    /// keep panning the picture with no button held until the next click clears it. Closing that gap
-    /// means reconciling the anchor against the real button state, the way Space is already
-    /// reconciled in SyncInput — left for a later version.
+    /// Also called from CanvasControl.HandleCaptureLost, when something outside the window takes the mouse
+    /// capture mid-drag (another application comes to the front). Both first end the press in hand through
+    /// <see cref="Interrupt"/>, so a tool is never left with a drag whose release will not come.
     /// </summary>
     public void Reset()
     {
@@ -158,6 +154,28 @@ public sealed class CanvasInputReducer
         }
 
         return new CanvasInputOutcome(CanvasInputEffect.EndCapture | CanvasInputEffect.ToolPointerUp, view, pointer);
+    }
+
+    /// <summary>
+    /// Ends the press in hand where the pointer was last seen, as its release would have: the mouse-up will not
+    /// arrive. An outcome with no effect when no button is held.
+    /// </summary>
+    public CanvasInputOutcome Interrupt(CanvasViewState view, int x, int y, KeyModifiers modifiers)
+    {
+        var button = _heldButton switch
+        {
+            PointerButton.Left => MouseButton.Left,
+            PointerButton.Right => MouseButton.Right,
+            PointerButton.Middle => MouseButton.Middle,
+            _ => (MouseButton?)null,
+        };
+        return button is { } held
+            ? MouseUp(view, held, x, y, modifiers)
+            : new CanvasInputOutcome(
+                CanvasInputEffect.None,
+                view,
+                Pointer(view, ToPhysical(x, y), PointerButton.None, modifiers, 0)
+            );
     }
 
     public CanvasInputOutcome Wheel(CanvasViewState view, in MouseWheelInput e)

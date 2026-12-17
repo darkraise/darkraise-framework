@@ -248,6 +248,93 @@ public static class Clipboard
         }
     }
 
+    /// <summary>
+    /// Puts an image on the clipboard as a PNG file (the registered format "PNG", which keeps transparency) and as a
+    /// 32-bit bitmap with alpha (CF_DIBV5, from which Windows makes CF_DIB and CF_BITMAP), in one update. The pixels are
+    /// premultiplied BGRA8 rows, top-down, unpadded; both forms carry them with straight alpha. Returns false, leaving the
+    /// clipboard as it was, when a block cannot be prepared or the clipboard stays busy.
+    /// </summary>
+    /// <exception cref="ArgumentException">The pixels are not <paramref name="width"/> by <paramref name="height"/>.</exception>
+    public static bool SetImage(ReadOnlySpan<byte> bgraPremultiplied, int width, int height)
+    {
+        byte[] png = ClipboardImage.Png(bgraPremultiplied, width, height);
+        byte[] dib = ClipboardImage.DibV5(bgraPremultiplied, width, height);
+        uint pngFormat = RegisterFormat("PNG");
+        return pngFormat != 0 && SetBlocks([(pngFormat, png), (NativeConstants.CF_DIBV5, dib)]);
+    }
+
+    // Every block is prepared before the clipboard is opened, so a failure there leaves the clipboard untouched.
+    private static bool SetBlocks((uint Format, byte[] Data)[] blocks)
+    {
+        var handles = new nint[blocks.Length];
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            handles[i] = GlobalBlock(blocks[i].Data);
+            if (handles[i] != 0)
+                continue;
+
+            for (int j = 0; j < i; j++)
+                NativeMethods.GlobalFree(handles[j]);
+            Debug.WriteLine("Clipboard.SetBlocks: a block could not be prepared; nothing written.");
+            return false;
+        }
+
+        if (!TryOpenClipboard())
+        {
+            foreach (nint handle in handles)
+                NativeMethods.GlobalFree(handle);
+            Debug.WriteLine("Clipboard.SetBlocks: OpenClipboard failed (clipboard busy); original contents left untouched.");
+            return false;
+        }
+
+        try
+        {
+            NativeMethods.EmptyClipboard();
+            bool all = true;
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                // The system owns an accepted block; only a refused one is still ours to free.
+                if (NativeMethods.SetClipboardData(blocks[i].Format, handles[i]) != 0)
+                    continue;
+
+                NativeMethods.GlobalFree(handles[i]);
+                Debug.WriteLine($"Clipboard.SetBlocks: SetClipboardData failed for format {blocks[i].Format}.");
+                all = false;
+            }
+
+            return all;
+        }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
+    }
+
+    private static nint GlobalBlock(byte[] data)
+    {
+        var handle = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)data.Length);
+        if (handle == 0)
+            return 0;
+
+        var pointer = NativeMethods.GlobalLock(handle);
+        if (pointer == 0)
+        {
+            NativeMethods.GlobalFree(handle);
+            return 0;
+        }
+
+        try
+        {
+            Marshal.Copy(data, 0, pointer, data.Length);
+        }
+        finally
+        {
+            NativeMethods.GlobalUnlock(handle);
+        }
+
+        return handle;
+    }
+
     // -------------------------------------------------------------------------
     // File drop list (CF_HDROP)
     // -------------------------------------------------------------------------

@@ -101,6 +101,60 @@ public partial class CodeDisplay
         _grpCaretCol;
     private bool _grpHadSelection;
 
+    private int _unitDepth;
+    private readonly List<TextChange> _unitChanges = [];
+    private bool _maxColsStale,
+        _matchesStale,
+        _hostLayoutStale;
+
+    internal int UndoLimitForTest { get; set; } = MaxUndo;
+
+    private readonly struct EditUnit(CodeDisplay owner) : IDisposable
+    {
+        public void Dispose() => owner.CloseEditUnit();
+    }
+
+    // Holds EditApplied back until the edit has placed its caret. An edit group's caret is written after EndEditGroup,
+    // so the group's callers open the unit, not the group. Nested units raise once, at the outermost close.
+    private EditUnit OpenEditUnit()
+    {
+        _unitDepth++;
+        return new EditUnit(this);
+    }
+
+    private void CloseEditUnit()
+    {
+        if (--_unitDepth > 0 || _unitChanges.Count == 0)
+            return;
+        RunStalePasses();
+        TextChange[] changes = [.. _unitChanges];
+        _unitChanges.Clear();
+        EditApplied?.Invoke(changes);
+    }
+
+    // The passes that walk the whole document, once per unit: after its last document change, and before the caret is
+    // placed, because placing it clamps the scroll to the widest line and Undo and Redo index the match list. The host
+    // layout measures with the widest line, so it runs last.
+    private void RunStalePasses()
+    {
+        if (_maxColsStale)
+        {
+            _maxColsStale = false;
+            RecomputeMaxCols();
+        }
+        if (_matchesStale)
+        {
+            _matchesStale = false;
+            RecomputeMatches();
+        }
+        if (_hostLayoutStale)
+        {
+            _hostLayoutStale = false;
+            using var pass = PassTimingsForTest?.Measure("HostLayout");
+            RequestHostLayout();
+        }
+    }
+
     private void BeginEditGroup()
     {
         _group = [];
@@ -115,6 +169,7 @@ public partial class CodeDisplay
     {
         var children = _group;
         _group = null;
+        RunStalePasses();
         if (children is null || children.Count == 0)
             return;
         _undo.Add(
@@ -129,7 +184,7 @@ public partial class CodeDisplay
                 Kind = EditKind.Other,
             }
         );
-        if (_undo.Count > MaxUndo)
+        if (_undo.Count > UndoLimitForTest)
             _undo.RemoveAt(0);
         _redo.Clear();
         _coalesceBroken = true;
@@ -177,6 +232,7 @@ public partial class CodeDisplay
             }
         );
 
+        using var unit = OpenEditUnit();
         BeginEditGroup();
         foreach (var caret in ordered)
         {
@@ -205,6 +261,7 @@ public partial class CodeDisplay
             }
         );
 
+        using var unit = OpenEditUnit();
         BeginEditGroup();
         foreach (var caret in ordered)
         {
@@ -261,11 +318,88 @@ public partial class CodeDisplay
     /// </summary>
     public void ReplaceLines(int startLine, int lineCount, IReadOnlyList<string> lines)
     {
+        if (LinesEdit(startLine, lineCount, lines) is not { } edit)
+            return;
+        EnsureInputLayout();
+        using var unit = OpenEditUnit();
+        _coalesceBroken = true;
+        _deferStateChanged = true;
+        try
+        {
+            ApplyEdit(edit.StartLine, edit.StartCol, edit.EndLine, edit.EndCol, edit.Insert, EditKind.Other);
+            MoveCaret(startLine, 0, false);
+        }
+        finally
+        {
+            _deferStateChanged = false;
+        }
+        RaiseStateChanged();
+    }
+
+    /// <summary>
+    /// Replace several ranges of whole lines as one undoable edit; each item means what <see cref="ReplaceLines"/> means
+    /// for it, and every <see cref="LineReplacement.Start"/> is a line number from before the call. The items must be in
+    /// ascending order and must not overlap. Works on a read-only editor. The caret goes to the start of the first item.
+    /// No-op when no item changes the text.
+    /// </summary>
+    /// <exception cref="ArgumentException">An item is out of order, overlaps the one before it, or starts outside the
+    /// document; nothing has changed.</exception>
+    public void ReplaceLinesBatch(IReadOnlyList<LineReplacement> replacements)
+    {
+        ArgumentNullException.ThrowIfNull(replacements);
+        long end = 0;
+        foreach (var item in replacements)
+        {
+            ArgumentNullException.ThrowIfNull(item, nameof(replacements));
+            ArgumentNullException.ThrowIfNull(item.Lines, nameof(replacements));
+            if (item.Count < 0 || item.Start < end || item.Start > _document.LineCount)
+                throw new ArgumentException(
+                    $"Lines {item.Start} + {item.Count} are out of order, overlap or lie outside the document.",
+                    nameof(replacements)
+                );
+            end = (long)item.Start + item.Count;
+        }
+        if (replacements.Count == 0)
+            return;
+
+        EnsureInputLayout();
+        using var unit = OpenEditUnit();
+        BeginEditGroup();
+        bool changed;
+        try
+        {
+            for (int i = replacements.Count - 1; i >= 0; i--)
+            {
+                if (
+                    LinesEdit(replacements[i].Start, replacements[i].Count, replacements[i].Lines) is { } edit
+                    && _document.GetTextRange(edit.StartLine, edit.StartCol, edit.EndLine, edit.EndCol) != edit.Insert
+                )
+                    ApplyGroupedEdit(edit.StartLine, edit.StartCol, edit.EndLine, edit.EndCol, edit.Insert);
+            }
+        }
+        finally
+        {
+            changed = _group!.Count > 0;
+            EndEditGroup();
+        }
+        if (!changed)
+            return;
+        _secondaryCarets.Clear();
+        MoveCaret(replacements[0].Start, 0, false);
+    }
+
+    // The text edit that replaces whole lines, or null when there is nothing to do.
+    private (int StartLine, int StartCol, int EndLine, int EndCol, string Insert)? LinesEdit(
+        int startLine,
+        int lineCount,
+        IReadOnlyList<string> lines
+    )
+    {
         int total = _document.LineCount;
         startLine = Math.Clamp(startLine, 0, total);
         lineCount = Math.Clamp(lineCount, 0, total - startLine);
         if (lineCount == 0 && lines.Count == 0)
-            return;
+            return null;
         string joined = string.Join('\n', lines);
         int sL,
             sC,
@@ -304,20 +438,7 @@ public partial class CodeDisplay
             (sL, sC, eL, eC) = (total - 1, LineLength(total - 1), total - 1, LineLength(total - 1));
             insert = "\n" + joined;
         }
-
-        EnsureInputLayout();
-        _coalesceBroken = true;
-        _deferStateChanged = true;
-        try
-        {
-            ApplyEdit(sL, sC, eL, eC, insert, EditKind.Other);
-            MoveCaret(Math.Min(startLine, _document.LineCount - 1), 0, false);
-        }
-        finally
-        {
-            _deferStateChanged = false;
-        }
-        RaiseStateChanged();
+        return (sL, sC, eL, eC, insert);
     }
 
     private int LineLength(int line) => _document.GetLine(line).Length;
@@ -332,6 +453,7 @@ public partial class CodeDisplay
 
         EnsureMetrics();
         EnsureTokens();
+        using var unit = OpenEditUnit();
 
         // Snapshot pre-edit selection so undo can restore the caret/selection exactly.
         var record = new EditRecord
@@ -359,6 +481,7 @@ public partial class CodeDisplay
         _editing = true;
         var (l, c) = _document.ReplaceRange(sL, sC, eL, eC, insert);
         _editing = false;
+        RunStalePasses();
         record.AfterLine = l;
         record.AfterCol = c;
 
@@ -383,7 +506,7 @@ public partial class CodeDisplay
         }
 
         _undo.Add(record);
-        if (_undo.Count > MaxUndo)
+        if (_undo.Count > UndoLimitForTest)
             _undo.RemoveAt(0);
     }
 
@@ -444,6 +567,7 @@ public partial class CodeDisplay
             return;
         var r = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
+        using var unit = OpenEditUnit();
 
         _editing = true;
         if (r.Children is { } children)
@@ -460,6 +584,7 @@ public partial class CodeDisplay
             _document.ReplaceRange(r.StartLine, r.StartCol, r.AfterLine, r.AfterCol, r.Removed);
         }
         _editing = false;
+        RunStalePasses();
         _redo.Add(r);
         _secondaryCarets.Clear(); // undo collapses multi-cursor back to a single caret
 
@@ -486,6 +611,7 @@ public partial class CodeDisplay
             return;
         var r = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
+        using var unit = OpenEditUnit();
 
         int l,
             c;
@@ -506,6 +632,7 @@ public partial class CodeDisplay
             (l, c) = _document.ReplaceRange(r.StartLine, r.StartCol, endL, endC, r.Inserted);
         }
         _editing = false;
+        RunStalePasses();
         _undo.Add(r);
         _secondaryCarets.Clear();
 
@@ -720,3 +847,9 @@ public partial class CodeDisplay
         RaiseStateChanged();
     }
 }
+
+/// <summary>
+/// One item of <see cref="CodeDisplay.ReplaceLinesBatch"/>: the <paramref name="Count"/> lines from
+/// <paramref name="Start"/> become <paramref name="Lines"/>.
+/// </summary>
+public sealed record LineReplacement(int Start, int Count, IReadOnlyList<string> Lines);

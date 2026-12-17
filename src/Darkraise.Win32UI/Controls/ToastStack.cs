@@ -36,6 +36,7 @@ public enum ToastStackBehavior
 internal sealed class ToastStack : Control, IFrameTickable
 {
     private static readonly Dictionary<(Window Owner, NotificationPosition Corner), ToastStack> _stacks = [];
+    private static readonly Lock _stacksGate = new();
 
     [ThemeExempt(
         "Sonner deck geometry: the 14px collapsed peek strip mirrors the web reference's lift amount — "
@@ -92,10 +93,14 @@ internal sealed class ToastStack : Control, IFrameTickable
     /// The new toast becomes the front card; existing members animate one depth deeper.</summary>
     public static ToastStack Adopt(Toast toast, Window owner, NotificationPosition corner)
     {
-        if (!_stacks.TryGetValue((owner, corner), out var stack))
+        ToastStack? stack;
+        lock (_stacksGate)
         {
-            stack = new ToastStack(owner, corner);
-            _stacks[(owner, corner)] = stack;
+            if (!_stacks.TryGetValue((owner, corner), out stack))
+            {
+                stack = new ToastStack(owner, corner);
+                _stacks[(owner, corner)] = stack;
+            }
         }
         toast.Stack = stack;
         stack._members.Add(new Member(toast));
@@ -117,7 +122,8 @@ internal sealed class ToastStack : Control, IFrameTickable
         if (stack._members.Count == 0)
         {
             stack.StopTick();
-            _stacks.Remove((stack._window, stack._corner));
+            lock (_stacksGate)
+                _stacks.Remove((stack._window, stack._corner));
         }
         else
         {
@@ -331,7 +337,14 @@ internal sealed class ToastStack : Control, IFrameTickable
         }
     }
 
-    internal static int RegistryCountForTest => _stacks.Count;
+    internal static int RegistryCountForTest
+    {
+        get
+        {
+            lock (_stacksGate)
+                return _stacks.Count;
+        }
+    }
 
     internal bool HoveredForTest => _hovered;
 

@@ -17,6 +17,20 @@ public static class GitStaging
         CancellationToken cancellationToken = default
     ) => RunWithPathsAsync(runner, layout, ["add"], paths, cancellationToken);
 
+    // Stage All without the paths a caller must not stage, such as conflicted ones: git add would mark them resolved.
+    public static Task<GitOperationResult> StageAllExceptAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        IReadOnlyList<string> excluded,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        var (pathspec, input) = PathspecArguments.BuildAllExcept(excluded);
+        return RunAsync(runner, layout, ["add", "--all", .. pathspec], input, cancellationToken);
+    }
+
     // reset rather than restore --staged: restore needs a HEAD commit, reset also works on an unborn branch.
     public static Task<GitOperationResult> UnstageAsync(
         GitRunner runner,

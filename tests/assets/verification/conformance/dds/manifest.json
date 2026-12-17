@@ -1,0 +1,518 @@
+{
+  "schemaVersion": 1,
+  "format": "dds",
+  "toleranceId": "conformance/dds",
+  "reference": {
+    "library": "Pillow",
+    "version": "12.1.1",
+    "compiler": "CPython 3.14.3",
+    "os": "Windows-11",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "a8l8-mips",
+      "input": "cases/a8l8-mips.dds",
+      "sha256": "c08806e7f6e6acded23e3c871511aca5382bc09470825d9c2e3dea990e9bb684",
+      "outcome": "decode",
+      "subImages": [
+        "references/a8l8-mips-0.pam",
+        "references/a8l8-mips-1.pam",
+        "references/a8l8-mips-2.pam",
+        "references/a8l8-mips-3.pam"
+      ]
+    },
+    {
+      "id": "a8r8g8b8-mips",
+      "input": "cases/a8r8g8b8-mips.dds",
+      "sha256": "84b73203cf9d10a7924a2c7e58a276c26fc5e73cb8936aa948b3ee284e210b47",
+      "outcome": "decode",
+      "subImages": [
+        "references/a8r8g8b8-mips-0.pam",
+        "references/a8r8g8b8-mips-1.pam",
+        "references/a8r8g8b8-mips-2.pam",
+        "references/a8r8g8b8-mips-3.pam",
+        "references/a8r8g8b8-mips-4.pam"
+      ]
+    },
+    {
+      "id": "bc7-1x1",
+      "input": "cases/bc7-1x1.dds",
+      "sha256": "6d0384f61b019c14ab1046e07c2ce12805d760b6dccf6d3e1c624a46874f10f2",
+      "outcome": "decode",
+      "reference": "references/bc7-1x1-0.pam",
+      "referenceSha256": "2cd475cca96975232d0b0fc6e9bdef1173ec5cf049dab5ae4a355730718d9c7c"
+    },
+    {
+      "id": "bc7-any-mode",
+      "input": "cases/bc7-any-mode.dds",
+      "sha256": "9a3e8b2266cc3804f5b3f3dd65120ca8b1f24395ffa99fc168f48fb232a7db95",
+      "outcome": "decode",
+      "reference": "references/bc7-any-mode-0.pam",
+      "referenceSha256": "ecc2477b76256c5cb0326fff3294182afade1bd0ca829d6740c946bdd5a46391"
+    },
+    {
+      "id": "bc7-mode-0",
+      "input": "cases/bc7-mode-0.dds",
+      "sha256": "71ab1c3d2b802b8cb27a5c2fb69c8d13bd9d7920f9aa33656c32296ffa44e84e",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-0-0.pam",
+      "referenceSha256": "4cb885f45ab68b6c606b10918718d9d68a15dc11d3db7a3912b87f619f51cb45"
+    },
+    {
+      "id": "bc7-mode-1",
+      "input": "cases/bc7-mode-1.dds",
+      "sha256": "f2fd0124a4e12a4731aed4b1d459bac6fa56551415cfd9c4798f57defa7f317a",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-1-0.pam",
+      "referenceSha256": "38bf67cee282acc3760b504330070ba69cbec0d4b3677124e06602d9e7fcaeae"
+    },
+    {
+      "id": "bc7-mode-2",
+      "input": "cases/bc7-mode-2.dds",
+      "sha256": "349a8a2a362bb92710dbc889d557bf526814275a0e4182a321834576b3ab361a",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-2-0.pam",
+      "referenceSha256": "56beadbccd97879047bd8dc56a90b394cdc3296c87b27a5ec6d5838a6a64cb2b"
+    },
+    {
+      "id": "bc7-mode-3",
+      "input": "cases/bc7-mode-3.dds",
+      "sha256": "6982e6af7eec2638aaa58af295d6e896e9adeac4f0e236759c5cf1d39f8e9294",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-3-0.pam",
+      "referenceSha256": "8738772fa33c0c4e65182c646679c266fb5694f2415b158ff3925280aac7d9be"
+    },
+    {
+      "id": "bc7-mode-4",
+      "input": "cases/bc7-mode-4.dds",
+      "sha256": "36f5c7328c8a6fca9595427473bc77a9ae1724fbd883d45710b292a5284463ba",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-4-0.pam",
+      "referenceSha256": "364994ae532558fa85f77f2d2a10425ccafb2e93e7f6cc1031f561b5bc3385e4"
+    },
+    {
+      "id": "bc7-mode-5",
+      "input": "cases/bc7-mode-5.dds",
+      "sha256": "b0a105379abf248e1d4cb0c9c947115772369925ef50d03c9e67217714bd4f5c",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-5-0.pam",
+      "referenceSha256": "2255a3f869ee14dffd0528d85a3270363faabaf4f9046c1e7a6cf8f6b2c769b7"
+    },
+    {
+      "id": "bc7-mode-6",
+      "input": "cases/bc7-mode-6.dds",
+      "sha256": "967690ceb166120179965f1aea1865cd4c682017e9a447717395e16c13468298",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-6-0.pam",
+      "referenceSha256": "0be383fca0f882a6c7506a842df2f27397f83356dceb4c6c7ccfe983392335fe"
+    },
+    {
+      "id": "bc7-mode-7",
+      "input": "cases/bc7-mode-7.dds",
+      "sha256": "2e32c13d0acbb565b44bfa2ab6eddd5c7496df8b802a687c7f6ad824a19ad38d",
+      "outcome": "decode",
+      "reference": "references/bc7-mode-7-0.pam",
+      "referenceSha256": "a7ff3686f756a0f96e3a974fa4e9fb3e021c27c4fa05cc749e8661105fb156b0"
+    },
+    {
+      "id": "dx10-array",
+      "input": "cases/dx10-array.dds",
+      "sha256": "c7ea8563b3bf206a13090a6983f2d431ef5a956efbf7d2d60e777e4951578888",
+      "outcome": "decode",
+      "subImages": [
+        "references/dx10-array-0.pam",
+        "references/dx10-array-1.pam",
+        "references/dx10-array-2.pam",
+        "references/dx10-array-3.pam",
+        "references/dx10-array-4.pam",
+        "references/dx10-array-5.pam"
+      ]
+    },
+    {
+      "id": "dx10-b8g8r8a8-unorm",
+      "input": "cases/dx10-b8g8r8a8-unorm.dds",
+      "sha256": "b74494c32298303476731dff8854564d54fd663c0d5b357f6d3bd5487f65fa61",
+      "outcome": "decode",
+      "reference": "references/dx10-b8g8r8a8-unorm-0.pam",
+      "referenceSha256": "62c0249f82be909ec462912d1c4804e22b9f311e9f40b8980b6296a2cb656e4a"
+    },
+    {
+      "id": "dx10-b8g8r8x8-unorm",
+      "input": "cases/dx10-b8g8r8x8-unorm.dds",
+      "sha256": "d8735f7b540add49cdb9ea808f4f18d23907b8f630429b86e27e1e0bb0ac45b1",
+      "outcome": "decode",
+      "reference": "references/dx10-b8g8r8x8-unorm-0.pam",
+      "referenceSha256": "061385889f2547d509208b3adcba18ac05284d47bd357beaae9cf08cdb74270a"
+    },
+    {
+      "id": "dx10-bc1-unorm",
+      "input": "cases/dx10-bc1-unorm.dds",
+      "sha256": "67b27ab1f40c7adc2c9160c3d574ce7ff8733da408a493ac911a13f712deaa5e",
+      "outcome": "decode",
+      "reference": "references/dx10-bc1-unorm-0.pam",
+      "referenceSha256": "9a4f2b2ee1258cf15118ce13b7d8f56c9658fb58bbf0198f58aef3ad96697cfa"
+    },
+    {
+      "id": "dx10-bc1-unorm-srgb",
+      "input": "cases/dx10-bc1-unorm-srgb.dds",
+      "sha256": "4f386b0236b6367091cfb7d8872aaf964aa62b9fc2bef5ab617dce0c4ff20796",
+      "outcome": "decode",
+      "reference": "references/dx10-bc1-unorm-srgb-0.pam",
+      "referenceSha256": "4d99f7ca2e245e5f06d5eefd3977111b7d4bb686b2bd8647be6d301e4438d2d6"
+    },
+    {
+      "id": "dx10-bc2-unorm",
+      "input": "cases/dx10-bc2-unorm.dds",
+      "sha256": "7cffd5819d765b7c205af8ed2366aa3134800e4ae8c4bcf60b631cd9935f7dd3",
+      "outcome": "decode",
+      "reference": "references/dx10-bc2-unorm-0.pam",
+      "referenceSha256": "b03ba0ae1fc30e8ae65c3cc4d048c9851caae67a27eccdbf8bc9a532e95a519f"
+    },
+    {
+      "id": "dx10-bc3-unorm",
+      "input": "cases/dx10-bc3-unorm.dds",
+      "sha256": "10277347a214b9e69c22075a70abc3676a0cad07ab30391817476068ec51eed9",
+      "outcome": "decode",
+      "reference": "references/dx10-bc3-unorm-0.pam",
+      "referenceSha256": "9af9bb9a0cac7d1260e5d1e2881b9ed5491bb5a436d8ea70194e17fbf7de5dc3"
+    },
+    {
+      "id": "dx10-bc4-unorm",
+      "input": "cases/dx10-bc4-unorm.dds",
+      "sha256": "d7d84605c5ff18de2806a0149d52cf83d66503eb4bc71a5d06f7e9a081ce5d86",
+      "outcome": "decode",
+      "reference": "references/dx10-bc4-unorm-0.pam",
+      "referenceSha256": "f6189bc5cbc91f7ff6e5de55b317c49c390bf9953ab09c4fb836737a6b34eee0"
+    },
+    {
+      "id": "dx10-bc5-snorm",
+      "input": "cases/dx10-bc5-snorm.dds",
+      "sha256": "0fcf976284bd1ec9f49b5a4d94cbdabfd9d09b417db53c9b0d6cd3b9ab24279b",
+      "outcome": "decode",
+      "reference": "references/dx10-bc5-snorm-0.pam",
+      "referenceSha256": "8247dc6a25294ba562ffb0f7d7cd479441df0096d3cfb5b13e518ad1ec11f0e6"
+    },
+    {
+      "id": "dx10-bc5-unorm",
+      "input": "cases/dx10-bc5-unorm.dds",
+      "sha256": "3bf610d25b5f7fbdf83e18c289285349a77c99eeeb22423d1e7a1106ab6d5c0b",
+      "outcome": "decode",
+      "reference": "references/dx10-bc5-unorm-0.pam",
+      "referenceSha256": "87b2dddfb6343a2ee8c2c8548aa743561a39caf1817fe4e99a63c28b5f57200a"
+    },
+    {
+      "id": "dx10-bc7-unorm-srgb",
+      "input": "cases/dx10-bc7-unorm-srgb.dds",
+      "sha256": "22357b7e26ddb4a444b1cc4f4e0671c8cc8ec83c18b281d12b684bc34a47c1c6",
+      "outcome": "decode",
+      "reference": "references/dx10-bc7-unorm-srgb-0.pam",
+      "referenceSha256": "b9ab2df1262b12a89fd49e9ac11dd6068190e72ab208a2de1f9142438d053c64"
+    },
+    {
+      "id": "dx10-cube",
+      "input": "cases/dx10-cube.dds",
+      "sha256": "e649230e26432d284fca4b8b9a036ecb5340c3bba8134386050f990398e5f57a",
+      "outcome": "decode",
+      "subImages": [
+        "references/dx10-cube-0.pam",
+        "references/dx10-cube-1.pam",
+        "references/dx10-cube-2.pam",
+        "references/dx10-cube-3.pam",
+        "references/dx10-cube-4.pam",
+        "references/dx10-cube-5.pam",
+        "references/dx10-cube-6.pam",
+        "references/dx10-cube-7.pam",
+        "references/dx10-cube-8.pam",
+        "references/dx10-cube-9.pam",
+        "references/dx10-cube-10.pam",
+        "references/dx10-cube-11.pam",
+        "references/dx10-cube-12.pam",
+        "references/dx10-cube-13.pam",
+        "references/dx10-cube-14.pam",
+        "references/dx10-cube-15.pam",
+        "references/dx10-cube-16.pam",
+        "references/dx10-cube-17.pam"
+      ]
+    },
+    {
+      "id": "dx10-cube-array",
+      "input": "cases/dx10-cube-array.dds",
+      "sha256": "1d7e7e100098ae5c30e367ab87ca2c1e6566f5dacc32bccdeb6344805240ca0e",
+      "outcome": "decode",
+      "subImages": [
+        "references/dx10-cube-array-0.pam",
+        "references/dx10-cube-array-1.pam",
+        "references/dx10-cube-array-2.pam",
+        "references/dx10-cube-array-3.pam",
+        "references/dx10-cube-array-4.pam",
+        "references/dx10-cube-array-5.pam",
+        "references/dx10-cube-array-6.pam",
+        "references/dx10-cube-array-7.pam",
+        "references/dx10-cube-array-8.pam",
+        "references/dx10-cube-array-9.pam",
+        "references/dx10-cube-array-10.pam",
+        "references/dx10-cube-array-11.pam"
+      ]
+    },
+    {
+      "id": "dx10-r8-unorm",
+      "input": "cases/dx10-r8-unorm.dds",
+      "sha256": "26368a84debffa2090ac14e04e85e9619d2c5b0d5efe100d7417615920c96922",
+      "outcome": "decode",
+      "reference": "references/dx10-r8-unorm-0.pam",
+      "referenceSha256": "0c56f357277ca6aabc6df152bae3381e81b1de3bb0413d2bf9536e43177ad126"
+    },
+    {
+      "id": "dx10-r8g8-unorm",
+      "input": "cases/dx10-r8g8-unorm.dds",
+      "sha256": "97ff1b65062e7b8f8cdc9443f28c0365ec6f64e7158133d2b5846b010fea348f",
+      "outcome": "decode",
+      "reference": "references/dx10-r8g8-unorm-0.pam",
+      "referenceSha256": "70cf6414c1d22c309838457513e5b0630196ce472254a0c7ba03859da1ba2355"
+    },
+    {
+      "id": "dx10-r8g8b8a8-unorm",
+      "input": "cases/dx10-r8g8b8a8-unorm.dds",
+      "sha256": "95ef407b4fe5046bc55fe490f91711b0f614cea8516d9c0ec52104b24801766d",
+      "outcome": "decode",
+      "reference": "references/dx10-r8g8b8a8-unorm-0.pam",
+      "referenceSha256": "167f68ef8863030cede9034106d1ea0648deae5b0ddc88640badf02114c9b938"
+    },
+    {
+      "id": "dx10-volume",
+      "input": "cases/dx10-volume.dds",
+      "sha256": "49e2223e6126c7add58a229d24ea5e92e93f5f538af25855af09c5ad314a44a9",
+      "outcome": "decode",
+      "subImages": [
+        "references/dx10-volume-0.pam",
+        "references/dx10-volume-1.pam",
+        "references/dx10-volume-2.pam",
+        "references/dx10-volume-3.pam"
+      ]
+    },
+    {
+      "id": "dxt1-13x7",
+      "input": "cases/dxt1-13x7.dds",
+      "sha256": "4357c0e140e961f096c8dd602fa4007c4e621562b001a87e9dd23a661338ff58",
+      "outcome": "decode",
+      "reference": "references/dxt1-13x7-0.pam",
+      "referenceSha256": "05b337ee962e1ffd4aa980ac85efc81a57f98c7a9812ce0ff950bf3500e8beae"
+    },
+    {
+      "id": "dxt1-mips",
+      "input": "cases/dxt1-mips.dds",
+      "sha256": "ce121745115cc6d0db566a765ae56cacd8409564f1280fb90a089b5fdae3600f",
+      "outcome": "decode",
+      "subImages": [
+        "references/dxt1-mips-0.pam",
+        "references/dxt1-mips-1.pam",
+        "references/dxt1-mips-2.pam",
+        "references/dxt1-mips-3.pam",
+        "references/dxt1-mips-4.pam",
+        "references/dxt1-mips-5.pam"
+      ]
+    },
+    {
+      "id": "dxt5-5x3",
+      "input": "cases/dxt5-5x3.dds",
+      "sha256": "2788e092602b7770c7e0b9f15ef1bd15675e24dea44d88a90ad7bad67ca9e416",
+      "outcome": "decode",
+      "reference": "references/dxt5-5x3-0.pam",
+      "referenceSha256": "f932fcb1fe3422e9bcaca80600f4dc13e75c8cfa27ca986115331525742ceaef"
+    },
+    {
+      "id": "dxt5-mips-odd",
+      "input": "cases/dxt5-mips-odd.dds",
+      "sha256": "c4ec104b5706b004c449e628a5470185270e55e9afed894a27860cfef300fd0d",
+      "outcome": "decode",
+      "subImages": [
+        "references/dxt5-mips-odd-0.pam",
+        "references/dxt5-mips-odd-1.pam",
+        "references/dxt5-mips-odd-2.pam",
+        "references/dxt5-mips-odd-3.pam",
+        "references/dxt5-mips-odd-4.pam"
+      ]
+    },
+    {
+      "id": "legacy-a8b8g8r8",
+      "input": "cases/legacy-a8b8g8r8.dds",
+      "sha256": "ceb659de24bf86cac4ae0f1ac651c864a3f0015d90c3434019407d617f985387",
+      "outcome": "decode",
+      "reference": "references/legacy-a8b8g8r8-0.pam",
+      "referenceSha256": "2e60099f9a9a296180e93a0540c9b693783ede8514b8222250b4c6a8f814a141"
+    },
+    {
+      "id": "legacy-a8l8",
+      "input": "cases/legacy-a8l8.dds",
+      "sha256": "447f785382edb4b1496e237f2f45ec311295af251ca3eee18c29443d23e81f93",
+      "outcome": "decode",
+      "reference": "references/legacy-a8l8-0.pam",
+      "referenceSha256": "c037fdba3a13f71f89a0c1915dae28806b25c5d961169d1492d7dd3d2c655b8a"
+    },
+    {
+      "id": "legacy-a8r8g8b8",
+      "input": "cases/legacy-a8r8g8b8.dds",
+      "sha256": "c77b9fad05ce67bb6e24674b2035082111c261a9c736d6bcc63a3e47d66d80ad",
+      "outcome": "decode",
+      "reference": "references/legacy-a8r8g8b8-0.pam",
+      "referenceSha256": "3be25d2ff329eab2acf1ee923dbef462707a0b117e8dee6ca5bec5666e382b8a"
+    },
+    {
+      "id": "legacy-ati1",
+      "input": "cases/legacy-ati1.dds",
+      "sha256": "b47c65c5014a0b32c467836fb96a90490508ce03465278a16bbd463f4505813d",
+      "outcome": "decode",
+      "reference": "references/legacy-ati1-0.pam",
+      "referenceSha256": "fc84e9921102c479827ee3b837c9ae8aa25c5c7d2b99c6499df1bde0af78f7a6"
+    },
+    {
+      "id": "legacy-ati2",
+      "input": "cases/legacy-ati2.dds",
+      "sha256": "d70904088574231c624e5b9d4829288e35509092fbef4f80ce496fbe820fa7fe",
+      "outcome": "decode",
+      "reference": "references/legacy-ati2-0.pam",
+      "referenceSha256": "f83f6c153fc8f04d6da8b3b2a90d5ea73f43fce39251d890deca2359ed965420"
+    },
+    {
+      "id": "legacy-bc4u",
+      "input": "cases/legacy-bc4u.dds",
+      "sha256": "8e458a5270c3656ac26778e28bcf0883d58d8106d2c82bd545d0bd27a7c4b046",
+      "outcome": "decode",
+      "reference": "references/legacy-bc4u-0.pam",
+      "referenceSha256": "29e0e1cc8db2fd304809214b9ca6eedcb2c46779a95279f36e1ca3bb9f931a1c"
+    },
+    {
+      "id": "legacy-bc5s",
+      "input": "cases/legacy-bc5s.dds",
+      "sha256": "470c7f091f650311673a1a135b443bc677af48f6cb76ff636295af34cc90f3b0",
+      "outcome": "decode",
+      "reference": "references/legacy-bc5s-0.pam",
+      "referenceSha256": "1bb6b6128e0c31a32fed7f41e533fc0c44fa6ac1ffca2682c352c12bcdf170bd"
+    },
+    {
+      "id": "legacy-bc5u",
+      "input": "cases/legacy-bc5u.dds",
+      "sha256": "8d823350736ec3c6e6ae8a82c9987901dbf340369f417736f70bdb2650c67b92",
+      "outcome": "decode",
+      "reference": "references/legacy-bc5u-0.pam",
+      "referenceSha256": "1b555d25a84b84a863ca70de7bc0dcdf630786caf1ec7d8bd848e825e36978e2"
+    },
+    {
+      "id": "legacy-cube",
+      "input": "cases/legacy-cube.dds",
+      "sha256": "6ea31092b318a24a89dec1ee96c29585c97612f01a63a5b9bf458c3acbc97469",
+      "outcome": "decode",
+      "subImages": [
+        "references/legacy-cube-0.pam",
+        "references/legacy-cube-1.pam",
+        "references/legacy-cube-2.pam",
+        "references/legacy-cube-3.pam",
+        "references/legacy-cube-4.pam",
+        "references/legacy-cube-5.pam",
+        "references/legacy-cube-6.pam",
+        "references/legacy-cube-7.pam",
+        "references/legacy-cube-8.pam",
+        "references/legacy-cube-9.pam",
+        "references/legacy-cube-10.pam",
+        "references/legacy-cube-11.pam"
+      ]
+    },
+    {
+      "id": "legacy-cube-partial",
+      "input": "cases/legacy-cube-partial.dds",
+      "sha256": "e20fd9801a7884f94f125b2f0c75019ad95722bdf0f15b7e326129fb2bb3d55b",
+      "outcome": "decode",
+      "subImages": [
+        "references/legacy-cube-partial-0.pam",
+        "references/legacy-cube-partial-1.pam",
+        "references/legacy-cube-partial-2.pam"
+      ]
+    },
+    {
+      "id": "legacy-dxt1",
+      "input": "cases/legacy-dxt1.dds",
+      "sha256": "f987e31f3ee2edb213394fc0073072b8706446c3c0e97586ed79fbfd1d9af410",
+      "outcome": "decode",
+      "reference": "references/legacy-dxt1-0.pam",
+      "referenceSha256": "194255a2d386cfab2c0301cfd79f341fd7475f9008930a220b22e54262046e22"
+    },
+    {
+      "id": "legacy-dxt3",
+      "input": "cases/legacy-dxt3.dds",
+      "sha256": "c9dcad8bd14557b96e025adf4475f859ac1b16ac50d35f6404be20530f5e2857",
+      "outcome": "decode",
+      "reference": "references/legacy-dxt3-0.pam",
+      "referenceSha256": "739c7a1c24d6c1d70828982a076a8c9a71220eb781df07721a779ba529639ea1"
+    },
+    {
+      "id": "legacy-dxt5",
+      "input": "cases/legacy-dxt5.dds",
+      "sha256": "fc870521e5f9b1d9af7206395c773a98d2a3104ce1a5ddebbd49832048bca377",
+      "outcome": "decode",
+      "reference": "references/legacy-dxt5-0.pam",
+      "referenceSha256": "518c00d7a99cd87994dd8b8ad80d5a069cee6b46a0fec34e4375dfee80d73113"
+    },
+    {
+      "id": "legacy-l8",
+      "input": "cases/legacy-l8.dds",
+      "sha256": "aed9812d68a6d01af1c427b91eaf05ed010732594efc7822e7eb31741a3f6068",
+      "outcome": "decode",
+      "reference": "references/legacy-l8-0.pam",
+      "referenceSha256": "8a4583d6d40ca0d31340e9bd7800e90434fd8a2371c035fbcc99b4d5c284e41f"
+    },
+    {
+      "id": "legacy-r8g8b8",
+      "input": "cases/legacy-r8g8b8.dds",
+      "sha256": "b18921e6f29450835fbc31969ba1cfb5fe329d9d567a68efd331e70476a0e2bc",
+      "outcome": "decode",
+      "reference": "references/legacy-r8g8b8-0.pam",
+      "referenceSha256": "e0c044ac93bd4d51afb763d5771f337a38b86cf4e244ecf81e2854184212719f"
+    },
+    {
+      "id": "legacy-volume",
+      "input": "cases/legacy-volume.dds",
+      "sha256": "e8867a9978150a4db16a14b8f282f213b418ffb2d41ef3283b2cc3b519b563a5",
+      "outcome": "decode",
+      "subImages": [
+        "references/legacy-volume-0.pam",
+        "references/legacy-volume-1.pam",
+        "references/legacy-volume-2.pam",
+        "references/legacy-volume-3.pam",
+        "references/legacy-volume-4.pam",
+        "references/legacy-volume-5.pam",
+        "references/legacy-volume-6.pam",
+        "references/legacy-volume-7.pam"
+      ]
+    },
+    {
+      "id": "legacy-x8r8g8b8",
+      "input": "cases/legacy-x8r8g8b8.dds",
+      "sha256": "afc61808bc2aea7746cc269bc4894d358f6a3024a07b4e5a1f8de31b398875ef",
+      "outcome": "decode",
+      "reference": "references/legacy-x8r8g8b8-0.pam",
+      "referenceSha256": "45020eb32a230ba8c735e005e8ec4242c74d2ed9e7a2677c2d72188a5f17e04e"
+    },
+    {
+      "id": "refuse-r9g9b9e5",
+      "input": "cases/refuse-r9g9b9e5.dds",
+      "sha256": "1d76ef2e4e6310dd419f491b1d3b987405ee9a7bd7ef570cef03907ece2a9d58",
+      "outcome": "refuse",
+      "referenceMessage": "DXGI 67 is not read; Pillow: NotImplementedError: Unimplemented DXGI format 67"
+    },
+    {
+      "id": "refuse-truncated",
+      "input": "cases/refuse-truncated.dds",
+      "sha256": "eda6b6202c3c2723aa9eb70fea9b35d8b2a0244dfec82dc8193182b1d0bb3cc6",
+      "outcome": "refuse",
+      "referenceMessage": "the pixel data is truncated; Pillow: OSError: image file is truncated (8 bytes not processed)"
+    },
+    {
+      "id": "refuse-yuy2",
+      "input": "cases/refuse-yuy2.dds",
+      "sha256": "616edb10649a19da96b90c31456b15b23d9218fcd69ba3e357b9a0004f5d52c5",
+      "outcome": "refuse",
+      "referenceMessage": "YUY2 is not read; Pillow: NotImplementedError: Unimplemented pixel format 844715353"
+    }
+  ]
+}

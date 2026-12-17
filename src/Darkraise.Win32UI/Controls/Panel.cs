@@ -281,6 +281,7 @@ public class Panel : ContainerControl
         {
             // Auto-fill: children fill the panel's inner bounds (an explicitly-sized
             // child keeps its size and pins to the top-left instead of stretching).
+            // A hidden child keeps its last bounds: showing it requests the layout that places it.
             var inner = new Rectangle(
                 bounds.X + ep.Left,
                 bounds.Y + ep.Top,
@@ -288,7 +289,10 @@ public class Panel : ContainerControl
                 bounds.Height - ep.Vertical
             );
             foreach (var child in Children)
-                ArrangeFill(child, inner);
+            {
+                if (child.Visible)
+                    ArrangeFill(child, inner);
+            }
         }
     }
 
