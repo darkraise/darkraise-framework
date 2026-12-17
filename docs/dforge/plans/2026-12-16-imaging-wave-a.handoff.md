@@ -12,7 +12,8 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: the `docs(imaging)` commit
-  that writes this note, after `e3de610b7` (HEIC phase 2); nothing pushed. `master` was merged in on 2026-12-17
+  after `fd522eff2` (a security review's two fixes to phase 2: wrap-safe SPS size checks, a constant-time
+  `more_rbsp_data()`), on `e3de610b7` (HEIC phase 2); nothing pushed. `master` was merged in on 2026-12-17
   (`5696bb033`): gate 1 passes.
 - Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-14 done. Next: wave phase 15, HEIC phase 3
   "Transforms and intra prediction" of `docs/dforge/plans/2026-12-16-heic-decode.md` (`Heic/Hevc/Transform/`,
