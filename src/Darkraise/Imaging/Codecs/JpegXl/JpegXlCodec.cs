@@ -279,9 +279,11 @@ public sealed class JpegXlCodec : IImageCodec
         var budget = new JxlDecodeBudget(request.Limits);
         var dcFrames = new float[JxlFrameDecoder.DcLevels][][];
         JxlDecodedFrame? decoded = null;
+        var index = default(JxlFrameIndex);
         foreach (var frame in file.Scan.Frames)
         {
-            decoded = JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, dcFrames, cancellationToken);
+            index = index.Next(frame.Header);
+            decoded = JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, dcFrames, index, cancellationToken);
         }
 
         return (decoded ?? throw new MalformedFileException("A JPEG XL codestream ends on an LF frame."), extent);

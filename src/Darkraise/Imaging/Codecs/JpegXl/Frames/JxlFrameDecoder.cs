@@ -33,6 +33,7 @@ internal static class JxlFrameDecoder
         JxlCodecMetadata codec,
         JxlDecodeBudget budget,
         float[][]?[] dcFrames,
+        JxlFrameIndex index,
         CancellationToken cancellationToken
     )
     {
@@ -62,6 +63,7 @@ internal static class JxlFrameDecoder
 
         // ProcessDCGlobal.
         var reader = sections.Reader(0);
+        JxlNoise? noise = (header.Flags & JxlFrameHeader.Noise) != 0 ? JxlNoise.Read(reader) : null;
         var matrices = vardct?.Matrices ?? new JxlQuantWeights();
         if (vardct is not null)
         {
@@ -162,6 +164,19 @@ internal static class JxlFrameDecoder
                 Upsample(extra, header.ExtraChannelUpsampling, dimensions, codec.Transform, budget, cancellationToken);
             }
         }
+
+        if (noise is { HasAny: true })
+        {
+            AddNoise(
+                noise,
+                index,
+                dimensions,
+                vardct?.Correlation ?? new JxlColorCorrelation(),
+                color,
+                budget,
+                cancellationToken
+            );
+        }
         if (header.FrameType == JxlFrameType.Dc)
         {
             // The render pipeline's WriteToImage3FStage: an LF frame keeps its planes before the colour transform.
@@ -211,6 +226,57 @@ internal static class JxlFrameDecoder
         return new JxlDecodedFrame((int)dimensions.XSizeUpsampled, (int)dimensions.YSizeUpsampled, color, extra);
     }
 
+    // PrepareNoiseInput, then the noise stages over the upsampled X, Y and B planes, with the base colour correlation.
+    private static void AddNoise(
+        JxlNoise noise,
+        JxlFrameIndex index,
+        JxlFrameDimensions dimensions,
+        JxlColorCorrelation correlation,
+        float[][] color,
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
+    )
+    {
+        int width = (int)dimensions.XSizeUpsampled;
+        int height = (int)dimensions.YSizeUpsampled;
+        float[][] planes = color;
+        if (color.Length == 1)
+        {
+            // A gray frame's pipeline carries its plane as all three channels and outputs the first.
+            planes =
+            [
+                color[0],
+                budget.Allocate<float>(color[0].Length, "noise plane"),
+                budget.Allocate<float>(color[0].Length, "noise plane"),
+            ];
+            color[0].CopyTo(planes[1], 0);
+            color[0].CopyTo(planes[2], 0);
+        }
+
+        float[][] random = JxlNoise.RandomPlanes(width, height, dimensions.GroupDim, index, budget, cancellationToken);
+        JxlNoiseStage.Apply(
+            noise,
+            correlation.YToXRatio(0),
+            correlation.YToBRatio(0),
+            planes,
+            random,
+            width,
+            height,
+            budget,
+            cancellationToken
+        );
+        foreach (float[] plane in random)
+        {
+            budget.Release(plane);
+        }
+
+        if (planes != color)
+        {
+            budget.Release(planes[1]);
+            budget.Release(planes[2]);
+        }
+    }
+
     // PreparePipeline's upsampling stages: an extra channel whose factor differs from the frame's is upsampled before
     // the patches and splines, the others with the colour planes after them; each ends at the upsampled frame size.
     private static void Upsample(
@@ -257,7 +323,7 @@ internal static class JxlFrameDecoder
     // The frames this phase of the port decodes: modular frames without a colour transform or with XYB, without
     // restoration filters; VarDCT frames, of any number of passes, their DC their own or an LF frame's, XYB (4:4:4),
     // YCbCr with any chroma subsampling, or without a colour transform; LF frames of XYB images. An XYB frame's output
-    // encoding (OutputEncoding) is RGB or gray. Every one without noise, patches, splines, crop or blending, in an image
+    // encoding (OutputEncoding) is RGB or gray. Every one without patches, splines, crop or blending, in an image
     // without spot colours; any frame may be upsampled, its extra channels too.
     public static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
@@ -270,8 +336,7 @@ internal static class JxlFrameDecoder
             : header.FrameType == JxlFrameType.ReferenceOnly ? "reference frames"
             : header.FrameType == JxlFrameType.Dc && header.ColorTransform != JxlColorTransform.Xyb
                 ? "LF frames of non-XYB images"
-            : (header.Flags & (JxlFrameHeader.Noise | JxlFrameHeader.Patches | JxlFrameHeader.Splines)) != 0
-                ? "noise, patches and splines"
+            : (header.Flags & (JxlFrameHeader.Patches | JxlFrameHeader.Splines)) != 0 ? "patches and splines"
             : header.Encoding == JxlFrameEncoding.Modular && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0)
                 ? "restoration filters on modular frames"
             : header.CustomSizeOrOrigin || header.Blending.Mode != JxlBlendMode.Replace ? "cropped and blended frames"
