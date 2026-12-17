@@ -454,7 +454,7 @@ public class Textarea : TextBox, IScrollable
     }
 
     /// <summary>
-    /// Paints the translucent <see cref="Darkraise.Win32UI.Theming.ThemeTokens.SelectionFill"/> rectangle for one visual line's
+    /// Paints the <see cref="Darkraise.Win32UI.Theming.ThemeTokens.TextSelectionFill"/> rectangle for one visual line's
     /// selected run, behind the glyphs — the caller draws the line's text exactly once, on top.
     /// </summary>
     internal static void PaintLineSelection(
@@ -485,7 +485,7 @@ public class Textarea : TextBox, IScrollable
         // the wrap/newline is included.
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
 
-        ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.SelectionFill);
+        ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.TextSelectionFill);
     }
 
     // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved, and the EDIT has

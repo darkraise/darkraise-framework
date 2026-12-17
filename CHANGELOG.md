@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
 - `Button.LabelFontWeight`: the label's weight; null (the default) keeps the bold label, 400 gives a regular one, and
   paint and measure both use it.
+- `SelectionTint` (`Accent`, `Neutral`), with `ThemeManager.SelectionTint`, `ThemeManager.SetSelectionTint`,
+  `ThemeState.SelectionTint`, `ApplicationConfiguration.SelectionTint` and an optional `selectionTint` argument of
+  `ThemeManager.Initialize`: `Neutral` makes `SelectionFill` the surface foreground at alpha 48 (a step above the hover
+  fill) instead of the accent at alpha 36. No other token changes, `SelectionFillFor` included. Accent is the default and
+  older saved themes load as Accent.
 
 - Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
   (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,
@@ -1099,6 +1104,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
+  `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to
   the work area, so an offscreen capture (`DRUI_WINDOW_SIZE`, `tools/ci-capture.sh --size`) is no longer limited to
   the hosted runner's 1024x768 desktop. A window a user can see keeps the work-area limit.

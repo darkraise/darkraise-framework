@@ -172,10 +172,12 @@ public class TextareaTests
         Assert.Equal(ThemeManager.Current.SurfaceSunken, ta.CurrentBoxStyle.Background);
     }
 
-    // ── TI-5: PaintLineSelection paints SelectionFill only — the caller draws the line's text once ──
+    // ── TI-5: PaintLineSelection paints TextSelectionFill only — the caller draws the line's text once ──
 
+    // Text selection is TextSelectionFill's job, as in TextBox; SelectionFill is the row token, which an app can
+    // tint neutral (ThemeManager.SetSelectionTint) without greying out selected text.
     [Fact]
-    public void PaintLineSelection_PaintsSelectionFill_NotSolidPrimary()
+    public void PaintLineSelection_PaintsTextSelectionFill_NotTheRowToken()
     {
         var ctx = new RecordingDrawingContext();
 
@@ -195,7 +197,8 @@ public class TextareaTests
         var tokens = ThemeManager.Current;
         var fill = Assert.Single(ctx.Rects);
         Assert.Equal("FillRectangle", fill.Op);
-        Assert.Equal(tokens.SelectionFill, fill.Color);
+        Assert.Equal(tokens.TextSelectionFill, fill.Color);
+        Assert.NotEqual(tokens.SelectionFill, fill.Color);
         Assert.NotEqual(tokens.Primary.Base, fill.Color);
     }
 
