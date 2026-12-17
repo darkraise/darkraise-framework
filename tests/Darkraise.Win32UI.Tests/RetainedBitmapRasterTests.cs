@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;

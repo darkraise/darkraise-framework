@@ -1,16 +1,16 @@
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Xunit;
 
-namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Win32UI.Tests;
 
 [CollectionDefinition("GraphicsFactoryLifecycle", DisableParallelization = true)]
-public sealed class GraphicsFactoryLifecycleCollection;
+public sealed class GraphicsFactoryLifecycleGroup;
 
 [Collection("GraphicsFactoryLifecycle")]
 public sealed class GraphicsFactoryStartupTests
 {
     [Fact]
-    public void ConcurrentFirstUseAlwaysPublishesBothFactories()
+    public async Task ConcurrentFirstUseAlwaysPublishesBothFactories()
     {
         for (int attempt = 0; attempt < 50; attempt++)
         {
@@ -23,7 +23,7 @@ public sealed class GraphicsFactoryStartupTests
                 Assert.NotNull(D2DFactoryManager.D2DFactory);
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
             start.Set();
-            Assert.True(Task.WaitAll(workers, TimeSpan.FromSeconds(5)));
+            await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         }
     }
 }

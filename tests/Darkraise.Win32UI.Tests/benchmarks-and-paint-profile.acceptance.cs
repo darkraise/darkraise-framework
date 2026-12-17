@@ -1,7 +1,7 @@
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 
-namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Win32UI.Tests;
 
 public class BenchmarksAndPaintProfileAcceptance
 {

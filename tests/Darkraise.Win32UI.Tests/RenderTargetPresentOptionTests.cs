@@ -1,6 +1,6 @@
 using Darkraise.Win32UI.Graphics.Direct2D;
 
-namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Win32UI.Tests;
 
 public class RenderTargetPresentOptionTests
 {
