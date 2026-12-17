@@ -77,7 +77,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 10 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 10 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 11: AVIF phase 11 — Untrusted input, fuzz, notices, documentation (building from 30dadc2)
+### Phase 11: AVIF phase 11 — Untrusted input, fuzz, notices, documentation (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 11 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 11 as written there (D2).
 - Check: that phase's Check.
@@ -299,3 +299,4 @@ One phase per session, phases 1 to 51 in order; any phase may split at a handoff
 
 - 2026-12-16: written at the owner's word after the four plans' approval; the four lane worktrees made earlier were removed unused.
 - 2026-12-16 · phase 1 · Owner's files: `.superpowers/` (tool run logs, untracked)
+- 2026-12-17 · phase 11 · done (11a `a9b34f3c5`, 11b `c824dadfd`..`96249e96c`); its Log lines are in the AVIF plan.

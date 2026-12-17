@@ -405,7 +405,7 @@ Delivers: asked 1-4 · Changes: `Container/AvifReader.cs`, `AvifTrackReader.cs`,
   it); the `avif` probe row is measured once by hand under the memory cap, `MemoryProbeTests` running in the push
   run's `serving-memory` job.
 
-### Phase 11: Untrusted input, fuzz, notices, documentation (building from 30dadc2)
+### Phase 11: Untrusted input, fuzz, notices, documentation (done)
 Delivers: asked 5, 6, 8, 9, 10 (13 with decision 3) · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/`
 (`AvifDecodeTarget.cs`, `Av1FrameTarget.cs`, `FuzzTargets.cs`, `ServingTarget.cs`), `tests/assets/verification/fuzz/
 avif-decode/`, `fuzz/av1-frame/`, `register.json`, `ci.yml`, tests (`AvifMalformedTests`, `AvifLimitsTests`,
@@ -801,3 +801,30 @@ may each take two sessions, split at the handoff.
   monochrome frame header whose grain fields its own decoder (and libavif) refuse, since the writer drops the chroma
   fields only through an `assert`; our `MalformedFileException` agrees with libavif ("Decoding of alpha plane failed").
   The peak input's grain is on the colour item only (`--aom color:denoise-noise-level`).
+- 2026-12-17 · phase 11 · The 11b drafts compiled as written; four rows were wrong and were fixed in the tests: the
+  ninth-frame row decodes `compose-frame-cap`'s units in order through one decoder (alone, the over-cap unit has no
+  sequence header); the CDEF cancellation row uses `gen-delta-d10` (`gen-intra-d10` codes no CDEF); the
+  `MaxDecompressedBytes` row holds the largest single request under the cap, not the sum, since `HeifDecodeBudget`
+  refunds a codec's working memory by design (C14), so a grid's tile requests add up past the cap; the bisection's
+  `high > 1` guard went, as `MaxAuxiliaryItems = 0` is a valid refusal to test.
+- 2026-12-17 · phase 11 · Found, not changed: `Av1Decoder` skips frame and tile-group OBUs that come before any
+  sequence header, where libaom's `read_uncompressed_header` refuses them ("No sequence header"). Files still fail with
+  `MalformedFileException` ("shows no frame"), so only the bare decoder (`av1-frame`, the stream corpus) differs from
+  libaom; reported to the owner for a ruling.
+- 2026-12-17 · phase 11 · AOT (D15): `AvifChecks` decodes five embedded generated `avif-decode` cases (film grain;
+  delta q and lf, CDEF and both restoration filters; superres; a grid with an alpha grid; an alpha sequence) through
+  `DecodeFrames` with the AV1 kernels forced to each width, module `Imaging/Codecs/Avif/Av1/Decoding`, so its allowlist
+  entry went; `AvifSampleTests` holds the embedded bytes to the corpus. Counts 166 to 171. A local NativeAOT publish
+  (no warning) passed all 35 `Imaging/Codecs/Avif` and `Imaging/Codecs/Heif` checks at `--expect v128`.
+- 2026-12-17 · phase 11 · Decision 3's `avif.decode`: the plan lists no corpus, so each side encodes the first eight
+  `benchmark.png` photographs at quality 60, speed 6 with its own encoder before the timing and times decoding them to
+  RGBA 8-bit (libavif with dav1d 1.5.3 on one thread, built with its assembly through the pinned meson and ninja).
+  The dev host has no cmake or nasm, so the native build runs only in the bench job: `avif_bench.c` was compiled
+  against the reference build and run (decode and encode.s9), the recipe's unpack and dav1d meson steps run with
+  assembly off, and the managed row ran under the JIT. A14's dispatch is the owner's.
+- 2026-12-17 · phase 11 · `AvifPortOriginTests` keeps ten files in `Original` with a reason each (the codec's entry
+  points, options, records, checkpoints and the budget); the libavif notice names the decoder's `AvifReader.cs`,
+  `AvifTrackReader.cs`, `AvifImage.cs` and `Av1ItemDecoder.cs`, and `PortedFileHeaderTests` gains nine rows.
+- 2026-12-17 · phase 11 · Check in Release (`Codecs.Avif|Fuzz|PortedFileHeader`, conformance gate `commit`): 39,654
+  passed and the framework host's 11, 0 failed; tool tests for the bench rows, workflows, AOT matrix, register sweep 3
+  and fuzz runs passed; gates 3 and 12 held.
