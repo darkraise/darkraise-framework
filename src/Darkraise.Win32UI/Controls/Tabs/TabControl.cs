@@ -1089,10 +1089,10 @@ public partial class TabControl : ContainerControl, IScrollable
         _tooltip ??= new Tooltip();
         _tooltip.Text = text;
         if (!ReferenceEquals(_tooltip.Target, this))
-        {
             _tooltip.Target = this;
-            _tooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
-        }
+        // The strip's MouseEntered has already passed, and a click may have cancelled the last tab's dwell,
+        // so each newly hovered tab starts its own (an open tip stays open with the new text).
+        _tooltip.BeginHover();
     }
 
     protected internal override void OnMouseLeave()
