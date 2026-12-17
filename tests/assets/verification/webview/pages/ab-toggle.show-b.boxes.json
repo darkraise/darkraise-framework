@@ -1,0 +1,26 @@
+{
+  "page": "pages/ab-toggle.html",
+  "variant": "show-b",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": true,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,779.5]},
+    {"path":"/html[1]/body[1]","box":[0,0,1280,779.5]},
+    {"path":"/html[1]/body[1]/h1[1]","box":[32,32,1216,30],"lines":1},
+    {"path":"/html[1]/body[1]/p[1]","box":[32,68,900,67.5],"lines":3},
+    {"path":"/html[1]/body[1]/p[1]/kbd[1]","box":[587.02,93.5,24.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/p[1]/kbd[2]","box":[671.05,93.5,24.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]","box":[32,153.5,420.03,36.5]},
+    {"path":"/html[1]/body[1]/div[1]/button[1]","box":[33,154.5,201.02,34.5],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/button[2]","box":[234.02,154.5,217.02,34.5],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[32,206,512,512]},
+    {"path":"/html[1]/body[1]/div[2]/img[1]","box":null},
+    {"path":"/html[1]/body[1]/div[2]/img[2]","box":[96,270,384,384]},
+    {"path":"/html[1]/body[1]/div[3]","box":[32,728,1216,19.5],"lines":1},
+    {"path":"/html[1]/body[1]/script[1]","box":null}
+  ],
+  "probes": []
+}

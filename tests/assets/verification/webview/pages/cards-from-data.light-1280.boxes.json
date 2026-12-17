@@ -1,0 +1,24 @@
+{
+  "page": "pages/cards-from-data.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,205.19]},
+    {"path":"/html[1]/body[1]","box":[0,0,1280,205.19]},
+    {"path":"/html[1]/body[1]/header[1]","box":[0,0,1280,88.3]},
+    {"path":"/html[1]/body[1]/header[1]/h1[1]","box":[28,18,1224,29],"lines":1},
+    {"path":"/html[1]/body[1]/header[1]/p[1]","box":[28,49,1224,20.3],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]","box":[0,88.3,1280,44.3]},
+    {"path":"/html[1]/body[1]/div[1]/span[1]","box":[28,100.3,112,20.3],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/span[1]/b[1]","box":[126,103.3,14,14],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/span[2]","box":[156,100.3,224,20.3],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/span[2]/b[1]","box":[366,103.3,14,14],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[0,132.59,1280,72.59]},
+    {"path":"/html[1]/body[1]/script[1]","box":null}
+  ],
+  "probes": []
+}

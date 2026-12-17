@@ -36,6 +36,40 @@ gate commit). Everything here was made for this repository; nothing is copied fr
   2 levels per channel.
 - `data-probe` on an element: the sRGB value at its centre must be within 2 levels of Chrome's.
 
+## References
+
+`tools/webview/reference.mjs` writes `<page>.<variant>.boxes.json` beside each compared page, one per variant. Chrome
+loads the page headless, offline (no host resolves), in the variant's viewport and colour scheme, in UTC and en-US,
+with scripts disabled for `scripts: false`. Before reading anything it adds one style sheet: `WebBox` for every element
+and its `::before`, `::after`, `::marker` and `::placeholder`, and `scroll-behavior: auto` (D3: scrolling is instant).
+After the load and after each step, every animation and transition is finished (an infinite one cancelled), so the
+page shows what D3 renders: an animation's end state, a transition's new value.
+
+- `elements`: every element of the document but `head` and its children, depth first, by path: `/html[1]/body[1]/div[3]`
+  counts an element among its siblings of the same name; an `svg` element is listed but not its descendants. `box` is
+  `getBoundingClientRect()` rounded to 0.01 CSS px, `[x, y, width, height]` from the viewport's top left (transforms
+  applied); `null` when the element has no box (`display: none`, `display: contents`, an `option` of a closed
+  `select`). `lines`, on a boxed HTML element other than `textarea`, `select`, `option`, `optgroup`, `script` and
+  `style` that has a direct text child holding more than white space: the number of distinct line tops among those
+  text children's fragments.
+- `probes`: for each `data-probe` element, the sRGB value of the pixel at its box's centre, read from one capture of the
+  whole document (so a probe below the fold is read too).
+- `scroll`: the page's scroll position when the boxes were read; `chrome`: the version that wrote the file.
+- Steps: `click` and `hover` move the mouse to the centre of the first match, which must lie in the viewport, and
+  `click` presses and releases the left button there; `key` presses and releases one key (a character, or `Escape`,
+  `Enter`, `Tab`, an arrow, `Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Delete`); `type` focuses the field, puts
+  the caret at the end of its value and presses a key per character; `range` sets the value and fires `input` and
+  `change`; `scroll` scrolls the page or the element to `x`, `y`; `advance` runs Chrome's virtual time for that many
+  milliseconds.
+
+## Scripts
+
+`scripts/<name>.js` are the engine's differential scripts (milestone B); `scripts/prelude.js` runs before each and
+defines `fmt(x)`, a number at 12 significant digits. `tools/webview/js_expected.mjs` runs each in Node with `TZ=UTC`
+and an en-US locale and writes `<name>.expected.txt`: one line per `console.log` call, its arguments through
+`String()` joined by a space, and `uncaught: <name>` for an uncaught exception or unhandled rejection. The context holds
+the ECMAScript built-ins, `console.log` and `structuredClone` alone.
+
 ## Regenerating
 
 - `python3 tools/webview/make_assets.py` writes `assets/` (needs Pillow 12.3.0); `--check` compares a fresh build with
@@ -44,3 +78,7 @@ gate commit). Everything here was made for this repository; nothing is copied fr
   `tools/conformance/fonts_generate.py`; `--check` compares.
 - `python3 tools/tool-tests.py tools/tests/test_webview_assets.py` checks the font, the images, the pages, their
   variants and marks with the standard library alone, and runs both `--check`s where their tools are installed.
+- `node tools/webview/reference.mjs [--page NAME.html]...` writes the references (needs Chrome: `--chrome PATH` or
+  `CHROME`, default `/usr/bin/google-chrome`); `--check` compares a fresh run with the committed files; `--screenshots
+  DIR` also saves Chrome's viewport per variant.
+- `node tools/webview/js_expected.mjs` writes the scripts' expected output; `--check` compares.
