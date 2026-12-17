@@ -151,6 +151,18 @@ invalid selector only drops its rule, so any exception is a finding. `seeds/` ho
 malformed input, escapes and URLs, blocks nested past the cap, and selectors of every kind; `CssParseTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until the first
 campaign.
 
+## The layout target
+
+`web-layout` reads the input as UTF-8 and parses it as a page under a `MaxNodes` of 3,000 (`WebLayoutTarget.MaxNodes`),
+styles it for an 800x600 viewport with its own sheets, lays it out with a measurer of fixed advances (half an em, so no
+font file is read) and 40x30 images, paints it, hits the viewport's centre, scrolls to the end and paints again.
+Styling, layout and painting refuse nothing, so any exception is a finding; layout's own caps (tree depth, box layouts,
+grid tracks, table columns and spans) bound the work. The node cap is low because the heap ceiling counts every byte a
+run allocates, 33 to 60 KB a node on dense pages. `seeds/` holds a review page, tables with spans and collapsed
+borders, flex and grid, positioned, sticky and scrolled content, form fields with a fieldset and details, and nesting
+past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until
+the first campaign.
+
 ## Running a campaign
 
 ```bash
