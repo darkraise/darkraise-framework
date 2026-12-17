@@ -17,6 +17,7 @@ sys.path.insert(0, CONFORMANCE)
 
 import hevc_build  # noqa: E402
 import hevc_generate as g  # noqa: E402
+import hevc_jctvc_generate as j  # noqa: E402
 
 CORPUS = os.path.join(g.DEFAULT_ROOT, "hevc")
 LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
@@ -257,6 +258,204 @@ class CommittedCorpusTests(unittest.TestCase):
         recipes = {row["id"]: row.get("recipe") for row in self.cases}
         for c in g.CASES + g.UNSUPPORTED_CASES:
             self.assertEqual(recipes[c["id"]], g.recipe_of(c), c["id"])
+
+
+# -- hevc_jctvc_generate.py ------------------------------------------------------------------------------------------
+
+JCTVC = os.path.join(g.DEFAULT_ROOT, "hevc-jctvc")
+PTL = bytes([0x01, 0x60, 0, 0, 0, 0x90, 0, 0, 0, 0, 0, 0x5D])
+
+
+def sps_rbsp(width, height):
+    """An SPS whose fields up to the coding block sizes are given: 8-bit 4:2:0, CTB 64."""
+    bits = format(0x01, "08b") + "".join(format(b, "08b") for b in PTL) + g.ue_bits(0) + g.ue_bits(1)
+    bits += g.ue_bits(width) + g.ue_bits(height) + "0" + g.ue_bits(0) + g.ue_bits(0) + g.ue_bits(4) + "1"
+    bits += g.ue_bits(0) * 3 + g.ue_bits(0) + g.ue_bits(3)
+    return g.from_bits(trailing(bits))
+
+
+def pps_rbsp(dependent=0, output_flag=0):
+    return g.from_bits(trailing(g.ue_bits(0) + g.ue_bits(0) + str(dependent) + str(output_flag) + "000"))
+
+
+def slice_rbsp(nal_type, slice_type=2, first=1, dependent=None, address_bits="", output=None):
+    bits = str(first) + ("0" if 16 <= nal_type <= 23 else "") + g.ue_bits(0)
+    if not first:
+        bits += ("" if dependent is None else str(dependent)) + address_bits
+    if not dependent:
+        bits += g.ue_bits(slice_type) + ("" if output is None else str(output))
+    return g.from_bits(trailing(bits + "1010"))
+
+
+def stream_of(*units):
+    return b"".join(b"\x00\x00\x00\x01" + nal(t, rbsp) for t, rbsp in units)
+
+
+PARAMETERS = [(32, b"\x0c\x01\xff"), (33, sps_rbsp(64, 48)), (34, pps_rbsp())]
+
+
+class JctvcParseTests(unittest.TestCase):
+    def test_sps_fields_and_address_bits(self):
+        sps = j.parse_sps(sps_rbsp(200, 100))
+        self.assertEqual((sps["pic_width_in_luma_samples"], sps["pic_height_in_luma_samples"]), (200, 100))
+        self.assertEqual((sps["chroma_format_idc"], sps["bit_depth_luma_minus8"]), (1, 0))
+        self.assertEqual(sps["address_bits"], (4 * 2 - 1).bit_length())
+
+    def test_access_units_and_the_cut(self):
+        data = stream_of(*PARAMETERS, (19, slice_rbsp(19)), (1, slice_rbsp(1, slice_type=1)),
+                         (39, b"\x05\x01\x00\x80"), (1, slice_rbsp(1)), (22, b"\x12"), (36, b""),
+                         (21, slice_rbsp(21)), (8, slice_rbsp(8, slice_type=0)))
+        _, aus = j.analyse(data)
+        self.assertEqual([[t for _, t in au["nals"]] for au in aus],
+                         [[32, 33, 34, 19], [1], [39, 1, 22, 36], [21], [8]])
+        self.assertEqual([j.is_intra(au) for au in aus], [True, False, True, True, False])
+        cut, kept = j.cut(data)
+        self.assertEqual(kept, [0, 2, 3])
+        self.assertEqual([(p[0] >> 1) & 63 for _, p in j.nal_units(cut)], [32, 33, 34, 19, 39, 1, 36, 21])
+
+    def test_a_dependent_segment_takes_its_slice_type(self):
+        parameters = [(32, b"\x0c\x01\xff"), (33, sps_rbsp(128, 64)), (34, pps_rbsp(dependent=1))]
+        data = stream_of(*parameters, (19, slice_rbsp(19)), (19, slice_rbsp(19, first=0, dependent=1,
+                                                                             address_bits="1")),
+                         (1, slice_rbsp(1)), (1, slice_rbsp(1, slice_type=1, first=0, dependent=0, address_bits="1")))
+        _, aus = j.analyse(data)
+        self.assertEqual([au["slices"] for au in aus], [[2, 2], [2, 1]])
+        self.assertEqual(j.cut(data)[1], [0])
+
+    def test_refuses_a_cut_that_starts_without_an_irap_picture(self):
+        with self.assertRaises(g.CorpusError):
+            j.cut(stream_of(*PARAMETERS, (1, slice_rbsp(1))))
+
+    def test_hm_lines_that_start_mid_line(self):
+        out = ("POC    0 TId: 0 ( I-SLICE, QP 32 ) [DT 0.003] [L0 ] [L1 ] [MD5:a,b,c,(OK)] \n"
+               "Short-term reference picture with POC = 16 seems to have been removed.POC   32 TId: 0 ( I-SLICE, "
+               "QP 32 ) [DT 0.002] [L0 ] [L1 ] [:,(unk)] \n")
+        self.assertEqual(j.poc_lines(out), [(0, "MD5", ["a", "b", "c", "(OK)"]), (32, "", ["", "(unk)"])])
+
+    def test_hash_seis(self):
+        md5 = bytes(range(16))
+        payload = bytes([0]) + md5 * 3
+        crc = bytes([1]) + b"\x12\x34" * 3
+        data = stream_of(*PARAMETERS, (19, slice_rbsp(19)), (40, bytes([132, len(payload)]) + payload + b"\x80"),
+                         (1, slice_rbsp(1)), (40, bytes([132, len(crc)]) + crc + b"\x80"))
+        self.assertEqual(j.hash_seis(data), {0: {"type": "md5", "y": md5.hex(), "u": md5.hex(), "v": md5.hex()},
+                                             1: {"type": "crc", "y": 0x1234, "u": 0x1234, "v": 0x1234}})
+
+
+class JctvcOrderTests(unittest.TestCase):
+    def aus(self, *types):
+        return [{"nals": [(n, t)] + ([(n, 36)] if eos else []), "slices": [2], "type": t, "output": 1}
+                for n, (t, eos) in enumerate(types)]
+
+    def test_rasl_pictures_of_a_starting_cra_are_not_decoded(self):
+        aus = self.aus((21, False), (8, False), (1, False), (21, False), (9, False))
+        pictures = j.decoded_pictures(aus, [(0, "", []), (4, "", []), (8, "", []), (6, "", [])])
+        self.assertEqual([p["au"] for p in pictures], [0, 2, 3, 4])
+        self.assertEqual([p["cvsStart"] for p in pictures], [True, False, False, False])
+
+    def test_a_cra_after_an_end_of_sequence_starts_a_sequence(self):
+        aus = self.aus((19, False), (1, True), (21, False), (8, False))
+        pictures = j.decoded_pictures(aus, [(0, "", []), (1, "", []), (0, "", [])])
+        self.assertEqual([p["cvsStart"] for p in pictures], [True, False, True])
+
+    def test_refuses_another_count_than_hm_decoded(self):
+        with self.assertRaises(g.CorpusError):
+            j.decoded_pictures(self.aus((19, False)), [])
+
+    def test_output_order_is_by_poc_within_each_sequence(self):
+        pictures = [{"poc": 0, "output": 1, "cvsStart": True}, {"poc": 4, "output": 1, "cvsStart": False},
+                    {"poc": 2, "output": 1, "cvsStart": False}, {"poc": 3, "output": 0, "cvsStart": False},
+                    {"poc": 0, "output": 1, "cvsStart": True}]
+        self.assertEqual(j.output_order(pictures), [0, 2, 1, 4])
+
+
+class JctvcZipTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def write_zip(self, members):
+        import zipfile
+
+        path = os.path.join(self.tmp.name, "s.zip")
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in members.items():
+                archive.writestr(name, data)
+        return path
+
+    def test_md5_files_name_the_yuv_or_the_bitstream(self):
+        stream = stream_of(*PARAMETERS, (19, slice_rbsp(19)))
+        bit_md5 = hashlib.md5(stream).hexdigest()
+        path = self.write_zip({"S_1/S_1.bit": stream, "S_1/S_1.md5": "aa" * 16 + "\n",
+                               "S_1/S_1.yuv.md5": "# MD5summer\r\n" + "bb" * 16 + " *S_1.yuv\r\n",
+                               "S_1/S_1_bit.md5": bit_md5 + " *S_1.bit\n", "S_1/S_1.yuv": b"\x01\x02"})
+        member, data, yuv, bit = j.zip_contents(path)
+        self.assertEqual((member, data), ("S_1/S_1.bit", stream))
+        self.assertEqual(yuv, {"aa" * 16, "bb" * 16, hashlib.md5(b"\x01\x02").hexdigest()})
+        self.assertEqual(bit, {bit_md5})
+
+    def test_refuses_a_zip_of_two_bitstreams(self):
+        with self.assertRaises(g.CorpusError):
+            j.zip_contents(self.write_zip({"a.bit": b"", "b.bit": b""}))
+
+    def test_materialize_fetches_and_cuts_again(self):
+        stream = stream_of(*PARAMETERS, (19, slice_rbsp(19)), (1, slice_rbsp(1, slice_type=0)))
+        path = self.write_zip({"S_1.bit": stream})
+        cut, _ = j.cut(stream)
+        with open(path, "rb") as f:
+            zip_sha256 = hashlib.sha256(f.read()).hexdigest()
+        root = os.path.join(self.tmp.name, "root")
+        os.makedirs(os.path.join(root, j.CORPUS))
+        row = {"id": "S_1", "file": "cases/S_1.hevc", "sha256": hashlib.sha256(cut).hexdigest(),
+               "fetch": {"url": "file://" + path, "sha256": zip_sha256, "member": "S_1.bit"}}
+        with open(os.path.join(root, j.CORPUS, "cases.json"), "w", encoding="utf-8") as f:
+            json.dump({"schemaVersion": 1, "cases": [row]}, f)
+        target = os.path.join(self.tmp.name, "out")
+        cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE")
+        os.environ["DARKRAISE_CONFORMANCE_CACHE"] = os.path.join(self.tmp.name, "cache")
+        try:
+            j.materialize(target, root)
+            with open(os.path.join(target, "cases", "S_1.hevc"), "rb") as f:
+                self.assertEqual(f.read(), cut)
+            row["sha256"] = "0" * 64
+            with open(os.path.join(root, j.CORPUS, "cases.json"), "w", encoding="utf-8") as f:
+                json.dump({"schemaVersion": 1, "cases": [row]}, f)
+            with self.assertRaises(g.CorpusError):
+                j.materialize(target, root)
+        finally:
+            if cache is None:
+                del os.environ["DARKRAISE_CONFORMANCE_CACHE"]
+            else:
+                os.environ["DARKRAISE_CONFORMANCE_CACHE"] = cache
+
+
+@unittest.skipUnless(os.path.isfile(os.path.join(JCTVC, "cases.json")), "conformance/hevc-jctvc is not committed")
+class JctvcCommittedTests(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(JCTVC, "cases.json"), encoding="utf-8") as f:
+            self.cases = json.load(f)["cases"]
+        with open(os.path.join(JCTVC, "source.json"), encoding="utf-8") as f:
+            self.source = json.load(f)
+
+    def test_nothing_but_the_lists_is_committed(self):
+        committed = {name for name in os.listdir(JCTVC) if name != "cases"}
+        self.assertEqual(committed, {"source.json", "cases.json"})
+        self.assertEqual(self.source["set"], "nightly")
+
+    def test_every_row_is_pinned_by_the_zip_list(self):
+        pins = j.load_pins()
+        for row in self.cases:
+            name = row["fetch"]["url"].rsplit("/", 1)[1]
+            self.assertEqual(row["fetch"]["url"], pins["base"] + name, row["id"])
+            self.assertEqual(row["fetch"]["sha256"], pins["zips"][name]["sha256"], row["id"])
+            self.assertEqual(row["licence"], j.LICENCE, row["id"])
+            self.assertEqual(row["expected"]["pictures"], len(row["pictures"]), row["id"])
+
+    def test_every_zip_is_a_case_or_excluded_with_a_reason(self):
+        listed = {row["fetch"]["url"].rsplit("/", 1)[1] for row in self.cases}
+        excluded = {entry["zip"] for entry in self.source["excluded"]}
+        self.assertEqual(listed | excluded, set(j.load_pins()["zips"]))
+        self.assertFalse(listed & excluded)
 
 
 @unittest.skipUnless(references_built(), "hevc_build.py's references are not built")
