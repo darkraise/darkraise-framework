@@ -178,6 +178,9 @@ FORMATS = {
     "av1-streams-full": {"kind": "values", "generator": "avif_decode_generate.py",
                          "arguments": ["--corpus", "av1-streams-full"], "timeout": 7200,
                          "materialize": ["--materialize", "av1-streams-full"]},
+    # The HEVC stream corpus: hevc_generate.py encodes and checks every stream with the patched HM and dec265,
+    # which hevc_build.py builds (HM with make and C++, libheif's libraries with the pinned cmake).
+    "hevc": {"kind": "values", "generator": "hevc_generate.py", "timeout": 3600},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -398,7 +401,9 @@ def main(argv):
             avif = " perl make" if args.format in AVIF_BUILD_FORMATS else ""
             # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
             fonts = " c++ make" if args.format == "fonts" else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts)
+            # hevc_build.py builds HM (make, C++, patch) and libheif, libde265 and x265 with the pinned cmake.
+            hevc = " c++ make patch" if args.format == "hevc" else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -421,6 +426,9 @@ def main(argv):
             if args.format == "avif-encode":
                 paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "hevc":
+                paths = [f"{corpus}/cases/**"] + run(
+                    [sys.executable, os.path.join(HERE, "hevc_generate.py"), "--inputs"]).stdout.split()
             if args.format in AVIF_BUILD_FORMATS[1:]:
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_decode_generate.py"), "--inputs", args.format]).stdout.split()
