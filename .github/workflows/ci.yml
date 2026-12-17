@@ -772,6 +772,7 @@ jobs:
           if [ "$FUZZ" = font-sfnt ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff1 --seeds tests/assets/verification/fuzz/font-sfnt/seeds); fi
           if [ "$FUZZ" = font-woff2 ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff2 --seeds tests/assets/verification/fuzz/font-woff2/seeds); fi
           if [ "$FUZZ" = font-charstrings ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/fuzz/font-charstrings/seeds); fi
+          if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"

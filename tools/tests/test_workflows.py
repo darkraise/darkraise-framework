@@ -977,11 +977,13 @@ class FuzzJobTests(unittest.TestCase):
         ] + [ICC_SEEDS] + [
             f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
             for target, folders in FONT_SEEDS.items()
+        ] + [
+            'if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
         ]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
-        # Every other target's campaign runs without conformance seeds.
+        # Every other target's campaign runs without seeds.
         self.assertEqual(seeds, [line.strip() for line in campaign.splitlines() if "--seeds" in line])
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]

@@ -146,11 +146,12 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, and the
    `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, and the
    `conformance/icc` profiles and malformed list for `icc-profile`, and the small `conformance/fonts` cases for the three
-   font targets (see above); no other target is seeded. `png-decode` also
+   font targets (see above). `png-decode` also
    starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so
    the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its limits admit),
    `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation), each of the
-   five simple-format targets, `icc-profile` and the font targets from its own (see above). `run.py` writes each seed of the four
+   five simple-format targets, `icc-profile` and the font targets from its own (see above), and a `data-` target from its own when it has one; no other
+   target is seeded. `run.py` writes each seed of the four
    selector targets (`png-decode`, `gif-decode`, `webp-decode`, `ico-decode`) three times, behind selector bytes 3, 4
    and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.

@@ -11,7 +11,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// auth-more-data, OK or ERR); 1 reads the answer to a text query through the connection (OK, ERR and EOF packets with
 /// session-state data, column definitions, text rows, several results, the <c>LOCAL INFILE</c> header); 2 runs a
 /// command through the connection (the prepare answer, the execute answer's column definitions and binary rows, every
-/// result). A selector of 0xF0 or above runs the read-ahead walk instead (the answers counted while a long write is in
+/// result). A selector of 0xE0 to 0xEF runs a batch of two statements instead (the prepare answers, the wrap's prefix,
+/// each statement's answer, the closing write's). A selector of 0xF0 or above runs the read-ahead walk instead (the answers counted while a long write is in
 /// flight, as <c>BoundedSend</c> drives it), then reads what it buffered as packets.
 /// </summary>
 public static class MySqlPacketsTarget
@@ -26,7 +27,9 @@ public static class MySqlPacketsTarget
 
     internal const long MaxRequest = PacketReader.MaxPayload;
 
-    // At or above it the selector picks the read-ahead walk, so the seeds of the three paths keep their meaning.
+    // At or above them the selector picks the batch and the read-ahead walk, so the seeds of the three paths below keep
+    // their meaning.
+    private const byte BatchSelector = 0xE0;
     private const byte ReadAheadSelector = 0xF0;
 
     internal static readonly string[] SharedSources =
@@ -52,6 +55,7 @@ public static class MySqlPacketsTarget
                 "tests/Darkraise.Imaging.Testing/Fuzzing/MySqlPacketsTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/PostgresMessagesTarget.cs",
                 "src/Darkraise/Data/Drivers/MySql",
+                "src/Darkraise/Data/Drivers/DatabaseBatch.cs",
                 "src/Darkraise/Data/Drivers/DatabaseCommand.cs",
                 "src/Darkraise/Data/Drivers/DatabaseConnection.cs",
                 "src/Darkraise/Data/Drivers/RowReader.cs",
@@ -64,10 +68,17 @@ public static class MySqlPacketsTarget
             e => e is DatabaseException || IsPlaceholderMismatch(e)
         );
 
-    // The command runs with no parameters, so a prepare answer announcing placeholders meets the driver's refusal of a
+    // The command and the batch run with no parameters, so a prepare answer announcing placeholders meets the driver's refusal of a
     // caller who added too few: the server's count is the statement's own, and the caller's error is the right report.
     private static bool IsPlaceholderMismatch(Exception e) =>
-        e.GetType() == typeof(ArgumentException) && e.Message.StartsWith("The statement has ", StringComparison.Ordinal);
+        e.GetType() == typeof(ArgumentException)
+        && (
+            e.Message.StartsWith("The statement has ", StringComparison.Ordinal)
+            || (
+                e.Message.StartsWith("Statement ", StringComparison.Ordinal)
+                && e.Message.Contains(" parameter placeholders, ", StringComparison.Ordinal)
+            )
+        );
 
     // Built per run, never in a static initializer: under a campaign, instrumented code may run only once the fuzzer's
     // trace map exists, and the options and limits are instrumented.
@@ -97,14 +108,14 @@ public static class MySqlPacketsTarget
             return;
         // The stream completes every read at once, so the awaits below finish on the oracle's thread.
         Task run =
-            input.Span[0] >= ReadAheadSelector
-                ? ReadAheadAsync(input[1..], context)
-                : (input.Span[0] % 3) switch
-                {
-                    0 => LoginAsync(input[1..], context),
-                    1 => QueryAsync(input[1..], context),
-                    _ => CommandAsync(input[1..], context),
-                };
+            input.Span[0] >= ReadAheadSelector ? ReadAheadAsync(input[1..], context)
+            : input.Span[0] >= BatchSelector ? BatchAsync(input[1..], context)
+            : (input.Span[0] % 3) switch
+            {
+                0 => LoginAsync(input[1..], context),
+                1 => QueryAsync(input[1..], context),
+                _ => CommandAsync(input[1..], context),
+            };
         run.GetAwaiter().GetResult();
     }
 
@@ -180,6 +191,24 @@ public static class MySqlPacketsTarget
         await using MySqlConnection connection = MySqlConnection.ForStream(stream, Options(Limit));
         context.MarkIdentifyDone();
         await using RowReader reader = await connection.CreateCommand("SELECT v").ExecuteReaderAsync(cancellation);
+        await ReadAllAsync(reader, cancellation);
+    }
+
+    private static async Task BatchAsync(ReadOnlyMemory<byte> server, FuzzContext context)
+    {
+        CancellationToken cancellation = context.CancellationToken;
+        using var stream = new FuzzServerStream(server);
+        await using MySqlConnection connection = MySqlConnection.ForStream(stream, Options(Limit));
+        context.MarkIdentifyDone();
+        DatabaseBatch batch = connection.CreateBatch();
+        batch.Add("SELECT v");
+        batch.Add("SELECT w");
+        await using RowReader reader = await batch.ExecuteReaderAsync(cancellation);
+        await ReadAllAsync(reader, cancellation);
+    }
+
+    private static async Task ReadAllAsync(RowReader reader, CancellationToken cancellation)
+    {
         do
         {
             while (await reader.ReadAsync(cancellation))
