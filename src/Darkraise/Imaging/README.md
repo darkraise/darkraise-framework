@@ -700,8 +700,9 @@ ServeResult result = ImageServer.Serve(source, request);
 
 ## AVIF
 
-`AvifCodec` (in the default registry) encodes AVIF: stills and sequences of 8- and 16-bit gray, RGB and RGBA frames,
-alpha as an auxiliary image, with EXIF, XMP and ICC items. It does not decode. Its AV1 encoder is an intra-only port
+`AvifCodec` (in the default registry) decodes and encodes AVIF. It encodes stills and sequences of 8- and 16-bit gray,
+RGB and RGBA frames, alpha as an auxiliary image, with EXIF, XMP and ICC items; decoding is described under
+[AVIF decoding](#avif-decoding). Its AV1 encoder is an intra-only port
 of libaom 3.14.1's all-intra mode at `cpu-used` 6 and 9 with `tune=psnr`: CDEF on, loop restoration, delta-q,
 palette, intra block copy and screen-content tools off, one tile, on the calling thread. A sequence is a run of key
 frames.
@@ -720,6 +721,43 @@ frames.
 using var avif = new MemoryStream();
 var options = new AvifEncoderOptions { Quality = 70, Speed = 9 };
 CodecRegistry.CreateDefault().Encode("avif", [new EncodeFrame(image)], avif, options);
+```
+
+### AVIF decoding
+
+The decoder is a port of libaom 3.14.1's AV1 decoder for key and intra-only frames, in libavif 1.4.2's container
+semantics, and its planes are bit-exact with dav1d's on the conformance corpora (`conformance/avif-decode`,
+`conformance/av1-streams`).
+
+- **What it decodes:** profiles 0-2 at 8, 10 and 12 bits in 4:0:0, 4:2:0, 4:2:2 and 4:4:4, with every intra tool
+  (palette, intra block copy, filter intra, chroma from luma, segmentation, quantizer matrices, lossless), tiles,
+  deblocking, CDEF, loop restoration, superres and film grain; hidden intra-only frames and `show_existing_frame`.
+  Alpha auxiliary images, grids (`grid`), `iden` items, the clean aperture (`clap`, applied) and sequences (`avis`
+  tracks, chosen as libavif chooses between track and primary item). Inter frames, large-scale tiles and operating
+  points with more than one spatial layer are `UnsupportedFormatException`; OBUs outside the operating point (`a1op`,
+  else 0) are dropped.
+- **Pixels:** 8-bit images arrive as `Rgb8`, `Rgba8`, `Gray8` or `GrayAlpha8`; 10- and 12-bit images as the 16-bit
+  formats scaled to the full range, with `ImageInfo.BitsPerSample` 10 or 12. Alpha is straight. RGB stays in the file's
+  colour space, reported by `ImageInfo.Cicp` and `ImageInfo.IccProfile`; `irot`/`imir` are reported as
+  `ImageInfo.Orientation` and never applied, and EXIF orientation is ignored.
+- **Film grain** is added by default; `DecodeRequest.ApplyFilmGrain = false` gives the image without it.
+- **Sequences:** a track whose samples are all sync samples is an animation, delivered through `DecodeFrames` with the
+  delays of `stts` and the loop count of `edts`/`elst`. A track with inter frames decodes as a still (the primary
+  item, else the first sample) with warning `avif.inter-sequence`, and `Identify` reports it the same way.
+  `DecodeRequest.TargetSize` is ignored.
+- **Untrusted input:** every cap of `DecodeLimits` is checked before the allocation it sizes (image and superres
+  sizes, grid output, items, auxiliary items, item and input bytes, frames, nesting), every plane, reference slot and
+  working buffer is charged to `MaxDecompressedBytes` first, and an item or sample may hold at most eight frame
+  headers. Failures are `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per superblock row of each tile and of the deblocking and CDEF passes, per
+  restoration stripe, per superres row band, per 32-row film-grain band, per converted band, per grid tile and per
+  frame.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var sink = new BufferSink();
+ImageInfo info = registry.Decode(ByteSource.FromMemory(avif), new DecodeRequest { ApplyFilmGrain = false }, sink);
+using PixelBuffer image = sink.TakeBuffer();
 ```
 
 ## Performance floor
