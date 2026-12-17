@@ -177,7 +177,7 @@ internal sealed class HevcSps
 
         uint minTbMinus2 = reader.Ue("log2_min_luma_transform_block_size_minus2");
         uint tbDiff = reader.Ue("log2_diff_max_min_luma_transform_block_size");
-        if (minTbMinus2 + 2 >= (uint)log2MinCb || tbDiff > 3 || minTbMinus2 + 2 + tbDiff > (uint)Math.Min(log2Ctb, 5))
+        if (minTbMinus2 > 3 || minTbMinus2 + 2 >= (uint)log2MinCb || tbDiff > 3 || minTbMinus2 + 2 + tbDiff > (uint)Math.Min(log2Ctb, 5))
             throw Malformed("transform block sizes are outside 4 to 32, below the minimum coding block and the CTB");
         int log2MinTb = (int)minTbMinus2 + 2;
         int log2MaxTb = log2MinTb + (int)tbDiff;
@@ -214,7 +214,8 @@ internal sealed class HevcSps
             uint pcmDiff = reader.Ue("log2_diff_max_min_pcm_luma_coding_block_size");
             int limit = Math.Min(log2Ctb, 5);
             if (
-                minPcmMinus3 + 3 < (uint)Math.Min(log2MinCb, 5)
+                minPcmMinus3 > 2
+                || minPcmMinus3 + 3 < (uint)Math.Min(log2MinCb, 5)
                 || minPcmMinus3 + 3 > (uint)limit
                 || pcmDiff > 2
                 || minPcmMinus3 + 3 + pcmDiff > (uint)limit

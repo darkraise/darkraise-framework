@@ -16,11 +16,24 @@ internal sealed class HevcSyntaxTrace
 }
 
 // H.265 7.2's descriptors over one RBSP, most significant bit first. A read past the RBSP is malformed.
-internal ref struct HevcBitReader(ReadOnlySpan<byte> data, HevcSyntaxTrace? trace)
+internal ref struct HevcBitReader
 {
-    private readonly ReadOnlySpan<byte> _data = data;
-    private readonly HevcSyntaxTrace? _trace = trace;
+    private readonly ReadOnlySpan<byte> _data;
+    private readonly HevcSyntaxTrace? _trace;
+
+    // The position of the RBSP's last one bit, found once so more_rbsp_data() is constant time; -1 for no one bit.
+    private readonly long _stopBit;
     private long _position;
+
+    internal HevcBitReader(ReadOnlySpan<byte> data, HevcSyntaxTrace? trace)
+    {
+        _data = data;
+        _trace = trace;
+        int last = data.Length - 1;
+        while (last >= 0 && data[last] == 0)
+            last--;
+        _stopBit = last < 0 ? -1 : (last * 8L) + 7 - System.Numerics.BitOperations.TrailingZeroCount(data[last]);
+    }
 
     internal readonly long Position => _position;
 
@@ -96,16 +109,7 @@ internal ref struct HevcBitReader(ReadOnlySpan<byte> data, HevcSyntaxTrace? trac
     }
 
     // 7.2 more_rbsp_data(): bits remain before the RBSP's last one bit, its rbsp_stop_one_bit.
-    internal readonly bool MoreRbspData()
-    {
-        int last = _data.Length - 1;
-        while (last >= 0 && _data[last] == 0)
-            last--;
-        if (last < 0)
-            return false;
-        long stopBit = (last * 8L) + 7 - System.Numerics.BitOperations.TrailingZeroCount(_data[last]);
-        return _position < stopBit;
-    }
+    internal readonly bool MoreRbspData() => _position < _stopBit;
 
     // rbsp_trailing_bits(): the stop bit, then zero bits to the end (trailing zero bytes are tolerated).
     internal void RbspTrailingBits(string what)
