@@ -183,7 +183,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 8 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 8 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 32: JPEG XL phase 9 — Patches, splines, noise, upsampling
+### Phase 32: JPEG XL phase 9 — Patches, splines, noise, upsampling (done)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 9 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 9 as written there (D2).
 - Check: that phase's Check.

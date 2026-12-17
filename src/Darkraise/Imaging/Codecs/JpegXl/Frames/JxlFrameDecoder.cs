@@ -90,6 +90,10 @@ internal static class JxlFrameDecoder
             );
         }
 
+        JxlSplines? splines =
+            (header.Flags & JxlFrameHeader.Splines) != 0
+                ? JxlSplines.Read(reader, dimensions.XSize * dimensions.YSize, budget, cancellationToken)
+                : null;
         JxlNoise? noise = (header.Flags & JxlFrameHeader.Noise) != 0 ? JxlNoise.Read(reader) : null;
         var matrices = vardct?.Matrices ?? new JxlQuantWeights();
         if (vardct is not null)
@@ -101,6 +105,16 @@ internal static class JxlFrameDecoder
             matrices.DecodeDc(reader);
         }
 
+        // InitializeDrawCache, once the colour correlation is read (a default one for a modular frame).
+        var correlation = vardct?.Correlation ?? new JxlColorCorrelation();
+        splines?.Prepare(
+            dimensions.XSizeUpsampled,
+            dimensions.YSizeUpsampled,
+            correlation.YToXRatio(0),
+            correlation.YToBRatio(0),
+            budget,
+            cancellationToken
+        );
         modular.DecodeGlobalInfo(reader, cancellationToken);
 
         // ProcessDCGroup: each LF group's VarDCT DC (none when an LF frame gives it), modular DC streams and AC metadata.
@@ -202,6 +216,7 @@ internal static class JxlFrameDecoder
             );
         }
 
+        splines?.AddTo(color, (int)dimensions.XSize, (int)dimensions.YSize, cancellationToken);
         if (header.Upsampling != 1)
         {
             Upsample(color, [.. color.Select(_ => header.Upsampling)], dimensions, codec.Transform, budget, cancellationToken);
@@ -213,15 +228,7 @@ internal static class JxlFrameDecoder
 
         if (noise is { HasAny: true })
         {
-            AddNoise(
-                noise,
-                state.Index,
-                dimensions,
-                vardct?.Correlation ?? new JxlColorCorrelation(),
-                color,
-                budget,
-                cancellationToken
-            );
+            AddNoise(noise, state.Index, dimensions, correlation, color, budget, cancellationToken);
         }
         if (header.FrameType == JxlFrameType.Dc)
         {
@@ -275,22 +282,19 @@ internal static class JxlFrameDecoder
                 color = [color[0]];
             }
         }
-        else if (header.ColorTransform == JxlColorTransform.Xyb)
+        // The output encoding while an XYB frame's samples are still linear: FromLinearStage runs before the frame is
+        // saved after its colour transform, else after the spot colours.
+        JxlOutputEncoding? linear = null;
+        int count = (int)(dimensions.XSizeUpsampled * dimensions.YSizeUpsampled);
+        if (header.ColorTransform == JxlColorTransform.Xyb)
         {
-            var output = JxlOutputEncoding.Create(codec);
-            int count = (int)(dimensions.XSizeUpsampled * dimensions.YSizeUpsampled);
-            new JxlXybStage(codec.Transform, output).Apply(color, count, cancellationToken);
-            JxlFromLinearStage.Apply(output, color, count, cancellationToken);
-            if (output.Color.ColorSpace == JxlColorSpace.Gray)
-            {
-                budget.Release(color[1]);
-                budget.Release(color[2]);
-                color = [color[0]];
-            }
+            linear = JxlOutputEncoding.Create(codec);
+            new JxlXybStage(codec.Transform, linear).Apply(color, count, cancellationToken);
         }
 
         if (saveReference && !header.SaveBeforeColorTransform)
         {
+            FromLinear(ref linear, ref color, count, budget, cancellationToken);
             // WriteToImageBundleStage after the colour transform (and the blending, which phase 10 adds).
             bool keep = header.FrameType == JxlFrameType.ReferenceOnly;
             Save(
@@ -316,7 +320,44 @@ internal static class JxlFrameDecoder
             return null;
         }
 
+        // SpotColorStage for each spot colour channel, in channel order (render_spotcolors, libjxl's default).
+        var extraChannels = codec.Image.ExtraChannels;
+        for (int ec = 0; ec < extraChannels.Count; ec++)
+        {
+            if (extraChannels[ec].Type == JxlExtraChannelType.SpotColor)
+            {
+                JxlSpotStage.Apply(color, extra[ec], extraChannels[ec].SpotColor, cancellationToken);
+            }
+        }
+
+        FromLinear(ref linear, ref color, count, budget, cancellationToken);
+
         return new JxlDecodedFrame((int)dimensions.XSizeUpsampled, (int)dimensions.YSizeUpsampled, color, extra);
+    }
+
+    // FromLinearStage, once, then a gray output keeps its first plane.
+    private static void FromLinear(
+        ref JxlOutputEncoding? linear,
+        ref float[][] color,
+        int count,
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
+    )
+    {
+        if (linear is null)
+        {
+            return;
+        }
+
+        JxlFromLinearStage.Apply(linear, color, count, cancellationToken);
+        if (linear.Color.ColorSpace == JxlColorSpace.Gray)
+        {
+            budget.Release(color[1]);
+            budget.Release(color[2]);
+            color = [color[0]];
+        }
+
+        linear = null;
     }
 
     // FinalizeFrame's reference_frames[slot]: the frame's planes replace the slot's.
@@ -457,9 +498,9 @@ internal static class JxlFrameDecoder
     // The frames this phase of the port decodes: modular frames without a colour transform or with XYB, without
     // restoration filters; VarDCT frames, of any number of passes, their DC their own or an LF frame's, XYB (4:4:4),
     // YCbCr with any chroma subsampling, or without a colour transform; LF frames of XYB images. An XYB frame's output
-    // encoding (OutputEncoding) is RGB or gray. Reference-only frames of any size, saved before or after
-    // the colour transform, and patches from them. Every one without splines, crop or blending, in an image
-    // without spot colours; any frame may be upsampled, its extra channels too.
+    // encoding (OutputEncoding) is RGB or gray. Reference-only frames of any size, saved before or after the colour
+    // transform, and patches from them; splines, noise and spot colours; any frame may be upsampled, its extra channels
+    // too. Every one without crop or blending.
     public static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
         var output = image.OutputEncoding;
@@ -470,13 +511,11 @@ internal static class JxlFrameDecoder
                 ? "XYB images in this colour encoding"
             : header.FrameType == JxlFrameType.Dc && header.ColorTransform != JxlColorTransform.Xyb
                 ? "LF frames of non-XYB images"
-            : (header.Flags & JxlFrameHeader.Splines) != 0 ? "splines"
             : header.Encoding == JxlFrameEncoding.Modular && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0)
                 ? "restoration filters on modular frames"
             : (header.CustomSizeOrOrigin && header.FrameType != JxlFrameType.ReferenceOnly)
             || header.Blending.Mode != JxlBlendMode.Replace
                 ? "cropped and blended frames"
-            : image.Find(JxlExtraChannelType.SpotColor) is not null ? "spot colours"
             : null;
         if (missing is not null)
         {

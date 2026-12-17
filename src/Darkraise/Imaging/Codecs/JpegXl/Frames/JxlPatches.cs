@@ -234,8 +234,14 @@ internal sealed class JxlPatches
                 bg[colors + i] = new JxlRow(extra[i], y * extraWidths[i]);
             }
 
+            int drawn = 0;
             foreach (int index in active)
             {
+                if ((++drawn & 0xFF) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 var pos = _positions[index];
                 var refPos = _refPositions[pos.RefIndex];
                 if (pos.X >= width)

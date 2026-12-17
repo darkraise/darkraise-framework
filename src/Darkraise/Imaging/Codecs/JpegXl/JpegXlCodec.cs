@@ -22,10 +22,11 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// into them, and <see cref="ImageInfo.IccProfile"/> is the embedded profile or, for an enumerated colour encoding, the
 /// profile libjxl synthesises. An XYB image whose encoding libjxl does not output to (an ICC profile among them) is
 /// delivered in linear sRGB to a float choice and in sRGB to an integer one (gray for a gray image), the header's profile
-/// describing the rows. Orientation is reported, never applied. Pixels decode for a still image, after the LF frames it takes its DC from,
-/// whose frames are modular without a colour transform or in XYB, or 4:4:4 XYB VarDCT with Gaborish, the edge-preserving
-/// filter and any number of passes, without noise, patches, splines, upsampling, reference frames, layers or spot
-/// colours, its extra channels through <see cref="DecodeExtraChannels"/>; any other valid file throws
+/// describing the rows. Orientation is reported, never applied. Pixels decode for a still image, after the LF frames it
+/// takes its DC from and the reference-only frames its patches take: modular frames without a colour transform or in
+/// XYB, and VarDCT frames in XYB, YCbCr or without a colour transform, with Gaborish, the edge-preserving filter, any
+/// number of passes, patches, splines, noise and upsampling, spot colours rendered, its extra channels through
+/// <see cref="DecodeExtraChannels"/>; animation, cropped and blended layers and any other valid file throw
 /// <see cref="UnsupportedFormatException"/> until the rest of the decoder is ported. Alpha is delivered straight or premultiplied as the file signals; an image with a black
 /// channel is delivered as inverted CMYK (JPEG XL stores 1 - ink), its alpha through <see cref="DecodeExtraChannels"/>.
 /// Failures are <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
