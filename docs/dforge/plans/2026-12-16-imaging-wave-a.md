@@ -107,7 +107,7 @@ Delivers: as `2026-12-16-heic-decode.md` phase 4a · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 4a as written there (D2).
 - Check: that phase's Check.
 
-### Phase 17: HEIC phase 4b — Coding-tree syntax and reconstruction
+### Phase 17: HEIC phase 4b — Coding-tree syntax and reconstruction (done)
 Delivers: as `2026-12-16-heic-decode.md` phase 4b · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-heic-decode.md` phase 4b as written there (D2).
 - Check: that phase's Check.

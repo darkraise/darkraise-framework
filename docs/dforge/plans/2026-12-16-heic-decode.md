@@ -309,7 +309,7 @@ Delivers: asked 1 · Changes: `Heic/Hevc/Entropy/`
   every binarization (truncated Rice, exp-Golomb of order k, fixed length, the coefficient escape).
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.CabacVector"`
 
-### Phase 4b: Coding-tree syntax and reconstruction
+### Phase 4b: Coding-tree syntax and reconstruction (done)
 Delivers: asked 1 · Changes: `Heic/Hevc/Syntax/`, `HevcDecoder.cs`, `HevcPicture.cs`
 - Every intra syntax element, coding quadtree, transform tree, residual coding with sign data hiding, PCM,
   `cu_transquant_bypass`, QP derivation, reconstruction through phase 3's kernels; single slice, single tile.
@@ -566,3 +566,24 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   680 of 681 passed, all 256 `cabac-init`, 160 `cabac` and 240 `binarization` cases and their coverage and malformed
   facts; the failure is `Models/Editing`'s missing AOT check from `master` (handoff). `<f> "FullyQualifiedName~Heic"`
   under the commit gate: 2,021 passed, 140 jctvc rows skipped; `tools/warnings.sh core Imaging/Codecs/Heic/`: 0.
+- 2026-12-17, phase 4b (build): `Hevc/Syntax/` holds `HevcPictureDecoder` (HM's TDecSlice, TDecCu, TDecEntropy and
+  TDecSbac CU layer, with `getIntraDirPredictor`, `getCtxSplitFlag` and the QP prediction of `TComDataCU`),
+  `HevcResidualCoding` (`parseCoeffNxN` with its context derivations) and `HevcSao` (`parseSAOBlkParam`; the parameters
+  are kept per CTB for phase 5), plus `HevcCtuTrace`, whose lines are patch 1's. Each transform block is predicted and
+  reconstructed as soon as it is read, where HM reads a whole CTU first: both run in z-order and intra prediction reads
+  only earlier blocks, so the samples are HM's. Per 4x4 luma unit the decoder keeps the coding-tree depth, the luma
+  mode (DC for a PCM CU, which 8.4.2 reads as DC), QpY, the PCM and bypass flags and the slice that reconstructed it;
+  left and above neighbours (MPM, split context, QP) are checked by CTB slice, reference samples by that marker, so a
+  4:2:0 chroma block read at blkIdx 3 never sees a later block. qPY_PREV is a running value reset at each independent
+  slice. `HevcScan` gained the horizontal and vertical scans; a CU's PCM samples are read from the byte `Finish` leaves
+  and the engine restarts after them. A level outside 16 bits is malformed (the `coeff-range` fault above Rice 0).
+- 2026-12-17, phase 4b (build): `HevcDecoder` (`AcceptParameterSets`, `DecodePicture` over NAL units in decoding
+  order, `DecodeSample` over a length-prefixed HEIF sample; `Limits`, `Charge` and a `Trace` seam as `Av1Decoder`
+  has) and `HevcPicture` (planes at the coded size, depths, the conformance window unapplied, the hash SEI) decode one
+  picture of independent slice segments; a dependent segment, tiles or WPP are refused with
+  `UnsupportedFormatException` until phase 6 replaces the refusal. `heic.ctu-row` is checked at each CTU row's first
+  CTB. Check: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered"`:
+  27 passed (the seven traces equal HM's line by line, every traced element kind compared, and all 19 `unfiltered`
+  streams equal their hash SEI and output MD5s); with `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests`:
+  2,064 passed, 140 jctvc rows skipped, 1 failed (`Models/Editing`'s missing AOT check from `master`); `tools/warnings.sh
+  core Imaging/Codecs/Heic/`: 0. Code: `620c91064`.
