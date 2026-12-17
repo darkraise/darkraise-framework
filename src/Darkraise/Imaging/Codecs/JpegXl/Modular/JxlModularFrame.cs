@@ -237,8 +237,9 @@ internal sealed class JxlModularFrame
 
     // FinalizeDecoding and ModularImageToDecodedRect: the full image's transforms undone, then its colour channels (one
     // for gray, none for VarDCT) and extra channels as float samples. Integers are scaled to 0-1 as libjxl does, in float below 23 bits
-    // of the image's depth and through double above; float samples are unpacked from their stored bits.
-    public JxlModularPlanes Finish(CancellationToken cancellationToken)
+    // of the image's depth and through double above; float samples are unpacked from their stored bits. An XYB frame's
+    // colour channels are scaled by dcQuant, the frame's DC quantisation factors, instead.
+    public JxlModularPlanes Finish(float[] dcQuant, CancellationToken cancellationToken)
     {
         var image = _image ?? throw new InvalidOperationException("The global modular stream is not decoded.");
         if (_globalHeader is not null)
@@ -258,7 +259,10 @@ internal sealed class JxlModularFrame
                 throw new MalformedFileException("A JPEG XL modular frame has an empty colour channel.");
             }
 
-            color[c] = ToFloat(channel, depth, image.BitDepth, cancellationToken);
+            color[c] =
+                _header.ColorTransform == JxlColorTransform.Xyb
+                    ? XybToFloat(image, c, dcQuant[c], cancellationToken)
+                    : ToFloat(channel, depth, image.BitDepth, cancellationToken);
         }
 
         var extraInfo = _metadata.ExtraChannels;
@@ -270,6 +274,43 @@ internal sealed class JxlModularFrame
 
         image.RemoveChannels(0, image.Channels.Count, _budget);
         return new JxlModularPlanes(color, extra);
+    }
+
+    // ModularImageToDecodedRect's XYB branch: XYB is coded as Y, X and B - Y; channel c of X, Y and B is its coded channel
+    // times factor (MultiplySum adds Y back to B as integers first, SingleFromSingleAccurate scales through double from 23
+    // bits of the image's depth on).
+    private float[] XybToFloat(JxlModularImage image, int c, float factor, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var channel = image.Channels[c < 2 ? 1 - c : c];
+        int count = channel.Width * channel.Height;
+        var plane = _budget.Allocate<float>(count, "float plane");
+        int[] samples = channel.Pixels;
+        if (c == 2)
+        {
+            int[] luma = image.Channels[0].Pixels;
+            for (int i = 0; i < count; i++)
+            {
+                plane[i] = unchecked(samples[i] + luma[i]) * factor;
+            }
+        }
+        else if (image.BitDepth < 23)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                plane[i] = samples[i] * factor;
+            }
+        }
+        else
+        {
+            double wide = factor;
+            for (int i = 0; i < count; i++)
+            {
+                plane[i] = (float)(samples[i] * wide);
+            }
+        }
+
+        return plane;
     }
 
     // One channel as float samples of depth; imageBits picks libjxl's single or double scaling.

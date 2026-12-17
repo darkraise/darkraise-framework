@@ -8,9 +8,10 @@ using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
-// DecodeGroup and DecodeGroupImpl for a 4:4:4 frame of one pass: each varblock's quantised coefficients read from the
-// group's entropy stream (DecodeACVarBlock), dequantised with chroma from luma (DequantBlock), its lowest frequencies
-// taken from the DC image, and transformed into the frame's pixel planes. One decoder serves a frame's groups in turn.
+// DecodeGroup and DecodeGroupImpl for a 4:4:4 frame: each varblock's quantised coefficients read from every pass's
+// entropy stream of the group (DecodeACVarBlock, each pass's shifted into the same block), dequantised with chroma from
+// luma (DequantBlock), its lowest frequencies taken from the DC image, and transformed into the frame's pixel planes.
+// One decoder serves a frame's groups in turn.
 internal sealed class JxlGroupDecoder
 {
     // kGroupDimInBlocks: the non-zero count planes are this square whatever the group size (GroupDecCache).
@@ -19,12 +20,9 @@ internal sealed class JxlGroupDecoder
     private static ReadOnlySpan<int> ChannelOrder => [1, 0, 2];
 
     private readonly JxlTransforms _transforms = new();
-    private readonly int[][] _nonZeros =
-    [
-        new int[GroupDimInBlocks * GroupDimInBlocks],
-        new int[GroupDimInBlocks * GroupDimInBlocks],
-        new int[GroupDimInBlocks * GroupDimInBlocks],
-    ];
+
+    // GroupDecCache's num_nzeroes: per pass, per channel.
+    private readonly int[][][] _nonZeros;
     private readonly int[] _quantized;
     private readonly float[] _block;
     private readonly float[] _biases;
@@ -46,41 +44,62 @@ internal sealed class JxlGroupDecoder
         _quantized = new int[3 * size];
         _block = new float[3 * size];
         _biases = quantBiases;
+        _nonZeros = new int[frame.Passes][][];
+        for (int pass = 0; pass < _nonZeros.Length; pass++)
+        {
+            _nonZeros[pass] =
+            [
+                new int[GroupDimInBlocks * GroupDimInBlocks],
+                new int[GroupDimInBlocks * GroupDimInBlocks],
+                new int[GroupDimInBlocks * GroupDimInBlocks],
+            ];
+        }
 
         // PassesDecoderState::Init.
         _xDmMultiplier = MathF.Pow(1 / 1.25f, xQmScale - 2.0f);
         _bDmMultiplier = MathF.Pow(1 / 1.25f, bQmScale - 2.0f);
     }
 
-    // The group of blocks at (x0, y0), width x height, read from reader; shift is the pass's coefficient shift.
+    // The group of blocks at (x0, y0), width x height, read from readers, one per pass; shifts are the passes'
+    // coefficient shifts.
     public void Decode(
         JxlVarDctFrame frame,
-        JxlBitReader reader,
+        JxlBitReader[] readers,
         int x0,
         int y0,
         int width,
         int height,
-        int shift,
+        uint[] shifts,
         CancellationToken cancellationToken
     )
     {
         var blockContext = frame.BlockContext;
+        int passes = readers.Length;
+        var contextOffsets = new int[passes];
+        var codes = new JxlEntropyCode[passes];
+        var decoders = new JxlEntropyDecoder[passes];
+        var orders = new int[passes][];
         int histogramBits = JxlBitReader.CeilLog2Nonzero((uint)frame.NumHistograms);
-        int histogram = histogramBits != 0 ? (int)reader.ReadBits(histogramBits) : 0;
-        if (histogram >= frame.NumHistograms)
+        for (int pass = 0; pass < passes; pass++)
         {
-            throw new MalformedFileException("A JPEG XL group selects a histogram the frame does not have.");
+            // Select which histogram set to use among those of the current pass.
+            int histogram = histogramBits != 0 ? (int)readers[pass].ReadBits(histogramBits) : 0;
+            if (histogram >= frame.NumHistograms)
+            {
+                throw new MalformedFileException("A JPEG XL group selects a histogram the frame does not have.");
+            }
+
+            contextOffsets[pass] = histogram * blockContext.NumAcContexts;
+            codes[pass] = frame.Code(pass);
+            decoders[pass] = JxlEntropyDecoder.Create(codes[pass], readers[pass], long.MaxValue);
+            orders[pass] = frame.Order(pass);
         }
 
-        int contextOffset = histogram * blockContext.NumAcContexts;
-        var code = frame.Code;
-        var decoder = JxlEntropyDecoder.Create(code, reader, long.MaxValue);
         var correlation = frame.Correlation;
         var quantizer = frame.Quantizer;
         float invGlobalScale = quantizer.InvGlobalScale;
         int xBlocks = frame.XBlocks;
         int stride = 8 * xBlocks;
-        int[] order = frame.Order;
         for (int by = 0; by < height; by++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -111,22 +130,25 @@ internal sealed class JxlGroupDecoder
                     foreach (int c in ChannelOrder)
                     {
                         int blockCtx = blockContext.Context(frame.QuantDc[row + bx], frame.QuantField[row + bx], ord, c);
-                        ReadVarBlock(
-                            decoder,
-                            code,
-                            blockContext,
-                            contextOffset,
-                            blockCtx,
-                            type,
-                            log2,
-                            _nonZeros[c],
-                            bx,
-                            by,
-                            order,
-                            JxlCoeffOrder.Offset(ord, c),
-                            c * size,
-                            shift
-                        );
+                        for (int pass = 0; pass < passes; pass++)
+                        {
+                            ReadVarBlock(
+                                decoders[pass],
+                                codes[pass],
+                                blockContext,
+                                contextOffsets[pass],
+                                blockCtx,
+                                type,
+                                log2,
+                                _nonZeros[pass][c],
+                                bx,
+                                by,
+                                orders[pass],
+                                JxlCoeffOrder.Offset(ord, c),
+                                c * size,
+                                (int)shifts[pass]
+                            );
+                        }
                     }
 
                     Dequantize(frame, type, size, invGlobalScale / frame.QuantField[row + bx], xcc, bcc);
@@ -147,7 +169,10 @@ internal sealed class JxlGroupDecoder
             }
         }
 
-        decoder.CheckFinalState();
+        foreach (var decoder in decoders)
+        {
+            decoder.CheckFinalState();
+        }
     }
 
     // DecodeACVarBlock: the number of non-zero coefficients, predicted from the blocks above and to the left, then each

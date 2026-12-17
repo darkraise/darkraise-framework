@@ -12,9 +12,10 @@ using Darkraise.Imaging.Codecs.JpegXl.Render;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
-// PassesDecoderState and PassesSharedState of a 4:4:4 VarDCT frame of one pass: the DC image and its contexts, the
-// quant field, the AC strategy and colour correlation maps per block, the frame's global VarDCT data, and the padded
-// XYB pixel planes the AC groups write (8 XBlocks x 8 YBlocks). The section readers come from dec_frame.cc
+// PassesDecoderState and PassesSharedState of a 4:4:4 VarDCT frame: the DC image (its own, or an LF frame's) and its
+// contexts, the quant field, the AC strategy and colour correlation maps per block, the frame's global VarDCT data with
+// each pass's coefficient orders and histograms, and the padded XYB pixel planes the AC groups write (8 XBlocks x 8
+// YBlocks). The section readers come from dec_frame.cc
 // (DecodeGlobalDCInfo, ProcessACGlobal) and dec_modular.cc (DecodeVarDCTDC, DecodeAcMetadata, DecodeQuantTable).
 internal sealed class JxlVarDctFrame
 {
@@ -38,15 +39,16 @@ internal sealed class JxlVarDctFrame
     private JxlQuantizer? _quantizer;
     private JxlBlockContextMap? _blockContext;
     private JxlColorCorrelation? _correlation;
-    private JxlEntropyCode? _code;
+    private JxlEntropyCode[] _codes = [];
     private int _numHistograms;
-    private int[] _order = [];
+    private int[][] _orders = [];
 
     public JxlVarDctFrame(
         JxlFrameHeader header,
         JxlFrameDimensions dimensions,
         JxlImageMetadata metadata,
         JxlModularFrame modular,
+        float[][]? dcFrame,
         JxlDecodeBudget budget
     )
     {
@@ -58,12 +60,20 @@ internal sealed class JxlVarDctFrame
         XBlocks = (int)dimensions.XSizeBlocks;
         YBlocks = (int)dimensions.YSizeBlocks;
         long blocks = (long)XBlocks * YBlocks;
+        UsesDcFrame = dcFrame is not null;
+        if (dcFrame is not null && dcFrame.Any(plane => plane.Length != blocks))
+        {
+            throw new MalformedFileException("A JPEG XL frame's LF frame does not have one sample per block.");
+        }
+
         Dc =
-        [
-            budget.Allocate<float>(blocks, "DC plane"),
-            budget.Allocate<float>(blocks, "DC plane"),
-            budget.Allocate<float>(blocks, "DC plane"),
-        ];
+            dcFrame
+            ??
+            [
+                budget.Allocate<float>(blocks, "DC plane"),
+                budget.Allocate<float>(blocks, "DC plane"),
+                budget.Allocate<float>(blocks, "DC plane"),
+            ];
         QuantDc = budget.Allocate<byte>(blocks, "DC context map");
         QuantField = budget.Allocate<int>(blocks, "quant field");
         EpfSharpness = budget.Allocate<byte>(blocks, "EPF sharpness map");
@@ -90,6 +100,9 @@ internal sealed class JxlVarDctFrame
 
     // The DC image, X, Y and B, one sample per block (XBlocks apart).
     public float[][] Dc { get; private set; }
+
+    // kUseDcFrame: the DC image is an LF frame's, so the DC groups hold no DC and its contexts stay zero.
+    public bool UsesDcFrame { get; }
 
     // Each block's DC context (BlockCtxMap's DC bucket).
     public byte[] QuantDc { get; }
@@ -121,12 +134,15 @@ internal sealed class JxlVarDctFrame
 
     public JxlColorCorrelation Correlation => _correlation ?? throw NotRead();
 
-    public JxlEntropyCode Code => _code ?? throw NotRead();
-
     public int NumHistograms => _numHistograms;
 
-    // The coefficient orders of the frame's one pass, JxlCoeffOrder.Offset apart.
-    public int[] Order => _order;
+    public int Passes => _header.Passes.NumPasses;
+
+    // Pass pass's histograms.
+    public JxlEntropyCode Code(int pass) => pass < _codes.Length ? _codes[pass] : throw NotRead();
+
+    // Pass pass's coefficient orders, JxlCoeffOrder.Offset apart.
+    public int[] Order(int pass) => pass < _orders.Length ? _orders[pass] : throw NotRead();
 
     // ProcessDCGlobal's VarDCT part: DequantMatrices::DecodeDC, then DecodeGlobalDCInfo.
     public void ReadDcGlobal(JxlBitReader reader)
@@ -268,10 +284,10 @@ internal sealed class JxlVarDctFrame
         image.RemoveChannels(0, image.Channels.Count, _budget);
     }
 
-    // FinalizeDC: adaptive DC smoothing unless the frame skips it.
+    // FinalizeDC: adaptive DC smoothing unless the frame skips it or takes an LF frame's DC.
     public void FinishDc()
     {
-        if ((_header.Flags & JxlFrameHeader.SkipAdaptiveDcSmoothing) != 0)
+        if ((_header.Flags & JxlFrameHeader.SkipAdaptiveDcSmoothing) != 0 || UsesDcFrame)
         {
             return;
         }
@@ -294,21 +310,28 @@ internal sealed class JxlVarDctFrame
         }
     }
 
-    // ProcessACGlobal: the quantisation tables, the histogram count, then the pass's coefficient orders and histograms.
+    // ProcessACGlobal: the quantisation tables, the histogram count, then each pass's coefficient orders and histograms.
     public void ReadAcGlobal(JxlBitReader reader, CancellationToken cancellationToken)
     {
         Matrices.Decode(reader, (tables, width, height, index) => RawQuantTable(tables, width, height, index, cancellationToken));
         Matrices.EnsureComputed(UsedAcs);
         int histogramBits = JxlBitReader.CeilLog2Nonzero((uint)_dimensions.NumGroups);
         _numHistograms = 1 + (int)reader.ReadBits(histogramBits);
-        uint usedOrders = reader.ReadU32(Order0, Order1, Order2, Order3);
-        _order = new int[JxlCoeffOrder.Size(UsedAcs)];
-        JxlCoeffOrder.Decode(reader, usedOrders, UsedAcs, _order);
-        _code = JxlEntropyCode.Read(reader, _numHistograms * BlockContext.NumAcContexts, long.MaxValue);
+        int passes = _header.Passes.NumPasses;
+        _orders = new int[passes][];
+        _codes = new JxlEntropyCode[passes];
+        for (int pass = 0; pass < passes; pass++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            uint usedOrders = reader.ReadU32(Order0, Order1, Order2, Order3);
+            _orders[pass] = new int[JxlCoeffOrder.Size(UsedAcs)];
+            JxlCoeffOrder.Decode(reader, usedOrders, UsedAcs, _orders[pass]);
+            _codes[pass] = JxlEntropyCode.Read(reader, _numHistograms * BlockContext.NumAcContexts, long.MaxValue);
+        }
     }
 
-    // The AC group's coefficients into the pixel planes.
-    public void DecodeAcGroup(JxlBitReader reader, long group, JxlGroupDecoder decoder, CancellationToken cancellationToken)
+    // The AC group's coefficients, every pass of them (readers in pass order), into the pixel planes.
+    public void DecodeAcGroup(JxlBitReader[] readers, long group, JxlGroupDecoder decoder, CancellationToken cancellationToken)
     {
         long gx = group % _dimensions.XSizeGroups;
         long gy = group / _dimensions.XSizeGroups;
@@ -317,19 +340,18 @@ internal sealed class JxlVarDctFrame
         int y0 = (int)(gy * dim);
         decoder.Decode(
             this,
-            reader,
+            readers,
             x0,
             y0,
             Math.Min(dim, XBlocks - x0),
             Math.Min(dim, YBlocks - y0),
-            (int)_header.Passes.Shift[0],
+            _header.Passes.Shift,
             cancellationToken
         );
     }
 
-    // The pixel planes cut to the frame's size, through the restoration filters (Gaborish, then the EPF passes), then XYB
-    // to the output's linear samples and its transfer function.
-    public float[][] Render(JxlXybStage xyb, JxlTransfer transfer, CancellationToken cancellationToken)
+    // The XYB pixel planes cut to the frame's size, through the restoration filters (Gaborish, then the EPF passes).
+    public float[][] Render(CancellationToken cancellationToken)
     {
         int width = (int)_dimensions.XSize;
         int height = (int)_dimensions.YSize;
@@ -359,9 +381,6 @@ internal sealed class JxlVarDctFrame
             _budget.Release(sigma);
         }
 
-        int count = width * height;
-        xyb.Apply(planes, count, cancellationToken);
-        JxlFromLinearStage.Apply(transfer, planes, count, cancellationToken);
         return planes;
     }
 

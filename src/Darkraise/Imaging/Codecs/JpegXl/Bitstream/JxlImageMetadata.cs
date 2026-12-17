@@ -234,6 +234,19 @@ internal sealed record JxlImageMetadata(
 
     public JxlExtraChannelInfo? Find(JxlExtraChannelType type) => ExtraChannels.FirstOrDefault(info => info.Type == type);
 
+    // OutputEncodingInfo::SetFromMetadata (dec_xyb.cc): the encoding decoded pixels are in. An XYB image whose encoding
+    // CanOutputToColorEncoding refuses (an ICC profile, an unknown transfer, a gray one off D65) is output in linear
+    // sRGB, gray when the original is.
+    public JxlColorEncoding OutputEncoding =>
+        XybEncoded
+        && (
+            ColorEncoding.WantIcc
+            || ColorEncoding.Transfer == JxlTransfer.Unknown
+            || (ColorEncoding.ColorSpace == JxlColorSpace.Gray && ColorEncoding.WhitePoint != JxlWhitePoint.D65)
+        )
+            ? JxlColorEncoding.LinearSrgb(ColorEncoding.ColorSpace == JxlColorSpace.Gray)
+            : ColorEncoding;
+
     // The metadata and, in colorEncoding, the bits of its ColorEncoding bundle (empty at the end when all_default).
     public static JxlImageMetadata Read(JxlFields fields, out JxlBitRange colorEncoding)
     {

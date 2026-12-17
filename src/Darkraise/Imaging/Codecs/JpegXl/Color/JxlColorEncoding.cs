@@ -93,6 +93,14 @@ internal sealed record JxlColorEncoding(
             JxlRenderingIntent.Relative
         );
 
+    // ColorEncoding::LinearSRGB.
+    public static JxlColorEncoding LinearSrgb(bool gray) =>
+        Srgb with
+        {
+            ColorSpace = gray ? JxlColorSpace.Gray : JxlColorSpace.Rgb,
+            Transfer = JxlTransfer.Linear,
+        };
+
     public bool HasPrimaries => ColorSpace is not (JxlColorSpace.Gray or JxlColorSpace.Xyb);
 
     public double GammaValue => Gamma * (1.0 / GammaMul);

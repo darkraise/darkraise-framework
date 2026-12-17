@@ -19,11 +19,14 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// <remarks>
 /// <see cref="Identify"/> and <see cref="ReadInfo"/> read the headers, every frame header and table of contents, and
 /// the metadata boxes, never pixel data: frame counts and delays count displayed frames, as libjxl coalesces layers
-/// into them, and <see cref="ImageInfo.IccProfile"/> is the embedded profile or, for an enumerated colour encoding, the
-/// profile libjxl synthesises. Orientation is reported, never applied. Pixels decode for a still modular image without
-/// a colour transform, filters, features, upsampling, passes, layers or spot colours, its extra channels through
-/// <see cref="DecodeExtraChannels"/>; any other valid file throws <see cref="UnsupportedFormatException"/> until the rest
-/// of the decoder is ported. Alpha is delivered straight or premultiplied as the file signals; an image with a black
+/// into them, and <see cref="ImageInfo.IccProfile"/> describes the pixels delivered: the embedded profile or, for an
+/// enumerated colour encoding, the profile libjxl synthesises; an XYB image whose encoding libjxl does not output to
+/// (an ICC profile among them) is delivered in linear sRGB, or linear gray, with that encoding's synthesised profile.
+/// Orientation is reported, never applied. Pixels decode for a still image, after the LF frames it takes its DC from,
+/// whose frames are modular without a colour transform or in XYB, or 4:4:4 XYB VarDCT with Gaborish, the edge-preserving
+/// filter and any number of passes, without noise, patches, splines, upsampling, reference frames, layers or spot
+/// colours, its extra channels through <see cref="DecodeExtraChannels"/>; any other valid file throws
+/// <see cref="UnsupportedFormatException"/> until the rest of the decoder is ported. Alpha is delivered straight or premultiplied as the file signals; an image with a black
 /// channel is delivered as inverted CMYK (JPEG XL stores 1 - ink), its alpha through <see cref="DecodeExtraChannels"/>.
 /// Failures are <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
 /// <see cref="ImageLimitExceededException"/>. Encoding is not supported.
@@ -181,7 +184,7 @@ public sealed class JpegXlCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
-        if (file.Scan.Frames.Count == 1)
+        if (file.IsStill)
         {
             var delay = info.Animation is { } animation ? animation.FrameDelays[0] : TimeSpan.Zero;
             if (sink.BeginFrame(0, delay) is { } pixels)
@@ -252,9 +255,15 @@ public sealed class JpegXlCodec : IImageCodec
         CancellationToken cancellationToken
     )
     {
-        if (file.Scan.Frames.Count != 1)
+        if (!file.IsStill)
         {
             throw NotYet("animation and layers");
+        }
+
+        var codec = file.Header.Codec;
+        foreach (var frame in file.Scan.Frames)
+        {
+            JxlFrameDecoder.RefuseWhatIsNotBuilt(frame.Header, codec.Image);
         }
 
         var canvas = new RectI(0, 0, info.Width, info.Height);
@@ -268,8 +277,14 @@ public sealed class JpegXlCodec : IImageCodec
         }
 
         var budget = new JxlDecodeBudget(request.Limits);
-        var decoded = JxlFrameDecoder.Decode(file.Codestream, file.Scan.Frames[0], file.Header.Codec, budget, cancellationToken);
-        return (decoded, extent);
+        var dcFrames = new float[JxlFrameDecoder.DcLevels][][];
+        JxlDecodedFrame? decoded = null;
+        foreach (var frame in file.Scan.Frames)
+        {
+            decoded = JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, dcFrames, cancellationToken);
+        }
+
+        return (decoded ?? throw new MalformedFileException("A JPEG XL codestream ends on an LF frame."), extent);
     }
 
     private static JxlFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
@@ -398,6 +413,9 @@ public sealed class JpegXlCodec : IImageCodec
         bool HasJpegReconstruction
     )
     {
+        // One displayed frame, after the LF frames it may take its DC from.
+        public bool IsStill => Scan.Frames.Take(Scan.Frames.Count - 1).All(frame => frame.Header.FrameType == JxlFrameType.Dc);
+
         private JxlImageMetadata Image => Header.Codec.Image;
 
         public ImageInfo ToImageInfo()
@@ -423,7 +441,10 @@ public sealed class JpegXlCodec : IImageCodec
                 FrameCount = displayed.Count,
                 Animation = animation,
                 Orientation = Image.Orientation,
-                IccProfile = Header.Icc ?? JxlIccProfiles.Create(Image.ColorEncoding),
+                IccProfile =
+                    Image.OutputEncoding == Image.ColorEncoding
+                        ? Header.Icc ?? JxlIccProfiles.Create(Image.ColorEncoding)
+                        : JxlIccProfiles.Create(Image.OutputEncoding),
                 Exif = Exif,
                 Xmp = Xmp,
             };

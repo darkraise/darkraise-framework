@@ -8,7 +8,7 @@ namespace Darkraise.AotTests.Modules;
 
 // The JPEG XL codec on three embedded corpus files: Identify's size, displayed frames, delays and synthesised profile,
 // and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here (modular since phase 4,
-// the palette transform since phase 5, VarDCT since phase 6).
+// the palette transform since phase 5, VarDCT since phase 6, LF frames and restoration filters since phase 7).
 internal static class JpegXlChecks
 {
     private const string Module = "Imaging/Codecs/JpegXl";
@@ -25,6 +25,9 @@ internal static class JpegXlChecks
     private static readonly long[] VarDctSums = [5172182, 5454819, 5621787];
     private const long VarDctSumTolerance = 64;
 
+    // The same sums of synth-lf-frame-1's reference_image.npy.
+    private static readonly long[] LfFrameSums = [5181773, 5449742, 5623951];
+
     // The sRGB profile libjxl 0.11.2 synthesises (the corpus's reference.icc).
     private const string SrgbProfileSha256 = "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51";
 
@@ -36,6 +39,7 @@ internal static class JpegXlChecks
         checks.Add(new(Module, "a modular image decodes to its stored samples", Modular));
         checks.Add(new(Module, "a palette-coded modular image decodes to its stored samples", PaletteDecode));
         checks.Add(new(Module, "an XYB VarDCT image decodes to djxl's samples", VarDctDecode));
+        checks.Add(new(Module, "an image with an LF frame and restoration filters decodes to djxl's samples", LfFrameDecode));
     }
 
     private static void Animation(CheckContext context)
@@ -109,9 +113,14 @@ internal static class JpegXlChecks
         );
     }
 
-    private static void VarDctDecode(CheckContext context)
+    private static void VarDctDecode(CheckContext context) => DecodeNear(context, JpegXlSamples.VarDct, VarDctSums);
+
+    private static void LfFrameDecode(CheckContext context) => DecodeNear(context, JpegXlSamples.LfFrame, LfFrameSums);
+
+    // A 256x192 RGB sample decoded to 8 bits, its channel sums within VarDctSumTolerance of expected.
+    private static void DecodeNear(CheckContext context, byte[] sample, long[] expected)
     {
-        using IByteSource source = ByteSource.FromMemory(JpegXlSamples.VarDct);
+        using IByteSource source = ByteSource.FromMemory(sample);
         using var sink = new BufferSink();
         new JpegXlCodec().Decode(source, new DecodeRequest(), sink, CancellationToken.None);
         using PixelBuffer buffer = sink.TakeBuffer();
@@ -126,7 +135,7 @@ internal static class JpegXlChecks
             }
         }
 
-        bool near = Enumerable.Range(0, 3).All(c => Math.Abs(sums[c] - VarDctSums[c]) <= VarDctSumTolerance);
+        bool near = Enumerable.Range(0, 3).All(c => Math.Abs(sums[c] - expected[c]) <= VarDctSumTolerance);
         context.Require(
             buffer.Width == 256 && buffer.Height == 192 && near,
             $"{buffer.Width}x{buffer.Height}, channel sums {string.Join(", ", sums)}"
