@@ -11,9 +11,7 @@ namespace Darkraise.Tests.Aot;
 public sealed class ModuleGuardTests
 {
     private const string CodecOptionsOnly = "options only; the codec's epic removes the entry";
-    private const string Av1Stage = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end at every width";
-    private const string Av1Decoder =
-        "the AV1 decoder: AvifChecks gains its decode checks in the AVIF decode plan's phase 11 (D15)";
+    private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
@@ -22,7 +20,6 @@ public sealed class ModuleGuardTests
         ["Jobs/Storage/Database"] = "the data module's own app",
         ["Imaging/Codecs/Avif/Av1/Bitstream"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Coefficients"] = Av1Stage,
-        ["Imaging/Codecs/Avif/Av1/Decoding"] = Av1Decoder,
         ["Imaging/Codecs/Avif/Av1/Entropy"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Filters"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Intra"] = Av1Stage,
