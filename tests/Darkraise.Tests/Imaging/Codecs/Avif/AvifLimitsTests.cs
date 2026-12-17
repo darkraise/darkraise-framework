@@ -2,6 +2,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
+using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Xunit;
 
@@ -132,6 +133,45 @@ public sealed class AvifLimitsTests
         return name.EndsWith(".ivf", StringComparison.Ordinal) ? IvfFile.Units(stream) : [stream];
     }
 
+    // The colour item's or colour track's ICC profile counts against MaxMetadataBytes: with no other metadata the file
+    // decodes at a cap of the profile's length and is refused one below it, by the item reader for a still and by the
+    // track reader, from the sample entry, for a sequence.
+    [Theory]
+    [InlineData(1, "ICC profile takes")]
+    [InlineData(2, "box 'colr'")]
+    public void An_ICC_profile_over_MaxMetadataBytes_is_refused(int frameCount, string site)
+    {
+        byte[] icc = [.. Enumerable.Range(0, 300).Select(i => (byte)((i * 37) + 11))];
+        using var encoded = new MemoryStream();
+        using (
+            Darkraise.Imaging.Pixels.PixelBuffer image = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(24, 16, PixelFormat.Rgb8)
+        )
+        {
+            image.GetPlane(0).Span.Fill(0x80);
+            new AvifCodec().Encode(
+                [.. Enumerable.Repeat(new EncodeFrame(image, TimeSpan.FromMilliseconds(100)), frameCount)],
+                encoded,
+                new AvifEncoderOptions { Speed = 9, Metadata = new ImageMetadata(IccProfile: icc) },
+                CancellationToken.None
+            );
+        }
+
+        byte[] file = encoded.ToArray();
+        const string cap = nameof(DecodeLimits.MaxMetadataBytes);
+        Assert.Equal(icc.Length, SmallestDecoding(file, cap, identify: true));
+        DecodeLimits under = With(cap, icc.Length - 1);
+        using (IByteSource source = ByteSource.FromMemory(file))
+        {
+            var identified = Assert.Throws<ImageLimitExceededException>(() =>
+                new AvifCodec().Identify(source, under, CancellationToken.None)
+            );
+            Assert.Contains(site, identified.Message, StringComparison.Ordinal);
+        }
+
+        var refused = Assert.IsType<ImageLimitExceededException>(Decode(file, under, identify: false).Error);
+        Assert.Contains(site, refused.Message, StringComparison.Ordinal);
+    }
+
     // The eight frame headers of one temporal unit are the most an item or sample may hold. The units go through one
     // decoder in order, since the sequence header is in the first.
     [Fact]
@@ -179,6 +219,7 @@ public sealed class AvifLimitsTests
             nameof(DecodeLimits.MaxInputBytes) => DecodeLimits.Default.MaxInputBytes,
             nameof(DecodeLimits.MaxFrames) => DecodeLimits.Default.MaxFrames,
             nameof(DecodeLimits.MaxNestingDepth) => DecodeLimits.Default.MaxNestingDepth,
+            nameof(DecodeLimits.MaxMetadataBytes) => DecodeLimits.Default.MaxMetadataBytes,
             _ => DecodeLimits.Default.MaxDecompressedBytes,
         };
         Assert.Null(Decode(file, With(cap, high), identify).Error);
@@ -206,6 +247,7 @@ public sealed class AvifLimitsTests
             nameof(DecodeLimits.MaxInputBytes) => DecodeLimits.Default with { MaxInputBytes = value },
             nameof(DecodeLimits.MaxFrames) => DecodeLimits.Default with { MaxFrames = (int)value },
             nameof(DecodeLimits.MaxNestingDepth) => DecodeLimits.Default with { MaxNestingDepth = (int)value },
+            nameof(DecodeLimits.MaxMetadataBytes) => DecodeLimits.Default with { MaxMetadataBytes = value },
             _ => DecodeLimits.Default with { MaxDecompressedBytes = value },
         };
 
