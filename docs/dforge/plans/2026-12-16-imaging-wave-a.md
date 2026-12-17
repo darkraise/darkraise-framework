@@ -168,7 +168,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 5 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 5 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 29: JPEG XL phase 6 — VarDCT core
+### Phase 29: JPEG XL phase 6 — VarDCT core (building from 619b536)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 6 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 6 as written there (D2).
 - Check: that phase's Check.
@@ -326,3 +326,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 27 · done (this commit); its Log lines are in the JPEG XL plan.
 - 2026-12-18 · phase 28 · session 19 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 28 · done (this commit and the guard fix before it); its Log lines are in the JPEG XL plan.
+- 2026-12-18 · phase 29 · session 21 · Owner's files: `.superpowers/` (tool run logs, untracked).

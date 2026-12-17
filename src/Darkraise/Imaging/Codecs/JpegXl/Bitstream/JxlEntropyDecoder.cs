@@ -443,7 +443,7 @@ internal sealed class JxlEntropyCode
         return new HybridConfig(split, msb, lsb);
     }
 
-    private static int ReadContextMap(JxlBitReader reader, byte[] map, long maxSymbols)
+    internal static int ReadContextMap(JxlBitReader reader, byte[] map, long maxSymbols)
     {
         if (reader.ReadBool())
         {
