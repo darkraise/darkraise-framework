@@ -3,6 +3,7 @@
 **Asked:** 1. The SQL Server dialect and provider pass the provider behaviour suite on SQL Server 2022 and 2025 (R36) 2. Job storage runs on SQL Server 3. The `data.sqlserver.orm.*` benchmark rows run 4. The carried rows mysql-provider 17 and 30 and sqlserver 20 are closed — phase 2 of `docs/dforge/plans/2026-12-17-data-programme.md`
 **Panel:** requirements, design, feasibility, verification, risk (judge-fable), then design and risk once more; judge judge-opus; 35 confirmed and fixed (3 of them in part), 0 refuted
 **Approved:** 2026-12-17, decisions 1-4 as recommended
+**Closed:** 2026-12-17 — the owner accepted the report; merged into `master` at c11cec5f8
 
 ## What reading the code found (2026-12-17)
 

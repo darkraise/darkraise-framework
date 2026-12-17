@@ -15,25 +15,29 @@ Found after choice 2, on the same subject: `SqlQuery` and `FromSql` with nothing
 
 | # | Asked | Result | Evidence or what is missing |
 |---|---|---|---|
-| 1 | The dialect and provider pass the behaviour suite on SQL Server 2022 and 2025 | not verified: the Windows run is not read | On the dev host 315 of 315 results pass on each version under the JIT, and 624 of 624 for both as a native binary. No shared row is left out for SQL Server; where it differs, the row asserts what it does. The sample's 11 scenarios pass natively on both versions. On hosted runners (run 49961866952) every `data-jit` and `data-aot` leg and the sample passed. Missing: `data-agree` (A1, A12) and SQL Server Express (A13) |
+| 1 | The dialect and provider pass the behaviour suite on SQL Server 2022 and 2025 | done and checked | On the dev host 315 of 315 results pass on each version under the JIT, and 624 of 624 for both as a native binary. No shared row is left out for SQL Server; where it differs, the row asserts what it does. The sample's 11 scenarios pass natively on both versions. On hosted runners (push run 49964359672) both versions pass 315 of 315 under the JIT and natively, none skipped, and `data-agree` finds the same counts. On Windows (49961883136) SQL Server Express 2022, PostgreSQL 17 and MySQL 8.4 pass 979 of 979 both ways, and the sample's 11 scenarios pass on all three |
 | 2 | Job storage runs on SQL Server | done and checked | All 67 `Jobs_` rows pass on both versions, JIT and native, sixteen concurrent fetchers among them |
 | 3 | The `data.sqlserver.orm.*` benchmark rows run | done and checked | Bench dispatch 49961966632: all seven rows ran, at 0.06 to 0.69 of EF Core's time; the stop line is 2. Recorded in `results.jsonl` |
-| 4 | Carried rows mysql-provider 17 and 30 and sqlserver 20 are closed | not verified: `data-agree` is not read | 17: the rows moved to the shared block, and each provider's own native build passes its rows (PostgreSQL 18: 356, MySQL 8.4: 324, SQL Server: 624). 30: `DatabaseSchema` is split, with no member that throws for the other mode. 20: `Sqlserver_tls_strict_not_transient` passes. `data-selection` passed on CI. Missing: `data-agree` (A12) |
+| 4 | Carried rows mysql-provider 17 and 30 and sqlserver 20 are closed | done and checked | 17: the rows moved to the shared block, and each provider's own native build passes its rows (PostgreSQL 18: 356, MySQL 8.4: 324, SQL Server: 624). 30: `DatabaseSchema` is split, with no member that throws for the other mode. 20: `Sqlserver_tls_strict_not_transient` passes. `data-selection` and `data-agree` passed on CI (PostgreSQL 698, MySQL 640, SQL Server 315 and 315) |
 
-Acceptance lines: A2 to A10 and A14 are done and checked; A10's repeat on CI is extra. A11 is done. A1, A12 and A13 wait for the runs below.
+Acceptance lines: A1 to A14 are done and checked; A10's repeat on CI is extra.
 
 - **A2:** 1,652 PostgreSQL and 1,709 MySQL statement texts were captured again at the head. PostgreSQL's equal those from before the epic. One MySQL text differs, a test's own `CREATE TABLE` that phase 3 qualified with its schema.
 - **A3 to A9, A14:** each named test passes on both versions, JIT and native. A5's bulk statement cancelled after its commit is tested against a scripted server, because a real one leaves no moment to cancel in.
 
 **First push run (49961866952, `a5fac1585`):** red on `test (3/4)` alone. Two guards from the MySQL epic (`QaGuardTests` A44 and A45) list the files that may name a database product or create a server user, and did not know SQL Server's. Fixed in `d313a2442`. The local offline gate had not run them, because its filter left out the namespace `Darkraise.Tests.Data.Acceptance`; with every data test of both assemblies selected, they pass.
 
-Times of the new jobs against their 720 s: `data-aot` 625 s (2025) and 494 s (2022), `data-jit` 549 s (2025) and 509 s (2022), `data-selection` 625 s, `data-sample` 350 s. `data-aot (sqlserver-2025)` and `data-selection` have about 95 s to spare.
+**Second push run (49964359672, `c11cec5f8`, the branch head):** green on its second attempt. The first was red on `Framework coverage` alone: A38 of the Jobs reliability tests overwrites `jobs.json` while its server runs, and the server read the file while it was empty. This plan changes neither the test nor the file store. Only that job was run again.
 
-**To finish the open rows:**
+**Windows (49961883136, `a5fac1585`):** every data step passed on the second attempt. On the first, the download of SQL Server Express was reset (curl exit 56), so no data test ran. The `windows` job stays red on `Core tests` and `Win32UI tests`, 13 failures in all:
 
-1. Read the push run of the branch's head: gates 5, 13, 15 and 16, and `data-agree`.
-2. Read the `windows` job of the Windows dispatch 49961883136: 979 results on Express, PostgreSQL 17 and MySQL 8.4, and the sample. Its Linux part ran before the guard fix, so `test (3/4)` is red there.
-3. Read the nightly dispatched on the branch: gates 4, 6, 10 and 14.
+- The two guards fixed in `d313a2442`, after this run's commit.
+- Nine that the serving programme's Windows run of 2026-12-14 (49323882544) also had: A21, A22, A25, `SimpleFormatsQaAcceptanceTests` a29, four TIFF metadata tests and `AnimCorpusIndexTests`.
+- Two that passed on the first attempt: `WindowsProcessLauncherTests` could not delete its folder, and the `sqlserver` row of `DataCiServicesAcceptanceTests` A8 timed out connecting to a closed port. That probe had sent nothing yet, and its 6 s limit took 11.7 s to fire, so a stalled runner is the likely cause (inferred, not reproduced).
+
+**Nightly on the branch (49964428963, `c11cec5f8`):** green. The branch's driver changes had voided the ledger lines of nine data fuzz targets; their nine campaigns, 61 minutes each with no finding, are taken into the ledger, and the 20,081 replay rows pass with the new corpora.
+
+Times of the new jobs in the second push run against their 720 s: `data-selection` 612 s, `data-aot` 514 s (2025) and 439 s (2022), `data-jit` 440 s (2025) and 408 s (2022), `data-sample` 281 s.
 
 ## Gates
 
@@ -53,8 +57,11 @@ Times of the new jobs against their 720 s: `data-aot` 625 s (2025) and 494 s (20
 | 11 Start gate | `start_gate.py` | not applicable: no file of the framework-improvement roadmap changes | - |
 | 12 Ratchet held | `ratchet_held.py` | pass | under 1 s |
 | 7, 8, 9 | by review | pass; 7 after the fuzz target reached the decimal rounding | - |
-| 5, 13, 15, 16 | push run | on CI; the first run was red on two guards, since fixed | - |
-| 4, 6, 10, 14 | branch nightly | on CI; 14 is red on `master` for another programme's reasons | - |
+| 5, 15, 16 | push run 49964359672 | pass, on the second attempt of one job | - |
+| 13 Scene budgets | `scene_budgets.py` | pass, `within`; a separate dispatch, 49984948832, was within too | - |
+| 4 Fuzz floor | `fuzz_floor.py` | pass, 38 targets, with the nine ledger lines taken from the nightly | - |
+| 6, 10 | branch nightly 49964428963 | pass | - |
+| 14 Last sweep green | `sweep_green.py` | pass, through the branch nightly at the head | - |
 
 ## UI
 
@@ -106,7 +113,7 @@ Tests and guards:
 - `PostgresOnlyRows.cs:46`: the reasons compare with MySQL only.
 - `data-linq-queries.acceptance.cs:2647`: an edited workflow check is weaker than before.
 - `capture_statements.py:25`: also hides numbers of 12 or more digits.
-- `portable-tests.yml:639`: the SQL Server native legs have little room in 12 minutes; the push run settles it.
+- `ci.yml:286`: the Express download does not retry a reset connection, because `--retry 3` leaves curl's exit 56 out; `--retry-all-errors` would. The MySQL download (lines 255 and 258) has the same gap.
 
 **Refuted:** none.
 
@@ -119,6 +126,7 @@ Tests and guards:
 
 ## Not in scope, noticed
 
+- A38 of `jobs-reliability.acceptance.cs` can fail at random: it should replace `jobs.json` with a rename, as the store does.
 - `DataContextSavingAcceptance.a14_a_token_cancelled_during_a_retry_delay_ends_the_wait` failed once in a full local run and passed five times alone and on CI. It races a 300 ms cancel against a random retry delay. Neither the test nor the retry code changed here; it belongs with the timing-dependent tests of the programme's phase 3.
 - **MySQL has the same double write** for a raw text that calls a procedure of several statements, through `ExecuteSqlAsync` and, by reading the code, through `SqlQuery` and `FromSql`. It predates this plan.
 - Without `READ_COMMITTED_SNAPSHOT`, sixteen fetchers claiming 200 jobs met 82 to 129 deadlocks and took about 25 s; with it, none and about 5 s. Every job was claimed once either way. It is documented, but nothing in the code warns a host.

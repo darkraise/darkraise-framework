@@ -43,7 +43,7 @@ Delivers: all asks (tracking) · Changes: this plan, the data registers' headers
 - Sort every open row, freeze the registers, point the spec here.
 - Check: `python3 -m unittest tools.tests.test_data_bench_acceptance tools.tests.test_data_benchmark_rows_acceptance` gives the same result as on `master`.
 
-### Phase 2: SQL Server dialect and provider
+### Phase 2: SQL Server dialect and provider (done)
 Delivers: asked 1 · Changes: `Data/Providers/SqlServer`, `Data/Sql`, saving, schema and bulk paths, `Darkraise.Data.Testing`, the AOT app, the sample, benchmark rows, CI, README and PORTING
 - Plan: `docs/dforge/plans/2026-12-17-data-sqlserver-provider.md`, written from "Inputs for phase 2".
 - Check: the provider behaviour suite and the job storage contract pass on SQL Server 2022 and 2025, JIT and NativeAOT.
@@ -105,7 +105,8 @@ Each name is a frozen register under `docs/dforge/registers/`: programme = 2026-
 
 Open rows:
 
-- Phase 2: mysql-provider 17; sqlserver 20
+- Closed by phase 2: mysql-provider 17, 30; sqlserver 20; the SQL Server half of benchmark 10
+- From phase 2's report (`docs/dforge/plans/2026-12-17-data-sqlserver-provider.verify.md`), to sort when phase 3 is planned: its "Low, listed and not fixed" list, "Not checked", and the data entries of "Not in scope, noticed", MySQL's double write of a raw text first
 - Closed by decision 3: sqlserver 46 (the README documents the limitation)
 - Phase 3, timing-dependent tests and test memory: programme 32; model 23, 27, 36; linq 15; raw-sql 14; relations 37; grouping 17, 18; mysql-driver 17; mysql-provider 25, 29, 31, 33; sqlserver 40, 44
 - Phase 3, credentials left in buffers: mysql-driver 11; sqlserver 19, 26
@@ -116,7 +117,7 @@ Open rows:
 
 Deferred rows that come back (the other deferred rows are process records or accepted):
 
-- Phase 2: mysql-provider 30; benchmark 10
+- Phase 6: benchmark 10 (only the `data.sqlite.*` rows remain)
 - Phase 3: pg-driver 80-86; relations 14-17, 21, 22; bulk 7-9, 11
 - Phase 8: benchmark 11, 12
 - Phase 9: pg-driver 16 (the pooled reset fails open), 75-79
@@ -145,3 +146,4 @@ Session 1: phase 1 · then each epic runs its own plan's sessions, the first of 
 - 2026-12-17, phase 1: rows sorted from their register text, with the code opened only for the five closed as fixed; D6 covers the rest.
 - 2026-12-17, phase 1: tracked on `feat/data-sqlserver-provider`, the next epic's branch, so this plan reaches `master` with that epic.
 - 2026-12-17, approval: the owner approved the plan with decisions 1-5 as recommended. Decision 5 is applied to `docs/dforge/specs/2026-12-06-data-relationships-design.md` (§3.2 step 5, §3.4, A2, A10), which closes relations 19 and 20.
+- 2026-12-17, phase 2: built, verified and merged into `master` at c11cec5f8 on the owner's word; asked 1 and A1 are met. Phase 3 is next and has no plan yet.
