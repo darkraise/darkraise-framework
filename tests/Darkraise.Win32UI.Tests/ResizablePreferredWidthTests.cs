@@ -89,6 +89,34 @@ public class ResizablePreferredWidthTests
     }
 
     [Fact]
+    public void The_right_panes_min_pixels_lower_it()
+    {
+        var r = TwoPane(minPixelsRight: 480);
+        r.LeftPreferredWidth = 360;
+
+        Arrange(r, 708); // 700 after the handle: the right pane's floor leaves the left 220
+
+        Assert.InRange(r.PanelRectForTest(1).Width, 479, 700);
+        Assert.InRange(LeftWidth(r), 219, 221);
+        Arrange(r, 708); // the next layout's rebuild from Requested keeps it
+        Assert.InRange(r.PanelRectForTest(1).Width, 479, 700);
+    }
+
+    [Fact]
+    public void The_right_panes_max_pixels_raise_it()
+    {
+        var r = new Resizable();
+        r.AddPanel(new Panel(), size: 50f);
+        r.AddPanel(new Panel(), size: 50f, maxPixels: 600);
+        r.LeftPreferredWidth = 240;
+
+        Arrange(r, 1008); // 1000 after the handle: the right pane's ceiling leaves the left 400
+
+        Assert.InRange(r.PanelRectForTest(1).Width, 0, 601);
+        Assert.InRange(LeftWidth(r), 399, 401);
+    }
+
+    [Fact]
     public void A_rebuild_from_the_requested_split_keeps_the_preferred_share()
     {
         // A pixel floor makes every layout rebuild the split from Requested (Normalize); once the

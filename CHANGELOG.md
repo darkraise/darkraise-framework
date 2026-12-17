@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;
   then it clears and the share holds as before. Setting it never raises `LeftFractionCommitted`; splits of three or more
   panes ignore it.
+  - The width also keeps the right pane within its own `minPixels` floor and `maxPixels` ceiling, as a drag does.
 - `Resizable.LeftPreferredMaxFraction` (0..1, default 1): the largest share of the extent after the handle that
   `LeftPreferredWidth` may take.
 - `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared

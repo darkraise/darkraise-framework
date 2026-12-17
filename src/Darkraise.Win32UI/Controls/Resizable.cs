@@ -757,6 +757,13 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (_leftPreferredWidth is not { } width || _panels.Count != 2 || _panels[0].Collapsed || _panels[1].Collapsed)
             return;
         var (min, max) = EffectiveBounds(_panels[0], (int)available);
+        // The right pane's bounds narrow the range as a drag's do (ApplyResize); when the two panes'
+        // bounds cannot both hold, the left pane keeps its own.
+        var (bMin, bMax) = EffectiveBounds(_panels[1], (int)available);
+        float lo = System.Math.Max(min, 100f - bMax);
+        float hi = System.Math.Min(max, 100f - bMin);
+        if (lo <= hi)
+            (min, max) = (lo, hi);
         float preferred = System.Math.Min(width, _leftPreferredMaxFraction * available) * 100f / available;
         float share = System.Math.Clamp(System.Math.Clamp(preferred, min, max), 0f, 100f);
         SetPreferredShare(_panels[0], share);
