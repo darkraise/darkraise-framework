@@ -688,6 +688,68 @@ public sealed class CancellationTests
         Assert.Equal("DELETE FROM t", sent[2]);
     }
 
+    // The step completes although its cancel went out, which closes the connection: the script behind it never runs.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_step_that_completes_after_its_timeout_leaves_the_script_unsent(bool begin)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var queries = new ConcurrentQueue<string>();
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 11, cancellation) is not null)
+                {
+                    cancelled.TrySetResult();
+                    await session.CloseAsync();
+                    return;
+                }
+
+                if (!begin)
+                {
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendRawAsync(Backend.Join(Tag("SELECT 0"), Ready('I')), cancellation);
+                }
+
+                await session.ReadMessageAsync(cancellation);
+                await cancelled.Task.WaitAsync(cancellation);
+                await session.SendRawAsync(Backend.Join(Tag(begin ? "BEGIN" : "SET"), Ready(begin ? 'T' : 'I')), cancellation);
+                while (await session.ReadMessageAsync(cancellation) is { } message)
+                {
+                    queries.Enqueue($"message {(char)message.Type}");
+                }
+            }
+        );
+
+        PostgresSourceOptions options = Options(server.Port);
+        options.CancellationTimeout = TimeSpan.FromSeconds(20);
+        await using var source = new PostgresSource(options);
+        await using DatabaseConnection opened = await source.OpenConnectionAsync(timeout.Token);
+        var connection = (PostgresConnection)opened;
+        if (begin)
+        {
+            await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, timeout.Token);
+        }
+        else
+        {
+            await connection.ExecuteScriptAsync("SELECT 0", timeout.Token);
+            Assert.True(await connection.ReturnToIdleAsync());
+        }
+
+        connection.Options.CommandTimeout = TimeSpan.FromMilliseconds(200);
+        DatabaseTimeoutException unsent = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+            connection.ExecuteScriptAsync("DELETE FROM t", timeout.Token).AsTask()
+        );
+
+        Assert.Contains("script was not sent", unsent.Message, StringComparison.Ordinal);
+        Assert.True(unsent.IsTransient);
+        Assert.False(unsent.OutcomeUnknown);
+        Assert.True(connection.IsBroken);
+        Assert.DoesNotContain("message Q", queries);
+    }
+
     private static byte[] Tag(string tag) => Backend.Message('C', Backend.CString(tag));
 
     // Answers a startup with AuthenticationOk, BackendKeyData and ReadyForQuery; returns a CancelRequest's contents.

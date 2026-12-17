@@ -41,7 +41,8 @@ internal static class DriverLog
     {
         if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
         {
-            logger.Log(LogLevel.Warning, $"A KILL QUERY to {Target(options)} failed: {exception.GetType().Name}.");
+            string detail = exception is DatabaseException ? exception.Message : $"{exception.GetType().Name}.";
+            logger.Log(LogLevel.Warning, $"A KILL QUERY to {Target(options)} failed: {detail}");
         }
     }
 

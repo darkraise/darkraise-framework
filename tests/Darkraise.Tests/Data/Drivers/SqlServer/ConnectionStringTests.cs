@@ -310,6 +310,19 @@ public sealed class ConnectionStringTests
     }
 
     [Fact]
+    public void ToString_prints_a_command_timeout_past_the_grammar_as_none()
+    {
+        var options = new SqlServerSourceOptions
+        {
+            DataSource = "h",
+            UserId = "u",
+            CommandTimeout = TimeSpan.MaxValue,
+        };
+
+        Assert.Equal(TimeSpan.Zero, SqlServerSourceOptions.Parse(options.ToString()).CommandTimeout);
+    }
+
+    [Fact]
     public void Defaults()
     {
         SqlServerSourceOptions options = SqlServerSourceOptions.Parse("Data Source=h;User ID=u");

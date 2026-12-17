@@ -59,6 +59,59 @@ public sealed class PoolDriverTests
         Assert.StartsWith("\0_", Encoding.UTF8.GetString(sent[0].Body), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Command_of_an_earlier_rent_is_refused(bool batch)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            (session, cancellation) => ServeAsync(session, new Server(), cancellation)
+        );
+        var writes = new ConcurrentQueue<byte[]>();
+        PostgresSourceOptions options = Options(server.Port);
+        options.WriteObserver = bytes => writes.Enqueue(bytes.ToArray());
+
+        await using var source = new PostgresSource(options);
+        Func<Task>[] stale;
+        await using (DatabaseConnection first = await source.OpenConnectionAsync(timeout.Token))
+        {
+            stale = Executions(first, batch, timeout.Token);
+        }
+
+        await using DatabaseConnection second = await source.OpenConnectionAsync(timeout.Token);
+        writes.Clear();
+        foreach (Func<Task> execute in stale)
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(execute);
+        }
+
+        Assert.Empty(writes);
+        Assert.Equal(1, await ValueAsync(second, "SELECT 1", timeout.Token));
+        Assert.Single(server.Sessions);
+    }
+
+    private static Func<Task>[] Executions(DatabaseConnection connection, bool batch, CancellationToken cancellationToken)
+    {
+        if (batch)
+        {
+            DatabaseBatch statements = connection.CreateBatch();
+            statements.Add("SELECT 1");
+            return
+            [
+                () => statements.ExecuteAsync(cancellationToken).AsTask(),
+                () => statements.ExecuteReaderAsync(cancellationToken).AsTask(),
+            ];
+        }
+
+        DatabaseCommand command = connection.CreateCommand("SELECT 1");
+        return
+        [
+            () => command.ExecuteAsync(cancellationToken).AsTask(),
+            () => command.ExecuteReaderAsync(cancellationToken).AsTask(),
+        ];
+    }
+
     [Fact]
     public async Task Pooling_false_opens_per_rent()
     {

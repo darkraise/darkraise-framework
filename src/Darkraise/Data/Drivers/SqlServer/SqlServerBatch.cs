@@ -8,6 +8,7 @@ namespace Darkraise.Data.Drivers.SqlServer;
 internal sealed class SqlServerBatch(SqlServerConnection connection) : DatabaseBatch
 {
     private readonly List<(string Sql, SqlServerParameterWriter Parameters)> _statements = [];
+    private readonly int _lease = connection.Lease;
     private bool _atomic;
 
     internal override void MakeAtomic() => _atomic = true;
@@ -23,6 +24,7 @@ internal sealed class SqlServerBatch(SqlServerConnection connection) : DatabaseB
     // The sum of every result's RecordsAffected, a result without a count adding 0.
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
+        connection.CheckLease(_lease);
         SqlServerRowReader reader = await connection
             .ExecuteBatchAsync(_statements, _atomic, cancellationToken)
             .ConfigureAwait(false);
@@ -40,6 +42,9 @@ internal sealed class SqlServerBatch(SqlServerConnection connection) : DatabaseB
         }
     }
 
-    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
-        await connection.ExecuteBatchAsync(_statements, _atomic, cancellationToken).ConfigureAwait(false);
+    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
+    {
+        connection.CheckLease(_lease);
+        return await connection.ExecuteBatchAsync(_statements, _atomic, cancellationToken).ConfigureAwait(false);
+    }
 }

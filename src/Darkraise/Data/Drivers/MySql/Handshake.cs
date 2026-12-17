@@ -197,6 +197,24 @@ internal sealed class Handshake
         WriteHead(writer, flags);
         WriteText(writer, options.UserId!, "User ID");
         writer.WriteByte(0);
+        List<(byte[] Key, byte[] Value)> attributes = Attributes(options);
+        ulong attributeBytes = 0;
+        foreach ((byte[] key, byte[] value) in attributes)
+        {
+            attributeBytes += LengthEncodedSize((ulong)key.Length) + (ulong)key.Length;
+            attributeBytes += LengthEncodedSize((ulong)value.Length) + (ulong)value.Length;
+        }
+
+        writer.Reserve(
+            (long)LengthEncodedSize((ulong)authData.Length)
+                + authData.Length
+                + Encoding.UTF8.GetByteCount(options.Database ?? "")
+                + 1
+                + Plugin.Length
+                + 1
+                + (long)LengthEncodedSize(attributeBytes)
+                + (long)attributeBytes
+        );
         writer.WriteLengthEncodedInteger((ulong)authData.Length);
         writer.WriteBytes(authData);
         if ((flags & CapabilityFlags.ConnectWithDb) != 0)
@@ -207,7 +225,15 @@ internal sealed class Handshake
 
         writer.WriteBytes(Encoding.ASCII.GetBytes(Plugin));
         writer.WriteByte(0);
-        WriteAttributes(writer, options);
+        writer.WriteLengthEncodedInteger(attributeBytes);
+        foreach ((byte[] key, byte[] value) in attributes)
+        {
+            writer.WriteLengthEncodedInteger((ulong)key.Length);
+            writer.WriteBytes(key);
+            writer.WriteLengthEncodedInteger((ulong)value.Length);
+            writer.WriteBytes(value);
+        }
+
         writer.EndPacket();
     }
 
@@ -219,7 +245,7 @@ internal sealed class Handshake
         writer.WriteBytes(stackalloc byte[FillerLength]);
     }
 
-    private static void WriteAttributes(PacketWriter writer, MySqlSourceOptions options)
+    private static List<(byte[] Key, byte[] Value)> Attributes(MySqlSourceOptions options)
     {
         string version = typeof(Handshake).Assembly.GetName().Version?.ToString() ?? "0";
         List<(byte[] Key, byte[] Value)> attributes =
@@ -232,21 +258,7 @@ internal sealed class Handshake
             attributes.Add(("program_name"u8.ToArray(), Encoding.UTF8.GetBytes(options.ApplicationName)));
         }
 
-        ulong total = 0;
-        foreach ((byte[] key, byte[] value) in attributes)
-        {
-            total += LengthEncodedSize((ulong)key.Length) + (ulong)key.Length;
-            total += LengthEncodedSize((ulong)value.Length) + (ulong)value.Length;
-        }
-
-        writer.WriteLengthEncodedInteger(total);
-        foreach ((byte[] key, byte[] value) in attributes)
-        {
-            writer.WriteLengthEncodedInteger((ulong)key.Length);
-            writer.WriteBytes(key);
-            writer.WriteLengthEncodedInteger((ulong)value.Length);
-            writer.WriteBytes(value);
-        }
+        return attributes;
     }
 
     private static ulong LengthEncodedSize(ulong value) =>

@@ -254,6 +254,61 @@ public sealed class ConnectionTests
         await connection.DisposeAsync();
     }
 
+    // The user name puts the scramble behind the bytes the session setup writes over.
+    [Fact]
+    public async Task The_handshake_response_is_erased()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.AcceptLoginAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+        var writes = new List<ReadOnlyMemory<byte>>();
+        MySqlSourceOptions options = Options(server.Port);
+        options.UserId = new string('u', 2_000);
+        options.WriteObserver = writes.Add;
+        await using DatabaseConnection connection = await OpenAsync(options, timeout.Token);
+
+        Assert.Equal(2, writes.Count);
+        byte[] left = writes[0][writes[1].Length..].ToArray();
+        Assert.NotEmpty(left);
+        Assert.Equal(new byte[left.Length], left);
+    }
+
+    [Fact]
+    public async Task Session_setup_keeps_a_bounded_number_of_rows()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.SendHandshakeAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendPacketAsync(new byte[] { 0x01, 0x03 }, cancellation);
+                await session.SendOkAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendOkAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendOkAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendTextResultSetAsync(
+                    ["a", "b", "c"],
+                    [.. Enumerable.Repeat(MySqlScriptedSession.DefaultSetupValues, 100)],
+                    cancellationToken: cancellation
+                );
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+
+        DatabaseException refused = await Assert.ThrowsAnyAsync<DatabaseException>(async () =>
+            await OpenAsync(Options(server.Port), timeout.Token)
+        );
+        Assert.Contains("more than 16 rows", refused.ToString(), StringComparison.Ordinal);
+    }
+
     private static MySqlSourceOptions Options(int server) =>
         new()
         {

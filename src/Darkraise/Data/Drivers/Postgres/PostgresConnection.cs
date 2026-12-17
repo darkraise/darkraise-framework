@@ -525,6 +525,8 @@ internal sealed class PostgresConnection : DatabaseConnection
                     e
                 );
             }
+
+            CheckStepKept("state reset", cancellationToken);
         }
 
         if (_begin is { } begin)
@@ -540,9 +542,28 @@ internal sealed class PostgresConnection : DatabaseConnection
                 _begin = begin;
                 throw;
             }
+
+            CheckStepKept("BEGIN", cancellationToken);
         }
 
         return await RunScriptAsync(sql, timeout, mayCommitUnseen, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A step that completed although its timeout or cancellation had fired closed the connection, since the cancel
+    // request may still land: the script behind it cannot be sent.
+    private void CheckStepKept(string step, CancellationToken cancellationToken)
+    {
+        if (!_broken)
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        throw new DatabaseTimeoutException(
+            $"The {step} sent ahead of the script did not finish within the command timeout, so the connection is closed; the script was not sent.",
+            isTransient: true,
+            outcomeUnknown: false
+        );
     }
 
     // Ends a COPY FROM STDIN the server started: it ignores the pipeline's Sync while it waits for data, so CopyFail

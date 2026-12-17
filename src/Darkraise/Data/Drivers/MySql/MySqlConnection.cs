@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Data.Drivers.MySql.Authentication;
 using Darkraise.Data.Drivers.MySql.Protocol;
@@ -26,9 +27,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     private const ushort MultiStatementsOn = 0;
     private const ushort MultiStatementsOff = 1;
 
-    // ER_UNKNOWN_STMT_HANDLER, ER_NEED_REPREPARE, ER_MAX_PREPARED_STMT_COUNT_REACHED, ER_UNSUPPORTED_PS.
+    // ER_MAX_PREPARED_STMT_COUNT_REACHED, ER_UNSUPPORTED_PS.
     private const int PreparedStatementCap = 1461;
     private const int UnsupportedPreparedStatement = 1295;
+
+    // The driver's own statements return one row; a server that sends more than this would only fill memory.
+    private const int MaxKeptRows = 16;
 
     private readonly MySqlSourceOptions _options;
     private Stream _stream;
@@ -1126,7 +1130,11 @@ internal sealed class MySqlConnection : DatabaseConnection
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_broken)
         {
-            throw new DatabaseConnectionException("The connection is broken.", isTransient: false, outcomeUnknown: false);
+            throw new DatabaseConnectionException(
+                _brokenReason is null ? "The connection is broken." : $"The connection is broken: {_brokenReason}.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
         }
 
         if (_openReader is not null)
@@ -1589,6 +1597,14 @@ internal sealed class MySqlConnection : DatabaseConnection
                 continue;
             }
 
+            if (rows.Count == MaxKeptRows)
+            {
+                throw PacketReader.Malformed(
+                    PacketKind.Row,
+                    $"the answer to a statement of the driver has more than {MaxKeptRows} rows"
+                );
+            }
+
             string?[] values = new string?[columns];
             int position = 0;
             for (int i = 0; i < columns; i++)
@@ -1639,10 +1655,18 @@ internal sealed class MySqlConnection : DatabaseConnection
 
         var flow = new AuthenticationFlow(_options, isSecure: overTls, SendAsync);
         byte[] authData = flow.Begin(handshake.Plugin, handshake.PluginData);
-        handshake.WriteResponse(_writer, _options, ClientFlags, authData);
-        await SendAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
-        _reader.SequenceId = _writer.SequenceId;
-        _writer.Clear();
+        try
+        {
+            handshake.WriteResponse(_writer, _options, ClientFlags, authData);
+            await SendAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
+            _reader.SequenceId = _writer.SequenceId;
+        }
+        finally
+        {
+            // The scramble can be attacked offline, and the buffer goes back to a shared pool.
+            _writer.Erase();
+            CryptographicOperations.ZeroMemory(authData);
+        }
 
         if (await flow.CompleteAsync(_reader, _writer, long.MaxValue, cancellationToken).ConfigureAwait(false) is { } refused)
         {

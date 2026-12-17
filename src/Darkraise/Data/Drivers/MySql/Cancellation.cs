@@ -12,12 +12,16 @@ internal static class Cancellation
 {
     // Opens an unpooled connection to the first connection's remote address (no new DNS answer) with the same options,
     // TLS and validation, sends KILL QUERY with the handshake's connection id and closes it, all within bound. Returns
-    // whether the kill was sent and answered; a failure to reach the server or a refused kill returns false.
-    internal static async Task<bool> SendAsync(MySqlConnection connection, TimeSpan bound)
+    // null once the kill was sent and answered, else why it was not: no way to the server, a refusal or the bound.
+    internal static async Task<Exception?> SendAsync(MySqlConnection connection, TimeSpan bound)
     {
         if (connection.RemoteEndPoint is not IPEndPoint endPoint)
         {
-            return false;
+            return new DatabaseConnectionException(
+                "The connection has no remote address to send a KILL QUERY to.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
         }
 
         using var timeout = new CancellationTokenSource();
@@ -41,12 +45,12 @@ internal static class Cancellation
                     .ConfigureAwait(false);
             }
 
-            return true;
+            return null;
         }
         catch (Exception e) when (e is IOException or AuthenticationException or DatabaseException or OperationCanceledException)
         {
             DriverLog.KillFailed(connection.Options, e);
-            return false;
+            return e;
         }
     }
 }
@@ -74,6 +78,11 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
     private bool _fired;
     private bool _answered;
     private bool _byToken;
+
+    // Why a fired command's connection was closed: its kill failed, or the wait after the kill passed its bound. With
+    // neither, the server or the network closed it.
+    private Exception? _killFailure;
+    private bool _boundPassed;
     private CancellationToken _token;
     private CancellationTokenRegistration _registration;
 
@@ -90,6 +99,8 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
             _timeout = timeout;
             _fired = false;
             _answered = false;
+            _killFailure = null;
+            _boundPassed = false;
             _killDeadline = 0;
             _drainDeadline = 0;
         }
@@ -106,6 +117,8 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
             _timeout = bound;
             _fired = false;
             _answered = false;
+            _killFailure = null;
+            _boundPassed = false;
             _killDeadline = 0;
             _drainDeadline =
                 bound == Timeout.InfiniteTimeSpan
@@ -158,6 +171,7 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
                 {
                     long remaining = _killDeadline - Stopwatch.GetTimestamp();
                     abort = remaining <= 0;
+                    _boundPassed = abort;
                     if (!abort)
                     {
                         Timer().Change(Ticks(remaining), Timeout.InfiniteTimeSpan);
@@ -257,20 +271,30 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
                 return null;
             }
 
-            var broken = new DatabaseConnectionException(
-                "The server did not end the command within the Cancellation Timeout after KILL QUERY; the connection is closed.",
-                isTransient: false,
-                outcomeUnknown: true,
-                failure
-            );
-            return _byToken
-                ? new OperationCanceledException("The command was cancelled; the connection is closed.", broken, _token)
-                : new DatabaseTimeoutException(
-                    "The command did not finish within its timeout, nor within the Cancellation Timeout after KILL QUERY; the connection is closed.",
+            if (_byToken)
+            {
+                var broken = new DatabaseConnectionException(
+                    _killFailure is not null ? "The command's KILL QUERY failed; the connection is closed."
+                        : _boundPassed
+                            ? "The server did not end the command within the Cancellation Timeout after KILL QUERY; the connection is closed."
+                        : "The connection was lost before the server ended the cancelled command.",
                     isTransient: false,
                     outcomeUnknown: true,
-                    failure
+                    _killFailure ?? failure
                 );
+                return new OperationCanceledException("The command was cancelled; the connection is closed.", broken, _token);
+            }
+
+            return new DatabaseTimeoutException(
+                _killFailure is not null
+                        ? "The command did not finish within its timeout, and its KILL QUERY failed; the connection is closed."
+                    : _boundPassed
+                        ? "The command did not finish within its timeout, nor within the Cancellation Timeout after KILL QUERY; the connection is closed."
+                    : "The command did not finish within its timeout, and the connection was lost before the server ended it.",
+                isTransient: false,
+                outcomeUnknown: true,
+                _killFailure ?? failure
+            );
         }
     }
 
@@ -306,6 +330,7 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
                 }
 
                 abort = true;
+                _boundPassed = true;
             }
             else
             {
@@ -360,7 +385,7 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
     {
         MySqlSourceOptions options = connection.Options;
         TimeSpan bound = Bound(options.CancellationTimeout);
-        bool sent;
+        Exception? failure;
         try
         {
             if (options.BeforeKillForTest is { } hook)
@@ -373,13 +398,13 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
                 return;
             }
 
-            sent = await Cancellation.SendAsync(connection, bound).ConfigureAwait(false);
+            failure = await Cancellation.SendAsync(connection, bound).ConfigureAwait(false);
         }
         catch (Exception e)
         {
             // A fault outside SendAsync's expected failures (the test seam included) counts as a kill not sent.
             DriverLog.KillFailed(options, e);
-            sent = false;
+            failure = e;
         }
 
         bool abort = false;
@@ -391,8 +416,9 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
             }
 
             // The 1317 usually arrives before the kill connection closes; a batch's later answers still need the bound.
-            if (!sent)
+            if (failure is not null)
             {
+                _killFailure = failure;
                 abort = !_answered;
             }
             else if (bound != Timeout.InfiniteTimeSpan)

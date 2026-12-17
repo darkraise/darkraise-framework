@@ -128,6 +128,7 @@ internal static class Login7
             // Feature data length 0.
             m[offset + 5] = FeatureTerminator;
 
+            writer.Reserve(total);
             writer.Write(message);
         }
         finally
