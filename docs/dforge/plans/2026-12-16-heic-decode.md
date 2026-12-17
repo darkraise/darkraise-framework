@@ -661,3 +661,10 @@ does not push; the owner pushes the wave branch for CI Â· last session: Verify â
   four quarter sizes of 4032x3024 (388 KB, identical over two runs), committed in `serving/heic-probe/` (asset
   `serving.heic-probe`, LFS, gate `commit`). The `heif` row of `CodecRegistryOperationTests` is dropped, as AVIF dropped
   its row, and `CodecRegistryResolutionTests.CreateDefault_HoldsTheBuiltIns` lists `HeicCodec`.
+- 2026-12-18, phase 7 split at the handoff budget: 7a (`50649c89d`) holds the codec, corpus, tests and probe inputs.
+  Check: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Codecs.Heic|FullyQualifiedName~CodecRegistry|FullyQualifiedName~Serving.ServeBudgetTests"`:
+  4,553 passed, 285 skipped (jctvc rows, Release-only budget rows), 1 failed (`Detect_IsContentOnlyAndAsksOnlyDecoders`,
+  the AVIF epic's, handoff 30); `tools/warnings.sh core Imaging/Codecs/Heic/`: 0; tool tests `test_heic_generate.py`
+  (23), `test_conformance_generate.py`, `test_conformance_values.py`, `test_lfs_pointers.py`, `test_workflows.py`: 0
+  failed. 7b: the `heic` serving row (measure, `serving-memory.json`, `ServingDecoderTable`) and `HeicCodec` in
+  `CodecChecks.Codecs`, without which `ModuleGuardTests.Every_codec_in_core_is_checked` fails.
