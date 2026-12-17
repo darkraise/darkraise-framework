@@ -22,6 +22,8 @@ public sealed class DeepNestingTests
             "ul|li",
             "div style='display:flex'",
             "div style='display:flex;flex-direction:column;align-items:center'",
+            "div style='display:grid;grid-template-columns:1fr auto'",
+            "div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(10px,1fr));place-items:center'|span style='display:inline-grid'",
             "div|span|span style='display:inline-block'|div style='position:absolute'|p|li style='list-style-position:inside'",
         };
 

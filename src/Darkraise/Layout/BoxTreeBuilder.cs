@@ -156,8 +156,8 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
 
     private static void Fix(LayoutBox box)
     {
-        if (box.Style.IsFlexContainer())
-            FixFlexChildren(box);
+        if (box.Style.IsFlexContainer() || box.Style.IsGridContainer())
+            FixItems(box);
         else
             FixChildren(box);
     }
@@ -290,9 +290,10 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         Close(box, ref run);
     }
 
-    // A flex container's children are flex items (CSS Flexbox 1 §4): each run of inline-level children becomes an
-    // anonymous item, unless it is collapsible white space alone, and the items are in order-modified document order.
-    private static void FixFlexChildren(LayoutBox box)
+    // A flex or grid container's children are its items (CSS Flexbox 1 §4, CSS Grid 2 §6): each run of inline-level
+    // children becomes an anonymous item, unless it is collapsible white space alone, and the items are in
+    // order-modified document order.
+    private static void FixItems(LayoutBox box)
     {
         var children = new List<LayoutBox>(box.Children);
         box.Children.Clear();

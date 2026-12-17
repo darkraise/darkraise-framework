@@ -105,6 +105,30 @@ would be). Nested flex containers measure their items before placing them, so a 
 `LayoutLimits.MaxBoxLayouts` (500,000) flex layout stops measuring column items and relaying stretched ones, and
 `DocumentLayout.Issues` reports it, which keeps the work linear in the box count.
 
+## Grid layout
+
+`display: grid` and `inline-grid` (CSS Grid 2, without subgrid and masonry). Items are formed as flex items are, in
+order-modified document order. `GridLayout` reads the explicit grid from `grid-template-columns` and `-rows` (line
+names, `repeat()` with a count, `auto-fill` and `auto-fit`, whose empty tracks collapse with their gaps) and
+`grid-template-areas`, whose areas name their edge lines `<name>-start` and `<name>-end`; implicit tracks before and
+after it take `grid-auto-columns` and `-rows` in turn. Placement resolves numbered, negative and named lines and spans
+(§8.3), then auto-places the rest (§8.5, `grid-auto-flow` row or column, sparse or `dense`). The track sizing
+algorithm (§12) runs on the columns at the content width and then on the rows, each item laid out at its area's width
+for its height: fixed, `auto`, `min-content`, `max-content`, `fit-content()` and `minmax()` tracks take their items'
+contributions (the automatic minimum for `auto` minimums), spanning items distribute what they need over their tracks
+in order of span, free space grows the tracks to their limits, `fr` tracks share what is left (a flexible track
+larger than its share becomes inflexible), and auto tracks stretch under `normal` content alignment. An auto height
+sizes the rows in an indefinite height, and again in the min or max height when that clamps it, so a `1fr` row or auto
+rows fill a `min-height`. `justify-content` and `align-content` place the tracks; `justify-self` and `align-self` (from
+`justify-items` and `align-items`, `legacy` read as its side) place each item in its area, stretching auto sizes of
+non-replaced items under `normal`, with auto margins first; `align-self: baseline` aligns the first baselines of a
+row's items and grows the row by the shift. The container's baseline is its first item in row-major order's. Its
+intrinsic widths are its columns sized under a min-content and a max-content constraint. Lines past
+`LayoutLimits.MaxGridTracks` (10,000 tracks on each axis) are clamped to it, auto-placement jumps past the areas it
+meets, and items measured and laid out again count against the pass's box layout budget as flex items do. An
+absolutely positioned child is placed from the content box's start, and its containing block is the container's
+padding box, never a grid area.
+
 ## Painting
 
 `Darkraise.Layout.Painting` holds what a frame draws: a `DisplayList` of `DisplayItem`s in CSS 2.1 Appendix E's

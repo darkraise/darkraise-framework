@@ -88,6 +88,11 @@ internal static class BlockLayout
             content = FlexLayout.Layout(box, sizing.Used, sizing.Definite, sizing.MinHeight, sizing.MaxHeight, context);
             through = false;
         }
+        else if (box.IsGridContainer)
+        {
+            content = GridLayout.Layout(box, sizing.Used, sizing.Definite, sizing.MinHeight, sizing.MaxHeight, context);
+            through = false;
+        }
         else
             content = LayoutChildren(
                 box,
@@ -374,7 +379,7 @@ internal static class BlockLayout
         box.Baseline =
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
             : box.IsScrollContainer ? null
-            : box.IsFlexContainer ? box.FlexBaseline
+            : box.HasItems ? box.ContainerBaseline
             : LastBaseline(box);
     }
 
@@ -416,8 +421,8 @@ internal static class BlockLayout
     // The baseline of a box's first line, from its border-box top, through its first block children; null without one.
     internal static float? FirstBaseline(LayoutBox box)
     {
-        if (box.IsFlexContainer)
-            return box.FlexBaseline;
+        if (box.HasItems)
+            return box.ContainerBaseline;
         if (box.ChildrenInline)
         {
             foreach (LineBox line in box.Lines ?? [])
@@ -434,8 +439,8 @@ internal static class BlockLayout
     // The baseline of a box's last line box, from its border-box top; null without one.
     internal static float? LastBaseline(LayoutBox box)
     {
-        if (box.IsFlexContainer)
-            return box.FlexBaseline;
+        if (box.HasItems)
+            return box.ContainerBaseline;
         if (box.ChildrenInline)
         {
             if (box.Lines is null)
@@ -499,6 +504,8 @@ internal static class BlockLayout
             return InlineLayout.Intrinsic(box, context);
         if (box.IsFlexContainer)
             return FlexLayout.Intrinsic(box, context);
+        if (box.IsGridContainer)
+            return GridLayout.Intrinsic(box, context);
         float min = 0;
         float max = 0;
         foreach (LayoutBox child in box.Children)

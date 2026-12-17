@@ -25,10 +25,15 @@ internal static class LayoutChecks
           #f { display: flex; width: 300px; gap: 10px; align-items: center; }
           #f1 { flex: 1; order: 2; }
           #f2 { width: 50px; height: 40px; }
+          #g { display: grid; width: 300px; grid-template-columns: 100px 1fr; grid-template-areas: "a b"; column-gap: 10px; justify-items: center; }
+          #g1 { grid-area: b; width: 40px; height: 20px; }
+          #g2 { width: 30px; height: 20px; }
+          #g3 { grid-column: 1 / -1; height: 10px; justify-self: stretch; }
         </style></head><body><div id=a>AAA</div><div id=b>A A A A A A</div><p>A <span id=c></span> A</p>
         <div id=r><div id=p></div></div><img id=i><ul><li id=l>A</li></ul>
         <div id=s><div id=t></div><div id=u></div></div>
-        <div id=f><div id=f1>A</div><div id=f2></div></div></body></html>
+        <div id=f><div id=f1>A</div><div id=f2></div></div>
+        <div id=g><div id=g1></div><div id=g2></div><div id=g3></div></div></body></html>
         """;
 
     private const string PaintPage = """
@@ -49,7 +54,7 @@ internal static class LayoutChecks
                 "Layout",
                 "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines, absolute boxes,"
                     + " images and list markers are placed, a scroll container scrolls and holds its sticky box, flex items grow,"
-                    + " follow their order and centre",
+                    + " follow their order and centre, grid items take their areas and align in them",
                 Blocks
             )
         );
@@ -127,6 +132,17 @@ internal static class LayoutChecks
         context.Require(
             f1.X == f.X + 60 && f1.Width == 240 && Math.Abs(f1.Y - (f.Y + (40 - f1.Height) / 2)) < 0.01,
             $"#f1 at {f1} in #f at {f}: it did not grow after #f2 and centre"
+        );
+
+        LayoutRect g = layout.BorderBox(document.GetElementById("g")!) ?? default;
+        LayoutRect g1 = layout.BorderBox(document.GetElementById("g1")!) ?? default;
+        LayoutRect g2 = layout.BorderBox(document.GetElementById("g2")!) ?? default;
+        LayoutRect g3 = layout.BorderBox(document.GetElementById("g3")!) ?? default;
+        context.Require(g1.X == g.X + 185 && g1.Y == g.Y, $"#g1 at {g1} in #g at {g}: not centred in area b");
+        context.Require(g2.X == g.X + 35 && g2.Y == g.Y, $"#g2 at {g2} in #g at {g}: not auto-placed in the first column");
+        context.Require(
+            g3.Y == g.Y + 20 && g3.Width == 300 && g.Height == 30,
+            $"#g3 at {g3} in #g at {g}: not stretched across the second row"
         );
 
         HtmlElement scroller = document.GetElementById("s")!;

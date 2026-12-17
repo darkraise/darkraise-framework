@@ -85,7 +85,7 @@ internal sealed class DocumentLayout
             layout.Collect();
         }
         if (context.BudgetSpent)
-            layout.Issues = [.. builder.Issues, new LayoutIssue(LayoutIssueKind.LayoutBudget, "flex")];
+            layout.Issues = [.. builder.Issues, new LayoutIssue(LayoutIssueKind.LayoutBudget, "flex or grid")];
         return layout;
     }
 

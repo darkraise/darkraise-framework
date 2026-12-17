@@ -157,6 +157,6 @@ public sealed class FlexLayoutTests
         );
         LayoutBox flex = BoxOf(layout, document.GetElementById("f")!);
         LayoutBox first = flex.Children[0];
-        Assert.Equal(first.Y + first.Lines![0].Baseline, flex.FlexBaseline);
+        Assert.Equal(first.Y + first.Lines![0].Baseline, flex.ContainerBaseline);
     }
 }

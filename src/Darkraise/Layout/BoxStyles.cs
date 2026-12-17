@@ -52,6 +52,18 @@ internal static class BoxStyles
     internal static readonly CssProperty AlignSelf = P("align-self");
     internal static readonly CssProperty RowGap = P("row-gap");
     internal static readonly CssProperty ColumnGap = P("column-gap");
+    internal static readonly CssProperty JustifyItems = P("justify-items");
+    internal static readonly CssProperty JustifySelf = P("justify-self");
+    internal static readonly CssProperty GridTemplateColumns = P("grid-template-columns");
+    internal static readonly CssProperty GridTemplateRows = P("grid-template-rows");
+    internal static readonly CssProperty GridTemplateAreas = P("grid-template-areas");
+    internal static readonly CssProperty GridAutoColumns = P("grid-auto-columns");
+    internal static readonly CssProperty GridAutoRows = P("grid-auto-rows");
+    internal static readonly CssProperty GridAutoFlow = P("grid-auto-flow");
+    internal static readonly CssProperty GridColumnStart = P("grid-column-start");
+    internal static readonly CssProperty GridColumnEnd = P("grid-column-end");
+    internal static readonly CssProperty GridRowStart = P("grid-row-start");
+    internal static readonly CssProperty GridRowEnd = P("grid-row-end");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
     private static readonly CssProperty[] Margins = Sides("margin-{0}");
@@ -136,6 +148,8 @@ internal static class BoxStyles
     }
 
     internal static bool IsFlexContainer(this ComputedStyle style) => style.Keyword(Display) is "flex" or "inline-flex";
+
+    internal static bool IsGridContainer(this ComputedStyle style) => style.Keyword(Display) is "grid" or "inline-grid";
 
     internal static float Number(this ComputedStyle style, CssProperty property) =>
         style.Get(property) is CssNumericLiteral number ? (float)number.Value : 0;

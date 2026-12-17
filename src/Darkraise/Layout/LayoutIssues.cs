@@ -24,6 +24,9 @@ internal static class LayoutLimits
     // Elements deeper than this (the root element at depth 1) get no box (D6); WebLimits will carry it.
     internal const int MaxTreeDepth = 256;
 
-    // Box layouts one pass may make before flex layout stops measuring (D6: linear work in the box count).
+    // Box layouts one pass may make before flex and grid layout stop measuring (D6: linear work in the box count).
     internal const int MaxBoxLayouts = 500_000;
+
+    // Tracks a grid may have on each axis, implicit ones included: lines past it are clamped to it.
+    internal const int MaxGridTracks = 10_000;
 }

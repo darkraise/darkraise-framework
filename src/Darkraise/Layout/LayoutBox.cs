@@ -5,7 +5,7 @@ namespace Darkraise.Layout;
 
 internal enum BoxKind : byte
 {
-    // A block-level block container (block, list-item, flow-root; flex, grid and table until their layouts exist).
+    // A block-level block container (block, list-item, flow-root, flex, grid; table until its layout exists).
     Block,
 
     // A non-atomic inline box (span), whose children are inline-level, or block-level for a block inside an inline.
@@ -135,8 +135,8 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // An atomic inline's baseline from its border-box top; null when it is its bottom margin edge.
     internal float? Baseline { get; set; }
 
-    // A flex container's first baseline from its border-box top (FlexLayout); null without items.
-    internal float? FlexBaseline { get; set; }
+    // A flex or grid container's first baseline from its border-box top (FlexLayout, GridLayout); null without items.
+    internal float? ContainerBaseline { get; set; }
 
     // The content height the box's last layout found, which an auto height would have used: what a column flex item's
     // automatic minimum size and content-based flex basis read.
@@ -180,6 +180,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // A flex container that lays its children out as flex items (a button input's label is inline content instead).
     internal bool IsFlexContainer => !ChildrenInline && !IsAnonymous && Replaced == ReplacedKind.None && Style.IsFlexContainer();
+
+    // A grid container that lays its children out as grid items.
+    internal bool IsGridContainer => !ChildrenInline && !IsAnonymous && Replaced == ReplacedKind.None && Style.IsGridContainer();
+
+    // A flex or grid container, whose baseline is its items' (ContainerBaseline).
+    internal bool HasItems => IsFlexContainer || IsGridContainer;
 
     internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
 

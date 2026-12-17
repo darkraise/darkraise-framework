@@ -792,13 +792,13 @@ internal static class FlexLayout
         // synthesized from the item's border-box bottom when it has none.
         private void SetBaseline()
         {
-            box.FlexBaseline = null;
+            box.ContainerBaseline = null;
             if (_lines.Count == 0)
                 return;
             List<Item> first = _lines[0].Items;
             Item item = first.Find(Baseline) ?? first[0];
             LayoutBox child = item.Box;
-            box.FlexBaseline = child.Y + (BlockLayout.FirstBaseline(child) ?? child.Height);
+            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child) ?? child.Height);
         }
     }
 }
