@@ -64,11 +64,15 @@ internal static class BoxStyles
     internal static readonly CssProperty GridColumnEnd = P("grid-column-end");
     internal static readonly CssProperty GridRowStart = P("grid-row-start");
     internal static readonly CssProperty GridRowEnd = P("grid-row-end");
+    internal static readonly CssProperty BorderCollapse = P("border-collapse");
+    internal static readonly CssProperty BorderSpacing = P("border-spacing");
+    internal static readonly CssProperty CaptionSide = P("caption-side");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
     private static readonly CssProperty[] Margins = Sides("margin-{0}");
     private static readonly CssProperty[] Paddings = Sides("padding-{0}");
     private static readonly CssProperty[] Borders = Sides("border-{0}-width");
+    private static readonly CssProperty[] BorderStyles = Sides("border-{0}-style");
     private static readonly CssProperty[] Insets = [.. SideNames.Select(P)];
 
     private static CssProperty P(string name) => CssProperties.Find(name) ?? throw new InvalidOperationException(name);
@@ -100,6 +104,8 @@ internal static class BoxStyles
 
     internal static BoxEdges BorderWidths(this ComputedStyle style) =>
         new(style.Length(Borders[0], 0), style.Length(Borders[1], 0), style.Length(Borders[2], 0), style.Length(Borders[3], 0));
+
+    internal static string BorderStyle(this ComputedStyle style, int side) => style.Keyword(BorderStyles[side]);
 
     internal static BoxEdges PaddingEdges(this ComputedStyle style, float? basis) =>
         new(

@@ -83,6 +83,11 @@ internal static class BlockLayout
             content = InlineLayout.Layout(box, sizing.Used, context);
             through = LinesCollapseThrough(box);
         }
+        else if (box.Part == TablePart.Table && box.Table is not null)
+        {
+            content = TableLayout.Layout(box, sizing.Used, context);
+            through = false;
+        }
         else if (box.IsFlexContainer)
         {
             content = FlexLayout.Layout(box, sizing.Used, sizing.Definite, sizing.MinHeight, sizing.MaxHeight, context);
@@ -122,12 +127,14 @@ internal static class BlockLayout
     {
         ComputedStyle style = box.Style;
         bool anonymous = box.IsAnonymous;
-        BoxEdges border = anonymous ? default : style.BorderWidths();
-        BoxEdges padding = anonymous ? default : style.PaddingEdges(cbWidth);
-        float? marginLeft = anonymous ? 0 : style.Margin(3, cbWidth);
-        float? marginRight = anonymous ? 0 : style.Margin(1, cbWidth);
-        float marginTop = anonymous ? 0 : style.Margin(0, cbWidth) ?? 0;
-        float marginBottom = anonymous ? 0 : style.Margin(2, cbWidth) ?? 0;
+        BoxEdges border = TableLayout.BorderOf(box);
+        BoxEdges padding = TableLayout.PaddingOf(box, cbWidth);
+        // Table-internal boxes have no margins.
+        bool noMargins = anonymous || box.Part is TablePart.Cell or TablePart.Row or TablePart.RowGroup;
+        float? marginLeft = noMargins ? 0 : style.Margin(3, cbWidth);
+        float? marginRight = noMargins ? 0 : style.Margin(1, cbWidth);
+        float marginTop = noMargins ? 0 : style.Margin(0, cbWidth) ?? 0;
+        float marginBottom = noMargins ? 0 : style.Margin(2, cbWidth) ?? 0;
         float bpWidth = border.Horizontal + padding.Horizontal;
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = !anonymous && style.IsBorderBox();
@@ -146,7 +153,13 @@ internal static class BlockLayout
         else if (contentWidth is not null)
             specified = contentWidth;
         float width;
-        if (specified is { } given)
+        if (box.Part == TablePart.Table)
+        {
+            float available = cbWidth - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
+            width = TableLayout.ContentWidth(box, specified, available, cbWidth, bpWidth, context);
+            specified = width;
+        }
+        else if (specified is { } given)
             width = given;
         else if (shrinkToFit)
         {
@@ -156,7 +169,11 @@ internal static class BlockLayout
         }
         else
             width = Math.Max(0, cbWidth - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth);
-        float used = anonymous ? width : ClampWidth(style, width, cbWidth, bpWidth, borderBox);
+        // A table's width and a cell's (its columns') are final.
+        float used =
+            anonymous || box.Part is TablePart.Table or TablePart.Cell
+                ? width
+                : ClampWidth(style, width, cbWidth, bpWidth, borderBox);
 
         if (shrinkToFit)
         {
@@ -203,6 +220,12 @@ internal static class BlockLayout
         float maxHeight = anonymous
             ? float.PositiveInfinity
             : Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? float.PositiveInfinity;
+        // A table's and a cell's height is a minimum (CSS 2.1 §17.5.3).
+        if (box.Part is TablePart.Table or TablePart.Cell && contentHeight is null && specifiedHeight is { } least)
+        {
+            minHeight = Math.Max(minHeight, least);
+            specifiedHeight = null;
+        }
         bool root = formattingRoot || shrinkToFit || EstablishesFormattingContext(box);
         return new Sizing
         {
@@ -380,7 +403,7 @@ internal static class BlockLayout
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
             // A scroll container's baseline is its bottom margin edge for a block container alone (CSS 2.1 §10.8.1);
             // a flex or grid container keeps its items'.
-            : box.HasItems ? box.ContainerBaseline
+            : box.HasContainerBaseline ? box.ContainerBaseline
             : box.IsScrollContainer ? null
             : LastBaseline(box);
     }
@@ -423,7 +446,7 @@ internal static class BlockLayout
     // The baseline of a box's first line, from its border-box top, through its first block children; null without one.
     internal static float? FirstBaseline(LayoutBox box)
     {
-        if (box.HasItems)
+        if (box.HasContainerBaseline)
             return box.ContainerBaseline;
         if (box.ChildrenInline)
         {
@@ -441,7 +464,7 @@ internal static class BlockLayout
     // The baseline of a box's last line box, from its border-box top; null without one.
     internal static float? LastBaseline(LayoutBox box)
     {
-        if (box.HasItems)
+        if (box.HasContainerBaseline)
             return box.ContainerBaseline;
         if (box.ChildrenInline)
         {
@@ -474,15 +497,18 @@ internal static class BlockLayout
         float bp = 0;
         if (!anonymous)
         {
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(null);
+            BoxEdges border = TableLayout.BorderOf(box);
+            BoxEdges padding = TableLayout.PaddingOf(box, null);
             bp = border.Horizontal + padding.Horizontal;
-            edges = bp + (style.Margin(3, null) ?? 0) + (style.Margin(1, null) ?? 0);
+            bool noMargins = box.Part is TablePart.Cell or TablePart.Row or TablePart.RowGroup;
+            edges = bp + (noMargins ? 0 : (style.Margin(3, null) ?? 0) + (style.Margin(1, null) ?? 0));
             borderBox = style.IsBorderBox();
             fixedWidth = Adjust(style.LengthOrNull(BoxStyles.Width, null), borderBox, bp);
         }
         (float min, float max) =
             box.Replaced != ReplacedKind.None ? Same(ReplacedSize(box, null, null, 300, context).Width)
+            // A table is never narrower than its min-content width.
+            : fixedWidth is { } tw && box.Part == TablePart.Table ? Same(Math.Max(tw, ContentIntrinsic(box, context).Min))
             : fixedWidth is { } fw ? (fw, fw)
             : ContentIntrinsic(box, context);
         if (!anonymous)
@@ -508,6 +534,8 @@ internal static class BlockLayout
             return FlexLayout.Intrinsic(box, context);
         if (box.IsGridContainer)
             return GridLayout.Intrinsic(box, context);
+        if (box.Part == TablePart.Table && box.Table is not null)
+            return TableLayout.Intrinsic(box, context);
         float min = 0;
         float max = 0;
         foreach (LayoutBox child in box.Children)

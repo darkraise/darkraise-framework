@@ -11,6 +11,9 @@ internal enum LayoutIssueKind : byte
     // The pass laid boxes out more than LayoutLimits.MaxBoxLayouts times (nested flex containers measure their items
     // before placing them): the rest of the pass lays each flex item out once, without measuring.
     LayoutBudget,
+
+    // A table cell starting past LayoutLimits.MaxTableColumns: it is not laid out.
+    TableColumns,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -29,4 +32,11 @@ internal static class LayoutLimits
 
     // Tracks a grid may have on each axis, implicit ones included: lines past it are clamped to it.
     internal const int MaxGridTracks = 10_000;
+
+    // Columns a table may have; colspan and rowspan are capped as HTML caps them (1,000 and 65,534).
+    internal const int MaxTableColumns = 10_000;
+
+    internal const int MaxColumnSpan = 1_000;
+
+    internal const int MaxRowSpan = 65_534;
 }

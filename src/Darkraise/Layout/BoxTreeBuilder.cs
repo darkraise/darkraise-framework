@@ -129,10 +129,14 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
             into.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = "\u200B" });
             return;
         }
+        // Columns and column groups only carry widths and backgrounds, which this layout leaves out.
+        if (display is "table-column" or "table-column-group")
+            return;
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
         BoxKind kind = KindOf(display, replaced != ReplacedKind.None);
         var box = new LayoutBox(kind, style, element)
         {
+            Part = replaced == ReplacedKind.None ? PartOf(display) : TablePart.None,
             Replaced = replaced,
             IsOutOfFlow = IsOutOfFlow(style),
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
@@ -154,12 +158,80 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
             Fix(box);
     }
 
-    private static void Fix(LayoutBox box)
+    private void Fix(LayoutBox box)
     {
+        switch (box.Part)
+        {
+            case TablePart.Table:
+                FixTable(box);
+                return;
+            case TablePart.RowGroup:
+                FixParts(box, TablePart.Row);
+                return;
+            case TablePart.Row:
+                FixParts(box, TablePart.Cell);
+                return;
+        }
         if (box.Style.IsFlexContainer() || box.Style.IsGridContainer())
             FixItems(box);
         else
             FixChildren(box);
+    }
+
+    private static TablePart PartOf(string display) =>
+        display switch
+        {
+            "table" or "inline-table" => TablePart.Table,
+            "table-caption" => TablePart.Caption,
+            "table-row-group" or "table-header-group" or "table-footer-group" => TablePart.RowGroup,
+            "table-row" => TablePart.Row,
+            "table-cell" => TablePart.Cell,
+            _ => TablePart.None,
+        };
+
+    // A table holds captions and row groups (CSS 2.1 §17.2.1): every other run of children goes into an anonymous row
+    // group, and its grid is built.
+    private void FixTable(LayoutBox table)
+    {
+        FixParts(table, TablePart.RowGroup);
+        table.Table = TableLayout.Build(table, Report);
+    }
+
+    // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
+    // children goes into an anonymous part of that kind, unless it is collapsible white space alone.
+    private static void FixParts(LayoutBox box, TablePart part)
+    {
+        var children = new List<LayoutBox>(box.Children);
+        box.Children.Clear();
+        var run = new List<LayoutBox>();
+        foreach (LayoutBox child in children)
+        {
+            if (child.Part == part || child.IsOutOfFlow || (part == TablePart.RowGroup && child.Part == TablePart.Caption))
+            {
+                Wrap(box, part, run);
+                box.Children.Add(child);
+            }
+            else
+                run.Add(child);
+        }
+        Wrap(box, part, run);
+    }
+
+    private static void Wrap(LayoutBox parent, TablePart part, List<LayoutBox> run)
+    {
+        if (run.Count == 0)
+            return;
+        if (!run.TrueForAll(IsCollapsibleWhiteSpace))
+        {
+            var wrapper = new LayoutBox(BoxKind.Block, parent.Style, null) { IsAnonymous = true, Part = part };
+            wrapper.Children.AddRange(run);
+            if (part == TablePart.Cell)
+                FixChildren(wrapper);
+            else
+                FixParts(wrapper, part == TablePart.RowGroup ? TablePart.Row : TablePart.Cell);
+            parent.Children.Add(wrapper);
+        }
+        run.Clear();
     }
 
     // The body's overflow goes to the viewport when the root's is visible (the root's always does; Build makes its box).

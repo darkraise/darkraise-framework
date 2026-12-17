@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -177,7 +178,7 @@ internal sealed class DocumentLayout
         if (box.Element is { } element && box.IsScrollContainer)
             _scrollers[element] = box;
         Scrollport inner = port;
-        LayoutRect content = new(rect.X + box.ContentLeft, rect.Y + box.ContentTop, box.ContentWidth, box.ContentHeight);
+        LayoutRect content = ChildLimit(box, rect, cb);
         if (box.IsScrollContainer)
         {
             shiftX += box.ScrollX;
@@ -208,6 +209,22 @@ internal sealed class DocumentLayout
             foreach (LayoutBox child in box.Children)
                 CollectChild(child, x, y, shiftX, shiftY, content, in inner);
     }
+
+    // The content box a box's sticky children are held in; a sticky cell is held inside its table's grid, which its
+    // row and row group pass on. Out of Collect, whose frame each level of a deep tree holds.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static LayoutRect ChildLimit(LayoutBox box, LayoutRect rect, LayoutRect cb) =>
+        box.Part switch
+        {
+            TablePart.Row or TablePart.RowGroup => cb,
+            TablePart.Table => new(
+                rect.X + box.ContentLeft,
+                rect.Y + box.GridArea.Y + box.ContentTop,
+                box.ContentWidth,
+                Math.Max(0, box.GridArea.Height - box.Border.Vertical - box.Padding.Vertical)
+            ),
+            _ => new(rect.X + box.ContentLeft, rect.Y + box.ContentTop, box.ContentWidth, box.ContentHeight),
+        };
 
     // An out-of-flow box moves with its containing block's content: a fixed box with nothing.
     private void CollectChild(

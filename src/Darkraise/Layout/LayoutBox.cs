@@ -21,6 +21,17 @@ internal enum BoxKind : byte
     LineBreak,
 }
 
+// The part of a table a box is (CSS 2.1 §17.2): its display for an element, its role for an anonymous box.
+internal enum TablePart : byte
+{
+    None,
+    Table,
+    Caption,
+    RowGroup,
+    Row,
+    Cell,
+}
+
 /// <summary>Edges of a box in CSS pixels: margins, borders or padding.</summary>
 internal readonly record struct BoxEdges(float Top, float Right, float Bottom, float Left)
 {
@@ -108,6 +119,20 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal float StickyY { get; set; }
 
+    internal TablePart Part { get; init; }
+
+    // A table's rows, cells and columns (TableLayout), built with the box tree; null for any other box.
+    internal TableGrid? Table { get; set; }
+
+    // A table's or a cell's border widths in the collapsing border model: half of each collapsed edge (TableLayout).
+    internal BoxEdges? CollapsedBorder { get; set; }
+
+    // The border each side of a collapsing table or cell paints: the style that won the edge, and its side.
+    internal (ComputedStyle Style, int Side)[]? CollapsedEdges { get; set; }
+
+    // A table's grid, its border box without the captions, relative to the table's border box.
+    internal LayoutRect GridArea { get; set; }
+
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
 
@@ -186,6 +211,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // A flex or grid container, whose baseline is its items' (ContainerBaseline).
     internal bool HasItems => IsFlexContainer || IsGridContainer;
+
+    // A box whose first and last baselines are ContainerBaseline: a flex or grid container, or a table (its first row's).
+    internal bool HasContainerBaseline => HasItems || Part == TablePart.Table;
 
     // The positioning scheme: an anonymous box shares its parent's style object but is never positioned itself.
     internal string Position => IsAnonymous ? "static" : Style.PositionScheme();
