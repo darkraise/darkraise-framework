@@ -18,6 +18,7 @@ public sealed class JpegXlOriginTests
         ["Imaging/Codecs/JpegXl/Bitstream/JxlReadLimits.cs"] = "the limits record the shared readers take",
         ["Imaging/Codecs/JpegXl/Container/JxlBoxes.cs"] = "the box walk, written from ISO/IEC 18181-2 §9",
         ["Imaging/Codecs/JpegXl/Container/JxlCodestream.cs"] = "the codestream's parts read as one run of bytes",
+        ["Imaging/Codecs/JpegXl/Frames/JxlDecodeBudget.cs"] = "the running MaxDecompressedBytes total of D10",
         ["Imaging/Codecs/JpegXl/JpegXlCodec.cs"] = "the codec's public surface over the ported readers",
         ["Imaging/Codecs/JpegXl/JpegXlColorEncoding.cs"] = "the public colour encoding record",
         ["Imaging/Codecs/JpegXl/JpegXlExtraChannelInfo.cs"] = "the public extra channel record",

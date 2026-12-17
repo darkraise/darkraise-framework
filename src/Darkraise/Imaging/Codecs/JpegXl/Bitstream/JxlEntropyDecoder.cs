@@ -6,20 +6,16 @@
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
-// JPEG XL entropy decoding (ISO/IEC 18181-1 Annex C) as the ICC stream uses it: LZ77 parameters, a clustered context
-// map, prefix-coded (Brotli-style) or ANS histograms, and hybrid integer configs, followed by the symbol stream. The
-// structure follows libjxl 0.11.2 (lib/jxl/dec_ans.cc, ans_common.cc, dec_huffman.cc, dec_context_map.cc). An LZ77
-// distance reaching before the first decoded value is clamped to the values decoded, as libjxl does (dec_ans.h), so a
-// copy at the start reads zeros; no special distances apply, as in the ICC stream.
-internal sealed class JxlEntropyDecoder
+// JPEG XL entropy decoding (ISO/IEC 18181-1 Annex C): LZ77 parameters, a clustered context map, prefix-coded
+// (Brotli-style) or ANS histograms, and hybrid integer configs (the code, which a modular frame's groups share), then
+// a symbol stream read through a JxlEntropyDecoder. The structure follows libjxl 0.11.2 (lib/jxl/dec_ans.cc,
+// ans_common.cc, dec_huffman.cc, dec_context_map.cc).
+internal sealed class JxlEntropyCode
 {
     private const int LogTabSize = 12;
     private const int TabSize = 1 << LogTabSize;
-    private const uint Signature = 0x13;
     private const int PrefixMaxBits = 15;
-    private const int AnsMaxAlphabetLog = 8;
     private const int MaxClusters = 256;
-    private const int WindowSize = 1 << 20;
     private const int RleLogCount = LogTabSize + 1;
 
     // The static prefix code of ANS histogram log-counts, indexed by 7 peeked bits: (length, value).
@@ -322,56 +318,40 @@ internal sealed class JxlEntropyDecoder
 
     private static readonly byte[] CodeLengthCodeOrder = [1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
-    private readonly JxlBitReader _reader;
     private readonly byte[] _contextMap;
-    private readonly HybridConfig[] _configs;
-    private readonly PrefixCode[]? _prefixCodes;
-    private readonly AliasEntry[][]? _aliasTables;
-    private readonly int _logEntrySize;
-    private readonly bool _lz77;
-    private readonly uint _lz77MinSymbol;
-    private readonly uint _lz77MinLength;
-    private readonly HybridConfig _lz77Length;
-    private readonly int _lz77Cluster;
-    private readonly long _maxSymbols;
-    private uint _state;
-    private uint[] _window = [];
-    private long _decoded;
-    private long _toCopy;
-    private long _copyFrom;
-    private long _symbols;
+    private readonly int[] _degenerate;
 
-    private JxlEntropyDecoder(JxlBitReader reader, int contexts, long maxSymbols, bool disallowLz77)
+    private JxlEntropyCode(JxlBitReader reader, int contexts, long maxSymbols, bool disallowLz77)
     {
-        _reader = reader;
-        _maxSymbols = maxSymbols;
-        _lz77 = reader.ReadBool();
-        if (_lz77)
+        Lz77 = reader.ReadBool();
+        if (Lz77)
         {
             if (disallowLz77)
             {
                 throw new MalformedFileException("A JPEG XL context map uses LZ77 where it is not allowed.");
             }
 
-            _lz77MinSymbol = reader.ReadU32(JxlU32.Val(224), JxlU32.Val(512), JxlU32.Val(4096), JxlU32.BitsOffset(15, 8));
-            _lz77MinLength = reader.ReadU32(JxlU32.Val(3), JxlU32.Val(4), JxlU32.BitsOffset(2, 5), JxlU32.BitsOffset(8, 9));
-            _lz77Length = ReadConfig(reader, 8);
+            Lz77MinSymbol = reader.ReadU32(JxlU32.Val(224), JxlU32.Val(512), JxlU32.Val(4096), JxlU32.BitsOffset(15, 8));
+            Lz77MinLength = reader.ReadU32(JxlU32.Val(3), JxlU32.Val(4), JxlU32.BitsOffset(2, 5), JxlU32.BitsOffset(8, 9));
+            Lz77Length = ReadConfig(reader, 8);
             contexts++;
-            _window = new uint[1024];
         }
 
         _contextMap = new byte[contexts];
         int clusters = contexts > 1 ? ReadContextMap(reader, _contextMap, maxSymbols) : 1;
-        _lz77Cluster = _contextMap[^1];
+        Lz77Cluster = _contextMap[^1];
+        Contexts = contexts - (Lz77 ? 1 : 0);
 
         bool usePrefix = reader.ReadBool();
         int logAlphaSize = usePrefix ? PrefixMaxBits : (int)reader.ReadBits(2) + 5;
-        _configs = new HybridConfig[clusters];
+        Configs = new HybridConfig[clusters];
         for (int i = 0; i < clusters; i++)
         {
-            _configs[i] = ReadConfig(reader, logAlphaSize);
+            Configs[i] = ReadConfig(reader, logAlphaSize);
         }
 
+        _degenerate = new int[clusters];
+        Array.Fill(_degenerate, -1);
         if (usePrefix)
         {
             var sizes = new int[clusters];
@@ -380,18 +360,16 @@ internal sealed class JxlEntropyDecoder
                 sizes[i] = ReadVarLenUint16(reader) + 1;
             }
 
-            _prefixCodes = new PrefixCode[clusters];
+            PrefixCodes = new PrefixCode[clusters];
             for (int i = 0; i < clusters; i++)
             {
-                _prefixCodes[i] = sizes[i] > 1 ? ReadPrefixCode(reader, sizes[i]) : PrefixCode.Single(0);
+                PrefixCodes[i] = sizes[i] > 1 ? ReadPrefixCode(reader, sizes[i]) : PrefixCode.Single(0);
             }
-
-            _state = Signature << 16;
         }
         else
         {
-            _logEntrySize = LogTabSize - logAlphaSize;
-            _aliasTables = new AliasEntry[clusters][];
+            LogEntrySize = LogTabSize - logAlphaSize;
+            AliasTables = new AliasEntry[clusters][];
             for (int i = 0; i < clusters; i++)
             {
                 int[] counts = ReadHistogram(reader);
@@ -400,130 +378,46 @@ internal sealed class JxlEntropyDecoder
                     throw new MalformedFileException($"A JPEG XL histogram has {counts.Length} symbols, more than its alphabet.");
                 }
 
-                _aliasTables[i] = BuildAliasTable(counts, logAlphaSize);
-            }
-
-            _state = reader.ReadBits(32);
-            if (_state < 1u << 16)
-            {
-                throw new MalformedFileException($"The JPEG XL ANS state 0x{_state:X} is out of range.");
+                AliasTables[i] = BuildAliasTable(counts, logAlphaSize, out _degenerate[i]);
             }
         }
     }
 
-    // maxSymbols caps the values the stream gives, the context map's included.
-    public static JxlEntropyDecoder Read(JxlBitReader reader, int contexts, long maxSymbols)
+    // The contexts a symbol may be read in, the LZ77 distance context apart.
+    public int Contexts { get; }
+
+    public bool Lz77 { get; }
+
+    internal uint Lz77MinSymbol { get; } = 1u << 20;
+
+    internal uint Lz77MinLength { get; }
+
+    internal HybridConfig Lz77Length { get; }
+
+    internal int Lz77Cluster { get; }
+
+    internal HybridConfig[] Configs { get; }
+
+    internal PrefixCode[]? PrefixCodes { get; }
+
+    internal AliasEntry[][]? AliasTables { get; }
+
+    internal int LogEntrySize { get; }
+
+    // DecodeHistograms: LZ77 parameters, the context map, and one histogram per cluster. maxSymbols caps the values the
+    // context map's own stream gives.
+    public static JxlEntropyCode Read(JxlBitReader reader, int contexts, long maxSymbols, bool disallowLz77 = false)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentOutOfRangeException.ThrowIfLessThan(contexts, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(contexts, MaxClusters);
         ArgumentOutOfRangeException.ThrowIfNegative(maxSymbols);
-        return new JxlEntropyDecoder(reader, contexts, maxSymbols, disallowLz77: false);
+        return new JxlEntropyCode(reader, contexts, maxSymbols, disallowLz77);
     }
 
-    public uint ReadHybridUint(int context)
-    {
-        if ((uint)context >= (uint)(_contextMap.Length - (_lz77 ? 1 : 0)))
-        {
-            throw new ArgumentOutOfRangeException(nameof(context));
-        }
+    public int Cluster(int context) => _contextMap[context];
 
-        if (++_symbols > _maxSymbols)
-        {
-            throw new ImageLimitExceededException($"The JPEG XL entropy stream holds more than {_maxSymbols} values.");
-        }
-
-        if (_lz77 && _toCopy > 0)
-        {
-            return CopyOne();
-        }
-
-        int cluster = _contextMap[context];
-        uint token = ReadSymbol(cluster);
-        if (_lz77 && token >= _lz77MinSymbol)
-        {
-            _toCopy = ReadHybrid(_lz77Length, token - _lz77MinSymbol) + (long)_lz77MinLength;
-            uint distanceToken = ReadSymbol(_lz77Cluster);
-            long distance = ReadHybrid(_configs[_lz77Cluster], distanceToken) + 1L;
-            _copyFrom = _decoded - Math.Min(Math.Min(distance, _decoded), WindowSize);
-            return CopyOne();
-        }
-
-        uint value = ReadHybrid(_configs[cluster], token);
-        if (_lz77)
-        {
-            Remember(value);
-        }
-
-        return value;
-    }
-
-    // The ANS state returns to its initial value once every symbol is read.
-    public void CheckFinalState()
-    {
-        if (_state != Signature << 16)
-        {
-            throw new MalformedFileException($"The JPEG XL ANS stream ends in state 0x{_state:X}, not 0x130000.");
-        }
-    }
-
-    private uint CopyOne()
-    {
-        uint value = _window[_copyFrom++ & (_window.Length - 1)];
-        _toCopy--;
-        Remember(value);
-        return value;
-    }
-
-    private void Remember(uint value)
-    {
-        if (_decoded == _window.Length && _window.Length < WindowSize)
-        {
-            Array.Resize(ref _window, _window.Length * 2);
-        }
-
-        _window[_decoded++ & (_window.Length - 1)] = value;
-    }
-
-    private uint ReadSymbol(int cluster)
-    {
-        if (_prefixCodes is not null)
-        {
-            return (uint)_prefixCodes[cluster].Decode(_reader);
-        }
-
-        var table = _aliasTables![cluster];
-        int res = (int)(_state & (TabSize - 1));
-        var entry = table[res >> _logEntrySize];
-        int position = res & ((1 << _logEntrySize) - 1);
-        bool right = position >= entry.Cutoff;
-        uint symbol = right ? entry.RightValue : (uint)(res >> _logEntrySize);
-        uint offset = (uint)((right ? entry.RightOffset : 0) + position);
-        uint frequency = right ? entry.RightFrequency : entry.Frequency;
-        _state = frequency * (_state >> LogTabSize) + offset;
-        if (_state < 1u << 16)
-        {
-            _state = (_state << 16) | _reader.ReadBits(16);
-        }
-
-        return symbol;
-    }
-
-    private uint ReadHybrid(HybridConfig config, uint token)
-    {
-        if (token < config.SplitToken)
-        {
-            return token;
-        }
-
-        int inToken = config.Msb + config.Lsb;
-        int bits = (int)((config.SplitExponent - inToken + ((token - config.SplitToken) >> inToken)) & 31);
-        uint low = token & ((1u << config.Lsb) - 1);
-        token >>= config.Lsb;
-        ulong extra = _reader.ReadBits(bits);
-        ulong high = (1UL << config.Msb) | (token & ((1u << config.Msb) - 1));
-        return (uint)((((high << bits) | extra) << config.Lsb) | low);
-    }
+    // The only symbol an ANS histogram can give (libjxl's degenerate_symbols), or -1; prefix codes have none.
+    public int DegenerateSymbol(int cluster) => _degenerate[cluster];
 
     private static HybridConfig ReadConfig(JxlBitReader reader, int logAlphaSize)
     {
@@ -562,7 +456,7 @@ internal sealed class JxlEntropyDecoder
         else
         {
             bool moveToFront = reader.ReadBool();
-            var inner = new JxlEntropyDecoder(reader, 1, maxSymbols, disallowLz77: map.Length <= 2);
+            var inner = JxlEntropyDecoder.Create(Read(reader, 1, maxSymbols, disallowLz77: map.Length <= 2), reader, maxSymbols);
             for (int i = 0; i < map.Length; i++)
             {
                 uint cluster = inner.ReadHybridUint(0);
@@ -751,7 +645,7 @@ internal sealed class JxlEntropyDecoder
 
     // The alias table of ISO/IEC 18181-1 C.2.4 (libjxl InitAliasTable): each of the 2^logAlphaSize buckets holds the
     // slots of its own symbol below Cutoff and of RightValue from Cutoff on.
-    private static AliasEntry[] BuildAliasTable(int[] counts, int logAlphaSize)
+    private static AliasEntry[] BuildAliasTable(int[] counts, int logAlphaSize, out int degenerate)
     {
         int size = counts.Length;
         while (size > 0 && counts[size - 1] == 0)
@@ -760,6 +654,7 @@ internal sealed class JxlEntropyDecoder
         }
 
         int[] distribution = size == 0 ? [TabSize] : counts[..size];
+        degenerate = Array.IndexOf(distribution, TabSize) == distribution.Length - 1 ? distribution.Length - 1 : -1;
         int tableSize = 1 << logAlphaSize;
         int entrySize = TabSize >> logAlphaSize;
         if (distribution.Length > tableSize || distribution.Sum() != TabSize)
@@ -958,15 +853,15 @@ internal sealed class JxlEntropyDecoder
         return PrefixCode.FromLengths(lengths);
     }
 
-    private readonly record struct HybridConfig(int SplitExponent, int Msb, int Lsb)
+    internal readonly record struct HybridConfig(int SplitExponent, int Msb, int Lsb)
     {
         public uint SplitToken => 1u << SplitExponent;
     }
 
-    private readonly record struct AliasEntry(int Cutoff, uint RightValue, uint Frequency, int RightOffset, uint RightFrequency);
+    internal readonly record struct AliasEntry(int Cutoff, uint RightValue, uint Frequency, int RightOffset, uint RightFrequency);
 
     // A canonical prefix code read one bit at a time, the first bit read being the code's most significant.
-    private sealed class PrefixCode
+    internal sealed class PrefixCode
     {
         private readonly int _single;
         private readonly int[] _counts = [];
@@ -982,6 +877,9 @@ internal sealed class JxlEntropyDecoder
         }
 
         public static PrefixCode Single(int symbol) => new(symbol);
+
+        // The one symbol of a code that reads no bits, or -1.
+        public int SingleSymbol => _single;
 
         public static PrefixCode FromLengths(byte[] lengths)
         {
@@ -1047,5 +945,492 @@ internal sealed class JxlEntropyDecoder
 
             throw new MalformedFileException("A JPEG XL prefix code read no symbol in 15 bits.");
         }
+    }
+}
+
+// One stream's reader over a JxlEntropyCode (libjxl's ANSSymbolReader): the ANS state, read at creation, and the LZ77
+// window. A distance multiplier, the widest channel of a modular stream, turns on the 120 special distances of WebP
+// lossless; an LZ77 distance reaching before the first decoded value is clamped to the values decoded, so a copy at the
+// start reads zeros.
+internal sealed class JxlEntropyDecoder
+{
+    private const int LogTabSize = 12;
+    private const int TabSize = 1 << LogTabSize;
+    private const uint Signature = 0x13;
+    private const int WindowSize = 1 << 20;
+    private const int NumSpecialDistances = 120;
+
+    // kSpecialDistances (dec_ans.h): (x, y) offsets of the WebP lossless distance codes.
+    private static readonly sbyte[] SpecialDistances =
+    [
+        0,
+        1,
+        1,
+        0,
+        1,
+        1,
+        -1,
+        1,
+        0,
+        2,
+        2,
+        0,
+        1,
+        2,
+        -1,
+        2,
+        2,
+        1,
+        -2,
+        1,
+        2,
+        2,
+        -2,
+        2,
+        0,
+        3,
+        3,
+        0,
+        1,
+        3,
+        -1,
+        3,
+        3,
+        1,
+        -3,
+        1,
+        2,
+        3,
+        -2,
+        3,
+        3,
+        2,
+        -3,
+        2,
+        0,
+        4,
+        4,
+        0,
+        1,
+        4,
+        -1,
+        4,
+        4,
+        1,
+        -4,
+        1,
+        3,
+        3,
+        -3,
+        3,
+        2,
+        4,
+        -2,
+        4,
+        4,
+        2,
+        -4,
+        2,
+        0,
+        5,
+        3,
+        4,
+        -3,
+        4,
+        4,
+        3,
+        -4,
+        3,
+        5,
+        0,
+        1,
+        5,
+        -1,
+        5,
+        5,
+        1,
+        -5,
+        1,
+        2,
+        5,
+        -2,
+        5,
+        5,
+        2,
+        -5,
+        2,
+        4,
+        4,
+        -4,
+        4,
+        3,
+        5,
+        -3,
+        5,
+        5,
+        3,
+        -5,
+        3,
+        0,
+        6,
+        6,
+        0,
+        1,
+        6,
+        -1,
+        6,
+        6,
+        1,
+        -6,
+        1,
+        2,
+        6,
+        -2,
+        6,
+        6,
+        2,
+        -6,
+        2,
+        4,
+        5,
+        -4,
+        5,
+        5,
+        4,
+        -5,
+        4,
+        3,
+        6,
+        -3,
+        6,
+        6,
+        3,
+        -6,
+        3,
+        0,
+        7,
+        7,
+        0,
+        1,
+        7,
+        -1,
+        7,
+        5,
+        5,
+        -5,
+        5,
+        7,
+        1,
+        -7,
+        1,
+        4,
+        6,
+        -4,
+        6,
+        6,
+        4,
+        -6,
+        4,
+        2,
+        7,
+        -2,
+        7,
+        7,
+        2,
+        -7,
+        2,
+        3,
+        7,
+        -3,
+        7,
+        7,
+        3,
+        -7,
+        3,
+        5,
+        6,
+        -5,
+        6,
+        6,
+        5,
+        -6,
+        5,
+        8,
+        0,
+        4,
+        7,
+        -4,
+        7,
+        7,
+        4,
+        -7,
+        4,
+        8,
+        1,
+        8,
+        2,
+        6,
+        6,
+        -6,
+        6,
+        8,
+        3,
+        5,
+        7,
+        -5,
+        7,
+        7,
+        5,
+        -7,
+        5,
+        8,
+        4,
+        6,
+        7,
+        -6,
+        7,
+        7,
+        6,
+        -7,
+        6,
+        8,
+        5,
+        7,
+        7,
+        -7,
+        7,
+        8,
+        6,
+        8,
+        7,
+    ];
+
+    private readonly JxlEntropyCode _code;
+    private readonly JxlBitReader _reader;
+    private readonly long _maxSymbols;
+    private readonly uint[] _special;
+    private uint _state;
+    private uint[] _window = [];
+    private uint _decoded;
+    private uint _toCopy;
+    private uint _copyFrom;
+    private long _symbols;
+
+    private JxlEntropyDecoder(JxlEntropyCode code, JxlBitReader reader, long maxSymbols, int distanceMultiplier)
+    {
+        _code = code;
+        _reader = reader;
+        _maxSymbols = maxSymbols;
+        _state = Signature << 16;
+        if (code.AliasTables is not null)
+        {
+            _state = reader.ReadBits(32);
+            if (_state < 1u << 16)
+            {
+                throw new MalformedFileException($"The JPEG XL ANS state 0x{_state:X} is out of range.");
+            }
+        }
+
+        _special = [];
+        if (code.Lz77)
+        {
+            _window = new uint[1024];
+            if (distanceMultiplier != 0)
+            {
+                _special = new uint[NumSpecialDistances];
+                for (int i = 0; i < NumSpecialDistances; i++)
+                {
+                    int distance = SpecialDistances[2 * i] + (distanceMultiplier * SpecialDistances[(2 * i) + 1]);
+                    _special[i] = (uint)Math.Max(distance, 1);
+                }
+            }
+        }
+    }
+
+    public bool UsesLz77 => _code.Lz77;
+
+    // A code read from reader, then its reader (the context map's stream, the ICC stream, the permutations).
+    public static JxlEntropyDecoder Read(JxlBitReader reader, int contexts, long maxSymbols)
+    {
+        var code = JxlEntropyCode.Read(reader, contexts, maxSymbols);
+        return Create(code, reader, maxSymbols);
+    }
+
+    public static JxlEntropyDecoder Create(JxlEntropyCode code, JxlBitReader reader, long maxSymbols, int distanceMultiplier = 0)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxSymbols);
+        ArgumentOutOfRangeException.ThrowIfNegative(distanceMultiplier);
+        return new JxlEntropyDecoder(code, reader, maxSymbols, distanceMultiplier);
+    }
+
+    public uint ReadHybridUint(int context)
+    {
+        if ((uint)context >= (uint)_code.Contexts)
+        {
+            throw new ArgumentOutOfRangeException(nameof(context));
+        }
+
+        return ReadHybridUintClustered(_code.Cluster(context));
+    }
+
+    public uint ReadHybridUintClustered(int cluster)
+    {
+        if (++_symbols > _maxSymbols)
+        {
+            throw new ImageLimitExceededException($"The JPEG XL entropy stream holds more than {_maxSymbols} values.");
+        }
+
+        if (_code.Lz77 && _toCopy > 0)
+        {
+            return CopyOne();
+        }
+
+        uint token = ReadSymbol(cluster);
+        if (_code.Lz77 && token >= _code.Lz77MinSymbol)
+        {
+            _toCopy = unchecked(ReadHybrid(_code.Lz77Length, token - _code.Lz77MinSymbol) + _code.Lz77MinLength);
+            int distanceCluster = _code.Lz77Cluster;
+            uint distance = ReadHybrid(_code.Configs[distanceCluster], ReadSymbol(distanceCluster));
+            ulong far = distance < _special.Length ? _special[distance] : (ulong)distance + 1 - (ulong)_special.Length;
+            far = Math.Min(Math.Min(far, _decoded), WindowSize);
+            _copyFrom = _decoded - (uint)far;
+            if (_toCopy < _code.Lz77MinLength)
+            {
+                // libjxl's count wrapped past 2^32: no value now, the wrapped count is copied by the next reads.
+                return 0;
+            }
+
+            return CopyOne();
+        }
+
+        uint value = ReadHybrid(_code.Configs[cluster], token);
+        if (_code.Lz77)
+        {
+            Remember(value);
+        }
+
+        return value;
+    }
+
+    // IsSingleValueAndAdvance: when the cluster's ANS histogram gives one plain value whatever the state, the next
+    // count values are that value, read without touching the state; a pending LZ77 copy stays pending, as in libjxl.
+    public bool IsSingleValueAndAdvance(int cluster, long count, out uint value)
+    {
+        value = 0;
+        if (_code.AliasTables is not { } tables)
+        {
+            return false;
+        }
+
+        var (symbol, _, frequency) = Lookup(tables[cluster], _state & (TabSize - 1));
+        if (frequency != TabSize || _code.Configs[cluster].SplitToken <= symbol || symbol >= _code.Lz77MinSymbol)
+        {
+            return false;
+        }
+
+        value = symbol;
+        if (_code.Lz77)
+        {
+            for (long i = 0; i < count; i++)
+            {
+                Remember(symbol);
+            }
+        }
+
+        return true;
+    }
+
+    // IsHuffRleOnly: prefix codes whose LZ77 distance is always 1, so a copy repeats the last value.
+    public bool IsHuffRleOnly =>
+        _code.Lz77
+        && _code.PrefixCodes is { } codes
+        && codes[_code.Lz77Cluster].SingleSymbol == 1
+        && _code.Configs[_code.Lz77Cluster].SplitToken <= 1;
+
+    // ReadHybridUintClusteredHuffRleOnly: a value, or the length of a run repeating the last one. The LZ77 window is
+    // not kept, as in libjxl.
+    public void ReadHuffRleOnly(int cluster, ref uint value, ref uint run)
+    {
+        uint token = (uint)_code.PrefixCodes![cluster].Decode(_reader);
+        if (token >= _code.Lz77MinSymbol)
+        {
+            run = unchecked(ReadHybrid(_code.Lz77Length, token - _code.Lz77MinSymbol) + _code.Lz77MinLength - 1);
+            return;
+        }
+
+        value = ReadHybrid(_code.Configs[cluster], token);
+    }
+
+    // The ANS state returns to its initial value once every symbol is read.
+    public void CheckFinalState()
+    {
+        if (_state != Signature << 16)
+        {
+            throw new MalformedFileException($"The JPEG XL ANS stream ends in state 0x{_state:X}, not 0x130000.");
+        }
+    }
+
+    private uint CopyOne()
+    {
+        uint value = _window[_copyFrom++ & (_window.Length - 1)];
+        _toCopy--;
+        Remember(value);
+        return value;
+    }
+
+    private void Remember(uint value)
+    {
+        if (_decoded == _window.Length && _window.Length < WindowSize)
+        {
+            Array.Resize(ref _window, _window.Length * 2);
+        }
+
+        _window[_decoded++ & (_window.Length - 1)] = value;
+    }
+
+    private uint ReadSymbol(int cluster)
+    {
+        if (_code.PrefixCodes is { } codes)
+        {
+            return (uint)codes[cluster].Decode(_reader);
+        }
+
+        var (symbol, offset, frequency) = Lookup(_code.AliasTables![cluster], _state & (TabSize - 1));
+        _state = frequency * (_state >> LogTabSize) + offset;
+        if (_state < 1u << 16)
+        {
+            _state = (_state << 16) | _reader.ReadBits(16);
+        }
+
+        return symbol;
+    }
+
+    private (uint Symbol, uint Offset, uint Frequency) Lookup(JxlEntropyCode.AliasEntry[] table, uint res)
+    {
+        int logEntrySize = _code.LogEntrySize;
+        var entry = table[res >> logEntrySize];
+        int position = (int)(res & ((1u << logEntrySize) - 1));
+        bool right = position >= entry.Cutoff;
+        uint symbol = right ? entry.RightValue : res >> logEntrySize;
+        uint offset = (uint)((right ? entry.RightOffset : 0) + position);
+        return (symbol, offset, right ? entry.RightFrequency : entry.Frequency);
+    }
+
+    private uint ReadHybrid(JxlEntropyCode.HybridConfig config, uint token)
+    {
+        if (token < config.SplitToken)
+        {
+            return token;
+        }
+
+        int inToken = config.Msb + config.Lsb;
+        int bits = (int)((config.SplitExponent - inToken + ((token - config.SplitToken) >> inToken)) & 31);
+        uint low = token & ((1u << config.Lsb) - 1);
+        token >>= config.Lsb;
+        ulong extra = _reader.ReadBits(bits);
+        ulong high = (1UL << config.Msb) | (token & ((1u << config.Msb) - 1));
+        return (uint)((((high << bits) | extra) << config.Lsb) | low);
     }
 }

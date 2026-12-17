@@ -41,6 +41,8 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/JpegXl/Color"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Container"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Frames"] = JxlStage,
+        ["Imaging/Codecs/JpegXl/Modular"] = JxlStage,
+        ["Imaging/Codecs/JpegXl/Render"] = JxlStage,
     };
 
     [Fact]

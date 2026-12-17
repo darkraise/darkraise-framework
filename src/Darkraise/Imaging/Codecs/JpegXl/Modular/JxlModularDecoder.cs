@@ -1,0 +1,556 @@
+// Origin: https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/modular/encoding/encoding.cc
+// Version: libjxl 0.11.2, ported to C#.
+// Licence: BSD 3-Clause, with Google's patent grant (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
+
+namespace Darkraise.Imaging.Codecs.JpegXl.Modular;
+
+// A modular stream's header (GroupHeader): its own tree or the global one, the weighted predictor's parameters, and
+// the transforms its channels went through.
+internal sealed record JxlGroupHeader(bool UseGlobalTree, JxlWpHeader WpHeader, int TransformCount)
+{
+    public static JxlGroupHeader Read(JxlBitReader reader)
+    {
+        var fields = JxlFields.Reading(reader);
+        bool useGlobalTree = fields.Bool(false);
+        var wp = JxlWpHeader.Read(fields);
+        uint transforms = fields.U32(JxlU32.Val(0), JxlU32.Val(1), JxlU32.BitsOffset(4, 2), JxlU32.BitsOffset(8, 18), 0);
+        return new JxlGroupHeader(useGlobalTree, wp, (int)transforms);
+    }
+}
+
+// ModularDecode: one modular stream's channels, each predicted through the MA tree and entropy coded.
+internal static class JxlModularDecoder
+{
+    // Channel, group, y, x, |N|, |W|, N, W, W - the last pixel's gradient, W + N - NW, W - NW, NW - N, N - NE, N - NN,
+    // W - WW, then the weighted predictor's error; then four per earlier channel of the same size.
+    private const int NumStaticProperties = 2;
+    private const int NumNonrefProperties = NumStaticProperties + 13 + 1;
+    private const int WpProperty = NumNonrefProperties - 1;
+    private const int ExtraPropsPerChannel = 4;
+
+    // Decodes the stream's channels in place, up to the first image channel wider or taller than maxChannelSize, and
+    // returns its header; null when the image has no channel, as then no header is read.
+    public static JxlGroupHeader? Decode(
+        JxlBitReader reader,
+        JxlModularImage image,
+        int streamId,
+        int maxChannelSize,
+        int groupDim,
+        JxlMaTree? globalTree,
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
+    )
+    {
+        if (image.Channels.Count == 0)
+        {
+            return null;
+        }
+
+        var header = JxlGroupHeader.Read(reader);
+        if (header.TransformCount > 0)
+        {
+            throw new UnsupportedFormatException("JPEG XL modular transforms are not available yet.");
+        }
+
+        ValidateChannelDimensions(image, groupDim);
+        var channels = image.Channels;
+        int decoded = 0;
+        int distanceMultiplier = 0;
+        for (int i = 0; i < channels.Count; i++)
+        {
+            var channel = channels[i];
+            if (channel.Width == 0 || channel.Height == 0)
+            {
+                continue;
+            }
+
+            if (IsBeyond(image, i, maxChannelSize))
+            {
+                break;
+            }
+
+            distanceMultiplier = Math.Max(distanceMultiplier, channel.Width);
+            decoded++;
+        }
+
+        long treeLimit = 1024;
+        for (int i = 0; i < channels.Count && !IsBeyond(image, i, maxChannelSize); i++)
+        {
+            treeLimit += (long)channels[i].Width * channels[i].Height;
+        }
+
+        if (decoded == 0)
+        {
+            return header;
+        }
+
+        JxlMaTree tree;
+        if (!header.UseGlobalTree)
+        {
+            tree = JxlMaTree.Read(reader, Math.Min(1 << 20, treeLimit), budget);
+        }
+        else
+        {
+            tree =
+                globalTree
+                ?? throw new MalformedFileException("A JPEG XL modular stream asks for a global tree it does not have.");
+        }
+
+        var decoder = JxlEntropyDecoder.Create(tree.Code, reader, long.MaxValue, distanceMultiplier);
+        uint runValue = 0;
+        uint run = 0;
+        for (int i = 0; i < channels.Count; i++)
+        {
+            var channel = channels[i];
+            if (channel.Width == 0 || channel.Height == 0)
+            {
+                continue;
+            }
+
+            if (IsBeyond(image, i, maxChannelSize))
+            {
+                break;
+            }
+
+            DecodeChannel(decoder, tree, header.WpHeader, image, i, streamId, ref runValue, ref run, cancellationToken);
+        }
+
+        decoder.CheckFinalState();
+        return header;
+    }
+
+    private static bool IsBeyond(JxlModularImage image, int index, int maxChannelSize) =>
+        index >= image.MetaChannels
+        && (image.Channels[index].Width > maxChannelSize || image.Channels[index].Height > maxChannelSize);
+
+    // ValidateChannelDimensions: a channel past the stream's own must still have a tile at its shift.
+    private static void ValidateChannelDimensions(JxlModularImage image, int groupDim)
+    {
+        var channels = image.Channels;
+        foreach (bool isDc in (ReadOnlySpan<bool>)[true, false])
+        {
+            long dim = (long)groupDim * (isDc ? JxlFrameDimensions.BlockDim : 1);
+            int c = image.MetaChannels;
+            while (c < channels.Count && channels[c].Width <= groupDim && channels[c].Height <= groupDim)
+            {
+                c++;
+            }
+
+            for (; c < channels.Count; c++)
+            {
+                var channel = channels[c];
+                if (channel.Width == 0 || channel.Height == 0 || (Math.Min(channel.HShift, channel.VShift) >= 3) != isDc)
+                {
+                    continue;
+                }
+
+                if (dim >> Math.Max(channel.HShift, channel.VShift) == 0)
+                {
+                    throw new MalformedFileException("A JPEG XL modular channel's shift leaves it no tile.");
+                }
+            }
+        }
+    }
+
+    private static void DecodeChannel(
+        JxlEntropyDecoder decoder,
+        JxlMaTree tree,
+        JxlWpHeader wpHeader,
+        JxlModularImage image,
+        int index,
+        int streamId,
+        ref uint runValue,
+        ref uint run,
+        CancellationToken cancellationToken
+    )
+    {
+        var channel = image.Channels[index];
+        int width = channel.Width;
+        int height = channel.Height;
+        int[] pixels = channel.Pixels;
+        var flat = FlatTree.Filter(tree, index, streamId);
+        if (flat.IsSingleLeaf)
+        {
+            var leaf = flat.Leaf(0);
+            if (leaf.Predictor == JxlPredictor.Zero)
+            {
+                if (decoder.IsSingleValueAndAdvance(leaf.Cluster, (long)width * height, out uint value))
+                {
+                    Array.Fill(pixels, MakePixel(value, leaf.Multiplier, leaf.Offset), 0, width * height);
+                    return;
+                }
+
+                for (int y = 0; y < height; y++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int row = y * width;
+                    for (int x = 0; x < width; x++)
+                    {
+                        pixels[row + x] = MakePixel(decoder.ReadHybridUintClustered(leaf.Cluster), leaf.Multiplier, leaf.Offset);
+                    }
+                }
+
+                return;
+            }
+
+            if (leaf.Predictor == JxlPredictor.Gradient && leaf.Offset == 0 && leaf.Multiplier == 1)
+            {
+                if (decoder.UsesLz77 && decoder.IsHuffRleOnly)
+                {
+                    DecodeGradientRuns(decoder, leaf.Cluster, channel, ref runValue, ref run, cancellationToken);
+                }
+                else
+                {
+                    DecodeGradient(decoder, leaf.Cluster, channel, cancellationToken);
+                }
+
+                return;
+            }
+        }
+
+        DecodeWithTree(decoder, flat, wpHeader, image, index, streamId, cancellationToken);
+    }
+
+    // The "Gradient RLE (fjxl)" track: runs repeat the last value read, the run carried across channels.
+    private static void DecodeGradientRuns(
+        JxlEntropyDecoder decoder,
+        int cluster,
+        JxlChannel channel,
+        ref uint runValue,
+        ref uint run,
+        CancellationToken cancellationToken
+    )
+    {
+        int width = channel.Width;
+        int[] p = channel.Pixels;
+        long sv = JxlMaTree.UnpackSigned(runValue);
+        for (int y = 0; y < channel.Height; y++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int row = y * width;
+            int top = row - width;
+            long guess = y != 0 ? p[top] : 0;
+            if (run == 0)
+            {
+                decoder.ReadHuffRleOnly(cluster, ref runValue, ref run);
+                sv = JxlMaTree.UnpackSigned(runValue);
+            }
+            else
+            {
+                run--;
+            }
+
+            p[row] = unchecked((int)(sv + guess));
+            for (int x = 1; x < width; x++)
+            {
+                int left = p[row + x - 1];
+                int n = y != 0 ? p[top + x] : left;
+                int nw = y != 0 ? p[top + x - 1] : left;
+                guess = ClampedGradient(n, left, nw);
+                if (run == 0)
+                {
+                    decoder.ReadHuffRleOnly(cluster, ref runValue, ref run);
+                    sv = JxlMaTree.UnpackSigned(runValue);
+                }
+                else
+                {
+                    run--;
+                }
+
+                p[row + x] = unchecked((int)(sv + guess));
+            }
+        }
+    }
+
+    private static void DecodeGradient(
+        JxlEntropyDecoder decoder,
+        int cluster,
+        JxlChannel channel,
+        CancellationToken cancellationToken
+    )
+    {
+        int width = channel.Width;
+        int[] p = channel.Pixels;
+        for (int y = 0; y < channel.Height; y++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int row = y * width;
+            for (int x = 0; x < width; x++)
+            {
+                int at = row + x;
+                int left =
+                    x != 0 ? p[at - 1]
+                    : y != 0 ? p[at - width]
+                    : 0;
+                int top = y != 0 ? p[at - width] : left;
+                int topLeft = x != 0 && y != 0 ? p[at - 1 - width] : left;
+                p[at] = MakePixel(decoder.ReadHybridUintClustered(cluster), 1, ClampedGradient(top, left, topLeft));
+            }
+        }
+    }
+
+    // The general track: every property, the weighted predictor when the tree uses it, and the tree walked per pixel.
+    private static void DecodeWithTree(
+        JxlEntropyDecoder decoder,
+        FlatTree flat,
+        JxlWpHeader wpHeader,
+        JxlModularImage image,
+        int index,
+        int streamId,
+        CancellationToken cancellationToken
+    )
+    {
+        var channel = image.Channels[index];
+        int width = channel.Width;
+        int[] p = channel.Pixels;
+        int[] properties = new int[flat.NumProperties];
+        int referenceCount = flat.NumProperties - NumNonrefProperties;
+        int[] references = new int[referenceCount * width];
+        var wp = flat.UsesWeighted ? new JxlWeightedState(wpHeader, width) : null;
+        for (int y = 0; y < channel.Height; y++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (referenceCount > 0)
+            {
+                PrecomputeReferences(image, index, y, references, referenceCount);
+            }
+
+            properties[0] = index;
+            properties[1] = streamId;
+            properties[2] = y;
+            properties[9] = 0;
+            int row = y * width;
+            int top = row - width;
+            for (int x = 0; x < width; x++)
+            {
+                long left =
+                    x != 0 ? p[row + x - 1]
+                    : y != 0 ? p[top + x]
+                    : 0;
+                long n = y != 0 ? p[top + x] : left;
+                long nw = x != 0 && y != 0 ? p[top + x - 1] : left;
+                long ne = x + 1 < width && y != 0 ? p[top + x + 1] : n;
+                long ww = x > 1 ? p[row + x - 2] : left;
+                long nn = y > 1 ? p[top - width + x] : n;
+                long nee = x + 2 < width && y != 0 ? p[top + x + 2] : ne;
+                unchecked
+                {
+                    properties[3] = x;
+                    properties[4] = (int)(n > 0 ? n : -n);
+                    properties[5] = (int)(left > 0 ? left : -left);
+                    properties[6] = (int)n;
+                    properties[7] = (int)left;
+                    properties[8] = (int)(left - properties[9]);
+                    properties[9] = (int)(left + n - nw);
+                    properties[10] = (int)(left - nw);
+                    properties[11] = (int)(nw - n);
+                    properties[12] = (int)(n - ne);
+                    properties[13] = (int)(n - nn);
+                    properties[14] = (int)(left - ww);
+                }
+
+                long wpPrediction = wp?.Predict(x, y, width, n, left, ne, nw, nn, properties, WpProperty) ?? 0;
+                if (referenceCount > 0)
+                {
+                    references.AsSpan(x * referenceCount, referenceCount).CopyTo(properties.AsSpan(NumNonrefProperties));
+                }
+
+                var leaf = flat.Lookup(properties);
+                long guess = leaf.Offset + PredictOne(leaf.Predictor, left, n, nn, nw, ne, ww, nee, wpPrediction);
+                int value = MakePixel(decoder.ReadHybridUintClustered(leaf.Cluster), leaf.Multiplier, guess);
+                p[row + x] = value;
+                wp?.UpdateErrors(value, x, y, width);
+            }
+        }
+    }
+
+    // PrecomputeReferences: for up to referenceCount / 4 earlier channels of this one's size and shifts, nearest first,
+    // |v|, v, |v - gradient| and v - gradient at each x of row y; zeros where no such channel is left.
+    private static void PrecomputeReferences(JxlModularImage image, int index, int y, int[] references, int referenceCount)
+    {
+        Array.Clear(references);
+        var channel = image.Channels[index];
+        int width = channel.Width;
+        int offset = 0;
+        for (int j = index - 1; j >= 0 && offset < referenceCount; j--)
+        {
+            var other = image.Channels[j];
+            if (
+                other.Width != width
+                || other.Height != channel.Height
+                || other.HShift != channel.HShift
+                || other.VShift != channel.VShift
+            )
+            {
+                continue;
+            }
+
+            int[] q = other.Pixels;
+            int row = y * width;
+            int previous = (y != 0 ? y - 1 : 0) * width;
+            for (int x = 0; x < width; x++)
+            {
+                long v = q[row + x];
+                long left = x != 0 ? q[row + x - 1] : 0;
+                long top = y != 0 ? q[previous + x] : left;
+                long topLeft = x != 0 && y != 0 ? q[previous + x - 1] : left;
+                long predicted = ClampedGradient((int)left, (int)top, (int)topLeft);
+                int at = (x * referenceCount) + offset;
+                unchecked
+                {
+                    references[at] = (int)Math.Abs(v);
+                    references[at + 1] = (int)v;
+                    references[at + 2] = (int)Math.Abs(v - predicted);
+                    references[at + 3] = (int)(v - predicted);
+                }
+            }
+
+            offset += ExtraPropsPerChannel;
+        }
+    }
+
+    private static long PredictOne(
+        JxlPredictor predictor,
+        long left,
+        long top,
+        long topTop,
+        long topLeft,
+        long topRight,
+        long leftLeft,
+        long topRightRight,
+        long weighted
+    ) =>
+        predictor switch
+        {
+            JxlPredictor.Zero => 0,
+            JxlPredictor.Left => left,
+            JxlPredictor.Top => top,
+            JxlPredictor.Select => Select(left, top, topLeft),
+            JxlPredictor.Weighted => weighted,
+            JxlPredictor.Gradient => ClampedGradient(unchecked((int)left), unchecked((int)top), unchecked((int)topLeft)),
+            JxlPredictor.TopLeft => topLeft,
+            JxlPredictor.TopRight => topRight,
+            JxlPredictor.LeftLeft => leftLeft,
+            JxlPredictor.Average0 => (left + top) / 2,
+            JxlPredictor.Average1 => (left + topLeft) / 2,
+            JxlPredictor.Average2 => (topLeft + top) / 2,
+            JxlPredictor.Average3 => (top + topRight) / 2,
+            JxlPredictor.Average4 => ((6 * top) - (2 * topTop) + (7 * left) + leftLeft + topRightRight + (3 * topRight) + 8) / 16,
+            _ => 0,
+        };
+
+    private static long Select(long a, long b, long c)
+    {
+        long p = a + b - c;
+        return Math.Abs(p - a) < Math.Abs(p - b) ? a : b;
+    }
+
+    internal static int ClampedGradient(int n, int w, int l)
+    {
+        int min = Math.Min(n, w);
+        int max = Math.Max(n, w);
+        int gradient = unchecked((int)((uint)n + (uint)w - (uint)l));
+        int clampedMax = l < min ? max : gradient;
+        return l > max ? min : clampedMax;
+    }
+
+    private static int MakePixel(uint value, int multiplier, long offset) =>
+        unchecked((int)((JxlMaTree.UnpackSigned(value) * multiplier) + offset));
+
+    private readonly record struct FlatLeaf(int Cluster, JxlPredictor Predictor, int Offset, int Multiplier);
+
+    // FilterTree: the tree with the channel and stream properties decided, leaves holding their cluster. Nodes are
+    // (property, split value, left, right) or, with property -1, a leaf whose index is in Left.
+    private sealed class FlatTree
+    {
+        private readonly List<(int Property, int Split, int Left, int Right)> _nodes = [];
+        private readonly List<FlatLeaf> _leaves = [];
+
+        public int NumProperties { get; private set; }
+
+        public bool UsesWeighted { get; private set; }
+
+        public bool IsSingleLeaf => _nodes.Count == 1 && _nodes[0].Property < 0;
+
+        public FlatLeaf Leaf(int node) => _leaves[_nodes[node].Left];
+
+        public static FlatTree Filter(JxlMaTree tree, int channel, int streamId)
+        {
+            var nodes = tree.Nodes;
+            var flat = new FlatTree();
+            int numProperties = 0;
+            var pending = new Queue<(int Source, int Slot)>();
+            pending.Enqueue((0, flat.Add()));
+            while (pending.TryDequeue(out var item))
+            {
+                int source = item.Source;
+                while (nodes[source].Property is >= 0 and < NumStaticProperties)
+                {
+                    var node = nodes[source];
+                    int value = node.Property == 0 ? channel : streamId;
+                    source = value > node.SplitValue ? node.LeftChild : node.RightChild;
+                }
+
+                var resolved = nodes[source];
+                if (resolved.IsLeaf)
+                {
+                    flat._leaves.Add(
+                        new FlatLeaf(
+                            tree.Code.Cluster(resolved.LeftChild),
+                            resolved.Predictor,
+                            unchecked((int)resolved.PredictorOffset),
+                            (int)resolved.Multiplier
+                        )
+                    );
+                    flat._nodes[item.Slot] = (-1, 0, flat._leaves.Count - 1, 0);
+                    flat.UsesWeighted |= resolved.Predictor == JxlPredictor.Weighted;
+                    continue;
+                }
+
+                numProperties = Math.Max(numProperties, resolved.Property + 1);
+                flat.UsesWeighted |= resolved.Property == WpProperty;
+                int left = flat.Add();
+                int right = flat.Add();
+                flat._nodes[item.Slot] = (resolved.Property, resolved.SplitValue, left, right);
+                pending.Enqueue((resolved.LeftChild, left));
+                pending.Enqueue((resolved.RightChild, right));
+            }
+
+            flat.NumProperties =
+                numProperties > NumNonrefProperties
+                    ? (
+                        (numProperties - NumNonrefProperties + ExtraPropsPerChannel - 1)
+                        / ExtraPropsPerChannel
+                        * ExtraPropsPerChannel
+                    ) + NumNonrefProperties
+                    : NumNonrefProperties;
+            return flat;
+        }
+
+        public FlatLeaf Lookup(int[] properties)
+        {
+            int at = 0;
+            while (true)
+            {
+                var node = _nodes[at];
+                if (node.Property < 0)
+                {
+                    return _leaves[node.Left];
+                }
+
+                at = properties[node.Property] > node.Split ? node.Left : node.Right;
+            }
+        }
+
+        private int Add()
+        {
+            _nodes.Add(default);
+            return _nodes.Count - 1;
+        }
+    }
+}

@@ -4,6 +4,7 @@ using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Render;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -18,8 +19,9 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// <see cref="Identify"/> and <see cref="ReadInfo"/> read the headers, every frame header and table of contents, and
 /// the metadata boxes, never pixel data: frame counts and delays count displayed frames, as libjxl coalesces layers
 /// into them, and <see cref="ImageInfo.IccProfile"/> is the embedded profile or, for an enumerated colour encoding, the
-/// profile libjxl synthesises. Orientation is reported, never applied. Decoding pixels is not available yet:
-/// <see cref="Decode"/> and <see cref="DecodeFrames"/> throw <see cref="UnsupportedFormatException"/> for a valid file.
+/// profile libjxl synthesises. Orientation is reported, never applied. Pixels decode for a still modular image of
+/// integer samples without transforms or extra channels; any other valid file throws
+/// <see cref="UnsupportedFormatException"/> until the rest of the decoder is ported.
 /// Failures are <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
 /// <see cref="ImageLimitExceededException"/>. Encoding is not supported.
 /// </remarks>
@@ -75,40 +77,67 @@ public sealed class JpegXlCodec : IImageCodec
     public JpegXlInfo ReadInfo(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
         Read(source, limits, cancellationToken).ToJpegXlInfo();
 
-    /// <summary>Not available yet: validates the file, then throws <see cref="UnsupportedFormatException"/>.</summary>
+    /// <summary>Decodes one displayed frame into <paramref name="sink"/>, in the format it chooses among the
+    /// interleaved 8-bit, 16-bit, half and float forms of the image's colour model.</summary>
     /// <param name="source">The JPEG XL file.</param>
     /// <param name="request">The frame, region and limits.</param>
-    /// <param name="sink">Would receive the header and rows.</param>
+    /// <param name="sink">Receives the header and rows.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
-    /// <returns>Never returns.</returns>
+    /// <returns>The image's description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
-    /// <exception cref="UnsupportedFormatException">Always, for a valid file.</exception>
+    /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
     /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The frame does not exist or the region misses the image.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        Read(source, request.Limits, cancellationToken);
-        throw NotYet();
+        var file = Read(source, request.Limits, cancellationToken);
+        var info = file.ToImageInfo();
+        ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
+        if (request.Frame >= info.FrameCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.Frame,
+                $"The JPEG XL image has {info.FrameCount} frame(s); frame {request.Frame} does not exist."
+            );
+        }
+
+        DecodeStill(file, info, request, sink, cancellationToken);
+        return info;
     }
 
-    /// <summary>Not available yet: validates the file, then throws <see cref="UnsupportedFormatException"/>.</summary>
+    /// <summary>Decodes the displayed frames in order, each into the sink <paramref name="sink"/> gives for it.</summary>
     /// <param name="source">The JPEG XL file.</param>
-    /// <param name="request">The limits.</param>
-    /// <param name="sink">Would receive the frames.</param>
+    /// <param name="request">The region and limits.</param>
+    /// <param name="sink">Receives the frames.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
-    /// <returns>Never returns.</returns>
+    /// <returns>The image's description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
-    /// <exception cref="UnsupportedFormatException">Always, for a valid file.</exception>
+    /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
     /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The region misses the image.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        Read(source, request.Limits, cancellationToken);
-        throw NotYet();
+        var file = Read(source, request.Limits, cancellationToken);
+        var info = file.ToImageInfo();
+        if (file.Scan.Frames.Count == 1)
+        {
+            var delay = info.Animation is { } animation ? animation.FrameDelays[0] : TimeSpan.Zero;
+            if (sink.BeginFrame(0, delay) is { } pixels)
+            {
+                DecodeStill(file, info, request, pixels, cancellationToken);
+            }
+
+            return info;
+        }
+
+        throw NotYet("animation and layers");
     }
 
     /// <summary>Not supported: the codec does not encode.</summary>
@@ -124,7 +153,44 @@ public sealed class JpegXlCodec : IImageCodec
         CancellationToken cancellationToken
     ) => throw new NotSupportedException("The JPEG XL codec does not encode.");
 
-    private static UnsupportedFormatException NotYet() => new("JPEG XL pixel decoding is not available yet.");
+    private static UnsupportedFormatException NotYet(string what) => new($"JPEG XL {what} are not available yet.");
+
+    // A still image: its one frame, delivered whole or cut to the request's region.
+    private static void DecodeStill(
+        JxlFile file,
+        ImageInfo info,
+        DecodeRequest request,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
+        if (file.Scan.Frames.Count != 1)
+        {
+            throw NotYet("animation and layers");
+        }
+
+        var canvas = new RectI(0, 0, info.Width, info.Height);
+        RectI extent = request.Region is { } region ? RectI.Intersect(region, canvas) : canvas;
+        if (extent.IsEmpty)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                $"The region {request.Region} misses the {info.Width}x{info.Height} image."
+            );
+        }
+
+        var budget = new JxlDecodeBudget(request.Limits);
+        var decoded = JxlFrameDecoder.Decode(file.Codestream, file.Scan.Frames[0], file.Header.Codec, budget, cancellationToken);
+        JxlImageOutput.Write(
+            decoded,
+            file.Header.Codec.Image,
+            info.Orientation,
+            info.IccProfile,
+            extent,
+            sink,
+            cancellationToken
+        );
+    }
 
     private static JxlFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -173,7 +239,7 @@ public sealed class JpegXlCodec : IImageCodec
             }
         }
 
-        return new JxlFile(header, scan, exif, xmp, jbrd);
+        return new JxlFile(codestream, header, scan, exif, xmp, jbrd);
     }
 
     private static byte[] Payload(IByteSource source, long offset, long length, DecodeLimits limits)
@@ -243,7 +309,14 @@ public sealed class JpegXlCodec : IImageCodec
         }
     }
 
-    private sealed record JxlFile(JxlHeaderInfo Header, JxlFrameScan Scan, byte[]? Exif, byte[]? Xmp, bool HasJpegReconstruction)
+    private sealed record JxlFile(
+        JxlCodestream Codestream,
+        JxlHeaderInfo Header,
+        JxlFrameScan Scan,
+        byte[]? Exif,
+        byte[]? Xmp,
+        bool HasJpegReconstruction
+    )
     {
         private JxlImageMetadata Image => Header.Codec.Image;
 
@@ -265,7 +338,7 @@ public sealed class JpegXlCodec : IImageCodec
                 FormatId = FormatId,
                 Width = (int)Header.Codec.Width,
                 Height = (int)Header.Codec.Height,
-                PixelFormat = NativeFormat(Image),
+                PixelFormat = JxlImageOutput.NativeFormat(Image),
                 BitsPerSample = (int)Image.BitDepth.BitsPerSample,
                 FrameCount = displayed.Count,
                 Animation = animation,
@@ -295,34 +368,6 @@ public sealed class JpegXlCodec : IImageCodec
                 HasJpegReconstruction = HasJpegReconstruction,
                 FrameNames = [.. Scan.Displayed.Select(frame => frame.Header.Name)],
             };
-
-        // D4: CMYK for a Black channel; Float32 for float, deep or HDR samples; alpha as signalled.
-        private static PixelFormat NativeFormat(JxlImageMetadata image)
-        {
-            var depth = image.BitDepth;
-            if (image.Find(JxlExtraChannelType.Black) is not null)
-            {
-                return depth.FloatingPoint || depth.BitsPerSample > 8 ? PixelFormat.Cmyk16 : PixelFormat.Cmyk8;
-            }
-
-            var color = image.ColorEncoding;
-            bool hdr =
-                color.Transfer is JxlTransfer.Pq or JxlTransfer.Hlg
-                || image.ToneMapping.IntensityTarget > JxlToneMappingInfo.DefaultIntensityTarget;
-            var sample =
-                depth.FloatingPoint || depth.BitsPerSample > 16 || hdr ? SampleType.Float32
-                : depth.BitsPerSample > 8 ? SampleType.UInt16
-                : SampleType.UInt8;
-            var alpha = image.Find(JxlExtraChannelType.Alpha) switch
-            {
-                null => AlphaMode.None,
-                { AlphaAssociated: true } => AlphaMode.Premultiplied,
-                _ => AlphaMode.Straight,
-            };
-            return color.ColorSpace == JxlColorSpace.Gray
-                ? new PixelFormat(ColorModel.Gray, sample, alpha)
-                : new PixelFormat(ColorModel.Rgb, sample, alpha, ChannelOrder.Rgb);
-        }
 
         private static TimeSpan Delay(uint duration, JxlAnimationHeader header) =>
             TimeSpan.FromTicks(

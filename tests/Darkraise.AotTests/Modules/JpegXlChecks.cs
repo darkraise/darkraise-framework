@@ -7,10 +7,13 @@ using Darkraise.IO;
 namespace Darkraise.AotTests.Modules;
 
 // The JPEG XL codec on three embedded corpus files: Identify's size, displayed frames, delays and synthesised profile,
-// and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here.
+// and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here (modular since phase 4).
 internal static class JpegXlChecks
 {
     private const string Module = "Imaging/Codecs/JpegXl";
+
+    // The 64x48 gray samples of synth-mc-gray8 (its reference_image.npy times 255).
+    private const string ModularSha256 = "19f5a9bea8c0071aedd20e98226203c8bcf56bf5ad7ea8de3f82c2fb106af579";
 
     // The sRGB profile libjxl 0.11.2 synthesises (the corpus's reference.icc).
     private const string SrgbProfileSha256 = "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51";
@@ -20,6 +23,7 @@ internal static class JpegXlChecks
         checks.Add(new(Module, "an animation identifies its displayed frames and delays", Animation));
         checks.Add(new(Module, "a split codestream in a container identifies with its jbrd box", Container));
         checks.Add(new(Module, "an enumerated sRGB encoding synthesises libjxl's profile", Profile));
+        checks.Add(new(Module, "a modular image decodes to its stored samples", Modular));
     }
 
     private static void Animation(CheckContext context)
@@ -50,5 +54,25 @@ internal static class JpegXlChecks
         ImageInfo info = new JpegXlCodec().Identify(source, DecodeLimits.Default, CancellationToken.None);
         string sha = info.IccProfile is { } icc ? Convert.ToHexStringLower(SHA256.HashData(icc)) : "none";
         context.Require(sha == SrgbProfileSha256, $"profile sha256 {sha}");
+    }
+
+    private static void Modular(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(JpegXlSamples.Modular);
+        using var sink = new BufferSink();
+        new JpegXlCodec().Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        using PixelBuffer buffer = sink.TakeBuffer();
+        context.Require(buffer.Format == PixelFormat.Gray8, $"format {buffer.Format}");
+        byte[] samples = new byte[buffer.Width * buffer.Height];
+        for (int y = 0; y < buffer.Height; y++)
+        {
+            buffer.GetRow(0, y)[..buffer.Width].CopyTo(samples.AsSpan(y * buffer.Width));
+        }
+
+        string sha = Convert.ToHexStringLower(SHA256.HashData(samples));
+        context.Require(
+            buffer.Width == 64 && buffer.Height == 48 && sha == ModularSha256,
+            $"{buffer.Width}x{buffer.Height}, sha256 {sha}"
+        );
     }
 }
