@@ -58,8 +58,8 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds eleven codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI
-and DDS (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds thirteen codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI,
+DDS, AVIF and HEIC (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -859,6 +859,53 @@ CodecRegistry registry = CodecRegistry.CreateDefault();
 using var sink = new BufferSink();
 ImageInfo info = registry.Decode(ByteSource.FromMemory(avif), new DecodeRequest { ApplyFilmGrain = false }, sink);
 using PixelBuffer image = sink.TakeBuffer();
+```
+
+## HEIC
+
+`HeicCodec` (in the default registry) decodes HEIC: HEIF images whose items are HEVC intra pictures. Its HEVC decoder
+is a port of the reference software HM-18.0 for the Main, Main 10 and Main Still Picture profiles, with 4:0:0 for alpha
+and depth items, and its planes are bit-exact with HM's and libde265's on the conformance corpora (`conformance/hevc`,
+`conformance/heic`, and the JCT-VC streams of `conformance/hevc-jctvc` in the nightly corpus). The container is the
+shared HEIF layer AVIF uses. It decodes only: `Encode` throws `NotSupportedException`.
+
+- **What it decodes:** one intra picture per item in 4:2:0 or 4:0:0 at 8 to 10 bits, with every Main tool (tiles,
+  wavefront entry points, slices and dependent slice segments, PCM, transform skip, scaling lists, sign hiding,
+  deblocking and SAO); grids (`grid`, partial last tiles included), `iden` items, coded alpha (a grid's too), the clean
+  aperture (`clap`, applied) and `irot`/`imir` (reported as `ImageInfo.Orientation`, never applied). Range extensions
+  (4:2:2, 4:4:4, depths above 10 bits), multilayer streams and essential properties it does not know are
+  `UnsupportedFormatException`; a P or B slice is `MalformedFileException`.
+- **Pixels:** 8-bit images arrive as `Rgb8`, `Rgba8`, `Gray8` or `GrayAlpha8`; 10-bit images as the 16-bit formats
+  scaled to the full range, with `ImageInfo.BitsPerSample` 10. Alpha is straight (a `prem` reference is undone). RGB
+  stays in the file's colour space, reported by `ImageInfo.Cicp` (from `colr`, else the stream's VUI, else BT.601 with
+  warning `heif.colour-unspecified`) and `ImageInfo.IccProfile`. A HEIC file is one frame; `DecodeRequest.TargetSize`
+  is ignored, and a region over a grid decodes only the tiles it touches.
+- **Auxiliary images:** `GetAuxiliaryImages` lists the primary image's alpha, depth maps and every other `auxC` image
+  (an Apple gain map, say, as `HeicAuxiliaryKind.Other` with its URN unchanged), each with its own size, bit depth,
+  clean aperture, orientation and, for a depth map, the `DepthRepresentation` of its SEI. `DecodeAuxiliary` delivers
+  one at its own size as `Gray8` or `Gray16` holding the coded values, unscaled, so the depth representation applies
+  to the samples directly.
+- **Untrusted input:** every picture size of an SPS is checked against `DecodeLimits` before its planes are allocated,
+  every picture, coding map and canvas is charged to `MaxDecompressedBytes` first, and the counts and value ranges of
+  the parameter sets and slice headers are checked where they are parsed, before they size or index anything; the
+  container's caps are the layer's (items, auxiliary items, item and input bytes, grid output, nesting). Failures are
+  `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per NAL unit, per CTU row of each tile, per CTU row of the deblocking and SAO
+  passes, per grid tile and per converted band.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(heic);
+using var sink = new BufferSink();
+ImageInfo info = registry.Decode(source, new DecodeRequest(), sink);
+using PixelBuffer image = sink.TakeBuffer();
+
+var codec = new HeicCodec();
+var auxiliary = codec.GetAuxiliaryImages(source, DecodeLimits.Default, CancellationToken.None);
+HeicAuxiliaryImage depth = auxiliary.First(a => a.Kind == HeicAuxiliaryKind.Depth);
+using var depthSink = new BufferSink();
+codec.DecodeAuxiliary(source, depth.Index, new DecodeRequest(), depthSink, CancellationToken.None);
+using PixelBuffer depthMap = depthSink.TakeBuffer();
 ```
 
 ## Performance floor
