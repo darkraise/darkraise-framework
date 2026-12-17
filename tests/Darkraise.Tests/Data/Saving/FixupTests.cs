@@ -537,15 +537,44 @@ public sealed class FixupTests
         context.StateManager.DetectChanges();
         context.StateManager.PrepareAddedKeys();
 
-        string[] rows =
+        Assert.Equal(["7, 2", "8, 1"], JoinRows(context));
+    }
+
+    // "both": the two posts ask for one new key.
+    [Theory]
+    [InlineData("added")]
+    [InlineData("settled")]
+    [InlineData("both")]
+    public async Task A_refused_key_mixes_no_join_rows(string other)
+    {
+        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var first = new Rel.Post { Id = 7, Tags = { new Rel.Tag { Id = 1 } } };
+        var second = new Rel.Post { Id = 8, Tags = { new Rel.Tag { Id = 2 } } };
+        context.Add(first);
+        if (other == "settled")
+            context.Attach(second);
+        else
+            context.Add(second);
+        context.StateManager.DetectChanges();
+
+        first.Id = other == "both" ? 10 : 8;
+        second.Id = other == "both" ? 10 : 8;
+        for (int save = 0; save < 2; save++)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        (first.Id, second.Id) = (9, 8);
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(["8, 2", "9, 1"], JoinRows(context));
+    }
+
+    private static string[] JoinRows(Rel.BlogContext context) =>
         [
             .. context
                 .StateManager.Entries.Where(entry => entry.EntityType.Name.Contains("PostTag", StringComparison.Ordinal))
                 .Select(entry => context.StateManager.TrackerOf(entry.EntityType).GetCompositeKey(entry).ToInvariantText())
                 .Order(StringComparer.Ordinal),
         ];
-        Assert.Equal(["7, 2", "8, 1"], rows);
-    }
 
     [Fact]
     public async Task A_changed_key_passes_through_a_dependents_own_key()

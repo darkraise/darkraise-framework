@@ -697,21 +697,45 @@ internal sealed class NavigationFixer(StateManager manager)
 
     /// <summary>
     /// The dependents of every entry of <paramref name="entries"/> whose assigned key the application changed take the new
-    /// key, or wait when the entry has none any more, as EF Core's key propagation does.
+    /// key, or wait when the entry has none any more, as EF Core's key propagation does. They do not follow to a key that
+    /// another entry keeps or takes too: the save refuses it, and there they could not be told from that entry's own.
     /// </summary>
     /// <exception cref="InvalidOperationException">The foreign key is part of a settled dependent's key.</exception>
     public void FollowKeys(IReadOnlyCollection<InternalEntry> entries)
     {
+        List<(InternalEntry Principal, CompositeKey Left, CompositeKey? Now)> changes = [];
         List<(InternalEntry Principal, RuntimeForeignKey Key, InternalEntry Dependent)> moves = [];
         // A dependent whose own key holds the foreign key passes the change on, one level a round.
         do
         {
+            changes.Clear();
             moves.Clear();
             foreach (InternalEntry entry in entries)
             {
-                if (entry.EntityType.ReferencingForeignKeys.Count > 0 && KeyLeft(entry) is { } left)
-                    CollectMoves(entry, left, moves);
+                if (
+                    entry.EntityType.ReferencingForeignKeys.Count > 0
+                    && KeyLeft(entry) is { } left
+                    && KnownKey(entry) is var now
+                    && now != left
+                )
+                {
+                    changes.Add((entry, left, now));
+                }
             }
+            if (changes.Count == 0)
+                return;
+            HashSet<(RuntimeEntityType, CompositeKey)> taken = [];
+            HashSet<(RuntimeEntityType, CompositeKey)> refused = [];
+            foreach ((InternalEntry entry, _, CompositeKey? now) in changes)
+            {
+                if (now is { } key && (!taken.Add((entry.EntityType, key)) || IsKept(entry, key)))
+                    refused.Add((entry.EntityType, key));
+            }
+            changes.RemoveAll(change => change.Now is { } key && refused.Contains((change.Principal.EntityType, key)));
+            foreach ((InternalEntry entry, CompositeKey left, _) in changes)
+                CollectMoves(entry, left, moves);
+            foreach ((InternalEntry entry, _, CompositeKey? now) in changes)
+                filedUnder[entry] = now;
             foreach ((InternalEntry principal, RuntimeForeignKey foreignKey, InternalEntry dependent) in moves)
             {
                 if (KeyPending(principal))
@@ -731,25 +755,23 @@ internal sealed class NavigationFixer(StateManager manager)
     /// <summary>Every dependent follows its principal's key, and the identity map holds every known key.</summary>
     public void KeysIndexed() => filedUnder.Clear();
 
-    // The key the entry's dependents are filed under, when its key is another one by now. Recorded as followed.
+    // The key the entry's dependents are filed under: the recorded one, else an Added entry's in the identity map. Null
+    // when they wait.
     private CompositeKey? KeyLeft(InternalEntry entry)
     {
-        bool recorded = filedUnder.TryGetValue(entry, out CompositeKey? left);
-        if (!recorded)
-        {
-            if (entry.State != EntityState.Added || !entry.InKeyIndex)
-                return null;
-            left =
-                entry.EntityType.RequiredKey.Properties.Count > 1
-                    ? entry.IndexedCompositeKey
-                    : new CompositeKey([entry.IndexedKey]);
-        }
-        CompositeKey? now = KeyPending(entry) ? null : KeyOf(entry);
-        if (now == left)
+        if (filedUnder.TryGetValue(entry, out CompositeKey? recorded))
+            return recorded;
+        if (entry.State != EntityState.Added || !entry.InKeyIndex)
             return null;
-        filedUnder[entry] = now;
-        return left;
+        return entry.EntityType.RequiredKey.Properties.Count > 1
+            ? entry.IndexedCompositeKey
+            : new CompositeKey([entry.IndexedKey]);
     }
+
+    private CompositeKey? KnownKey(InternalEntry entry) => KeyPending(entry) ? null : KeyOf(entry);
+
+    private bool IsKept(InternalEntry entry, CompositeKey key) =>
+        manager.TryGetIndexed(entry.EntityType, key, out InternalEntry? other) && other != entry && KnownKey(other) == key;
 
     private void CollectMoves(
         InternalEntry entry,
