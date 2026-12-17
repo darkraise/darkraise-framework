@@ -147,7 +147,7 @@ internal static class JxlImageOutput
         {
             if (format.SampleType is SampleType.UInt8 or SampleType.UInt16)
             {
-                JxlFromLinearStage.Apply(JxlTransfer.Srgb, frame.Color, frame.Width * frame.Height, cancellationToken);
+                JxlFromLinearStage.ApplySrgb(frame.Color, frame.Width * frame.Height, cancellationToken);
                 output = output with { Transfer = JxlTransfer.Srgb };
             }
 

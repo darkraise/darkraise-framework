@@ -177,11 +177,11 @@ internal static class JxlFrameDecoder
         }
         else if (header.ColorTransform == JxlColorTransform.Xyb)
         {
-            var output = codec.Image.OutputEncoding;
+            var output = JxlOutputEncoding.Create(codec);
             int count = (int)(dimensions.XSize * dimensions.YSize);
-            new JxlXybStage(codec).Apply(color, count, cancellationToken);
-            JxlFromLinearStage.Apply(output.Transfer, color, count, cancellationToken);
-            if (output.ColorSpace == JxlColorSpace.Gray)
+            new JxlXybStage(codec.Transform, output).Apply(color, count, cancellationToken);
+            JxlFromLinearStage.Apply(output, color, count, cancellationToken);
+            if (output.Color.ColorSpace == JxlColorSpace.Gray)
             {
                 budget.Release(color[1]);
                 budget.Release(color[2]);
@@ -195,9 +195,8 @@ internal static class JxlFrameDecoder
     // The frames this phase of the port decodes: modular frames without a colour transform or with XYB, without
     // restoration filters; 4:4:4 XYB VarDCT frames, of any number of passes, their DC their own or an LF frame's; LF
     // frames of XYB images; 4:4:4 YCbCr VarDCT frames of gray images (recompressed gray JPEGs), whose gray is the R the
-    // YCbCr stage gives. An XYB frame's output encoding (OutputEncoding) is sRGB-primaries or gray with a D65 white
-    // point and an sRGB or linear transfer. Every one without noise, patches, splines, upsampling (its extra channels'
-    // included), crop or blending, in an image without spot colours.
+    // YCbCr stage gives. An XYB frame's output encoding (OutputEncoding) is RGB or gray. Every one without noise,
+    // patches, splines, upsampling (its extra channels' included), crop or blending, in an image without spot colours.
     public static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
         var output = image.OutputEncoding;
@@ -211,13 +210,7 @@ internal static class JxlFrameDecoder
                 ? "YCbCr frames of colour images"
             : header.Encoding == JxlFrameEncoding.VarDct && header.ColorTransform == JxlColorTransform.None
                 ? "non-XYB VarDCT frames"
-            : header.ColorTransform == JxlColorTransform.Xyb
-            && (
-                output.ColorSpace is not (JxlColorSpace.Rgb or JxlColorSpace.Gray)
-                || (output.ColorSpace == JxlColorSpace.Rgb && output.Primaries != JxlPrimaries.Srgb)
-                || output.WhitePoint != JxlWhitePoint.D65
-                || !JxlFromLinearStage.IsPorted(output.Transfer)
-            )
+            : header.ColorTransform == JxlColorTransform.Xyb && !JxlOutputEncoding.CanDeliver(output)
                 ? "XYB images in this colour encoding"
             : header.FrameType == JxlFrameType.ReferenceOnly ? "reference frames"
             : header.FrameType == JxlFrameType.Dc && header.ColorTransform != JxlColorTransform.Xyb

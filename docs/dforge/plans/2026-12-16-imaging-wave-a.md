@@ -333,3 +333,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 30 · session 23 · part 7a of JPEG XL phase 7 built (`f94c61615`); the session hands off at the part's end.
 - 2026-12-18 · phase 30 · session 24 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 30 · session 24 · JPEG XL phase 7 built (7b `70f2b25f2`, 7c this commit) and marked done; owner choice 3 (bike and progressive wait for phase 9's patches) is in the JPEG XL plan's Log.
+- 2026-12-18 · phase 31 · session 25 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 31 · session 25 · JPEG XL phase 8 split: 8a (XYB in every encoding) committed; 8b (colour YCbCr) next.

@@ -284,7 +284,7 @@ internal static class JxlIccProfiles
             );
     }
 
-    private static bool PrimariesToXyz(
+    internal static bool PrimariesToXyz(
         float rx,
         float ry,
         float gx,
@@ -312,7 +312,7 @@ internal static class JxlIccProfiles
     }
 
     // The Bradford adaptation of white point (wx, wy) to D50.
-    private static bool AdaptToXyzD50(float wx, float wy, out float[] matrix)
+    internal static bool AdaptToXyzD50(float wx, float wy, out float[] matrix)
     {
         matrix = [];
         if (!(wx >= 0 && wx <= 1 && wy > 0 && wy <= 1))
@@ -331,7 +331,7 @@ internal static class JxlIccProfiles
         return true;
     }
 
-    private static bool PrimariesToXyzD50(
+    internal static bool PrimariesToXyzD50(
         float rx,
         float ry,
         float gx,

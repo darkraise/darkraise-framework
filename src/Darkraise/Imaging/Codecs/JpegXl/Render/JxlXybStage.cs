@@ -5,36 +5,22 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
-using Darkraise.Imaging.Codecs.JpegXl.Color;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 
 // XYBStage: XYB samples to linear samples of the output encoding (dec_xyb-inl.h's XybToRgb), with the opsin parameters
-// OutputEncodingInfo::SetFromMetadata and SetColorEncoding build (dec_xyb.cc) for an sRGB-primaries or gray output.
+// OutputEncodingInfo builds (JxlOutputEncoding).
 internal sealed class JxlXybStage
 {
-    // kSRGBLuminances.
-    private static ReadOnlySpan<float> SrgbLuminances => [0.2126f, 0.7152f, 0.0722f];
-
     private readonly float[] _matrix;
     private readonly float[] _biases;
     private readonly float[] _biasesCbrt;
 
-    public JxlXybStage(JxlCodecMetadata codec)
+    public JxlXybStage(JxlCustomTransform transform, JxlOutputEncoding output)
     {
-        var transform = codec.Transform;
         _biases = [.. transform.OpsinBiases];
         _biasesCbrt = [.. _biases.Select(MathF.Cbrt)];
-        float[] inverse = [.. transform.InverseMatrix];
-        if (codec.Image.ColorEncoding.ColorSpace == JxlColorSpace.Gray)
-        {
-            ReadOnlySpan<float> l = SrgbLuminances;
-            inverse = JxlMatrix.Mul3x3Matrix([l[0], l[1], l[2], l[0], l[1], l[2], l[0], l[1], l[2]], inverse);
-        }
-
-        // InitSIMDInverseMatrix.
-        float scale = 255.0f / codec.Image.ToneMapping.IntensityTarget;
-        _matrix = [.. inverse.Select(entry => entry * scale)];
+        _matrix = output.InverseMatrix;
     }
 
     // The three planes, X, Y and B, to linear R, G and B in place.
