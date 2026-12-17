@@ -82,6 +82,12 @@ internal static class BenchCommand
         new(ServeRows.TiersId, ServeRows.Run, TakesOptions: true),
         Avif(AvifRows.Speed6Id, speed: 6),
         Avif(AvifRows.Speed9Id, speed: 9),
+        new(
+            AvifRows.DecodeId,
+            (inputs, options, warmup, passes) =>
+                AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),

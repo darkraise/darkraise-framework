@@ -274,15 +274,17 @@ through `simple-encode-host benchmark`) is the 24 `benchmark.png` photographs wr
 
 ## Serving and AVIF rows
 
-Three rows time the serving pipeline and the AVIF encoder, all `self`, bar 2.0, not gated (the serving spec's
-Decision 12: their ratios are recorded, and the 2x judgement is M13's): neither side's bytes are the other's, so each
-side checksums its own encoded files (`Checksum.OfBytes`, FNV-1a 64 over the files in order).
+Four rows time the serving pipeline and the AVIF codec, all `self`, bar 2.0, not gated (the serving spec's
+Decision 12 and the AVIF decode plan's decision 3: their ratios are recorded, and the 2x judgement is M13's): neither
+side's bytes are the other's, so each side checksums its own encoded files (`Checksum.OfBytes`, FNV-1a 64 over the
+files in order), or for `avif.decode` its own decoded images (`Checksum.Of`).
 
 | Row | Native | Managed side | Native side |
 |---|---|---|---|
 | `serve.jpeg.tiers` | `serve` | one `ImageServer.Serve` of the `benchmark.serve` JPEG to three WebP outputs, Fit into 2048, 1024 and 320 boxes, quality 75, effort 4, `MemoryBudget` 1 GiB | `serve_bench.c`: libjpeg-turbo 3.1.4.1's scaled decode, Little CMS 2.19.1, `stb_image_resize2.h` 2.51, libwebp 1.6.0 |
 | `avif.encode.s6` | `avif` | `AvifCodec.Encode` of the first 8 `benchmark.png` photographs at quality 60, speed 6 | `avif_bench.c`: libavif 1.4.2's `avifEncoderWrite` with libaom 3.14.1, one thread |
 | `avif.encode.s9` | `avif` | the same at speed 9 | the same at speed 9 |
+| `avif.decode` | `avif` | decoding to RGBA 8-bit the files `AvifCodec` wrote of the same photographs at speed 6 | `avif_bench.c`: libavif 1.4.2's `avifDecoderReadMemory` with dav1d 1.5.3, one thread, and `avifImageYUVToRGB`, over the files libaom wrote at speed 6 |
 
 `serve_bench` does what Serving plans for the request: each tier the Fit of the stored size (rounded half up), the
 decode at the largest 1/d scale whose rounded-up size holds every tier (1/2 here), one Little CMS transform from the
@@ -297,15 +299,20 @@ The AVIF rows decode their inputs (RGB 8-bit) before the timing and take `{"qual
 each pass encodes the first 8 photographs in the order `run.py` passes them, one still each, because a full speed 6
 pass over all 24 would take most of the bench job. `avif_bench` converts with `avifImageRGBToYUV` (8-bit 4:2:0,
 BT.601, full range, averaged chroma, `AvifEncoderOptions`' defaults) and sets the codec options the managed encoder
-follows: `tune=psnr`, `enable-palette=0`, `enable-intrabc=0`, `enable-cdef=1` and `deltaq-mode=0`. Both report
-`bytesOut`, so the report gives each row's `sizeRatio`.
+follows: `tune=psnr`, `enable-palette=0`, `enable-intrabc=0`, `enable-cdef=1` and `deltaq-mode=0`. The encode rows
+report `bytesOut`, so the report gives each row's `sizeRatio`. `avif.decode` takes `{"quality": 60, "speed": 6,
+"photos": 8}` and encodes the photographs so before the timing, each side with its own encoder: the same pictures at
+the same settings, not the same bytes (the managed encoder's BD-rate is held within +5% of libaom's on average by
+`conformance/avif-encode`); each pass decodes all eight files. It
+measures whether the decoder needs more SIMD before inter prediction (R60) and is expected to miss dav1d's assembly.
 
 `natives.serve` fetches libjpeg-turbo and libwebp as `natives.jpeg` and `natives.webp` do and `stb_image_resize2.h` and
 Little CMS through the conformance generators' cache, and compiles `serve_bench.c` with Little CMS at x86-64-v3.
-`natives.avif` unpacks libaom and libavif from the pins of `tools/conformance/avif_tools.json` (with its libaom edits,
-which turn screen-content detection off as the port does) and builds them with cmake; unlike `avif_build.py`, whose
-generic C build serves the bit-exact vectors, it builds libaom with its SIMD and run-time dispatch (which needs `nasm`
-and `perl`) and without its decoder. The corpus `benchmark.serve` (`tools/benchmarks/serve_corpus.py`, Pillow 12.3.0)
+`natives.avif` unpacks libaom, dav1d, libavif, meson and ninja from the pins of `tools/conformance/avif_tools.json`
+(with its libaom edits, which turn screen-content detection off as the port does), builds libaom and libavif with cmake
+and dav1d with the pinned meson and ninja; unlike `avif_build.py`, whose generic C build serves the bit-exact vectors,
+it builds libaom with its SIMD and run-time dispatch (which needs `nasm` and `perl`) and without its decoder, and dav1d
+with its assembly (`nasm`), so libavif encodes through libaom and decodes through dav1d. The corpus `benchmark.serve` (`tools/benchmarks/serve_corpus.py`, Pillow 12.3.0)
 is one 6000x4000 JPEG, quality 90 and 4:2:0, an 8x8 mosaic of 750x500 centre crops of the 24 `benchmark.png`
 photographs (portrait ones turned first) with `conformance.icc`'s Display P3 profile embedded; its `source.json`
 names the file's `derivedFrom`, layout and profile.

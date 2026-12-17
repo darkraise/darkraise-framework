@@ -73,7 +73,7 @@
     },
     "avif": {
       "source": "tools/benchmarks/avif_bench.c",
-      "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import shutil, sys; sys.path.insert(0, \"tools/conformance\"); import avif_build, generate; p = avif_build.load_pins(); avif_build.apply_edits(avif_build.unpack(p[\"libaom\"], sys.argv[1] + \"/aom\"), p[\"edits\"][\"libaom\"]); avif_build.unpack(p[\"libavif\"], sys.argv[1] + \"/avif\"); shutil.copyfile(generate.fetch(p[\"stb_image\"]), sys.argv[1] + \"/stb_image.h\")' \"$d\" && cmake -S \"$d/aom\" -B \"$d/aom-build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=\"$d/prefix\" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DCONFIG_AV1_DECODER=0 -DENABLE_TESTS=0 -DENABLE_EXAMPLES=0 -DENABLE_TOOLS=0 -DENABLE_DOCS=0 -DENABLE_TESTDATA=0 >/dev/null && cmake --build \"$d/aom-build\" -j \"$(nproc)\" >/dev/null && cmake --install \"$d/aom-build\" >/dev/null && cmake -S \"$d/avif\" -B \"$d/avif-build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=\"$d/prefix\" -DCMAKE_PREFIX_PATH=\"$d/prefix\" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DAVIF_CODEC_AOM=SYSTEM -DAVIF_CODEC_AOM_DECODE=OFF -DAVIF_LIBYUV=OFF -DAVIF_LIBSHARPYUV=OFF -DAVIF_ZLIBPNG=OFF -DAVIF_JPEG=OFF -DAVIF_LIBXML2=OFF -DAVIF_BUILD_APPS=OFF -DAVIF_BUILD_TESTS=OFF >/dev/null && cmake --build \"$d/avif-build\" -j \"$(nproc)\" >/dev/null && cmake --install \"$d/avif-build\" >/dev/null && cc -O2 -o {out} {source} -I\"$d/prefix/include\" -I\"$d\" -DLIBRARIES='\"libavif 1.4.2 with libaom 3.14.1 (SIMD, run-time dispatch)\"' \"$d/prefix/lib/libavif.a\" \"$d/prefix/lib/libaom.a\" -lm -lpthread",
+      "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import os, shutil, sys, zipfile; sys.path.insert(0, \"tools/conformance\"); import avif_build, generate; p = avif_build.load_pins(); d = sys.argv[1]; avif_build.apply_edits(avif_build.unpack(p[\"libaom\"], d + \"/aom\"), p[\"edits\"][\"libaom\"]); avif_build.unpack(p[\"libavif\"], d + \"/avif\"); avif_build.unpack(p[\"dav1d\"], d + \"/dav1d\"); avif_build.unpack(p[\"meson\"], d + \"/meson\"); os.makedirs(d + \"/bin\", exist_ok=True); open(d + \"/bin/ninja\", \"wb\").write(zipfile.ZipFile(generate.fetch(p[\"ninja\"])).read(\"ninja\")); os.chmod(d + \"/bin/ninja\", 0o755); shutil.copyfile(generate.fetch(p[\"stb_image\"]), d + \"/stb_image.h\")' \"$d\" && cmake -S \"$d/aom\" -B \"$d/aom-build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=\"$d/prefix\" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DCONFIG_AV1_DECODER=0 -DENABLE_TESTS=0 -DENABLE_EXAMPLES=0 -DENABLE_TOOLS=0 -DENABLE_DOCS=0 -DENABLE_TESTDATA=0 >/dev/null && cmake --build \"$d/aom-build\" -j \"$(nproc)\" >/dev/null && cmake --install \"$d/aom-build\" >/dev/null && PATH=\"$d/bin:$PATH\" python3 \"$d/meson/meson.py\" setup \"$d/dav1d-build\" \"$d/dav1d\" --prefix=\"$d/prefix\" --libdir=lib --default-library=static --buildtype=release -Denable_tools=false -Denable_tests=false >/dev/null && PATH=\"$d/bin:$PATH\" python3 \"$d/meson/meson.py\" compile -C \"$d/dav1d-build\" >/dev/null && PATH=\"$d/bin:$PATH\" python3 \"$d/meson/meson.py\" install -C \"$d/dav1d-build\" >/dev/null && cmake -S \"$d/avif\" -B \"$d/avif-build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=\"$d/prefix\" -DCMAKE_PREFIX_PATH=\"$d/prefix\" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DAVIF_CODEC_AOM=SYSTEM -DAVIF_CODEC_AOM_DECODE=OFF -DAVIF_CODEC_DAV1D=SYSTEM -DAVIF_LIBYUV=OFF -DAVIF_LIBSHARPYUV=OFF -DAVIF_ZLIBPNG=OFF -DAVIF_JPEG=OFF -DAVIF_LIBXML2=OFF -DAVIF_BUILD_APPS=OFF -DAVIF_BUILD_TESTS=OFF >/dev/null && cmake --build \"$d/avif-build\" -j \"$(nproc)\" >/dev/null && cmake --install \"$d/avif-build\" >/dev/null && cc -O2 -o {out} {source} -I\"$d/prefix/include\" -I\"$d\" -DLIBRARIES='\"libavif 1.4.2 with libaom 3.14.1 and dav1d 1.5.3 (SIMD, run-time dispatch)\"' \"$d/prefix/lib/libavif.a\" \"$d/prefix/lib/libaom.a\" \"$d/prefix/lib/libdav1d.a\" -lm -lpthread -ldl",
       "tools": [
         "cc=gcc",
         "cmake",
@@ -466,6 +466,20 @@
       "options": {
         "quality": 60,
         "speed": 9,
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "avif.decode",
+      "corpus": "benchmark.png",
+      "native": "avif",
+      "operation": "decode",
+      "compare": "self",
+      "options": {
+        "quality": 60,
+        "speed": 6,
         "photos": 8
       },
       "bar": 2.0,

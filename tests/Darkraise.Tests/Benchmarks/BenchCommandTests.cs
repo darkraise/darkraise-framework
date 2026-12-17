@@ -139,6 +139,7 @@ public sealed class BenchCommandTests : IDisposable
             "serve.jpeg.tiers",
             "avif.encode.s6",
             "avif.encode.s9",
+            "avif.decode",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
