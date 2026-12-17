@@ -8,7 +8,8 @@ namespace Darkraise.AotTests.Modules;
 
 // The JPEG XL codec on three embedded corpus files: Identify's size, displayed frames, delays and synthesised profile,
 // and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here (modular since phase 4,
-// the palette transform since phase 5, VarDCT since phase 6, LF frames and restoration filters since phase 7).
+// the palette transform since phase 5, VarDCT since phase 6, LF frames and restoration filters since phase 7, cropped
+// frames coalesced over an empty canvas since phase 10).
 internal static class JpegXlChecks
 {
     private const string Module = "Imaging/Codecs/JpegXl";
@@ -28,6 +29,9 @@ internal static class JpegXlChecks
     // The same sums of synth-lf-frame-1's reference_image.npy.
     private static readonly long[] LfFrameSums = [5181773, 5449742, 5623951];
 
+    // The three 48x40 RGBA frames of synth-crop-empty-canvas (its reference_image.npy times 255), one after another.
+    private const string AnimationFramesSha256 = "3887416de0acb0c75bdb88f1a6b1a79648a9aa8ae60406ca5f9289e669818b94";
+
     // The sRGB profile libjxl 0.11.2 synthesises (the corpus's reference.icc).
     private const string SrgbProfileSha256 = "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51";
 
@@ -40,6 +44,50 @@ internal static class JpegXlChecks
         checks.Add(new(Module, "a palette-coded modular image decodes to its stored samples", PaletteDecode));
         checks.Add(new(Module, "an XYB VarDCT image decodes to djxl's samples", VarDctDecode));
         checks.Add(new(Module, "an image with an LF frame and restoration filters decodes to djxl's samples", LfFrameDecode));
+        checks.Add(new(Module, "cropped frames over an empty canvas coalesce to their stored samples", AnimationDecode));
+    }
+
+    private static void AnimationDecode(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(JpegXlSamples.Animation);
+        var frames = new FrameSinks();
+        try
+        {
+            new JpegXlCodec().DecodeFrames(source, new DecodeRequest(), frames, CancellationToken.None);
+            context.Require(frames.Sinks.Count == 3, $"{frames.Sinks.Count} frames");
+            using var samples = new MemoryStream();
+            foreach (var sink in frames.Sinks)
+            {
+                using PixelBuffer buffer = sink.TakeBuffer();
+                context.Require(buffer.Format == PixelFormat.Rgba8, $"format {buffer.Format}");
+                int row = buffer.Width * 4;
+                for (int y = 0; y < buffer.Height; y++)
+                {
+                    samples.Write(buffer.GetRow(0, y)[..row]);
+                }
+            }
+
+            string sha = Convert.ToHexStringLower(SHA256.HashData(samples.ToArray()));
+            context.Require(sha == AnimationFramesSha256, $"sha256 {sha}");
+        }
+        finally
+        {
+            foreach (var sink in frames.Sinks)
+            {
+                sink.Dispose();
+            }
+        }
+    }
+
+    private sealed class FrameSinks : IFrameSink
+    {
+        public List<BufferSink> Sinks { get; } = [];
+
+        public IPixelSink? BeginFrame(int index, TimeSpan delay)
+        {
+            Sinks.Add(new BufferSink());
+            return Sinks[^1];
+        }
     }
 
     private static void Animation(CheckContext context)

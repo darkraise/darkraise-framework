@@ -38,9 +38,11 @@ internal static class JxlConformance
         var codec = new JpegXlCodec();
         var token = TestContext.Current.CancellationToken;
         using IByteSource source = ByteSource.FromMemory(file.Data);
-        var sink = new FloatSink();
-        codec.Decode(source, new DecodeRequest(), sink, token);
-        byte[] delivered = Assert.IsType<byte[]>(sink.Header!.IccProfile);
+        var info = codec.ReadInfo(source, DecodeLimits.Default, token);
+        var collected = new FrameCollector();
+        codec.DecodeFrames(source, new DecodeRequest(), collected, token);
+        Assert.Equal(frames, collected.Frames.Count);
+        byte[] delivered = Assert.IsType<byte[]>(collected.Frames[0].Header!.IccProfile);
         if (JxlProfileComparison.WrittenByLibjxl0112(icc.Data!))
             Assert.Equal(icc.Data, delivered);
         else
@@ -50,24 +52,48 @@ internal static class JxlConformance
             Assert.True(difference is null, $"{id}: {difference}");
         }
 
-        var extra = codec.DecodeExtraChannels(source, new DecodeRequest(), token);
-        try
+        // The preview, which the suite compares against its own limit.
+        var previewSink = new FloatSink();
+        bool hasPreview = codec.DecodePreview(source, previewSink, DecodeLimits.Default, token);
+        Assert.Equal(row.TryGetProperty("preview", out var previewLimit), hasPreview);
+        if (hasPreview)
         {
-            Compare(sink, extra, reference, 0, limits[0]);
+            var previewReference = NpyReader.Read(corpus.PathOf(row, "reference_preview.npy"));
+            Compare(previewSink, null, info, previewReference, 0, previewLimit);
         }
-        finally
+
+        for (int frame = 0; frame < frames; frame++)
         {
-            foreach (var channel in extra)
-                channel.Dispose();
+            var sink = collected.Frames[frame];
+            // The planes of DecodeExtraChannels, for the first frame always (its delivered alpha or black must equal
+            // its plane) and for a later one when the reference holds a channel the rows do not.
+            bool fourth = Fourth(sink.Header!.Format);
+            bool needed = frame == 0 || info.ExtraChannels.Count > (fourth ? 1 : 0);
+            var extra = needed ? codec.DecodeExtraChannels(source, new DecodeRequest { Frame = frame }, token) : null;
+            try
+            {
+                Compare(sink, extra, info, reference, frame, limits[frame]);
+            }
+            finally
+            {
+                foreach (var channel in extra ?? [])
+                    channel.Dispose();
+            }
         }
     }
 
+    private static bool Fourth(PixelFormat format) => format.AlphaMode != AlphaMode.None || format.ColorModel == ColorModel.Cmyk;
+
     // The reference holds the colour channels, then every extra channel in the file's order. The delivered rows hold
     // the colour channels and, as their last channel, alpha or (for CMYK) black, which must equal that channel's plane
-    // from DecodeExtraChannels; the other extra channels are compared through their planes.
+    // from DecodeExtraChannels; the other extra channels are compared through their planes. Without the planes (a
+    // later frame whose only extra channel is the delivered one) the reference's extra channel is compared with the
+    // rows. The suite's references leave spot colours unrendered (djxl --norender_spotcolors) and the codec renders
+    // them (D4), so they are rendered into the reference's colour as SpotColorStage does first.
     private static void Compare(
         FloatSink sink,
-        IReadOnlyList<JpegXlExtraChannel> extra,
+        IReadOnlyList<JpegXlExtraChannel>? extra,
+        JpegXlInfo info,
         NpyArray reference,
         int frame,
         JsonElement limit
@@ -78,16 +104,16 @@ internal static class JxlConformance
         int channels = reference.Shape[3];
         var header = sink.Header!;
         int stored = header.Format.ChannelCount;
-        bool fourth = header.Format.AlphaMode != AlphaMode.None || header.Format.ColorModel == ColorModel.Cmyk;
+        bool fourth = Fourth(header.Format);
         int colors = fourth ? stored - 1 : stored;
-        Assert.Equal(channels, colors + extra.Count);
+        Assert.Equal(channels, colors + info.ExtraChannels.Count);
         var planes = extra
-            .Select(channel => MemoryMarshal.Cast<byte, float>(channel.Pixels.GetPlane(0).Span).ToArray())
+            ?.Select(channel => MemoryMarshal.Cast<byte, float>(channel.Pixels.GetPlane(0).Span).ToArray())
             .ToArray();
-        if (fourth)
+        if (fourth && planes is not null)
         {
             var kind = header.Format.ColorModel == ColorModel.Cmyk ? JpegXlExtraChannelType.Black : JpegXlExtraChannelType.Alpha;
-            int ec = extra.ToList().FindIndex(channel => channel.Info.Type == kind);
+            int ec = extra!.ToList().FindIndex(channel => channel.Info.Type == kind);
             for (int i = 0; i < planes[ec].Length; i++)
                 Assert.Equal(planes[ec][i], sink.Samples[(i * stored) + colors]);
         }
@@ -96,19 +122,37 @@ internal static class JxlConformance
         Assert.Equal(swapped ? header.Size.Height : header.Size.Width, width);
         Assert.Equal(swapped ? header.Size.Width : header.Size.Height, height);
 
+        int frameBase = frame * height * width * channels;
+        var spots = info
+            .ExtraChannels.Select((channel, ec) => (channel, ec))
+            .Where(pair => pair.channel.Type == JpegXlExtraChannelType.SpotColor)
+            .ToArray();
         double peak = 0;
         var squares = new double[channels];
-        int frameBase = frame * height * width * channels;
+        var expected = new float[channels];
         for (int dy = 0; dy < height; dy++)
         {
             for (int dx = 0; dx < width; dx++)
             {
                 var (x, y) = Stored(header.Orientation, dx, dy, header.Size.Width, header.Size.Height);
                 int at = (y * header.Size.Width) + x;
+                int pixel = frameBase + (((dy * width) + dx) * channels);
+                for (int c = 0; c < channels; c++)
+                    expected[c] = reference.Samples[pixel + c];
+                foreach (var (channel, ec) in spots)
+                {
+                    float mix = channel.SpotColor[3] * expected[colors + ec];
+                    for (int c = 0; c < colors; c++)
+                        expected[c] = (mix * channel.SpotColor[c]) + ((1.0f - mix) * expected[c]);
+                }
+
                 for (int c = 0; c < channels; c++)
                 {
-                    double decoded = c < colors ? sink.Samples[(at * stored) + c] : planes[c - colors][at];
-                    double difference = decoded - reference.Samples[frameBase + (((dy * width) + dx) * channels) + c];
+                    double decoded =
+                        c < colors ? sink.Samples[(at * stored) + c]
+                        : planes is not null ? planes[c - colors][at]
+                        : sink.Samples[(at * stored) + colors];
+                    double difference = decoded - expected[c];
                     peak = Math.Max(peak, Math.Abs(difference));
                     squares[c] += difference * difference;
                 }
@@ -135,6 +179,19 @@ internal static class JxlConformance
             8 => (width - 1 - dy, dx),
             _ => (dx, dy),
         };
+
+    // A FloatSink per frame.
+    private sealed class FrameCollector : IFrameSink
+    {
+        public List<FloatSink> Frames { get; } = [];
+
+        public IPixelSink? BeginFrame(int index, TimeSpan delay)
+        {
+            Assert.Equal(Frames.Count, index);
+            Frames.Add(new FloatSink());
+            return Frames[^1];
+        }
+    }
 
     // Chooses the Float32 form of the image's colour model and keeps every row.
     private sealed class FloatSink : IFormatChoosingSink

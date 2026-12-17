@@ -2,7 +2,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.JpegXl;
 
-// The feature rows (phase 9): patches over a reference-only frame, noise, each upsampling factor and spot colours,
+// The feature rows (phase 9): patches over a reference-only frame, noise and each upsampling factor,
 // decoded within their limits.
 [Trait("Category", "Conformance")]
 public sealed class JxlFeatureConformanceTests

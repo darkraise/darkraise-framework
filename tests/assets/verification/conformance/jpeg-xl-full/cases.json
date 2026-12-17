@@ -2748,7 +2748,7 @@
     {
       "id": "spot",
       "set": "suite",
-      "area": "features",
+      "area": "animation",
       "features": [
         "spot",
         "layers"

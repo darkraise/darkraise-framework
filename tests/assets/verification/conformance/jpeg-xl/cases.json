@@ -3126,6 +3126,66 @@
       }
     },
     {
+      "id": "synth-preview",
+      "set": "synthetic",
+      "area": "animation",
+      "features": [
+        "preview"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws, its header rewritten to carry a second drawn image's frame as its preview",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "eb16ee309cf5ca2af65cccb8c9fd20ce4435c11ce8e0bf988096fadff207ed21",
+          "bytes": 4815
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "2eeae62fc3dfa736c702e753fafc84c1b35b297b01f1184fcc9b25f6f9c4a99b",
+          "bytes": 31758
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reference_preview.npy",
+          "sha256": "fcf9f936cbc2775f31b95036e561d8f04a1ae6df9e7997014704635f22805745",
+          "bytes": 3354
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "preview": {
+        "rms_error": 0.0,
+        "peak_error": 0.0
+      }
+    },
+    {
       "id": "jbrd-baseline-420",
       "set": "jbrd",
       "area": "jbrd",

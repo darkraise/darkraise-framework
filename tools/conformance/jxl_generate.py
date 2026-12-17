@@ -80,7 +80,7 @@ SUITE_CASES = {
     "progressive": ("filters", ["lf-frame", "passes", "toc-permutation"], "vardct",
                     "Microsoft Reference Photo Library: use for any purpose with Microsoft's copyright notice "
                     "(source file)"),
-    "spot": ("features", ["spot", "layers"], "modular", None),
+    "spot": ("animation", ["spot", "layers"], "modular", None),
     "sunset_logo": ("animation", ["layers", "orientation", "rct"], "modular", "CC0 (source: Jon Sneyers)"),
     "upsampling": ("features", ["upsampling", "alpha"], "vardct", None),
 }
@@ -326,6 +326,73 @@ def as_float16(codestream):
     return pack_bits(head) + codestream[frame_start:]
 
 
+def plain_header(codestream):
+    """(extra_fields bit, end of the colour encoding, end of the header) of a lossless integer RGB image's codestream
+    header with no extra fields, no extra channels, the default colour encoding, no extensions and the default
+    transform data, as cjxl -d 0 writes it for an 8-bit PPM."""
+    bits = Bits(codestream)
+    if bits.read(16) != 0x0AFF:
+        raise CorpusError("not a bare JPEG XL codestream")
+    if bits.read(1):
+        bits.read(5)
+        if bits.read(3) == 0:
+            bits.read(5)
+    else:
+        bits.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+        if bits.read(3) == 0:
+            bits.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+    if bits.read(1):
+        raise CorpusError("all-default ImageMetadata in a header this script rewrites")
+    extra_fields = bits.pos
+    if bits.read(1):
+        raise CorpusError("extra_fields set in a header this script rewrites")
+    if bits.read(1):
+        raise CorpusError("a float image in a header this script rewrites")
+    bits.u32(("val", 8, 0), ("val", 10, 0), ("val", 12, 0), ("bits", 6, 1))
+    bits.read(1)
+    if bits.u32(("val", 0, 0), ("val", 1, 0), ("bits", 4, 2), ("bits", 12, 1)) != 0:
+        raise CorpusError("extra channels in a header this script rewrites")
+    if bits.read(1):
+        raise CorpusError("xyb_encoded in a lossless image")
+    if not bits.read(1):
+        raise CorpusError("a colour encoding other than the default in a header this script rewrites")
+    colour_end = bits.pos
+    if bits.u64() != 0:
+        raise CorpusError("header extensions in a header this script rewrites")
+    if not bits.read(1):
+        raise CorpusError("custom transform data in a header this script rewrites")
+    return extra_fields, colour_end, bits.pos
+
+
+def u32_bits(selector, value, width):
+    return [(selector >> i) & 1 for i in range(2)] + [(value >> i) & 1 for i in range(width)]
+
+
+def with_preview(codestream, preview):
+    """codestream with preview's one frame as its preview frame (ISO/IEC 18181-1 A.6, C.1): extra_fields set with
+    orientation 1, no intrinsic size, have_preview and a PreviewHeader of preview's size, no animation, and the default
+    tone mapping after the colour encoding. Both are plain_header codestreams of the same kind of image, so preview's
+    frame header reads the same under the new header, its default size now the preview's."""
+    extra_fields, colour_end, header_end = plain_header(codestream)
+    _, _, preview_end = plain_header(preview)
+    sizes = Bits(preview)
+    sizes.pos = 16
+    if sizes.read(1):
+        raise CorpusError("a preview image whose SizeHeader is small: write its size out")
+    height = sizes.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+    if sizes.read(3) != 0:
+        raise CorpusError("a preview image whose width is given by a ratio")
+    width = sizes.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+    if not (1 <= width <= 64 and 1 <= height <= 64):
+        raise CorpusError(f"a {width}x{height} preview; this script writes sizes up to 64")
+    # PreviewHeader: div8 off, ysize as BitsOffset(6, 1), ratio 0, xsize as BitsOffset(6, 1).
+    preview_header = [0] + u32_bits(0, height - 1, 6) + [0, 0, 0] + u32_bits(0, width - 1, 6)
+    extra = [1, 0, 0, 0, 0, 1] + preview_header + [0]
+    head = (bit_slice(codestream, 0, extra_fields) + extra + bit_slice(codestream, extra_fields + 1, colour_end) + [1]
+            + bit_slice(codestream, colour_end, header_end))
+    return pack_bits(head) + preview[(preview_end + 7) // 8:] + codestream[(header_end + 7) // 8:]
+
+
 def float16_patterns(rows):
     return [[tuple(struct.unpack("<H", struct.pack("<e", v))[0] for v in pixel) for pixel in row] for row in rows]
 
@@ -569,7 +636,14 @@ def synthetic_cases():
     second = [[(20, 90, 160 + x * 3, 180) for x in range(20)] for _ in range(12)]
     cases.append(("synth-crop-empty-canvas", "animation", ["crop-empty-canvas", "animation"], "lossless", "in.png",
                   apng_crop(full, [(8, 6, first), (20, 22, second)]), ["-d", "0"], None))
+    cases.append(("synth-preview", "animation", ["preview"], "lossless", "in.ppm", pnm(picture(60, 44, 3, 255, 23), 255),
+                  LOSSLESS_PLAIN, "preview"))
     return cases
+
+
+def preview_input():
+    """The preview synth-preview carries: a 21x13 picture of its own, so a decoder that shows the main image fails."""
+    return pnm(picture(21, 13, 3, 255, 29), 255)
 
 
 # -- Building rows ----------------------------------------------------------------------------------------------------
@@ -621,21 +695,35 @@ def build_commit(tools, out, root, limits):
                 data = split_jxlp(data, 3)
             elif post == "float16":
                 data = in_codestream(data, as_float16)
+            elif post == "preview":
+                preview_source = os.path.join(work, f"{case_id}-preview.ppm")
+                write(preview_source, preview_input())
+                preview_jxl = os.path.join(work, f"{case_id}-preview.jxl")
+                tools.run("cjxl", preview_source, preview_jxl, "--quiet", *options)
+                with open(preview_jxl, "rb") as f:
+                    data = with_preview(data, f.read())
+                # djxl writes no preview: the preview's reference is its own codestream's, whose frame is the same.
+                tools.run("djxl", preview_jxl, os.path.join(directory, "reference_preview.npy"))
             write(os.path.join(directory, "input.jxl"), data)
             metadata, frames = decode_references(tools, directory, os.path.join(directory, "input.jxl"), False)
             check_case(tools, case_id, directory, data, features, input_data, metadata, frames)
             limit = ({"rms_error": 0.0, "peak_error": 0.0} if mode == "lossless"
                      else AREA_LIMITS.get(area, limits[mode]) if mode == "vardct" else limits[mode])
-            rows.append({
+            row = {
                 "id": case_id, "set": "synthetic", "area": area, "features": features, "mode": mode,
                 "origin": f"cjxl 0.11.2 {' '.join(options)} of a {input_name.split('.')[1].upper()} this script draws"
                           + {"jxlp": ", its jxlc box split into three jxlp boxes",
-                             "float16": ", its BitDepth rewritten to 16-bit float (half-float sample patterns)"}
+                             "float16": ", its BitDepth rewritten to 16-bit float (half-float sample patterns)",
+                             "preview": ", its header rewritten to carry a second drawn image's frame as its preview"}
                           .get(post, ""),
                 "licence": "generated", "boxes": box_kinds(data),
-                "files": file_entries(directory, ["input.jxl", "reference_image.npy", "reference.icc"]),
+                "files": file_entries(directory, ["input.jxl", "reference_image.npy", "reference.icc"]
+                                      + (["reference_preview.npy"] if post == "preview" else [])),
                 "frames": [{"name": name, **limit} for name in frames], "metadata": metadata,
-            })
+            }
+            if post == "preview":
+                row["preview"] = dict(limit)
+            rows.append(row)
         jpeg_root = os.path.join(root, "jpeg", "cases")
         jbrd = list(JBRD)
         jbrd.append(("jbrd-com-tail", JBRD_DERIVED_SOURCE, ["jbrd-com", "jbrd-tail"], "colour"))
@@ -714,6 +802,12 @@ def check_case(tools, case_id, directory, data, features, input_data, metadata, 
             width, height = (24, 40) if orientation > 4 else (40, 24)
             if shape[1:3] != [height, width]:
                 raise CorpusError(f"{case_id}: reference shape {shape}")
+    if "preview" in features:
+        info = tools.run("jxlinfo", "-v", os.path.join(directory, "input.jxl"))
+        with open(os.path.join(directory, "reference_preview.npy"), "rb") as f:
+            preview_shape = npy_shape(f.read())
+        if "Preview image: 21x13" not in info.splitlines() or preview_shape != [1, 13, 21, 3]:
+            raise CorpusError(f"{case_id}: preview {preview_shape}, jxlinfo {info.splitlines()}")
     if "crop-empty-canvas" in features:
         info = tools.run("jxlinfo", "-v", os.path.join(directory, "input.jxl"))
         placed = [line for line in info.splitlines() if line.startswith("frame:")]

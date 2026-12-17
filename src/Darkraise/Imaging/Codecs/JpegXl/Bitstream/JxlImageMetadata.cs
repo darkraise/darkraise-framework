@@ -238,14 +238,18 @@ internal sealed record JxlImageMetadata(
     // CanOutputToColorEncoding refuses (an ICC profile, an unknown transfer, a gray one off D65) is output in linear
     // sRGB, gray when the original is.
     public JxlColorEncoding OutputEncoding =>
-        XybEncoded
-        && (
-            ColorEncoding.WantIcc
-            || ColorEncoding.Transfer == JxlTransfer.Unknown
-            || (ColorEncoding.ColorSpace == JxlColorSpace.Gray && ColorEncoding.WhitePoint != JxlWhitePoint.D65)
-        )
-            ? JxlColorEncoding.LinearSrgb(ColorEncoding.ColorSpace == JxlColorSpace.Gray)
-            : ColorEncoding;
+        OutputIsOriginal ? ColorEncoding : JxlColorEncoding.LinearSrgb(ColorEncoding.ColorSpace == JxlColorSpace.Gray);
+
+    // color_encoding_is_original: whether OutputEncoding is the image's own encoding.
+    public bool OutputIsOriginal =>
+        !(
+            XybEncoded
+            && (
+                ColorEncoding.WantIcc
+                || ColorEncoding.Transfer == JxlTransfer.Unknown
+                || (ColorEncoding.ColorSpace == JxlColorSpace.Gray && ColorEncoding.WhitePoint != JxlWhitePoint.D65)
+            )
+        );
 
     // The metadata and, in colorEncoding, the bits of its ColorEncoding bundle (empty at the end when all_default).
     public static JxlImageMetadata Read(JxlFields fields, out JxlBitRange colorEncoding)

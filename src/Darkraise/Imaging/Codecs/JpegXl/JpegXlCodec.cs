@@ -22,13 +22,16 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// into them, and <see cref="ImageInfo.IccProfile"/> is the embedded profile or, for an enumerated colour encoding, the
 /// profile libjxl synthesises. An XYB image whose encoding libjxl does not output to (an ICC profile among them) is
 /// delivered in linear sRGB to a float choice and in sRGB to an integer one (gray for a gray image), the header's profile
-/// describing the rows. Orientation is reported, never applied. Pixels decode for a still image, after the LF frames it
-/// takes its DC from and the reference-only frames its patches take: modular frames without a colour transform or in
-/// XYB, and VarDCT frames in XYB, YCbCr or without a colour transform, with Gaborish, the edge-preserving filter, any
-/// number of passes, patches, splines, noise and upsampling, spot colours rendered, its extra channels through
-/// <see cref="DecodeExtraChannels"/>; animation, cropped and blended layers and any other valid file throw
-/// <see cref="UnsupportedFormatException"/> until the rest of the decoder is ported. Alpha is delivered straight or premultiplied as the file signals; an image with a black
-/// channel is delivered as inverted CMYK (JPEG XL stores 1 - ink), its alpha through <see cref="DecodeExtraChannels"/>.
+/// describing the rows. Orientation is reported, never applied. Every frame decodes and frames are coalesced as libjxl
+/// does by default: zero-duration frames, cropped and placed frames, every blend mode, the reference slots and patches
+/// compose into the displayed frames, which <see cref="Decode"/> and <see cref="DecodeFrames"/> deliver; modular frames
+/// without a colour transform or in XYB, and VarDCT frames in XYB, YCbCr or without a colour transform, with Gaborish,
+/// the edge-preserving filter, any number of passes, splines, noise and upsampling, spot colours rendered, extra
+/// channels through <see cref="DecodeExtraChannels"/> and the preview through <see cref="DecodePreview"/>; a modular
+/// YCbCr frame, an XYB image in an encoding the codec cannot output and blending in an XYB image's substitute encoding
+/// throw <see cref="UnsupportedFormatException"/>. Alpha is delivered straight or premultiplied as the file signals; an
+/// image with a black channel is delivered as inverted CMYK (JPEG XL stores 1 - ink), its alpha through
+/// <see cref="DecodeExtraChannels"/>.
 /// Failures are <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
 /// <see cref="ImageLimitExceededException"/>. Encoding is not supported.
 /// </remarks>
@@ -185,18 +188,54 @@ public sealed class JpegXlCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
-        if (file.IsStill)
-        {
-            var delay = info.Animation is { } animation ? animation.FrameDelays[0] : TimeSpan.Zero;
-            if (sink.BeginFrame(0, delay) is { } pixels)
+        var extent = Extent(request, info);
+        DecodeDisplayed(
+            file,
+            request.Limits,
+            (index, decoded) =>
             {
-                DecodeStill(file, info, request, pixels, cancellationToken);
-            }
+                var delay = info.Animation is { } animation ? animation.FrameDelays[index] : TimeSpan.Zero;
+                if (sink.BeginFrame(index, delay) is not { } pixels)
+                {
+                    return false;
+                }
 
-            return info;
+                Write(file, info, decoded, extent, pixels, cancellationToken);
+                return true;
+            },
+            cancellationToken
+        );
+        return info;
+    }
+
+    /// <summary>Decodes the preview frame the file holds for quick display, in the formats
+    /// <see cref="Decode"/> offers, at the preview's size.</summary>
+    /// <param name="source">The JPEG XL file.</param>
+    /// <param name="sink">Receives the header and rows.</param>
+    /// <param name="limits">The limits to enforce.</param>
+    /// <param name="cancellationToken">Cancels the decode.</param>
+    /// <returns>False, writing nothing to <paramref name="sink"/>, when the file has no preview.</returns>
+    /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
+    /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
+    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
+    public bool DecodePreview(IByteSource source, IPixelSink sink, DecodeLimits limits, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        var file = Read(source, limits, cancellationToken);
+        if (file.Scan.Preview is not { } preview)
+        {
+            return false;
         }
 
-        throw NotYet("animation and layers");
+        var codec = file.Header.Codec;
+        JxlFrameDecoder.RefuseWhatIsNotBuilt(preview.Header, codec.Image);
+        var budget = new JxlDecodeBudget(limits);
+        var decoded =
+            JxlFrameDecoder.Decode(file.Codestream, preview, codec, budget, new JxlDecoderState(), cancellationToken)
+            ?? throw new MalformedFileException("The JPEG XL preview frame is not shown.");
+        Write(file, file.ToImageInfo(), decoded, new RectI(0, 0, decoded.Width, decoded.Height), sink, cancellationToken);
+        return true;
     }
 
     /// <summary>Not supported: the codec does not encode.</summary>
@@ -212,8 +251,6 @@ public sealed class JpegXlCodec : IImageCodec
         CancellationToken cancellationToken
     ) => throw new NotSupportedException("The JPEG XL codec does not encode.");
 
-    private static UnsupportedFormatException NotYet(string what) => new($"JPEG XL {what} are not available yet.");
-
     private static void CheckFrame(DecodeRequest request, ImageInfo info)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
@@ -227,7 +264,7 @@ public sealed class JpegXlCodec : IImageCodec
         }
     }
 
-    // A still image: its one frame, delivered whole or cut to the request's region.
+    // One displayed frame, delivered whole or cut to the request's region.
     private static void DecodeStill(
         JxlFile file,
         ImageInfo info,
@@ -237,6 +274,17 @@ public sealed class JpegXlCodec : IImageCodec
     )
     {
         var (decoded, extent) = DecodeFrame(file, info, request, cancellationToken);
+        Write(file, info, decoded, extent, sink, cancellationToken);
+    }
+
+    private static void Write(
+        JxlFile file,
+        ImageInfo info,
+        JxlDecodedFrame decoded,
+        RectI extent,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    ) =>
         JxlImageOutput.Write(
             decoded,
             file.Header.Codec.Image,
@@ -246,9 +294,8 @@ public sealed class JpegXlCodec : IImageCodec
             sink,
             cancellationToken
         );
-    }
 
-    // A still image's one frame and the extent of it the request asks for.
+    // The displayed frame the request names, with the extent of it the request asks for.
     private static (JxlDecodedFrame Frame, RectI Extent) DecodeFrame(
         JxlFile file,
         ImageInfo info,
@@ -256,17 +303,23 @@ public sealed class JpegXlCodec : IImageCodec
         CancellationToken cancellationToken
     )
     {
-        if (!file.IsStill)
-        {
-            throw NotYet("animation and layers");
-        }
+        var extent = Extent(request, info);
+        JxlDecodedFrame? shown = null;
+        DecodeDisplayed(
+            file,
+            request.Limits,
+            (index, decoded) =>
+            {
+                shown = index == request.Frame ? decoded : null;
+                return shown is null;
+            },
+            cancellationToken
+        );
+        return (shown ?? throw new MalformedFileException("A JPEG XL codestream ends before the frame it shows."), extent);
+    }
 
-        var codec = file.Header.Codec;
-        foreach (var frame in file.Scan.Frames)
-        {
-            JxlFrameDecoder.RefuseWhatIsNotBuilt(frame.Header, codec.Image);
-        }
-
+    private static RectI Extent(DecodeRequest request, ImageInfo info)
+    {
         var canvas = new RectI(0, 0, info.Width, info.Height);
         RectI extent = request.Region is { } region ? RectI.Intersect(region, canvas) : canvas;
         if (extent.IsEmpty)
@@ -277,15 +330,52 @@ public sealed class JpegXlCodec : IImageCodec
             );
         }
 
-        var budget = new JxlDecodeBudget(request.Limits);
-        var state = new JxlDecoderState();
-        JxlDecodedFrame? decoded = null;
+        return extent;
+    }
+
+    // The frames in order, as libjxl coalesces them: every frame is decoded, blended and saved, and each displayed one
+    // goes to show with its index until show returns false. The preview frame is skipped, its header counted as
+    // InitFrame counts it.
+    private static void DecodeDisplayed(
+        JxlFile file,
+        DecodeLimits limits,
+        Func<int, JxlDecodedFrame, bool> show,
+        CancellationToken cancellationToken
+    )
+    {
+        var codec = file.Header.Codec;
         foreach (var frame in file.Scan.Frames)
         {
-            decoded = JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, state, cancellationToken) ?? decoded;
+            JxlFrameDecoder.RefuseWhatIsNotBuilt(frame.Header, codec.Image);
         }
 
-        return (decoded ?? throw new MalformedFileException("A JPEG XL codestream ends on a frame that is not shown."), extent);
+        var budget = new JxlDecodeBudget(limits);
+        var state = new JxlDecoderState();
+        if (file.Scan.Preview is { } preview)
+        {
+            state.Index = state.Index.Next(preview.Header);
+        }
+
+        int index = 0;
+        foreach (var frame in file.Scan.Frames)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, state, cancellationToken) is not { } decoded)
+            {
+                continue;
+            }
+
+            bool more = !frame.IsDisplayed || show(index++, decoded);
+            foreach (float[] plane in decoded.Color.Concat(decoded.Extra))
+            {
+                budget.Release(plane);
+            }
+
+            if (!more)
+            {
+                return;
+            }
+        }
     }
 
     private static JxlFile Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
@@ -414,12 +504,6 @@ public sealed class JpegXlCodec : IImageCodec
         bool HasJpegReconstruction
     )
     {
-        // One displayed frame, after the LF frames it may take its DC from and the reference-only frames its patches take.
-        public bool IsStill =>
-            Scan
-                .Frames.Take(Scan.Frames.Count - 1)
-                .All(frame => frame.Header.FrameType is JxlFrameType.Dc or JxlFrameType.ReferenceOnly);
-
         private JxlImageMetadata Image => Header.Codec.Image;
 
         public ImageInfo ToImageInfo()

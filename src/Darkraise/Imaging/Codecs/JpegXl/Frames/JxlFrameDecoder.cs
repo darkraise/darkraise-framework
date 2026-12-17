@@ -190,6 +190,10 @@ internal static class JxlFrameDecoder
 
         var planes = modular.Finish(matrices.DcQuant, cancellationToken);
         float[][] color = vardct is not null ? vardct.Render(cancellationToken) : planes.Color;
+        if (vardct is null && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0))
+        {
+            color = FilterModular(header.LoopFilter, color, dimensions, budget, cancellationToken);
+        }
         float[][] extra = planes.Extra;
         bool lateExtra = header.Upsampling != 1 && header.ExtraChannelUpsampling.All(factor => factor == header.Upsampling);
         if (!lateExtra)
@@ -199,14 +203,14 @@ internal static class JxlFrameDecoder
 
         if (patches is not null)
         {
-            int width = (int)dimensions.XSize;
+            int patchWidth = (int)dimensions.XSize;
             int[] extraWidths =
             [
-                .. extra.Select(_ => lateExtra || header.Upsampling == 1 ? width : (int)dimensions.XSizeUpsampled),
+                .. extra.Select(_ => lateExtra || header.Upsampling == 1 ? patchWidth : (int)dimensions.XSizeUpsampled),
             ];
             patches.Apply(
                 color,
-                width,
+                patchWidth,
                 (int)dimensions.YSize,
                 extra,
                 extraWidths,
@@ -259,7 +263,8 @@ internal static class JxlFrameDecoder
             Save(
                 state,
                 header.SaveAsReference,
-                dimensions,
+                (int)dimensions.XSizeUpsampled,
+                (int)dimensions.YSizeUpsampled,
                 keep ? color : Copies(color, budget),
                 keep ? extra : Copies(extra, budget),
                 true,
@@ -292,15 +297,41 @@ internal static class JxlFrameDecoder
             new JxlXybStage(codec.Transform, linear).Apply(color, count, cancellationToken);
         }
 
+        // BlendingStage, in the output encoding: from here on the frame is the image's size.
+        int width = (int)dimensions.XSizeUpsampled;
+        int height = (int)dimensions.YSizeUpsampled;
+        if (JxlBlendingStage.Needed(header))
+        {
+            FromLinear(ref linear, ref color, count, budget, cancellationToken);
+            var (imageWidth, imageHeight) = JxlFrameHeader.DefaultSize(codec, header.IsPreview);
+            (color, extra) = JxlBlendingStage.Apply(
+                header,
+                codec.Image,
+                color,
+                extra,
+                width,
+                height,
+                (int)imageWidth,
+                (int)imageHeight,
+                state.References,
+                budget,
+                cancellationToken
+            );
+            width = (int)imageWidth;
+            height = (int)imageHeight;
+            count = width * height;
+        }
+
         if (saveReference && !header.SaveBeforeColorTransform)
         {
             FromLinear(ref linear, ref color, count, budget, cancellationToken);
-            // WriteToImageBundleStage after the colour transform (and the blending, which phase 10 adds).
+            // WriteToImageBundleStage after the colour transform and the blending.
             bool keep = header.FrameType == JxlFrameType.ReferenceOnly;
             Save(
                 state,
                 header.SaveAsReference,
-                dimensions,
+                width,
+                height,
                 keep ? color : Copies(color, budget),
                 keep ? extra : Copies(extra, budget),
                 false,
@@ -332,7 +363,50 @@ internal static class JxlFrameDecoder
 
         FromLinear(ref linear, ref color, count, budget, cancellationToken);
 
-        return new JxlDecodedFrame((int)dimensions.XSizeUpsampled, (int)dimensions.YSizeUpsampled, color, extra);
+        return new JxlDecodedFrame(width, height, color, extra);
+    }
+
+    // The Gaborish and EPF stages over a modular frame, EPF with ProcessDCGroup's constant sigma. A gray frame's
+    // pipeline carries its plane as all three channels (EPF's distances add the three) and outputs the first.
+    private static float[][] FilterModular(
+        JxlLoopFilter filter,
+        float[][] color,
+        JxlFrameDimensions dimensions,
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
+    )
+    {
+        int width = (int)dimensions.XSize;
+        int height = (int)dimensions.YSize;
+        float[][] planes = color.Length == 3 ? color : [color[0], Copy(color[0]), Copy(color[0])];
+        if (filter.Gaborish)
+        {
+            JxlGaborishStage.Apply(filter, planes, width, height, budget, cancellationToken);
+        }
+
+        if (filter.EpfIterations > 0)
+        {
+            float[] sigma = budget.Allocate<float>(dimensions.XSizeBlocks * dimensions.YSizeBlocks, "EPF sigma");
+            Array.Fill(sigma, JxlEpfSigma.InvSigmaNum / filter.EpfSigmaForModular);
+            JxlEpfStage.Apply(filter, sigma, (int)dimensions.XSizeBlocks, planes, width, height, budget, cancellationToken);
+            budget.Release(sigma);
+        }
+
+        if (color.Length == 3)
+        {
+            return planes;
+        }
+
+        budget.Release(planes[1]);
+        budget.Release(planes[2]);
+        return [planes[0]];
+
+        float[] Copy(float[] plane)
+        {
+            float[] copy = budget.Allocate<float>(plane.Length, "filter plane");
+            plane.CopyTo(copy, 0);
+            return copy;
+        }
     }
 
     // FromLinearStage, once, then a gray output keeps its first plane.
@@ -364,7 +438,8 @@ internal static class JxlFrameDecoder
     private static void Save(
         JxlDecoderState state,
         uint slot,
-        JxlFrameDimensions dimensions,
+        int width,
+        int height,
         float[][] color,
         float[][] extra,
         bool inXyb,
@@ -378,7 +453,7 @@ internal static class JxlFrameDecoder
             Release(saved.Extra, budget);
         }
 
-        saved = new JxlReferenceFrame((int)dimensions.XSizeUpsampled, (int)dimensions.YSizeUpsampled, color, extra, inXyb);
+        saved = new JxlReferenceFrame(width, height, color, extra, inXyb);
     }
 
     private static float[][] Copies(float[][] planes, JxlDecodeBudget budget)
@@ -495,12 +570,12 @@ internal static class JxlFrameDecoder
             cancellationToken
         );
 
-    // The frames this phase of the port decodes: modular frames without a colour transform or with XYB, without
+    // The frames this phase of the port decodes: modular frames without a colour transform or with XYB, with the
     // restoration filters; VarDCT frames, of any number of passes, their DC their own or an LF frame's, XYB (4:4:4),
     // YCbCr with any chroma subsampling, or without a colour transform; LF frames of XYB images. An XYB frame's output
     // encoding (OutputEncoding) is RGB or gray. Reference-only frames of any size, saved before or after the colour
     // transform, and patches from them; splines, noise and spot colours; any frame may be upsampled, its extra channels
-    // too. Every one without crop or blending.
+    // too, cropped, placed and blended.
     public static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
         var output = image.OutputEncoding;
@@ -511,11 +586,6 @@ internal static class JxlFrameDecoder
                 ? "XYB images in this colour encoding"
             : header.FrameType == JxlFrameType.Dc && header.ColorTransform != JxlColorTransform.Xyb
                 ? "LF frames of non-XYB images"
-            : header.Encoding == JxlFrameEncoding.Modular && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0)
-                ? "restoration filters on modular frames"
-            : (header.CustomSizeOrOrigin && header.FrameType != JxlFrameType.ReferenceOnly)
-            || header.Blending.Mode != JxlBlendMode.Replace
-                ? "cropped and blended frames"
             : null;
         if (missing is not null)
         {
