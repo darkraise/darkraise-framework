@@ -38,6 +38,8 @@ public sealed class CssParserTests
         "a{b:{c}; d:{e} f; g:h{i}; j:k}",
         "<ident a>{b:{<ident c>}; <ident d><:>{} <ident g><:><ident h>{} nested{j:<ident k>;}}"
     )]
+    [InlineData("a{b:{c} ! IMPORTANT ; d:{e}}", "<ident a>{b:{<ident c>}!;d:{<ident e>};}")]
+    [InlineData("a{b:{c{d:e} f} g; h:i}", "<ident a>{<ident b><:>{<ident c>{d:<ident e>;}} nested{h:<ident i>;}}")]
     public void A_brace_block_is_a_whole_value_or_a_custom_property_value(string css, string expected) =>
         Assert.Equal(expected, Parse(css));
 

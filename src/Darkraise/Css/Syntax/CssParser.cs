@@ -287,7 +287,9 @@ internal sealed class CssParser
                 // `a:hover { … }` is read again as a rule without reading its block twice.
                 if (token.Kind == CssTokenKind.OpenBrace)
                 {
-                    if (sawBrace || sawOther)
+                    // Only a block that is the whole value is built; any other one fails before its contents are
+                    // read, since the rule read next reads them again (once per enclosing block, otherwise).
+                    if (sawBrace || sawOther || !OnlyImportantFollows(_stream.EndOf(_index)))
                         return null;
                     sawBrace = true;
                 }
@@ -311,6 +313,31 @@ internal sealed class CssParser
 
         string name = custom ? nameToken.Value : AsciiLower(nameToken.Value);
         return new CssDeclaration(name, value, important, _stream.PositionOf(start));
+    }
+
+    // Whether the tokens from index to the declaration's end are whitespace with at most one `!important`.
+    private bool OnlyImportantFollows(int index)
+    {
+        index = SkipWhitespaceFrom(index);
+        if (index < _tokens.Count && _tokens[index] is { Kind: CssTokenKind.Delim, Value: "!" })
+        {
+            index = SkipWhitespaceFrom(index + 1);
+            if (
+                index >= _tokens.Count
+                || _tokens[index] is not { Kind: CssTokenKind.Ident } ident
+                || !ident.Value.Equals("important", StringComparison.OrdinalIgnoreCase)
+            )
+                return false;
+            index = SkipWhitespaceFrom(index + 1);
+        }
+        return index >= _tokens.Count || _tokens[index].Kind is CssTokenKind.Semicolon or CssTokenKind.CloseBrace;
+    }
+
+    private int SkipWhitespaceFrom(int index)
+    {
+        while (index < _tokens.Count && _tokens[index].Kind == CssTokenKind.Whitespace)
+            index++;
+        return index;
     }
 
     private static bool RemoveImportant(List<CssComponentValue> value)
