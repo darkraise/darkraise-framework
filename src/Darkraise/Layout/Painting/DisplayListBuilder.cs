@@ -111,7 +111,7 @@ internal sealed class DisplayListBuilder
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void CollectChild(LayoutBox child, LayoutBox parent, Layer context, LayoutBox? container, List<LayoutBox> path)
     {
-        if (child.Kind is BoxKind.Text or BoxKind.LineBreak)
+        if (child.Kind is BoxKind.Text or BoxKind.LineBreak || child.HidesContent)
             return;
         ComputedStyle style = child.Style;
         string position = child.Position;
@@ -385,7 +385,7 @@ internal sealed class DisplayListBuilder
         }
         foreach (LayoutBox child in box.Children)
         {
-            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || IsLayer(child))
+            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
                 continue;
             PaintBlock(child);
         }
@@ -438,7 +438,7 @@ internal sealed class DisplayListBuilder
         }
         foreach (LayoutBox child in box.Children)
         {
-            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || IsLayer(child))
+            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
                 continue;
             bool clipped = PushOverflowClip(child);
             PaintContent(child);
@@ -467,7 +467,9 @@ internal sealed class DisplayListBuilder
             _hits.Add(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
         if (!style.IsVisible() || box.IsAnonymous || box.Replaced == ReplacedKind.MarkerSymbol)
             return;
-        // A table's background and border are its grid's, without the captions.
+        // A fieldset's start at the middle of a taller legend; a table's are its grid's, without the captions.
+        if (box.DecorationShift > 0)
+            rect = new DisplayRect(rect.X, rect.Y + box.DecorationShift, rect.Width, rect.Height - box.DecorationShift);
         if (box.Table is not null)
             rect = new DisplayRect(
                 box.PaintX + box.GridArea.X,

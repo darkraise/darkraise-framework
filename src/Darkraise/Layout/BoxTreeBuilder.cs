@@ -158,6 +158,41 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
         if (kind != BoxKind.Inline)
             Fix(box);
+        if (name == "fieldset" && !box.ChildrenInline && !style.IsFlexContainer() && !style.IsGridContainer())
+            box.Legend = box.Children.Find(child =>
+                child.Element is { LocalName: "legend" } && child.Kind == BoxKind.Block && !child.IsOutOfFlow
+            );
+        else if (name == "details" && !element.HasAttribute("open"))
+            HideContent(element, box);
+    }
+
+    // A closed details element shows its first summary child; the rest goes after it into the box of no height that
+    // painting skips (Chrome's content slot, which comes after the summary whatever the order of the children).
+    private static void HideContent(HtmlElement details, LayoutBox box)
+    {
+        HtmlElement? summary = null;
+        for (
+            HtmlElement? child = details.FirstElementChild;
+            child is not null && summary is null;
+            child = child.NextElementSibling
+        )
+            if (child.LocalName == "summary")
+                summary = child;
+        LayoutBox? shown = summary is null ? null : box.Children.Find(child => ReferenceEquals(child.Element, summary));
+        var content = new LayoutBox(BoxKind.Block, box.Style, null)
+        {
+            IsAnonymous = true,
+            HidesContent = true,
+            ChildrenInline = box.ChildrenInline,
+        };
+        foreach (LayoutBox child in box.Children)
+            if (!ReferenceEquals(child, shown))
+                content.Children.Add(child);
+        box.Children.Clear();
+        if (shown is not null)
+            box.Children.Add(shown);
+        box.Children.Add(content);
+        box.ChildrenInline = false;
     }
 
     private void Fix(LayoutBox box)

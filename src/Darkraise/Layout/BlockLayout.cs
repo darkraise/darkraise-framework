@@ -74,6 +74,8 @@ internal static class BlockLayout
     {
         context.BoxLayouts++;
         Sizing sizing = Size(box, cbWidth, cbHeight, context, shrinkToFit, formattingRoot, contentWidth, contentHeight);
+        if (box.Legend is { } legend)
+            PlaceLegend(box, legend, ref sizing, context);
         var top = MarginSet.Of(box.Margin.Top);
         MarginSet pending = default;
         float content;
@@ -205,7 +207,7 @@ internal static class BlockLayout
         box.Width = used + bpWidth;
 
         // Heights: a percentage needs a definite containing block height.
-        float? specifiedHeight = anonymous ? null : style.LengthOrNull(BoxStyles.Height, cbHeight);
+        float? specifiedHeight = anonymous ? (box.HidesContent ? 0 : null) : style.LengthOrNull(BoxStyles.Height, cbHeight);
         if (specifiedHeight is { } h && borderBox)
             specifiedHeight = Math.Max(0, h - bpHeight);
         specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
@@ -243,6 +245,29 @@ internal static class BlockLayout
             CanCollapseTop = !root && border.Top == 0 && padding.Top == 0,
             CanCollapseBottom = !root && border.Bottom == 0 && padding.Bottom == 0,
         };
+    }
+
+    // A fieldset's rendered legend: shrink-to-fit at the content box's inline start, in the block-start border, which is
+    // centred on it when it is taller (the space past the border is added to the padding) and centres it otherwise.
+    // Chrome drops the legend's top margin.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlaceLegend(LayoutBox box, LayoutBox legend, ref Sizing sizing, LayoutContext context)
+    {
+        Layout(legend, sizing.Used, null, context, shrinkToFit: true, formattingRoot: true);
+        legend.X = box.ContentLeft + legend.Margin.Left;
+        float space = legend.Height + legend.Margin.Bottom;
+        float border = box.Border.Top;
+        if (space <= border)
+        {
+            legend.Y = BoxStyles.Snap((border - space) / 2);
+            box.DecorationShift = 0;
+            return;
+        }
+        legend.Y = 0;
+        box.DecorationShift = Math.Max(0, BoxStyles.Snap((legend.Height - border) / 2));
+        box.Padding = box.Padding with { Top = box.Padding.Top + space - border };
+        sizing.BpHeight += space - border;
+        sizing.CanCollapseTop = false;
     }
 
     private static bool LinesCollapseThrough(LayoutBox box)
@@ -320,6 +345,8 @@ internal static class BlockLayout
         allThrough = true;
         foreach (LayoutBox child in box.Children)
         {
+            if (ReferenceEquals(child, box.Legend))
+                continue;
             // An out-of-flow box only notes where it would have started; Positioning lays it out.
             if (child.IsOutOfFlow)
             {
@@ -374,7 +401,7 @@ internal static class BlockLayout
     internal static bool EstablishesFormattingContext(LayoutBox box)
     {
         if (box.IsAnonymous)
-            return false;
+            return box.HidesContent;
         ComputedStyle style = box.Style;
         return box.IsScrollContainer
             || style.Keyword(BoxStyles.Display)
@@ -540,7 +567,7 @@ internal static class BlockLayout
         float max = 0;
         foreach (LayoutBox child in box.Children)
         {
-            if (child.IsOutOfFlow)
+            if (child.IsOutOfFlow || child.HidesContent)
                 continue;
             (float childMin, float childMax) = Intrinsic(child, context);
             min = Math.Max(min, childMin);

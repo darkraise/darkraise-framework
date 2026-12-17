@@ -133,6 +133,16 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A table's grid, its border box without the captions, relative to the table's border box.
     internal LayoutRect GridArea { get; set; }
 
+    // A fieldset's rendered legend (HTML §15.3.13): laid out in the block-start border, outside its children's flow.
+    internal LayoutBox? Legend { get; set; }
+
+    // How far below its border box's top a fieldset paints its background and border: to the middle of a taller legend.
+    internal float DecorationShift { get; set; }
+
+    // The anonymous box holding a closed details element's content (Chrome's content slot under content-visibility:
+    // hidden): a formatting context of no height and no intrinsic size, laid out but never painted or hit.
+    internal bool HidesContent { get; init; }
+
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
 
