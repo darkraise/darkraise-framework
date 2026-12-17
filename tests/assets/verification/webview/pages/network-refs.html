@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Weekly render report</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body {
+    margin: 0;
+    padding: 24px 32px;
+    font: 15px/1.5 "Inter", system-ui, sans-serif;
+    color: #1d2433;
+    background: #f7f8fa;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  .summary { display: flex; gap: 16px; margin: 16px 0 24px; }
+  .stat { flex: 1; padding: 14px 16px; background: #fff; border: 1px solid #e2e5eb; border-radius: 8px; }
+  .stat b { display: block; font-size: 24px; }
+  .stat span { color: #6b7385; }
+  .chart { height: 220px; display: grid; place-items: center; background: #fff; border: 1px dashed #c8cdd6; border-radius: 8px; color: #8a92a3; }
+  .cover { display: block; margin-top: 24px; background: #e7e9ee; }
+  a.button {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 6px 14px;
+    border-radius: 6px;
+    background: #2d5be3;
+    color: #fff;
+    text-decoration: none;
+    transition: background-color 0.2s ease;
+  }
+  a.button:hover { background: #1f47c4; }
+</style>
+</head>
+<body>
+  <h1>Weekly render report</h1>
+  <p>Week 51. Render farm totals for the harbour scene.</p>
+  <div class="summary">
+    <div class="stat"><b>1,284</b><span>frames rendered</span></div>
+    <div class="stat"><b>37 h</b><span>farm time</span></div>
+    <div class="stat"><b>12</b><span>failed jobs</span></div>
+  </div>
+  <div class="chart" id="chart">Frames per day (the chart needs Chart.js)</div>
+  <img class="cover" src="https://picsum.photos/400" alt="Cover image" width="400" height="300">
+  <a class="button" href="https://example.com/farm">Open the farm dashboard</a>
+</body>
+</html>

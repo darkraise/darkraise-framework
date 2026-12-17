@@ -1,0 +1,10 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    { "name": "scripted-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true },
+    {
+      "name": "open-frame-3", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "click": "#strip > li:nth-child(3) > button" }]
+    }
+  ]
+}

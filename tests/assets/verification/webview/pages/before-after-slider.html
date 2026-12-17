@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Before / after slider</title>
+<style>
+  body { margin: 0; padding: 24px; background: #20232a; color: #e8e8ea; font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 16px; font-weight: 600; }
+  .compare {
+    --pos: 50%;
+    position: relative;
+    width: 960px;
+    height: 640px;
+    border-radius: 6px;
+    overflow: hidden;
+    user-select: none;
+  }
+  .compare img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .compare .after { clip-path: inset(0 0 0 var(--pos)); }
+  .divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--pos);
+    width: 2px;
+    margin-left: -1px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+  }
+  .tag {
+    position: absolute;
+    top: 12px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.55);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .tag.left { left: 12px; }
+  .tag.right { right: 12px; }
+  .controls { display: flex; align-items: center; gap: 12px; width: 960px; margin-top: 14px; }
+  .controls input[type=range] { flex: 1; accent-color: #f0b429; }
+  output { min-width: 4ch; text-align: right; }
+</style>
+</head>
+<body>
+  <h1>Lighting: drag to compare</h1>
+  <div class="compare" id="compare">
+    <img class="before" src="../assets/compare/before.png" alt="Before" width="960" height="640">
+    <img class="after" src="../assets/compare/after.png" alt="After" width="960" height="640">
+    <div class="divider"></div>
+    <span class="tag left">Before</span>
+    <span class="tag right">After</span>
+  </div>
+  <div class="controls">
+    <label for="slider">Position</label>
+    <input type="range" id="slider" min="0" max="100" value="50"
+           oninput="document.getElementById('compare').style.setProperty('--pos', this.value + '%'); document.getElementById('readout').textContent = this.value + '%'">
+    <output id="readout" for="slider">50%</output>
+  </div>
+</body>
+</html>

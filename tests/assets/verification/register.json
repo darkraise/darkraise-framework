@@ -1394,6 +1394,20 @@
       "pathGlob": "fuzz/games-zl-chunks/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "webview.pages",
+      "kind": "corpus",
+      "requirementIds": [
+        "webview asked 6",
+        "webview asked 7"
+      ],
+      "owningDoc": "webview/README.md",
+      "pathGlob": "webview/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "written for the webview programme: the corpus pages by hand (dense-2000.html and report-worst.html generated once), the blind pages by agents given only an ordinary request; images drawn by tools/webview/make_assets.py (Pillow 12.3.0, a Display P3 profile written from the published primaries) and WebBox.ttf by tools/webview/make_box_font.py (fontTools 4.69.1); no outside file",
+      "passCriteriaRef": "webview/README.md"
     }
   ]
 }
