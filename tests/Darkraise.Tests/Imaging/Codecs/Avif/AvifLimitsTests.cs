@@ -363,8 +363,9 @@ public sealed class AvifLimitsTests
         }
     }
 
-    // A case left as a Git LFS pointer fails when DARKRAISE_CONFORMANCE_GATES names the gates to run, as the CI jobs
-    // do, and is skipped otherwise, as a filtered tools/test.sh run on a checkout without LFS is.
+    // A case left as a Git LFS pointer (these corpora are the commit gate's) fails when DARKRAISE_CONFORMANCE_GATES
+    // names the commit gate, as the CI jobs do, and is skipped otherwise, as in a filtered tools/test.sh run on a
+    // checkout without LFS.
     private static void Fetched(byte[] file, string corpus)
     {
         if (!file.AsSpan().StartsWith("version https://git-lfs"u8))
@@ -373,6 +374,8 @@ public sealed class AvifLimitsTests
         ConformanceGates gates = ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"));
         if (gates is ConformanceGates.Unknown unknown)
             Assert.Fail($"unknown gate {unknown.Name} in DARKRAISE_CONFORMANCE_GATES");
+        if (gates is ConformanceGates.Only only && !only.Gates.Contains(AssetGate.Commit))
+            Assert.Skip("gate commit not selected");
         if (gates is ConformanceGates.Only)
             Assert.Fail(missing);
         Assert.Skip(missing);
