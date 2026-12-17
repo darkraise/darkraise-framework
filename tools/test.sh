@@ -12,7 +12,8 @@
 #   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
 #   tools/test.sh --project editor --shard Darkraise.Imaging.Editor.Tests.Panels   one namespace (exact; repeatable)
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
-#   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800)
+#   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800); a whole
+#                                                  Darkraise.Tests.Git run under another session's load takes ~26 min: give it 3600
 #   tools/test.sh --trx <dir>                      also write one TRX file per test process into <dir>
 #   tools/test.sh --junit <dir>                    also write one JUnit XML file per test process into <dir>
 #   tools/test.sh --raw                            also print the untouched test output

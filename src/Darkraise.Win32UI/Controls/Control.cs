@@ -33,6 +33,14 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public static event Action<Control>? ConstructedForHostTest;
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: from this call on, creating a real window handle throws instead, as it
+    /// does in this framework's own test suite. A host's test assembly calls it once, before any test builds a control,
+    /// so a test that would create an HWND on a worker thread with no message pump fails at that call. One-way: nothing
+    /// disarms the ban again.
+    /// </summary>
+    public static void DisallowHandleCreationForHostTest() => NativeWindow.DisallowHandleCreation = true;
+
     protected Control()
     {
         ConstructedForHostTest?.Invoke(this);
@@ -388,6 +396,13 @@ public abstract partial class Control : IDisposable
     }
 
     public Rectangle Bounds => new(X, Y, Width, Height);
+
+    /// <summary>
+    /// Maps a point in this control's local space to its window's client space, in logical pixels, through every
+    /// parent's offset and child render transform (scrolling, zoom). For tools that drive a window from outside.
+    /// </summary>
+    public (float X, float Y) PointToWindow(float localX, float localY) => CoordinateMapper.ToWindow(this, localX, localY);
+
     public Margin Margin
     {
         get => _margin;
@@ -434,6 +449,20 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    /// <summary>Whether this control and every ancestor up to the root are <see cref="Visible"/>.</summary>
+    internal bool IsVisibleInTree
+    {
+        get
+        {
+            for (var control = this; control is not null; control = control.Parent)
+            {
+                if (!control.Visible)
+                    return false;
+            }
+            return true;
+        }
+    }
+
     /// <summary>Sets <see cref="Visible"/> without asking the host for a layout, for a container that
     /// flips several children as one structural change and then lays itself out once. Returns whether
     /// the value changed.</summary>
@@ -443,10 +472,17 @@ public abstract partial class Control : IDisposable
             return false;
         _visible = value;
         (Parent as ContainerControl)?.InvalidatePaintSummary();
+        if (!value)
+            OwnerWindow?.InputRouter?.FocusMayBeLost();
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
-            NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
+            NativeMethods.ShowWindow(
+                Handle,
+                value
+                    ? (Window.DrivenWithoutFocus ? NativeConstants.SW_SHOWNA : NativeConstants.SW_SHOW)
+                    : NativeConstants.SW_HIDE
+            );
         return true;
     }
 
@@ -501,7 +537,7 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// Alpha multiplier applied when this control (and its descendants) are painted.
     /// Range: 0.0 (fully transparent) to 1.0 (fully opaque, default).
-    /// Values are clamped. Setting this property calls <see cref="Invalidate"/>.
+    /// Values are clamped. Setting this property calls <see cref="Invalidate()"/>.
     /// </summary>
     public float Opacity
     {
@@ -540,9 +576,11 @@ public abstract partial class Control : IDisposable
     /// BackgroundColor, a HostSurfaceOverride) — the <see cref="HostSurface"/> caches stamp
     /// against it, mirroring the <see cref="ThemeManager.Generation"/> staleness pattern.
     /// </summary>
-    internal static int HostSurfaceGeneration { get; private set; }
+    private static int _hostSurfaceGeneration;
 
-    internal static void InvalidateHostSurfaces() => HostSurfaceGeneration++;
+    internal static int HostSurfaceGeneration => Volatile.Read(ref _hostSurfaceGeneration);
+
+    internal static void InvalidateHostSurfaces() => Interlocked.Increment(ref _hostSurfaceGeneration);
 
     private SurfaceLevel _hostSurfaceCache;
     private int _hostSurfaceStamp = -1;
@@ -1821,7 +1859,7 @@ public abstract partial class Control : IDisposable
     // ── Rendering helpers ──
 
     /// <summary>
-    /// Test seam: how many times <see cref="Invalidate"/> has run on this control. A repaint request has no other
+    /// Test seam: how many times <see cref="Invalidate()"/> has run on this control. A repaint request has no other
     /// observable without a live HWND, so this is what lets a test pin that a paint-only setter repaints.
     /// </summary>
     internal int InvalidateCountForTest { get; private set; }
@@ -1836,6 +1874,35 @@ public abstract partial class Control : IDisposable
         else if (Handle != IntPtr.Zero)
         {
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
+    }
+
+    /// <summary>
+    /// Repaints only <paramref name="localBounds"/> (local logical coordinates), rounded outward to whole pixels and
+    /// clipped to this control's box and its clipping ancestors, with no overscan. Escalates to the whole window where
+    /// <see cref="Invalidate()"/> does; an empty result invalidates nothing.
+    /// </summary>
+    public void Invalidate(RectangleF localBounds)
+    {
+        InvalidateCountForTest++;
+        var left = Math.Max(0, (int)MathF.Floor(localBounds.Left));
+        var top = Math.Max(0, (int)MathF.Floor(localBounds.Top));
+        var right = Math.Min(Width, (int)MathF.Ceiling(localBounds.Right));
+        var bottom = Math.Min(Height, (int)MathF.Ceiling(localBounds.Bottom));
+        if (right <= left || bottom <= top)
+            return;
+
+        if (IsVisualNode)
+        {
+            InvalidateVisualNode(new Rectangle(left, top, right - left, bottom - top));
+        }
+        else if (Handle != IntPtr.Zero)
+        {
+            var rect = new RECT(left, top, right, bottom);
+            unsafe
+            {
+                NativeMethods.InvalidateRect(Handle, (IntPtr)(&rect), false);
+            }
         }
     }
 
@@ -1871,11 +1938,17 @@ public abstract partial class Control : IDisposable
     private static List<ContainerControl>? _batchedHosts;
 
     /// <summary>
-    /// Runs <paramref name="body"/> with host-layout requests coalesced: each distinct host requested
-    /// inside is laid out once, in request order, when the outermost batch ends. A tree-wide pass such as
-    /// theme propagation would otherwise relayout the whole window once per node that asks.
+    /// Runs <paramref name="body"/> with host layouts coalesced. The layouts controls request of their render host while
+    /// the body runs (a <see cref="Visible"/> flip, a changed desired size, a theme change) are held back, and when the
+    /// outermost batch ends each distinct host that was asked is laid out once, in the order first asked. Without it, a
+    /// change that touches many controls of one window, such as showing one page and hiding another, or a tree-wide
+    /// pass such as theme propagation, lays the window out once per control. Inside the body, sizes are still those of
+    /// the last layout. Batches nest: an inner batch's hosts wait for the outermost one. The held layouts run even when
+    /// the body throws, before the exception leaves this method. Call it on the UI thread; each thread batches its own
+    /// requests.
     /// </summary>
-    internal static void BatchHostLayouts(Action body)
+    /// <param name="body">The changes to make with their host layouts coalesced.</param>
+    public static void BatchHostLayouts(Action body)
     {
         _hostLayoutBatchDepth++;
         try
@@ -1899,7 +1972,7 @@ public abstract partial class Control : IDisposable
     }
 
     /// <summary>Lays <paramref name="host"/> out now, or once at the end of the current <see cref="BatchHostLayouts"/>.</summary>
-    internal static void LayoutHost(ContainerControl host)
+    public static void LayoutHost(ContainerControl host)
     {
         if (_hostLayoutBatchDepth == 0)
         {
@@ -1931,6 +2004,24 @@ public abstract partial class Control : IDisposable
         }
         if (OwnerWindow is { } window)
             LayoutHost(window);
+    }
+
+    /// <summary>
+    /// True when the control and everything it lies in is <see cref="Visible"/>: false on a page that is hidden, where
+    /// an animation has nobody to play for.
+    /// </summary>
+    public bool IsShownInWindow
+    {
+        get
+        {
+            for (Control? control = this; control is not null and not Window; control = control.Parent)
+            {
+                if (!control.Visible)
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>The active theme's tokens.</summary>
@@ -2105,7 +2196,7 @@ public abstract partial class Control : IDisposable
     /// </summary>
     internal virtual void SyncBoxStyleToState() { }
 
-    private void InvalidateVisualNode()
+    private void InvalidateVisualNode(Rectangle? local = null)
     {
         SyncBoxStyleToState();
         bool wholeWindow = false;
@@ -2133,7 +2224,14 @@ public abstract partial class Control : IDisposable
             return;
         }
 
-        if (ComputeDirtyExtent(window) is { } extent)
+        if (
+            (
+                local is { } part
+                    ? ToWindow(window, part.X + X, part.Y + Y, part.Right + X, part.Bottom + Y)
+                    : ComputeDirtyExtent(window)
+            ) is
+            { } extent
+        )
         {
             window.InvalidateRegion(extent);
             LastInvalidationForHostTest = new InvalidationForHostTest(extent.X, extent.Y, extent.Width, extent.Height, false);
@@ -2175,6 +2273,13 @@ public abstract partial class Control : IDisposable
         top -= overscan.Top;
         right += overscan.Right;
         bottom += overscan.Bottom;
+        return ToWindow(window, left, top, right, bottom);
+    }
+
+    // Carries a rectangle in the parent's coordinates to the window's, cut to every clipping ancestor; null when
+    // nothing of it can be on screen.
+    private Rectangle? ToWindow(Window window, int left, int top, int right, int bottom)
+    {
         Control node = this;
         while (true)
         {

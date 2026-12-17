@@ -1,0 +1,22 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "darkraise tools/assets/fixtures.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nome": "triangle",
+      "memitive#": [
+              ],
+      "max": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "e": "VECAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8="
+ }
+  ]
+}

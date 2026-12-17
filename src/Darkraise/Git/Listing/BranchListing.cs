@@ -19,6 +19,15 @@ public sealed record BranchInfo(
 
 public sealed record RemoteInfo(string Name, string? FetchUrl, string? PushUrl);
 
+public sealed record BranchListingOptions
+{
+    // False skips git's ahead and behind counts, which walk history for every branch: Ahead and Behind are then 0 and
+    // UpstreamGone is read from the listing itself.
+    public bool IncludeTracking { get; init; } = true;
+}
+
+public readonly record struct BranchTracking(int Ahead, int Behind, bool Gone);
+
 public static partial class GitListing
 {
     private const string LocalPrefix = "refs/heads/";
@@ -28,9 +37,79 @@ public static partial class GitListing
     private const string BranchFormat =
         "--format=%(refname)%00%(objectname)%00%(HEAD)%00%(upstream)%00%(upstream:track,nobracket)%00%(worktreepath)%00%(symref)%00";
 
-    private const int BranchFieldCount = 7;
+    private const string UntrackedBranchFormat =
+        "--format=%(refname)%00%(objectname)%00%(HEAD)%00%(upstream)%00%(worktreepath)%00%(symref)%00";
+
+    private const string TrackingFormat = "--format=%(refname)%00%(upstream:track,nobracket)%00";
+
+    private static readonly string[] NoUpstreamErrors =
+    [
+        "fatal: no upstream configured",
+        "fatal: HEAD does not point to a branch",
+        "fatal: no such branch:",
+    ];
+
+    public static Task<IReadOnlyList<BranchInfo>> BranchesAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken = default
+    ) => BranchesAsync(runner, layout, null, cancellationToken);
 
     public static async Task<IReadOnlyList<BranchInfo>> BranchesAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        BranchListingOptions? options,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        var includeTracking = (options ?? new BranchListingOptions()).IncludeTracking;
+
+        var output = await ReadTextAsync(
+                runner,
+                layout,
+                ["for-each-ref", includeTracking ? BranchFormat : UntrackedBranchFormat, "refs/heads", "refs/remotes"],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return ParseBranches(output, includeTracking);
+    }
+
+    // Ahead, behind and gone for the named branches only (full ref names), in one run; a requested name that is no ref
+    // is left out of the map.
+    public static async Task<IReadOnlyDictionary<string, BranchTracking>> TrackingAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        IReadOnlyList<string> branchRefs,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(branchRefs);
+        var tracking = new Dictionary<string, BranchTracking>(StringComparer.Ordinal);
+        if (branchRefs.Count == 0)
+            return tracking;
+
+        var output = await ReadTextAsync(runner, layout, ["for-each-ref", TrackingFormat, .. branchRefs], cancellationToken)
+            .ConfigureAwait(false);
+        // for-each-ref patterns also match refs below a name, so only exact names are kept.
+        var requested = new HashSet<string>(branchRefs, StringComparer.Ordinal);
+        var parts = output.Split('\0');
+        for (var start = 0; start + 1 < parts.Length; start += 2)
+        {
+            var name = parts[start].StartsWith('\n') ? parts[start][1..] : parts[start];
+            if (!requested.Contains(name))
+                continue;
+            var (ahead, behind, gone) = ParseTrack(parts[start + 1]);
+            tracking[name] = new BranchTracking(ahead, behind, gone);
+        }
+        return tracking;
+    }
+
+    // Null when HEAD has nothing to compare with: no upstream, a detached or unborn HEAD, or an upstream that is gone.
+    public static async Task<BranchTracking?> HeadTrackingAsync(
         GitRunner runner,
         RepositoryLayout layout,
         CancellationToken cancellationToken = default
@@ -38,15 +117,27 @@ public static partial class GitListing
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
-
-        var output = await ReadTextAsync(
-                runner,
-                layout,
-                ["for-each-ref", BranchFormat, "refs/heads", "refs/remotes"],
+        var result = await runner
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]),
                 cancellationToken
             )
             .ConfigureAwait(false);
-        return ParseBranches(output);
+        if (!result.Success)
+        {
+            if (NoUpstreamErrors.Any(error => result.StandardError.Contains(error, StringComparison.Ordinal)))
+                return null;
+            throw new GitCommandException(result);
+        }
+        // "<ahead>\t<behind>\n"
+        var counts = result.OutputText.Split('\t', StringSplitOptions.TrimEntries);
+        if (
+            counts.Length != 2
+            || !int.TryParse(counts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ahead)
+            || !int.TryParse(counts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var behind)
+        )
+            throw new FormatException($"Unexpected rev-list output: {result.OutputText}");
+        return new BranchTracking(ahead, behind, false);
     }
 
     public static async Task<IReadOnlyList<RemoteInfo>> RemotesAsync(
@@ -62,32 +153,38 @@ public static partial class GitListing
         return ParseRemotes(output);
     }
 
-    internal static IReadOnlyList<BranchInfo> ParseBranches(string output)
+    internal static IReadOnlyList<BranchInfo> ParseBranches(string output, bool includeTracking = true)
     {
         var branches = new List<BranchInfo>();
         if (output.Length == 0)
             return branches;
+        var fieldCount = includeTracking ? 7 : 6;
+        var worktreeField = includeTracking ? 5 : 4;
+        var symrefField = includeTracking ? 6 : 5;
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        var upstreams = new List<string>();
 
         // The NUL ending the last field is the separator; the newline for-each-ref adds after a record leads the
         // next record's first field, so the output ends with a group that is only that newline.
         var parts = output.Split('\0');
-        for (var start = 0; start < parts.Length; start += BranchFieldCount)
+        for (var start = 0; start < parts.Length; start += fieldCount)
         {
             var fields = parts.AsSpan(start);
-            if (fields.Length < BranchFieldCount)
+            if (fields.Length < fieldCount)
             {
                 if (fields.Length == 1 && fields[0] == "\n")
                     break;
                 throw new FormatException($"Unexpected for-each-ref output: {string.Join('\0', fields.ToArray())}");
             }
 
+            var fullName = fields[0].StartsWith('\n') ? fields[0][1..] : fields[0];
+            listed.Add(fullName);
             // A symbolic ref such as refs/remotes/origin/HEAD only points at another branch.
-            if (fields[6].Length > 0)
+            if (fields[symrefField].Length > 0)
                 continue;
 
-            var fullName = fields[0].StartsWith('\n') ? fields[0][1..] : fields[0];
             var isRemote = fullName.StartsWith(RemotePrefix, StringComparison.Ordinal);
-            var (ahead, behind, gone) = ParseTrack(fields[4]);
+            var (ahead, behind, gone) = includeTracking ? ParseTrack(fields[4]) : (0, 0, false);
             branches.Add(
                 new BranchInfo(
                     ShortName(fullName),
@@ -99,9 +196,24 @@ public static partial class GitListing
                     ahead,
                     behind,
                     gone,
-                    fields[5].Length == 0 ? null : NormalizePath(fields[5])
+                    fields[worktreeField].Length == 0 ? null : NormalizePath(fields[worktreeField])
                 )
             );
+            upstreams.Add(fields[3]);
+        }
+        if (includeTracking)
+            return branches;
+
+        // Only a branch upstream can be known gone from the listing: another upstream (refs/custom/x, say) was never in
+        // it, so it is not called gone.
+        for (var i = 0; i < branches.Count; i++)
+        {
+            var upstream = upstreams[i];
+            var isBranch =
+                upstream.StartsWith(LocalPrefix, StringComparison.Ordinal)
+                || upstream.StartsWith(RemotePrefix, StringComparison.Ordinal);
+            if (isBranch && !listed.Contains(upstream))
+                branches[i] = branches[i] with { UpstreamGone = true };
         }
         return branches;
     }

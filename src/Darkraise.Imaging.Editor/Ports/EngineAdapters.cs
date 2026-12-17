@@ -74,6 +74,9 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
 {
     private readonly DocumentManager _manager;
     private readonly Document _document;
+
+    /// <summary>The engine document behind the surface, for this package's own readers (<see cref="LayerPixels"/>).</summary>
+    internal Document Document => _document;
     private readonly DocumentLayerTreeSource _layers;
     private readonly DocumentLayerScrubPort _layerScrub;
     private readonly DocumentShapePort _shapes;

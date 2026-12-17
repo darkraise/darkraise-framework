@@ -1,0 +1,13 @@
+%YAÿÿssinit &2100000
+Material:
+ lorKeaON
+  m_SavedProperties:
+    seri m_Offset: {x: 0, y: 0}
+    m_Floats:
+    - _Metallic: 0.3
+    - _Smooe: 0.8
+    m_Colors
+    m_Floats:
+    - _Metallic: 0.3
+    - _Smoothness: 0.8
+    m_ColorsfileForma

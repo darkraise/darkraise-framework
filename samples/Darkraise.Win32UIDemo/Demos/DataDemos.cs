@@ -1857,6 +1857,38 @@ internal static class DataDemos
             )
         );
 
+        // ── Cut rows: a row whose name or description the tree's width cuts short offers both whole in a tooltip
+        // when the pointer rests on it; a row shown whole offers none. ──
+        var narrow = new TreeView { Width = 220, Height = 120 };
+        narrow.Nodes.Add(
+            new TreeNode
+            {
+                Text = "Painted",
+                Icon = IconKind.Palette,
+                Description = "Assets/Props/Crates/Materials/crate-painted.mat · Opaque",
+            }
+        );
+        narrow.Nodes.Add(
+            new TreeNode
+            {
+                Text = "The material 'Painted' is remapped to a GUID no file of the project has",
+                Icon = IconKind.FileWarning,
+            }
+        );
+        narrow.Nodes.Add(new TreeNode { Text = "Shown whole", Icon = IconKind.Check });
+        narrow.RefreshNodes();
+        stack.Add(
+            Section(
+                "Cut rows (hover for the whole name and description)",
+                """
+                var narrow = new TreeView { Width = 220 };
+                narrow.Nodes.Add(new TreeNode { Text = "Painted", Description = "Assets/Props/Crates/Materials/crate-painted.mat" });
+                // A row the width cuts short offers its whole name and description in a tooltip.
+                """,
+                narrow
+            )
+        );
+
         // ── Solution-Explorer-style: project/folder icons, multi-select, F2 rename. ──
         var solution = new TreeView
         {

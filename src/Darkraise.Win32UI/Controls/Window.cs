@@ -34,7 +34,13 @@ public partial class Window : ContainerControl
     /// The application's main window. Defaults to the first window shown; drives
     /// <see cref="ShutdownMode.OnMainWindowClose"/>.
     /// </summary>
-    public static Window? MainWindow { get; set; }
+    public static Window? MainWindow
+    {
+        get => Volatile.Read(ref _mainWindow);
+        set => Volatile.Write(ref _mainWindow, value);
+    }
+
+    private static Window? _mainWindow;
 
     /// <summary>Number of open windows participating in application lifetime.</summary>
     public static int OpenWindowCount => _openWindows.Count;
@@ -50,7 +56,7 @@ public partial class Window : ContainerControl
         if (!ParticipatesInShutdown || _openWindows.Contains(this))
             return;
         _openWindows.Add(this);
-        MainWindow ??= this;
+        Interlocked.CompareExchange(ref _mainWindow, this, null);
     }
 
     internal void RegisterLive()
@@ -70,9 +76,7 @@ public partial class Window : ContainerControl
     {
         if (!_openWindows.Remove(window))
             return false;
-        var wasMain = ReferenceEquals(MainWindow, window);
-        if (wasMain)
-            MainWindow = null;
+        var wasMain = ReferenceEquals(Interlocked.CompareExchange(ref _mainWindow, null, window), window);
         return ShouldExitAfterClose(ShutdownMode, wasMain, _openWindows.Count);
     }
 
@@ -423,7 +427,10 @@ public partial class Window : ContainerControl
         _charSwallow.OnKeyDown();
         // The window already offered a key it forwards to the EDIT; offering it again would run every
         // handler twice.
-        if (_keyDivertedToEdit || !OfferKeyDownToPreview(keyCode))
+        if (_keyDivertedToEdit)
+            return false;
+        bool byPointer = !FocusedControlYieldsKeys && _inputRouter?.HandleKeyboardPointerKey(keyCode) == true;
+        if (!byPointer && !OfferKeyDownToPreview(keyCode))
             return false;
         _charSwallow.OnKeyDownSwallowed();
         return true;
@@ -553,6 +560,7 @@ public partial class Window : ContainerControl
                         | NativeConstants.SWP_NOSIZE
                         | NativeConstants.SWP_NOZORDER
                         | NativeConstants.SWP_FRAMECHANGED
+                        | DrivenNoActivate
                 );
                 FillChildren();
                 InvalidateVisual();
@@ -713,6 +721,13 @@ public partial class Window : ContainerControl
     {
         if (Handle == IntPtr.Zero)
             return;
+        if (DrivenWithoutFocus)
+        {
+            // A driven process beside a person at work: noted as the active window, neither shown nor raised.
+            TakeForeground(Handle);
+            return;
+        }
+
         NativeMethods.ShowWindow(Handle, NativeMethods.IsIconic(Handle) ? NativeConstants.SW_RESTORE : NativeConstants.SW_SHOW);
         Visible = true;
         NativeMethods.SetForegroundWindow(Handle);
@@ -846,6 +861,9 @@ public partial class Window : ContainerControl
         // The NOACTIVATE arm matters: SetWindowPos activates unless asked not to, and it does so even
         // on a window that has not been shown yet — measured, this call alone took the foreground
         // before ShowWindow ran, which would leave SW_SHOWNOACTIVATE below with nothing to prevent.
+        WindowShowMode showMode = DrivenShowMode(ShowMode);
+        if (DrivenCloaked && DrivenWithoutFocus && DrivenPopupsOffScreen && !TryCloak())
+            showMode = WindowShowMode.Hidden;
         if (_titleBar is not null)
             NativeMethods.SetWindowPos(
                 Handle,
@@ -858,14 +876,14 @@ public partial class Window : ContainerControl
                     | NativeConstants.SWP_NOSIZE
                     | NativeConstants.SWP_NOZORDER
                     | NativeConstants.SWP_FRAMECHANGED
-                    | (ShowMode is WindowShowMode.Activated or WindowShowMode.Maximized ? 0u : NativeConstants.SWP_NOACTIVATE)
+                    | (showMode is WindowShowMode.Activated or WindowShowMode.Maximized ? 0u : NativeConstants.SWP_NOACTIVATE)
             );
 
         // SW_SHOWNOACTIVATE suppresses activation but NOT visibility — a window shown that way still
         // appears over whatever the user is looking at, which is why Hidden exists as its own mode.
         NativeMethods.ShowWindow(
             Handle,
-            ShowMode switch
+            showMode switch
             {
                 WindowShowMode.Hidden => NativeConstants.SW_HIDE,
                 WindowShowMode.Inactive => NativeConstants.SW_SHOWNOACTIVATE,
@@ -1139,9 +1157,10 @@ public partial class Window : ContainerControl
         }
 
         var bodyBounds = new Rectangle(0, top, clientW, clientH - top);
+        // A hidden child keeps its last bounds: showing it requests the layout that places it.
         foreach (var child in Children)
         {
-            if (child == _titleBar)
+            if (child == _titleBar || !child.Visible)
                 continue;
             child.ArrangeOverride(bodyBounds);
         }
@@ -1612,7 +1631,7 @@ public partial class Window : ContainerControl
         if (msg == WM_FORWARD_ACTIVATION)
         {
             if (ModalForwarding.Target(this, IsMinimized, IsEnabledWindow, NativeMethods.IsWindow) is { } target)
-                NativeMethods.SetForegroundWindow(target.Handle);
+                TakeForeground(target.Handle);
             return IntPtr.Zero;
         }
 
@@ -1647,6 +1666,12 @@ public partial class Window : ContainerControl
         if (_inputRouter is not null)
         {
             NoteModifierKey(msg, (int)wParam, lParam);
+            // The real mouse takes over from a pointer moved by keys, once it moves or presses.
+            if (
+                msg is >= NativeConstants.WM_MOUSEMOVE and <= NativeConstants.WM_MBUTTONDBLCLK or NativeConstants.WM_MOUSELEAVE
+                && _inputRouter.KeyboardPointerKeepsMouse(msg is NativeConstants.WM_MOUSEMOVE or NativeConstants.WM_MOUSELEAVE)
+            )
+                return IntPtr.Zero;
             switch (msg)
             {
                 case NativeConstants.WM_MOUSEMOVE:
@@ -2005,7 +2030,7 @@ public partial class Window : ContainerControl
         if (wParam == IntPtr.Zero)
             return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCCALCSIZE, wParam, lParam);
 
-        uint dpi = NativeMethods.GetDpiForWindow(Handle);
+        uint dpi = DpiUtil.WindowDpi(Handle);
         int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
         int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
         int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
@@ -2054,9 +2079,9 @@ public partial class Window : ContainerControl
     {
         get
         {
-            uint dpi = Handle != IntPtr.Zero ? NativeMethods.GetDpiForWindow(Handle) : 0u;
+            uint dpi = Handle != IntPtr.Zero ? DpiUtil.WindowDpi(Handle) : 0u;
             if (dpi == 0 && OwnerHandle != IntPtr.Zero)
-                dpi = NativeMethods.GetDpiForWindow(OwnerHandle);
+                dpi = DpiUtil.WindowDpi(OwnerHandle);
             return dpi == 0 ? 96u : dpi;
         }
     }
@@ -2158,7 +2183,7 @@ public partial class Window : ContainerControl
     // child (which steals WM_MOUSEMOVE). Without this, the last-hovered control stays visually hovered.
     private void EnsureClientMouseTracking()
     {
-        if (_trackingMouse || Handle == IntPtr.Zero)
+        if (_trackingMouse || Handle == IntPtr.Zero || !TracksMouseLeave)
             return;
         var tme = new TRACKMOUSEEVENT
         {
@@ -2320,7 +2345,7 @@ public partial class Window : ContainerControl
     {
         if (PointerInClientForTest is { } probe)
             return probe();
-        if (Handle == IntPtr.Zero || !NativeMethods.GetCursorPos(out var point))
+        if (Handle == IntPtr.Zero || !InputState.GetCursorPos(out var point))
             return false;
         if (!NativeMethods.ScreenToClient(Handle, ref point) || !NativeMethods.GetClientRect(Handle, out var client))
             return false;
@@ -2769,9 +2794,16 @@ public partial class Window : ContainerControl
 
     // ── Retained-mode paint ──
 
+    /// <summary>
+    /// Stage timing for this window's paint. Off by default: set <see cref="PaintTimingSource.Enabled"/> and
+    /// subscribe to <see cref="PaintTimingSource.Completed"/> to receive one record per Direct2D paint.
+    /// </summary>
+    public PaintTimingSource PaintTiming { get; } = new();
+
     private void HandleRetainedPaint()
     {
         FlushPendingLayoutBeforePaint();
+        PaintTiming.Begin();
 
         // BeginPaint consumes the system update region. Sample it first, only
         // for separated invalidations on a target with retained pixels.
@@ -2786,12 +2818,14 @@ public partial class Window : ContainerControl
             : default;
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
+        PaintTiming.Mark(PaintStage.BeginPaint);
         // Logical dimensions: the render target's DPI maps them back to physical pixels.
         int w = ToLogical(clientRect.Width),
             h = ToLogical(clientRect.Height);
 
         var (_, pendingWhole) = TakePendingInvalidation();
         bool timed = false;
+        bool drawn = false;
         bool isPartial = false;
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
@@ -2803,6 +2837,7 @@ public partial class Window : ContainerControl
                 return;
             }
 
+            drawn = true;
             timed = _frameTimed is not null;
             bool split = SplitsPaint(pendingWhole, _d2dManager.ContentValid, region, ps.rcPaint);
             isPartial = split || kind == PaintKind.Partial;
@@ -2821,9 +2856,11 @@ public partial class Window : ContainerControl
                     RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
             }
 
+            PaintTiming.Mark(PaintStage.Render);
             if (timed)
                 FrameTimer.EndPaint();
             int hr = rt.EndDraw(out _, out _);
+            PaintTiming.Mark(PaintStage.EndDraw);
             if (timed)
                 FrameTimer.EndPresent();
             _d2dManager.ContentValid = ContentValidAfter(_d2dManager.ContentValid, D2DErrors.RenderFailed(hr), isPartial);
@@ -2837,9 +2874,12 @@ public partial class Window : ContainerControl
             }
         }
         NativeMethods.EndPaint(Handle, in ps);
+        PaintTiming.Mark(PaintStage.EndPaint);
         // After EndPaint, so a handler that throws leaves no update region unvalidated.
         if (timed)
             ReportFrame(isPartial);
+        if (drawn)
+            PaintTiming.Complete();
     }
 
     private void ReportFrame(bool isPartial)
@@ -2898,6 +2938,7 @@ public partial class Window : ContainerControl
         if (clipDip is { } clip)
             ctx.SetClip(clip.X, clip.Y, clip.Width, clip.Height, aliased: true);
         ctx.Clear(_chrome.ResolveBackground(Tokens));
+        PaintTiming.Mark(PaintStage.Clear);
 
         // Optional gradient wash painted under the visual tree when the
         // BackgroundStyle axis is set to Gradient — accent-tinted top
@@ -2907,6 +2948,7 @@ public partial class Window : ContainerControl
             PaintGradientBackdrop(ctx, w, h);
 
         VisualTreeRenderer.Render(this, ctx, w, h, cullSeed);
+        _inputRouter?.PaintKeyboardPointer(ctx, w, h);
         bool drewBlur = ctx.BackdropBlurCount > blursBefore;
         PaintCounters.CulledNodes += VisualTreeRenderer.CulledNodeCountForTest;
         PaintCounters.ClientArea = (long)w * h;
@@ -3043,7 +3085,9 @@ public partial class Window : ContainerControl
             h = ToLogical(rc.Height);
         if (w <= 0 || h <= 0)
             return null;
-        var (pw, ph) = CapturePixelSize(w, h, _appliedZoom);
+        // A driven window at a scale of its own is drawn as that monitor would show it: what blurs or rounds badly there is seen.
+        float scale = DrivenMonitorScale is null ? _appliedZoom : _dpiScale;
+        var (pw, ph) = CapturePixelSize(w, h, scale);
         if (pw <= 0 || ph <= 0)
             return null;
 
@@ -3075,8 +3119,8 @@ public partial class Window : ContainerControl
                     Format = DxgiFormat.B8G8R8A8_UNORM,
                     AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
                 },
-                DpiX = 96f * _appliedZoom,
-                DpiY = 96f * _appliedZoom,
+                DpiX = 96f * scale,
+                DpiY = 96f * scale,
                 Usage = D2D1_RENDER_TARGET_USAGE.None,
                 MinLevel = D2D1_FEATURE_LEVEL.Default,
             };
@@ -3107,7 +3151,10 @@ public partial class Window : ContainerControl
             if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
                 PaintGradientBackdrop(ctx, w, h);
             using (Graphics.OffscreenRenderScope.Open(this))
+            {
                 VisualTreeRenderer.Render(this, ctx, w, h);
+                _inputRouter?.PaintKeyboardPointer(ctx, w, h);
+            }
             int endHr = dcRt.EndDraw(out _, out _);
             if (D2DErrors.RenderFailed(endHr))
                 return null;
@@ -3215,6 +3262,29 @@ public partial class Window : ContainerControl
             current = current.Parent;
         }
         WheelRouted?.Invoke(target, wheelArgs, false);
+    }
+
+    /// <summary>A turn of the wheel at a point of the window, as the mouse sends it.</summary>
+    internal void WheelAt(int x, int y, int delta, bool ctrl, bool shift)
+    {
+        var point = new POINT { X = ToPhysical(x), Y = ToPhysical(y) };
+        NativeMethods.ClientToScreen(Handle, ref point);
+        int flags = (ctrl ? NativeConstants.MK_CONTROL : 0) | (shift ? NativeConstants.MK_SHIFT : 0);
+        HandleRetainedMouseWheel(
+            NativeConstants.WM_MOUSEWHEEL,
+            (IntPtr)((delta << 16) | flags),
+            (IntPtr)((point.Y << 16) | (point.X & 0xFFFF))
+        );
+    }
+
+    /// <summary>The client area in window units.</summary>
+    internal Size ClientUnits
+    {
+        get
+        {
+            NativeMethods.GetClientRect(Handle, out var rect);
+            return new Size(ToLogical(rect.Width), ToLogical(rect.Height));
+        }
     }
 
     private void PropagateRetainedMode()

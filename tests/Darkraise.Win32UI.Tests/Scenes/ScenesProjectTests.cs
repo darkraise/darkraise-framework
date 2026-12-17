@@ -56,7 +56,11 @@ public class ScenesProjectTests
         );
 
         var project = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Darkraise.Win32UI/Darkraise.Win32UI.csproj"));
-        Assert.Equal(TestAssembly, (string?)Assert.Single(project.Descendants("InternalsVisibleTo")).Attribute("Include"));
+        // Test assemblies alone: this suite, and Darkminal's, whose pixel tests draw through the Direct2D harness.
+        Assert.Equal(
+            [TestAssembly, "Darkminal.App.Tests"],
+            project.Descendants("InternalsVisibleTo").Select(grant => (string?)grant.Attribute("Include"))
+        );
     }
 
     [Fact]

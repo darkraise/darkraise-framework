@@ -32,7 +32,11 @@ internal class NativeWindow : IDisposable
     public bool IsCreated => Handle != IntPtr.Zero;
 
     /// <summary>
-    /// Armed once by the test suite's module initializer; the exception below carries the rationale.
+    /// Armed once by the test suite's module initializer; the exception below carries the rationale. Two
+    /// <c>CreateWindowExW</c> calls sit outside it on purpose: <see cref="MessageLoop"/>'s dispatcher is a
+    /// message-only window (parent <c>HWND_MESSAGE</c>), which never reaches the desktop and so cannot become the
+    /// ghost window this ban prevents, and the loop's own tests need a real one; <see cref="Controls.TextBox"/>'s
+    /// native <c>EDIT</c> is a child of a window this class created, so the ban already stops it at that parent.
     /// </summary>
     internal static bool DisallowHandleCreation;
 

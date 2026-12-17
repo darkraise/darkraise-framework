@@ -10,3 +10,5 @@
 native	direct2d	148	2026-12-14	Raise the baseline (Recommended)
 native	pinvoke	534	2026-12-14	Raise the baseline (Recommended)
 native	type	158	2026-12-14	Raise the baseline (Recommended)
+native	pinvoke	535	2026-12-17	Raise the baseline (Recommended)
+native	type	159	2026-12-17	Raise the baseline (Recommended)

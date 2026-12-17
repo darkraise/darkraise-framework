@@ -263,6 +263,259 @@ public sealed class DiffViewTests
         Assert.Equal(1, requests);
     }
 
+    private static FileDiff TooLarge() => Sample() with { IsTruncated = true, Hunks = [] };
+
+    // Sourced puts git's whole message in the placeholder ("Could not read the status: <git's message>").
+    private static readonly string LongMessage =
+        "Could not read the status: error: bad signature 0x00000000 fatal: index file corrupt "
+        + "C:/Users/someone/source/repos/a-repository-with-a-long-name/.git/index";
+
+    private static RecordingDrawingContext PaintWrapped(DiffView view)
+    {
+        var context = new RecordingDrawingContext { MeasuresWrapping = true };
+        view.PaintForTest(context);
+        return context;
+    }
+
+    [Fact]
+    public void A_long_placeholder_message_wraps_inside_the_view()
+    {
+        var view = Arranged(null, width: 200, height: 300);
+        view.EmptyText = LongMessage;
+
+        var text = PaintWrapped(view).Texts.Single(text => text.Text == LongMessage);
+
+        Assert.True(text.WordWrap);
+        Assert.True(text.H > view.RowHeight, $"height {text.H}");
+        Assert.True(text.X >= 0 && text.X + text.W <= 200, $"x {text.X}, width {text.W}");
+        Assert.True(text.Y >= view.RowHeight && text.Y + text.H <= 300, $"y {text.Y}, height {text.H}");
+    }
+
+    [Fact]
+    public void A_message_taller_than_the_view_is_top_aligned_and_clipped_at_its_bottom()
+    {
+        var view = Arranged(null, width: 200, height: 80);
+        view.EmptyText = string.Concat(Enumerable.Repeat(LongMessage + " ", 5));
+
+        var context = PaintWrapped(view);
+        var text = context.Texts.Single(text => text.Text == view.EmptyText);
+        var clip = context.Clips[^1];
+
+        Assert.Equal(0, text.VAlign);
+        Assert.Equal(view.RowHeight, text.Y);
+        Assert.Equal((text.Y, text.Y + text.H), (clip.Y, clip.Y + clip.H));
+        Assert.True(clip.Y + clip.H <= 80, $"clip bottom {clip.Y + clip.H}");
+    }
+
+    [Fact]
+    public void The_too_large_button_sits_below_a_wrapped_message_and_is_hit_where_it_is_painted()
+    {
+        var view = Arranged(TooLarge(), width: 200, height: 300);
+        view.TooLargeText = LongMessage;
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+
+        var context = PaintWrapped(view);
+        var message = context.Texts.Single(text => text.Text == LongMessage);
+        var button = context.Texts.Single(text => text.Text == "Show anyway");
+        view.MouseDownForTest(MouseButton.Left, 100, (int)(message.Y + message.H) - 2);
+        var onText = requests;
+        view.MouseDownForTest(MouseButton.Left, (int)(button.X + button.W / 2), (int)(button.Y + button.H / 2));
+
+        Assert.True(message.H > view.RowHeight, $"height {message.H}");
+        Assert.True(button.Y >= message.Y + message.H, $"button at {button.Y}, text ends at {message.Y + message.H}");
+        Assert.Equal((0, 1), (onText, requests));
+    }
+
+    [Fact]
+    public void The_too_large_placeholder_uses_the_host_text()
+    {
+        var view = Arranged(TooLarge());
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+
+        var defaults = Painted(view);
+        view.ClickTooLargeButtonForTest();
+
+        Assert.Equal(new[] { "This diff is too large to show.", "Show anyway" }, defaults);
+        Assert.Equal(1, requests);
+
+        var opens = 0;
+        view.TooLargeText = "Too big here.";
+        view.TooLargeAction = DiffTooLargeAction.OpenExternally;
+        view.OpenExternallyText = "Open as patch";
+        view.OpenExternally = _ =>
+        {
+            opens++;
+            return Task.CompletedTask;
+        };
+        var external = Painted(view);
+        view.ClickTooLargeButtonForTest();
+
+        Assert.Equal(new[] { "Too big here.", "Open as patch" }, external);
+        Assert.Equal((1, 1), (requests, opens));
+
+        view.OpenExternally = null;
+        // The button painted before is still the click target until the next paint.
+        view.ClickTooLargeButtonForTest();
+
+        Assert.Equal(new[] { "Too big here." }, Painted(view));
+        Assert.Equal((1, 1), (requests, opens));
+    }
+
+    private const int VkReturn = 0x0D;
+    private const int VkSpace = 0x20;
+
+    // The button lives in the placeholder, not in the Tab order: a focused view takes Enter or Space for it.
+    [Fact]
+    public void A_focused_view_presses_the_too_large_button_with_Enter_or_Space()
+    {
+        var view = Arranged(TooLarge());
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+        Painted(view);
+
+        Assert.True(view.KeyDownForTest(VkReturn));
+        Assert.True(view.KeyDownForTest(VkSpace));
+        Assert.Equal(2, requests);
+
+        var opens = 0;
+        view.TooLargeAction = DiffTooLargeAction.OpenExternally;
+        view.OpenExternally = _ =>
+        {
+            opens++;
+            return Task.CompletedTask;
+        };
+        Painted(view);
+
+        Assert.True(view.KeyDownForTest(VkReturn));
+        Assert.Equal((2, 1), (requests, opens));
+
+        view.OpenExternally = null;
+        Painted(view);
+
+        Assert.False(view.KeyDownForTest(VkReturn));
+        Assert.Equal((2, 1), (requests, opens));
+    }
+
+    [Fact]
+    public void Enter_on_a_shown_diff_presses_nothing()
+    {
+        var view = Arranged(Sample());
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+        Painted(view);
+
+        Assert.False(view.KeyDownForTest(VkReturn));
+        Assert.Equal(0, requests);
+    }
+
+    // Keyboard focus shows on the button Enter presses, not only around the view.
+    [Fact]
+    public void The_too_large_button_shows_the_focus_ring_while_focus_is_visible()
+    {
+        var view = Arranged(TooLarge());
+        var focus = ThemeManager.Current.BorderFocus;
+        bool Ring(DiffView v) =>
+            PaintRecorded(v)
+                .Calls.Any(call => call.Method == nameof(IDrawingContext.DrawRoundedRect) && Equals(call.Arguments[5], focus));
+
+        Assert.False(Ring(view));
+
+        view.IsFocusVisible = true;
+
+        Assert.True(Ring(view));
+    }
+
+    // An open ends where its handler completes: without a context its continuation runs inside SetResult.
+    private static void WithoutSynchronizationContext(Action body)
+    {
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            body();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    private static DiffView Openable(List<(TaskCompletionSource Task, CancellationToken Token)> opens)
+    {
+        var view = Arranged(TooLarge());
+        view.TooLargeAction = DiffTooLargeAction.OpenExternally;
+        view.OpenExternally = token =>
+        {
+            var open = new TaskCompletionSource();
+            opens.Add((open, token));
+            return open.Task;
+        };
+        return view;
+    }
+
+    private static (string Text, Color Color) TooLargeButton(DiffView view)
+    {
+        var call = PaintRecorded(view).Calls.Last(call => call.Method == nameof(IDrawingContext.DrawText));
+        return ((string)call.Arguments[0]!, (Color)call.Arguments[4]!);
+    }
+
+    [Fact]
+    public void The_open_button_is_busy_while_its_task_runs() =>
+        WithoutSynchronizationContext(() =>
+        {
+            var opens = new List<(TaskCompletionSource Task, CancellationToken Token)>();
+            var view = Openable(opens);
+            var tokens = ThemeManager.Current;
+            Assert.Equal(("Open", tokens.Foreground), TooLargeButton(view));
+
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal(("Opening…", tokens.ForegroundMuted), TooLargeButton(view));
+            view.ClickTooLargeButtonForTest();
+            Assert.Single(opens);
+
+            opens[0].Task.SetResult();
+            Assert.Equal(("Open", tokens.Foreground), TooLargeButton(view));
+
+            view.BusyText = "Wait";
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal(2, opens.Count);
+            Assert.Equal("Wait", TooLargeButton(view).Text);
+            opens[1].Task.SetException(new IOException("no editor"));
+            Assert.Equal("Open", TooLargeButton(view).Text);
+
+            view.OpenExternally = _ => throw new IOException("no editor");
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal("Open", TooLargeButton(view).Text);
+        });
+
+    [Fact]
+    public void Replacing_the_diff_cancels_the_open() =>
+        WithoutSynchronizationContext(() =>
+        {
+            var opens = new List<(TaskCompletionSource Task, CancellationToken Token)>();
+            var view = Openable(opens);
+            Painted(view);
+            view.ClickTooLargeButtonForTest();
+            Assert.False(opens[0].Token.IsCancellationRequested);
+
+            view.Diff = TooLarge();
+            Assert.True(opens[0].Token.IsCancellationRequested);
+            Assert.Equal("Open", TooLargeButton(view).Text);
+
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal(2, opens.Count);
+            opens[0].Task.SetResult();
+            Assert.Equal("Opening…", TooLargeButton(view).Text);
+            opens[1].Task.SetResult();
+            Assert.Equal("Open", TooLargeButton(view).Text);
+
+            view.ClickTooLargeButtonForTest();
+            view.Dispose();
+            Assert.True(opens[2].Token.IsCancellationRequested);
+        });
+
     [Fact]
     public void Hunk_buttons_raise_their_action()
     {

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Darkraise.Git.Execution;
+using Darkraise.Tests.Git.CrossCheck;
 
 namespace Darkraise.Tests.Git;
 
@@ -221,6 +222,104 @@ public sealed class GitRunObserverTests : IDisposable
 
         Assert.True(result.Success);
         Assert.Equal(new string('x', GitRunner.OutputPreviewBytes - 1), Assert.Single(observer.Completed).StandardOutputPreview);
+    }
+
+    [Fact]
+    public async Task A_streaming_stop_reports_budget()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await SyntheticHistory.ImportAsync(_environment, repository, SyntheticHistory.MainLineScript(2000));
+        var observer = new RecordingObserver();
+
+        var result = await Runner(observer).RunStreamingAsync(new GitInvocation(repository, ["log", "--all"]), _ => false);
+
+        Assert.True(result.IsTruncated);
+        var completed = Assert.Single(observer.Completed);
+        Assert.Equal((GitRunStopReason.Budget, true), (completed.StopReason, completed.Cancelled));
+    }
+
+    [Theory]
+    [InlineData("completes", GitRunStopReason.None, false)]
+    [InlineData("is cancelled", GitRunStopReason.Cancelled, true)]
+    [InlineData("exits 128", GitRunStopReason.None, false)]
+    public async Task Stop_reasons_by_outcome(string outcome, GitRunStopReason reason, bool cancelled)
+    {
+        var repository = await RepositoryAsync();
+        var observer = new RecordingObserver();
+
+        if (outcome == "is cancelled")
+        {
+            using var cancellation = new CancellationTokenSource();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                Runner(observer)
+                    .RunStreamingAsync(
+                        SlowAlias(repository),
+                        _ =>
+                        {
+                            cancellation.Cancel();
+                            return true;
+                        },
+                        cancellation.Token
+                    )
+                    .WaitAsync(TimeSpan.FromSeconds(10))
+            );
+        }
+        else
+        {
+            string[] arguments = outcome == "completes" ? ["version"] : ["rev-parse", "--verify", "no-such-ref"];
+            var result = await Runner(observer).RunAsync(new GitInvocation(repository, arguments));
+            Assert.Equal(outcome == "completes" ? 0 : 128, result.ExitCode);
+        }
+
+        var completed = Assert.Single(observer.Completed);
+        Assert.Equal((reason, cancelled), (completed.StopReason, completed.Cancelled));
+    }
+
+    // Throws for its own message only: a listener is process-wide, and a throw hides the event from the listeners after it.
+    private sealed class ThrowingListener(string trigger) : TraceListener
+    {
+        public override void TraceEvent(TraceEventCache? cache, string source, TraceEventType type, int id, string? message)
+        {
+            if (message == trigger)
+                throw new InvalidOperationException("listener failed");
+        }
+
+        public override void Write(string? message) { }
+
+        public override void WriteLine(string? message) { }
+    }
+
+    private sealed class RecordingListener : TraceListener
+    {
+        public ConcurrentQueue<(TraceEventType Type, string? Message)> Events { get; } = new();
+
+        public override void TraceEvent(TraceEventCache? cache, string source, TraceEventType type, int id, string? message) =>
+            Events.Enqueue((type, message));
+
+        public override void Write(string? message) { }
+
+        public override void WriteLine(string? message) { }
+    }
+
+    [Fact]
+    public void Information_swallows_a_throwing_listener()
+    {
+        const string Message = "information from GitRunObserverTests";
+        using var recorder = new RecordingListener();
+        using var thrower = new ThrowingListener(Message);
+        Trace.Listeners.Add(recorder);
+        Trace.Listeners.Add(thrower);
+        try
+        {
+            GitTrace.Information(Message);
+        }
+        finally
+        {
+            Trace.Listeners.Remove(thrower);
+            Trace.Listeners.Remove(recorder);
+        }
+
+        Assert.Contains((TraceEventType.Information, (string?)Message), recorder.Events);
     }
 
     public void Dispose() => _environment.Dispose();

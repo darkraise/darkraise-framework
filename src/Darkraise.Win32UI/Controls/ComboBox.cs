@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -411,7 +411,8 @@ public class ComboBox : Control, IFrameTickable
                 Tokens.FontSizeMd,
                 Tokens.FontWeightNormal,
                 hAlign: 0,
-                vAlign: 1
+                vAlign: 1,
+                trim: true
             );
         }
         else if (!string.IsNullOrEmpty(Placeholder))
@@ -499,6 +500,12 @@ public class ComboBox : Control, IFrameTickable
                     return true;
                 }
                 return false;
+            case 0x24 or 0x23 when IsOpen: // VK_HOME, VK_END
+                _list?.MoveHighlight(keyCode == 0x24 ? -_items.Count : _items.Count);
+                return true;
+            case 0x21 or 0x22 when IsOpen: // VK_PRIOR, VK_NEXT
+                _list?.MoveHighlight(keyCode == 0x21 ? -8 : 8);
+                return true;
             case 0x0D: // VK_RETURN — always opens or commits
                 if (IsOpen)
                     _list?.CommitHighlight();
@@ -526,9 +533,38 @@ public class ComboBox : Control, IFrameTickable
 
     protected internal override void OnChar(char c)
     {
-        if (!_searchable || !IsOpen || _isBusy || _isReadOnly || c < ' ')
+        if (_isBusy || _isReadOnly || c < ' ')
             return;
-        ApplyFilter(_filter + c);
+        if (!_searchable)
+        {
+            TypeAhead(c);
+            return;
+        }
+
+        if (IsOpen)
+            ApplyFilter(_filter + c);
+    }
+
+    private readonly MenuTypeAhead _typeAhead = new();
+
+    /// <summary>The first letters of an entry lead to it. A closed dropdown opens for them, so that nothing is chosen
+    /// before Enter; a space is Space's own key.</summary>
+    private void TypeAhead(char c)
+    {
+        if (c == ' ' || _items.Count == 0)
+            return;
+        if (!IsOpen)
+        {
+            EnsurePopover();
+            SyncListState();
+            _popover!.IsOpen = true;
+        }
+
+        if (_list is not { } list)
+            return;
+        int found = _typeAhead.Append(c, _items.Count, list.HighlightedIndex, i => _items[i], static _ => true);
+        if (found >= 0)
+            list.MoveHighlight(found - list.HighlightedIndex);
     }
 
     public override Size MeasureOverride(Size available)

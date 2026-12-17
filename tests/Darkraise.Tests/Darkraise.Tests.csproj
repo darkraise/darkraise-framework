@@ -46,6 +46,7 @@
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
+    <ProjectReference Include="../Darkraise.Assets.Sweep/Darkraise.Assets.Sweep.csproj" />
     <!-- Built, never referenced: the serving memory tests start darkraise-memory-probe from beside the test binary. -->
     <ProjectReference Include="../Darkraise.Imaging.MemoryProbe/Darkraise.Imaging.MemoryProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

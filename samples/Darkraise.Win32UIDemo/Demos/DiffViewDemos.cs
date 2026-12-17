@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Collections;
 using Darkraise.Git.Diff;
 using Darkraise.Git.Log;
 using Darkraise.Win32UI.Controls;
@@ -43,6 +44,42 @@ internal static class DiffViewDemos
         new DiffView { Diff = modeOnlyDiff };               // no hunks: says what changed instead
         """;
 
+    private const string TooLargeCode = """
+        var view = new DiffView
+        {
+            Diff = truncatedDiff,                                // IsTruncated
+            TooLargeText = "This diff is too large to show here.",
+            TooLargeAction = DiffTooLargeAction.OpenExternally,  // instead of "Show anyway"
+            OpenExternallyText = "Open as patch",
+            // The button shows BusyText until the task ends; the token is cancelled when the diff is replaced.
+            OpenExternally = async token =>
+            {
+                await using var patch = File.Create(patchPath);
+                await GitDiff.WriteCommitFilePatchAsync(runner, layout, commit, change, new DiffOptions(), patch, token);
+                OpenInEditor(patchPath);
+            },
+        };
+        """;
+
+    private const string LongMessageCode = """
+        // A long message wraps inside the view, each line centred; a word too long for a line breaks inside it.
+        new DiffView { EmptyText = $"Could not read the status: {gitError}" };
+        // Taller than the view: it starts at the top and is cut off at the bottom.
+        new DiffView { Height = 60, EmptyText = $"Could not read the status: {gitError}" };
+        // The too-large button sits below the wrapped text.
+        new DiffView { Diff = truncatedDiff, TooLargeText = longExplanation };
+        """;
+
+    private const string LargeLayoutCode = """
+        // Over 20,000 lines or 1,000,000 characters the layout is built on the thread pool.
+        var view = new DiffView { Diff = largeDiff, LayoutFailedText = "This diff could not be shown." };
+        view.LayoutChanged += (_, _) => toolbar.Enabled = view.CanGoToNextChange;  // laid out, or failed
+        """;
+
+    private const string LongLineCode = """
+        new DiffView { Diff = minifiedDiff };  // only the visible part of a long line is measured and drawn
+        """;
+
     public static IEnumerable<Entry> Entries()
     {
         yield return new Entry(
@@ -53,10 +90,15 @@ internal static class DiffViewDemos
                     "DiffView",
                     "Virtualized diff of one file: unified or side by side, line numbers, intra-line highlights, "
                         + "hunk action buttons and line selection for partial staging. Wheel or arrow keys scroll; "
-                        + "Shift+wheel scrolls long lines sideways.",
+                        + "Shift+wheel or the scrollbar along the bottom scrolls long lines sideways. On a diff too large to show, "
+                        + "Enter or Space on the focused view presses its Show anyway or Open button.",
                     BuildUnified(),
                     BuildSideBySide(),
-                    BuildPlaceholders()
+                    BuildPlaceholders(),
+                    BuildTooLarge(),
+                    BuildLongMessages(),
+                    BuildLargeLayouts(),
+                    BuildLongLine()
                 )
         );
     }
@@ -196,5 +238,138 @@ internal static class DiffViewDemos
             status,
             new DiffView { Height = 80, Diff = Placeholder("tools/build.sh", newMode: "100755") }
         );
+    }
+
+    private static Control BuildTooLarge()
+    {
+        var status = new Label { Text = "The button stays busy for two seconds.", TextColor = ThemeColor.Muted };
+        var view = new DiffView
+        {
+            Height = 80,
+            Diff = Placeholder("data/generated.json", truncated: true),
+            TooLargeText = "This diff is too large to show here.",
+            TooLargeAction = DiffTooLargeAction.OpenExternally,
+            OpenExternallyText = "Open as patch",
+            OpenExternally = async token =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), token);
+                status.Text = "The host opened the patch in its editor.";
+            },
+        };
+        return Section("Too large, opened outside the view", TooLargeCode, view, status);
+    }
+
+    private const string StatusError =
+        "Could not read the status: error: bad signature 0x00000000 fatal: index file corrupt "
+        + "C:/Users/someone/source/repos/a-repository-with-a-rather-long-name/.git/index "
+        + "fatal: unable to read C:/Users/someone/source/repos/a-repository-with-a-rather-long-name/.git/objects/pack/"
+        + "pack-6f1b3c9e2d4a5b7c8e9f0a1b2c3d4e5f6a7b8c9d.idx";
+
+    private static Control BuildLongMessages() =>
+        Section(
+            "A long placeholder message",
+            LongMessageCode,
+            new DiffView
+            {
+                Height = 120,
+                Width = 420,
+                EmptyText = StatusError,
+            },
+            new DiffView
+            {
+                Height = 60,
+                Width = 420,
+                EmptyText = StatusError,
+            },
+            new DiffView
+            {
+                Height = 140,
+                Width = 420,
+                Diff = Placeholder("data/generated.json", truncated: true),
+                TooLargeText =
+                    "This diff is too large to show here: its 48,000 changed lines would slow the view down, so it is "
+                    + "left out. Show it anyway, or open it in an editor.",
+            }
+        );
+
+    private static Control BuildLargeLayouts()
+    {
+        var firstRead = new Lazy<bool>(() =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(30));
+            return true;
+        });
+        return Section(
+            "Large layouts, built off the UI thread",
+            LargeLayoutCode,
+            new DiffView { Height = 80, Diff = Large(() => _ = firstRead.Value) },
+            new DiffView
+            {
+                Height = 80,
+                Diff = Large(() => throw new InvalidOperationException("The demo's diff cannot be read.")),
+            }
+        );
+    }
+
+    private static Control BuildLongLine()
+    {
+        // 494,000 characters: under the size that moves the layout off the UI thread, so the page opens laid out.
+        var text = string.Concat(Enumerable.Range(0, 26_000).Select(i => $"{{\"id\":{i:D5},\"v\":1}},"));
+        var diff = Placeholder("dist/bundle.json") with
+        {
+            Hunks = [new DiffHunk(1, 1, 1, 1, "@@ -1 +1 @@", [Deleted(1, text), Added(1, "[" + text[1..])])],
+        };
+        return Section(
+            "A 500 KB line",
+            LongLineCode,
+            new DiffView { Height = 80, Diff = diff },
+            new Label
+            {
+                Text = "Shift+wheel or the scrollbar along the bottom scrolls the line sideways.",
+                TextColor = ThemeColor.Muted,
+            }
+        );
+    }
+
+    private static FileDiff Large(Action beforeRead) =>
+        Placeholder("data/rows.csv") with
+        {
+            Hunks =
+            [
+                new DiffHunk(
+                    1,
+                    GeneratedLines.LineCount,
+                    1,
+                    GeneratedLines.LineCount,
+                    $"@@ -1,{GeneratedLines.LineCount} +1,{GeneratedLines.LineCount} @@",
+                    new GeneratedLines(beforeRead)
+                ),
+            ],
+        };
+
+    // Enough lines that only the view's background build reads them, each read running the given action first: it makes
+    // that build slow or makes it fail.
+    private sealed class GeneratedLines(Action beforeRead) : IReadOnlyList<DiffLine>
+    {
+        public const int LineCount = 200_000;
+
+        public int Count => LineCount;
+
+        public DiffLine this[int index]
+        {
+            get
+            {
+                beforeRead();
+                return Context(index + 1, index + 1, $"row {index + 1}");
+            }
+        }
+
+        public IEnumerator<DiffLine> GetEnumerator()
+        {
+            for (var i = 0; i < Count; i++)
+                yield return this[i];
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

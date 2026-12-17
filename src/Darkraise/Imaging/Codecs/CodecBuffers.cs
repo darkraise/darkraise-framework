@@ -32,10 +32,63 @@ internal static class CodecBuffers
     public static byte[] Rent(int length)
     {
         AllocationHook.Report(length);
-        return ArrayPool<byte>.Shared.Rent(length);
+        return length > LargestShared ? RentLarge(length) : ArrayPool<byte>.Shared.Rent(length);
     }
 
-    public static void Return(byte[] buffer) => ArrayPool<byte>.Shared.Return(buffer);
+    public static void Return(byte[] buffer)
+    {
+        if (buffer.Length > LargestShared)
+            ReturnLarge(buffer);
+        else
+            ArrayPool<byte>.Shared.Return(buffer);
+    }
+
+    // The shared pool keeps up to eight arrays of each size for every core, and one more for every thread. For whole
+    // pictures that is hundreds of megabytes a program that decodes many of them (thumbnails) holds long after it is
+    // done. These are kept in one place instead, the last ones returned, up to a limit in bytes.
+    private const int LargestShared = 512 * 1024;
+
+    internal const long LargeLimitBytes = 64L * 1024 * 1024;
+
+    private static readonly Lock s_largeGate = new();
+    private static readonly List<byte[]> s_large = [];
+    private static long s_largeBytes;
+
+    internal static long LargeBytesForTest => Interlocked.Read(ref s_largeBytes);
+
+    private static byte[] RentLarge(int length)
+    {
+        lock (s_largeGate)
+        {
+            for (int i = s_large.Count - 1; i >= 0; i--)
+            {
+                // One more than twice as long would keep much more alive than is used.
+                byte[] kept = s_large[i];
+                if (kept.Length < length || kept.Length / 2 > length)
+                    continue;
+                s_large.RemoveAt(i);
+                s_largeBytes -= kept.Length;
+                return kept;
+            }
+        }
+
+        return GC.AllocateUninitializedArray<byte>(length);
+    }
+
+    private static void ReturnLarge(byte[] buffer)
+    {
+        if (buffer.Length > LargeLimitBytes / 2)
+            return;
+        lock (s_largeGate)
+        {
+            s_large.Add(buffer);
+            s_largeBytes += buffer.Length;
+            int old = 0;
+            while (s_largeBytes > LargeLimitBytes)
+                s_largeBytes -= s_large[old++].Length;
+            s_large.RemoveRange(0, old);
+        }
+    }
 
     public static byte[] Allocate(int length)
     {

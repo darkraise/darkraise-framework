@@ -3013,7 +3013,8 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.NotEmpty(seeded);
         // Each decode target is seeded from its own format's conformance cases, icc-profile from the colour corpus and the
         // font targets from the fonts corpus.
-        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi"];
+        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis"];
+        string[] seededFromStore = ["gltf-read", "obj-read", "wav-decode", "fbx-read", "svg-read", "unity-meta"];
         Assert.All(
             seeded,
             l =>
@@ -3025,6 +3026,14 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                         || (
                             l.Contains("icc-profile", StringComparison.Ordinal)
                             && l.Contains("conformance/icc/cases", StringComparison.Ordinal)
+                        )
+                        // The model readers and the other asset targets have no conformance cases: each is seeded from
+                        // its own store.
+                        || seededFromStore.Any(id =>
+                            l.Contains(
+                                $"\"$FUZZ\" = {id} ]; then seeds=(--seeds tests/assets/verification/fuzz/{id}/seeds)",
+                                StringComparison.Ordinal
+                            )
                         )
                         || (
                             l.Contains("= font-", StringComparison.Ordinal)
@@ -3038,6 +3047,8 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.Contains("png-decode", pins, StringComparison.Ordinal);
         Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
         Assert.Contains("gif-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("dds-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("vorbis-decode", pins, StringComparison.Ordinal);
         Assert.Contains("webp-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(

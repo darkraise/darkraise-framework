@@ -37,6 +37,20 @@ public sealed class CanvasHostView : Panel
 
     /// <summary>The overlay's layout: each piece anchored to the edges it names, at its desired size.</summary>
     public CanvasLayout OverlayLayout { get; }
+
+    /// <summary>
+    /// Raised after an arrange gives the host a new size, with the canvas and the overlay already laid out at it. The
+    /// canvas's own resize signal is no substitute while it is hidden: a hidden child is not arranged.
+    /// </summary>
+    internal event Action? Resized;
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        var resized = bounds.Width != Width || bounds.Height != Height;
+        base.ArrangeOverride(bounds);
+        if (resized)
+            Resized?.Invoke();
+    }
 }
 
 /// <summary>

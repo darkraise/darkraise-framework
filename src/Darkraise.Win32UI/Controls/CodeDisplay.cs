@@ -98,14 +98,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private bool _stickyScroll;
     private const int StickyMaxHeaders = 5;
 
-    // Nesting depth at the START of each line, counting only code-position brackets. Rebuilt lazily when the
-    // document or language changes; drives bracket-pair colorization.
+    // Nesting depth at the START of each line, counting only code-position brackets; drives bracket-pair colorization.
+    // Holds the lines from the top that are known: an edit cuts it after its first line, and paint extends it.
     private readonly List<int> _lineStartDepth = [];
-
-    // Recompute through the last changed token line, then until the incoming
-    // depth agrees with the unchanged suffix. Several edits may precede paint.
-    private int _depthStart;
-    private int _depthThrough = int.MaxValue;
 
     // Per-line caches, kept in sync line-for-line with the document. _lineEndStates[i] is the tokenizer
     // carry-state AFTER line i — the seam that lets an edit re-tokenize only the changed line and the
@@ -241,11 +236,14 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     internal Func<nint> KeyboardLayout { get; set; }
 
     // Search state. Matches are line-local (the query never contains a newline) and kept sorted by
-    // (line, col); they are recomputed on every document change while a query is active.
+    // (line, col). While a query is active, each undo unit searches again only the lines it edited: _matchChanges holds
+    // the changes since the matches were last brought up to date.
     private string _searchQuery = "";
     private bool _searchCaseSensitive;
     private bool _searchWholeWord;
     private bool _searchRegex;
+    private Regex? _searchPattern; // null for a plain-text query and for an invalid pattern, which matches nothing
+    private readonly List<TextChange> _matchChanges = [];
     private readonly List<(int Line, int Col, int Length)> _matches = [];
     private int _currentMatch = -1;
 
@@ -506,7 +504,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _language = value;
             _tokensDirty = true;
             _bracketCacheValid = false; // token kinds drive bracket skip in strings/comments
-            ResetBracketDepths();
+            ResetLines(_lineStartDepth, 0);
             MarkSymbolsDirty(); // language-aware symbol providers may produce different outlines
             Invalidate();
         }
@@ -1044,6 +1042,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         DismissPeek();
         DismissSymbolPicker();
         _docGeneration++; // invalidates the bracket-match cache
+        DropBracketDepthsBelow(change.StartLine);
         // With one row per line a same-line edit only changes its segment end.
         // Lenses, folds and wrapping can change row membership anywhere.
         if (
@@ -1072,7 +1071,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         else
         {
             // External full-text replacement (Code/SetText): reset the view, caret, history, and search.
-            ResetBracketDepths();
+            ResetLines(_lineStartDepth, 0);
             _tokensDirty = true;
             _hScroller.SnapTo(0);
             _vScroller.SnapTo(0);
@@ -1100,22 +1099,44 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
         // Keep search highlights in sync with edits while a query is active.
         if (_searchQuery.Length > 0)
-            RecomputeMatches();
-
-        if (!HasExplicitWidth || !HasExplicitHeight)
-            RequestHostLayout();
+        {
+            _matchesStale = true;
+            _matchChanges.Add(change);
+        }
+        _hostLayoutStale |= !HasExplicitWidth || !HasExplicitHeight;
+        if (_unitDepth == 0)
+            RunStalePasses();
         Invalidate();
         // During an edit the caret hasn't moved yet; the terminal MoveCaret / ReselectBlock / Undo
         // raises StateChanged once, after all state is consistent. Only the external-replacement
         // path (Code/SetText, _editing == false) notifies from here.
         if (!_editing)
             RaiseStateChanged();
+        if (_unitDepth > 0)
+            _unitChanges.Add(change);
         TextChanged?.Invoke(change);
+        if (_unitDepth == 0)
+            EditApplied?.Invoke([change]);
     }
 
     /// <summary>Raised after each change to the document — typing, paste, each edit of a multi-caret group, undo,
-    /// redo, <see cref="ReplaceLines"/> — and as a reset when <see cref="Code"/> is set.</summary>
+    /// redo, <see cref="ReplaceLines"/> — and as a reset when <see cref="Code"/> is set. The search matches and the
+    /// scroll range are brought up to date once per undo unit, so a handler reads them as they were before it;
+    /// <see cref="EditApplied"/> follows them.</summary>
     public event Action<TextChange>? TextChanged;
+
+    /// <summary>
+    /// Raised once per undo unit — a single edit, a multi-caret group, <see cref="ReplaceLines"/>,
+    /// <see cref="ReplaceLinesBatch"/>, an undo, a redo — after its last <see cref="TextChanged"/> and once the edit has
+    /// placed its caret. The list holds the unit's changes in the order the document applied them, each in the
+    /// coordinates of the document just before it. Setting <see cref="Code"/> raises it with one reset. A command that
+    /// moves the caret again after its edit (an auto-closed pair, a wrapped selection, a reindent, a search replace) does
+    /// so after this event; <see cref="StateChanged"/> reports the caret's last position.
+    /// </summary>
+    public event Action<IReadOnlyList<TextChange>>? EditApplied;
+
+    /// <summary>The control's document, for reading lines without joining the whole text.</summary>
+    internal CodeDocument TextDocument => _document;
 
     protected internal override void OnResize()
     {
@@ -1240,6 +1261,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         DismissSignature();
         DismissHover();
     }
+
+    /// <summary>Records what each whole-document pass costs; null, the default, records nothing.</summary>
+    internal CodePassTimings? PassTimingsForTest { get; set; }
 
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 

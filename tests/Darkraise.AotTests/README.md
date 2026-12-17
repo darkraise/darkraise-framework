@@ -46,7 +46,8 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 
 - A module's checks live in `Modules/<Name>Checks.cs`, a class whose `Register(List<Check>)` `CheckRegistry` calls.
   A check reads no repository file, opens no socket and touches the file system only through
-  `CheckContext.CreateTempDirectory()`. An `HttpClient` or `RestClient` in a check is built on a stub
+  `CheckContext.CreateTempDirectory()` and `CheckContext.WriteFile`, which writes only below a directory the context
+  created. An `HttpClient` or `RestClient` in a check is built on a stub
   `HttpMessageHandler` nested in its checks class.
 - A SIMD kernel's check lives in `Modules/SimdChecks.<Family>.cs`, named `simd <Type>.<Method>`, and runs through the
   harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. `Guarded<T>.Trailing` (a guard after the body
@@ -69,7 +70,7 @@ The Linux job, on every push (`portable-tests.yml`, job `linux`, on `ubuntu-24.0
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
-"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 127 --results test-results/aot/aot.trx
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 174 --results test-results/aot/aot.trx
 ```
 
 The Linux job runs both builds on every push: the one above and the x86-64-v3 build of the table's first row, into

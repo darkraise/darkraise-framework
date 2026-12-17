@@ -17,6 +17,7 @@ using Darkraise.Win32UI.Theming;
 public class NotificationBanner : ContainerControl, IScaleVolatileSurface
 {
     private static readonly List<NotificationBanner> _active = [];
+    private static readonly Lock _activeGate = new();
 
     // feedback.md:205 floating-notification placement: inset SpacingLg from the edges,
     // stacked notifications SpacingSm apart (the screen-scoped banner mirrors Toast).
@@ -90,6 +91,13 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
     /// this suite's parallel execution) entirely. Handle stays <see cref="IntPtr.Zero"/>.
     /// </summary>
     internal static NotificationBanner NewForTest() => new();
+
+    /// <summary>Puts a <see cref="NewForTest"/> banner in the live registry, as a shown one is, without a window.</summary>
+    internal void RegisterForTest()
+    {
+        lock (_activeGate)
+            _active.Add(this);
+    }
 
     public NotificationCard Card => _card;
 
@@ -197,8 +205,20 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         // screen-corner x/y are computed from the real width.
         banner.Width = banner._card.Width;
         banner.Height = banner._card.Measure(new Size(banner._card.Width, int.MaxValue)).Height;
-        _active.Add(banner);
-        banner.ShowPopup();
+        lock (_activeGate)
+            _active.Add(banner);
+        try
+        {
+            banner.ShowPopup();
+        }
+        catch
+        {
+            // A banner whose window was never made is not on screen: it leaves the registry, or the scale walk
+            // and the stacking keep it for the life of the process.
+            lock (_activeGate)
+                _active.Remove(banner);
+            throw;
+        }
         return banner;
     }
 
@@ -489,7 +509,9 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
 
         // SW_SHOWNOACTIVATE (not SW_SHOWNORMAL) so showing the banner never steals focus/activation
         // from the main window — WS_EX_NOACTIVATE alone doesn't stop SW_SHOWNORMAL from activating.
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
+        // A driven process that shows nothing keeps the banner hidden; it runs its timers and events all the same.
+        if (!Window.DrivenPopupsOffScreen)
+            NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
 
         _animProgress = 0f;
         _leaving = false;
@@ -539,7 +561,8 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         _d2dManager = null;
         _d2dResizer.Reset();
 
-        _active.Remove(this);
+        lock (_activeGate)
+            _active.Remove(this);
         // Dispose the banner (and, via OnDisposing, the hosted card + rich content subtree) so a
         // frequently-created notification doesn't leak its controls; also tears down the popup HWND.
         Dispose();
@@ -658,7 +681,7 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         // Stack each corner independently from its own work-area edge.
         var offsets = new Dictionary<NotificationPosition, int>();
 
-        foreach (var banner in _active)
+        foreach (var banner in ActiveSnapshot())
         {
             var pos = banner._position;
             float s = banner._dpiScale;
@@ -715,10 +738,23 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         return (x, y);
     }
 
-    internal static int ActiveCountForTest => _active.Count;
+    private static NotificationBanner[] ActiveSnapshot()
+    {
+        lock (_activeGate)
+            return [.. _active];
+    }
+
+    internal static int ActiveCountForTest
+    {
+        get
+        {
+            lock (_activeGate)
+                return _active.Count;
+        }
+    }
 
     /// <summary>Every banner currently on screen — what a UI-scale change walks.</summary>
-    internal static IReadOnlyList<IScaleVolatileSurface> LiveBanners => _active;
+    internal static IReadOnlyList<IScaleVolatileSurface> LiveBanners => ActiveSnapshot();
 
     /// <summary>
     /// The UI scale moved. A banner is persistent, so it re-measures its card, resizes its window and

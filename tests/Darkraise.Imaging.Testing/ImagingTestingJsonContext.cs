@@ -57,6 +57,7 @@ public sealed record ConformanceCaseRow(
     int? LoopCount = null,
     long[]? DelayTicks = null,
     string[]? Warnings = null,
+    string[]? SubImages = null,
     string? PixelFormat = null,
     int[][]? FrameSizes = null,
     string[]? Groups = null,

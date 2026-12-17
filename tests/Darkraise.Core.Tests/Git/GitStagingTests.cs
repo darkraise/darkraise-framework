@@ -373,5 +373,108 @@ public sealed class GitStagingTests : IDisposable
         Assert.Equal(stagesBefore, await _environment.GitAsync(repository, "ls-files", "--unmerged"));
     }
 
+    private static readonly string[] OtherChanges = ["a.txt", "gone.txt", "new.txt", "tài liệu/n.txt"];
+
+    // a.txt edited, gone.txt deleted, two new files; each excluded path at an even index is a committed file edited
+    // afterwards, at an odd index a new file.
+    private async Task<(string Repository, RepositoryLayout Layout)> RepositoryWithExclusionsAsync(string[] excluded)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await WriteAsync(repository, "a.txt", "a\n");
+        await WriteAsync(repository, "gone.txt", "gone\n");
+        for (var i = 0; i < excluded.Length; i += 2)
+            await WriteAsync(repository, excluded[i], "base\n");
+        await _environment.GitAsync(repository, "add", "-A");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "base");
+        await WriteAsync(repository, "a.txt", "a changed\n");
+        File.Delete(Path.Combine(repository, "gone.txt"));
+        await WriteAsync(repository, "new.txt", "new\n");
+        await WriteAsync(repository, "tài liệu/n.txt", "new\n");
+        foreach (var path in excluded)
+            await WriteAsync(repository, path, "changed\n");
+        return (repository, await LayoutAsync(repository));
+    }
+
+    private async Task<string[]> ListAsync(string repository, params string[] arguments) =>
+        [
+            .. (await _environment.GitAsync(repository, arguments))
+                .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Order(StringComparer.Ordinal),
+        ];
+
+    public static TheoryData<string> ExclusionSets()
+    {
+        var sets = new TheoryData<string> { "brackets", "many" };
+        // A Windows file name cannot hold '*'.
+        if (!OperatingSystem.IsWindows())
+            sets.Add("star");
+        return sets;
+    }
+
+    [Theory]
+    [MemberData(nameof(ExclusionSets))]
+    public async Task Stage_all_except_leaves_only_the_excluded_paths_unstaged(string set)
+    {
+        string[] excluded = set switch
+        {
+            "brackets" => ["e [b] {c}!.txt"],
+            "star" => ["a [b]*c d.txt"],
+            _ => [.. Enumerable.Range(0, 500).Select(i => $"skip-{i}.txt")],
+        };
+        var (repository, layout) = await RepositoryWithExclusionsAsync(excluded);
+
+        var result = await GitStaging.StageAllExceptAsync(_environment.Runner, layout, excluded);
+
+        Assert.True(result.Success, result.Run.StandardError);
+        var unstaged = (await ListAsync(repository, "diff", "--name-only", "-z"))
+            .Concat(await ListAsync(repository, "ls-files", "-z", "--others", "--exclude-standard"))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(excluded.Order(StringComparer.Ordinal), unstaged);
+        Assert.Equal(
+            OtherChanges.Order(StringComparer.Ordinal),
+            await ListAsync(repository, "diff", "--cached", "--name-only", "-z")
+        );
+    }
+
+    [Fact]
+    public async Task Stage_all_except_nothing_stages_everything()
+    {
+        var (repository, layout) = await RepositoryWithExclusionsAsync([]);
+
+        var result = await GitStaging.StageAllExceptAsync(_environment.Runner, layout, []);
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Empty(await ListAsync(repository, "diff", "--name-only", "-z"));
+        Assert.Empty(await ListAsync(repository, "ls-files", "-z", "--others", "--exclude-standard"));
+        Assert.Equal(
+            OtherChanges.Order(StringComparer.Ordinal),
+            await ListAsync(repository, "diff", "--cached", "--name-only", "-z")
+        );
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a\0b")]
+    public async Task Stage_all_except_refuses_an_empty_or_nul_path(string path)
+    {
+        // No repository exists here: git would fail with an unsuccessful result rather than throw if it ran.
+        var missing = Path.Combine(_environment.Root, "missing", ".git");
+        var layout = new RepositoryLayout(
+            Path.GetDirectoryName(missing),
+            missing,
+            missing,
+            false,
+            false,
+            false,
+            ObjectFormat.Sha1,
+            RefStorage.Files
+        );
+
+        Assert.Throws<ArgumentException>(() => PathspecArguments.BuildAllExcept(["ok.txt", path]));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitStaging.StageAllExceptAsync(_environment.Runner, layout, ["ok.txt", path])
+        );
+    }
+
     public void Dispose() => _environment.Dispose();
 }

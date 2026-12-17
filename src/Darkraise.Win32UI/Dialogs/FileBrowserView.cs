@@ -49,6 +49,9 @@ internal sealed class FileBrowserView : ContainerControl
 
     private ListBox _list = null!;
     private TextBox? _nameBox;
+
+    /// <summary>The field a name or a path is typed in; none when choosing a folder.</summary>
+    internal TextBox? NameBox => _nameBox;
     private TextBox _searchBox = null!; // assigned in Build, which the constructor always runs
     private BreadcrumbBar _breadcrumb = null!;
     private Panel _breadcrumbSlot = null!;
@@ -392,6 +395,9 @@ internal sealed class FileBrowserView : ContainerControl
 
         switch (keyCode)
         {
+            case 0x73 when !ctrl: // F4
+                BeginPathEdit();
+                return true;
             case VirtualKeys.Back when !ctrl && _currentDir is not null:
                 NavigateUp();
                 return true;

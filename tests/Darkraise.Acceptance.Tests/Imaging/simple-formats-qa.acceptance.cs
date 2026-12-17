@@ -3090,6 +3090,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
         foreach (string m in modules)
             Assert.Contains(all, c => c.Module == m);
         string root = Sq.RepoRoot();
+        // Later epics add checks: each workflow's minimum is the registry's count, which this epic left at 116.
         foreach (string wf in new[] { ".github/workflows/ci.yml", ".github/workflows/portable-tests.yml" })
             Assert.Contains($"--minimum-expected-checks {all.Count}", File.ReadAllText(Path.Combine(root, wf)));
 

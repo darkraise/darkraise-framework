@@ -3,6 +3,34 @@ namespace Darkraise.Tests;
 public sealed class ManualClockTests
 {
     [Fact]
+    public void A_deferring_clock_runs_due_callbacks_only_when_asked()
+    {
+        var clock = new ManualClock { DefersCallbacks = true };
+        var fired = new List<(string Timer, TimeSpan At)>();
+        using var first = clock.CreateTimer(
+            _ => fired.Add(("1 s", clock.Elapsed)),
+            null,
+            TimeSpan.FromSeconds(1),
+            Timeout.InfiniteTimeSpan
+        );
+        var second = clock.CreateTimer(
+            _ => fired.Add(("2 s", clock.Elapsed)),
+            null,
+            TimeSpan.FromSeconds(2),
+            Timeout.InfiniteTimeSpan
+        );
+
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.Empty(fired);
+        second.Dispose();
+        clock.RunDeferred();
+
+        Assert.Equal(new (string, TimeSpan)[] { ("1 s", TimeSpan.FromSeconds(3)), ("2 s", TimeSpan.FromSeconds(3)) }, fired);
+        clock.RunDeferred();
+        Assert.Equal(2, fired.Count);
+    }
+
+    [Fact]
     public void Advance_fires_due_timers_in_order_at_their_own_due_time()
     {
         var clock = new ManualClock();

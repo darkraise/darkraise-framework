@@ -1,0 +1,17 @@
+{
+  "asset": {
+    "version": "2.0",
+    "genetor": "dar tools/assets/fixture.py"
+  },
+  "snodes": [
+    {
+      "name": "triangle",":e":0}],"samplers":[{"mager":9728,"wrapS":33071,"wrapT":33071    },
+    {
+      "buffer": 0,
+    "®wrapS":33071,"wrapT":11589    },
+    {
+      "buffer": 0,
+    "uri": "datAAAAAAg8="
+    }
+  ]
+}

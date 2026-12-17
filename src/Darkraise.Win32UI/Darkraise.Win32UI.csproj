@@ -26,6 +26,11 @@
     />
   </ItemGroup>
   <ItemGroup>
+    <!-- The Direct3D shaders compiled from the current HLSL (Direct3DShaders.Shipped), so the first start does not compile. -->
+    <EmbeddedResource Include="Rendering\Shaders\*.bin" LogicalName="Darkraise.Win32UI.Rendering.Shaders.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
+    <InternalsVisibleTo Include="Darkminal.App.Tests" />
   </ItemGroup>
 </Project>

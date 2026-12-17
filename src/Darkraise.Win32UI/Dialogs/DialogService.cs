@@ -113,5 +113,5 @@ internal sealed class DialogService : IDialogService
         };
     }
 
-    private static IntPtr GetActiveOwner() => NativeMethods.GetForegroundWindow();
+    private static IntPtr GetActiveOwner() => Window.ForegroundWindow();
 }

@@ -45,16 +45,15 @@ public sealed class PngWicParityTests
         return (sink, icc, decoder.ReadFrameMetadata(file, WicMetadataBlocks.Read));
     }
 
-    // WIC narrows 16-bit grey to 8 bits, rounding or truncating, so a narrowed sample may be one step off; alpha too,
-    // when the file carries an alpha channel, while an opaque or keyed alpha stays exact. A grey image's fully
-    // transparent pixels compare by alpha alone: PNG 3rd edition 11.3.2.1 (tRNS) makes a keyed grey sample
-    // "equivalent to alpha value 0" and keeps the sample, which the managed decoder reports and WIC zeroes.
-    private static string? PixelDifference(MemoryPixelSink managed, MemoryPixelSink wic, bool grey, bool narrowed, bool alpha)
+    // WIC narrows 16-bit grey (colour type 0) to 8 bits, rounding or truncating, so a narrowed grey sample may be one
+    // step off; alpha and every sample of an image WIC does not narrow compare exact. A grey image's fully transparent
+    // pixels compare by alpha alone: PNG 3rd edition 11.3.2.1 (tRNS) makes a keyed grey sample "equivalent to alpha
+    // value 0" and keeps the sample, which the managed decoder reports and WIC zeroes.
+    private static string? PixelDifference(MemoryPixelSink managed, MemoryPixelSink wic, bool grey, bool narrowed)
     {
         if (managed.Format == wic.Format && managed.Pixels.AsSpan().SequenceEqual(wic.Pixels))
             return null;
         int tolerance = narrowed ? 1 : 0;
-        int alphaTolerance = narrowed && alpha ? 1 : 0;
         for (int y = 0; y < managed.Size.Height; y++)
         for (int x = 0; x < managed.Size.Width; x++)
         {
@@ -63,7 +62,7 @@ public sealed class PngWicParityTests
             if (grey && m[3] == 0 && w[3] == 0)
                 continue;
             for (int c = 0; c < 4; c++)
-                if (Math.Abs(m[c] - w[c]) > (c == 3 ? alphaTolerance : tolerance))
+                if (Math.Abs(m[c] - w[c]) > (c == 3 ? 0 : tolerance))
                     return $"pixel ({x}, {y}): managed [{string.Join(", ", m)}], WIC [{string.Join(", ", w)}]";
         }
         return null;
@@ -158,7 +157,7 @@ public sealed class PngWicParityTests
         bool narrowed = grey && managed.Sink.Format == TileFormat.Bgra16 && wic.Sink.Format == TileFormat.Bgra8;
         if (managed.Sink.Format != wic.Sink.Format && !narrowed)
             return $"format: managed {managed.Sink.Format}, WIC {wic.Sink.Format}";
-        if (PixelDifference(managed.Sink, wic.Sink, grey, narrowed, alpha: file[25] is 4 or 6) is { } pixel)
+        if (PixelDifference(managed.Sink, wic.Sink, grey, narrowed) is { } pixel)
             return pixel;
         if (!(managed.Icc ?? []).AsSpan().SequenceEqual(wic.Icc ?? []))
             return $"ICC profile: managed {managed.Icc?.Length ?? 0} bytes, WIC {wic.Icc?.Length ?? 0} bytes";

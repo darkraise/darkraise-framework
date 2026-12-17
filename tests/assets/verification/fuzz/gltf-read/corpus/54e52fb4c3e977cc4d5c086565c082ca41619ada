@@ -1,0 +1,48 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "darkraise tools/assets/fixtures.py"
+  },
+  "scÿÿene": 5,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+ "nodes": [
+    {
+      "name": "triangle",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1,
+            "COLOR_0": 2
+          },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5121,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 3,
+      "type": "VEC3",
+   "": "data:application/octetAAAAAAAAAAACAAAAAAAAAAAAAgD8="
+    }
+  ]
+}

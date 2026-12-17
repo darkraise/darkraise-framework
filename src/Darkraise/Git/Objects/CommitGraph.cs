@@ -32,6 +32,10 @@ internal sealed class CommitGraph
         Count = layers[^1].Base + layers[^1].Count;
         // git reads corrected commit dates only when every layer of the chain stores them.
         HasCorrectedCommitDates = layers.All(layer => layer.GenerationData.Length > 0);
+        // git's generation_numbers_enabled: the first commit of the top layer has a nonzero topological level.
+        var top = layers[^1];
+        HasGenerationNumbers =
+            top.Count > 0 && BinaryPrimitives.ReadUInt32BigEndian(top.Entry(0)[(ObjectId.Length + 8)..]) >> 2 != 0;
     }
 
     public int Count { get; }
@@ -40,19 +44,27 @@ internal sealed class CommitGraph
 
     public bool HasCorrectedCommitDates { get; }
 
+    public bool HasGenerationNumbers { get; }
+
     // git's prepare_commit_graph: the first objects directory holding a usable graph wins, and a single
     // commit-graph file wins over a chain in the same directory. Returns null when there is none.
-    public static CommitGraph? Load(IReadOnlyList<string> objectDirectories)
+    public static CommitGraph? Load(IReadOnlyList<string> objectDirectories) => Load(objectDirectories, consulted: null);
+
+    // Consulted is called with every path the search looks at, present or not, in order and before the path is read:
+    // a change to any of them can change the graph this search returns.
+    internal static CommitGraph? Load(IReadOnlyList<string> objectDirectories, Action<string>? consulted)
     {
         ArgumentNullException.ThrowIfNull(objectDirectories);
 
         foreach (var directory in objectDirectories)
         {
-            var single = Layer.TryRead(Path.Combine(directory, "info", "commit-graph"));
+            var singlePath = Path.Combine(directory, "info", "commit-graph");
+            consulted?.Invoke(singlePath);
+            var single = Layer.TryRead(singlePath);
             if (single is not null)
                 return new CommitGraph([single]);
 
-            var chain = LoadChain(directory, objectDirectories);
+            var chain = LoadChain(directory, objectDirectories, consulted);
             if (chain is not null)
                 return chain;
         }
@@ -73,10 +85,12 @@ internal sealed class CommitGraph
         return false;
     }
 
-    public string Sha(int position)
+    public string Sha(int position) => ObjectId.ToHex(Id(position));
+
+    public ReadOnlySpan<byte> Id(int position)
     {
         var (layer, index) = Locate(position);
-        return ObjectId.ToHex(layer.Id(index));
+        return layer.Id(index);
     }
 
     public string Tree(int position)
@@ -166,9 +180,10 @@ internal sealed class CommitGraph
 
     // git's load_commit_graph_chain_fd_st: layers load bottom up; a layer that is missing, unreadable or does
     // not name the layers below it in its BASE chunk ends the chain, and the valid prefix is still used.
-    private static CommitGraph? LoadChain(string directory, IReadOnlyList<string> objectDirectories)
+    private static CommitGraph? LoadChain(string directory, IReadOnlyList<string> objectDirectories, Action<string>? consulted)
     {
         var chainPath = Path.Combine(directory, "info", "commit-graphs", "commit-graph-chain");
+        consulted?.Invoke(chainPath);
         var bytes = SharedFile.ReadAll(chainPath);
         if (bytes is null || bytes.Length < ObjectId.HexLength)
             return null;
@@ -189,7 +204,9 @@ internal sealed class CommitGraph
             Layer? layer = null;
             foreach (var source in objectDirectories)
             {
-                layer = Layer.TryRead(Path.Combine(source, "info", "commit-graphs", $"graph-{line.ToLowerInvariant()}.graph"));
+                var layerPath = Path.Combine(source, "info", "commit-graphs", $"graph-{line.ToLowerInvariant()}.graph");
+                consulted?.Invoke(layerPath);
+                layer = Layer.TryRead(layerPath);
                 if (layer is not null)
                     break;
             }

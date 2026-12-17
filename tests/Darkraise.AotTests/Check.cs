@@ -31,6 +31,19 @@ internal sealed class CheckContext : IDisposable
         return path;
     }
 
+    public string WriteFile(string directory, string relativePath, ReadOnlySpan<byte> bytes)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_directories.Contains(directory))
+            throw new ArgumentException("The directory was not created by this context.", nameof(directory));
+        string path = Path.GetFullPath(Path.Combine(directory, relativePath));
+        if (!path.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new ArgumentException("The path leaves the directory.", nameof(relativePath));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
     public void Dispose()
     {
         foreach (string directory in _directories)

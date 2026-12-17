@@ -118,6 +118,91 @@ internal static class PsdCodec
         }
     }
 
+    /// <summary>
+    /// The merged composite as straight 8-bit BGRA rows, for a viewer or a thumbnail that needs no layers. Takes the
+    /// same checks as <see cref="DecodeToSurface"/>; 16-bit samples keep their high byte.
+    /// </summary>
+    internal static byte[] DecodeCompositeBgra8(byte[] data, out int width, out int height)
+    {
+        var structure = PsdReader.ReadStructure(data);
+        if (structure.ColorMode != PsdColorMode.Rgb)
+        {
+            throw new UnsupportedFormatException(
+                $"PSD colour mode {structure.ColorMode} is not supported; only Rgb composites decode today."
+            );
+        }
+        if (structure.Depth is not (8 or 16))
+        {
+            throw new UnsupportedFormatException($"PSD bit depth {structure.Depth} is not supported; 8 and 16 are.");
+        }
+        if (structure.Channels is < 3 or > 4)
+        {
+            throw new UnsupportedFormatException(
+                $"A {structure.Channels}-channel Rgb PSD composite is not supported; 3 or 4 are."
+            );
+        }
+
+        var reader = new SafeBinaryReader(data);
+        reader.Skip(HeaderBytes);
+        reader.Skip((int)reader.ReadU32BE());
+        reader.Skip((int)reader.ReadU32BE());
+        reader.Skip((int)reader.ReadU32BE());
+        ushort compression = reader.ReadU16BE();
+        width = structure.Size.Width;
+        height = structure.Size.Height;
+        int channels = structure.Channels;
+        int planes = structure.Channels == 4 && structure.FirstAlphaIsTransparency ? 4 : 3;
+        int sampleBytes = structure.Depth / 8;
+        int planeRowBytes = width * sampleBytes;
+        int[]? scanlineStarts = null;
+        int rawStart = 0;
+        switch (compression)
+        {
+            case RleCompression:
+                scanlineStarts = ReadScanlineTable(ref reader, data.Length, channels * height);
+                break;
+            case RawCompression:
+                rawStart = reader.Position;
+                if ((long)channels * height * planeRowBytes > data.Length - rawStart)
+                {
+                    throw new MalformedFileException("PSD composite is shorter than its declared uncompressed size.");
+                }
+                break;
+            default:
+                throw new UnsupportedFormatException($"PSD compression method {compression} is not supported; 0 and 1 are.");
+        }
+
+        int stride = width * 4 * sampleBytes;
+        byte[] row = new byte[stride];
+        byte[] scratch = new byte[planeRowBytes];
+        byte[] result = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            Array.Clear(row);
+            FillBand(
+                data,
+                row,
+                scratch,
+                compression,
+                scanlineStarts,
+                rawStart,
+                planes,
+                height,
+                y,
+                1,
+                width,
+                sampleBytes,
+                planeRowBytes
+            );
+            for (int x = 0; x < width * 4; x++)
+            {
+                result[(y * width * 4) + x] = sampleBytes == 1 ? row[x] : row[(x * 2) + 1];
+            }
+        }
+
+        return result;
+    }
+
     // An RLE composite is preceded by one two-byte compressed length per scanline per channel. Turning
     // them into absolute offsets up front is what lets a band read row y of every channel without
     // walking the rows before it, and it is where a length that overruns the file is caught.

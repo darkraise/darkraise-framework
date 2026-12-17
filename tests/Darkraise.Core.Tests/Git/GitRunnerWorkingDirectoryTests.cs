@@ -163,7 +163,6 @@ public sealed class GitRunnerWorkingDirectoryTests : IDisposable
         public void OnCompleted(GitRunCompleted run) { }
     }
 
-    // Reads wait until Release, then report end of input.
     private sealed class GateStream : Stream
     {
         private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);

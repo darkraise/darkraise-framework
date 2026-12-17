@@ -84,6 +84,64 @@ output must be read by libnsgif and giflib without error, decode in libnsgif to 
 to its source's thresholded frames when `exact`, and return the metadata case's XMP and ICC as written. Regenerate it
 whenever a change under `Codecs/Gif` changes output bytes.
 
+**DDS.** DDS has two directories, both gate `commit` in LFS, written by `tools/conformance/dds_generate.py` (seeded;
+`--check` regenerates into a temporary directory and compares every case and reference byte for byte). The reference
+is Pillow 12.1.1, which reads only a file's first image and few DXGI formats, so each sub-image is referenced through
+an equivalent single-image file: the same block or pixel bytes under a header Pillow reads (a DXGI pixel format it
+does not read goes through the legacy bit-mask header naming the same bytes, an sRGB block format through its UNORM
+twin). A case with more than one sub-image lists them in `subImages`, which also checks the codec's walk over mips,
+cube faces, array items and volume slices. `dds` holds what Pillow decodes as the codec does (every BC1 to BC5 and
+BC7 mode, legacy FourCCs and masks, 8-bit DXGI formats, sizes not a multiple of 4, mip chains, cubes, a partial cube,
+arrays, a cube array, volumes and three refusals) at zero tolerance; `dds-rounding` what they round differently, BC6H
+(Pillow truncates each half to 8 bits) and legacy masks narrower than 8 bits (Pillow floors, the codec rounds), within
+two 8-bit steps. Exit rule: a case Pillow decodes wrongly goes in `dds/source.json` `excluded` with its reason and has a
+hand-computed test in `DdsCodecTests` (signed BC6H and reserved BC7); so do the 16-bit, half and float formats Pillow
+does not read.
+
+**glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
+reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
+23 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:
+`.gltf` with external files, embedded data URIs and `.glb`, sparse accessors, interleaved buffers, strips and fans next
+to points and lines, multiple UV sets, vertex colours, textures, and files with skins, morph targets, animations and
+cameras, step, linear and cubic-spline clips (`InterpolationTest`) and a skinned joint hierarchy (`RiggedFigure`,
+`SimpleSkin`); `Box/glTF-Draco` requires an unsupported extension and must be refused naming it. `source.json` records the
+commit, each model's licences and each file's SHA-256; `expected.json` holds per case the counts (nodes, meshes,
+triangle primitives, vertices, triangles, materials, textures, images, UV sets, coloured primitives), the positions'
+bounds and the load note kinds, and for each model with clips its reference poses (every node's world transform and the
+skinned primitives' deformed bounds at eight times per clip, compared within `poseTolerance`), which
+`tools/assets/gltf_conformance.py` computes from the glTF JSON and buffers as the specification reads them, never from
+the reader. `--fetch` downloads the models again, no flag rewrites `expected.json`, `--check`
+compares both with the files. The theory is `tests/Darkraise.Tests/Models/GltfConformanceTests.cs`.
+
+**FBX.** `fbx` is the FBX reader's set, without a `manifest.json`, in plain git (gate `commit`); FBX has no reference
+library to ship, so it holds two kinds of case, all made by `tools/assets/fbx_conformance.py --generate` with no
+third-party content. `blender/<case>/` holds thirteen scenes Blender builds (`tools/assets/fbx_blender_scenes.py`: a cube,
+concave and convex n-gons, a three-level hierarchy with non-uniform scale, two materials, float vertex colours, two UV
+sets, a drawn texture embedded and beside the file, a normal map, a transparent emissive material, Z-up axes, a mesh
+shared by two objects, and a column skinned to a two-bone armature with two actions baked per frame), each exported as
+`<case>.fbx` and `<case>.glb`; the FBX must read as the glTF reader reads the
+GLB: every vertex in world space with its normal, UVs and colour, the surface area per material, each node's origin,
+the materials' factors, alpha mode and texture slots, and the base colour image's pixels; the skinned
+scene's deformed vertices must match the GLB's at five times of each action (the GLB's clip starts at Blender's first
+frame, the FBX clip at 0). Node frames are not compared,
+since Blender writes an FBX node in its own axes and a glTF node in glTF's. `generated/<case>.fbx` are files the script
+writes for what Blender never writes (pivots and offsets, pre- and post-rotation, the six rotation orders, an inactive
+rotation, a geometric transform, Z-up axes in centimetres, 64-bit offsets with compressed arrays, and an animation
+with cubic keys by slope and by weight, held and held-next keys, a pivot with pre-rotation, a 50% override layer, an
+additive layer and a muted one); `expected.json` holds each named node's world matrix, each mesh's world positions and
+the animation's node worlds at eleven times, computed in the script from the FBX SDK's formula in
+column-vector form, within `tolerance`. `source.json` records Blender's version, both scripts' SHA-256 and each
+file's; `--check` compares the files and recomputes `expected.json`. Blender writes timestamps, so a regenerated FBX
+differs in bytes. The theory is `tests/Darkraise.Tests/Models/FbxConformanceTests.cs`.
+
+**Vorbis.** `vorbis` is the audio decoder's set, also without a `manifest.json`, in LFS (gate `commit`). Its eight cases
+are Ogg Vorbis files libvorbis encodes, through libsndfile, from signals `tools/assets/vorbis_conformance.py` makes
+(mono to six channels, 8 to 48 kHz, lowest to best quality, transients for block switching, a silence gap, an odd
+length); `references/<case>.f32` is libvorbis's decode of each, interleaved little-endian floats. `source.json` records
+the library versions and each case's rate, channels, frames and SHA-256s; `--check` compares them with the files. A case
+passes when it decodes to the reference's frame count with every sample within 2^-15
+(`tests/Darkraise.Tests/Audio/VorbisConformanceTests.cs`).
+
 **Simple formats: encode.** `bmp-encode`, `ico-encode`, `tga-encode`, `pnm-encode` and `qoi-encode` (gate `commit`,
 LFS) each hold `source.json`, `encode.json` and `sources/`: generated `RGB_ALPHA` PAM files (`MAXVAL` 255, or 65535
 for a 16-bit source), raw little-endian float rows (`.f32`) for PFM and one ICC profile. No output is stored, only
@@ -441,6 +499,9 @@ file. Each kind gets a hand-computed test in the decoder tasks.
 - `decode`: optional decode options, one member `scale` (`"1/2"`, `"1/4"` or `"1/8"`). The runner turns scale `1/d`
   into `DecodeRequest.TargetSize` = `ceil(W/d)` × `ceil(H/d)`; the reference is the library's decode at that scale
   (djpeg's `-scale`). A scaled row shares its input with the full-scale row (`<id>-scale<d>`).
+- `subImages`: on a `decode` row of a texture with more than one sub-image (DDS), one reference PAM per frame in file
+  order, in place of `reference`. The runner decodes each frame alone (`DecodeRequest.Frame`) and checks `Identify`'s
+  frame count against the list.
 
 `ConformanceManifestTests` checks every manifest on each push: schema 1, unique ids, every named file present, no
 unnamed file in `cases/` or `references/`, a reference on each `decode` row and none on a `refuse` row, the tolerance

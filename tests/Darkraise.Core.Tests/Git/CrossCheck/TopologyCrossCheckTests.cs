@@ -16,6 +16,9 @@ public sealed class TopologyCrossCheckTests : IDisposable
 
         Assert.Equal(6, (await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository)).Count);
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, ["HEAD"], maxCount: 2);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, ["HEAD"], maxCount: 2, incremental: true);
     }
 
     [Fact]
@@ -38,6 +41,14 @@ public sealed class TopologyCrossCheckTests : IDisposable
 
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, ["refs/tags/annotated", "HEAD"]);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(
+            _environment,
+            repository,
+            ["refs/tags/annotated", "HEAD"],
+            incremental: true
+        );
     }
 
     [Fact]
@@ -52,6 +63,8 @@ public sealed class TopologyCrossCheckTests : IDisposable
         var records = await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
 
         Assert.Contains(records, record => record.EndsWith("\nonly on the LOCK branch\nno body", StringComparison.Ordinal));
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
     }
 
     [Fact]
@@ -70,7 +83,7 @@ public sealed class TopologyCrossCheckTests : IDisposable
         Assert.Equal(4, (await _environment.GitAsync(repository, "log", "-1", "--format=%P")).Split(' ').Length);
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
         await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
-        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
     }
 
     [Fact]
@@ -90,6 +103,8 @@ public sealed class TopologyCrossCheckTests : IDisposable
         await _environment.CommitFileAsync(repository, "other.txt", "b2", "b2");
 
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
     }
 
     [Fact]
@@ -105,6 +120,8 @@ public sealed class TopologyCrossCheckTests : IDisposable
         await _environment.GitAsync(repository, "merge", "-q", "--allow-unrelated-histories", "-m", "join second", "second");
 
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
     }
 
     [Fact]
@@ -121,6 +138,10 @@ public sealed class TopologyCrossCheckTests : IDisposable
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, worktree);
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, worktree, ["HEAD"]);
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, worktree, incremental: true);
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, worktree, ["HEAD"], incremental: true);
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
     }
 
     [Fact]
@@ -136,6 +157,8 @@ public sealed class TopologyCrossCheckTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(repository, ".git", "objects", "pack", "multi-pack-index")));
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
     }
 
     [Fact]
@@ -147,6 +170,19 @@ public sealed class TopologyCrossCheckTests : IDisposable
 
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, [first.ToUpperInvariant()]);
         await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, ["refs/heads/main", first]);
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(
+            _environment,
+            repository,
+            [first.ToUpperInvariant()],
+            incremental: true
+        );
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(
+            _environment,
+            repository,
+            ["refs/heads/main", first],
+            incremental: true
+        );
     }
 
     [Fact]
@@ -161,6 +197,8 @@ public sealed class TopologyCrossCheckTests : IDisposable
         var records = await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
 
         Assert.DoesNotContain(records, record => record.StartsWith(hidden, StringComparison.Ordinal));
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true);
     }
 
     [Fact]

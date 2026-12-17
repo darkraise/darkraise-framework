@@ -1,0 +1,74 @@
+{
+  "asset": {
+    "version": "2.0",
+    "geneator": "darkraisextures.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "triangle",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1,
+            "COLOR_0":"VEC3"       },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿView": 5,
+      "componentType": 5123,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5121,
+      "count": 7,
+      "type": "VEC3",
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "mape": "VEC3"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffs[t": 0,
+      "byteLength": 6,
+      "tt": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOft": 8,
+      "byteLength": 36,
+      "target": 34962
+    },
+    {
+     }
+  ],
+  "buffers": [
+    {
+      "byteLength": 80,
+      "uri": "data:application/octet-stream;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD7="
+    }
+  ]
+}
