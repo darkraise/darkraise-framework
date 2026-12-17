@@ -535,7 +535,8 @@ internal sealed class StateManager
         }
     }
 
-    // What a navigation gained: an untracked entity reached is tracked first, then the fixer moves it.
+    // What a navigation gained: an untracked entity reached is tracked first, then the fixer moves it. The snapshot takes
+    // each change as it is applied, so when a later one is refused and the application takes this one back, that is seen.
     private void Gained(NavigationChange change)
     {
         InternalEntry entry = change.Entry;
@@ -548,8 +549,11 @@ internal sealed class StateManager
             if (change.Added is not { } members)
                 return;
             foreach (object member in members)
+            {
                 Discover(skip.TargetType, member, null);
-            Fixer.CollectionChanged(entry, skip, members, []);
+                Fixer.CollectionChanged(entry, skip, [member], []);
+                entry.Navigations?.Add(change.Slot, member);
+            }
             return;
         }
 
@@ -561,13 +565,17 @@ internal sealed class StateManager
         if (change.Added is { } added)
         {
             foreach (object member in added)
+            {
                 Discover(navigation.TargetType, member, named);
-            Fixer.CollectionChanged(entry, navigation, added, []);
+                Fixer.CollectionChanged(entry, navigation, [member], []);
+                entry.Navigations?.Add(change.Slot, member);
+            }
         }
         else if (!navigation.IsCollection && change.New is { } target)
         {
             Discover(navigation.TargetType, target, named);
             Fixer.NavigationChanged(entry, navigation, change.Old, target);
+            entry.Navigations?.SetReference(change.Slot, target);
         }
     }
 
@@ -722,9 +730,10 @@ internal sealed class StateManager
         });
 
         List<InternalEntry>? entered = null;
-        foreach ((InternalEntry entry, bool indexed, _, _) in added)
+        foreach ((InternalEntry entry, bool indexed, ScalarValue key, CompositeKey composite) in added)
         {
-            if (indexed && !entry.InKeyIndex)
+            bool many = entry.EntityType.RequiredKey.Properties.Count > 1;
+            if (indexed && (!entry.InKeyIndex || (many ? entry.IndexedCompositeKey != composite : entry.IndexedKey != key)))
                 (entered ??= []).Add(entry);
             MapOf(entry.EntityType).Remove(entry);
         }
@@ -1020,8 +1029,8 @@ internal sealed class StateManager
 
         if (prior is null)
             entry.Navigations = NavigationSnapshot.Take(type, entity);
-        else if (entersIndex && prior.InKeyIndex)
-            Fixer.Rekeyed(entry, type.HasCompositeKey ? prior.CompositeKey : new CompositeKey([prior.Key]));
+        else if (prior is { InKeyIndex: true, State: not EntityState.Added } && (entersIndex || state == EntityState.Added))
+            Fixer.Unsettled(entry, type.HasCompositeKey ? prior.CompositeKey : new CompositeKey([prior.Key]));
         if (state == EntityState.Deleted && start != EntityState.Deleted)
             Deletes.PrincipalRemoved(entry);
 
@@ -1060,7 +1069,6 @@ internal sealed class StateManager
             return false;
         }
         Index(many, newSingle, newComposite);
-        Fixer.Rekeyed(entry, many ? composite : new CompositeKey([single]));
         return true;
 
         void Index(bool composed, in ScalarValue one, in CompositeKey several)

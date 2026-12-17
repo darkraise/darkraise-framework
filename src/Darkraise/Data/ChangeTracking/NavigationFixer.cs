@@ -18,7 +18,7 @@ internal sealed class NavigationFixer(StateManager manager)
 
     // The Added principal each filed dependent belongs to, both ways. Its key can change, and while two principals ask for
     // one key the value a dependent is filed under does not tell whose it is. A dependent without a link belongs to the
-    // principal the identity map holds under its value.
+    // settled principal with its value, or to none.
     private readonly Dictionary<(InternalEntry Dependent, RuntimeForeignKey Key), InternalEntry> principalOf = [];
     private readonly Dictionary<InternalEntry, HashSet<(InternalEntry Dependent, RuntimeForeignKey Key)>> dependentsOf = [];
 
@@ -167,7 +167,7 @@ internal sealed class NavigationFixer(StateManager manager)
                 principal is null
                 && value is { } held
                 && foreignKey.DependentToPrincipal?.Accessor.Get(entry.Entity) is null
-                && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey)
+                && PrincipalAt(foreignKey, held) is { } byKey
             )
             {
                 principal = byKey;
@@ -273,10 +273,7 @@ internal sealed class NavigationFixer(StateManager manager)
         if (foreignKey.PrincipalToDependent is not { } toDependent)
             return;
         List<InternalEntry> principals = PrincipalsOf(dependent, foreignKey);
-        if (
-            ForeignKeyOf(dependent, foreignKey) is { } value
-            && manager.TryGetIndexed(foreignKey.Principal, value, out InternalEntry? held)
-        )
+        if (ForeignKeyOf(dependent, foreignKey) is { } value && PrincipalAt(foreignKey, value) is { } held)
             principals.Add(held);
         foreach (InternalEntry principal in principals)
         {
@@ -319,8 +316,8 @@ internal sealed class NavigationFixer(StateManager manager)
                 && KeyOf(own) == held
             )
                 principal = own;
-            else if (manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey))
-                principal = byKey;
+            else
+                principal = PrincipalAt(foreignKey, held);
         }
         Release(dependent, foreignKey, principal);
         StopWaiting(dependent, foreignKey);
@@ -587,8 +584,15 @@ internal sealed class NavigationFixer(StateManager manager)
             && index.Filed(dependent, foreignKey) == held
         )
             return linked;
-        return manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey) ? byKey : null;
+        return PrincipalAt(foreignKey, held);
     }
+
+    // The entry the identity map holds under the key, unless the application has given it another one since.
+    private InternalEntry? PrincipalAt(RuntimeForeignKey foreignKey, CompositeKey key) =>
+        manager.TryGetIndexed(foreignKey.Principal, key, out InternalEntry? found)
+        && (found.State != EntityState.Added || KnownKey(found) == key)
+            ? found
+            : null;
 
     private static bool Stays(InternalEntry entry) => entry is { State: not EntityState.Deleted, IsLeaving: false };
 
@@ -707,14 +711,14 @@ internal sealed class NavigationFixer(StateManager manager)
     }
 
     /// <summary>
-    /// <paramref name="entry"/>, whose dependents are filed under <paramref name="left"/>, entered the key index under
-    /// another key; they follow it at the next <see cref="FollowKeys"/>.
+    /// The key of <paramref name="entry"/>, settled until now under <paramref name="key"/>, can change or has changed: its
+    /// dependents, filed under that key, are linked to it and follow it at the next <see cref="FollowKeys"/>.
     /// </summary>
-    public void Rekeyed(InternalEntry entry, CompositeKey left)
+    public void Unsettled(InternalEntry entry, CompositeKey key)
     {
         foreach (RuntimeForeignKey foreignKey in entry.EntityType.ReferencingForeignKeys)
         {
-            foreach (InternalEntry dependent in index.Dependents(foreignKey, left))
+            foreach (InternalEntry dependent in index.Dependents(foreignKey, key))
             {
                 if (!principalOf.ContainsKey((dependent, foreignKey)))
                     Link(dependent, foreignKey, entry);
@@ -796,8 +800,8 @@ internal sealed class NavigationFixer(StateManager manager)
         StateManager.MarkForeignKey(dependent, foreignKey);
     }
 
-    // The entry's dependents filed under another key than now: those linked to it, and those without a link under the key
-    // it is indexed by. A deleted one keeps its value, and so does one whose navigation names another entity.
+    // The entry's dependents filed under another key than now. A deleted one keeps its value, and so does one whose
+    // navigation names another entity.
     private List<(InternalEntry Dependent, RuntimeForeignKey Key)> Behind(InternalEntry entry, CompositeKey? now)
     {
         List<(InternalEntry Dependent, RuntimeForeignKey Key)> behind = [];
@@ -805,17 +809,6 @@ internal sealed class NavigationFixer(StateManager manager)
         {
             if (index.Filed(dependent, foreignKey) != now && Follows(dependent, foreignKey, entry))
                 behind.Add((dependent, foreignKey));
-        }
-        if (entry.InKeyIndex && IndexedKeyOf(entry) is var indexed && indexed != now)
-        {
-            foreach (RuntimeForeignKey foreignKey in entry.EntityType.ReferencingForeignKeys)
-            {
-                foreach (InternalEntry dependent in index.Dependents(foreignKey, indexed))
-                {
-                    if (!principalOf.ContainsKey((dependent, foreignKey)) && Follows(dependent, foreignKey, entry))
-                        behind.Add((dependent, foreignKey));
-                }
-            }
         }
         return behind;
     }
@@ -911,10 +904,9 @@ internal sealed class NavigationFixer(StateManager manager)
             if (key == foreignKey && seen.Add(dependent))
                 dependents.Add(dependent);
         }
-        if (!KeyPending(principal))
+        if (KnownKey(principal) is { } held)
         {
-            CompositeKey held = KeyOf(principal);
-            bool holds = !manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? at) || at == principal;
+            bool holds = PrincipalAt(foreignKey, held) is not { } at || at == principal;
             foreach (InternalEntry dependent in index.Dependents(foreignKey, held))
             {
                 bool belongs = principalOf.TryGetValue((dependent, foreignKey), out InternalEntry? linked)
