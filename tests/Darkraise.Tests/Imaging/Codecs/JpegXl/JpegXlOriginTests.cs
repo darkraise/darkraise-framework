@@ -14,6 +14,7 @@ public sealed class JpegXlOriginTests
     private static readonly Dictionary<string, string> Written = new()
     {
         ["Imaging/Codecs/JpegXl/Bitstream/JxlBitReader.cs"] = "an LSB-first bit reader written from ISO/IEC 18181-1 §B",
+        ["Imaging/Codecs/JpegXl/Bitstream/JxlFields.cs"] = "the bundle field reader, written from ISO/IEC 18181-1 §A",
         ["Imaging/Codecs/JpegXl/Bitstream/JxlReadLimits.cs"] = "the limits record the shared readers take",
         ["Imaging/Codecs/JpegXl/Container/JxlBoxes.cs"] = "the box walk, written from ISO/IEC 18181-2 §9",
         ["Imaging/Metadata/Jxl/JxlBitWriter.cs"] = "the bit reader's writing side",

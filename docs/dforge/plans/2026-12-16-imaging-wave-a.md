@@ -319,3 +319,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 25 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 25 · done (this commit); its Log lines are in the JPEG XL plan.
 - 2026-12-18 · phase 26 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 26 · split at the handoff budget: 3a in this commit, 3b next; its Log lines and owner choice 1 are in the JPEG XL plan.

@@ -64,6 +64,7 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/Bitstream/JxlEntropyDecoder.cs", Libjxl + "dec_ans.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Bitstream/JxlHeader.cs", Libjxl + "headers.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Bitstream/JxlIccPredictor.cs", Libjxl + "icc_codec.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Color/JxlColorEncoding.cs", Libjxl + "cms/color_encoding_cms.h", "libjxl 0.11.2"),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
