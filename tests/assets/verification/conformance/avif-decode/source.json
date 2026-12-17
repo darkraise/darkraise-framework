@@ -735,7 +735,7 @@
    "reason": "no reference: poc_b_506387278.avif: item-1.obu: dav1d and libaom decode differently (grain True; dav1d 1 frames, None; libaom 0 frames, aom_codec_decode: Corrupt frame detected in unit 0)"
   }
  ],
- "bytes": 9630671,
+ "bytes": 9632924,
  "differences": [
   {
    "id": "gen-grid-tile-transform",

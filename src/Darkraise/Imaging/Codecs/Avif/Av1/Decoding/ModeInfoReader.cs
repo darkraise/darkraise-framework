@@ -354,7 +354,7 @@ internal sealed partial class ModeInfoReader
         block.Mode.Skip = ReadSkip(block.SegmentId, above, leftBlock);
         if (!_header.SegIdPreSkip)
             block.SegmentId = ReadSegmentId(r, c, xMis, yMis, block.Mode.Skip);
-        ReadCdef(r, c, block.Mode.Skip);
+        ReadCdef(r, c, xMis, yMis, block.Mode.Skip);
         ReadDeltaQ(block, r, c);
         block.QIndex = _currentQIndex;
 
@@ -506,8 +506,9 @@ internal sealed partial class ModeInfoReader
         return _reader!.ReadSymbol(_fc!.SkipTxfmCdfs(context), 2) != 0;
     }
 
-    // read_cdef: the strength index of each 64x64 unit, on its first block that is not skipped.
-    private void ReadCdef(int r, int c, bool skip)
+    // read_cdef: the strength index of each 64x64 unit, on its first block that is not skipped. A block wider or taller
+    // than 64 samples gives its index to every unit it covers, as the spec's loop and dav1d's decode.c do.
+    private void ReadCdef(int r, int c, int xMis, int yMis, bool skip)
     {
         if (_header.CodedLossless || _header.AllowIntrabc)
             return;
@@ -518,7 +519,17 @@ internal sealed partial class ModeInfoReader
             _superblock == BlockSize.Block128x128 ? ((c & CdefUnitMi) != 0 ? 1 : 0) + 2 * ((r & CdefUnitMi) != 0 ? 1 : 0) : 0;
         if (_cdefTransmitted[index] || skip)
             return;
-        _cdef[(r / CdefUnitMi) * _cdefCols + c / CdefUnitMi] = (sbyte)_reader!.ReadLiteral(_header.CdefBits);
+        sbyte strength = (sbyte)_reader!.ReadLiteral(_header.CdefBits);
+        for (int y = r; y < r + yMis; y += CdefUnitMi)
+        {
+            for (int x = c; x < c + xMis; x += CdefUnitMi)
+            {
+                _cdef[(y / CdefUnitMi) * _cdefCols + x / CdefUnitMi] = strength;
+                if (_superblock == BlockSize.Block128x128)
+                    _cdefTransmitted[((x & CdefUnitMi) != 0 ? 1 : 0) + 2 * ((y & CdefUnitMi) != 0 ? 1 : 0)] = true;
+            }
+        }
+
         _cdefTransmitted[index] = true;
     }
 

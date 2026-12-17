@@ -11203,6 +11203,106 @@
    }
   },
   {
+   "id": "gen-sb128-large-d8--item-1",
+   "file": "cases/items/gen-sb128-large-d8--item-1.obu",
+   "sha256": "9e57d339abc084e33a136377666ec8fb24c902407a0488d9e241b7ebc10eb163",
+   "bytes": 1589,
+   "origin": "item-1.obu of avif-decode's gen-sb128-large-d8",
+   "licence": "generated",
+   "classes": [
+    "item"
+   ],
+   "expected": {
+    "outcome": "decode",
+    "frames": 1
+   },
+   "ruling": "every frame decodes",
+   "frames": [
+    {
+     "width": 384,
+     "height": 296,
+     "depth": 8,
+     "layout": "420",
+     "grain": {
+      "y": "3d4e602cf4a86d708d5541eacc377a71",
+      "u": "f7ad12fb987eb20e8f3c48d0f05ed651",
+      "v": "1cc79d908061257ad5d2aa0df8880e8f"
+     },
+     "noGrain": {
+      "y": "3d4e602cf4a86d708d5541eacc377a71",
+      "u": "f7ad12fb987eb20e8f3c48d0f05ed651",
+      "v": "1cc79d908061257ad5d2aa0df8880e8f"
+     },
+     "frame": "006879510278c6ed1aeb1391cd3e2a20"
+    }
+   ],
+   "uses": {
+    "blocks": 321,
+    "cfl": 16,
+    "depth-8": 1,
+    "filter-intra": 56,
+    "key-frame": 1,
+    "layout-420": 1,
+    "profile-0": 1,
+    "restoration-sgrproj": 2,
+    "restoration-wiener": 2,
+    "sb128": 1,
+    "tx-ADST_ADST": 67,
+    "tx-ADST_DCT": 64,
+    "tx-DCT_ADST": 63,
+    "tx-DCT_DCT": 175,
+    "tx-H_DCT": 5,
+    "tx-V_DCT": 1,
+    "tx-all-zero": 188
+   }
+  },
+  {
+   "id": "gen-sb128-smooth-d8--item-1",
+   "file": "cases/items/gen-sb128-smooth-d8--item-1.obu",
+   "sha256": "102f5f3dc23d20e525dcbb99780d36f54469acab4d1992da3247f92343d4b795",
+   "bytes": 114,
+   "origin": "item-1.obu of avif-decode's gen-sb128-smooth-d8",
+   "licence": "generated",
+   "classes": [
+    "item"
+   ],
+   "expected": {
+    "outcome": "decode",
+    "frames": 1
+   },
+   "ruling": "every frame decodes",
+   "frames": [
+    {
+     "width": 256,
+     "height": 256,
+     "depth": 8,
+     "layout": "420",
+     "grain": {
+      "y": "d6823f7e3b89d2a0e7e094ac01ba8772",
+      "u": "1af650a8b2d76be5d36cb46f8863f349",
+      "v": "b41e10be8e5a2a7fab5f289843137c3d"
+     },
+     "noGrain": {
+      "y": "d6823f7e3b89d2a0e7e094ac01ba8772",
+      "u": "1af650a8b2d76be5d36cb46f8863f349",
+      "v": "b41e10be8e5a2a7fab5f289843137c3d"
+     },
+     "frame": "d3a9feb4cc9b681b2ce722949a3e33b2"
+    }
+   ],
+   "uses": {
+    "blocks": 4,
+    "depth-8": 1,
+    "key-frame": 1,
+    "layout-420": 1,
+    "profile-0": 1,
+    "restoration-wiener": 1,
+    "sb128": 1,
+    "tx-DCT_DCT": 15,
+    "tx-all-zero": 1
+   }
+  },
+  {
    "id": "gen-segmentation-d10--item-1",
    "file": "cases/items/gen-segmentation-d10--item-1.obu",
    "sha256": "26a85f96d73a2605f38b3573789096f221730d129c8de4b2288f896cfc7343e0",

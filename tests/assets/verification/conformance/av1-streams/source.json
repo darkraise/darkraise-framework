@@ -21,6 +21,6 @@
    "reason": "no licence is stated for libaom's test data (the aom-test-data bucket, libaom's README and test/test-data.sha1 name none), so D13 keeps them out of the commit set; av1-streams-full fetches them for the nightly"
   }
  ],
- "bytes": 8988906,
+ "bytes": 8990609,
  "differences": []
 }

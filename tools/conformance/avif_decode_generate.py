@@ -1059,6 +1059,13 @@ def write_sources(work):
         put(f"frame-{i}", 96, 64, 3, 8, frame)
         put(f"frame-rgba-{i}", 96, 64, 4, 8, with_alpha(frame, 96, 64, 21 + i))
         put(f"frame16-{i}", 96, 64, 3, 16, [v * 257 ^ rng.randrange(256) for v in frame])
+    # Large blocks under 128x128 superblocks that are not skipped, so one CDEF index covers several 64x64 units: the
+    # photo doubled by repetition, and a smooth gradient with a little texture.
+    put("photo-x2", 384, 296, 3, 8, [photo[((y // 2) * 192 + x // 2) * 3 + c]
+                                     for y in range(296) for x in range(384) for c in range(3)])
+    texture = random.Random(20261217)
+    put("smooth", 256, 256, 3, 8, [min(255, max(0, (x + y) // 2 + (40 if c == 0 else 0) + texture.randint(-2, 2)))
+                                   for y in range(256) for x in range(256) for c in range(3)])
     # Two-level glyph tiles: palette's content.
     tile = [[rng.choice((0, 255)) for _ in range(16)] for _ in range(16)]
     screen = []
@@ -1121,6 +1128,9 @@ def generated_cases():
         for layout in ("400", "422", "444"):
             add(f"layout-{layout}-d{depth}", f"layout depth-{depth} layout-{layout}",
                 ["photo" if depth == 8 else "photo16"], ["--depth", str(depth), "--yuv", layout] + BASE)
+    for name, source, quality in (("large", "photo-x2", "25"), ("smooth", "smooth", "40")):
+        add(f"sb128-{name}-d8", "tool depth-8 layout-420 sb128", [source],
+            ["--depth", "8", "--yuv", "420", "--speed", "2", "--quality", quality, "--aom", "sb-size=128"])
     for layout in ("400", "422", "444"):
         add(f"palette-{layout}-d8", f"tool depth-8 layout-{layout} palette", ["screen"],
             ["--depth", "8", "--yuv", layout] + FORCED[1][2])
