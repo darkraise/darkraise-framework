@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Darkraise.Imaging.Codecs.Heic.Hevc;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Heic.Hevc;
@@ -28,4 +29,26 @@ public sealed class HevcMalformedTests
     }
 
     private static JsonElement Expected(JsonElement row) => row.GetProperty("expected");
+
+    // A picture of one CTB (unfiltered-tiny), then structure-slices' parameter sets under the same ids and its second
+    // slice segment, at CTB address 5: the segment parses against the new PPS but belongs to the old picture.
+    [Fact]
+    public void Parameter_sets_sent_again_inside_a_picture_are_malformed()
+    {
+        List<byte[]> tiny = HevcStreams.Split(HevcStreams.Read("hevc", HevcStreams.Row("hevc", "unfiltered-tiny")));
+        List<byte[]> slices = HevcStreams.Split(HevcStreams.Read("hevc", HevcStreams.Row("hevc", "structure-slices")));
+        static int Type(byte[] unit) => (unit[0] >> 1) & 63;
+        byte[][] units =
+        [
+            .. tiny.Where(unit => Type(unit) is 32 or 33 or 34),
+            tiny.First(unit => Type(unit) < 32),
+            .. slices.Where(unit => Type(unit) is 33 or 34),
+            slices.Where(unit => Type(unit) < 32).ElementAt(1),
+        ];
+
+        MalformedFileException error = Assert.Throws<MalformedFileException>(() =>
+            new HevcDecoder().DecodePicture(units.Select(unit => (ReadOnlyMemory<byte>)unit), CancellationToken.None)
+        );
+        Assert.Contains("parameter sets change", error.Message, StringComparison.Ordinal);
+    }
 }

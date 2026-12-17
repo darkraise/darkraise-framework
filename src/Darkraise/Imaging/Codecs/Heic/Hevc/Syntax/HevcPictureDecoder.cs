@@ -96,6 +96,10 @@ internal sealed class HevcPictureDecoder
 
     internal void Decode(HevcSliceSegment segment, HevcNalUnit unit, CancellationToken cancellationToken)
     {
+        // 7.4.2.4.2 keeps a picture's parameter sets unchanged; one sent again between its slice segments would size a
+        // segment by other parameters than the picture's maps, so it is refused, an identical copy included.
+        if (!ReferenceEquals(segment.Pps, _pps))
+            throw Malformed("An HEVC picture's parameter sets change between its slice segments.");
         if (segment.Dependent || _pps.TilesEnabled || _pps.EntropyCodingSyncEnabled)
         {
             throw new UnsupportedFormatException(
