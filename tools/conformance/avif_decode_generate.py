@@ -733,12 +733,18 @@ def rule(data, payloads):
         for name, analysis in payloads.items():
             if name.startswith(f"track-{colour[0]}") and analysis["error"]:
                 return refuse(MALFORMED, f"{name}: {analysis['error']}")
-        if colour[3]:
-            return {"outcome": "decode", "frames": colour[2], "warnings": []}, "D9: the track, every sample a sync sample"
-        warnings.append("avif.inter-sequence")
-        if not has_items:
+        if colour[3] or not has_items:
+            if not colour[3]:
+                warnings.append("avif.inter-sequence")
+            verdict = rule_colour(track_nclx(data, colour[0]), payloads.get(f"track-{colour[0]}-0.obu"), warnings)
+            if verdict:
+                return refuse(*verdict)
+            if colour[3]:
+                return {"outcome": "decode", "frames": colour[2], "warnings": warnings}, \
+                    "D9: the track, every sample a sync sample"
             return {"outcome": "decode", "frames": 1, "warnings": warnings}, \
                 "decision 1: an inter-coded track without a primary item decodes its first sample as a still"
+        warnings.append("avif.inter-sequence")
     if not has_items:
         return refuse(MALFORMED, "no primary item and no image track")
     if heif.primary not in heif.items:
@@ -751,7 +757,89 @@ def rule(data, payloads):
         if verdict:
             return verdict
     why = "decision 1: an inter-coded track decodes as its primary item" if warnings else "the primary item decodes"
+    verdict = rule_colour(item_nclx(heif, heif.primary), payloads.get(f"item-{first_coded(heif, heif.primary)}.obu"),
+                          warnings)
+    if verdict:
+        return refuse(*verdict)
     return {"outcome": "decode", "frames": 1, "warnings": warnings}, why
+
+
+def nclx_of(box):
+    """(primaries, transfer, matrix, full range) of a colr box of type nclx, else None."""
+    if box[4:8] != b"colr" or box[8:12] != b"nclx" or len(box) < 19:
+        return None
+    primaries, transfer, matrix = struct.unpack_from(">HHH", box, 12)
+    return primaries, transfer, matrix, bool(box[18] & 0x80)
+
+
+def item_nclx(heif, item):
+    return next((n for n in (nclx_of(p) for p, _ in heif.items[item]["props"]) if n), None)
+
+
+def track_nclx(data, track):
+    """The first nclx colr of a track's av01 sample entry, as AvifTrackReader reads it, else None."""
+    child, boxes, uint = av1_headers.child, av1_headers.boxes, av1_headers.uint
+    try:
+        for kind, s, e in boxes(data, *child(data, 0, len(data), "moov")):
+            if kind != "trak":
+                continue
+            tkhd = child(data, s, e, "tkhd")
+            if uint(data, tkhd[0] + (20 if data[tkhd[0]] == 1 else 12), 4) != track:
+                continue
+            stbl = child(data, *child(data, *child(data, s, e, "mdia"), "minf"), "stbl")
+            stsd = child(data, *stbl, "stsd")
+            entry = next(((k, es, ee) for k, es, ee in boxes(data, stsd[0] + 8, stsd[1])), None)
+            if entry is None or entry[0] != "av01":
+                return None
+            for kind, cs, ce in boxes(data, entry[1] + 78, entry[2]):
+                if kind == "colr":
+                    nclx = nclx_of(data[cs - 8:ce])
+                    if nclx:
+                        return nclx
+            return None
+    except (TypeError, IndexError, struct.error):
+        return None
+    return None
+
+
+def first_coded(heif, item):
+    """The coded item whose header stands for a derived item's: its first source, followed down."""
+    seen = set()
+    while item in heif.items and item not in seen and heif.items[item]["type"] != "av01":
+        seen.add(item)
+        sources = heif.targets("dimg", item)
+        if not sources:
+            return None
+        item = sources[0]
+    return item
+
+
+# YuvToRgb's refusals, which are libavif's reformat's: constant-luminance and ICtCp matrices and the reserved values.
+UNSUPPORTED_MATRICES = {3, 10, 11, 13, 14}
+
+
+def rule_colour(nclx, analysis, warnings):
+    """C7: the colour the conversion uses (the nclx box, else the sequence header's description, else BT.601 with
+    heif.colour-unspecified, put first in warnings); (exception, why) when YuvToRgb refuses it, else None."""
+    record = (analysis or {}).get("record")
+    if record is None:
+        return None
+    sequence = record["sequence"]
+    full_range = bool(sequence.get("color_range"))
+    if nclx:
+        matrix, full_range = nclx[2], nclx[3]
+    elif sequence.get("color_description_present_flag"):
+        matrix = sequence["matrix_coefficients"]
+    else:
+        matrix = 6
+        warnings.insert(0, "heif.colour-unspecified")
+    if matrix in UNSUPPORTED_MATRICES or matrix >= 18 or (matrix in (8, 16, 17) and not full_range):
+        return UNSUPPORTED, f"C7: matrix coefficients {matrix} in {'full' if full_range else 'limited'} range"
+    if matrix in (16, 17):
+        return UNSUPPORTED, f"C7: matrix coefficients {matrix} (YCgCo-R) need RGB shallower than the coded samples"
+    if matrix == 0 and not sequence.get("mono_chrome") and sequence.get("subsampling_x"):
+        return UNSUPPORTED, "C7: the identity matrix with subsampled chroma"
+    return None
 
 
 def track_info_safe(data):

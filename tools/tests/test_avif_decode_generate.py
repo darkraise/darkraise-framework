@@ -103,6 +103,36 @@ class RulingTests(unittest.TestCase):
         props[at] = (g.ispe_box(width + 2, height), props[at][1])
         self.assertEqual(g.UNSUPPORTED, outcome(heif))
 
+    def test_colour_comes_from_nclx_then_the_sequence_header(self):
+        def ruled(nclx, sequence):
+            heif = g.Heif.read(still())
+            props = [(p, e) for p, e in heif.items[heif.primary]["props"] if p[4:8] != b"colr"]
+            if nclx:
+                props.append((g.box("colr", b"nclx" + struct.pack(">HHHB", *nclx)), False))
+            heif.items[heif.primary]["props"] = props
+            coded = {"record": {"sequence": {"operating_point_idc": 0, **sequence}, "frames": [{"unit": 0}]},
+                     "error": None}
+            found = {name: coded for name in payloads(heif)}
+            expected, _ = g.rule(heif.write(), found)
+            return expected.get("exception", expected["outcome"]), expected.get("warnings")
+
+        described = {"color_description_present_flag": 1, "matrix_coefficients": 10, "color_range": 1}
+        unsubsampled = {"subsampling_x": 0, "subsampling_y": 0}
+        cases = {
+            "nclx unspecified": ((2, 2, 2, 0x80), {}, ("decode", [])),
+            "nclx constant luminance": ((9, 16, 10, 0x80), {}, (g.UNSUPPORTED, None)),
+            "nclx overrides the header": ((1, 13, 1, 0), described, ("decode", [])),
+            "header constant luminance": (None, described, (g.UNSUPPORTED, None)),
+            "no description": (None, {"color_range": 0}, ("decode", ["heif.colour-unspecified"])),
+            "YCgCo in limited range": ((2, 2, 8, 0), {}, (g.UNSUPPORTED, None)),
+            "YCgCo-Re": ((2, 2, 16, 0x80), {}, (g.UNSUPPORTED, None)),
+            "identity 4:2:0": ((1, 13, 0, 0x80), {"subsampling_x": 1, "subsampling_y": 1}, (g.UNSUPPORTED, None)),
+            "identity 4:4:4": ((1, 13, 0, 0x80), unsubsampled, ("decode", [])),
+        }
+        for why, (nclx, sequence, want) in cases.items():
+            with self.subTest(why):
+                self.assertEqual(want, ruled(nclx, sequence))
+
     def test_an_inter_frame_and_layers_are_unsupported(self):
         inter = {"record": {"sequence": {"operating_point_idc": 0}, "frames": [{"unit": 0, "inter": True}]},
                  "error": None}

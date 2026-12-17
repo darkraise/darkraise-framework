@@ -55,6 +55,11 @@
    "ruling": "D3: an operating point with more than one spatial layer"
   },
   {
+   "id": "av1avif-Microsoft-Chimera_10bit_cropped_to_1920x1008_with_HDR_metadata",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "C7: matrix coefficients 10 in full range"
+  },
+  {
    "id": "av1avif-Netflix-avis-Chimera-AV1-10bit-480x270",
    "difference": "libavif reads 95 frames; the decoder delivers 1",
    "ruling": "decision 1: an inter-coded track decodes as its primary item"

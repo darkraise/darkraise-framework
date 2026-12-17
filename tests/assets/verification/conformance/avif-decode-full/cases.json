@@ -2111,7 +2111,8 @@
    "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Chimera_10bit_cropped_to_1920x1008_with_HDR_metadata.avif",
    "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
    "classes": [
-    "external"
+    "external",
+    "unsupported"
    ],
    "facts": {
     "width": 1920,
@@ -2163,11 +2164,11 @@
     ]
    },
    "expected": {
-    "outcome": "decode",
-    "frames": 1,
-    "warnings": []
+    "outcome": "exception",
+    "exception": "UnsupportedFormatException"
    },
-   "ruling": "the primary item decodes",
+   "ruling": "C7: matrix coefficients 10 in full range",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
    "primary": 1,
    "payloads": [
     {
@@ -2903,7 +2904,9 @@
    "expected": {
     "outcome": "decode",
     "frames": 1,
-    "warnings": []
+    "warnings": [
+     "heif.colour-unspecified"
+    ]
    },
    "ruling": "the primary item decodes",
    "primary": 1,

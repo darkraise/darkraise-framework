@@ -828,3 +828,10 @@ may each take two sessions, split at the handoff.
 - 2026-12-17 · phase 11 · Check in Release (`Codecs.Avif|Fuzz|PortedFileHeader`, conformance gate `commit`): 39,654
   passed and the framework host's 11, 0 failed; tool tests for the bench rows, workflows, AOT matrix, register sweep 3
   and fuzz runs passed; gates 3 and 12 held.
+- 2026-12-17 · phase 12 · The two nightly `avif-decode-full` failures were the generator's rulings, not the decoder:
+  `rule()` never applied C7. `rule_colour` now follows C7's order (the item's or sample entry's nclx, else the
+  sequence header's description, else BT.601 with `heif.colour-unspecified` first in the warnings) and rules
+  `UnsupportedFormatException` where `YuvToRgb` refuses (matrices 3, 10, 11, 13, 14, 18 and up; YCgCo in limited
+  range; YCgCo-R; identity with subsampled chroma), as libavif's reformat does. Only two rows changed: the HDR
+  Chimera file (nclx 9/16/10, BT.2020 constant luminance) is refused, its libavif difference recorded, and
+  Summer_Nature_4k (no colr, no colour description) warns.
