@@ -17,11 +17,11 @@ internal static class HevcInverseTransform
     private const int MatrixShift = 6;
     private const int DynamicRange = 15;
 
-    // transMatrix of 8.6.4.2 (equations 8-319 to 8-321), [row m * 32 + column n]; the n-point matrix is rows
+    // transMatrix of 8.6.4.2, [row m * 32 + column n]; the n-point matrix is rows
     // 0, 32/n, 2*32/n, ... of it, columns 0 to n-1.
     private static readonly int[] s_matrix = BuildMatrix();
 
-    // Equation 8-318, the 4x4 DST.
+    // The 4x4 DST matrix of 8.6.4.2.
     private static ReadOnlySpan<int> Dst4 => [29, 55, 74, 84, 74, 74, 0, -74, 84, -29, -74, 55, 55, -84, 74, -29];
 
     internal static void Inverse(ReadOnlySpan<int> coefficients, Span<int> residual, int log2Size, bool dst, int bitDepth)
