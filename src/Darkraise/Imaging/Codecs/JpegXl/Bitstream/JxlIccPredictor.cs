@@ -1,6 +1,12 @@
+// Origin: https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/icc_codec.cc
+// Version: libjxl 0.11.2, ported to C#.
+// Licence: BSD 3-Clause, with Google's patent grant (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
 using System.Buffers.Binary;
 
-namespace Darkraise.Imaging.Metadata.Jxl;
+namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 // The ICC predictor of ISO/IEC 18181-1 Annex E.4: the entropy-decoded bytes hold two varints (output size, command
 // size), a command stream and a data stream, which rebuild the profile from a predicted header, a compact tag table

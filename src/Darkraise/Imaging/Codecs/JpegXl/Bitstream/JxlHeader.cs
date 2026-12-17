@@ -1,4 +1,10 @@
-namespace Darkraise.Imaging.Metadata.Jxl;
+// Origin: https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/headers.cc
+// Version: libjxl 0.11.2, ported to C#.
+// Licence: BSD 3-Clause, with Google's patent grant (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 // What the codestream header says about metadata. ImageMetadataBitRange is the ImageMetadata bundle's bits from the
 // codestream's first bit; FirstFrameOffset is the byte the first frame (or the preview frame) starts at.
@@ -52,14 +58,14 @@ internal static class JxlHeader
     private static readonly JxlU32 Size2 = JxlU32.BitsOffset(18, 1);
     private static readonly JxlU32 Size3 = JxlU32.BitsOffset(30, 1);
 
-    public static JxlHeaderInfo Read(ReadOnlySpan<byte> codestream, MetadataLimits limits) =>
+    public static JxlHeaderInfo Read(ReadOnlySpan<byte> codestream, JxlReadLimits limits) =>
         Read(new ReadOnlyMemory<byte>(codestream.ToArray()), limits);
 
-    public static JxlHeaderInfo Read(ReadOnlyMemory<byte> codestream, MetadataLimits limits) =>
+    public static JxlHeaderInfo Read(ReadOnlyMemory<byte> codestream, JxlReadLimits limits) =>
         Read(new JxlBitReader(codestream), limits);
 
     // The header of a codestream of `length` bytes, read through fetch no further than the header's end.
-    public static JxlHeaderInfo Read(long length, JxlFetch fetch, MetadataLimits limits) =>
+    public static JxlHeaderInfo Read(long length, JxlFetch fetch, JxlReadLimits limits) =>
         Read(new JxlBitReader(length, fetch), limits);
 
     // The headers up to the ICC stream, which is not read.
@@ -70,7 +76,7 @@ internal static class JxlHeader
         return ReadLayout(reader);
     }
 
-    private static JxlHeaderInfo Read(JxlBitReader reader, MetadataLimits limits)
+    private static JxlHeaderInfo Read(JxlBitReader reader, JxlReadLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits);
         ReadSignature(reader);
@@ -446,18 +452,18 @@ internal static class JxlHeader
     }
 
     // The ICC stream (§E.4): its encoded size, 41-context entropy-coded bytes, then the predictor.
-    private static byte[] ReadIccStream(JxlBitReader reader, MetadataLimits limits)
+    private static byte[] ReadIccStream(JxlBitReader reader, JxlReadLimits limits)
     {
         long start = reader.Position;
         ulong encodedSize = reader.ReadU64();
-        if (encodedSize > (ulong)limits.MaxBlockBytes)
+        if (encodedSize > (ulong)limits.MaxMetadataBytes)
         {
             throw new ImageLimitExceededException(
-                $"The JPEG XL ICC stream declares {encodedSize} bytes, more than the {limits.MaxBlockBytes}-byte block limit."
+                $"The JPEG XL ICC stream declares {encodedSize} bytes, more than the {limits.MaxMetadataBytes}-byte block limit."
             );
         }
 
-        var decoder = JxlEntropyDecoder.Read(reader, JxlIccPredictor.Contexts, limits);
+        var decoder = JxlEntropyDecoder.Read(reader, JxlIccPredictor.Contexts, limits.MaxMetadataBytes);
         long size = (long)encodedSize;
         byte[] encoded = new byte[Math.Min(size, 4096)];
         for (long i = 0; i < size; i++)
@@ -482,7 +488,7 @@ internal static class JxlHeader
         }
 
         decoder.CheckFinalState();
-        byte[] icc = JxlIccPredictor.Unpredict(encoded, limits.MaxBlockBytes);
+        byte[] icc = JxlIccPredictor.Unpredict(encoded, limits.MaxMetadataBytes);
         if (icc.Length == 0)
         {
             throw Malformed("has an empty ICC profile");

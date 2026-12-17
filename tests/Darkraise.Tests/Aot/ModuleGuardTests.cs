@@ -14,6 +14,7 @@ public sealed class ModuleGuardTests
     private const string CodecOptionsOnly = "options only; the codec's epic removes the entry";
     private const string HevcStage = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)";
     private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
+    private const string JxlStage = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end";
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
@@ -36,6 +37,8 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Heic/Hevc/Intra"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Syntax"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Transform"] = HevcStage,
+        ["Imaging/Codecs/JpegXl/Bitstream"] = JxlStage,
+        ["Imaging/Codecs/JpegXl/Container"] = JxlStage,
     };
 
     [Fact]

@@ -148,7 +148,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 1 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 1 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 25: JPEG XL phase 2 — Move the shared readers, clamp LZ77, libjxl notices (building from 518e888)
+### Phase 25: JPEG XL phase 2 — Move the shared readers, clamp LZ77, libjxl notices (done)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 2 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 2 as written there (D2).
 - Check: that phase's Check.
@@ -317,3 +317,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 24 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 24 · done (this commit and the one before); its Log lines are in the JPEG XL plan.
 - 2026-12-18 · phase 25 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 25 · done (this commit); its Log lines are in the JPEG XL plan.

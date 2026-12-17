@@ -1,10 +1,16 @@
-namespace Darkraise.Imaging.Metadata.Jxl;
+// Origin: https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/dec_ans.cc
+// Version: libjxl 0.11.2, ported to C#.
+// Licence: BSD 3-Clause, with Google's patent grant (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 // JPEG XL entropy decoding (ISO/IEC 18181-1 Annex C) as the ICC stream uses it: LZ77 parameters, a clustered context
 // map, prefix-coded (Brotli-style) or ANS histograms, and hybrid integer configs, followed by the symbol stream. The
-// structure follows libjxl 0.11.2 (lib/jxl/dec_ans.cc, ans_common.cc, dec_huffman.cc, dec_context_map.cc), except
-// that an LZ77 distance reaching before the first decoded value is malformed here where libjxl clamps it; no special
-// distances apply, as in the ICC stream.
+// structure follows libjxl 0.11.2 (lib/jxl/dec_ans.cc, ans_common.cc, dec_huffman.cc, dec_context_map.cc). An LZ77
+// distance reaching before the first decoded value is clamped to the values decoded, as libjxl does (dec_ans.h), so a
+// copy at the start reads zeros; no special distances apply, as in the ICC stream.
 internal sealed class JxlEntropyDecoder
 {
     private const int LogTabSize = 12;
@@ -335,10 +341,10 @@ internal sealed class JxlEntropyDecoder
     private long _copyFrom;
     private long _symbols;
 
-    private JxlEntropyDecoder(JxlBitReader reader, int contexts, MetadataLimits limits, bool disallowLz77)
+    private JxlEntropyDecoder(JxlBitReader reader, int contexts, long maxSymbols, bool disallowLz77)
     {
         _reader = reader;
-        _maxSymbols = limits.MaxBlockBytes;
+        _maxSymbols = maxSymbols;
         _lz77 = reader.ReadBool();
         if (_lz77)
         {
@@ -355,7 +361,7 @@ internal sealed class JxlEntropyDecoder
         }
 
         _contextMap = new byte[contexts];
-        int clusters = contexts > 1 ? ReadContextMap(reader, _contextMap, limits) : 1;
+        int clusters = contexts > 1 ? ReadContextMap(reader, _contextMap, maxSymbols) : 1;
         _lz77Cluster = _contextMap[^1];
 
         bool usePrefix = reader.ReadBool();
@@ -405,13 +411,14 @@ internal sealed class JxlEntropyDecoder
         }
     }
 
-    public static JxlEntropyDecoder Read(JxlBitReader reader, int contexts, MetadataLimits limits)
+    // maxSymbols caps the values the stream gives, the context map's included.
+    public static JxlEntropyDecoder Read(JxlBitReader reader, int contexts, long maxSymbols)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(limits);
         ArgumentOutOfRangeException.ThrowIfLessThan(contexts, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(contexts, MaxClusters);
-        return new JxlEntropyDecoder(reader, contexts, limits, disallowLz77: false);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxSymbols);
+        return new JxlEntropyDecoder(reader, contexts, maxSymbols, disallowLz77: false);
     }
 
     public uint ReadHybridUint(int context)
@@ -438,14 +445,7 @@ internal sealed class JxlEntropyDecoder
             _toCopy = ReadHybrid(_lz77Length, token - _lz77MinSymbol) + (long)_lz77MinLength;
             uint distanceToken = ReadSymbol(_lz77Cluster);
             long distance = ReadHybrid(_configs[_lz77Cluster], distanceToken) + 1L;
-            if (distance > _decoded)
-            {
-                throw new MalformedFileException(
-                    $"A JPEG XL LZ77 copy reaches {distance} values back after only {_decoded} were decoded."
-                );
-            }
-
-            _copyFrom = _decoded - Math.Min(distance, WindowSize);
+            _copyFrom = _decoded - Math.Min(Math.Min(distance, _decoded), WindowSize);
             return CopyOne();
         }
 
@@ -549,7 +549,7 @@ internal sealed class JxlEntropyDecoder
         return new HybridConfig(split, msb, lsb);
     }
 
-    private static int ReadContextMap(JxlBitReader reader, byte[] map, MetadataLimits limits)
+    private static int ReadContextMap(JxlBitReader reader, byte[] map, long maxSymbols)
     {
         if (reader.ReadBool())
         {
@@ -562,7 +562,7 @@ internal sealed class JxlEntropyDecoder
         else
         {
             bool moveToFront = reader.ReadBool();
-            var inner = new JxlEntropyDecoder(reader, 1, limits, disallowLz77: map.Length <= 2);
+            var inner = new JxlEntropyDecoder(reader, 1, maxSymbols, disallowLz77: map.Length <= 2);
             for (int i = 0; i < map.Length; i++)
             {
                 uint cluster = inner.ReadHybridUint(0);

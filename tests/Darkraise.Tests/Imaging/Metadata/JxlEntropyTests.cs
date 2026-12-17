@@ -1,5 +1,5 @@
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Metadata;
-using Darkraise.Imaging.Metadata.Jxl;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Metadata;
@@ -11,7 +11,18 @@ public sealed class JxlEntropyTests
     private const uint Signature = 0x13_0000;
 
     public static TheoryData<string> Cases =>
-        new() { "simple-prefix", "complex-prefix", "ans-flat", "ans-explicit", "lz77", "clustered", "hybrid" };
+        new()
+        {
+            "simple-prefix",
+            "complex-prefix",
+            "ans-flat",
+            "ans-explicit",
+            "lz77",
+            "lz77-before-start",
+            "lz77-at-start",
+            "clustered",
+            "hybrid",
+        };
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -20,7 +31,7 @@ public sealed class JxlEntropyTests
         var stream = Build(name);
 
         var reader = new JxlBitReader(stream.Bytes);
-        var decoder = JxlEntropyDecoder.Read(reader, stream.Contexts, MetadataLimits.Default);
+        var decoder = JxlEntropyDecoder.Read(reader, stream.Contexts, MetadataLimits.Default.MaxBlockBytes);
         var values = stream.Reads.Select(r => decoder.ReadHybridUint(r.Context)).ToArray();
         decoder.CheckFinalState();
 
@@ -30,15 +41,15 @@ public sealed class JxlEntropyTests
     [Theory]
     [InlineData("truncated", "ends at bit")]
     [InlineData("ans-state", "ANS state")]
-    [InlineData("lz77-before-start", "LZ77 copy")]
     public void Malformed_streams_throw(string fault, string reason)
     {
-        var stream = fault switch
-        {
-            "truncated" => Build("complex-prefix") with { Bytes = Build("complex-prefix").Bytes[..^4] },
-            "ans-state" => Build("ans-explicit"),
-            _ => Build("lz77", copyBeforeStart: true),
-        };
+        var stream =
+            fault == "truncated"
+                ? Build("complex-prefix") with
+                {
+                    Bytes = Build("complex-prefix").Bytes[..^4],
+                }
+                : Build("ans-explicit");
         if (fault == "ans-state")
         {
             // The 32-bit initial state follows the histograms; zero it.
@@ -53,7 +64,11 @@ public sealed class JxlEntropyTests
 
         var error = Assert.Throws<MalformedFileException>(() =>
         {
-            var decoder = JxlEntropyDecoder.Read(new JxlBitReader(stream.Bytes), stream.Contexts, MetadataLimits.Default);
+            var decoder = JxlEntropyDecoder.Read(
+                new JxlBitReader(stream.Bytes),
+                stream.Contexts,
+                MetadataLimits.Default.MaxBlockBytes
+            );
             foreach (var read in stream.Reads)
             {
                 decoder.ReadHybridUint(read.Context);
@@ -65,7 +80,7 @@ public sealed class JxlEntropyTests
         Assert.Contains(reason, error.Message, StringComparison.Ordinal);
     }
 
-    private static Built Build(string name, bool copyBeforeStart = false)
+    private static Built Build(string name)
     {
         var w = new BitWriter();
         switch (name)
@@ -146,7 +161,11 @@ public sealed class JxlEntropyTests
                 return new Built(w.ToArray(), 1, [.. symbols.Select(s => new Read(0, s))], stateBit);
             }
 
+            // An LZ77 distance reaching before the first value is clamped to the values decoded, as libjxl does, so a
+            // copy with none decoded gives zeros.
             case "lz77":
+            case "lz77-before-start":
+            case "lz77-at-start":
             {
                 w.Write(1, 1); // LZ77
                 w.Write(0, 2); // min symbol 224
@@ -180,7 +199,12 @@ public sealed class JxlEntropyTests
 
                 var tokens = new List<Token>();
                 var expected = new List<uint>();
-                int literals = copyBeforeStart ? 3 : 40;
+                int literals = name switch
+                {
+                    "lz77" => 40,
+                    "lz77-before-start" => 3,
+                    _ => 0,
+                };
                 for (int i = 0; i < literals; i++)
                 {
                     uint v = i % 3 == 1 ? 6u : 5u;
@@ -188,7 +212,7 @@ public sealed class JxlEntropyTests
                     expected.Add(v);
                 }
 
-                if (!copyBeforeStart)
+                if (name == "lz77")
                 {
                     // Length 3 (token 224) at distance 1 (distance token 0).
                     tokens.Add(new Token(0, 224, 0, 0));
@@ -270,10 +294,10 @@ public sealed class JxlEntropyTests
 
     private static void Copy(List<uint> values, int length, int distance)
     {
-        int from = values.Count - distance;
+        int from = values.Count - Math.Min(distance, values.Count);
         for (int i = 0; i < length; i++)
         {
-            values.Add(from + i >= 0 ? values[from + i] : 0);
+            values.Add(from + i < values.Count ? values[from + i] : 0);
         }
     }
 

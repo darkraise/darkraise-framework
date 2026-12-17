@@ -47,6 +47,8 @@ public sealed class PortedFileHeaderTests
 
     private const string Hm = "https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0 source/Lib/";
 
+    private const string Libjxl = "https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -59,6 +61,9 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Pixels/JpegColor.Vector.cs", LibjpegTurbo + "jdcolor.c", LibjpegTurboTag),
         ("Imaging/Pixels/JpegResample.cs", LibjpegTurbo + "jdsample.c", LibjpegTurboTag),
         ("Imaging/Pixels/JpegResample.Vector.cs", LibjpegTurbo + "jdsample.c", LibjpegTurboTag),
+        ("Imaging/Codecs/JpegXl/Bitstream/JxlEntropyDecoder.cs", Libjxl + "dec_ans.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Bitstream/JxlHeader.cs", Libjxl + "headers.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Bitstream/JxlIccPredictor.cs", Libjxl + "icc_codec.cc", "libjxl 0.11.2"),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),

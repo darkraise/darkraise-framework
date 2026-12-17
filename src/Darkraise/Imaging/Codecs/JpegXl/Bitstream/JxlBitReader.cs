@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace Darkraise.Imaging.Metadata.Jxl;
+namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 // A JPEG XL bit reader (ISO/IEC 18181-1 §B): bits are read least significant first. A peek past the bytes read so far
 // sees zeros; consuming a bit past the end is a truncated stream. Over a fetch, bytes are read only as far as the bits

@@ -17,16 +17,20 @@ public static class MetadataReadTarget
     internal static FuzzBudgets Budgets { get; } =
         new(MaxRequest: 67_108_864, IdentifyBudget: 67_108_864, BufferBudget: 67_108_864, HeapCeiling: 268_435_456);
 
-    internal static IReadOnlyList<string> Prefixes { get; } = ["Darkraise.Imaging.Metadata", "Darkraise.IO"];
+    internal static IReadOnlyList<string> Prefixes { get; } =
+    ["Darkraise.Imaging.Metadata", "Darkraise.Imaging.Codecs.JpegXl", "Darkraise.IO"];
 
     // Declared after Budgets and Prefixes: static properties initialize in text order.
     public static FuzzTarget Target { get; } =
         new("metadata-read", Prefixes, Sources("MetadataReadTarget.cs"), Budgets, "metadata-read.dict", false, Run);
 
-    // Imaging/Metadata and the shared files it reaches, which the metadata epic leaves unchanged.
+    // Imaging/Metadata and the shared files it reaches: the JPEG XL readers it shares with the codec, and files the
+    // metadata epic left unchanged.
     internal static IReadOnlyList<string> Sources(string target) =>
         [
             "src/Darkraise/Imaging/Metadata",
+            "src/Darkraise/Imaging/Codecs/JpegXl/Bitstream",
+            "src/Darkraise/Imaging/Codecs/JpegXl/Container",
             "src/Darkraise/IO/Containers",
             "src/Darkraise/IO/AllocationHook.cs",
             "src/Darkraise/IO/ByteSource.cs",
