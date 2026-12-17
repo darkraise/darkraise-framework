@@ -4,6 +4,7 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
 
@@ -72,14 +73,14 @@ public sealed class AvifLimitsTests
     public void Decoding_alone_refuses_one_past_each_size_cap(string cap, string caseId)
     {
         byte[] file = File(caseId);
-        long planeBytes = PlaneBytes(file);
+        long smallestPlane = SmallestPlaneBytes(file);
         long smallest = SmallestDecoding(file, cap, identify: false);
         var (error, largest) = Decode(file, With(cap, smallest - 1), identify: false);
         Assert.True(
             error is ImageLimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
         );
-        AssertNoPlaneRequested(file, planeBytes, largest);
+        AssertNoPlaneRequested(smallestPlane, largest);
     }
 
     // The AV1 layer holds the coded size to the caps itself. With every ispe and tkhd of the file understating the
@@ -100,7 +101,7 @@ public sealed class AvifLimitsTests
     public void The_coded_size_is_held_to_each_cap_when_the_container_understates_it(string cap, string caseId)
     {
         byte[] file = File(caseId);
-        long planeBytes = PlaneBytes(file);
+        long smallestPlane = SmallestPlaneBytes(file);
         bool width = cap == nameof(DecodeLimits.MaxWidth);
         // ispe holds the size as integers; tkhd as 16.16 fixed point after 76 payload bytes (84 in version 1).
         List<(int At, bool Fixed)> fields =
@@ -122,16 +123,27 @@ public sealed class AvifLimitsTests
         var (error, largest) = Decode(file, With(cap, coded - 1), identify: false);
         var refused = Assert.IsType<ImageLimitExceededException>(error);
         Assert.Contains($"{coded} pixels {(width ? "wide" : "tall")}", refused.Message, StringComparison.Ordinal);
-        AssertNoPlaneRequested(file, planeBytes, largest);
+        AssertNoPlaneRequested(smallestPlane, largest);
     }
 
-    // Before a size refusal the only requests are reads of the file's own data (boxes, the coded payload), none larger
-    // than the file; the file is smaller than one plane of the image, so no plane was requested.
-    private static void AssertNoPlaneRequested(byte[] file, long planeBytes, long largest)
+    // Before a size refusal the only requests are reads of the file's own data (boxes, the coded payload), each smaller
+    // than the smallest plane any coded item of the file could need: 16-bit samples, chroma at half the item's ispe.
+    private static long SmallestPlaneBytes(byte[] file)
     {
-        Assert.True(file.Length < planeBytes, $"a {file.Length}-byte file and a {planeBytes}-byte plane prove nothing");
-        Assert.True(largest <= file.Length, $"a {largest}-byte request before the refusal, from a {file.Length}-byte file");
+        List<int> ispe = IsoEdit.FindAll(file, "ispe");
+        Assert.NotEmpty(ispe);
+        return ispe.Min(at =>
+            2L
+            * ((BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at + 12)) + 1) / 2)
+            * ((BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at + 16)) + 1) / 2)
+        );
     }
+
+    private static void AssertNoPlaneRequested(long smallestPlane, long largest) =>
+        Assert.True(
+            largest < smallestPlane,
+            $"a {largest}-byte request before the refusal; the smallest plane is {smallestPlane} bytes"
+        );
 
     // The frame cap is checked before any walk of the samples: a track whose tables declare 2^32 - 1 samples, with no
     // stss to mark one as not a sync sample, is refused at once. A walk asking each sample whether it is a sync sample
@@ -351,11 +363,19 @@ public sealed class AvifLimitsTests
         }
     }
 
-    // The commit gate's cases are fetched wherever this suite runs (tools/test.sh and the CI jobs pull them).
+    // A case left as a Git LFS pointer fails when DARKRAISE_CONFORMANCE_GATES names the gates to run, as the CI jobs
+    // do, and is skipped otherwise, as a filtered tools/test.sh run on a checkout without LFS is.
     private static void Fetched(byte[] file, string corpus)
     {
-        if (file.AsSpan().StartsWith("version https://git-lfs"u8))
-            Assert.Fail($"the {corpus} cases are not fetched from Git LFS");
+        if (!file.AsSpan().StartsWith("version https://git-lfs"u8))
+            return;
+        string missing = $"the {corpus} cases are not fetched from Git LFS";
+        ConformanceGates gates = ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"));
+        if (gates is ConformanceGates.Unknown unknown)
+            Assert.Fail($"unknown gate {unknown.Name} in DARKRAISE_CONFORMANCE_GATES");
+        if (gates is ConformanceGates.Only)
+            Assert.Fail(missing);
+        Assert.Skip(missing);
     }
 
     private static byte[] Encode(int frameCount, ImageMetadata? metadata = null)
