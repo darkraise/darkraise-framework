@@ -1,4 +1,4 @@
-# Imaging wave A handoff 28 — 2026-12-17
+# Imaging wave A handoff 29 — 2026-12-17
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -11,30 +11,25 @@
 
 ## Where things are
 
-- `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: the `docs(imaging)` commit after
-  `f6858220d` (a fix refusing parameter sets changed mid-picture; HEIC phase 4b's code is `620c91064`); nothing pushed. `master` was merged in on 2026-12-17 (`5696bb033`).
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-17 done. Next: wave phase 18, HEIC phase 5
-  "Deblocking and SAO" of `docs/dforge/plans/2026-12-16-heic-decode.md` (`Heic/Hevc/Filters/`; check
-  `<f> "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"`). It ports
-  HM's `TComLoopFilter.cpp` and `TComSampleAdaptiveOffset.cpp` (D4): each ported file gets the five-line origin header,
-  a `PortedFileHeaderTests.Ported` row and its names in the HM paragraph of `THIRD-PARTY-NOTICES.md`; `Heic/Hevc/Filters`
-  gets a `ModuleGuardTests` row (`HevcStage`). The vectors are `deblock-luma.json`, `deblock-chroma.json` and
-  `sao.json` in `tests/assets/verification/hevc-vectors/`; the `filtered` group of `conformance/hevc` (12 rows) holds
-  the streams.
-- Phase 4b's code: `Hevc/Syntax/HevcPictureDecoder` (one per picture; `Decode(segment, unit, ct)`, `CheckComplete`,
-  `Sao`: `HevcSaoParameters` per CTB x 3 components), `HevcResidualCoding`, `HevcSao`, `HevcCtuTrace`;
-  `Hevc/HevcDecoder` (`AcceptParameterSets`, `DecodePicture(units)`, `DecodeSample(sample, lengthSize)`, `Limits`,
-  `Charge`, `Trace`) and `Hevc/HevcPicture` (planes at the coded size, crop unapplied, `Hash`). What phase 5 must add:
-  the decoder keeps per 4x4 unit QpY, the PCM and bypass flags, the luma mode and CU depth, but no transform or
-  prediction edge map yet (deblocking needs TU and PU edges and each edge's cbf); the filters run after
-  `CheckComplete`, before `DecodePicture` returns; `pcm_loop_filter_disabled_flag` and bypass exempt samples.
-  Dependent segments, tiles and WPP are refused with `UnsupportedFormatException` in `HevcPictureDecoder.Decode` until
-  phase 6. Details are in the HEIC Log's two phase 4b entries.
-- Earlier phases: `Hevc/Entropy/` (4a), `Hevc/Transform/` and `Hevc/Intra/` (3), `Hevc/Bitstream/` (2); the HEIC Log
-  holds what each left to later phases.
-- The tests' helpers are `tests/Darkraise.Tests/Imaging/Codecs/Heic/Hevc/HevcVectors.cs` (`Load`, `Indexes`,
-  `Int16s`) and `HevcStreams.cs` (`Row`, `Read`, `Split`, `Ids`); `HevcConformanceUnfilteredTests.Decode(row)` and its
-  MD5 helper are what a filtered conformance test can reuse.
+- `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after `d232cb6d6` (the phase 5 docs
+  commit; its code is `f4fcdef77`); nothing pushed. `master` was merged in on 2026-12-17 (`5696bb033`).
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-18 done. Next: wave phase 19, HEIC phase 6
+  "Picture structure and the conformance sets" of `docs/dforge/plans/2026-12-16-heic-decode.md` (changes
+  `Heic/Hevc/Syntax/` and `Heic/Hevc/Filters/`; check
+  `<f> "FullyQualifiedName~Heic.Hevc.HevcConformance|FullyQualifiedName~Heic.Hevc.HevcMalformed"`: every `hevc` and
+  `hevc-jctvc` commit-gate case matches or fails as recorded).
+- What phase 6 replaces: `HevcPictureDecoder.Decode` refuses dependent segments, tiles and WPP with
+  `UnsupportedFormatException`; CTBs are walked in raster order (`TileScanAddress` is used as a raster address). The
+  filters (`Hevc/Filters/HevcDeblocking.Filter`, `HevcSaoFilter.Neighbours`) test slices only: phase 6 adds
+  `loop_filter_across_tiles_enabled_flag` to both, as HM's `getPULeft`/`getPUAbove` and
+  `deriveLoopFilterBoundaryAvailibility` do. The SAO neighbour test compares `CtbSlice` values as slice start
+  addresses, which are tile-scan addresses once tiles exist. Details in the HEIC Log's phase 4b and phase 5 entries.
+- Phase 5's shape: `HevcPictureDecoder` exposes `Sps`, `Pps`, `UnitsWide`, `Flags` (per 4x4 unit: `PcmFlag`,
+  `BypassFlag`, `LeftEdgeFlag`, `TopEdgeFlag`), `QpY`, `CtbSlice`, `CtbHeader`, `Sao`; `HevcDecoder.DecodePicture`
+  runs `HevcDeblocking.Deblock` then `HevcSaoFilter.Apply` after `CheckComplete`.
+- The tests' helpers: `HevcVectors.cs` (`Load`, `Indexes`, `Int16s`), `HevcStreams.cs` (`Cases`, `Row`, `Read`,
+  `Split`, `Ids`), `HevcConformanceUnfilteredTests.Decode(row)`, `.Planes(hashes)` and `.Hashes(picture, cropped)`
+  (now internal; `HevcConformanceFilteredTests` uses them).
 - The 140 `hevc-jctvc` streams are materialized in this checkout's ignored
   `tests/assets/verification/conformance/hevc-jctvc/cases/`. HM, libheif, libde265 and x265 are built in
   `~/.cache/darkraise-tools/hevc/HM-18.0-libheif-1.23.7-de265-1.1.3-9fec5d9d02ed/` (HM's source under `src/HM`).
@@ -44,8 +39,9 @@
 
 ```bash
 f="tools/test.sh --project core"
-DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered"  # 27
-DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests"
+DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"  # 2,237
+DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests|FullyQualifiedName~Notices"
+$f "FullyQualifiedName~Heic.Hevc.HevcConformance"   # no gate named: the jctvc rows run too, from the materialized cases
 python3 tools/tool-tests.py tools/tests/test_hevc_vectors.py tools/tests/test_hevc_generate.py tools/tests/test_heic_generate.py
 tools/warnings.sh core Imaging/Codecs/Heic/
 csharpier format <the changed files by name>
@@ -53,16 +49,20 @@ csharpier format <the changed files by name>
 
 ## Done and checked
 
-- HEIC phase 4b, with `DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered"`:
-  27 of 27 passed: the seven `syntax-trace.json` cases equal the decoder's CTU trace line by line (SAO, PCM, bypass,
-  cu_qp_delta, transform skip and five slices among them), and all 19 `unfiltered` streams decode to their hash SEI
-  MD5s and their cropped output MD5s (4:0:0, Main 10, mixed depths, PCM in 10 bits, scaling lists, CTB 16 and 32).
-- With `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests` under
-  the commit gate: 2,064 passed, 140 jctvc rows skipped, 1 failed: `ModuleGuardTests.Every_module_folder_has_a_check`,
-  whose log lists only `Models/Editing` (below); the new `Heic/Hevc` and `Heic/Hevc/Syntax` folders pass it.
+- HEIC phase 5 (`f4fcdef77`), with `DARKRAISE_CONFORMANCE_GATES=commit $f "FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~Heic.Hevc.HevcConformanceFiltered"`:
+  2,237 passed: the 1,200 luma, 600 chroma and 400 SAO HM vectors (each deblocking vector also transposed across a
+  horizontal edge), the beta, tc and chroma QP tables, the coverage facts, all 12 `filtered` streams to their hash SEI
+  and output MD5s, and the `heic.filter-row` cadence. With the phase 4b and malformed sets added: 2,309 passed.
+- With `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests|FullyQualifiedName~Notices`
+  under the commit gate on `f4fcdef77`: 4,305 passed, 140 jctvc rows skipped, 1 failed:
+  `ModuleGuardTests.Every_module_folder_has_a_check`, whose log lists only `Models/Editing` (below); the new
+  `Heic/Hevc/Filters` row passes it.
 - `tools/warnings.sh core Imaging/Codecs/Heic/`: 0 warnings.
-- `f6858220d` (security review): with `FullyQualifiedName~Heic.Hevc.HevcMalformed|FullyQualifiedName~Heic.Hevc.HevcSyntaxTrace|FullyQualifiedName~Heic.Hevc.HevcConformanceUnfiltered`
-  under the commit gate: 72 passed, the new parameter-set refusal test among them.
+- A scratch test (deleted, not committed) decoded the 140 materialized jctvc streams access unit by access unit
+  (a new picture at each VCL unit with `first_slice_segment_in_pic_flag`): all 106 without dependent segments, tiles
+  or WPP matched HM's output MD5s (DBLK_A-C, SAO_A and C-H, SAODBLK_A, SLICES_A, ipcm_A-E, LS_A-B among them); 33
+  were refused as phase 6 tools; OPFLAG_B failed only in the scratch test, which read the `output` of a picture whose
+  row holds `null` there (a picture not output).
 
 ## Not verified
 
@@ -76,8 +76,6 @@ csharpier format <the changed files by name>
   - From `master`: `src/Darkraise/Models/Editing` (since `93da80392`) has no AOT check, failing
     `ModuleGuardTests.Every_module_folder_has_a_check` and acceptance WebP A26, simple formats A28, AOT matrix A12.
   The owner was asked who fixes them; no answer yet. The push run (gate 15) fails until they are fixed.
-- The phase 4b check was run before `csharpier format`; the formatter changes whitespace only, and the wider run after
-  it passed the same tests.
 - HEIC phase 1's own check was not rerun after `57ea1b1ad` beyond `HevcCorpusFloorTests`, which passes.
 - Two runs of `heic_generate.py` giving equal bytes is not checked; it matters at HEIC phase 7.
 
@@ -86,20 +84,26 @@ csharpier format <the changed files by name>
 - `hevc-jctvc` excludes seven zips; three fail only because the cut removes pictures their reference picture sets
   name (HEIC Log). Phase 2's slice header parser now reads those sets, so the cut could later keep only pictures
   whose sets are all kept; not part of any phase yet.
+- The commit `filtered` group has no stream with several slices or with SAO beside PCM or bypass; only the jctvc
+  streams (nightly) cover the filters' slice-boundary and exemption-restore paths, and only once phase 6 adds a kept
+  jctvc decode test.
 
 ## Gotchas
 
-- `tools/test.sh` prints failed names only; the assertion text is in the newest `.superpowers/run/test-core-*.log`.
+- `tools/test.sh` prints failed names only; the assertion text is in the newest `.superpowers/run/test-core-*.log`
+  (the pass and fail counts are its `succeeded:`/`failed:`/`skipped:` lines).
+- `tools/build.sh` takes a project path, not `core`; `tools/test.sh` builds what it runs anyway.
+- `AllocationHook.Allocate<T>` takes unmanaged types only: a reference array (`HevcSliceHeader[]`) is a plain `new`,
+  charged through `MapBytes`.
 - `csharpier format <folder>` also reformats files the session did not touch: format the changed files by name.
 - MD5 in tests needs the `CA5351` suppression with a justification (see `HevcConformanceUnfilteredTests`).
 - A C# conditional of two interpolated strings is a `string`, not a `FormattableString`: `HevcCtuTrace.Add` takes the
   latter, so branch with `if` instead.
 - The hash SEI MD5 covers the whole coded picture, one byte per sample at 8 bits or less (two little-endian above);
-  `output` MD5s are the cropped planes, always 16-bit.
-- HM's trace names are the parsers' trace names; an SPS's own short-term sets never carry `delta_idx_minus1`.
+  `output` MD5s are the cropped planes, always 16-bit. A jctvc row's picture may have `output: null`.
 - No `rsync` and no `fd` on this host; `docs/dforge/` needs `git add -f`.
 
 ## Next
 
-1. Read HEIC plan phase 5, the `deblock-*` and `sao` vectors' JSON and the kernels in `tools/conformance/hevc_vectors.cpp`,
-   and HM's `TComLoopFilter.cpp` and `TComSampleAdaptiveOffset.cpp`; write `FilterVectorTests` first.
+1. Read HEIC plan phase 6 and D2/D3/D11, the jctvc rows' `expected` fields, and HM's `TDecSliceDecoder` tile and WPP
+   handling; write the jctvc conformance test (decoding access unit by access unit) first.
