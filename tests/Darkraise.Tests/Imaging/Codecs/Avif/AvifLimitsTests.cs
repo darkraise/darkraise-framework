@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
@@ -78,7 +79,95 @@ public sealed class AvifLimitsTests
             error is ImageLimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
         );
-        Assert.True(largest < planeBytes, $"{cap}: a {largest}-byte request before the refusal");
+        AssertNoPlaneRequested(file, planeBytes, largest);
+    }
+
+    // The AV1 layer holds the coded size to the caps itself. With every ispe and tkhd of the file understating the
+    // size by two pixels and the cap one below the coded size, the container passes the file and the coded size is
+    // refused, before any plane is requested.
+    public static TheoryData<string, string> UnderstatedSizes() =>
+        new()
+        {
+            { nameof(DecodeLimits.MaxWidth), "gen-intra-d10" },
+            { nameof(DecodeLimits.MaxHeight), "gen-intra-d10" },
+            { nameof(DecodeLimits.MaxWidth), "gen-superres-d10" },
+            { nameof(DecodeLimits.MaxWidth), "gen-sequence-d12-444" },
+            { nameof(DecodeLimits.MaxHeight), "gen-sequence-d12-444" },
+        };
+
+    [Theory]
+    [MemberData(nameof(UnderstatedSizes))]
+    public void The_coded_size_is_held_to_each_cap_when_the_container_understates_it(string cap, string caseId)
+    {
+        byte[] file = File(caseId);
+        long planeBytes = PlaneBytes(file);
+        bool width = cap == nameof(DecodeLimits.MaxWidth);
+        // ispe holds the size as integers; tkhd as 16.16 fixed point after 76 payload bytes (84 in version 1).
+        List<(int At, bool Fixed)> fields =
+        [
+            .. IsoEdit.FindAll(file, "ispe").Select(at => (at + (width ? 12 : 16), false)),
+            .. IsoEdit.FindAll(file, "tkhd").Select(at => (at + (file[at + 8] == 1 ? 96 : 84) + (width ? 0 : 4), true)),
+        ];
+        Assert.NotEmpty(fields);
+        uint coded = 0;
+        foreach ((int at, bool tkhd) in fields)
+        {
+            uint value = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at));
+            uint size = tkhd ? value >> 16 : value;
+            Assert.True(coded == 0 || coded == size, $"{caseId}: sizes {coded} and {size}");
+            coded = size;
+            BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(at), tkhd ? (size - 2) << 16 : size - 2);
+        }
+
+        var (error, largest) = Decode(file, With(cap, coded - 1), identify: false);
+        var refused = Assert.IsType<ImageLimitExceededException>(error);
+        Assert.Contains($"{coded} pixels {(width ? "wide" : "tall")}", refused.Message, StringComparison.Ordinal);
+        AssertNoPlaneRequested(file, planeBytes, largest);
+    }
+
+    // Before a size refusal the only requests are reads of the file's own data (boxes, the coded payload), none larger
+    // than the file; the file is smaller than one plane of the image, so no plane was requested.
+    private static void AssertNoPlaneRequested(byte[] file, long planeBytes, long largest)
+    {
+        Assert.True(file.Length < planeBytes, $"a {file.Length}-byte file and a {planeBytes}-byte plane prove nothing");
+        Assert.True(largest <= file.Length, $"a {largest}-byte request before the refusal, from a {file.Length}-byte file");
+    }
+
+    // The frame cap is checked before any walk of the samples: a track whose tables declare 2^32 - 1 samples, with no
+    // stss to mark one as not a sync sample, is refused at once. A walk asking each sample whether it is a sync sample
+    // would run until the token cancels it.
+    [Fact]
+    public void A_track_declaring_billions_of_samples_is_refused_before_any_walk()
+    {
+        byte[] file = Encode(2);
+        Assert.Throws<InvalidOperationException>(() => IsoEdit.Find(file, $"{IsoEdit.SampleTable}/stss"));
+        (int stco, _) = IsoEdit.Find(file, $"{IsoEdit.SampleTable}/stco");
+        uint chunks = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(stco + 12));
+        (int stsz, _) = IsoEdit.Find(file, $"{IsoEdit.SampleTable}/stsz");
+        uint sampleSize = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(stsz + 12));
+        if (sampleSize == 0)
+            sampleSize = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(stsz + 20));
+        const uint count = uint.MaxValue;
+        file = IsoEdit.ReplaceInSampleTable(file, "stts", Box("stts", 0, 1, count, 100));
+        file = IsoEdit.ReplaceInSampleTable(file, "stsz", Box("stsz", 0, sampleSize, count));
+        file = IsoEdit.ReplaceInSampleTable(file, "stsc", Box("stsc", 0, 1, 1, (uint)((count + (ulong)chunks - 1) / chunks), 1));
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using IByteSource source = ByteSource.FromMemory(file);
+        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            new AvifCodec().DecodeFrames(source, new DecodeRequest(), new NullFrames(), timeout.Token)
+        );
+        Assert.Contains($"{count} frames", refused.Message, StringComparison.Ordinal);
+    }
+
+    private static byte[] Box(string type, params uint[] fields)
+    {
+        byte[] box = new byte[8 + (4 * fields.Length)];
+        BinaryPrimitives.WriteUInt32BigEndian(box, (uint)box.Length);
+        System.Text.Encoding.ASCII.GetBytes(type).CopyTo(box, 4);
+        for (int i = 0; i < fields.Length; i++)
+            BinaryPrimitives.WriteUInt32BigEndian(box.AsSpan(8 + (4 * i)), fields[i]);
+        return box;
     }
 
     // Av1Decoder.Limits holds the sequence header's maximum frame size to the size caps. A frame larger than that
@@ -128,8 +217,7 @@ public sealed class AvifLimitsTests
         var row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == id);
         string name = row.GetProperty("file").GetString()!;
         byte[] stream = System.IO.File.ReadAllBytes(Path.Combine(corpus.Directory, name));
-        if (stream.AsSpan().StartsWith("version https://git-lfs"u8))
-            Assert.Skip("the av1-streams cases are not fetched from Git LFS");
+        Fetched(stream, "av1-streams");
         return name.EndsWith(".ivf", StringComparison.Ordinal) ? IvfFile.Units(stream) : [stream];
     }
 
@@ -142,21 +230,7 @@ public sealed class AvifLimitsTests
     public void An_ICC_profile_over_MaxMetadataBytes_is_refused(int frameCount, string site)
     {
         byte[] icc = [.. Enumerable.Range(0, 300).Select(i => (byte)((i * 37) + 11))];
-        using var encoded = new MemoryStream();
-        using (
-            Darkraise.Imaging.Pixels.PixelBuffer image = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(24, 16, PixelFormat.Rgb8)
-        )
-        {
-            image.GetPlane(0).Span.Fill(0x80);
-            new AvifCodec().Encode(
-                [.. Enumerable.Repeat(new EncodeFrame(image, TimeSpan.FromMilliseconds(100)), frameCount)],
-                encoded,
-                new AvifEncoderOptions { Speed = 9, Metadata = new ImageMetadata(IccProfile: icc) },
-                CancellationToken.None
-            );
-        }
-
-        byte[] file = encoded.ToArray();
+        byte[] file = Encode(frameCount, new ImageMetadata(IccProfile: icc));
         const string cap = nameof(DecodeLimits.MaxMetadataBytes);
         Assert.Equal(icc.Length, SmallestDecoding(file, cap, identify: true));
         DecodeLimits under = With(cap, icc.Length - 1);
@@ -179,8 +253,7 @@ public sealed class AvifLimitsTests
     {
         using var corpus = AvifCorpus.Load("av1-streams");
         byte[] stream = System.IO.File.ReadAllBytes(Path.Combine(corpus.Directory, "cases", "compose-frame-cap.ivf"));
-        if (stream.AsSpan().StartsWith("version https://git-lfs"u8))
-            Assert.Skip("the av1-streams cases are not fetched from Git LFS");
+        Fetched(stream, "av1-streams");
         List<byte[]> units = IvfFile.Units(stream);
         int over = units.FindIndex(u => Headers(u) > Av1Decoder.MaxFramesPerUnit);
         Assert.True(over > 0, "no unit after the first holds more than eight frame headers");
@@ -278,6 +351,31 @@ public sealed class AvifLimitsTests
         }
     }
 
+    // The commit gate's cases are fetched wherever this suite runs (tools/test.sh and the CI jobs pull them).
+    private static void Fetched(byte[] file, string corpus)
+    {
+        if (file.AsSpan().StartsWith("version https://git-lfs"u8))
+            Assert.Fail($"the {corpus} cases are not fetched from Git LFS");
+    }
+
+    private static byte[] Encode(int frameCount, ImageMetadata? metadata = null)
+    {
+        using var encoded = new MemoryStream();
+        using Darkraise.Imaging.Pixels.PixelBuffer image = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(
+            24,
+            16,
+            PixelFormat.Rgb8
+        );
+        image.GetPlane(0).Span.Fill(0x80);
+        new AvifCodec().Encode(
+            [.. Enumerable.Repeat(new EncodeFrame(image, TimeSpan.FromMilliseconds(100)), frameCount)],
+            encoded,
+            new AvifEncoderOptions { Speed = 9, Metadata = metadata },
+            CancellationToken.None
+        );
+        return encoded.ToArray();
+    }
+
     private static long PlaneBytes(byte[] file)
     {
         using IByteSource source = ByteSource.FromMemory(file);
@@ -290,8 +388,7 @@ public sealed class AvifLimitsTests
         using var corpus = AvifCorpus.Load("avif-decode");
         var row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == caseId);
         byte[] file = System.IO.File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
-        if (file.AsSpan().StartsWith("version https://git-lfs"u8))
-            Assert.Skip("the avif-decode cases are not fetched from Git LFS");
+        Fetched(file, "avif-decode");
         return file;
     }
 
