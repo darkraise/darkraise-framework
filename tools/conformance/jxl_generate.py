@@ -625,7 +625,7 @@ def build_commit(tools, out, root, limits):
             metadata, frames = decode_references(tools, directory, os.path.join(directory, "input.jxl"), False)
             check_case(tools, case_id, directory, data, features, input_data, metadata, frames)
             limit = ({"rms_error": 0.0, "peak_error": 0.0} if mode == "lossless"
-                     else AREA_LIMITS.get(area, limits[mode]))
+                     else AREA_LIMITS.get(area, limits[mode]) if mode == "vardct" else limits[mode])
             rows.append({
                 "id": case_id, "set": "synthetic", "area": area, "features": features, "mode": mode,
                 "origin": f"cjxl 0.11.2 {' '.join(options)} of a {input_name.split('.')[1].upper()} this script draws"
@@ -799,9 +799,11 @@ def suite_rows(work):
     return rows
 
 
-# The areas whose synthetic lossy cases the owner loosened (D16), over their mode's limit: vardct's peak (owner choice 2
-# of the JPEG XL plan, phase 6), because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal.
-AREA_LIMITS = {"vardct": {"rms_error": 3.815e-06, "peak_error": 0.0001, "from": "owner choice 2"}}
+# The areas whose synthetic VarDCT cases the owner loosened (D16), over the mode's limit: the peak of vardct and filters
+# (owner choice 2 of the JPEG XL plan, phases 6 and 7), because djxl's AVX2 AdjustQuantBias divides through an
+# approximate reciprocal and the edge-preserving filter amplifies what that leaves.
+_OWNER_CHOICE_2 = {"rms_error": 3.815e-06, "peak_error": 0.0001, "from": "owner choice 2"}
+AREA_LIMITS = {"vardct": _OWNER_CHOICE_2, "filters": _OWNER_CHOICE_2}
 
 
 def mode_limits(rows):
@@ -845,9 +847,9 @@ def generate_corpus(name, out, root):
         "limitsNote": "synthetic lossless cases must match exactly; a lossy one takes the tightest limit the suite "
                       "states for its mode (the from case), written once and loosened only by the owner (D16)",
         "areaLimits": AREA_LIMITS,
-        "areaLimitsNote": "an area the owner loosened takes its own limit over its mode's: vardct's peak, because "
-                          "djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and the port divides "
-                          "exactly",
+        "areaLimitsNote": "a VarDCT-mode row of an area the owner loosened takes its area's limit over its mode's: "
+                          "the peak, because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and "
+                          "the port divides exactly, and the edge-preserving filter amplifies what that leaves",
     }
     if name == "jpeg-xl-full":
         source = {"set": "nightly", **common, "fetched": True, "cases": len(suite), "excluded": SUITE_EXCLUDED,

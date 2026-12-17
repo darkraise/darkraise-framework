@@ -195,7 +195,8 @@ public sealed class JxlCorpusFloorTests
     }
 
     // D16: a synthetic lossless case matches exactly; a lossy one takes the tightest limit the suite states for its
-    // mode, which source.json records with the case it comes from, unless the owner loosened its area (areaLimits).
+    // mode, which source.json records with the case it comes from, unless the owner loosened a VarDCT row's area
+    // (areaLimits).
     [Fact]
     public void Synthetic_limits_follow_the_suite()
     {
@@ -229,7 +230,7 @@ public sealed class JxlCorpusFloorTests
         {
             string mode = row.GetProperty("mode").GetString()!;
             JsonElement limit = limits.GetProperty(mode);
-            if (mode != "lossless" && areaLimits.TryGetProperty(row.GetProperty("area").GetString()!, out JsonElement area))
+            if (mode == "vardct" && areaLimits.TryGetProperty(row.GetProperty("area").GetString()!, out JsonElement area))
             {
                 Assert.True(area.GetProperty("rms_error").GetDouble() >= limit.GetProperty("rms_error").GetDouble());
                 Assert.True(area.GetProperty("peak_error").GetDouble() >= limit.GetProperty("peak_error").GetDouble());
