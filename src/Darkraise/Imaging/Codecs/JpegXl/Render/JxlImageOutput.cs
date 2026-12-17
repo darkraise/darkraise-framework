@@ -89,13 +89,14 @@ internal static class JxlImageOutput
         -0.1640625f,
     ];
 
-    // D4: CMYK for a Black channel; Float32 for float, deep or HDR samples; alpha as signalled.
+    // D4: CMYK for a Black channel; Float32 for float, deep or HDR samples; alpha as signalled. JPEG XL stores CMYK as
+    // 1 - ink (0 is full ink), so CMYK is delivered as inverted values.
     public static PixelFormat NativeFormat(JxlImageMetadata image)
     {
         var depth = image.BitDepth;
-        if (image.Find(JxlExtraChannelType.Black) is not null)
+        if (IsCmyk(image))
         {
-            return depth.FloatingPoint || depth.BitsPerSample > 8 ? PixelFormat.Cmyk16 : PixelFormat.Cmyk8;
+            return Cmyk(depth.FloatingPoint || depth.BitsPerSample > 8 ? SampleType.UInt16 : SampleType.UInt8);
         }
 
         var color = image.ColorEncoding;
@@ -123,13 +124,15 @@ internal static class JxlImageOutput
         var format = native;
         if (sink is IFormatChoosingSink chooser)
         {
-            PixelFormat[] offered =
-            [
-                Interleaved(image, SampleType.UInt8),
-                Interleaved(image, SampleType.UInt16),
-                Interleaved(image, SampleType.Float16),
-                Interleaved(image, SampleType.Float32),
-            ];
+            PixelFormat[] offered = IsCmyk(image)
+                ? [Cmyk(SampleType.UInt8), Cmyk(SampleType.UInt16), Cmyk(SampleType.Float32)]
+                :
+                [
+                    Interleaved(image, SampleType.UInt8),
+                    Interleaved(image, SampleType.UInt16),
+                    Interleaved(image, SampleType.Float16),
+                    Interleaved(image, SampleType.Float32),
+                ];
             format = chooser.ChooseFormat(native, offered);
             if (!offered.Contains(format))
             {
@@ -138,7 +141,8 @@ internal static class JxlImageOutput
         }
 
         sink.Begin(new ImageHeader(new SizeI(frame.Width, frame.Height), format, orientation, iccProfile, extent));
-        int channels = frame.Color.Length;
+        var sources = Sources(frame, image);
+        int channels = sources.Length;
         int sampleBytes = format.SampleType switch
         {
             SampleType.UInt8 => 1,
@@ -160,7 +164,7 @@ internal static class JxlImageOutput
                     var row = band.AsSpan(r * stride, stride);
                     for (int c = 0; c < channels; c++)
                     {
-                        var input = frame.Color[c].AsSpan((y * frame.Width) + extent.X, extent.Width);
+                        var input = sources[c].AsSpan((y * frame.Width) + extent.X, extent.Width);
                         WriteChannel(input, row, c, channels, format.SampleType, extent.X, y);
                     }
                 }
@@ -232,6 +236,28 @@ internal static class JxlImageOutput
             }
         }
     }
+
+    // The delivered channels' planes: colour, then black for CMYK or the first alpha channel.
+    private static float[][] Sources(JxlDecodedFrame frame, JxlImageMetadata image)
+    {
+        var extra = image.ExtraChannels;
+        var kind = IsCmyk(image) ? JxlExtraChannelType.Black : JxlExtraChannelType.Alpha;
+        for (int ec = 0; ec < extra.Count; ec++)
+        {
+            if (extra[ec].Type == kind)
+            {
+                return [.. frame.Color, frame.Extra[ec]];
+            }
+        }
+
+        return frame.Color;
+    }
+
+    // A Black channel makes a colour image CMYK; a gray one keeps it as an extra channel only.
+    private static bool IsCmyk(JxlImageMetadata image) =>
+        image.Find(JxlExtraChannelType.Black) is not null && image.ColorEncoding.ColorSpace != JxlColorSpace.Gray;
+
+    private static PixelFormat Cmyk(SampleType sample) => new(ColorModel.Cmyk, sample, inverted: true);
 
     private static int Rounded(float value, float max) => (int)MathF.Round(Math.Min(Math.Max(value, 0f), max));
 

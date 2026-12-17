@@ -10,6 +10,9 @@ using Darkraise.Imaging.Codecs.JpegXl.Frames;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Modular;
 
+// A modular frame's samples as float planes: its colour channels (one for gray) and its extra channels, in order.
+internal sealed record JxlModularPlanes(float[][] Color, float[][] Extra);
+
 // ModularFrameDecoder: a modular frame's global stream (its tree and the channels no larger than a group), then each
 // LF group's and pass group's stream into the full image, then the image as float samples.
 internal sealed class JxlModularFrame
@@ -26,6 +29,8 @@ internal sealed class JxlModularFrame
     private readonly JxlDecodeBudget _budget;
     private JxlMaTree? _tree;
     private JxlModularImage? _image;
+    private JxlGroupHeader? _globalHeader;
+    private (int Width, int Height)[] _requested = [];
 
     public JxlModularFrame(
         JxlFrameHeader header,
@@ -81,9 +86,7 @@ internal sealed class JxlModularFrame
         {
             int hshift = _header.ColorTransform == JxlColorTransform.YCbCr ? _header.ChromaSubsampling.HShift(c) : 0;
             int vshift = _header.ColorTransform == JxlColorTransform.YCbCr ? _header.ChromaSubsampling.VShift(c) : 0;
-            image.Channels.Add(
-                JxlChannel.Create(DivCeil(xsize, 1 << hshift), DivCeil(ysize, 1 << vshift), hshift, vshift, _budget)
-            );
+            image.Channels.Add(JxlChannel.Placeholder(DivCeil(xsize, 1 << hshift), DivCeil(ysize, 1 << vshift), hshift, vshift));
         }
 
         for (int ec = 0; ec < extra.Count; ec++)
@@ -91,17 +94,28 @@ internal sealed class JxlModularFrame
             int upsampling = _header.ExtraChannelUpsampling[ec];
             int shift = JxlBitReader.CeilLog2Nonzero((uint)upsampling) - JxlBitReader.CeilLog2Nonzero((uint)_header.Upsampling);
             image.Channels.Add(
-                JxlChannel.Create(
+                JxlChannel.Placeholder(
                     DivCeil(_dimensions.XSizeUpsampled, upsampling),
                     DivCeil(_dimensions.YSizeUpsampled, upsampling),
                     shift,
-                    shift,
-                    _budget
+                    shift
                 )
             );
         }
 
-        JxlModularDecoder.Decode(reader, image, 0, _dimensions.GroupDim, _dimensions.GroupDim, _tree, _budget, cancellationToken);
+        // The full image keeps its transforms until Finish, libjxl's lone global RCT included: libjxl undoes that one
+        // per group only when it drops the full image, and an RCT gives the same samples either way.
+        _requested = Sizes(image);
+        _globalHeader = JxlModularDecoder.Decode(
+            reader,
+            image,
+            0,
+            _dimensions.GroupDim,
+            _dimensions.GroupDim,
+            _tree,
+            _budget,
+            cancellationToken
+        );
         _image = image;
     }
 
@@ -146,7 +160,7 @@ internal sealed class JxlModularFrame
                 continue;
             }
 
-            group.Channels.Add(JxlChannel.Create((int)width, (int)height, channel.HShift, channel.VShift, _budget));
+            group.Channels.Add(JxlChannel.Placeholder((int)width, (int)height, channel.HShift, channel.VShift));
             targets.Add((channel, (int)x, (int)y));
         }
 
@@ -155,7 +169,8 @@ internal sealed class JxlModularFrame
             return;
         }
 
-        JxlModularDecoder.Decode(
+        var requested = Sizes(group);
+        var header = JxlModularDecoder.Decode(
             reader,
             group,
             streamId,
@@ -165,6 +180,8 @@ internal sealed class JxlModularFrame
             _budget,
             cancellationToken
         );
+        group.UndoTransforms(header!.WpHeader, _budget, cancellationToken);
+        CheckRestored(group, requested);
         for (int i = 0; i < targets.Count; i++)
         {
             var (target, x, y) = targets[i];
@@ -174,16 +191,21 @@ internal sealed class JxlModularFrame
                 decoded.Row(row).CopyTo(target.Pixels.AsSpan(((y + row) * target.Width) + x, decoded.Width));
             }
         }
+
+        group.RemoveChannels(0, group.Channels.Count, _budget);
     }
 
-    // FinalizeDecoding and ModularImageToDecodedRect for the colour channels: integer samples scaled to 0-1 as libjxl
-    // does, in float below 23 bits and through double above; one plane for gray.
-    public float[][] ColorPlanes()
+    // FinalizeDecoding and ModularImageToDecodedRect: the full image's transforms undone, then its colour channels (one
+    // for gray) and extra channels as float samples. Integers are scaled to 0-1 as libjxl does, in float below 23 bits
+    // of the image's depth and through double above; float samples are unpacked from their stored bits.
+    public JxlModularPlanes Finish(CancellationToken cancellationToken)
     {
         var image = _image ?? throw new InvalidOperationException("The global modular stream is not decoded.");
+        image.UndoTransforms(_globalHeader!.WpHeader, _budget, cancellationToken);
+        CheckRestored(image, _requested);
+        var depth = _metadata.BitDepth;
         int colors = ColorChannels;
-        var planes = new float[colors][];
-        double factor = image.BitDepth < 32 ? 1.0 / ((1u << image.BitDepth) - 1) : 0;
+        var color = new float[colors][];
         for (int c = 0; c < colors; c++)
         {
             var channel = image.Channels[c];
@@ -192,29 +214,131 @@ internal sealed class JxlModularFrame
                 throw new MalformedFileException("A JPEG XL modular frame has an empty colour channel.");
             }
 
-            int count = channel.Width * channel.Height;
-            var plane = _budget.Allocate<float>(count, "colour plane");
-            int[] samples = channel.Pixels;
-            if (image.BitDepth < 23)
-            {
-                float single = (float)factor;
-                for (int i = 0; i < count; i++)
-                {
-                    plane[i] = samples[i] * single;
-                }
-            }
-            else
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    plane[i] = (float)(samples[i] * factor);
-                }
-            }
-
-            planes[c] = plane;
+            color[c] = ToFloat(channel, depth, image.BitDepth, cancellationToken);
         }
 
-        return planes;
+        var extraInfo = _metadata.ExtraChannels;
+        var extra = new float[extraInfo.Count][];
+        for (int ec = 0; ec < extra.Length; ec++)
+        {
+            extra[ec] = ToFloat(image.Channels[colors + ec], extraInfo[ec].BitDepth, image.BitDepth, cancellationToken);
+        }
+
+        image.RemoveChannels(0, image.Channels.Count, _budget);
+        return new JxlModularPlanes(color, extra);
+    }
+
+    // One channel as float samples of depth; imageBits picks libjxl's single or double scaling.
+    private float[] ToFloat(JxlChannel channel, JxlBitDepth depth, int imageBits, CancellationToken cancellationToken)
+    {
+        int count = channel.Width * channel.Height;
+        var plane = _budget.Allocate<float>(count, "float plane");
+        int[] samples = channel.Pixels;
+        int bits = (int)depth.BitsPerSample;
+        if (depth.FloatingPoint)
+        {
+            IntToFloat(samples, plane, bits, (int)depth.ExponentBitsPerSample, cancellationToken);
+            return plane;
+        }
+
+        double factor = 1.0 / ((1UL << bits) - 1);
+        if (imageBits < 23)
+        {
+            float single = (float)factor;
+            for (int i = 0; i < count; i++)
+            {
+                plane[i] = samples[i] * single;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < count; i++)
+            {
+                plane[i] = (float)(samples[i] * factor);
+            }
+        }
+
+        return plane;
+    }
+
+    // int_to_float: a stored float of bits bits, expBits of them exponent, as a single, subnormals normalised.
+    internal static void IntToFloat(int[] input, float[] output, int bits, int expBits, CancellationToken cancellationToken)
+    {
+        if (bits == 32)
+        {
+            if (expBits != 8)
+            {
+                throw new MalformedFileException("A JPEG XL 32-bit float sample does not have 8 exponent bits.");
+            }
+
+            System.Runtime.InteropServices.MemoryMarshal.Cast<int, float>(input).CopyTo(output);
+            return;
+        }
+
+        int expBias = (1 << (expBits - 1)) - 1;
+        int signShift = bits - 1;
+        int mantBits = bits - expBits - 1;
+        int mantShift = 23 - mantBits;
+        for (int x = 0; x < input.Length; x++)
+        {
+            if ((x & 0xFFFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            uint f = unchecked((uint)input[x]);
+            uint signBit = f >> signShift;
+            f &= (1u << signShift) - 1;
+            if (f == 0)
+            {
+                output[x] = signBit != 0 ? -0f : 0f;
+                continue;
+            }
+
+            int exp = (int)(f >> mantBits);
+            int mantissa = (int)(f & ((1u << mantBits) - 1));
+            mantissa <<= mantShift;
+            if (exp == 0 && expBits < 8)
+            {
+                while ((mantissa & 0x800000) == 0)
+                {
+                    mantissa <<= 1;
+                    exp--;
+                }
+
+                exp++;
+                mantissa &= 0x7FFFFF;
+            }
+
+            exp -= expBias;
+            exp += 127;
+            if (exp < 0)
+            {
+                throw new MalformedFileException("A JPEG XL float sample has an exponent out of range.");
+            }
+
+            uint result = (signBit != 0 ? 0x80000000u : 0) | ((uint)exp << 23) | (uint)mantissa;
+            output[x] = BitConverter.UInt32BitsToSingle(result);
+        }
+    }
+
+    private static (int Width, int Height)[] Sizes(JxlModularImage image) =>
+        [.. image.Channels.Select(channel => (channel.Width, channel.Height))];
+
+    // ModularGenericDecompress's check: undoing the transforms gives back the channels the stream was asked for.
+    private static void CheckRestored(JxlModularImage image, (int Width, int Height)[] requested)
+    {
+        var channels = image.Channels;
+        bool restored = channels.Count == requested.Length && image.MetaChannels == 0;
+        for (int c = 0; restored && c < requested.Length; c++)
+        {
+            restored = channels[c].Width == requested[c].Width && channels[c].Height == requested[c].Height;
+        }
+
+        if (!restored)
+        {
+            throw new MalformedFileException("A JPEG XL modular stream's transforms do not give back its channels.");
+        }
     }
 
     private static int DivCeil(long value, long divisor) => (int)((value + divisor - 1) / divisor);

@@ -21,6 +21,7 @@ public sealed class JpegXlOriginTests
         ["Imaging/Codecs/JpegXl/Frames/JxlDecodeBudget.cs"] = "the running MaxDecompressedBytes total of D10",
         ["Imaging/Codecs/JpegXl/JpegXlCodec.cs"] = "the codec's public surface over the ported readers",
         ["Imaging/Codecs/JpegXl/JpegXlColorEncoding.cs"] = "the public colour encoding record",
+        ["Imaging/Codecs/JpegXl/JpegXlExtraChannel.cs"] = "the public decoded extra channel",
         ["Imaging/Codecs/JpegXl/JpegXlExtraChannelInfo.cs"] = "the public extra channel record",
         ["Imaging/Codecs/JpegXl/JpegXlInfo.cs"] = "the public ReadInfo record",
         ["Imaging/Metadata/Jxl/JxlBitWriter.cs"] = "the bit reader's writing side",

@@ -7,13 +7,17 @@ using Darkraise.IO;
 namespace Darkraise.AotTests.Modules;
 
 // The JPEG XL codec on three embedded corpus files: Identify's size, displayed frames, delays and synthesised profile,
-// and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here (modular since phase 4).
+// and ReadInfo across a split codestream; each phase that decodes a mode adds its decode here (modular since phase 4,
+// the palette transform since phase 5).
 internal static class JpegXlChecks
 {
     private const string Module = "Imaging/Codecs/JpegXl";
 
     // The 64x48 gray samples of synth-mc-gray8 (its reference_image.npy times 255).
     private const string ModularSha256 = "19f5a9bea8c0071aedd20e98226203c8bcf56bf5ad7ea8de3f82c2fb106af579";
+
+    // The 64x48 RGB samples of synth-mod-palette (its reference_image.npy times 255).
+    private const string PaletteSha256 = "858720264e3f19c309c7cb8fadae0809482b40cc8fadae872f42175b9d00c87e";
 
     // The sRGB profile libjxl 0.11.2 synthesises (the corpus's reference.icc).
     private const string SrgbProfileSha256 = "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51";
@@ -24,6 +28,7 @@ internal static class JpegXlChecks
         checks.Add(new(Module, "a split codestream in a container identifies with its jbrd box", Container));
         checks.Add(new(Module, "an enumerated sRGB encoding synthesises libjxl's profile", Profile));
         checks.Add(new(Module, "a modular image decodes to its stored samples", Modular));
+        checks.Add(new(Module, "a palette-coded modular image decodes to its stored samples", PaletteDecode));
     }
 
     private static void Animation(CheckContext context)
@@ -72,6 +77,27 @@ internal static class JpegXlChecks
         string sha = Convert.ToHexStringLower(SHA256.HashData(samples));
         context.Require(
             buffer.Width == 64 && buffer.Height == 48 && sha == ModularSha256,
+            $"{buffer.Width}x{buffer.Height}, sha256 {sha}"
+        );
+    }
+
+    private static void PaletteDecode(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(JpegXlSamples.Palette);
+        using var sink = new BufferSink();
+        new JpegXlCodec().Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        using PixelBuffer buffer = sink.TakeBuffer();
+        context.Require(buffer.Format == PixelFormat.Rgb8, $"format {buffer.Format}");
+        int row = buffer.Width * 3;
+        byte[] samples = new byte[row * buffer.Height];
+        for (int y = 0; y < buffer.Height; y++)
+        {
+            buffer.GetRow(0, y)[..row].CopyTo(samples.AsSpan(y * row));
+        }
+
+        string sha = Convert.ToHexStringLower(SHA256.HashData(samples));
+        context.Require(
+            buffer.Width == 64 && buffer.Height == 48 && sha == PaletteSha256,
             $"{buffer.Width}x{buffer.Height}, sha256 {sha}"
         );
     }

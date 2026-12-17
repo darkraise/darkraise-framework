@@ -11,15 +11,21 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Modular;
 
 // A modular stream's header (GroupHeader): its own tree or the global one, the weighted predictor's parameters, and
 // the transforms its channels went through.
-internal sealed record JxlGroupHeader(bool UseGlobalTree, JxlWpHeader WpHeader, int TransformCount)
+internal sealed record JxlGroupHeader(bool UseGlobalTree, JxlWpHeader WpHeader, IReadOnlyList<JxlTransform> Transforms)
 {
     public static JxlGroupHeader Read(JxlBitReader reader)
     {
         var fields = JxlFields.Reading(reader);
         bool useGlobalTree = fields.Bool(false);
         var wp = JxlWpHeader.Read(fields);
-        uint transforms = fields.U32(JxlU32.Val(0), JxlU32.Val(1), JxlU32.BitsOffset(4, 2), JxlU32.BitsOffset(8, 18), 0);
-        return new JxlGroupHeader(useGlobalTree, wp, (int)transforms);
+        uint count = fields.U32(JxlU32.Val(0), JxlU32.Val(1), JxlU32.BitsOffset(4, 2), JxlU32.BitsOffset(8, 18), 0);
+        var transforms = new JxlTransform[count];
+        for (int i = 0; i < transforms.Length; i++)
+        {
+            transforms[i] = JxlTransform.Read(reader);
+        }
+
+        return new JxlGroupHeader(useGlobalTree, wp, transforms);
     }
 }
 
@@ -33,7 +39,8 @@ internal static class JxlModularDecoder
     private const int WpProperty = NumNonrefProperties - 1;
     private const int ExtraPropsPerChannel = 4;
 
-    // Decodes the stream's channels in place, up to the first image channel wider or taller than maxChannelSize, and
+    // Applies the stream's transforms to the image's channel list (MetaApply, recorded in image.Transforms for the caller
+    // to undo), decodes the channels in place, up to the first image channel wider or taller than maxChannelSize, and
     // returns its header; null when the image has no channel, as then no header is read.
     public static JxlGroupHeader? Decode(
         JxlBitReader reader,
@@ -52,13 +59,19 @@ internal static class JxlModularDecoder
         }
 
         var header = JxlGroupHeader.Read(reader);
-        if (header.TransformCount > 0)
+        image.Transforms.AddRange(header.Transforms);
+        foreach (var transform in header.Transforms)
         {
-            throw new UnsupportedFormatException("JPEG XL modular transforms are not available yet.");
+            transform.MetaApply(image, budget);
         }
 
         ValidateChannelDimensions(image, groupDim);
         var channels = image.Channels;
+        foreach (var channel in channels)
+        {
+            channel.Allocate(budget);
+        }
+
         int decoded = 0;
         int distanceMultiplier = 0;
         for (int i = 0; i < channels.Count; i++)
@@ -414,7 +427,7 @@ internal static class JxlModularDecoder
         }
     }
 
-    private static long PredictOne(
+    internal static long PredictOne(
         JxlPredictor predictor,
         long left,
         long top,

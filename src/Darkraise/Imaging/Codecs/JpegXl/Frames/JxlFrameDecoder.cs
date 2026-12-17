@@ -10,8 +10,9 @@ using Darkraise.Imaging.Codecs.JpegXl.Modular;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 
-// A decoded frame before rendering: its colour planes as float samples (one for gray), Width x Height each.
-internal sealed record JxlDecodedFrame(int Width, int Height, float[][] Color);
+// A decoded frame before rendering: its colour planes (one for gray) and its extra channels' planes as float samples,
+// Width x Height each.
+internal sealed record JxlDecodedFrame(int Width, int Height, float[][] Color, float[][] Extra);
 
 // FrameDecoder: a frame's sections in the order their contents need (the LF global section, the LF groups, the HF
 // global section, then each pass of each group), each read within its TOC size.
@@ -83,11 +84,12 @@ internal static class JxlFrameDecoder
             }
         }
 
-        return new JxlDecodedFrame((int)dimensions.XSize, (int)dimensions.YSize, modular.ColorPlanes());
+        var planes = modular.Finish(cancellationToken);
+        return new JxlDecodedFrame((int)dimensions.XSize, (int)dimensions.YSize, planes.Color, planes.Extra);
     }
 
-    // The frames this phase of the port decodes: one modular frame of integer colour samples, without a colour
-    // transform, filters, features, upsampling, passes, crop or blending, in an image without extra channels.
+    // The frames this phase of the port decodes: one modular frame without a colour transform, filters, features,
+    // upsampling (its extra channels' included), passes, crop or blending, in an image without spot colours.
     private static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
         string? missing =
@@ -103,8 +105,8 @@ internal static class JxlFrameDecoder
             : header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0 ? "restoration filters"
             : header.Passes.NumPasses != 1 ? "progressive passes"
             : header.CustomSizeOrOrigin || header.Blending.Mode != JxlBlendMode.Replace ? "cropped and blended frames"
-            : image.ExtraChannels.Count > 0 ? "extra channels"
-            : image.BitDepth.FloatingPoint ? "float samples"
+            : header.ExtraChannelUpsampling.Any(upsampling => upsampling != 1) ? "upsampled extra channels"
+            : image.Find(JxlExtraChannelType.SpotColor) is not null ? "spot colours"
             : null;
         if (missing is not null)
         {

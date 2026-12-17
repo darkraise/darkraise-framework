@@ -22,6 +22,15 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
         _charged += bytes;
     }
 
+    // Gives back what a buffer the decode no longer holds was charged, so the total follows the live buffers, as the
+    // transforms replace channels.
+    public void Release<T>(T[] buffer)
+        where T : unmanaged
+    {
+        long bytes = (long)buffer.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>();
+        _charged -= Math.Min(bytes, _charged);
+    }
+
     // A zeroed array of count elements, charged first.
     public T[] Allocate<T>(long count, string what)
         where T : unmanaged
