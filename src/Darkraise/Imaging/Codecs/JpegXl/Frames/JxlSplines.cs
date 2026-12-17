@@ -138,7 +138,6 @@ internal sealed class JxlSplines
 
         var intermediate = new List<(float X, float Y)>();
         var toDraw = new List<((float X, float Y) Point, float Multiplier)>();
-        long pointsCharged = 0;
         foreach (var spline in splines)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -146,10 +145,11 @@ internal sealed class JxlSplines
             toDraw.Clear();
             // libjxl sizes these lists by the curve's length alone; the budget follows the longest one, which the
             // lists' capacity keeps.
-            pointsCharged = ChargePoints((16L * spline.ControlPoints.Count) + 1, pointsCharged, budget);
+            Reserve(intermediate, (16L * spline.ControlPoints.Count) + 1, budget);
             DrawCentripetalCatmullRomSpline(spline.ControlPoints, intermediate);
-            pointsCharged = ChargePoints(EquallySpacedPointBound(intermediate), pointsCharged, budget);
-            ForEachEquallySpacedPoint(intermediate, toDraw, cancellationToken);
+            long bound = EquallySpacedPointBound(intermediate);
+            Reserve(toDraw, bound, budget);
+            ForEachEquallySpacedPoint(intermediate, toDraw, bound, cancellationToken);
             float arcLength = ((toDraw.Count - 2) * DesiredRenderingDistance) + toDraw[^1].Multiplier;
             if (arcLength <= 0.0f)
             {
@@ -405,35 +405,35 @@ internal sealed class JxlSplines
     private static float Hypot(float x, float y) => (float)Math.Sqrt(((double)x * x) + ((double)y * y));
 
     // At least as many points as ForEachEquallySpacedPoint gives for the polyline: one per DesiredRenderingDistance of
-    // its length, the first and last, and one per vertex for rounding.
+    // its length with 1% for float steps a little short, the first and last, and one per vertex.
     private static long EquallySpacedPointBound(List<(float X, float Y)> points)
     {
         double length = 0;
         for (int i = 1; i < points.Count; i++)
         {
-            length += Math.Sqrt(
-                Math.Pow(points[i].X - (double)points[i - 1].X, 2) + Math.Pow(points[i].Y - (double)points[i - 1].Y, 2)
-            );
+            double dx = points[i].X - (double)points[i - 1].X;
+            double dy = points[i].Y - (double)points[i - 1].Y;
+            length += Math.Sqrt((dx * dx) + (dy * dy));
         }
 
-        double bound = (length / DesiredRenderingDistance) + points.Count + 2;
-        return double.IsFinite(bound) && bound < Array.MaxLength ? (long)bound : long.MaxValue / 16;
+        double bound = (length * 1.01 / DesiredRenderingDistance) + points.Count + 16;
+        return double.IsFinite(bound) && bound < Array.MaxLength ? (long)bound : Array.MaxLength;
     }
 
-    private static long ChargePoints(long points, long charged, JxlDecodeBudget budget)
+    // Charges the list's growth to count elements, then gives it exactly that capacity, so what it holds stays charged.
+    private static void Reserve<T>(List<T> list, long count, JxlDecodeBudget budget)
     {
-        if (points > charged)
+        if (count > list.Capacity)
         {
-            budget.Charge((points - charged) * 16, "spline points");
-            return points;
+            budget.Charge((count - list.Capacity) * System.Runtime.CompilerServices.Unsafe.SizeOf<T>(), "spline points");
+            list.Capacity = (int)count;
         }
-
-        return charged;
     }
 
     private static void ForEachEquallySpacedPoint(
         List<(float X, float Y)> points,
         List<((float X, float Y) Point, float Multiplier)> output,
+        long bound,
         CancellationToken cancellationToken
     )
     {
@@ -445,6 +445,14 @@ internal sealed class JxlSplines
             if ((output.Count & 0xFFFF) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            // A step that float rounding shortens to nothing would add points forever; libjxl has no such stop.
+            if (output.Count >= bound - 1)
+            {
+                throw new ImageLimitExceededException(
+                    $"A JPEG XL spline yields more than the {bound} points its length allows, its coordinates past float precision."
+                );
             }
 
             var previous = current;
