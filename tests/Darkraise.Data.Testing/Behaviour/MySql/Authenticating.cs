@@ -90,7 +90,7 @@ public static class Authenticating
             Names(refused, "Server RSA Public Key File");
             Names(refused, "Allow Public Key Retrieval");
             Check.True(!refused.IsTransient, "a login refused for want of a key option is not transient");
-            Check.True(!refused.Message.Contains(plain.Password, StringComparison.Ordinal), "the message omits the password");
+            Check.True(!refused.ToString().Contains(plain.Password, StringComparison.Ordinal), "the failure omits the password");
 
             await FlushAsync(admin, cancellationToken).ConfigureAwait(false);
             DatabaseRole utf8 = Role(server, "sha2_utf8");

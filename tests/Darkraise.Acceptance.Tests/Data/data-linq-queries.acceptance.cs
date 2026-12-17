@@ -917,7 +917,7 @@ public sealed class DataLinqQueriesRefusalAcceptance
     }
 
     [Fact]
-    public async Task a4_last_and_a_second_set_are_refused()
+    public async Task a4_last_and_reverse_are_refused()
     {
         (ScriptedSource source, QueryShop shop) = Shop();
         using (shop)

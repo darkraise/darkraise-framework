@@ -1820,6 +1820,7 @@ class WindowsMySqlTests(unittest.TestCase):
             self.assertIn(text, download)
         # MySQL's download servers answer PowerShell's default User-Agent with 403 (hosted runner, 2026-12-11).
         self.assertIn("curl.exe --fail", download)
+        self.assertEqual(download.count("curl.exe"), download.count("--retry-all-errors"))
         self.assertNotIn("Invoke-WebRequest -Uri", download)
         start = self.text(windows, "Start MySQL server")
         self.assertIn("        id: data-mysql", start)
@@ -1876,7 +1877,7 @@ class WindowsDispatchTests(unittest.TestCase):
         self.assertIn("path: ${{ runner.temp }}/sqlserver-media", cache)
         download = self.text(windows, "Download the SQL Server Express media")
         self.assertIn("steps.sqlserver-media.outputs.cache-hit != 'true'", download)
-        for text in ("tools/data/sqlserver/windows-2022-express.json", "$pin.url", self.INSTALLER, "curl.exe --fail"):
+        for text in ("tools/data/sqlserver/windows-2022-express.json", "$pin.url", self.INSTALLER, "curl.exe --fail", "--retry-all-errors"):
             self.assertIn(text, download)
         start = self.text(windows, "Start SQL Server Express")
         self.assertIn("        id: data-sqlserver", start)

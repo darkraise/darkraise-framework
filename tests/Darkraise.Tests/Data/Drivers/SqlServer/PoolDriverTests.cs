@@ -72,7 +72,17 @@ public sealed class PoolDriverTests
         );
 
         // The reset rides on the request itself: one SQL batch per command, and no other message after the login.
-        Assert.Equal(4, Messages(writes).Count(m => m.Type == PacketType.SqlBatch));
+        Assert.Equal(
+            [
+                PacketType.PreLogin,
+                PacketType.Login7,
+                PacketType.SqlBatch,
+                PacketType.SqlBatch,
+                PacketType.SqlBatch,
+                PacketType.SqlBatch,
+            ],
+            Messages(writes).Select(m => m.Type)
+        );
     }
 
     // The acknowledgement can be read before the ATTENTION write's own completion runs: the next request on the

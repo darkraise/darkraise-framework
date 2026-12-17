@@ -1,4 +1,5 @@
 #if DATA_DRIVER_SQLSERVER
+using System.Data;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Behaviour.Orm;
 
@@ -69,6 +70,18 @@ public static class Savepoints
         }
         Check.Equal(1, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the save after the rollback");
         await NamesAsync("after,kept", "the rows after the lost transaction").ConfigureAwait(false);
+
+        transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Snapshot, cancellation).ConfigureAwait(false);
+        await using (transaction.ConfigureAwait(false))
+        {
+            DatabaseServerException snapshot = await Check
+                .ThrowsAsync<DatabaseServerException>(
+                    () => context.Items.AsNoTracking().ToListAsync(cancellation),
+                    "a Snapshot read in a database that does not allow snapshot isolation"
+                )
+                .ConfigureAwait(false);
+            Check.Equal(3952, snapshot.ErrorNumber, "the server's error");
+        }
 
         async Task AddAsync(string name)
         {

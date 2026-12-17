@@ -315,7 +315,65 @@ public static class Saving
             )
             .ConfigureAwait(false);
 
+        await CountingTriggerAsync().ConfigureAwait(false);
         await RawTextAsync().ConfigureAwait(false);
+
+        // A trigger that sends a row count before its error: the driver cannot tell what of the lone statement stands, so
+        // even an error that is transient by itself, the lock timeout, is not retried. The sequence counts the runs.
+        async Task CountingTriggerAsync()
+        {
+            foreach (
+                string statement in (string[])
+                    [
+                        "CREATE TABLE [Log] ([Id] int IDENTITY PRIMARY KEY, [Text] nvarchar(50) NOT NULL)",
+                        "CREATE SEQUENCE [runs] AS bigint START WITH 1",
+                        "CREATE TRIGGER [plain_counted] ON [Plain] AFTER INSERT AS BEGIN DECLARE @run bigint = NEXT VALUE FOR [runs]; "
+                            + "INSERT INTO [Log] ([Text]) VALUES (N'counted'); SET LOCK_TIMEOUT 0; "
+                            + "SET @run = (SELECT count(*) FROM [Plain] WITH (READCOMMITTEDLOCK) WHERE [Id] = 2); END",
+                    ]
+            )
+                await scope.ExecuteAsync(statement, cancellation).ConfigureAwait(false);
+            await using var context = new TriggerContext(
+                scope.Options<TriggerContext>(builder => builder.EnableRetryOnFailure(3))
+            );
+            DatabaseConnection holder = await scope.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+            await using (holder.ConfigureAwait(false))
+            {
+                DatabaseTransaction held = await holder
+                    .BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellation)
+                    .ConfigureAwait(false);
+                await using (held.ConfigureAwait(false))
+                {
+                    await holder
+                        .CreateCommand("UPDATE [Plain] SET [Label] = N'held' WHERE [Id] = 2")
+                        .ExecuteAsync(cancellation)
+                        .ConfigureAwait(false);
+                    context.Plain.Add(new Plain { Id = 50, Label = "counted" });
+                    DbUpdateException lost = await Check
+                        .ThrowsAsync<DbUpdateException>(
+                            () => context.SaveChangesAsync(cancellation),
+                            "a lone insert whose trigger counts a row and then fails"
+                        )
+                        .ConfigureAwait(false);
+                    Check.Equal(
+                        (1222, true, false),
+                        ((lost.InnerException as DatabaseServerException)?.ErrorNumber, lost.OutcomeUnknown, lost.IsTransient),
+                        "the save's error, OutcomeUnknown and IsTransient"
+                    );
+                }
+            }
+            Check.Equal(
+                2L,
+                await ScalarAsync(scope, "SELECT NEXT VALUE FOR [runs]", cancellation).ConfigureAwait(false),
+                "the sequence after one run of the trigger"
+            );
+            Check.Equal(
+                0L,
+                await ScalarAsync(scope, "SELECT count(*) FROM [Plain] WHERE [Id] = 50", cancellation).ConfigureAwait(false),
+                "rows the failed save left"
+            );
+            await scope.ExecuteAsync("DROP TRIGGER [plain_counted]", cancellation).ConfigureAwait(false);
+        }
 
         // NOCOUNT hides from the driver that a statement of the text finished, so only the rollback of all of it makes the
         // replay safe.
