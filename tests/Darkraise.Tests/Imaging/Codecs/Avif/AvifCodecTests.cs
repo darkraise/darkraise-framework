@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Container;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Codecs.Heif;
 using Darkraise.IO;
 using Xunit;
 
@@ -116,6 +117,66 @@ public sealed class AvifCodecTests
         Assert.Equal(orientation, decodedInfo.Orientation);
         using PixelBuffer decoded = sink.TakeBuffer();
         Assert.Equal((24, 16), (decoded.Width, decoded.Height));
+    }
+
+    // A clap in the sample entry crops a sequence as one on an item crops a still: every frame is the uncropped frame's
+    // clean aperture, here 18x10 moved one pixel right and one up from the centre of 24x16, so at (4, 2).
+    [Fact]
+    public void A_sample_entry_clap_crops_every_frame()
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgb8);
+        for (int y = 0; y < 16; y++)
+        {
+            Span<byte> row = image.GetRow(0, y);
+            for (int x = 0; x < 24; x++)
+                row.Slice(3 * x, 3).CopyTo([(byte)(x * 10), (byte)(y * 15), (byte)(255 - (x * y))]);
+        }
+
+        var codec = new AvifCodec();
+        using var encoded = new MemoryStream();
+        codec.Encode(
+            [new EncodeFrame(image, TimeSpan.FromMilliseconds(100)), new EncodeFrame(image, TimeSpan.FromMilliseconds(100))],
+            encoded,
+            new AvifEncoderOptions { Speed = 9 },
+            CancellationToken.None
+        );
+        byte[] plain = encoded.ToArray();
+        byte[] cropped = IsoEdit.InsertInSampleEntry(plain, HeifTestFile.Clap(18, 1, 10, 1, 1, 1, -1, 1).Box);
+
+        using IByteSource croppedSource = ByteSource.FromMemory(cropped);
+        ImageInfo info = codec.Identify(croppedSource, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal((18, 10, 2), (info.Width, info.Height, info.FrameCount));
+        var whole = new FrameBuffers();
+        codec.DecodeFrames(ByteSource.FromMemory(plain), new DecodeRequest(), whole, CancellationToken.None);
+        var clean = new FrameBuffers();
+        codec.DecodeFrames(croppedSource, new DecodeRequest(), clean, CancellationToken.None);
+        Assert.Equal(2, clean.Sinks.Count);
+        for (int frame = 0; frame < 2; frame++)
+        {
+            using PixelBuffer full = whole.Sinks[frame].TakeBuffer();
+            using PixelBuffer part = clean.Sinks[frame].TakeBuffer();
+            Assert.Equal((18, 10, full.Format), (part.Width, part.Height, part.Format));
+            int pixel = full.Format.BytesPerPixel(0);
+            for (int y = 0; y < 10; y++)
+            {
+                Assert.True(
+                    part.GetRow(0, y).SequenceEqual(full.GetRow(0, y + 2).Slice(4 * pixel, 18 * pixel)),
+                    $"frame {frame} row {y} is not the uncropped frame's row {y + 2} from column 4"
+                );
+            }
+        }
+    }
+
+    private sealed class FrameBuffers : IFrameSink
+    {
+        public List<BufferSink> Sinks { get; } = [];
+
+        public IPixelSink? BeginFrame(int index, TimeSpan delay)
+        {
+            var sink = new BufferSink();
+            Sinks.Add(sink);
+            return sink;
+        }
     }
 
     private static int IndexOf(byte[] data, ReadOnlySpan<byte> type) => data.AsSpan().IndexOf(type);
