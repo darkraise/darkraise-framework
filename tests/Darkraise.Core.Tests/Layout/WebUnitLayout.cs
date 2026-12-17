@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Css;
+using Darkraise.Css.Values;
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
 using Darkraise.Layout;
@@ -44,11 +45,12 @@ internal static class WebUnitLayout
         float width = 1280,
         float height = 800,
         string? directory = null,
-        Func<HtmlElement, ImageSize?>? images = null
+        Func<HtmlElement, ImageSize?>? images = null,
+        Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null
     )
     {
         HtmlDocument document = HtmlDocument.Parse(html);
-        return (document, LoadDocument(document, width, height, directory, images));
+        return (document, LoadDocument(document, width, height, directory, images, hover: hover));
     }
 
     // Lays out a document built in code, which the parser's depth cap does not reach.
@@ -58,7 +60,8 @@ internal static class WebUnitLayout
         float height = 800,
         string? directory = null,
         Func<HtmlElement, ImageSize?>? images = null,
-        int maxBoxLayouts = LayoutLimits.MaxBoxLayouts
+        int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
+        Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null
     )
     {
         HtmlElement style = document.CreateElement("style");
@@ -73,16 +76,23 @@ internal static class WebUnitLayout
                 CanHover = false,
             }
         );
-        return DocumentLayout.Run(
-            document,
-            styles,
-            Measurer(),
-            SimpleLineBreaker.Instance,
-            width,
-            height,
-            images ?? (element => ImageSize(element, directory)),
-            maxBoxLayouts
-        );
+        DocumentLayout Run() =>
+            DocumentLayout.Run(
+                document,
+                styles,
+                Measurer(),
+                SimpleLineBreaker.Instance,
+                width,
+                height,
+                images ?? (element => ImageSize(element, directory)),
+                maxBoxLayouts
+            );
+        DocumentLayout layout = Run();
+        // The element under the pointer, found in the first layout, is hovered for the second.
+        if (hover?.Invoke(document, layout) is not { } hovered)
+            return layout;
+        styles.SetHovered(hovered);
+        return Run();
     }
 
     // Every difference from the reference, one line each; empty when the page matches.
@@ -94,17 +104,31 @@ internal static class WebUnitLayout
             File.ReadAllText(RepositoryFiles.Path($"tests/assets/verification/webview/{page}.{variant}.boxes.json"))
         );
         JsonElement viewport = reference.RootElement.GetProperty("viewport");
+        JsonElement[] steps = Steps(file, variant);
+        // A hover step goes first: the pointer at the element's centre, as reference.mjs moves it, before any scroll.
+        string? hoverSelector = steps
+            .Where(step => step.TryGetProperty("hover", out _))
+            .Select(step => step.GetProperty("hover").GetString())
+            .LastOrDefault();
         (HtmlDocument document, DocumentLayout layout) = Load(
             html,
             viewport[0].GetSingle(),
             viewport[1].GetSingle(),
-            Path.GetDirectoryName(file)
+            Path.GetDirectoryName(file),
+            hover: hoverSelector is null ? null : (d, l) => HitAtCentre(d, l, hoverSelector)
         );
         var differences = new List<string>();
-        foreach (JsonElement step in Steps(file, variant))
+        foreach (JsonElement step in steps)
         {
+            if (step.TryGetProperty("hover", out _))
+                continue;
+            if (step.TryGetProperty("click", out JsonElement click))
+            {
+                ScrollToFragment(document, layout, click.GetString()!, $"{page} {variant}");
+                continue;
+            }
             if (!step.TryGetProperty("scroll", out JsonElement scroll))
-                throw new NotSupportedException($"{page} {variant}: only scroll steps are replayed: {step}");
+                throw new NotSupportedException($"{page} {variant}: only scroll, hover and link clicks are replayed: {step}");
             string selector = scroll.GetProperty("selector").GetString()!;
             HtmlElement? target = selector == "page" ? null : document.QuerySelector(selector);
             if (selector != "page" && target is null)
@@ -158,6 +182,39 @@ internal static class WebUnitLayout
         }
         return differences;
     }
+
+    // The element hit at the centre of the first element matching the selector.
+    private static HtmlElement? HitAtCentre(HtmlDocument document, DocumentLayout layout, string selector)
+    {
+        HtmlElement target =
+            document.QuerySelector(selector) ?? throw new InvalidOperationException($"no element matches {selector}");
+        LayoutRect box = layout.BorderBox(target) ?? throw new InvalidOperationException($"{selector} has no box");
+        return layout.Paint().HitTest(box.X + box.Width / 2, box.Y + box.Height / 2);
+    }
+
+    // A click on a link to a fragment: the page scrolls its target's border box top, less its scroll-margin-top, to the
+    // top of the viewport (the page runtime's fragment scrolling comes with phase 19).
+    private static void ScrollToFragment(HtmlDocument document, DocumentLayout layout, string selector, string name)
+    {
+        if (
+            document.QuerySelector(selector) is not { LocalName: "a" } link
+            || link.GetAttributeValue("href") is not ['#', .. var id]
+            || document.GetElementById(id) is not { } target
+            || layout.BorderBox(target) is not { } box
+        )
+            throw new NotSupportedException($"{name}: only clicks on links to a fragment are replayed: {selector}");
+        layout.ScrollTo(null, layout.ScrollX, layout.ScrollY + box.Y - ScrollMarginTop(layout.Root!, target));
+    }
+
+    private static float ScrollMarginTop(LayoutBox root, HtmlElement element)
+    {
+        LayoutBox box = Boxes(root).First(b => ReferenceEquals(b.Element, element));
+        return box.Style.Get(CssProperties.Find("scroll-margin-top")!) is CssNumeric margin
+            ? (float)margin.Resolve(box.Style.Lengths, 0)
+            : 0;
+    }
+
+    private static IEnumerable<LayoutBox> Boxes(LayoutBox box) => box.Children.SelectMany(Boxes).Prepend(box);
 
     // The steps of a variant in the page's variants file; none for a variant without steps.
     private static JsonElement[] Steps(string pageFile, string variant)
