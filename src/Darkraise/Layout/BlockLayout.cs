@@ -67,12 +67,13 @@ internal static class BlockLayout
         float? cbHeight,
         LayoutContext context,
         bool shrinkToFit = false,
-        bool isRoot = false,
+        bool formattingRoot = false,
         float? contentWidth = null,
         float? contentHeight = null
     )
     {
-        Sizing sizing = Size(box, cbWidth, cbHeight, context, shrinkToFit, isRoot, contentWidth, contentHeight);
+        context.BoxLayouts++;
+        Sizing sizing = Size(box, cbWidth, cbHeight, context, shrinkToFit, formattingRoot, contentWidth, contentHeight);
         var top = MarginSet.Of(box.Margin.Top);
         MarginSet pending = default;
         float content;
@@ -81,6 +82,11 @@ internal static class BlockLayout
         {
             content = InlineLayout.Layout(box, sizing.Used, context);
             through = LinesCollapseThrough(box);
+        }
+        else if (box.IsFlexContainer)
+        {
+            content = FlexLayout.Layout(box, sizing.Used, sizing.Definite, sizing.MinHeight, sizing.MaxHeight, context);
+            through = false;
         }
         else
             content = LayoutChildren(
@@ -104,7 +110,7 @@ internal static class BlockLayout
         float? cbHeight,
         LayoutContext context,
         bool shrinkToFit,
-        bool isRoot,
+        bool formattingRoot,
         float? contentWidth,
         float? contentHeight
     )
@@ -125,14 +131,15 @@ internal static class BlockLayout
         if (specified is { } w && borderBox)
             specified = Math.Max(0, w - bpWidth);
         float? replacedHeight = null;
-        if (contentWidth is not null)
-            specified = contentWidth;
-        else if (box.Replaced != ReplacedKind.None)
+        // A replaced box given a width (a flex item's) takes the height its ratio gives that width.
+        if (box.Replaced != ReplacedKind.None)
         {
             float available = cbWidth - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
-            (float replacedW, float replacedH) = ReplacedSize(box, cbWidth, cbHeight, available, context);
-            (specified, replacedHeight) = (replacedW, replacedH);
+            (float replacedW, float replacedH) = ReplacedSize(box, cbWidth, cbHeight, available, context, contentWidth);
+            (specified, replacedHeight) = (contentWidth ?? replacedW, replacedH);
         }
+        else if (contentWidth is not null)
+            specified = contentWidth;
         float width;
         if (specified is { } given)
             width = given;
@@ -191,7 +198,7 @@ internal static class BlockLayout
         float maxHeight = anonymous
             ? float.PositiveInfinity
             : Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? float.PositiveInfinity;
-        bool formattingRoot = isRoot || shrinkToFit || EstablishesFormattingContext(box);
+        bool root = formattingRoot || shrinkToFit || EstablishesFormattingContext(box);
         return new Sizing
         {
             Used = used,
@@ -204,9 +211,9 @@ internal static class BlockLayout
             MinHeight = minHeight,
             MaxHeight = maxHeight,
             BpHeight = bpHeight,
-            FormattingRoot = formattingRoot,
-            CanCollapseTop = !formattingRoot && border.Top == 0 && padding.Top == 0,
-            CanCollapseBottom = !formattingRoot && border.Bottom == 0 && padding.Bottom == 0,
+            FormattingRoot = root,
+            CanCollapseTop = !root && border.Top == 0 && padding.Top == 0,
+            CanCollapseBottom = !root && border.Bottom == 0 && padding.Bottom == 0,
         };
     }
 
@@ -238,6 +245,7 @@ internal static class BlockLayout
             through = false;
         }
         through &= box.Replaced == ReplacedKind.None;
+        box.ContentExtent = sizing.CanCollapseBottom ? content : content + pending.Value;
         float? specifiedHeight = sizing.SpecifiedHeight;
         float height = specifiedHeight ?? (sizing.RatioHeight is { } ratioH ? Math.Max(ratioH, content) : content);
         float clamped = Math.Max(sizing.MinHeight, Math.Min(height, sizing.MaxHeight));
@@ -366,6 +374,7 @@ internal static class BlockLayout
         box.Baseline =
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
             : box.IsScrollContainer ? null
+            : box.IsFlexContainer ? box.FlexBaseline
             : LastBaseline(box);
     }
 
@@ -375,7 +384,8 @@ internal static class BlockLayout
         float? cbWidth,
         float? cbHeight,
         float available,
-        LayoutContext context
+        LayoutContext context,
+        float? width = null
     )
     {
         ComputedStyle style = box.Style;
@@ -389,7 +399,7 @@ internal static class BlockLayout
         return ReplacedLayout.Size(
             box,
             context,
-            Content(BoxStyles.Width, cbWidth, bpWidth),
+            width ?? Content(BoxStyles.Width, cbWidth, bpWidth),
             Content(BoxStyles.Height, cbHeight, bpHeight),
             available,
             (
@@ -403,9 +413,29 @@ internal static class BlockLayout
         );
     }
 
+    // The baseline of a box's first line, from its border-box top, through its first block children; null without one.
+    internal static float? FirstBaseline(LayoutBox box)
+    {
+        if (box.IsFlexContainer)
+            return box.FlexBaseline;
+        if (box.ChildrenInline)
+        {
+            foreach (LineBox line in box.Lines ?? [])
+                if (line.Height > 0)
+                    return line.Baseline;
+            return null;
+        }
+        foreach (LayoutBox child in box.Children)
+            if (child.IsBlockLevel && child.Replaced == ReplacedKind.None && FirstBaseline(child) is { } baseline)
+                return child.Y + baseline;
+        return null;
+    }
+
     // The baseline of a box's last line box, from its border-box top; null without one.
     internal static float? LastBaseline(LayoutBox box)
     {
+        if (box.IsFlexContainer)
+            return box.FlexBaseline;
         if (box.ChildrenInline)
         {
             if (box.Lines is null)
@@ -467,6 +497,8 @@ internal static class BlockLayout
     {
         if (box.ChildrenInline)
             return InlineLayout.Intrinsic(box, context);
+        if (box.IsFlexContainer)
+            return FlexLayout.Intrinsic(box, context);
         float min = 0;
         float max = 0;
         foreach (LayoutBox child in box.Children)

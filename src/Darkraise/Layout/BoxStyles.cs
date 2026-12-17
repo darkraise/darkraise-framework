@@ -40,6 +40,18 @@ internal static class BoxStyles
     internal static readonly CssProperty TextDecorationLine = P("text-decoration-line");
     internal static readonly CssProperty ListStyleType = P("list-style-type");
     internal static readonly CssProperty ListStylePosition = P("list-style-position");
+    internal static readonly CssProperty FlexDirection = P("flex-direction");
+    internal static readonly CssProperty FlexWrap = P("flex-wrap");
+    internal static readonly CssProperty FlexGrow = P("flex-grow");
+    internal static readonly CssProperty FlexShrink = P("flex-shrink");
+    internal static readonly CssProperty FlexBasis = P("flex-basis");
+    internal static readonly CssProperty Order = P("order");
+    internal static readonly CssProperty JustifyContent = P("justify-content");
+    internal static readonly CssProperty AlignContent = P("align-content");
+    internal static readonly CssProperty AlignItems = P("align-items");
+    internal static readonly CssProperty AlignSelf = P("align-self");
+    internal static readonly CssProperty RowGap = P("row-gap");
+    internal static readonly CssProperty ColumnGap = P("column-gap");
 
     private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
     private static readonly CssProperty[] Margins = Sides("margin-{0}");
@@ -119,6 +131,15 @@ internal static class BoxStyles
             && style.Keyword(Display) is "-webkit-box" or "-webkit-inline-box"
             && style.Keyword(BoxOrient) is "vertical" or "block-axis";
     }
+
+    internal static bool IsFlexContainer(this ComputedStyle style) => style.Keyword(Display) is "flex" or "inline-flex";
+
+    internal static float Number(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssNumericLiteral number ? (float)number.Value : 0;
+
+    // A gap's used value: normal is 0 in flex layout, and a percentage without a basis resolves against 0.
+    internal static float Gap(this ComputedStyle style, CssProperty property, float? basis) =>
+        style.Get(property) is CssNumeric numeric ? Snap(numeric.Resolve(style.Lengths, basis ?? 0)) : 0;
 
     internal static bool HasTextDecoration(this ComputedStyle style) => style.Keyword(TextDecorationLine) != "none";
 }

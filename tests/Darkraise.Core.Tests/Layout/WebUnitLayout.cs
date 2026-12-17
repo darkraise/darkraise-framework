@@ -57,7 +57,8 @@ internal static class WebUnitLayout
         float width = 1280,
         float height = 800,
         string? directory = null,
-        Func<HtmlElement, ImageSize?>? images = null
+        Func<HtmlElement, ImageSize?>? images = null,
+        int maxBoxLayouts = LayoutLimits.MaxBoxLayouts
     )
     {
         HtmlElement style = document.CreateElement("style");
@@ -79,7 +80,8 @@ internal static class WebUnitLayout
             SimpleLineBreaker.Instance,
             width,
             height,
-            images ?? (element => ImageSize(element, directory))
+            images ?? (element => ImageSize(element, directory)),
+            maxBoxLayouts
         );
     }
 

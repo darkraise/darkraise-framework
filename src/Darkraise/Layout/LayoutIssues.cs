@@ -7,6 +7,10 @@ internal enum LayoutIssueKind : byte
 
     // A list-style-type naming a counter style outside the supported set: its markers count in decimal.
     ListStyle,
+
+    // The pass laid boxes out more than LayoutLimits.MaxBoxLayouts times (nested flex containers measure their items
+    // before placing them): the rest of the pass lays each flex item out once, without measuring.
+    LayoutBudget,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -19,4 +23,7 @@ internal static class LayoutLimits
 {
     // Elements deeper than this (the root element at depth 1) get no box (D6); WebLimits will carry it.
     internal const int MaxTreeDepth = 256;
+
+    // Box layouts one pass may make before flex layout stops measuring (D6: linear work in the box count).
+    internal const int MaxBoxLayouts = 500_000;
 }

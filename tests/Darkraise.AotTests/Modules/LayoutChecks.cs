@@ -22,9 +22,13 @@ internal static class LayoutChecks
           #s { height: 50px; overflow: auto; }
           #t { position: sticky; top: 0; height: 10px; }
           #u { height: 200px; }
+          #f { display: flex; width: 300px; gap: 10px; align-items: center; }
+          #f1 { flex: 1; order: 2; }
+          #f2 { width: 50px; height: 40px; }
         </style></head><body><div id=a>AAA</div><div id=b>A A A A A A</div><p>A <span id=c></span> A</p>
         <div id=r><div id=p></div></div><img id=i><ul><li id=l>A</li></ul>
-        <div id=s><div id=t></div><div id=u></div></div></body></html>
+        <div id=s><div id=t></div><div id=u></div></div>
+        <div id=f><div id=f1>A</div><div id=f2></div></div></body></html>
         """;
 
     private const string PaintPage = """
@@ -44,7 +48,8 @@ internal static class LayoutChecks
             new(
                 "Layout",
                 "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines, absolute boxes,"
-                    + " images and list markers are placed, a scroll container scrolls and holds its sticky box",
+                    + " images and list markers are placed, a scroll container scrolls and holds its sticky box, flex items grow,"
+                    + " follow their order and centre",
                 Blocks
             )
         );
@@ -114,6 +119,15 @@ internal static class LayoutChecks
         context.Require(i.Width == 32 && i.Height == 16, $"#i at {i}: the 64x32 image did not keep its ratio");
         LayoutBox? item = Find(layout.Root, document.GetElementById("l")!);
         context.Require(item?.Marker is { X: < 0, Width: > 0 }, "#l has no outside marker before its content");
+
+        LayoutRect f = layout.BorderBox(document.GetElementById("f")!) ?? default;
+        LayoutRect f1 = layout.BorderBox(document.GetElementById("f1")!) ?? default;
+        LayoutRect f2 = layout.BorderBox(document.GetElementById("f2")!) ?? default;
+        context.Require(f2.X == f.X && f2.Width == 50 && f.Height == 40, $"#f2 at {f2} in #f at {f}");
+        context.Require(
+            f1.X == f.X + 60 && f1.Width == 240 && Math.Abs(f1.Y - (f.Y + (40 - f1.Height) / 2)) < 0.01,
+            $"#f1 at {f1} in #f at {f}: it did not grow after #f2 and centre"
+        );
 
         HtmlElement scroller = document.GetElementById("s")!;
         LayoutRect u = layout.BorderBox(document.GetElementById("u")!) ?? default;

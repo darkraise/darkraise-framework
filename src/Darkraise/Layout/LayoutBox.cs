@@ -135,6 +135,13 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // An atomic inline's baseline from its border-box top; null when it is its bottom margin edge.
     internal float? Baseline { get; set; }
 
+    // A flex container's first baseline from its border-box top (FlexLayout); null without items.
+    internal float? FlexBaseline { get; set; }
+
+    // The content height the box's last layout found, which an auto height would have used: what a column flex item's
+    // automatic minimum size and content-based flex basis read.
+    internal float ContentExtent { get; set; }
+
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }
 
@@ -170,6 +177,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal float ContentWidth => Math.Max(0, Width - Border.Horizontal - Padding.Horizontal);
 
     internal float ContentHeight => Math.Max(0, Height - Border.Vertical - Padding.Vertical);
+
+    // A flex container that lays its children out as flex items (a button input's label is inline content instead).
+    internal bool IsFlexContainer => !ChildrenInline && !IsAnonymous && Replaced == ReplacedKind.None && Style.IsFlexContainer();
 
     internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
 

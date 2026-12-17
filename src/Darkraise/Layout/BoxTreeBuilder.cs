@@ -27,7 +27,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
             return null;
         var box = new LayoutBox(BoxKind.Block, style, root);
         AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
-        FixChildren(box);
+        Fix(box);
         return box;
     }
 
@@ -151,6 +151,14 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         }
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
         if (kind != BoxKind.Inline)
+            Fix(box);
+    }
+
+    private static void Fix(LayoutBox box)
+    {
+        if (box.Style.IsFlexContainer())
+            FixFlexChildren(box);
+        else
             FixChildren(box);
     }
 
@@ -281,6 +289,36 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         }
         Close(box, ref run);
     }
+
+    // A flex container's children are flex items (CSS Flexbox 1 §4): each run of inline-level children becomes an
+    // anonymous item, unless it is collapsible white space alone, and the items are in order-modified document order.
+    private static void FixFlexChildren(LayoutBox box)
+    {
+        var children = new List<LayoutBox>(box.Children);
+        box.Children.Clear();
+        LayoutBox? run = null;
+        foreach (LayoutBox child in children)
+        {
+            if (!child.IsInlineLevel)
+            {
+                Close(box, ref run);
+                box.Children.Add(child);
+                continue;
+            }
+            run ??= new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, ChildrenInline = true };
+            run.Children.Add(child);
+        }
+        Close(box, ref run);
+        // OrderBy is stable, as order-modified document order needs (List.Sort is not).
+        if (box.Children.Exists(child => OrderOf(child) != 0))
+        {
+            LayoutBox[] sorted = [.. box.Children.OrderBy(OrderOf)];
+            box.Children.Clear();
+            box.Children.AddRange(sorted);
+        }
+    }
+
+    private static int OrderOf(LayoutBox box) => box.IsAnonymous ? 0 : (int)box.Style.Number(BoxStyles.Order);
 
     private static void Close(LayoutBox parent, ref LayoutBox? run)
     {

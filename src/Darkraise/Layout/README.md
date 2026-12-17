@@ -82,6 +82,29 @@ less its padding (the viewport for the page), with percentages of that rectangle
 its containing block's content box, or, when that block is the scroll container itself, its whole scrollable area less
 its padding. `LayoutBox.StickyX` and `StickyY` keep the offsets for painting.
 
+## Flex layout
+
+`display: flex` and `inline-flex` (CSS Flexbox 1). The box tree makes each child element a flex item and each run of
+inline content an anonymous one (a run of collapsible white space alone makes none), in order-modified document
+order, which painting follows too. `FlexLayout` takes the flex base size from `flex-basis` (the main size for `auto`,
+the content for `content` or a percentage of an indefinite size), clamps it by the min and max sizes with the
+automatic minimum size (§4.5: the min-content width on a row, the content height on a column, the specified size when
+smaller; none for scroll containers), gathers lines (`flex-wrap`, `wrap-reverse`), grows and shrinks the items with
+§9.7's freezing loop, and lays each item out as a formatting context root at its used size. Lines take their items'
+largest cross size or, with `align-items: baseline` on a row, their largest ascent and descent; a single-line
+container's line takes the container's definite cross size. `align-content`, `justify-content` (`safe` and `unsafe`,
+`left` and `right`, `start` and `end` against the writing mode, `flex-start` and `flex-end` against the main axis),
+`align-self`, auto margins and `row-gap` and `column-gap` follow Box Alignment 3; a stretched item is laid out again at
+its stretched size when it changes or a child's height is a percentage, which then resolves against it. A column whose
+height is auto sizes itself from its items' hypothetical sizes and its min and max heights, and its items grow into
+that height. A container's baseline is its first line's first baseline-aligned item's, else its first item's,
+synthesized from the item's bottom border edge when it has none; an inline flex container sits on it. Its intrinsic
+widths sum its items' contributions on a row (the largest min-content one when it wraps) and take the largest on a
+column. An absolutely positioned child is placed from the content box's start (Chrome places it as the only item
+would be). Nested flex containers measure their items before placing them, so a pass counts its box layouts: past
+`LayoutLimits.MaxBoxLayouts` (500,000) flex layout stops measuring column items and relaying stretched ones, and
+`DocumentLayout.Issues` reports it, which keeps the work linear in the box count.
+
 ## Painting
 
 `Darkraise.Layout.Painting` holds what a frame draws: a `DisplayList` of `DisplayItem`s in CSS 2.1 Appendix E's

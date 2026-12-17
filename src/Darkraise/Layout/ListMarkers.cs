@@ -176,7 +176,7 @@ internal static class ListMarkers
         if (item.Marker is not { } marker)
             return;
         BlockLayout.LayoutAtomic(marker, item.ContentWidth, context);
-        float baseline = FirstBaseline(item) ?? item.ContentTop + Above(context.FontOf(item.Style));
+        float baseline = BlockLayout.FirstBaseline(item) ?? item.ContentTop + Above(context.FontOf(item.Style));
         if (marker.Replaced == ReplacedKind.MarkerSymbol)
         {
             int offset = (int)context.FontOf(marker.Style).Ascent * 2 / 3;
@@ -185,22 +185,6 @@ internal static class ListMarkers
         else
             marker.X = item.ContentLeft - marker.Width;
         marker.Y = baseline - (marker.Baseline ?? marker.Height);
-    }
-
-    // The baseline of a box's first line from its border-box top, through its first block children.
-    private static float? FirstBaseline(LayoutBox box)
-    {
-        if (box.ChildrenInline)
-        {
-            foreach (LineBox line in box.Lines ?? [])
-                if (line.Height > 0)
-                    return line.Baseline;
-            return null;
-        }
-        foreach (LayoutBox child in box.Children)
-            if (child.IsBlockLevel && child.Replaced == ReplacedKind.None && FirstBaseline(child) is { } baseline)
-                return child.Y + baseline;
-        return null;
     }
 
     internal static float Above(FontInfo font) =>

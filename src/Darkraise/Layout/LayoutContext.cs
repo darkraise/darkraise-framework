@@ -37,6 +37,16 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     // The natural size of an image element's source, oriented; null while none is known.
     internal Func<HtmlElement, ImageSize?>? ImageSizes { get; init; }
 
+    // The box layouts this pass has made, and how many it may make before flex layout stops measuring.
+    internal int BoxLayouts { get; set; }
+
+    internal int MaxBoxLayouts { get; init; } = LayoutLimits.MaxBoxLayouts;
+
+    internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
+
+    // Flex layout skipped a measure or a relayout because the pass was over its budget.
+    internal bool BudgetSpent { get; set; }
+
     // Tells this pass's memoized intrinsic sizes and inline contents from an earlier pass's.
     internal int Pass { get; } = Interlocked.Increment(ref s_passes);
 

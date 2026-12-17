@@ -20,6 +20,8 @@ public sealed class DeepNestingTests
             "span style='display:inline-block'",
             "div style='position:relative'|div style='position:absolute;left:1px'",
             "ul|li",
+            "div style='display:flex'",
+            "div style='display:flex;flex-direction:column;align-items:center'",
             "div|span|span style='display:inline-block'|div style='position:absolute'|p|li style='list-style-position:inside'",
         };
 

@@ -29,7 +29,7 @@ internal sealed class DocumentLayout
 
     internal LayoutBox? Root { get; }
 
-    internal IReadOnlyList<LayoutIssue> Issues { get; private init; } = [];
+    internal IReadOnlyList<LayoutIssue> Issues { get; private set; } = [];
 
     // What the pass resolved fonts and image sizes with; painting reads the same.
     internal LayoutContext? Context { get; private init; }
@@ -54,7 +54,8 @@ internal sealed class DocumentLayout
         ILineBreaker breaker,
         float viewportWidth,
         float viewportHeight,
-        Func<HtmlElement, ImageSize?>? imageSizes = null
+        Func<HtmlElement, ImageSize?>? imageSizes = null,
+        int maxBoxLayouts = LayoutLimits.MaxBoxLayouts
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -62,7 +63,11 @@ internal sealed class DocumentLayout
         (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
-        var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight) { ImageSizes = imageSizes };
+        var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
+        {
+            ImageSizes = imageSizes,
+            MaxBoxLayouts = maxBoxLayouts,
+        };
         var builder = new BoxTreeBuilder(styles);
         LayoutBox? root = builder.Build(document);
         var layout = new DocumentLayout(root, viewportWidth, viewportHeight) { Issues = builder.Issues, Context = context };
@@ -70,7 +75,7 @@ internal sealed class DocumentLayout
         layout.ScrollHeight = viewportHeight;
         if (root is not null)
         {
-            BlockLayout.Layout(root, viewportWidth, viewportHeight, context, isRoot: true);
+            BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
             root.X = root.Margin.Left;
             root.Y = root.Margin.Top;
             Positioning.Run(root, context);
@@ -79,6 +84,8 @@ internal sealed class DocumentLayout
             layout.ScrollHeight = Math.Max(viewportHeight, area.Bottom);
             layout.Collect();
         }
+        if (context.BudgetSpent)
+            layout.Issues = [.. builder.Issues, new LayoutIssue(LayoutIssueKind.LayoutBudget, "flex")];
         return layout;
     }
 
