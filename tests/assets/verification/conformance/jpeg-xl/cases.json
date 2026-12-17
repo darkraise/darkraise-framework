@@ -2519,8 +2519,8 @@
         {
           "name": "",
           "rms_error": 3.815e-06,
-          "peak_error": 3.815e-06,
-          "from": "alpha_premultiplied"
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
         }
       ],
       "metadata": {
@@ -2571,8 +2571,8 @@
         {
           "name": "",
           "rms_error": 3.815e-06,
-          "peak_error": 3.815e-06,
-          "from": "alpha_premultiplied"
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
         }
       ],
       "metadata": {
@@ -2624,8 +2624,8 @@
         {
           "name": "",
           "rms_error": 3.815e-06,
-          "peak_error": 3.815e-06,
-          "from": "alpha_premultiplied"
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
         }
       ],
       "metadata": {
@@ -2677,8 +2677,8 @@
         {
           "name": "",
           "rms_error": 3.815e-06,
-          "peak_error": 3.815e-06,
-          "from": "alpha_premultiplied"
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
         }
       ],
       "metadata": {

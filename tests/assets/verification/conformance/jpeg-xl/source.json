@@ -35,6 +35,14 @@
     }
   },
   "limitsNote": "synthetic lossless cases must match exactly; a lossy one takes the tightest limit the suite states for its mode (the from case), written once and loosened only by the owner (D16)",
+  "areaLimits": {
+    "vardct": {
+      "rms_error": 3.815e-06,
+      "peak_error": 0.0001,
+      "from": "owner choice 2"
+    }
+  },
+  "areaLimitsNote": "an area the owner loosened takes its own limit over its mode's: vardct's peak, because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and the port divides exactly",
   "tools": {
     "version": "0.11.2",
     "url": "https://github.com/libjxl/libjxl/releases/download/v0.11.2/jxl-linux-x86_64-static.zip",

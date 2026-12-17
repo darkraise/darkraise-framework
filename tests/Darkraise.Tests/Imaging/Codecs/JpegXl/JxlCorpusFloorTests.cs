@@ -195,12 +195,14 @@ public sealed class JxlCorpusFloorTests
     }
 
     // D16: a synthetic lossless case matches exactly; a lossy one takes the tightest limit the suite states for its
-    // mode, which source.json records with the case it comes from.
+    // mode, which source.json records with the case it comes from, unless the owner loosened its area (areaLimits).
     [Fact]
     public void Synthetic_limits_follow_the_suite()
     {
         JsonElement limits = JxlCorpus.Commit.Source.GetProperty("limits");
         Assert.Equal(limits.GetRawText(), JxlCorpus.Nightly.Source.GetProperty("limits").GetRawText());
+        JsonElement areaLimits = JxlCorpus.Commit.Source.GetProperty("areaLimits");
+        Assert.Equal(areaLimits.GetRawText(), JxlCorpus.Nightly.Source.GetProperty("areaLimits").GetRawText());
         var suite = JxlCorpus.Nightly.Cases.ToDictionary(JxlCorpus.Id);
         foreach (string mode in new[] { "vardct", "jpeg" })
         {
@@ -227,6 +229,13 @@ public sealed class JxlCorpusFloorTests
         {
             string mode = row.GetProperty("mode").GetString()!;
             JsonElement limit = limits.GetProperty(mode);
+            if (mode != "lossless" && areaLimits.TryGetProperty(row.GetProperty("area").GetString()!, out JsonElement area))
+            {
+                Assert.True(area.GetProperty("rms_error").GetDouble() >= limit.GetProperty("rms_error").GetDouble());
+                Assert.True(area.GetProperty("peak_error").GetDouble() >= limit.GetProperty("peak_error").GetDouble());
+                limit = area;
+            }
+
             foreach (JsonElement frame in row.GetProperty("frames").EnumerateArray())
             {
                 Assert.Equal(limit.GetProperty("rms_error").GetDouble(), frame.GetProperty("rms_error").GetDouble());

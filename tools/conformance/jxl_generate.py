@@ -624,7 +624,8 @@ def build_commit(tools, out, root, limits):
             write(os.path.join(directory, "input.jxl"), data)
             metadata, frames = decode_references(tools, directory, os.path.join(directory, "input.jxl"), False)
             check_case(tools, case_id, directory, data, features, input_data, metadata, frames)
-            limit = {"rms_error": 0.0, "peak_error": 0.0} if mode == "lossless" else limits[mode]
+            limit = ({"rms_error": 0.0, "peak_error": 0.0} if mode == "lossless"
+                     else AREA_LIMITS.get(area, limits[mode]))
             rows.append({
                 "id": case_id, "set": "synthetic", "area": area, "features": features, "mode": mode,
                 "origin": f"cjxl 0.11.2 {' '.join(options)} of a {input_name.split('.')[1].upper()} this script draws"
@@ -798,6 +799,11 @@ def suite_rows(work):
     return rows
 
 
+# The areas whose synthetic lossy cases the owner loosened (D16), over their mode's limit: vardct's peak (owner choice 2
+# of the JPEG XL plan, phase 6), because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal.
+AREA_LIMITS = {"vardct": {"rms_error": 3.815e-06, "peak_error": 0.0001, "from": "owner choice 2"}}
+
+
 def mode_limits(rows):
     """D16: the tightest limit the suite states for each mode, from the suite cases whose mode its README names."""
     limits = {}
@@ -838,6 +844,10 @@ def generate_corpus(name, out, root):
         "limits": {"lossless": {"rms_error": 0.0, "peak_error": 0.0}, **limits},
         "limitsNote": "synthetic lossless cases must match exactly; a lossy one takes the tightest limit the suite "
                       "states for its mode (the from case), written once and loosened only by the owner (D16)",
+        "areaLimits": AREA_LIMITS,
+        "areaLimitsNote": "an area the owner loosened takes its own limit over its mode's: vardct's peak, because "
+                          "djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and the port divides "
+                          "exactly",
     }
     if name == "jpeg-xl-full":
         source = {"set": "nightly", **common, "fetched": True, "cases": len(suite), "excluded": SUITE_EXCLUDED,
