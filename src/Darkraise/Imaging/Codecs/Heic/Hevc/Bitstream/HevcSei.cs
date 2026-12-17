@@ -115,6 +115,10 @@ internal static class HevcSei
         if (type == 3)
         {
             uint countMinus1 = reader.Ue("depth_nonlinear_representation_num_minus1");
+            // A ue(v) entry can be one bit, so the payload alone would let the array reach 32 times its size. The model
+            // maps depth sample values, which have at most 16 bits, so a longer one carries nothing a decoder can use.
+            if (countMinus1 > ushort.MaxValue)
+                throw new MalformedFileException("An HEVC depth representation SEI's nonlinear model has over 65,536 entries.");
             if (countMinus1 + 1L > reader.BitsLeft)
                 throw new MalformedFileException("An HEVC depth representation SEI's nonlinear model runs past its payload.");
             model = new int[countMinus1 + 1];

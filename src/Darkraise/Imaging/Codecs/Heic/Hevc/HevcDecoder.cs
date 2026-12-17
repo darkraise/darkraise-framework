@@ -86,11 +86,17 @@ internal sealed class HevcDecoder
         throw new MalformedFileException("An HEVC image holds no slice segment.");
     }
 
-    internal static List<ReadOnlyMemory<byte>> SplitSample(ReadOnlyMemory<byte> sample, int lengthSize)
+    // The units are read as they are used, so a sample of many tiny units costs no memory in proportion to their count:
+    // each is parsed, and passes the heic.nal checkpoint, before the next is read.
+    internal static IEnumerable<ReadOnlyMemory<byte>> SplitSample(ReadOnlyMemory<byte> sample, int lengthSize)
     {
         if (lengthSize is not (1 or 2 or 4))
             throw new MalformedFileException($"An HEVC NAL unit length size of {lengthSize} bytes is not 1, 2 or 4.");
-        var units = new List<ReadOnlyMemory<byte>>();
+        return Units(sample, lengthSize);
+    }
+
+    private static IEnumerable<ReadOnlyMemory<byte>> Units(ReadOnlyMemory<byte> sample, int lengthSize)
+    {
         int position = 0;
         while (position < sample.Length)
         {
@@ -102,10 +108,8 @@ internal sealed class HevcDecoder
             position += lengthSize;
             if (length > sample.Length - position)
                 throw new MalformedFileException("An HEVC NAL unit runs past the end of its sample.");
-            units.Add(sample.Slice(position, (int)length));
+            yield return sample.Slice(position, (int)length);
             position += (int)length;
         }
-
-        return units;
     }
 }

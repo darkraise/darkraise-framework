@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
+using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Heic.Hevc;
 using Darkraise.Imaging.Tests.Codecs.Avif;
 using Darkraise.Imaging.Tests.Codecs.Heic.Hevc;
+using Darkraise.Imaging.Tests.Codecs.Heif;
 using Darkraise.IO;
 using Xunit;
 
@@ -247,6 +249,55 @@ public sealed class HeicLimitsTests
             nameof(DecodeLimits.MaxMetadataBytes) => DecodeLimits.Default with { MaxMetadataBytes = value },
             _ => DecodeLimits.Default with { MaxDecompressedBytes = value },
         };
+
+    // A sample's NAL units are read one at a time: the first comes back before the rest of the sample is looked at, so
+    // a sample of many tiny units costs no memory in proportion to their count.
+    [Fact]
+    public void A_sample_is_split_as_its_units_are_read()
+    {
+        byte[] sample = [0, 0, 0, 2, 0x46, 0x01, 0, 0];
+
+        Assert.Equal([0x46, 0x01], HevcDecoder.SplitSample(sample, 4).First().ToArray());
+        Assert.Throws<MalformedFileException>(() => HevcDecoder.SplitSample(sample, 4).ToList());
+    }
+
+    // Grid tiles with large hvcC records of empty NAL units: opening the file reads each record without making a list
+    // of its units (eight times the record's size), so the open allocates in proportion to the file alone.
+    [Fact]
+    public void Large_hvcC_records_are_read_without_a_list_of_their_units()
+    {
+        JsonElement row = HevcStreams.Row("hevc", "filtered-400");
+        byte[] sps = HevcStreams.Split(HevcStreams.Read("hevc", row)).First(unit => ((unit[0] >> 1) & 63) == 33);
+        const ushort Empty = ushort.MaxValue;
+        byte[] hvcC =
+        [
+            .. new byte[21],
+            0xFF,
+            2,
+            0xA1,
+            0,
+            1,
+            .. HeifTestFile.U16((ushort)sps.Length),
+            .. sps,
+            0x23,
+            .. HeifTestFile.U16(Empty),
+            .. new byte[2 * Empty],
+        ];
+        var heif = new HeifTestFile("heic") { Primary = 100 };
+        heif.Item(100, "grid", HeifTestFile.Grid(4, 4, 256, 256), HeifTestFile.Ispe(256, 256));
+        for (uint tile = 1; tile <= 16; tile++)
+            heif.Item(tile, "hvc1", [0], HeifTestFile.Ispe(64, 64), HeifTestFile.Configuration("hvcC", hvcC));
+        heif.Reference("dimg", 100, [.. Enumerable.Range(1, 16).Select(t => (uint)t)]);
+        byte[] file = heif.Build();
+        using IByteSource source = ByteSource.FromMemory(file);
+        var codec = new HeicCodec();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<MalformedFileException>(() => codec.Identify(source, DecodeLimits.Default, CancellationToken.None));
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 4L * file.Length, $"opening a {file.Length}-byte file allocated {allocated} bytes");
+    }
 
     // Identify when asked, then the decode and every auxiliary image; the error it ended with and the largest single
     // request.

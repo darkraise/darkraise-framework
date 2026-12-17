@@ -5,10 +5,42 @@ namespace Darkraise.Imaging.Codecs.Heic;
 
 // An hvcC payload, HEVCDecoderConfigurationRecord of ISO/IEC 14496-15 8.3.3.1: the NAL unit length size of the item's
 // data and the parameter set arrays, in their order. A HEIF image item carries its SPS here, so a record without one is
-// malformed.
-internal sealed record HevcConfiguration(int LengthSize, IReadOnlyList<ReadOnlyMemory<byte>> Units)
+// malformed. Parse checks the whole record in one pass and keeps no list: a record of many tiny units would otherwise
+// cost several times its own size, so Units walks the arrays again each time it is read.
+internal sealed class HevcConfiguration
 {
     private const int FixedBytes = 23;
+
+    private readonly ReadOnlyMemory<byte> _payload;
+
+    private HevcConfiguration(int lengthSize, ReadOnlyMemory<byte> payload)
+    {
+        LengthSize = lengthSize;
+        _payload = payload;
+    }
+
+    public int LengthSize { get; }
+
+    public IEnumerable<ReadOnlyMemory<byte>> Units
+    {
+        get
+        {
+            int arrays = _payload.Span[22];
+            int at = FixedBytes;
+            for (int array = 0; array < arrays; array++)
+            {
+                int count = BinaryPrimitives.ReadUInt16BigEndian(_payload.Span[(at + 1)..]);
+                at += 3;
+                for (int n = 0; n < count; n++)
+                {
+                    int length = BinaryPrimitives.ReadUInt16BigEndian(_payload.Span[at..]);
+                    at += 2;
+                    yield return _payload.Slice(at, length);
+                    at += length;
+                }
+            }
+        }
+    }
 
     public static HevcConfiguration Parse(ReadOnlyMemory<byte> payload)
     {
@@ -23,7 +55,6 @@ internal sealed record HevcConfiguration(int LengthSize, IReadOnlyList<ReadOnlyM
         int lengthSize = (bytes[21] & 3) + 1;
         int arrays = bytes[22];
         int at = FixedBytes;
-        var units = new List<ReadOnlyMemory<byte>>();
         bool hasSps = false;
         for (int array = 0; array < arrays; array++)
         {
@@ -43,7 +74,6 @@ internal sealed record HevcConfiguration(int LengthSize, IReadOnlyList<ReadOnlyM
                 at += 2;
                 if (length > bytes.Length - at)
                     throw Truncated(array);
-                units.Add(payload.Slice(at, length));
                 at += length;
             }
 
@@ -52,7 +82,7 @@ internal sealed record HevcConfiguration(int LengthSize, IReadOnlyList<ReadOnlyM
 
         if (!hasSps)
             throw new MalformedFileException("box 'hvcC' holds no SPS.");
-        return new HevcConfiguration(lengthSize, units);
+        return new HevcConfiguration(lengthSize, payload);
     }
 
     private static MalformedFileException Truncated(int array) => new($"box 'hvcC' ends inside its NAL unit array {array}.");

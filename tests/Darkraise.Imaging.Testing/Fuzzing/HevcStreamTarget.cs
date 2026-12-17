@@ -122,7 +122,7 @@ public static class HevcStreamTarget
 
     // A picture's units run from a slice segment with first_slice_segment_in_pic_flag up to the next one; units
     // before the first such segment lead the first picture.
-    private static IEnumerable<List<ReadOnlyMemory<byte>>> Pictures(List<ReadOnlyMemory<byte>> units)
+    private static IEnumerable<List<ReadOnlyMemory<byte>>> Pictures(IEnumerable<ReadOnlyMemory<byte>> units)
     {
         var current = new List<ReadOnlyMemory<byte>>();
         bool sliceSeen = false;

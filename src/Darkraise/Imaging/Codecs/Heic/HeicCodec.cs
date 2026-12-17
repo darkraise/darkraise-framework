@@ -255,26 +255,32 @@ public sealed class HeicCodec : IImageCodec
     private static HeicImage Open(IByteSource source, HeifDecodeBudget budget, CancellationToken cancellationToken)
     {
         HeifImageDescription description = HeifImageReader.Read(source, budget, UnderstoodProperties, cancellationToken);
-        Validate(description.Primary);
+        var validated = new HashSet<ReadOnlyMemory<byte>>();
+        Validate(description.Primary, validated, cancellationToken);
         if (description.Alpha is { } alpha)
-            Validate(alpha.Image);
+            Validate(alpha.Image, validated, cancellationToken);
         return new HeicImage(description, new HeifImageComposer(FormatId, description, new HevcCodedImageDecoder(), budget));
     }
 
-    // Every coded item of the tree is an hvc1 item whose hvcC is a whole record with an SPS.
-    private static void Validate(HeifImageNode node)
+    // Every coded item of the tree is an hvc1 item whose hvcC is a whole record with an SPS. Grid tiles may share one
+    // hvcC property, so each distinct record is read once: thousands of tiles naming one large record cost one read.
+    private static void Validate(HeifImageNode node, HashSet<ReadOnlyMemory<byte>> validated, CancellationToken cancellationToken)
     {
         switch (node)
         {
             case HeifCodedNode coded:
-                HevcCodedImageDecoder.LumaDepth(coded.Item, coded.Configuration);
+                if (coded.Item.Type != "hvc1" || validated.Add(coded.Configuration))
+                    HevcCodedImageDecoder.LumaDepth(coded.Item, coded.Configuration);
                 break;
             case HeifGridNode grid:
                 foreach (HeifImageNode tile in grid.Tiles)
-                    Validate(tile);
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Validate(tile, validated, cancellationToken);
+                }
                 break;
             case HeifIdentityNode identity:
-                Validate(identity.Source);
+                Validate(identity.Source, validated, cancellationToken);
                 break;
         }
     }
