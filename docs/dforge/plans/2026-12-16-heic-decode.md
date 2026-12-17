@@ -275,7 +275,7 @@ with `DARKRAISE_CONFORMANCE_GATES=commit`, so a pointer file fails instead of sk
 2-6 do not need it. Each phase that creates a `Heic/Hevc/*` folder adds its `ModuleGuardTests` row, and each that
 ports from HM adds its headers, `Ported` rows and notices (D4).
 
-### Phase 1: Corpus, vectors and tools
+### Phase 1: Corpus, vectors and tools (building from 7f000393d; split at handoff 20)
 Delivers: asked 7 and the evidence for 1-4 · Changes: `tools/conformance/hevc_build.py`, `hevc_vectors.py`,
 `hevc_vectors.cpp`, `hevc_hm_patches/`, `hevc_generate.py`, `heic_generate.py`, `heic_reference.c`, `generate.py`
 (`--materialize` of a
@@ -424,3 +424,24 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   understood properties, one budget per call, canvases in the serving row); `HM-18.0` with four pinned patches; phase
   4 split into 4a and 4b; D8 aligned with AVIF C6 and C9; the sniff declines an AVIF major brand; decision 5 lists the
   accepted risks.
+- 2026-12-17, phase 1 (build): `HM-18.0` is pinned by its GitLab archive (commit `fb4486d5`, SHA-256 `e4ca8288…`, the
+  same on two downloads) in `conformance/hevc/source.json`. GCC 14 stops HM's `-Werror` build on four warning classes in
+  HM's own code; `source.json` keeps them warnings (`cxxflags`).
+- 2026-12-17, phase 1 (build): the syntax trace is patch 1's own uniform line, `@ <name> <x> <y> <values>` at the luma
+  position of the CTB, CU or TU, written beside ENC_DEC_TRACE's header lines into the file `DARKRAISE_HM_TRACE` names;
+  HM's free-form CABAC trace lines stay off (`g_bEncDecTraceEnable` false), since they print elements without values.
+  The trace also carries `cbf`, `split_cu_flag`, `split_transform_flag`, `IntraPredModeY` and each TU's coefficients,
+  which `HevcSyntaxTraceTests` needs. Patch 2's counts go to `DARKRAISE_HM_COUNTS` as one JSON line per picture.
+- 2026-12-17, phase 1 (build), deviation from D13: "a last position outside its block" cannot be coded, because the
+  prefix's truncated-unary maximum and the suffix length bound the position inside the block at every size. Patch 3's
+  fourth fault is instead `coeff-range`, a `coeff_abs_level_remaining` raised by 40000 so the level leaves the 16-bit
+  range H.265 requires; the other three are as D13 writes them (`early-end`, `qp-delta`, `escape-prefix`). Each was
+  checked to change the decoded picture or stop HM's decoder.
+- 2026-12-17, phase 1 (build): the vector kernels are `transform`, `dequant`, `intra`, `deblock-luma`,
+  `deblock-chroma`, `sao`, `cabac-init`, `cabac` and `binarization` (unary-max, exp-golomb, coeff-remain,
+  last-position); each runs HM's own functions, and the CABAC and binarization kernels fail unless HM's decoder reads
+  back what its encoder wrote. The deblocking decisions are xEdgeFilterLuma's and xEdgeFilterChroma's lines copied
+  unchanged around HM's own edge functions. Intra reference-sample smoothing is inline in
+  `TComPattern::initIntraPatternChType` and has no kernel; the conformance streams cover it.
+- 2026-12-17, phase 1 (build): libheif is built without PNG, JPEG or TIFF input, so the build takes nothing from the
+  host; `heif-enc`'s alpha files (D13) need an alpha source format, decided when `heic_generate.py` is written.
