@@ -1,4 +1,4 @@
-# Imaging wave A handoff 37 — 2026-12-18
+# Imaging wave A handoff 38 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -12,26 +12,70 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `084561a8a`; nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-25 done (AVIF and HEIC built and verified, JPEG
-  XL phases 1-2). Next is phase 26, JPEG XL phase 3 (codec, headers, frame headers, Identify):
-  `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 3 with D1, D3-D6, D10, D18, D19, built as written there. First
-  step: mark phase 26 `(building from <head>)` in the wave plan and phase 3 in the JPEG XL plan, commit, then
-  `git lfs pull --include "tests/assets/verification/conformance/jpeg-xl/**"` and read
-  `src/Darkraise/Imaging/Codecs/JpegXl/` and the AVIF or HEIC codec as the shape to follow.
-- The shared readers now live in `Codecs/JpegXl/Bitstream` (`JxlBitReader`, `JxlEntropyDecoder` with a plain symbol
-  cap, `JxlHeader`, `JxlIccPredictor`, `JxlReadLimits`) and `Codecs/JpegXl/Container/JxlBoxes.cs` (box types, walk,
-  `CodestreamParts`); the metadata module fills `JxlReadLimits` through `MetadataLimits.ToJxl()`. `JxlHeader` reads
-  only what metadata needs (orientation, ICC); phase 3 extends it for the codec. Both folders are allowlisted in
-  `ModuleGuardTests` with D18's wording; `JpegXlOriginTests`' `Written` list takes each new non-ported file.
-- JPEG XL corpora: `tests/assets/verification/conformance/jpeg-xl` (71 cases, LFS, committed) and `jpeg-xl-full`
-  (27 suite rows; its 620 MB of files are materialized in this checkout's ignored `cases/`). The JPEG XL plan's Log
-  holds phase 1's and 2's decisions and the findings phases 6-10 need (VarDCT limit risk, spot unrendered, no preview
-  case).
-- libjxl 0.11.2's `cjxl`/`djxl`/`jxlinfo` are in `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`;
-  its source is cached as `~/.cache/darkraise-conformance/ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea.tar.gz`.
+  `4648ef789` (phase 3a); nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-25 done; phase 26 (JPEG XL phase 3) is marked
+  `(building from 99066a7)` and split: 3a committed, 3b next (session 16, the phase's second). Build it as
+  `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 3 writes, with D1, D3-D6, D10, D18, D19 and owner choice 1
+  in that plan's Log. The commit set's LFS objects are pulled and `jpeg-xl-full` is materialized in this checkout.
+- 3a gave `Codecs/JpegXl/.editorconfig` (CS1591 error), `Bitstream/JxlFields.cs` (bundle reader: `Reading(reader)` or
+  `Defaults`; `Bool/Bits/U32/U64/Enum/F16(default)`, `AllDefault()`, `SkipExtensions()`, `Name()`) and
+  `Color/JxlColorEncoding.cs` (fields, enums, `WhitePointXy`, `PrimariesXy`, `GammaValue`, `Srgb`).
+- libjxl 0.11.2 source is cached as `~/.cache/darkraise-conformance/ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea.tar.gz`
+  (extract to the session scratchpad); `cjxl`/`djxl`/`jxlinfo` in `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`.
+- The shared readers: `Bitstream` (`JxlBitReader`, `JxlEntropyDecoder.Read(reader, contexts, maxSymbols)`,
+  `JxlHeader`, `JxlIccPredictor`, `JxlReadLimits(MaxMetadataBytes, MaxBoxes)`) and `Container/JxlBoxes.cs`
+  (`Walk`, `CodestreamParts`). The metadata module reads a split codestream through a fetch over the parts
+  (`JxlContainer.ReadHeader`/`Fetch`); `JxlBitReader(length, fetch)` buffers from byte 0, so each frame needs its own
+  reader starting at the frame's offset, or a skip buffers the whole file.
 - The HEIC and AVIF reports stay open until the owner accepts them; HEIC's asked 6 and 10 and A12 wait on the owner's
   push and dispatches (`docs/dforge/plans/2026-12-16-heic-decode.verify.md`).
+
+## 3b design (worked out in session 15; files and libjxl origins)
+
+- `JxlHeader`: return the whole ImageMetadata in `JxlHeaderInfo` (a new last member) while keeping `ReadLayout` and the
+  bit ranges the metadata writer uses: SizeHeader with ratios (`headers.cc` FixedAspectRatios 1/1, 12/10, 4/3, 3/2,
+  16/9, 5/4, 2/1, floor(ysize·num/den)), intrinsic size, PreviewHeader, AnimationHeader (tps num/den, num_loops,
+  have_timecodes), BitDepth, modular_16_bit, ExtraChannelInfo (all_default, type, bit depth, dim_shift, UTF-8 name,
+  alpha_associated, spot colour, cfa channel), xyb_encoded, ColorEncoding (custom xy are U32 then UnpackSigned),
+  ToneMapping (defaults 255, 0, false, 0; extra_fields false means all defaults), CustomTransformData (opsin inverse
+  default matrix from `cms/opsin_params.h`, quant biases from `quantizer.h` kDefaultQuantBias, upsampling weights
+  from `image_metadata.cc`). Records in `Bitstream/JxlImageMetadata.cs` (origin `image_metadata.h`).
+- `Frames/JxlFrameHeader.cs` (`frame_header.cc`), `Frames/JxlLoopFilter.cs` (`loop_filter.cc`),
+  `Frames/JxlFrameDimensions.cs` (`frame_dimensions.h`), `Frames/JxlToc.cs` (`toc.cc`: over 65536 entries fails;
+  bit budget 12 bits per entry; permutation flag, then byte boundary, U32 Bits(10), BitsOffset(14,1024),
+  BitsOffset(22,17408), BitsOffset(30,4211712)), `Bitstream/JxlPermutation.cs` (`coeff_order.cc` ReadPermutation with
+  8 contexts, context = min(hybrid token of value with config 0,0,0, 7), plus `lehmer_code.h` DecodeLehmerCode).
+  All-default and conditional fields take their defaults through `JxlFields.Defaults`; the extra channel upsampling
+  default is 1 << dim_shift; x/b qm scale 2 unless VarDCT XYB (defaults 3 and 2); TOC entries =
+  1 if one group and one pass, else 2 + dc groups + groups × passes.
+- `Frames/JxlFrameScan.cs` (`decode.cc`): skip the preview frame if any, then each frame header and TOC, each through
+  a reader at the frame's offset, skipping the sections' total; a frame is displayed when is_last or duration > 0, and
+  its name and duration are that header's; every frame counts against `MaxFrames`; each frame's
+  `xsize_upsampled_padded` × `ysize_upsampled_padded` goes through `CheckImage`; sections past the codestream end are
+  `MalformedFileException`; non-444 VarDCT without kSkipAdaptiveDCSmoothing fails as in `dec_frame.cc` InitFrame.
+- `Color/JxlIccProfiles.cs` (`cms/jxl_cms_internal.h` MaybeCreateProfile, with 3D tone mapping on: PQ/HLG with
+  standard primaries and D65 (or P3 with DCI) write a 9³ `mft1` Lab LUT and a `Lab ` PCS; custom primaries use a
+  64-entry `curv`), `Color/JxlTransferFunctions.cs` (`transfer_functions.h`; copysignf rounds to float),
+  `Color/JxlToneMapping.cs` (`tone_mapping.h`), `Color/JxlOpsinParams.cs` (`opsin_params.h`),
+  `Color/JxlMatrix.cs` (`base/matrix_ops.h`: Matrix3x3 is float, products accumulate in double). Description strings
+  use C's `%g` (.NET "G6", lower-case exponent).
+- Public (D8): `JpegXlCodec` (id `jxl`, `.jxl`, `image/jxl`; Decode | MultiFrameDecode; `Decode`/`DecodeFrames` throw
+  `UnsupportedFormatException` until phase 4; `ReadInfo`), `JpegXlInfo` (size, orientation, colour encoding, bits,
+  exponent bits, float, tone mapping four values, extra channels, preview size, `HasJpegReconstruction`, displayed
+  frame names), `JpegXlExtraChannelInfo` with `JpegXlExtraChannelType`, `JpegXlColorEncoding` with public enums.
+  `Identify`: `PixelFormat` per D4 (CMYK for a Black channel), `BitsPerSample`, frame count, `AnimationInfo` (delay =
+  duration × tps_den / tps_num seconds), orientation, `IccProfile` (embedded, else synthesised), Exif (after its
+  4-byte offset) and XMP from plain or brob boxes under `MaxMetadataBytes`; box limit from `DecodeLimits.MaxItems`.
+- Shared edits: `CodecRegistry.CreateDefault` after `JpegCodec` (and its doc list); `CodecRegistryResolutionTests.
+  CreateDefault_HoldsTheBuiltIns`; drop the `jxl` row of `CodecRegistryOperationTests.KnownButUnclaimed`;
+  `ModuleGuardTests` (allowlist `Frames` and `Color` with `JxlStage`, and the `UnlistedCodecs` expected list);
+  `CodecChecks.Codecs` and its `Registry` built-ins; a new `JpegXlChecks` in `CheckRegistry` after `HeicChecks`
+  (few-KB files as byte arrays: Identify's size, frames and profile); the four `-- 194` counts in
+  `.github/workflows/portable-tests.yml` and `ci.yml` become the new `CheckRegistry.All.Count`; `PortedFileHeaderTests.
+  Ported` rows and `JpegXlOriginTests.Written` for each new file.
+- Tests: `JxlIdentifyTests` (every row of both corpora: frame count, durations where `frames` has them, names,
+  metadata keys, orientation for `synth-orientation-*`, size against `referenceShape` with 5-8 swapped,
+  `HasJpegReconstruction` for `reconstructedJpeg` rows), `JxlProfileTests` (owner choice 1).
 
 ## Commands
 
@@ -46,9 +90,9 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Done and checked
 
-- Phase 25 (JPEG XL phase 2, `084561a8a`): readers moved, LZ77 clamped (`lz77-before-start` and `lz77-at-start` decode
-  rows), libjxl notices and origin headers, `JpegXlOriginTests`, fuzz prefixes and sources. Checked: the phase check
-  once, 725 tests, 721 passed, 2 skipped, 2 failed, both predating the phase (see Gotchas).
+- Phase 25 (JPEG XL phase 2, `084561a8a`): checked by its phase check (725 tests, the 2 failures predate it).
+- Phase 3a (`4648ef789`): `tools/build.sh src/Darkraise/Darkraise.csproj` 0 errors 0 warnings; `JpegXlOrigin` and
+  `PortedFileHeader` tests 14 of 14.
 
 ## Not verified
 
@@ -72,6 +116,8 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
   the JPEG XL plan for the AVIF report, not fixed). Wide filters also fail on LFS objects this checkout has not
   fetched (`dds-rounding`,
   `vorbis`, the WebP benchmark images): read failures by cause before calling them regressions.
+- Session 15 spent its budget reading libjxl: read only the files "3b design" names, in parts, and keep `jxlinfo`
+  output short (`-v` lists every frame of the animations).
 - `tools/test.sh` prints failed names only; the assertion text is in the newest `.superpowers/run/test-core-*.log`.
 - `docs/dforge` is git-ignored: new files there need `git add -f` (tracked ones need it too when staged by path).
 - `RectI` and `PixelBuffer` exist in both `Darkraise.Imaging.Primitives`/`.Pixels` and `Darkraise.Imaging.Testing`:
@@ -84,4 +130,4 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Next
 
-1. Mark phase 26 (JPEG XL phase 3) building in the wave plan and the JPEG XL plan, then build it as written there.
+1. Build phase 3b from "3b design" above, then run phase 3's check, mark phase 26 and phase 3 `(done)` and commit.
