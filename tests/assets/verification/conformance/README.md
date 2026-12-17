@@ -792,3 +792,44 @@ kernels fail in the harness unless HM's decoder reads back what its encoder wrot
 `@ <name> <x> <y> <values>` line per CTU-layer syntax element) of the first N CTUs of each `conformance/hevc` case
 whose `cases.json` row carries `"trace": N`, with the case's SHA-256, which `HevcSyntaxTraceTests` compares element by
 element; `python3 tools/conformance/hevc_vectors.py syntax-trace` rewrites it after the corpus changes.
+
+## HEVC corpus
+
+`conformance/hevc` (asset `conformance.hevc`, gate `commit`, `cases/` in Git LFS) checks the HEIC decoder's HEVC layer
+(plan `docs/dforge/plans/2026-12-16-heic-decode.md`, D2, D11 and D13). `tools/conformance/hevc_generate.py` writes it,
+about 250 KB of streams in 10 seconds once `hevc_build.py` has built the references:
+
+```
+conformance/hevc/
+  source.json            the HM pin and patches (read by hevc_build.py), the oracle, licences, byte cap and groups
+  cases.json             {schemaVersion, cases}: one row per stream
+  cases/<id>.hevc        Annex B streams, one picture each (LFS)
+```
+
+Each decode case is encoded by `TAppEncoder` from a crop of a Kodak image (or a seeded noise or glyph pattern) with
+the options its `recipe` lists, and is kept only when the patched `TAppDecoder` checks the picture against the
+stream's MD5 hash SEI and `dec265`'s output equals HM's. Its row holds the group (`unfiltered`: deblocking and SAO off;
+`filtered`; `structure`: slices, dependent segments, tiles, wavefront, partial CTBs, conformance windows and two
+header forms HM never writes), `pictures` (size, layout, the depth of luma and chroma, the hash SEI and the MD5s of
+the cropped output planes as 16-bit little-endian samples), `parameterSets` and `sliceHeaders` (every element HM's
+trace reads, a repeated name as a list, under HM's names) and `uses`: patch 2's decision counts (PCM, bypass and
+NxN CUs, transform-skip blocks, hidden signs, non-zero QP deltas, SAO band and edge CTB components, deblocked and
+strong-filtered edges, strong intra smoothing, independent slices when more than one, dependent segments, entry
+points) with what the headers switch on (depths, layout, CTB size, scaling lists, tiles, wavefront, the deblocking
+controls, chroma QP offsets, the conformance window). A row with `"trace": N` is one whose first N CTUs hold its
+chosen tool; `hevc-vectors/syntax-trace.json` keeps them.
+
+A `malformed` or `unsupported` row expects `{outcome: "exception", exception, stage}`, the stage naming the NAL unit at
+fault (`nal`, `vps`, `sps`, `pps`, `sei`, `slice-header`, `slice-data`). Most rewrite one header element of a decode
+case (`base`): the element's bits are located from the trace, replaced (`fault` gives the old value and the new one,
+or the inserted bits), and the RBSP is rebuilt with its trailing bits and escaped again; the generator first checks
+that rewriting with the old values gives the base stream back. Others cut a NAL unit short or set a forbidden NAL
+header value, carry one of patch 3's slice data faults, or are range-extension formats HM writes (4:2:2, 4:4:4, 12-bit,
+implicit RDPCM). D11's SAO offset and band position ranges and `num_extra_slice_header_bits` have no malformed case:
+their codes cannot leave the range.
+
+`HevcCorpusFloorTests` reads only `cases.json` and `source.json`: each D2 tool has a commit-gate case whose use count
+is above zero, each group and each fault stage has a case, and the corpus stays under its byte cap. To regenerate, run
+`python3 tools/conformance/generate.py hevc <new dir>`, replace the directory's files with the result, and rewrite the
+syntax trace (`hevc_vectors.py syntax-trace`); `generate.py hevc --verify <new dir> <committed dir>` compares a
+regeneration byte for byte.

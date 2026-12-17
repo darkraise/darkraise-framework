@@ -663,6 +663,19 @@
       "passCriteriaRef": "conformance/avif-decode"
     },
     {
+      "id": "conformance.hevc",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/hevc/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "hevc_generate.py over HM-18.0 with the four patches conformance/hevc/source.json pins and libde265 1.1.3's dec265 (hevc_build.py): intra streams HM encodes from Kodak crops and seeded patterns, at least one per Main tool, depth, layout and picture structure, each checked by HM against its MD5 hash SEI and equal to dec265's output, with its parameter sets, slice segment headers, output plane MD5s and tool use counts (patch 2); malformed streams (one header element rewritten at the bits the trace locates, a NAL unit cut short, or patch 3's slice-data faults) and unsupported formats, each with its expected exception and stage",
+      "passCriteriaRef": "conformance/hevc"
+    },
+    {
       "id": "conformance.metadata",
       "kind": "corpus",
       "requirementIds": [
