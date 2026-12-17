@@ -23,11 +23,6 @@ internal sealed class NavigationFixer(StateManager manager)
     // While Tracked connects an entry, how to take back each navigation change made so far.
     private List<Action>? undo;
 
-    /// <summary>
-    /// A severed orphan being deleted: its fix-up does not connect it again to the principal its key still names.
-    /// </summary>
-    public InternalEntry? Orphan { get; set; }
-
     /// <summary>The dependents of every foreign key by value.</summary>
     public RelationshipIndex Index => index;
 
@@ -94,19 +89,25 @@ internal sealed class NavigationFixer(StateManager manager)
         return null;
     }
 
-    /// <summary>Connects an entry that started being tracked, finding its principals by reference navigation and key.</summary>
-    public void Tracked(InternalEntry entry) =>
-        Tracked(entry, FindPrincipals(entry.EntityType, entry.Entity, scanCollections: false), isNew: true);
+    /// <summary>
+    /// Connects <paramref name="entry"/>, which starts being tracked, both ways: as a dependent, to the principal its
+    /// navigation names in <paramref name="found"/> or its foreign key holds; as a principal, to the tracked dependents
+    /// filed under its key; as a join row, its two ends to each other. When a navigation setter or a read-only collection
+    /// throws, every navigation change made so far is taken back before the exception leaves; the filing stays, for the
+    /// caller to undo.
+    /// </summary>
+    public void Tracked(InternalEntry entry, List<(RuntimeForeignKey Key, InternalEntry Principal)>? found) =>
+        Connect(entry, File(entry, found));
 
     /// <summary>
-    /// Connects <paramref name="entry"/> both ways: as a dependent, to the principal its navigation names in
-    /// <paramref name="found"/> or its foreign key holds; as a principal, to the tracked dependents filed under its key;
-    /// as a join row, its two ends to each other. When a navigation setter or a read-only collection throws, every
-    /// navigation change made so far is taken back before the exception leaves; the filing stays, for the caller to undo.
+    /// Connects a tracked entry that entered the key index under a new key: as a principal, to the tracked dependents filed
+    /// under it; as a join row, its two ends to each other. Its own foreign keys are left to the next change detection. A
+    /// failure is taken back as in <see cref="Tracked"/>.
     /// </summary>
-    public void Tracked(InternalEntry entry, List<(RuntimeForeignKey Key, InternalEntry Principal)>? found, bool isNew)
+    public void KeyEntered(InternalEntry entry) => Connect(entry, []);
+
+    private void Connect(InternalEntry entry, List<(RuntimeForeignKey Key, InternalEntry Principal)> principals)
     {
-        List<(RuntimeForeignKey Key, InternalEntry Principal)> principals = File(entry, found, isNew);
         undo = [];
         try
         {
@@ -130,20 +131,15 @@ internal sealed class NavigationFixer(StateManager manager)
         }
     }
 
-    /// <summary>
-    /// Files <paramref name="entry"/> as a dependent (the relationship index, or the waiting lists for a pending
-    /// principal) and as a holder for the collection scan, changing no navigation; returns the principals to connect it
-    /// to. Throws nothing a navigation could throw.
-    /// </summary>
-    public List<(RuntimeForeignKey Key, InternalEntry Principal)> File(
+    // Files the entry as a dependent (the relationship index, or the waiting lists for a pending principal) and as a holder
+    // for the collection scan, changing no navigation; returns the principals to connect it to. Throws nothing a navigation
+    // could throw.
+    private List<(RuntimeForeignKey Key, InternalEntry Principal)> File(
         InternalEntry entry,
-        List<(RuntimeForeignKey Key, InternalEntry Principal)>? found,
-        bool isNew
+        List<(RuntimeForeignKey Key, InternalEntry Principal)>? found
     )
     {
         RuntimeEntityType type = entry.EntityType;
-        if (!isNew)
-            ForgetDependent(entry);
         List<(RuntimeForeignKey Key, InternalEntry Principal)> principals = [];
         foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
         {
@@ -163,7 +159,6 @@ internal sealed class NavigationFixer(StateManager manager)
             index.Set(foreignKey, entry, value);
             if (
                 principal is null
-                && entry != Orphan
                 && value is { } held
                 && foreignKey.DependentToPrincipal?.Accessor.Get(entry.Entity) is null
                 && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey)
@@ -228,17 +223,46 @@ internal sealed class NavigationFixer(StateManager manager)
 
     /// <summary>
     /// The application changed <paramref name="dependent"/>'s foreign-key value: the dependent moves to the tracked
-    /// principal with the new key, or its reference navigation is cleared when none is tracked.
+    /// principal with the new key, or its reference navigation is cleared when none is tracked. A required foreign key set to
+    /// null severs the dependent.
     /// </summary>
     /// <exception cref="InvalidOperationException">The foreign key is part of a settled entry's key.</exception>
     public void ForeignKeyChanged(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
         if (dependent.State != EntityState.Added && TouchesKey(dependent.EntityType, foreignKey))
             throw StateManager.KeyChanged(dependent.EntityType, FirstKeyProperty(dependent.EntityType, foreignKey));
+        if (foreignKey.IsRequired && ForeignKeyOf(dependent, foreignKey) is null)
+        {
+            Sever(dependent, foreignKey);
+            index.Set(foreignKey, dependent, null);
+            return;
+        }
+        FollowKey(dependent, foreignKey);
+    }
+
+    /// <summary>
+    /// The values of <paramref name="dependent"/> were set back to the originals: when its <paramref name="foreignKey"/>
+    /// was moved, waits for a principal's key or was severed, its navigations follow the value it holds again.
+    /// </summary>
+    public void ForeignKeyRestored(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
+        if (
+            WaitsFor(dependent, foreignKey)
+            || manager.Deletes.IsSevered(dependent, foreignKey)
+            || index.Filed(dependent, foreignKey) != ForeignKeyOf(dependent, foreignKey)
+        )
+        {
+            FollowKey(dependent, foreignKey);
+        }
+    }
+
+    private void FollowKey(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
         CompositeKey? value = ForeignKeyOf(dependent, foreignKey);
         InternalEntry? principal =
             value is { } held && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? found) ? found : null;
         Release(dependent, foreignKey, principal);
+        StopWaiting(dependent, foreignKey);
         index.Set(foreignKey, dependent, value);
         manager.Deletes.Rejoined(dependent, foreignKey);
         if (principal is not null)
@@ -406,7 +430,12 @@ internal sealed class NavigationFixer(StateManager manager)
         Release(dependent, foreignKey, keep: null);
         if (foreignKey.DependentToPrincipal is { } toPrincipal)
             SetReference(toPrincipal.Accessor, dependent.Entity, null);
-        StopWaiting(dependent, foreignKey);
+        if (WaitsFor(dependent, foreignKey))
+        {
+            // Unfiled, the key it holds would look changed to the next detection, which would take the severing back.
+            StopWaiting(dependent, foreignKey);
+            index.Set(foreignKey, dependent, ForeignKeyOf(dependent, foreignKey));
+        }
         manager.Deletes.Severed(dependent, foreignKey);
     }
 
@@ -430,12 +459,96 @@ internal sealed class NavigationFixer(StateManager manager)
             StateManager.MarkForeignKey(dependent, foreignKey);
     }
 
+    /// <summary>
+    /// <paramref name="entry"/> leaves the tracker because its row is gone, or will never be written: its principals'
+    /// navigations, both ends of a join it is or was joined by, and its dependents' references let it go. Its own
+    /// navigations stay, and so do those of an entity that is Deleted or leaves with it. A navigation that refuses the
+    /// change keeps the entity: the entry leaves all the same, after a commit that cannot be taken back.
+    /// </summary>
+    public void Disconnect(InternalEntry entry)
+    {
+        RuntimeEntityType type = entry.EntityType;
+        foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
+        {
+            if (foreignKey.PrincipalToDependent is not { } toDependent)
+                continue;
+            foreach (InternalEntry principal in PrincipalsOf(entry, foreignKey))
+            {
+                if (principal.EntityType == foreignKey.Principal && Stays(principal))
+                    LetGo(toDependent.Accessor, principal.Entity, entry.Entity);
+            }
+        }
+        foreach (RuntimeSkipNavigation skip in JoinsOf(type))
+            DisconnectEnds(entry, skip);
+        foreach (RuntimeForeignKey foreignKey in type.ReferencingForeignKeys)
+        {
+            foreach (InternalEntry dependent in DependentsOf(entry, foreignKey))
+            {
+                foreach (RuntimeSkipNavigation skip in JoinsOf(dependent.EntityType))
+                {
+                    if (skip.ForeignKey == foreignKey || skip.InverseForeignKey == foreignKey)
+                        DisconnectEnds(dependent, skip);
+                }
+                if (foreignKey.DependentToPrincipal is { } toPrincipal && Stays(dependent))
+                    LetGo(toPrincipal.Accessor, dependent.Entity, entry.Entity);
+            }
+        }
+    }
+
+    private void DisconnectEnds(InternalEntry row, RuntimeSkipNavigation skip)
+    {
+        if (EndOf(row, skip.ForeignKey) is { } from && Stays(from) && EndOf(row, skip.InverseForeignKey) is { } to)
+            LetGo(skip.Accessor, from.Entity, to.Entity);
+    }
+
+    private InternalEntry? EndOf(InternalEntry row, RuntimeForeignKey foreignKey) =>
+        WaitingPrincipal(row, foreignKey) is { } waited ? waited
+        : ForeignKeyOf(row, foreignKey) is { } held && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? end)
+            ? end
+        : null;
+
+    private static bool Stays(InternalEntry entry) => entry is { State: not EntityState.Deleted, IsLeaving: false };
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "An entity's setter or collection may throw anything, and the save that deleted the row has committed."
+    )]
+    private void LetGo(NavigationAccessor accessor, object entity, object target)
+    {
+        try
+        {
+            if (accessor is CollectionAccessor collection)
+                RemoveMember(collection, entity, target);
+            else if (ReferenceEquals(accessor.Get(entity), target))
+                SetReference(accessor, entity, null);
+        }
+        catch (Exception)
+        {
+            // The navigation keeps the entity it refuses to let go.
+        }
+    }
+
     // Every principal other than keep that the dependent's navigation, filed key or waiting list names lets it go from its
     // navigation to the dependent.
     private void Release(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry? keep)
     {
         if (foreignKey.PrincipalToDependent is not { } toDependent)
             return;
+        foreach (InternalEntry principal in PrincipalsOf(dependent, foreignKey))
+        {
+            if (principal == keep || principal.EntityType != foreignKey.Principal)
+                continue;
+            if (toDependent.Accessor is CollectionAccessor collection)
+                RemoveMember(collection, principal.Entity, dependent.Entity);
+            else if (ReferenceEquals(toDependent.Accessor.Get(principal.Entity), dependent.Entity))
+                SetReference(toDependent.Accessor, principal.Entity, null);
+        }
+    }
+
+    // The tracked entries the dependent's navigation, filed key and waiting list name; one may appear twice.
+    private List<InternalEntry> PrincipalsOf(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
         List<InternalEntry> previous = [];
         if (
             foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is { } named
@@ -452,15 +565,7 @@ internal sealed class NavigationFixer(StateManager manager)
             if (key == foreignKey)
                 previous.Add(waited);
         }
-        foreach (InternalEntry principal in previous)
-        {
-            if (principal == keep || principal.EntityType != foreignKey.Principal)
-                continue;
-            if (toDependent.Accessor is CollectionAccessor collection)
-                RemoveMember(collection, principal.Entity, dependent.Entity);
-            else if (ReferenceEquals(toDependent.Accessor.Get(principal.Entity), dependent.Entity))
-                SetReference(toDependent.Accessor, principal.Entity, null);
-        }
+        return previous;
     }
 
     // A one-to-one principal taking a new dependent severs the dependent it held.
@@ -534,16 +639,19 @@ internal sealed class NavigationFixer(StateManager manager)
     }
 
     /// <summary>Whether a key property of <paramref name="dependent"/> waits for a principal's unassigned key.</summary>
-    public bool HasPendingKey(InternalEntry dependent)
+    public bool HasPendingKey(InternalEntry dependent) => PendingKey(dependent) is not null;
+
+    /// <summary>The foreign key, part of <paramref name="dependent"/>'s key, that waits for a principal's unassigned key.</summary>
+    public RuntimeForeignKey? PendingKey(InternalEntry dependent)
     {
         if (!waitingOn.TryGetValue(dependent, out List<(RuntimeForeignKey Key, InternalEntry Principal)>? on))
-            return false;
+            return null;
         foreach ((RuntimeForeignKey foreignKey, _) in on)
         {
             if (TouchesKey(dependent.EntityType, foreignKey))
-                return true;
+                return foreignKey;
         }
-        return false;
+        return null;
     }
 
     /// <summary>
@@ -713,7 +821,10 @@ internal sealed class NavigationFixer(StateManager manager)
         {
             foreach (InternalEntry dependent in index.Dependents(foreignKey, key))
             {
-                // A dependent whose navigation names another entity keeps it: the navigation wins.
+                // A deleted dependent does not come back, and one whose navigation names another entity keeps it: the
+                // navigation wins.
+                if (dependent.State == EntityState.Deleted)
+                    continue;
                 if (
                     foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is { } named
                     && !ReferenceEquals(named, principal.Entity)
@@ -722,7 +833,7 @@ internal sealed class NavigationFixer(StateManager manager)
                     continue;
                 }
                 Connect(dependent, foreignKey, principal);
-                if (JoinsOf(dependent.EntityType).Length > 0 && dependent.State != EntityState.Deleted)
+                if (JoinsOf(dependent.EntityType).Length > 0)
                     ConnectJoinRow(dependent);
             }
         }

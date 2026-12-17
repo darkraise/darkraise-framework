@@ -15,8 +15,8 @@ internal sealed class GraphWalker(StateManager manager)
     /// Remove, the whole graph is attached by Attach's cell first, with its fix-up, and then the root alone takes Remove's
     /// (Deleted, or Detached when the attach gave Added: R12). An entity already tracked keeps its state and the walk does
     /// not go through it; one a walked principal's navigation holds as a dependent moves to that principal. A skip
-    /// navigation's pair without a tracked join row gets one: Added under Add and Discover, Unchanged (or Added, when an
-    /// end's key is pending) otherwise. Principals are tracked before their dependents where no cycle prevents it. When any
+    /// navigation's pair without a tracked join row gets one: Unchanged under Attach and Remove (or Added, when an end's key
+    /// is pending), Added otherwise. Principals are tracked before their dependents where no cycle prevents it. When any
     /// step throws, every change of the walk is taken back and nothing it reached stays tracked.
     /// <paramref name="rootPrincipals"/> names tracked principals of the root, per foreign key, that the caller reached it
     /// from (change detection's collection).
@@ -36,9 +36,7 @@ internal sealed class GraphWalker(StateManager manager)
             out List<(Node Principal, RuntimeNavigation Navigation, object Dependent)> trackedDependents
         );
         TrackOperation reached = operation == TrackOperation.Remove ? TrackOperation.Attach : operation;
-        TrackOperation joined = operation is TrackOperation.Add or TrackOperation.Discover
-            ? TrackOperation.Add
-            : TrackOperation.Attach;
+        TrackOperation joined = reached == TrackOperation.Attach ? TrackOperation.Attach : TrackOperation.Add;
 
         List<InternalEntry> tracked = [];
         List<Action>? outer = manager.WalkLog;

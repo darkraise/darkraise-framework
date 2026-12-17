@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 using Darkraise.Tests.Data.Saving.Fakes;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
@@ -193,10 +194,10 @@ public sealed class FixupTests
         };
         context.Set<Rel.Line>().Attach(kept);
         kept.Order = o11;
-        InvalidOperationException changed = Assert.Throws<InvalidOperationException>(() => context.Set<Rel.Line>().Update(kept));
+        context.Set<Rel.Line>().Update(kept);
+        InvalidOperationException changed = Assert.Throws<InvalidOperationException>(() => context.StateManager.DetectChanges());
         Assert.StartsWith("Line.OrderId: a key property of a tracked entity changed", changed.Message, StringComparison.Ordinal);
         Assert.Equal(10, kept.OrderId);
-        Assert.Equal(EntityState.Unchanged, context.StateManager.Find(kept)!.State);
     }
 
     [Theory]
@@ -271,6 +272,537 @@ public sealed class FixupTests
         Assert.Same(replacement, first.Customer);
     }
 
+    [Fact]
+    public async Task A_member_added_back_reattaches_its_join_row()
+    {
+        var source = new ScriptedSource();
+        await using var blog = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(source));
+        var tag = new Rel.Tag { Id = 2 };
+        var post = new Rel.Post { Id = 1, Tags = [tag] };
+        blog.Attach(post);
+        InternalEntry row = Assert.Single(blog.StateManager.Entries, entry => entry.Entity is JoinRow);
+
+        post.Tags.Remove(tag);
+        blog.StateManager.DetectChanges();
+        Assert.Equal(EntityState.Deleted, row.State);
+        Assert.Empty(tag.Posts);
+        post.Tags.Add(tag);
+        blog.StateManager.DetectChanges();
+
+        Assert.Same(row, Assert.Single(blog.StateManager.Entries, entry => entry.Entity is JoinRow));
+        Assert.Equal(EntityState.Unchanged, row.State);
+        Assert.Same(tag, Assert.Single(post.Tags));
+        Assert.Same(post, Assert.Single(tag.Posts));
+        Assert.Equal(0, await blog.SaveChangesAsync());
+        Assert.Empty(source.Sent);
+
+        // From the other side, whose own collection lost the pair through the first one's change.
+        post.Tags.Remove(tag);
+        blog.StateManager.DetectChanges();
+        tag.Posts.Add(post);
+        blog.StateManager.DetectChanges();
+
+        Assert.Equal(EntityState.Unchanged, row.State);
+        Assert.Same(tag, Assert.Single(post.Tags));
+        Assert.Same(post, Assert.Single(tag.Posts));
+        Assert.Equal(0, await blog.SaveChangesAsync());
+    }
+
+    [Theory]
+    [InlineData(0, "Add")]
+    [InlineData(0, "Update")]
+    [InlineData(0, "=Added")]
+    [InlineData(0, "Attach")]
+    [InlineData(5, "Add")]
+    [InlineData(5, "Attach")]
+    public async Task A_key_assigned_between_two_calls_connects_the_dependents(int first, string op)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var order = new Rel.Order { Id = first };
+        context.Add(order);
+        var line = new Rel.Line { OrderId = 10, LineNo = 1 };
+        context.Attach(line);
+        Assert.Null(line.Order);
+
+        order.Id = 10;
+        Apply(context, order, op);
+
+        Assert.Same(order, line.Order);
+        Assert.Same(line, Assert.Single(order.Lines));
+        Assert.Equal(op == "Attach" ? EntityState.Unchanged : EntityState.Added, context.Entry(order).State);
+        Assert.Equal(EntityState.Unchanged, context.Entry(line).State);
+    }
+
+    [Fact]
+    public async Task A_join_row_whose_key_is_assigned_between_two_calls_connects_its_ends()
+    {
+        await using var tagged = new Rel.TaggedContext(Scripted.Options<Rel.TaggedContext>(new ScriptedSource()));
+        var article = new Rel.Article { Id = 1 };
+        var label = new Rel.Label { Id = 2 };
+        tagged.Attach(article);
+        tagged.Attach(label);
+        var link = new Rel.ArticleLabel();
+        tagged.Add(link);
+
+        (link.ArticleId, link.LabelId) = (1, 2);
+        tagged.Add(link);
+
+        Assert.Same(label, Assert.Single(article.Labels));
+        Assert.Same(article, Assert.Single(label.Articles));
+    }
+
+    [Theory]
+    [InlineData("Add")]
+    [InlineData("Update")]
+    [InlineData("=Added")]
+    public async Task An_entry_waiting_for_a_principals_key_still_takes_it(string op)
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(
+                    1,
+                    [
+                        [7],
+                    ]
+                )
+            ),
+            ScriptStep.Rows(new StatementResult(1)),
+            ScriptStep.Ok()
+        );
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source, chainedSaves: false));
+        var order = new Rel.Order { PlacedOn = Placed };
+        var line = new Rel.Line { LineNo = 1, Order = order };
+        context.Add(order);
+        context.Add(line);
+
+        Apply(context, line, op);
+
+        Assert.False(context.StateManager.Find(line)!.InKeyIndex);
+        Assert.Equal(2, await context.SaveChangesAsync());
+        Assert.Equal((7, 7), (order.Id, line.OrderId));
+        Assert.Same(order, line.Order);
+        Assert.Same(line, Assert.Single(order.Lines));
+        Assert.True(context.StateManager.Find(line)!.InKeyIndex);
+    }
+
+    [Theory]
+    [InlineData("Update")]
+    [InlineData("=Modified")]
+    public async Task A_settled_entry_waiting_for_a_principals_key_still_takes_it(string op)
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(
+                    1,
+                    [
+                        [5],
+                    ]
+                )
+            ),
+            ScriptStep.Rows(new StatementResult(1)),
+            ScriptStep.Ok()
+        );
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source, chainedSaves: false));
+        var first = new Rel.Customer { Id = 1 };
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        context.Attach(first);
+        context.Attach(order);
+        var fresh = new Rel.Customer { Name = "new" };
+        order.Customer = fresh;
+        context.StateManager.DetectChanges();
+
+        Apply(context, order, op);
+
+        Assert.Equal(2, await context.SaveChangesAsync());
+        Assert.Equal((5, 5), (fresh.Id, order.CustomerId));
+        Assert.Same(fresh, order.Customer);
+        Assert.Same(order, Assert.Single(fresh.Orders));
+        Assert.Empty(first.Orders);
+    }
+
+    [Theory]
+    [InlineData("Attach")]
+    [InlineData("=Unchanged")]
+    [InlineData("=Modified")]
+    public async Task A_waiting_entry_settles_once_its_principals_key_is_assigned(string op)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var order = new Rel.Order();
+        var line = new Rel.Line { LineNo = 1, Order = order };
+        context.Add(order);
+        context.Add(line);
+        Assert.Throws<InvalidOperationException>(() => Apply(context, line, op));
+        Assert.Equal(EntityState.Added, context.StateManager.Find(line)!.State);
+
+        order.Id = 7;
+        Apply(context, line, op);
+
+        Assert.Equal(7, line.OrderId);
+        InternalEntry entry = context.StateManager.Find(line)!;
+        Assert.Equal((op == "=Modified" ? EntityState.Modified : EntityState.Unchanged, true), (entry.State, entry.InKeyIndex));
+        Assert.Same(order, line.Order);
+        Assert.Same(line, Assert.Single(order.Lines));
+    }
+
+    public static TheoryData<bool, string, EntityState, string> TrackedChanges()
+    {
+        TheoryData<bool, string, EntityState, string> cases = [];
+        foreach (bool required in new[] { false, true })
+        {
+            foreach (string change in new[] { "reference", "collection", "key", "reference null", "collection removal" })
+            {
+                foreach (EntityState start in new[] { EntityState.Unchanged, EntityState.Modified })
+                {
+                    cases.Add(required, change, start, "Update");
+                    cases.Add(required, change, start, "=Modified");
+                    if (change != "key")
+                        cases.Add(required, change, start, "Attach");
+                }
+                cases.Add(required, change, EntityState.Added, "Add");
+                cases.Add(required, change, EntityState.Added, "Update");
+                cases.Add(required, change, EntityState.Added, "=Added");
+            }
+        }
+        return cases;
+    }
+
+    // The dependent 10 of principal 1 moves to principal 2, or leaves its principal, and a state change follows before any
+    // detection: the change is still there for the save, which writes it, and both sides agree afterwards.
+    [Theory]
+    [MemberData(nameof(TrackedChanges))]
+    public async Task A_state_change_keeps_a_pending_relationship_change(
+        bool required,
+        string change,
+        EntityState start,
+        string op
+    )
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using DbContext context = required
+            ? new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source))
+            : new Rel.TreeContext(Scripted.Options<Rel.TreeContext>(source));
+        IFamily family = required ? new Shop() : new Tree();
+        family.Track(context, start);
+        bool leaves = change is "reference null" or "collection removal";
+
+        family.Change(change);
+        family.Apply(context, op);
+        int written = await context.SaveChangesAsync();
+
+        Assert.False(family.FirstHoldsChild);
+        Assert.Equal(!leaves, family.SecondHoldsChild);
+        Assert.Equal(leaves ? null : 2, family.ParentId);
+        bool added = start == EntityState.Added;
+        if (leaves && required && added)
+        {
+            Assert.Equal((0, 0), (written, source.RoundTrips));
+            return;
+        }
+        Assert.Equal(1, written);
+        string sql = Assert.Single(source.Sent[0]);
+        Assert.StartsWith(
+            leaves && required ? "DELETE"
+                : added ? "INSERT"
+                : "UPDATE",
+            sql,
+            StringComparison.Ordinal
+        );
+        if (!(leaves && required))
+            Assert.Contains((ScalarKind.Int32, (object?)(leaves ? null : 2)), source.Parameters[0]);
+        Assert.Equal(leaves && required ? EntityState.Detached : EntityState.Unchanged, family.State(context));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Attach_takes_a_changed_key_as_the_rows(bool required)
+    {
+        var source = new ScriptedSource();
+        await using DbContext context = required
+            ? new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source))
+            : new Rel.TreeContext(Scripted.Options<Rel.TreeContext>(source));
+        IFamily family = required ? new Shop() : new Tree();
+        family.Track(context, EntityState.Modified);
+
+        family.Change("key");
+        family.Apply(context, "Attach");
+
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Equal((2, false, true), (family.ParentId, family.FirstHoldsChild, family.SecondHoldsChild));
+    }
+
+    [Fact]
+    public async Task A_refused_connection_restores_the_tracked_entry()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var order = new Rel.Order { Id = 10, CustomerId = 7 };
+        context.Attach(order);
+        var customer = new Rel.Customer { Orders = new ReadOnlyCollection<Rel.Order>([]) };
+        context.Add(customer);
+        InternalEntry entry = context.StateManager.Find(customer)!;
+
+        customer.Id = 7;
+        foreach (string op in new[] { "Add", "Attach", "=Modified" })
+        {
+            Assert.Throws<InvalidOperationException>(() => Apply(context, customer, op));
+
+            Assert.Equal((EntityState.Added, false), (entry.State, entry.InKeyIndex));
+            Assert.Null(entry.Snapshot);
+            Assert.Equal(0UL, entry.ToWrite[0]);
+            Assert.Null(order.Customer);
+        }
+        customer.Orders = [];
+        context.Add(customer);
+
+        Assert.True(entry.InKeyIndex);
+        Assert.Same(customer, order.Customer);
+        Assert.Same(order, Assert.Single(customer.Orders));
+    }
+
+    [Fact]
+    public async Task A_refused_entry_gets_the_key_it_held_back()
+    {
+        await using var context = new RegionContext(Scripted.Options<RegionContext>(new ScriptedSource()));
+        var left = new Left { Region = 1, Id = 5 };
+        var right = new Right { Region = 2, Id = 6 };
+        context.Attach(left);
+        context.Attach(right);
+        context.Attach(new Both { Id = 3 });
+        var refused = new Both
+        {
+            Id = 3,
+            Region = 9,
+            Left = left,
+            Right = right,
+        };
+
+        Assert.Throws<InvalidOperationException>(() => context.Add(refused));
+
+        Assert.Equal((9, 0, 0), (refused.Region, refused.LeftId, refused.RightId));
+    }
+
+    [Fact]
+    public async Task A_refused_snapshot_puts_a_copied_key_back()
+    {
+        await using var context = new RegionContext(Scripted.Options<RegionContext>(new ScriptedSource()));
+        var left = new Left { Region = 1, Id = 5 };
+        context.Attach(left);
+        var refused = new Both
+        {
+            Id = 3,
+            Region = 9,
+            Left = left,
+            Kind = (RegionKind)7,
+        };
+
+        Assert.Throws<InvalidOperationException>(() => context.Attach(refused));
+
+        Assert.Equal((9, 0), (refused.Region, refused.LeftId));
+        Assert.Null(context.StateManager.Find(refused));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deleted_entity_leaves_its_principals(bool dependentsFirst)
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1), new StatementResult(1)), ScriptStep.Ok());
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        var kept = new Rel.Order { Id = 11, CustomerId = 1 };
+        var passport = new Rel.Passport { Id = 20, CustomerId = 1 };
+        var customer = new Rel.Customer { Id = 1 };
+        foreach (
+            object entity in dependentsFirst ? (object[])[order, kept, passport, customer] : [customer, order, kept, passport]
+        )
+            context.StateManager.Track(TypeOf(context, entity), entity, TrackOperation.Attach);
+
+        context.Remove(order);
+        context.Remove(passport);
+        Assert.Equal(2, await context.SaveChangesAsync());
+
+        Assert.Same(kept, Assert.Single(customer.Orders));
+        Assert.Null(customer.Passport);
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Equal(2, context.StateManager.Entries.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deleted_graph_keeps_its_own_navigations(bool dependentsFirst)
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1), new StatementResult(1)), ScriptStep.Ok());
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        var customer = new Rel.Customer { Id = 1 };
+        foreach (object entity in dependentsFirst ? (object[])[order, customer] : [customer, order])
+            context.StateManager.Track(TypeOf(context, entity), entity, TrackOperation.Attach);
+
+        context.Remove(customer);
+        Assert.Equal(2, await context.SaveChangesAsync());
+
+        Assert.Empty(context.StateManager.Entries);
+        Assert.Same(order, Assert.Single(customer.Orders));
+        Assert.Same(customer, order.Customer);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deleted_entity_leaves_both_ends_of_its_joins(bool tagFirst)
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1), new StatementResult(1)), ScriptStep.Ok());
+        await using var blog = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(source));
+        var tag = new Rel.Tag { Id = 2 };
+        var post = new Rel.Post { Id = 1 };
+        if (tagFirst)
+            blog.Attach(tag);
+        post.Tags.Add(tag);
+        blog.Attach(post);
+        Assert.Same(post, Assert.Single(tag.Posts));
+
+        blog.Remove(post);
+        Assert.Equal(2, await blog.SaveChangesAsync());
+
+        Assert.Empty(tag.Posts);
+        Assert.Same(tag, Assert.Single(blog.StateManager.Entries).Entity);
+        Assert.Equal(0, await blog.SaveChangesAsync());
+
+        var rows = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using var tagged = new Rel.TaggedContext(Scripted.Options<Rel.TaggedContext>(rows));
+        var label = new Rel.Label { Id = 5 };
+        var article = new Rel.Article { Id = 4, Labels = [label] };
+        tagged.Attach(article);
+        var link = (Rel.ArticleLabel)Assert.Single(tagged.StateManager.Entries, e => e.Entity is Rel.ArticleLabel).Entity;
+
+        tagged.Remove(link);
+        Assert.Equal(1, await tagged.SaveChangesAsync());
+
+        Assert.Empty(article.Labels);
+        Assert.Empty(label.Articles);
+        Assert.Equal(0, await tagged.SaveChangesAsync());
+    }
+
+    [Theory]
+    [InlineData("Remove")]
+    [InlineData("=Deleted")]
+    [InlineData("=Detached")]
+    public async Task A_removed_added_entity_leaves_its_principals(string op)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var customer = new Rel.Customer { Id = 1 };
+        context.Attach(customer);
+        var pending = new Rel.Customer();
+        context.Add(pending);
+        foreach (Rel.Customer principal in new[] { customer, pending })
+        {
+            var order = new Rel.Order { Customer = principal };
+            var passport = new Rel.Passport { Customer = principal };
+            context.Add(order);
+            context.Add(passport);
+            Assert.Same(order, Assert.Single(principal.Orders));
+
+            Apply(context, order, op);
+            Apply(context, passport, op);
+
+            Assert.Empty(principal.Orders);
+            Assert.Null(principal.Passport);
+            Assert.Same(principal, order.Customer);
+        }
+        context.StateManager.DetectChanges();
+        Assert.Equal(2, context.StateManager.Entries.Count);
+
+        await using var blog = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var tag = new Rel.Tag { Id = 2 };
+        blog.Attach(tag);
+        foreach (int id in new[] { 0, 1 })
+        {
+            var post = new Rel.Post { Id = id, Tags = [tag] };
+            // The fix-up fills the other side of a join only once both keys are known.
+            if (id == 0)
+                tag.Posts.Add(post);
+            blog.Add(post);
+            Assert.Same(post, Assert.Single(tag.Posts));
+
+            Apply(blog, post, op);
+
+            Assert.Empty(tag.Posts);
+            Assert.Same(tag, Assert.Single(post.Tags));
+            Assert.Same(tag, Assert.Single(blog.StateManager.Entries).Entity);
+        }
+        blog.StateManager.DetectChanges();
+        Assert.Single(blog.StateManager.Entries);
+    }
+
+    [Fact]
+    public async Task A_pending_delete_does_not_come_back()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var order = new Rel.Order { Id = 10, CustomerId = 1 };
+        context.Attach(order);
+        context.Remove(order);
+        var customer = new Rel.Customer { Id = 1 };
+
+        context.Attach(customer);
+
+        Assert.Empty(customer.Orders);
+        Assert.Null(order.Customer);
+
+        await using var oneWay = new OneWayContext(Scripted.Options<OneWayContext>(new ScriptedSource()));
+        var leaf = new Leaf { Id = 10 };
+        var branch = new Branch { Id = 1, Leaves = [leaf] };
+        oneWay.Attach(branch);
+        branch.Leaves.Remove(leaf);
+
+        oneWay.Remove(leaf);
+
+        Assert.Empty(branch.Leaves);
+        oneWay.StateManager.DetectChanges();
+        Assert.Empty(branch.Leaves);
+        Assert.Equal(EntityState.Deleted, oneWay.Entry(leaf).State);
+    }
+
+    [Fact]
+    public async Task A_read_only_collection_does_not_stop_a_saved_delete()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source));
+        var order = new Rel.Order { Id = 10 };
+        var customer = new Rel.Customer { Id = 1, Orders = [order] };
+        context.Attach(customer);
+        customer.Orders = new ReadOnlyCollection<Rel.Order>([order]);
+
+        context.Remove(order);
+        Assert.Equal(1, await context.SaveChangesAsync());
+
+        Assert.Equal(EntityState.Detached, context.Entry(order).State);
+        Assert.Equal(0, await context.SaveChangesAsync());
+    }
+
+    private static void Apply<TEntity>(DbContext context, TEntity entity, string op)
+        where TEntity : class
+    {
+        switch (op)
+        {
+            case "Add":
+                context.Add(entity);
+                break;
+            case "Attach":
+                context.Attach(entity);
+                break;
+            case "Update":
+                context.Update(entity);
+                break;
+            case "Remove":
+                context.Remove(entity);
+                break;
+            default:
+                context.Entry(entity).State = Enum.Parse<EntityState>(op[1..]);
+                break;
+        }
+    }
+
     private static CompositeKey Key(int orderId, int lineNo) => new([ScalarValue.From(orderId), ScalarValue.From(lineNo)]);
 
     private static List<Rel.Customer> AttachAll(Rel.ShopContext context, List<Rel.Customer> customers)
@@ -300,4 +832,206 @@ public sealed class FixupTests
                 Total = (decimal)row[3]!,
             }),
         ];
+
+    private static RuntimeEntityType TypeOf(DbContext context, object entity) =>
+        context.GetModel().FindEntityType(entity.GetType())!;
+
+    /// <summary>Principals 1 and 2 and a dependent 10 of the first, of an optional or a required relationship.</summary>
+    private interface IFamily
+    {
+        int? ParentId { get; }
+
+        bool FirstHoldsChild { get; }
+
+        bool SecondHoldsChild { get; }
+
+        void Track(DbContext context, EntityState start);
+
+        void Change(string change);
+
+        void Apply(DbContext context, string op);
+
+        EntityState State(DbContext context);
+    }
+
+    private sealed class Tree : IFamily
+    {
+        private readonly Rel.Folder first = new() { Id = 1 };
+        private readonly Rel.Folder second = new() { Id = 2 };
+        private readonly Rel.Folder child = new() { Id = 10, ParentId = 1 };
+
+        public int? ParentId =>
+            child.ParentId is { } id && child.Parent?.Id == id ? id
+            : child.Parent is null ? child.ParentId
+            : -1;
+
+        public bool FirstHoldsChild => first.Children.Contains(child) || child.Parent == first;
+
+        public bool SecondHoldsChild => second.Children.Contains(child) && child.Parent == second;
+
+        public void Track(DbContext context, EntityState start)
+        {
+            context.Attach(first);
+            context.Attach(second);
+            context.Entry(child).State = start;
+            Assert.Same(first, child.Parent);
+        }
+
+        public void Change(string change)
+        {
+            switch (change)
+            {
+                case "reference":
+                    child.Parent = second;
+                    break;
+                case "collection":
+                    first.Children.Remove(child);
+                    second.Children.Add(child);
+                    break;
+                case "key":
+                    child.ParentId = 2;
+                    break;
+                case "reference null":
+                    child.Parent = null;
+                    break;
+                default:
+                    first.Children.Remove(child);
+                    break;
+            }
+        }
+
+        public void Apply(DbContext context, string op) => FixupTests.Apply(context, child, op);
+
+        public EntityState State(DbContext context) => context.Entry(child).State;
+    }
+
+    private sealed class Shop : IFamily
+    {
+        private readonly Rel.Customer first = new() { Id = 1 };
+        private readonly Rel.Customer second = new() { Id = 2 };
+        private readonly Rel.Order child = new()
+        {
+            Id = 10,
+            CustomerId = 1,
+            PlacedOn = Placed,
+        };
+
+        // A deleted orphan keeps its key, so a lost reference counts as no parent.
+        public int? ParentId =>
+            child.Customer is null ? null
+            : child.Customer.Id == child.CustomerId ? child.CustomerId
+            : -1;
+
+        public bool FirstHoldsChild => first.Orders.Contains(child) || child.Customer == first;
+
+        public bool SecondHoldsChild => second.Orders.Contains(child) && child.Customer == second;
+
+        public void Track(DbContext context, EntityState start)
+        {
+            context.Attach(first);
+            context.Attach(second);
+            context.Entry(child).State = start;
+            Assert.Same(first, child.Customer);
+        }
+
+        public void Change(string change)
+        {
+            switch (change)
+            {
+                case "reference":
+                    child.Customer = second;
+                    break;
+                case "collection":
+                    first.Orders.Remove(child);
+                    second.Orders.Add(child);
+                    break;
+                case "key":
+                    child.CustomerId = 2;
+                    break;
+                case "reference null":
+                    child.Customer = null!;
+                    break;
+                default:
+                    first.Orders.Remove(child);
+                    break;
+            }
+        }
+
+        public void Apply(DbContext context, string op) => FixupTests.Apply(context, child, op);
+
+        public EntityState State(DbContext context) => context.Entry(child).State;
+    }
+
+    public sealed class Branch
+    {
+        public int Id { get; set; }
+
+        public List<Leaf> Leaves { get; set; } = [];
+    }
+
+    public sealed class Leaf
+    {
+        public int Id { get; set; }
+
+        public int? BranchId { get; set; }
+    }
+
+    /// <summary>A collection whose dependents have no navigation back.</summary>
+    public sealed class OneWayContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Branch>().HasMany(b => b.Leaves).WithOne().HasForeignKey(l => l.BranchId);
+            modelBuilder.Entity<Leaf>();
+        }
+    }
+
+    public sealed class Left
+    {
+        public int Region { get; set; }
+
+        public int Id { get; set; }
+    }
+
+    public sealed class Right
+    {
+        public int Region { get; set; }
+
+        public int Id { get; set; }
+    }
+
+    public enum RegionKind
+    {
+        None,
+    }
+
+    public sealed class Both
+    {
+        public int Id { get; set; }
+
+        public int Region { get; set; }
+
+        public int LeftId { get; set; }
+
+        public int RightId { get; set; }
+
+        public RegionKind Kind { get; set; }
+
+        public Left? Left { get; set; }
+
+        public Right? Right { get; set; }
+    }
+
+    /// <summary>Two composite foreign keys that share the column <c>Region</c>.</summary>
+    public sealed class RegionContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Left>().HasKey(nameof(FixupTests.Left.Region), nameof(FixupTests.Left.Id));
+            modelBuilder.Entity<Right>().HasKey(nameof(FixupTests.Right.Region), nameof(FixupTests.Right.Id));
+            modelBuilder.Entity<Both>().Property(b => b.Kind).HasConversion<string>();
+            modelBuilder.Entity<Both>().HasOne(b => b.Left).WithMany().HasForeignKey(nameof(Both.Region), nameof(Both.LeftId));
+            modelBuilder.Entity<Both>().HasOne(b => b.Right).WithMany().HasForeignKey(nameof(Both.Region), nameof(Both.RightId));
+        }
+    }
 }
