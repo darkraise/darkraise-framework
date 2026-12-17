@@ -244,15 +244,16 @@ internal sealed class CssTokenizer
     // §4.3.4.
     private CssToken ConsumeNumeric()
     {
+        bool signed = Current is '+' or '-';
         (double value, bool isInteger) = ConsumeNumber();
         if (StartsIdentSequence(Current, At(1), At(2)))
-            return CssToken.Dimension(value, isInteger, ConsumeIdentSequence());
+            return CssToken.Dimension(value, isInteger, ConsumeIdentSequence(), signed);
         if (Current == '%')
         {
             _pos++;
             return CssToken.Percentage(value, isInteger);
         }
-        return CssToken.Number(value, isInteger);
+        return CssToken.Number(value, isInteger, signed);
     }
 
     // §4.3.12.

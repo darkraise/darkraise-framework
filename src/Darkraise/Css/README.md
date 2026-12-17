@@ -1,7 +1,7 @@
 # Darkraise.Css
 
-CSS for the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`): syntax and values so far; selectors, the
-cascade and computed style follow in the same namespace. It references only the BCL.
+CSS for the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`): syntax, values and selectors so far; the
+cascade and computed style follow in the same namespace. It references only the BCL and `Darkraise.Text.Html`.
 
 ## Parsing a style sheet
 
@@ -66,3 +66,37 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   `clip-path` shapes other than `inset()`, `subgrid`, `attr()` and `counter()` in `content`, gradient interpolation
   spaces, polar `color-mix()` spaces and the system fonts of `font`.
 - `@font-face` descriptors are `CssDescriptors.Parse`; `unicode-range` is accepted and covers every character.
+
+## Selectors
+
+`CssSelector.Parse` reads a selector list of Selectors Level 4 and `HtmlSelectorExtensions` gives the DOM's queries
+over `Darkraise.Text.Html` nodes; the parser and matcher are internal in `Css/Selectors`
+(`Darkraise.Css.Selectors`), where the cascade also reads specificity and nested rules.
+
+```csharp
+HtmlDocument document = HtmlDocument.Parse("<ul><li>a</li><li class=done>b</li><li>c</li></ul>");
+HtmlElement done = document.QuerySelector("ul > li.done")!;
+IReadOnlyList<HtmlElement> odd = document.QuerySelectorAll("li:nth-child(odd)");
+bool matches = done.Matches(":is(.done, .todo):nth-child(2)");
+HtmlElement? list = done.Closest("ul:has(> li.done)");
+CssSelector open = CssSelector.Parse("li:not(.done)");
+```
+
+- Selectors: type, universal (with `*|` and `|`), class, id, attribute (every operator, the `i` flag), the four
+  combinators, `&`, `:is() :where() :not() :has()`, `:nth-child() :nth-last-child()` (with `of`),
+  `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
+  :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
+  :disabled :enabled`; pseudo-elements `::before ::after ::marker ::placeholder ::selection ::backdrop`, the legacy
+  `:before` and `:after`. `::first-line`, `::first-letter` and `::-webkit-` names keep a rule valid and never match,
+  as in Chrome; any other unknown name makes the selector invalid.
+- Chrome 150 gives the same verdict and the same matches for every case of
+  `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
+  document in no-quirks mode (the HTML parser keeps no quirks mode); the values of the HTML standard's listed
+  attributes (`type`, `lang`, `rel`, …) compare without ASCII case.
+- Outside a page no element is hovered, active, focused or targeted, and `:checked` reads the markup (`checked`,
+  and an option's selectedness); the page runtime supplies them through the internal `SelectorContext`.
+- `:scope` is the queried element, or the document's root element for a document, a style sheet and
+  `CssSelector.Matches`; `&` outside a nested rule is `:scope`.
+- Untrusted input is bounded: `:is()`, `:where()`, `:not()`, `:has()` and `of` lists nest 32 deep, and one complex
+  selector holds at most 512 simple selectors, counted through its lists and `&`; past either it is invalid (a
+  forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match.

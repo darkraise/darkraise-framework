@@ -1,5 +1,7 @@
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -17,6 +19,7 @@ internal static class CssChecks
     {
         checks.Add(new("Css/Syntax", "StyleSheet parses rules, nesting, at-rules and malformed declarations", Parse));
         checks.Add(new("Css/Values", "Declarations parse by their grammars: shorthands, calc(), colours, gradients", Values));
+        checks.Add(new("Css/Selectors", "Selectors parse, match, nest and rank: combinators, :has(), nth, states", Selectors));
     }
 
     private static void Parse(CheckContext context)
@@ -81,5 +84,33 @@ internal static class CssChecks
         var images = (CssValueList)parsed[3].Values.First(v => v.Property.Name == "background-image").Value;
         context.Require(images.Items[0] is CssGradient { SideX: 1 }, "the gradient was not read");
         context.Require(parsed[5].Values.Count == 10, $"font set {parsed[5].Values.Count} longhands, not 10");
+    }
+
+    private static void Selectors(CheckContext context)
+    {
+        HtmlDocument document = HtmlDocument.Parse(
+            "<main><ul class=list><li>a</li><li class=done>b</li><li>c</li></ul><p id=note lang=en-GB>n</p></main>"
+        );
+        string Texts(string selector) => string.Join(" ", document.QuerySelectorAll(selector).Select(e => e.InnerText));
+
+        context.Require(Texts("ul > li:nth-child(2n+1)") == "a c", $"nth-child gave '{Texts("ul > li:nth-child(2n+1)")}'");
+        context.Require(Texts("li.done ~ li, :is(#note)[lang|=en]") == "c n", "the sibling or attribute selector failed");
+        context.Require(Texts("ul:has(> .done) li:not(.done):last-child") == "c", ":has() or :not() failed");
+        context.Require(document.GetElementById("note")!.Closest("main:has(ul)") is not null, "closest() failed");
+        context.Require(!CssSelector.TryParse("li:nth-child(2n 1), p", out _), "an invalid An+B was accepted");
+
+        var hover = new SelectorContext { Hovered = document.QuerySelector("li.done") };
+        context.Require(
+            CssSelector.Parse("ul:hover").Matches(document.QuerySelector("ul")!, hover),
+            ":hover missed the ancestor"
+        );
+
+        StyleSheet sheet = StyleSheet.Parse(".list, #note { > li { } }");
+        var outer = (CssStyleRule)sheet.Rules[0];
+        CssSelector parent = CssSelector.ParseRule(outer.Prelude, parent: null)!;
+        CssSelector nested = CssSelector.ParseRule(((CssStyleRule)outer.Rules[0]).Prelude, parent)!;
+        CssSpecificity specificity = nested.Selectors[0].Specificity;
+        context.Require(nested.ToString() == "& > li", $"the nested rule read as '{nested}'");
+        context.Require(specificity == new CssSpecificity(1, 0, 1), $"specificity {specificity}");
     }
 }

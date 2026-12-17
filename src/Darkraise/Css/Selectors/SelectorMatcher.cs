@@ -1,0 +1,183 @@
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Css.Selectors;
+
+internal static class SelectorMatcher
+{
+    // Beyond a plain failure, a result says no other candidate further up can match either, which keeps a descendant
+    // or subsequent-sibling walk from trying every ancestor again for each one tried below it (WebKit's
+    // SelectorChecker does the same).
+    private enum Result
+    {
+        Matches,
+        FailsLocally,
+        FailsAllSiblings,
+        FailsCompletely,
+    }
+
+    internal static bool Matches(
+        ComplexSelector selector,
+        HtmlElement element,
+        SelectorContext context,
+        HtmlElement? anchor = null
+    ) => Match(selector, selector.Compounds.Length - 1, element, context, anchor) == Result.Matches;
+
+    // An argument list's result for an element, kept while an outer list is evaluated: a list inside a list is then
+    // evaluated once per element, where a nest of :is() with descendant combinators would otherwise try every chain of
+    // ancestors. Within one evaluation the document and the context do not change, and no list reads the anchor
+    // (only a :has() argument's first compound does, and that list is never matched as a whole).
+    [ThreadStatic]
+    private static int t_listDepth;
+
+    [ThreadStatic]
+    private static Dictionary<(ComplexSelector[] List, HtmlElement Element), bool>? t_known;
+
+    // Whether the element matches one selector of an argument list (:is(), :where(), :not(), &, of).
+    internal static bool MatchesAny(
+        ComplexSelector[] selectors,
+        HtmlElement element,
+        SelectorContext context,
+        HtmlElement? anchor
+    )
+    {
+        if (TryRecall(selectors, element, out bool known))
+            return known;
+        bool result = false;
+        t_listDepth++;
+        try
+        {
+            foreach (ComplexSelector selector in selectors)
+                if (Matches(selector, element, context, anchor))
+                {
+                    result = true;
+                    break;
+                }
+        }
+        finally
+        {
+            Leave();
+        }
+        Remember(selectors, element, result);
+        return result;
+    }
+
+    private static bool TryRecall(ComplexSelector[] list, HtmlElement element, out bool known)
+    {
+        known = false;
+        return t_listDepth > 0 && t_known is not null && t_known.TryGetValue((list, element), out known);
+    }
+
+    private static void Leave()
+    {
+        if (--t_listDepth != 0 || t_known is not { Count: > 0 } known)
+            return;
+        // Clear() costs the whole capacity: a table grown by one large evaluation is dropped, not kept for the next.
+        if (known.Count > 256)
+            t_known = null;
+        else
+            known.Clear();
+    }
+
+    private static void Remember(ComplexSelector[] list, HtmlElement element, bool result)
+    {
+        if (t_listDepth > 0)
+            (t_known ??= [])[(list, element)] = result;
+    }
+
+    private static Result Match(
+        ComplexSelector selector,
+        int index,
+        HtmlElement element,
+        SelectorContext context,
+        HtmlElement? anchor
+    )
+    {
+        foreach (SimpleSelector simple in selector.Compounds[index])
+            if (!simple.Matches(element, context, anchor))
+                return Result.FailsLocally;
+        if (index == 0)
+            return Result.Matches;
+
+        switch (selector.Combinators[index - 1])
+        {
+            case Combinator.Descendant:
+                for (HtmlElement? ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+                {
+                    Result result = Match(selector, index - 1, ancestor, context, anchor);
+                    if (result is Result.Matches or Result.FailsCompletely)
+                        return result;
+                }
+                return Result.FailsCompletely;
+            case Combinator.Child:
+                return element.ParentElement is { } parent
+                    ? Match(selector, index - 1, parent, context, anchor)
+                    : Result.FailsCompletely;
+            case Combinator.NextSibling:
+                return element.PreviousElementSibling is { } previous
+                    ? Match(selector, index - 1, previous, context, anchor)
+                    : Result.FailsAllSiblings;
+            default:
+                for (
+                    HtmlElement? sibling = element.PreviousElementSibling;
+                    sibling is not null;
+                    sibling = sibling.PreviousElementSibling
+                )
+                {
+                    Result result = Match(selector, index - 1, sibling, context, anchor);
+                    if (result != Result.FailsLocally)
+                        return result;
+                }
+                return Result.FailsAllSiblings;
+        }
+    }
+
+    // :has(): some element the relative selector reaches from the anchor matches it.
+    internal static bool HasRelative(ComplexSelector[] selectors, HtmlElement anchor, SelectorContext context)
+    {
+        if (TryRecall(selectors, anchor, out bool known))
+            return known;
+        bool result;
+        t_listDepth++;
+        try
+        {
+            result = HasRelativeOnce(selectors, anchor, context);
+        }
+        finally
+        {
+            Leave();
+        }
+        Remember(selectors, anchor, result);
+        return result;
+    }
+
+    private static bool HasRelativeOnce(ComplexSelector[] selectors, HtmlElement anchor, SelectorContext context)
+    {
+        foreach (ComplexSelector selector in selectors)
+        {
+            bool reachesDown = false;
+            foreach (Combinator combinator in selector.Combinators)
+                reachesDown |= combinator is Combinator.Descendant or Combinator.Child;
+
+            if (selector.Combinators[0] is Combinator.Descendant or Combinator.Child)
+            {
+                foreach (HtmlElement candidate in anchor.DescendantElements())
+                    if (Matches(selector, candidate, context, anchor))
+                        return true;
+                continue;
+            }
+
+            for (HtmlElement? sibling = anchor.NextElementSibling; sibling is not null; sibling = sibling.NextElementSibling)
+            {
+                if (Matches(selector, sibling, context, anchor))
+                    return true;
+                if (reachesDown)
+                    foreach (HtmlElement candidate in sibling.DescendantElements())
+                        if (Matches(selector, candidate, context, anchor))
+                            return true;
+                if (selector.Combinators is [Combinator.NextSibling])
+                    break;
+            }
+        }
+        return false;
+    }
+}

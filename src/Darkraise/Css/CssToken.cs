@@ -23,16 +23,27 @@ public sealed class CssToken : CssComponentValue
     internal static readonly CssToken BadString = new(CssTokenKind.BadString);
     internal static readonly CssToken BadUrl = new(CssTokenKind.BadUrl);
 
-    private CssToken(CssTokenKind kind, string value = "", double number = 0, string unit = "", bool flag = false)
+    private CssToken(
+        CssTokenKind kind,
+        string value = "",
+        double number = 0,
+        string unit = "",
+        bool flag = false,
+        bool signed = false
+    )
     {
         Kind = kind;
         Value = value;
         NumericValue = number;
         Unit = unit;
         _flag = flag;
+        HasSign = signed;
     }
 
     private readonly bool _flag;
+
+    // An+B (CSS Syntax §6.2) tells a signed integer from a signless one; the value alone cannot.
+    internal bool HasSign { get; }
 
     /// <summary>Gets the token's type.</summary>
     public CssTokenKind Kind { get; }
@@ -70,11 +81,12 @@ public sealed class CssToken : CssComponentValue
     internal static CssToken Delim(string character) =>
         character.Length == 1 && character[0] < 128 ? AsciiDelims[character[0]] : new(CssTokenKind.Delim, character);
 
-    internal static CssToken Number(double value, bool isInteger) => new(CssTokenKind.Number, number: value, flag: isInteger);
+    internal static CssToken Number(double value, bool isInteger, bool signed = false) =>
+        new(CssTokenKind.Number, number: value, flag: isInteger, signed: signed);
 
     internal static CssToken Percentage(double value, bool isInteger) =>
         new(CssTokenKind.Percentage, number: value, flag: isInteger);
 
-    internal static CssToken Dimension(double value, bool isInteger, string unit) =>
-        new(CssTokenKind.Dimension, number: value, unit: unit, flag: isInteger);
+    internal static CssToken Dimension(double value, bool isInteger, string unit, bool signed = false) =>
+        new(CssTokenKind.Dimension, number: value, unit: unit, flag: isInteger, signed: signed);
 }

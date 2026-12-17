@@ -68,6 +68,28 @@ public sealed class CssParseTargetTests
         Assert.True(verdict.HeapBytes > input.Length, $"the input allocated only {verdict.HeapBytes} bytes");
     }
 
+    // Selectors at the 1 MiB cap, each closed by a block so the target parses and matches them: one compound of
+    // classes, one complex selector of compounds, a list of half a million selectors, argument lists nested past the
+    // cap, and nesting selectors that double per nested rule.
+    [Theory]
+    [InlineData("", ".a", "{}")]
+    [InlineData("", "a ", "{}")]
+    [InlineData("", "a,", "a{}")]
+    [InlineData("", ":is(a,", "{}")]
+    [InlineData("", ":has(a ", "{}")]
+    [InlineData(".a", "{& &", "")]
+    public void The_peak_selectors_pass_within_the_heap_ceiling(string prefix, string unit, string suffix)
+    {
+        var css = new StringBuilder(prefix);
+        while (css.Length < CssParseTarget.MaxFileBytes - unit.Length - suffix.Length)
+            css.Append(unit);
+        css.Append(suffix);
+
+        FuzzVerdict verdict = Evaluate(Encoding.ASCII.GetBytes(css.ToString()));
+
+        Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
+    }
+
     private static FuzzVerdict Evaluate(byte[] input)
     {
         using var oracle = new FuzzOracle();

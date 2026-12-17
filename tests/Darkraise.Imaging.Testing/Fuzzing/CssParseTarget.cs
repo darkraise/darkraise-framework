@@ -1,11 +1,14 @@
 using System.Text;
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>css-parse</c> target: the input, read as UTF-8, is parsed as a style sheet under the default
-/// <see cref="CssLimits"/>, and every rule, declaration and component value of the result is visited.
+/// <see cref="CssLimits"/>, and every rule, declaration and component value of the result is visited; every style
+/// rule's selector is parsed, nested rules under their parent's, and matched against each element of a small page.
 /// </summary>
 /// <remarks>
 /// The parser recovers from any malformed CSS, so any exception is a crash. The nesting cap bounds its recursion; a
@@ -44,6 +47,47 @@ public static class CssParseTarget
 
         StyleSheet sheet = StyleSheet.Parse(css, null, context.CancellationToken);
         _ = Visit(sheet.Rules);
+        MatchSelectors(sheet.Rules, parent: null, context.CancellationToken);
+    }
+
+    private static readonly HtmlElement[] PageElements =
+    [
+        .. HtmlDocument
+            .Parse(
+                "<main id=m class='a b' lang=en-GB><ul><li>1</li><li class=a hidden>2</li></ul>"
+                    + "<p><input type=checkbox checked><select><option>x</option></select></p><div></div></main>"
+            )
+            .DescendantElements(),
+    ];
+
+    private static readonly SelectorContext PageState = new()
+    {
+        Hovered = PageElements[^1],
+        Focused = PageElements[^3],
+        FocusVisible = true,
+        Target = PageElements[5],
+    };
+
+    private static void MatchSelectors(IReadOnlyList<CssRule> rules, CssSelector? parent, CancellationToken cancellationToken)
+    {
+        foreach (CssRule rule in rules)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (rule)
+            {
+                case CssStyleRule style:
+                    if (CssSelector.ParseRule(style.Prelude, parent) is not { } selector)
+                        break;
+                    foreach (HtmlElement element in PageElements)
+                        _ = selector.Matches(element, PageState);
+                    _ = selector.ToString();
+                    MatchSelectors(style.Rules, selector, cancellationToken);
+                    break;
+                case CssAtRule at:
+                    MatchSelectors(at.Rules, parent, cancellationToken);
+                    break;
+            }
+        }
     }
 
     private static int Visit(IReadOnlyList<CssRule> rules)
