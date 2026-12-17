@@ -597,7 +597,10 @@ The AVIF container writer under `src/Darkraise/Imaging/Codecs/Avif/Container/` i
 `src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`), and the HEIF layer's colour conversion
 `src/Darkraise/Imaging/Codecs/Heif/YuvToRgb.cs` and `YuvToRgb.Vector.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`,
 `src/read.c`), and the HEIF layer's `HeifImageReader.cs` and `HeifImageComposer.cs` (`src/read.c`) and
-`HeifTransformReader.cs` (`src/avif.c`, `src/utils.c`, `src/exif.c`). Those files of libavif are distributed
+`HeifTransformReader.cs` (`src/avif.c`, `src/utils.c`, `src/exif.c`), and the AVIF decoder's container readers
+`src/Darkraise/Imaging/Codecs/Avif/Container/AvifReader.cs` and `AvifTrackReader.cs` and its
+`src/Darkraise/Imaging/Codecs/Avif/AvifImage.cs` (`src/read.c`) and
+`src/Darkraise/Imaging/Codecs/Avif/Av1/Decoding/Av1ItemDecoder.cs` (`src/codec_aom.c`). Those files of libavif are distributed
 under this licence (the first section of its `LICENSE` file):
 
 Copyright 2019 Joe Drago. All rights reserved.
