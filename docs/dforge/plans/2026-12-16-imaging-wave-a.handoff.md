@@ -17,7 +17,8 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `f94c61615` (part 7a); nothing pushed.
+  `b2c1de168` (the filters' scratch planes charged to `JxlDecodeBudget`, from a security review of part 7a) and
+  `f94c61615` (part 7a); nothing pushed. Stage scratch buffers go through the budget and are released after use.
 - Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-29 done (29 = JPEG XL phase 6, `594b42e9d`);
   phase 30 (JPEG XL phase 7) is `(building from 594b42e)` in both plans. Part 7a (Gaborish, EPF) is committed; 7b is
   next, session 24 (sessions run one behind the plan's list since phase 29 took three; the run's cap is planned plus
