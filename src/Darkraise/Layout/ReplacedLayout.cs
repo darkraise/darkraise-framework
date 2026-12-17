@@ -160,7 +160,11 @@ internal static class ReplacedLayout
                 float columns = MathF.Ceiling(SizeAttribute(element, "cols", 20) * charWidth - 1f / 128);
                 return (columns + ScrollbarWidth, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
             case ReplacedKind.Select:
-                return (MathF.Ceiling(WidestOption(element, font, context) - 1f / 128) + SelectArrow, font.LineHeight + 2, null);
+                return (
+                    MathF.Ceiling(WidestOption(element, font, context) - 1f / 128) + SelectArrow,
+                    font.NormalLineHeight + 2,
+                    null
+                );
             default:
                 int rows = SizeAttribute(element, "size", 0) is > 1 and var n ? n : 4;
                 return (
@@ -180,8 +184,9 @@ internal static class ReplacedLayout
                 return box.Height;
             case ReplacedKind.TextField or ReplacedKind.Select:
                 FontInfo font = context.FontOf(box.Style);
-                float inner = box.Replaced == ReplacedKind.Select ? font.LineHeight + 2 : font.LineHeight;
-                float above = font.Ascent + BoxStyles.Snap((font.LineHeight - font.Ascent - font.Descent) / 2);
+                float line = box.Replaced == ReplacedKind.Select ? font.NormalLineHeight : font.LineHeight;
+                float inner = box.Replaced == ReplacedKind.Select ? line + 2 : line;
+                float above = font.Ascent + BoxStyles.Snap((line - font.Ascent - font.Descent) / 2);
                 float lead = box.Replaced == ReplacedKind.Select ? 1 : 0;
                 // The inner editor is centred in a taller box.
                 return box.ContentTop + BoxStyles.Snap((box.ContentHeight - inner) / 2) + lead + above;

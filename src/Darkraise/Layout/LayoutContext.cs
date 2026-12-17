@@ -16,7 +16,11 @@ internal readonly record struct FontInfo(
     float Descent,
     float LineHeight,
     float Size
-);
+)
+{
+    // The line height `normal` gives: what a drop-down select is sized by, whatever its line-height.
+    internal float NormalLineHeight => Ascent + Descent + MathF.Floor(Metrics.LineGap + 0.5f);
+}
 
 /// <summary>What one layout pass shares: the measurer, the breaker, the viewport and the fonts resolved so far.</summary>
 internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker, float viewportWidth, float viewportHeight)
