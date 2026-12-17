@@ -57,6 +57,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "jxl-header",
         "serving",
         "avif-encode",
+        "avif-decode",
+        "av1-frame",
         "font-sfnt",
         "font-woff2",
         "font-charstrings",

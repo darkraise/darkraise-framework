@@ -1022,6 +1022,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.av1-frame",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/av1-frame/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.avif-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/avif-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.avif-encode",
       "kind": "corpus",
       "requirementIds": [

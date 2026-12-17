@@ -131,6 +131,26 @@ undamaged conformance cases of at most 4,096 bytes in ordinal order of their ids
 other seeds are the corpus's `small`, `malformed` and, for the two that read them, `synthetic` folders, and the W3C's WOFF
 and WOFF2 files.
 
+## The AVIF targets
+
+`avif-decode` reads a selector byte before the file: `selector % 3` picks the native format, a BGRA choice or the
+top-left-quarter region, `(selector / 3) % 2` applies film grain, and `selector / 6` even decodes every frame, odd the
+frame `(selector / 12) % FrameCount` alone. It decodes under D14's limits of the AVIF plan (1,048,576 pixels, 4 frames,
+64 items, 1 MiB an item and in all, 64 MiB decompressed) and fails an input, outside the three expected exceptions,
+when the decode's frame count, animation or pixel format differs from Identify's or a frame sink's protocol is broken.
+Its seeds are the `conformance/avif-decode` cases and `seeds/fuzz-worst.avif`.
+
+`av1-frame` feeds the AV1 decoder directly: a selector byte (`selector % 2` odd skips film grain, `(selector / 2) % 4`
+is the operating point), then OBUs without their `obu_size` field, separated by `AV1|`. The target writes each OBU's
+size from its record's length, so a mutation that changes a payload's length still reaches the frame decoder, and
+decodes the stream as one temporal unit under `avif-decode`'s limits. Its `seeds/` hold every `conformance/av1-streams`
+case of at most 16 KB in that form (the first eight temporal units, selector 0, the case's path under `cases/` with
+`--` for `/`), so its campaign fetches no LFS object, and `fuzz-worst.av1`.
+
+Each store's starting `corpus/` holds 16 inputs of at most 4,096 bytes in ordinal order of their names: `avif-decode`
+cases that decode, behind selector 3 (`<case id>-s3`), and `av1-frame` seeds. The remarks of `AvifDecodeTarget.cs` and
+`Av1FrameTarget.cs` record the peak inputs' measurements. `serving` serves an AVIF source under `avif-decode`'s limits.
+
 ## Running a campaign
 
 ```bash
@@ -146,13 +166,14 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, and the
    `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, and the
    `conformance/icc` profiles and malformed list for `icc-profile`, and the small `conformance/fonts` cases for the three
-   font targets (see above); no other target is seeded. `png-decode` also
+   font targets (see above), and the `conformance/avif-decode` cases for `avif-decode`; no other target is seeded from LFS
+   (`av1-frame` starts from its store's `seeds/` alone). `png-decode` also
    starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so
    the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its limits admit),
    `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation), each of the
-   five simple-format targets, `icc-profile` and the font targets from its own (see above). `run.py` writes each seed of the four
-   selector targets (`png-decode`, `gif-decode`, `webp-decode`, `ico-decode`) three times, behind selector bytes 3, 4
-   and 5; every other target's seeds are written unchanged.
+   five simple-format targets, `icc-profile`, the font targets and the AVIF targets from its own (see above). `run.py` writes each seed of the five
+   selector targets (`png-decode`, `gif-decode`, `webp-decode`, `ico-decode`, `avif-decode`) three times, behind
+   selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.

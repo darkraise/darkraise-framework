@@ -405,7 +405,7 @@ Delivers: asked 1-4 · Changes: `Container/AvifReader.cs`, `AvifTrackReader.cs`,
   it); the `avif` probe row is measured once by hand under the memory cap, `MemoryProbeTests` running in the push
   run's `serving-memory` job.
 
-### Phase 11: Untrusted input, fuzz, notices, documentation
+### Phase 11: Untrusted input, fuzz, notices, documentation (building from 30dadc2)
 Delivers: asked 5, 6, 8, 9, 10 (13 with decision 3) · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/`
 (`AvifDecodeTarget.cs`, `Av1FrameTarget.cs`, `FuzzTargets.cs`, `ServingTarget.cs`), `tests/assets/verification/fuzz/
 avif-decode/`, `fuzz/av1-frame/`, `register.json`, `ci.yml`, tests (`AvifMalformedTests`, `AvifLimitsTests`,
@@ -780,3 +780,24 @@ may each take two sessions, split at the handoff.
 - 2026-12-17 · phase 10 · `AvifConformanceTests` compares an item's grain-free planes with its `av1-streams` payload
   only at operating point 0, because the bare OBU stream carries no `a1op` and its references are dav1d's at op 0
   (quebec's payload decodes to 1436x730, the item at op 2 to 360x182).
+- 2026-12-17 · phase 11 · Split at the context budget: 11a (this session) adds the fuzz targets, their stores, seeds,
+  peak inputs, register entries and `ci.yml` lines, and `ServingTarget`'s AVIF limits; 11b adds `AvifMalformedTests`,
+  `AvifLimitsTests`, `AvifCancellationTests`, `AvifThreadingTests` (drafts, not yet compiled, in the git-ignored
+  `2026-12-16-avif-decode.11b-drafts/`), notices, `PortedFileHeaderTests`, `AvifPortOriginTests`, the README,
+  `ReadmeAvifDecodeTests`, the AOT decode checks, CLAUDE.md and the benchmark row, then runs the phase's check.
+- 2026-12-17 · phase 11 · `avif-decode` follows `png-decode`'s selector (`% 3` mode, `/ 3 % 2` film grain on, so the
+  campaign's seed selectors 3, 4 and 5 apply grain, `/ 6` every frame or `/ 12` one); `run.py` lists it among the
+  selector targets. `av1-frame`'s input is a selector byte (`% 2` grain off, `/ 2 % 4` operating point) and OBUs without
+  `obu_size`, separated by `AV1|`; the target writes each size from the record's length (D14's rewrite) and decodes one
+  temporal unit through `Av1Decoder` with a `HeifDecodeBudget` and no refund. Its seeds are every `av1-streams` case of
+  at most 16 KB in that form (first eight units, selector 0), committed in its store, so its campaign fetches no LFS
+  object and `ci.yml` gives it a seed line only.
+- 2026-12-17 · phase 11 · Peak inputs, found by measurement in Release: `fuzz-worst.avif` is four 1024x1024 12-bit
+  4:2:2 key frames with alpha and restoration (584,424 bytes, 1.3 s, 119 MB requested); 4:4:4 (48 MB of working
+  memory a frame) and two-frame samples are refused by the 64 MiB charge sooner. `fuzz-worst.av1` is eight 512x512
+  12-bit 4:2:0 key frames with grain parameters behind selector 1 (0.45 s), since eight frames fill the charge and
+  grain on is refused at the first grain picture. Budgets from those figures are in each target's remarks.
+- 2026-12-17 · phase 11 · Not a decoder bug: libaom 3.14.1's release encoder, asked for film grain on alpha, writes a
+  monochrome frame header whose grain fields its own decoder (and libavif) refuse, since the writer drops the chroma
+  fields only through an `assert`; our `MalformedFileException` agrees with libavif ("Decoding of alpha plane failed").
+  The peak input's grain is on the colour item only (`--aom color:denoise-noise-level`).

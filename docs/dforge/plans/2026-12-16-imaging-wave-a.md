@@ -77,7 +77,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 10 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 10 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 11: AVIF phase 11 — Untrusted input, fuzz, notices, documentation
+### Phase 11: AVIF phase 11 — Untrusted input, fuzz, notices, documentation (building from 30dadc2)
 Delivers: as `2026-12-16-avif-decode.md` phase 11 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 11 as written there (D2).
 - Check: that phase's Check.

@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Serving;
@@ -9,7 +10,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>
 /// The <c>serving</c> target: the whole input is a source file of any format, served as three outputs (a WebP of 64
 /// Fit keeping every metadata block, a JPEG of 32 Cover and an animated GIF of 48 Fit) under a 16 MiB memory budget and header caps of 4,096 pixels
-/// a side and 64 frames.
+/// a side and 64 frames; an AVIF source under <c>avif-decode</c>'s limits (<see cref="AvifDecodeTarget.Limits"/>) and
+/// the same side caps.
 /// </summary>
 /// <remarks>
 /// The oracle (spec section 7) fails a run that throws outside section 3's list (<see cref="Expected"/>), that runs
@@ -70,6 +72,7 @@ public static class ServingTarget
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ServingTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/AvifDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
@@ -80,6 +83,21 @@ public static class ServingTarget
             (input, context) => Run(input, context, serve),
             Expected
         );
+
+    // An AVIF source is served under avif-decode's limits, so its decode stays inside the deadline as there.
+    internal static DecodeLimits Limits(ReadOnlySpan<byte> input) =>
+        new AvifCodec().Sniff(input)
+            ? AvifDecodeTarget.Limits() with
+            {
+                MaxWidth = 4096,
+                MaxHeight = 4096,
+            }
+            : DecodeLimits.Default with
+            {
+                MaxWidth = 4096,
+                MaxHeight = 4096,
+                MaxFrames = 64,
+            };
 
     // Spec section 3: what Serve lets out, less CodecFaultException. Section 3 lists it, but Serving raises it only
     // around an exception of no expected type from a codec it drives (a NullReferenceException or an
@@ -137,7 +155,7 @@ public static class ServingTarget
                 },
             ],
             MemoryBudget = MemoryBudget,
-            Limits = DecodeLimits.Default with { MaxWidth = 4096, MaxHeight = 4096, MaxFrames = 64 },
+            Limits = Limits(input.Span),
             // TGA has no signature; the registry tries the hint only after every codec's sniff declined.
             ExtensionHint = ".tga",
         };

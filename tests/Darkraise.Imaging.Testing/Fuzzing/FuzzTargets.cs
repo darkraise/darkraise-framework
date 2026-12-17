@@ -40,6 +40,8 @@ public static class FuzzTargets
         JxlHeaderTarget.Target,
         ServingTarget.Target,
         AvifEncodeTarget.Target,
+        AvifDecodeTarget.Target,
+        Av1FrameTarget.Target,
         FontSfntTarget.Target,
         FontWoff2Target.Target,
         FontCharstringsTarget.Target,
