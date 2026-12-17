@@ -938,7 +938,12 @@ internal sealed class StateManager
                     map.TryGet(key, out other);
                 }
 
-                if (other is not null && !ReferenceEquals(other, entry) && !Vacates(other))
+                if (other is not null && !ReferenceEquals(other, entry) && Vacates(other))
+                {
+                    // Entries exchanging keys may have put another one there.
+                    _ = type.HasCompositeKey ? map.TryGet(compositeKey, out other) : map.TryGet(key, out other);
+                }
+                if (other is not null && !ReferenceEquals(other, entry))
                     throw Conflict(type, type.HasCompositeKey ? compositeKey.ToInvariantText() : key.ToInvariantText());
             }
 
@@ -1024,8 +1029,8 @@ internal sealed class StateManager
             WalkLog.Add(() => PutBack(type, entity, values, restore));
     }
 
-    // Whether an Added entry gives up the key it is indexed under, because a principal whose key it holds has another one by
-    // now: it takes that key's slot, which its holder may have to give up in turn.
+    // Whether an Added entry gives up the key it is indexed under, because a principal whose key is part of it has another
+    // one by now: it takes the slot of its new key, which its holder may have to give up in turn.
     private bool Vacates(InternalEntry entry)
     {
         if (entry.State != EntityState.Added || !Fixer.TakeKeys(entry))
@@ -1041,15 +1046,30 @@ internal sealed class StateManager
         EntityTracker tracker = TrackerOf(type);
         ScalarValue newSingle = many ? default : tracker.GetKey(entry);
         CompositeKey newComposite = many ? tracker.GetCompositeKey(entry) : default;
+        if (many ? newComposite == composite : newSingle == single)
+        {
+            Index(many, newSingle, newComposite);
+            return false;
+        }
         bool held = many ? map.TryGet(newComposite, out InternalEntry? other) : map.TryGet(newSingle, out other);
-        bool vacates = !held || Vacates(other!);
-        if (many)
-            map.Add(entry, vacates ? newComposite : composite);
-        else
-            map.Add(entry, vacates ? newSingle : single);
-        if (vacates)
-            Fixer.Rekeyed(entry, many ? composite : new CompositeKey([single]));
-        return vacates;
+        if (held && Vacates(other!))
+            held = many ? map.TryGet(newComposite, out _) : map.TryGet(newSingle, out _);
+        if (held)
+        {
+            Index(many, single, composite);
+            return false;
+        }
+        Index(many, newSingle, newComposite);
+        Fixer.Rekeyed(entry, many ? composite : new CompositeKey([single]));
+        return true;
+
+        void Index(bool composed, in ScalarValue one, in CompositeKey several)
+        {
+            if (composed)
+                map.Add(entry, several);
+            else
+                map.Add(entry, one);
+        }
     }
 
     // Two foreign keys that share a property may both have set it, so the last value taken goes back first.

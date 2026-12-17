@@ -680,6 +680,54 @@ public sealed class FixupTests
         Assert.Equal(["9, 2"], JoinRows(context));
     }
 
+    [Fact]
+    public async Task A_duplicate_key_beside_a_changed_principal_key_is_refused_and_can_be_corrected()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var first = new Rel.Order { Id = 10 };
+        var customer = new Rel.Customer { Id = 7, Orders = { first } };
+        context.Add(customer);
+        context.StateManager.DetectChanges();
+
+        customer.Id = 8;
+        var second = new Rel.Order { Id = 10 };
+        customer.Orders.Add(second);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        Assert.Null(context.StateManager.Find(second));
+        second.Id = 11;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal((8, 8), (first.CustomerId, second.CustomerId));
+        // Found through a navigation with its generated key set: Modified (R13), which the save writes.
+        Assert.Equal(EntityState.Modified, context.StateManager.Find(second)!.State);
+        Assert.Equal((true, true), (context.StateManager.Find(first)!.InKeyIndex, context.StateManager.Find(second)!.InKeyIndex));
+    }
+
+    // Both rows of label 2 exchange their keys, so the one added has no free key.
+    [Fact]
+    public async Task A_join_entity_added_where_an_exchange_puts_another_is_refused()
+    {
+        await using var context = new Rel.TaggedContext(Scripted.Options<Rel.TaggedContext>(new ScriptedSource()));
+        var label = new Rel.Label { Id = 2 };
+        var first = new Rel.Article { Id = 7, Labels = { label } };
+        var second = new Rel.Article { Id = 8, Labels = { label } };
+        context.Add(first);
+        context.Add(second);
+        context.StateManager.DetectChanges();
+
+        (first.Id, second.Id) = (8, 7);
+        var extra = new Rel.ArticleLabel { ArticleId = 8, LabelId = 2 };
+        Assert.Throws<InvalidOperationException>(() => context.Add(extra));
+        Assert.Null(context.StateManager.Find(extra));
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        InternalEntry[] rows = [.. context.StateManager.Entries.Where(entry => entry.Entity is Rel.ArticleLabel)];
+        Assert.Equal([7, 8], rows.Select(entry => ((Rel.ArticleLabel)entry.Entity).ArticleId).Order());
+        Assert.All(rows, entry => Assert.True(entry.InKeyIndex));
+    }
+
     // "cleared": the customer had a key, lost it and got a refused one; else the refused key is its first.
     [Theory]
     [InlineData(true)]
