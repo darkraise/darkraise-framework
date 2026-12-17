@@ -15,12 +15,15 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 // slice_segment_data() of an intra picture, 7.3.8, read as HM's TDecSlice, TDecCu, TDecEntropy and TDecSbac read it,
 // each transform block reconstructed as soon as it is read (8.4.4.1, 8.6): HM reads a whole CTU before reconstructing
 // it, in the same z-order, so the samples are the same. Per 4x4 luma unit the decoder keeps the coding tree depth, the
-// luma intra mode (DC for a PCM CU, as 8.4.2 reads it), QpY, the PCM and bypass flags and whether the unit is
-// reconstructed; per CTB its slice and SAO parameters.
+// luma intra mode (DC for a PCM CU, as 8.4.2 reads it), QpY, the PCM and bypass flags, whether a transform or coding
+// block edge runs along its left or top side, and whether the unit is reconstructed; per CTB its slice, slice header
+// and SAO parameters. The in-loop filters read the flags, QpY and the per-CTB maps.
 internal sealed class HevcPictureDecoder
 {
-    private const byte PcmFlag = 1;
-    private const byte BypassFlag = 2;
+    internal const byte PcmFlag = 1;
+    internal const byte BypassFlag = 2;
+    internal const byte LeftEdgeFlag = 4;
+    internal const byte TopEdgeFlag = 8;
     private const int Log2MaxTransformSkipSize = 2;
 
     private readonly HevcSps _sps;
@@ -39,6 +42,7 @@ internal sealed class HevcPictureDecoder
     private readonly sbyte[] _qpY;
     private readonly int[] _reconstructed;
     private readonly int[] _ctbSlice;
+    private readonly HevcSliceHeader[] _ctbHeader;
 
     private readonly int[] _levels = new int[32 * 32];
     private readonly int[] _coefficients = new int[32 * 32];
@@ -81,17 +85,34 @@ internal sealed class HevcPictureDecoder
         _reconstructed = AllocationHook.Allocate<int>(units);
         _ctbSlice = AllocationHook.Allocate<int>(sps.PicSizeInCtbs);
         Array.Fill(_ctbSlice, -1);
+        _ctbHeader = new HevcSliceHeader[sps.PicSizeInCtbs];
         Sao = AllocationHook.Allocate<HevcSaoParameters>(3L * sps.PicSizeInCtbs);
     }
 
     // Each CTB's SAO parameters, three components each, for the in-loop filters.
     internal HevcSaoParameters[] Sao { get; }
 
+    internal HevcSps Sps => _sps;
+
+    internal HevcPps Pps => _pps;
+
+    // Per 4x4 luma unit, row-major, UnitsWide to a row: the flags above and QpY.
+    internal int UnitsWide => _unitsWide;
+
+    internal ReadOnlySpan<byte> Flags => _flags;
+
+    internal ReadOnlySpan<sbyte> QpY => _qpY;
+
+    // Per CTB in raster order: the address of the slice that holds it, and that slice's header.
+    internal ReadOnlySpan<int> CtbSlice => _ctbSlice;
+
+    internal ReadOnlySpan<HevcSliceHeader> CtbHeader => _ctbHeader;
+
     // The bytes a picture of the SPS's size keeps in these maps.
     internal static long MapBytes(HevcSps sps)
     {
         long units = (long)(sps.Width >> 2) * (sps.Height >> 2);
-        return (units * 8) + (sps.PicSizeInCtbs * (4L + (3 * 28)));
+        return (units * 8) + (sps.PicSizeInCtbs * (4L + 8 + (3 * 28)));
     }
 
     internal void Decode(HevcSliceSegment segment, HevcNalUnit unit, CancellationToken cancellationToken)
@@ -127,6 +148,7 @@ internal sealed class HevcPictureDecoder
             if (_ctbSlice[ctb] >= 0)
                 throw Malformed("A CTB is coded by two slice segments.");
             _ctbSlice[ctb] = _sliceAddress;
+            _ctbHeader[ctb] = _header;
 
             int x0 = ctbX << _sps.Log2CtbSize;
             int y0 = ctbY << _sps.Log2CtbSize;
@@ -255,6 +277,7 @@ internal sealed class HevcPictureDecoder
         byte flags = (byte)((pcm ? PcmFlag : 0) | (_bypass ? BypassFlag : 0));
         Fill(_ctDepth, x0, y0, size, (byte)depth);
         Fill(_flags, x0, y0, size, flags);
+        MarkEdges(x0, y0, size);
 
         if (pcm)
         {
@@ -494,6 +517,7 @@ internal sealed class HevcPictureDecoder
             }
         }
 
+        MarkEdges(x0, y0, 1 << log2Size);
         MarkReconstructed(x0, y0, 1 << log2Size);
     }
 
@@ -681,6 +705,18 @@ internal sealed class HevcPictureDecoder
         && _ctbSlice[((y >> _sps.Log2CtbSize) * _sps.PicWidthInCtbs) + (x >> _sps.Log2CtbSize)] == _sliceAddress;
 
     private void MarkReconstructed(int x0, int y0, int size) => Fill(_reconstructed, x0, y0, size, _sliceAddress + 1);
+
+    // 8.7.2.3: a coding or transform block's left and top sides are the edges deblocking may filter.
+    private void MarkEdges(int x0, int y0, int size)
+    {
+        int units = size >> 2;
+        int start = Unit(x0, y0);
+        for (int i = 0; i < units; i++)
+        {
+            _flags[start + (i * _unitsWide)] |= LeftEdgeFlag;
+            _flags[start + i] |= TopEdgeFlag;
+        }
+    }
 
     private int Unit(int x, int y) => ((y >> 2) * _unitsWide) + (x >> 2);
 

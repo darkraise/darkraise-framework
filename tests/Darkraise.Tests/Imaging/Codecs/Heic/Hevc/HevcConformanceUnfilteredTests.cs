@@ -33,7 +33,7 @@ public sealed class HevcConformanceUnfilteredTests
             CancellationToken.None
         );
 
-    private static string[] Planes(JsonElement hashes) =>
+    internal static string[] Planes(JsonElement hashes) =>
         [
             .. new[] { "y", "u", "v" }
                 .Where(name => hashes.TryGetProperty(name, out _))
@@ -45,7 +45,7 @@ public sealed class HevcConformanceUnfilteredTests
         "CA5351:Do Not Use Broken Cryptographic Algorithms",
         Justification = "The decoded picture hash SEI and the corpus's output references are MD5s."
     )]
-    private static string[] Hashes(HevcPicture picture, bool cropped)
+    internal static string[] Hashes(HevcPicture picture, bool cropped)
     {
         var hashes = new List<string>();
         for (int c = 0; c < (picture.ChromaFormatIdc == 0 ? 1 : 3); c++)

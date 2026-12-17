@@ -1,10 +1,11 @@
 using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Filters;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 
 namespace Darkraise.Imaging.Codecs.Heic.Hevc;
 
 // Decodes one intra picture at a time (D3): parameter sets first (an hvcC's arrays, or in band), then the picture's NAL
-// units in decoding order.
+// units in decoding order; the in-loop filters run once its last slice segment is decoded.
 internal sealed class HevcDecoder
 {
     private readonly HevcHeaderReader _headers = new();
@@ -45,7 +46,7 @@ internal sealed class HevcDecoder
                 HevcSps sps = segment.Pps.Sps;
                 Limits?.CheckImage(sps.Width, sps.Height);
                 Charge?.Invoke(
-                    HevcPicture.Bytes(sps) + HevcPictureDecoder.MapBytes(sps),
+                    HevcPicture.Bytes(sps) + HevcPictureDecoder.MapBytes(sps) + HevcSaoFilter.CopyBytes(sps),
                     $"an HEVC {sps.Width}x{sps.Height} picture"
                 );
                 picture = new HevcPicture(sps);
@@ -62,6 +63,8 @@ internal sealed class HevcDecoder
         if (picture is null)
             throw new MalformedFileException("An HEVC image holds no slice segment.");
         decoder!.CheckComplete();
+        HevcDeblocking.Deblock(picture, decoder, cancellationToken);
+        HevcSaoFilter.Apply(picture, decoder, cancellationToken);
         picture.Hash = _headers.PictureHash;
         return picture;
     }

@@ -34,6 +34,7 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Heic/Hevc"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Bitstream"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Entropy"] = HevcStage,
+        ["Imaging/Codecs/Heic/Hevc/Filters"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Intra"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Syntax"] = HevcStage,
         ["Imaging/Codecs/Heic/Hevc/Transform"] = HevcStage,

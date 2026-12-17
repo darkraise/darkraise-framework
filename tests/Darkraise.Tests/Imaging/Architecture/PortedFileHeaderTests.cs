@@ -125,6 +125,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Heic/Hevc/Syntax/HevcResidualCoding.cs", Hm + "TLibDecoder/TDecSbac.cpp", "HM-18.0"),
         ("Imaging/Codecs/Heic/Hevc/Syntax/HevcSao.cs", Hm + "TLibDecoder/TDecSbac.cpp", "HM-18.0"),
         ("Imaging/Codecs/Heic/Hevc/Syntax/HevcPictureDecoder.cs", Hm + "TLibDecoder/TDecCu.cpp", "HM-18.0"),
+        ("Imaging/Codecs/Heic/Hevc/Filters/HevcDeblocking.cs", Hm + "TLibCommon/TComLoopFilter.cpp", "HM-18.0"),
+        ("Imaging/Codecs/Heic/Hevc/Filters/HevcSaoFilter.cs", Hm + "TLibCommon/TComSampleAdaptiveOffset.cpp", "HM-18.0"),
         ("Imaging/Codecs/Avif/Av1/Decoding/Av1ItemDecoder.cs", LibAvif + "codec_aom.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Avif/AvifImage.cs", LibAvif + "read.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Avif/Container/AvifReader.cs", LibAvif + "read.c", "libavif 1.4.2"),
