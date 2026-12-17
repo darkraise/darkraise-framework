@@ -114,6 +114,32 @@ public class TreeViewRowTooltipTests
         Assert.Null(tree.RowTooltipForTest);
     }
 
+    [Fact]
+    public void ATreeWithTrimmedTooltips_ShowsOnlyTheNodesOwnTooltip_OnACutRow()
+    {
+        // ShowsTrimmedTooltips (EP-10) and the row tooltip both answer a cut name; the opted-in tree shows one tip.
+        var tree = Tree(width: 160, new TreeNode { Text = LongName, Tooltip = "refs/heads/" + LongName });
+        try
+        {
+            tree.ShowsTrimmedTooltips = true;
+            tree.OnMouseMove(40, 10);
+
+            Assert.Null(tree.RowTooltipForTest?.Target);
+            Assert.Same(tree, tree.TrimmedTooltipForTest?.Target);
+            Assert.Equal("refs/heads/" + LongName, tree.TrimmedTooltipForTest!.Text);
+
+            tree.ShowsTrimmedTooltips = false;
+            tree.OnMouseMove(41, 10);
+
+            Assert.Same(tree, tree.RowTooltipForTest?.Target);
+            Assert.Equal(LongName, tree.RowTooltipForTest!.Text);
+        }
+        finally
+        {
+            Tooltip.ResetWarmChainForTest();
+        }
+    }
+
     private static TreeView Tree(int width, params TreeNode[] nodes)
     {
         Tooltip.ResetWarmChainForTest();

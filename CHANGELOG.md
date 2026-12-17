@@ -24,6 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   panes ignore it.
 - `Resizable.LeftPreferredMaxFraction` (0..1, default 1): the largest share of the extent after the handle that
   `LeftPreferredWidth` may take.
+- `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared
+  tooltip with the node's `Tooltip`, or else its `Text`; it hides when the pointer leaves the node or the tree scrolls.
+- `TreeNode.Tooltip`: the tip `ShowsTrimmedTooltips` shows for the node; null shows its `Text`.
+- `TreeNode.IsTextTrimmed`: whether the last paint trimmed the node's label. The tree's own paint sets it each paint; a
+  `PaintContent` hook that trims its own text sets it itself.
 
 - Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
   (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,

@@ -369,6 +369,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
         _lastRaisedOffset = offset;
         ScrollChanged?.Invoke();
+        HideTrimmedTooltip();
         RefreshHoverAfterScroll();
     }
 
@@ -435,7 +436,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private void SyncRowTooltip()
     {
         bool hosted = RowTooltipWithoutWindowForTest || FindOwnerWindow() is { Handle: not 0 };
-        TreeNode? node = hosted && Enabled && _hoveredNode is { } hovered && _cutRows.Contains(hovered) ? hovered : null;
+        // A tree with ShowsTrimmedTooltips shows the node's own tooltip instead: one tip per row.
+        TreeNode? node =
+            hosted && Enabled && !_showsTrimmedTooltips && _hoveredNode is { } hovered && _cutRows.Contains(hovered)
+                ? hovered
+                : null;
         if (node is null)
         {
             if (_rowTooltip is not null)
@@ -873,16 +878,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         bool hasTrailing = trailingLeft < content.X + content.Width;
         int labelW = Math.Max(0, trailingLeft - cx - (hasTrailing ? DecorationGap : 0));
         var textColor = node.Foreground ?? Tokens.Foreground;
+        float textW = ThemeRenderer
+            .MeasureText(ctx, node.Text, Tokens.FontSizeMd, Tokens.FontWeightNormal, italic: node.Italic)
+            .Width;
         if (!string.IsNullOrEmpty(node.Description))
         {
             // One spare pixel so a box exactly the text's measured width never trims its last glyph.
-            int nameW =
-                (int)
-                    MathF.Ceiling(
-                        ThemeRenderer
-                            .MeasureText(ctx, node.Text, Tokens.FontSizeMd, Tokens.FontWeightNormal, italic: node.Italic)
-                            .Width
-                    ) + 1;
+            int nameW = (int)MathF.Ceiling(textW) + 1;
             int descriptionX = cx + nameW + IconGap;
             int descriptionW = cx + labelW - descriptionX;
             // Narrower than a few characters and an ellipsis, a description reads as a stray glyph, not a hint.
@@ -913,10 +915,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 labelW = nameW;
             }
         }
-        if (
-            ThemeRenderer.MeasureText(ctx, node.Text, Tokens.FontSizeMd, Tokens.FontWeightNormal, italic: node.Italic).Width
-            > labelW
-        )
+        // A cut name is offered whole by the row tooltip, or by the node's own with ShowsTrimmedTooltips.
+        node.IsTextTrimmed = textW > labelW;
+        if (node.IsTextTrimmed)
             _cutRows.Add(node);
         ThemeRenderer.DrawText(
             ctx,
@@ -1284,6 +1285,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             SetHoveredIndex(newHovered);
         else if (newHovered >= 0 && newHovered < _flatNodes.Count && _flatNodes[newHovered].Actions.Count > 0)
             Invalidate(); // moving within a row that shows hover actions: keep the chip highlight live
+        SyncTrimmedTooltip();
 
         Cursor =
             IsInsideRenameEditor(x, y) ? CursorType.IBeam
@@ -1299,6 +1301,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             Invalidate();
 
         SetHoveredIndex(-1);
+        SyncTrimmedTooltip();
     }
 
     protected override void OnDisabled()
