@@ -919,25 +919,15 @@ internal sealed class HtmlTreeBuilder
 
             // --- List items ---
             case "li":
+                CloseListItem(["li"]);
                 ClosePElementInScope();
-                if (HasOpenElement("li"))
-                {
-                    GenerateImpliedEndTags("li");
-                    PopUntilTagPopped("li");
-                }
-
                 InsertElement(tag);
                 return;
 
             case "dt"
             or "dd":
+                CloseListItem(["dd", "dt"]);
                 ClosePElementInScope();
-                if (HasOpenElement(name))
-                {
-                    GenerateImpliedEndTags(name);
-                    PopUntilTagPopped(name);
-                }
-
                 InsertElement(tag);
                 return;
 
@@ -2361,6 +2351,24 @@ internal sealed class HtmlTreeBuilder
         }
 
         return null;
+    }
+
+    // §13.2.6.4.7, a start tag li, dd or dt: walk down the stack to the nearest open item of those names and close it,
+    // stopping at a special element other than address, div and p, so a list nested in an item keeps the item open.
+    private void CloseListItem(string[] names)
+    {
+        for (int i = _openElements.Count - 1; i >= 0; i--)
+        {
+            string open = _openElements[i].LocalName;
+            if (Array.IndexOf(names, open) >= 0)
+            {
+                GenerateImpliedEndTags(open);
+                PopUntilTagPopped(open);
+                return;
+            }
+            if (IsSpecialElement(open) && open is not ("address" or "div" or "p"))
+                return;
+        }
     }
 
     private bool HasOpenElement(string tagName)

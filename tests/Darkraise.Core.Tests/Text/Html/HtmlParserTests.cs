@@ -16,6 +16,23 @@ public sealed class HtmlParserTests
     // 1. Basic Parsing
     // =========================================================================
 
+    [Theory]
+    [InlineData("<ul><li>a<ul><li>b</li></ul></li></ul>", "b", "ul>li>ul>li")]
+    [InlineData("<ul><li><ul><li><ul id=x></ul></li></ul></li></ul>", "", "ul>li>ul>li>ul")]
+    [InlineData("<ol><li>a<li>b</ol>", "b", "ol>li")]
+    [InlineData("<dl><dt>a<dd>b<dl><dt>c</dl></dl>", "c", "dl>dd>dl>dt")]
+    [InlineData("<ul><li><div><li>b</div></ul>", "b", "ul>li")]
+    public void Parse_ListItemStartTag_ClosesOnlyTheItemBeforeASpecialElement(string html, string text, string path)
+    {
+        var doc = HtmlParser.Parse(html);
+
+        HtmlElement last = doc.Body!.DescendantElements().Last(e => e.InnerText == text || (text == "" && e.Id == "x"));
+        var names = new List<string>();
+        for (HtmlElement? e = last; e is not null && e.LocalName != "body"; e = e.ParentElement)
+            names.Insert(0, e.LocalName);
+        Assert.Equal(path, string.Join(">", names));
+    }
+
     [Fact]
     public void Parse_SimpleHtmlDocument_ReturnsDocumentWithHtmlHeadAndBody()
     {
