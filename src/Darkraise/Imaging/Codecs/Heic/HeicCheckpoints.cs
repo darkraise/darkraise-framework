@@ -1,10 +1,11 @@
 namespace Darkraise.Imaging.Codecs.Heic;
 
 // Where the HEVC decoder checks its cancellation token (D11, heic.*); the value is the progress the check reports: a
-// NAL unit's index.
+// NAL unit's index, or a CTU row's index in the picture.
 internal enum HeicCheckpoint
 {
     Nal,
+    CtuRow,
 }
 
 // Tests record the cadence through Hook, which runs after the token is checked.

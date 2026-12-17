@@ -1203,7 +1203,10 @@ and `TComRom.cpp`, `HevcIntraReferences.cs` and `HevcIntraPredictor.cs` of
 `src/Darkraise/Imaging/Codecs/Heic/Hevc/Intra/` from its `TComPattern.cpp` and `TComPrediction.cpp`, and
 `HevcCabacDecoder.cs`, `HevcContexts.cs` and `HevcBinarization.cs` of `src/Darkraise/Imaging/Codecs/Heic/Hevc/Entropy/`
 from its `source/Lib/TLibDecoder/TDecBinCoderCABAC.cpp` and `TDecSbac.cpp` and its `source/Lib/TLibCommon/`
-`TComCABACTables.cpp`, `ContextModel.cpp`, `ContextTables.h`, `TComRom.cpp` and `TComChromaFormat.h`. HM is distributed under this licence (its `COPYING` file):
+`TComCABACTables.cpp`, `ContextModel.cpp`, `ContextTables.h`, `TComRom.cpp` and `TComChromaFormat.h`; `HevcPictureDecoder.cs`,
+`HevcResidualCoding.cs` and `HevcSao.cs` of `src/Darkraise/Imaging/Codecs/Heic/Hevc/Syntax/` from its
+`source/Lib/TLibDecoder/TDecCu.cpp`, `TDecEntropy.cpp`, `TDecSbac.cpp` and `TDecSlice.cpp` and its `source/Lib/TLibCommon/`
+`TComDataCU.cpp`, `TComTrQuant.cpp` and `TComChromaFormat.cpp`. HM is distributed under this licence (its `COPYING` file):
 
 The copyright in this software is being made available under the BSD
 License, included below. This software may be subject to other third party

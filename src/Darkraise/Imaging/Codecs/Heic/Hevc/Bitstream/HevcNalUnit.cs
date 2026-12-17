@@ -49,6 +49,11 @@ internal sealed class HevcNalUnit
 
     internal ReadOnlySpan<byte> Rbsp => _rbsp.AsSpan(0, _length);
 
+    // The RBSP's buffer, valid up to RbspLength: the CABAC engine reads slice data from it by offset.
+    internal byte[] RbspBuffer => _rbsp;
+
+    internal int RbspLength => _length;
+
     // The NAL unit bytes from an RBSP offset to its end, emulation prevention bytes counted: the unit entry point
     // offsets measure slice segment data in (7.4.7.1).
     internal long EscapedLength(int rbspOffset)
