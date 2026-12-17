@@ -129,10 +129,10 @@ internal static class JxlFrameDecoder
         return new JxlDecodedFrame((int)dimensions.XSize, (int)dimensions.YSize, color, planes.Extra);
     }
 
-    // The frames this phase of the port decodes: one modular frame without a colour transform, or one 4:4:4 XYB VarDCT
-    // frame whose image is sRGB-primaries or gray with a D65 white point and an sRGB or linear transfer, either without
-    // filters, features, upsampling (its extra channels' included), passes, crop or blending, in an image without spot
-    // colours.
+    // The frames this phase of the port decodes: one modular frame without a colour transform or restoration filters, or
+    // one 4:4:4 XYB VarDCT frame whose image is sRGB-primaries or gray with a D65 white point and an sRGB or linear
+    // transfer, either without features, upsampling (its extra channels' included), passes, crop or blending, in an
+    // image without spot colours.
     private static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
         var encoding = image.ColorEncoding;
@@ -158,7 +158,8 @@ internal static class JxlFrameDecoder
             ) != 0
                 ? "noise, patches, splines and LF frames"
             : header.Upsampling != 1 ? "upsampled frames"
-            : header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0 ? "restoration filters"
+            : header.Encoding == JxlFrameEncoding.Modular && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0)
+                ? "restoration filters on modular frames"
             : header.Passes.NumPasses != 1 ? "progressive passes"
             : header.CustomSizeOrOrigin || header.Blending.Mode != JxlBlendMode.Replace ? "cropped and blended frames"
             : header.ExtraChannelUpsampling.Any(upsampling => upsampling != 1) ? "upsampled extra channels"

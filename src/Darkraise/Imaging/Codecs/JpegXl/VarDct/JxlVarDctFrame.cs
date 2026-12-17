@@ -66,6 +66,7 @@ internal sealed class JxlVarDctFrame
         ];
         QuantDc = budget.Allocate<byte>(blocks, "DC context map");
         QuantField = budget.Allocate<int>(blocks, "quant field");
+        EpfSharpness = budget.Allocate<byte>(blocks, "EPF sharpness map");
         Strategy = budget.Allocate<byte>(blocks, "AC strategy map");
         Array.Fill(Strategy, JxlAcStrategy.Invalid);
         TilesX = (XBlocks + 7) >> 3;
@@ -95,6 +96,9 @@ internal sealed class JxlVarDctFrame
 
     // raw_quant_field: each varblock's quantisation step, 1 to 256, on its first block.
     public int[] QuantField { get; }
+
+    // epf_sharpness: each block's index into the EPF sharpness table.
+    public byte[] EpfSharpness { get; }
 
     // Each block's strategy byte: raw strategy << 1 | 1 on a varblock's first block; JxlAcStrategy.Invalid when unset.
     public byte[] Strategy { get; }
@@ -214,6 +218,8 @@ internal sealed class JxlVarDctFrame
                     throw new MalformedFileException("A JPEG XL frame's EPF sharpness is out of range.");
                 }
 
+                EpfSharpness[(y * XBlocks) + x] = (byte)sharp;
+
                 if (Strategy[(y * XBlocks) + x] != JxlAcStrategy.Invalid)
                 {
                     continue;
@@ -321,7 +327,8 @@ internal sealed class JxlVarDctFrame
         );
     }
 
-    // The pixel planes cut to the frame's size, then XYB to the output's linear samples and its transfer function.
+    // The pixel planes cut to the frame's size, through the restoration filters (Gaborish, then the EPF passes), then XYB
+    // to the output's linear samples and its transfer function.
     public float[][] Render(JxlXybStage xyb, JxlTransfer transfer, CancellationToken cancellationToken)
     {
         int width = (int)_dimensions.XSize;
@@ -337,6 +344,17 @@ internal sealed class JxlVarDctFrame
             }
 
             _budget.Release(Pixels[c]);
+        }
+
+        var filter = _header.LoopFilter;
+        if (filter.Gaborish)
+        {
+            JxlGaborishStage.Apply(filter, planes, width, height, cancellationToken);
+        }
+
+        if (filter.EpfIterations > 0)
+        {
+            JxlEpfStage.Apply(filter, JxlEpfSigma.Compute(filter, this), XBlocks, planes, width, height, cancellationToken);
         }
 
         int count = width * height;

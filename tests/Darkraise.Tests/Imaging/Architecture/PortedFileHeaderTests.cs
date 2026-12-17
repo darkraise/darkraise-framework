@@ -103,6 +103,14 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/VarDct/JxlTransforms.cs", Libjxl + "dec_transforms-inl.h", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/VarDct/JxlVarDctFrame.cs", Libjxl + "dec_cache.h", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/VarDct/JxlGroupDecoder.cs", Libjxl + "dec_group.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/VarDct/JxlEpfSigma.cs", Libjxl + "epf.cc", "libjxl 0.11.2"),
+        (
+            "Imaging/Codecs/JpegXl/Render/JxlStageBorders.cs",
+            Libjxl + "render_pipeline/simple_render_pipeline.cc",
+            "libjxl 0.11.2"
+        ),
+        ("Imaging/Codecs/JpegXl/Render/JxlGaborishStage.cs", Libjxl + "render_pipeline/stage_gaborish.cc", "libjxl 0.11.2"),
+        ("Imaging/Codecs/JpegXl/Render/JxlEpfStage.cs", Libjxl + "render_pipeline/stage_epf.cc", "libjxl 0.11.2"),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
