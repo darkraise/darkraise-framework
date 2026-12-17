@@ -90,6 +90,8 @@ internal sealed class SequenceHeader
     internal int FrameIdLength => FrameIdNumbersPresent ? AdditionalFrameIdLengthMinus1 + DeltaFrameIdLengthMinus2 + 3 : 0;
 
     // obu.c are_seq_headers_consistent: every element but the operating points' decoder model parameters (op_params).
+    // libaom keeps no color_description_present_flag, only the values, which are 2/2/2 when it is absent; so an absent
+    // description and one of unspecified values are the same header.
     internal bool ConsistentWith(SequenceHeader other) =>
         Profile == other.Profile
         && StillPicture == other.StillPicture
@@ -138,7 +140,6 @@ internal sealed class SequenceHeader
         && EnableRestoration == other.EnableRestoration
         && BitDepth == other.BitDepth
         && MonoChrome == other.MonoChrome
-        && ColorDescriptionPresent == other.ColorDescriptionPresent
         && ColorPrimaries == other.ColorPrimaries
         && TransferCharacteristics == other.TransferCharacteristics
         && MatrixCoefficients == other.MatrixCoefficients

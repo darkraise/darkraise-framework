@@ -91,6 +91,33 @@ public sealed class Av1SequenceChangeTests
         return IvfFile.Units(file);
     }
 
+    // libaom compares the colour values, not color_description_present_flag: a description of 2/2/2 is no change.
+    [Fact]
+    public void An_unspecified_colour_description_is_the_same_as_none()
+    {
+        byte[] obu = SequenceHeaderObu(Units("sequence-420-d8")[0]);
+        Obu header = ObuReader.Read(obu, 0);
+        SequenceHeader Read() => SequenceHeaderReader.Read(obu.AsSpan(header.PayloadOffset, header.PayloadLength));
+        SequenceHeader absent = Read();
+        SequenceHeader present = Read();
+        (absent.ColorDescriptionPresent, absent.ColorPrimaries, absent.TransferCharacteristics, absent.MatrixCoefficients) = (
+            false,
+            2,
+            2,
+            2
+        );
+        (present.ColorDescriptionPresent, present.ColorPrimaries, present.TransferCharacteristics, present.MatrixCoefficients) = (
+            true,
+            2,
+            2,
+            2
+        );
+
+        Assert.True(absent.ConsistentWith(present));
+        present.MatrixCoefficients = 1;
+        Assert.False(absent.ConsistentWith(present));
+    }
+
     private static byte[] SequenceHeaderObu(byte[] unit)
     {
         for (int at = 0; at < unit.Length; )
