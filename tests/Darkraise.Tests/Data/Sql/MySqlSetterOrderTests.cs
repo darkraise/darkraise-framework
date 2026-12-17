@@ -68,11 +68,14 @@ public sealed class MySqlSetterOrderTests
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.A, c => c.A + 1).SetProperty(c => c.B, c => c.A))
         );
         Names(keyed, "SetterCell.B", "SetterCell.A");
+        Assert.Contains("two statements", keyed.Message, StringComparison.Ordinal);
 
         NotSupportedException version = await Assert.ThrowsAsync<NotSupportedException>(() =>
             offline.Counts.OrderBy(c => c.Id).Take(2).ExecuteUpdateAsync(s => s.SetProperty(c => c.A, c => c.Version > 5 ? 1 : 0))
         );
         Names(version, "SetterCount.A", "SetterCount.Version");
+        Assert.Contains("tracked entities or raw SQL", version.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("two statements", version.Message, StringComparison.Ordinal);
 
         InvalidOperationException written = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             offline.Counts.ExecuteUpdateAsync(s => s.SetProperty(c => c.Version, 3u))
@@ -133,7 +136,15 @@ public sealed class MySqlSetterOrderTests
             ],
             source.Sent.Select(Assert.Single)
         );
-        Assert.Equal([(ScalarKind.Int32, (object?)0), (ScalarKind.Int32, 1)], source.Parameters[1]);
+        Assert.Equal(
+            [
+                [(ScalarKind.Int64, (object?)2L), (ScalarKind.Int32, 1)],
+                [(ScalarKind.Int32, 0), (ScalarKind.Int32, 1)],
+                [(ScalarKind.Int64, 2L)],
+                [(ScalarKind.Int64, 1L), (ScalarKind.Int32, 1)],
+            ],
+            source.Parameters
+        );
     }
 
     private static void Names(NotSupportedException refusal, string assigned, string read)

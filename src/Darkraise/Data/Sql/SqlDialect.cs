@@ -68,10 +68,19 @@ internal abstract class SqlDialect
     ) => (first, second, storeType);
 
     /// <summary>
+    /// The store type a value takes beside a branch of <paramref name="storeType"/> in a <c>CASE</c> or a <c>COALESCE</c>,
+    /// where the branch's own type would refuse or cut a value the result holds; null gives it the branch's own mapping.
+    /// </summary>
+    public virtual string? ValueBeside(string storeType) => null;
+
+    /// <summary>
     /// The type a selected value the server computed in <paramref name="storeType"/> is cast to, where the driver would read
     /// it with another Kind; null reads it as it is.
     /// </summary>
     private protected virtual string? ReadThrough(string storeType) => null;
+
+    /// <summary>The function that gives a subquery's value, or a literal where it returns no row.</summary>
+    private protected virtual string SubqueryDefault => "COALESCE";
 
     /// <summary>
     /// A string method's text over its arguments' text: one string per entry of
@@ -422,7 +431,7 @@ internal abstract class SqlDialect
             )
         )
             throw new NotSupportedException(
-                "A list Contains cannot be translated in a query whose text holds the characters U+E000 or U+E001."
+                "A list Contains cannot be translated in a query whose text holds the character U+E000, U+E001 or U+E002."
             );
         return new GeneratedQuery(sql, writer.NumberLists()) { Lists = writer.Lists };
     }
@@ -1443,7 +1452,10 @@ internal abstract class SqlDialect
                     return text.Append(" ELSE ").Append(Operand(sqlCase.Else, SqlOperatorKind.None)).Append(" END").ToString();
                 }
                 case SqlCoalesce coalesce:
-                    return "COALESCE(" + List(coalesce.Arguments) + ")";
+                    return (IsSubqueryDefault(coalesce) ? dialect.SubqueryDefault : "COALESCE")
+                        + "("
+                        + List(coalesce.Arguments)
+                        + ")";
                 case SqlExists exists:
                     return "EXISTS (" + Select(exists.Select, SelectPlace.Subquery) + ")";
                 case SqlScalarSubquery subquery:
@@ -1614,6 +1626,15 @@ internal abstract class SqlDialect
                 && equal.Right == rightNull.Operand
                 ? (equal.Left, equal.Right)
                 : null;
+        }
+
+        private static bool IsSubqueryDefault(SqlCoalesce coalesce)
+        {
+            if (coalesce.Arguments is not [var value, SqlLiteral])
+                return false;
+            while (value is SqlCast cast)
+                value = cast.Operand;
+            return value is SqlScalarSubquery;
         }
 
         private string Unary(SqlUnary unary, out SqlOperatorKind precedence)

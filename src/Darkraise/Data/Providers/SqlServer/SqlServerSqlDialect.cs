@@ -17,6 +17,9 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     // without INTO clause."
     private const int OutputOnTriggers = 334;
 
+    // The shared writer's type of a DateTimeOffset's own date, whose Kind is Unspecified in C#.
+    private const string OwnDate = "timestamp without time zone";
+
     private SqlServerSqlDialect() { }
 
     public static SqlServerSqlDialect Instance { get; } = new();
@@ -59,9 +62,8 @@ internal sealed class SqlServerSqlDialect : SqlDialect
 
     /// <inheritdoc/>
     /// <remarks>Owner decision 1: a <c>datetime2</c> column holds UTC; any other store type is Unspecified.</remarks>
-    // The shared writer's "timestamp without time zone" is a DateTimeOffset's own date, whose Kind is Unspecified in C#.
     public override DateTimeKind DateTimeKindOf(string storeType) =>
-        storeType != "timestamp without time zone" && SqlServerTypeNames.Normalize(storeType) == "datetime2"
+        storeType != OwnDate && SqlServerTypeNames.Normalize(storeType) == "datetime2"
             ? DateTimeKind.Utc
             : DateTimeKind.Unspecified;
 
@@ -111,6 +113,8 @@ internal sealed class SqlServerSqlDialect : SqlDialect
         string storeType
     )
     {
+        if (IsOwnDate(first) != IsOwnDate(second))
+            return WithOwnDate(first, second);
         if (first.Kind != ScalarKind.Decimal || second.Kind != ScalarKind.Decimal || TypeOf(first) == TypeOf(second))
             return (first, second, storeType);
         return (Exact(first), Exact(second), SqlServerTypeNames.ComputedDecimal);
@@ -122,10 +126,38 @@ internal sealed class SqlServerSqlDialect : SqlDialect
             ComputedAs(ScalarKind.Decimal, TypeOf(branch)) is { } type ? new SqlCast(branch, type, ScalarKind.Decimal) : branch;
     }
 
+    private static bool IsOwnDate(SqlExpression branch) => branch.StoreType == OwnDate;
+
+    // Named after the date, the result would be read as a date, which cuts the other branch's time of day. A null and a
+    // date column have none, and a datetime keeps the result's Kind Unspecified, as both branches' is.
+    private static (SqlExpression First, SqlExpression Second, string StoreType) WithOwnDate(
+        SqlExpression first,
+        SqlExpression second
+    )
+    {
+        SqlExpression other = IsOwnDate(first) ? second : first;
+        string? type =
+            other is SqlParameter { MayBeNull: true } ? null
+            : LegacyDateTime(other.StoreType) is not null ? "datetime"
+            : SqlServerTypeNames.Normalize(other.StoreType) == "date" ? null
+            : SqlServerTypeNames.Written(ScalarKind.DateTime);
+        return type is null ? (first, second, OwnDate) : (Cast(first), Cast(second), type);
+
+        SqlExpression Cast(SqlExpression branch) => IsOwnDate(branch) ? new SqlCast(branch, type, ScalarKind.DateTime) : branch;
+    }
+
+    /// <inheritdoc/>
+    // A value of any Kind beside a DateTimeOffset's own date: the result is a datetime2 either way.
+    public override string? ValueBeside(string storeType) =>
+        storeType == OwnDate ? SqlServerTypeNames.Written(ScalarKind.DateTime) : null;
+
     /// <inheritdoc/>
     // The driver reads every datetime2 as UTC and a date as Unspecified, the Kind of a DateTimeOffset's own date.
-    private protected override string? ReadThrough(string storeType) =>
-        storeType == "timestamp without time zone" ? "date" : null;
+    private protected override string? ReadThrough(string storeType) => storeType == OwnDate ? "date" : null;
+
+    /// <inheritdoc/>
+    // COALESCE is a CASE that runs its subquery twice, and the second run can find the row gone.
+    private protected override string SubqueryDefault => "ISNULL";
 
     /// <inheritdoc/>
     protected override string Cast(string operand, string targetType) => "CAST(" + operand + " AS " + targetType + ")";

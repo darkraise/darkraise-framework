@@ -80,8 +80,14 @@ internal static class MySqlSetterOrder
         new(
             $"ExecuteUpdateAsync sets {reader.Property} from {assigner.Property}, which the same statement assigns. MySQL "
                 + "gives an UPDATE over a joined, ordered or paged source no order for its assignments, so the value read "
-                + "could be either. Update over a plain filter, or run the two assignments as two statements in one "
-                + "transaction, the reader's first."
+                + "could be either. "
+                + (
+                    assigner.IsBump
+                        ? "Every update bumps the row version, so a statement of its own does not help: update over a plain "
+                            + "filter, or change the rows through tracked entities or raw SQL."
+                        : "Update over a plain filter, run the two assignments as two statements in one transaction, the "
+                            + "reader's first, or change the rows through tracked entities or raw SQL."
+                )
         );
 
     private static NotSupportedException CycleRefusal(SqlSetter reader, SqlSetter assigner) =>

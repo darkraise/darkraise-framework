@@ -410,7 +410,8 @@ setter that assigns it; a cycle (a swap `SetProperty(x => x.A, x => x.B).SetProp
 is refused with `NotSupportedException` naming the two properties. The keyed form (a source with `OrderBy`, `Take` or
 a join) refuses any setter that reads a column another setter assigns, the row version included. Remedies: run a keyed
 cross-read as two statements in one transaction, the reader's first, or filter without paging so the direct form
-applies; a swap has no single-statement form and goes through tracked entities or raw SQL.
+applies; a swap has no single-statement form and goes through tracked entities or raw SQL, and so does a keyed read of
+the row version, which every statement bumps.
 
 **Subqueries on the target.** A bulk setter or filter whose subquery reads the target table itself
 (`SetProperty(a => a.Rank, a => a.Branch!.Accounts.Count())`) is refused by the server with error 1093 in both forms.
@@ -450,6 +451,7 @@ the column as `nvarchar`, the default, where that matters.
 **`DateTime` is UTC.** A `datetime2` column takes only `Kind` `Utc` and reads back as `Utc`, where EF Core accepts any `Kind`
 and reads `Unspecified`: convert columns that hold local time, or map them as `datetime`. A column mapped as `datetime`
 or `smalldatetime` takes and returns `Unspecified`, and an equality with it rounds the value to the column's type first.
+A `DateTimeOffset`'s `Date` reads `Unspecified`, but `Utc` where a conditional or `??` pairs it with a `datetime2` or a value.
 
 **`DateTimeOffset` keeps its offset.** It is `datetimeoffset(7)`, so a value reads back with the offset it was saved with, and
 `Year`, `Hour` and the other members read that offset's clock; on PostgreSQL and MySQL they read UTC's.
