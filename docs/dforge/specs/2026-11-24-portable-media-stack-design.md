@@ -287,7 +287,7 @@ Every requirement belongs to exactly one epic (§8).
 | darkcloud PDF on the framework | M4 | R53 | PDF renderer, PDF text extraction; tag v2.3.0 | 4 |
 | PDF writer | M5 | R45 | PDF parser and security, Portable text backend and subsetting | 4 |
 | PDF editing, forms and signatures | M5 | R46 | PDF writer; the CMS ruling (programme spec §10) | 5 |
-| TIFF codec | M5 | R21 | JPEG codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 2 |
+| TIFF codec | M5 | R21 | JPEG codec | 2 |
 | Engine on managed codecs | M5 | R56 | JPEG codec, PNG and APNG, GIF codec, WebP codec, Simple formats: BMP, ICO, TGA, PNM, QOI, TIFF codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 3 |
 | EPUB polish | M6 | R69 | - | 1 |
 | Kindle formats | M6 | R70 | - | 1 |

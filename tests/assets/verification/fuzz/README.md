@@ -109,6 +109,28 @@ record the measurement), and until the first campaign a starting `corpus/` of th
 bytes under `conformance/icc/cases/profiles`, in ordinal order of their file names. The profiles under
 `conformance/icc/cases/profiles` and the malformed list under `conformance/icc/cases/malformed` are the other seeds.
 
+## The font targets
+
+`font-sfnt` (TrueType, OpenType, collections and WOFF), `font-woff2` and `font-charstrings` (Type1, and CFF that stands
+alone) take the whole input as the font, with no selector byte, and share one run (`FontRun.cs`): it describes the font,
+loads it under a `MaxFileBytes` of 1 MiB, a `MaxDecompressedBytes` of 16 MiB and a `MaxGlyphWork` of 100,000, reads every
+member of at most four faces, lists one character map of each format, and outlines at most 256 glyphs at the default and at
+one other location. A refusal of another type than the three the module documents is a finding, and so is a broken promise:
+a member of a loaded face that throws, a refused glyph that sends something, a contour out of order, a box that is not the
+one of the points sent, a map that lists codes out of order or against its own lookup, or a description that differs from
+the font.
+
+Compression and encryption hide the parsers behind them from mutations, so two targets take a second form, which they turn
+into the font before the run: `font-woff2` one that starts with `wOFu`, whose tables are not compressed and start where the
+header's `totalCompressedSize` says, and `font-charstrings` one that starts with `%!Plain`, a Type1 font whose private part
+is not encrypted. Their `seeds/` hold both forms.
+
+Each store has the layout above: `seeds/fuzz-worst.<otf|woff2|cff>`, the costliest font the limits admit, which
+`FontPeakInputs` writes and `FontTargetTests` measures, and until the first campaign a starting `corpus/` of the first 16
+undamaged conformance cases of at most 4,096 bytes in ordinal order of their ids (`font-charstrings`: the only two). The
+other seeds are the corpus's `small`, `malformed` and, for the two that read them, `synthetic` folders, and the W3C's WOFF
+and WOFF2 files.
+
 ## Running a campaign
 
 ```bash
@@ -123,12 +145,13 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for `jpeg-decode`,
    the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, the
    `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, the
-   `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode` and
-   the `conformance/vorbis` cases for `vorbis-decode`; no other target is seeded from a conformance corpus.
+   `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
+   the `conformance/vorbis` cases for `vorbis-decode` and the small `conformance/fonts` cases for the three font
+   targets (see above); no other target is seeded from a conformance corpus.
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
-   each of the five simple-format targets and `icc-profile` from its own (see below), and `dds-decode` from its own
+   each of the five simple-format targets, `icc-profile` and the font targets from its own (see above), and `dds-decode` from its own
    (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
    `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
    fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`

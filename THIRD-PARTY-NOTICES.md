@@ -446,6 +446,180 @@ patent infringement, then any patent rights granted to you under this License
 for these implementations of WebM shall terminate as of the date such
 litigation is filed.
 
+## libaom
+
+The AV1 encoder's files under `src/Darkraise/Imaging/Codecs/Avif/` that open with an origin header are ported to C#
+from [libaom](https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1) 3.14.1, the Alliance for Open Media's AV1
+library. libaom is distributed under this licence (its `LICENSE` file):
+
+Copyright (c) 2016, Alliance for Open Media. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in
+   the documentation and/or other materials provided with the
+   distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+and with this patent licence (its `PATENTS` file):
+
+Alliance for Open Media Patent License 1.0
+
+1. License Terms.
+
+1.1. Patent License. Subject to the terms and conditions of this License, each
+     Licensor, on behalf of itself and successors in interest and assigns,
+     grants Licensee a non-sublicensable, perpetual, worldwide, non-exclusive,
+     no-charge, royalty-free, irrevocable (except as expressly stated in this
+     License) patent license to its Necessary Claims to make, use, sell, offer
+     for sale, import or distribute any Implementation.
+
+1.2. Conditions.
+
+1.2.1. Availability. As a condition to the grant of rights to Licensee to make,
+       sell, offer for sale, import or distribute an Implementation under
+       Section 1.1, Licensee must make its Necessary Claims available under
+       this License, and must reproduce this License with any Implementation
+       as follows:
+
+       a. For distribution in source code, by including this License in the
+          root directory of the source code with its Implementation.
+
+       b. For distribution in any other form (including binary, object form,
+          and/or hardware description code (e.g., HDL, RTL, Gate Level Netlist,
+          GDSII, etc.)), by including this License in the documentation, legal
+          notices, and/or other written materials provided with the
+          Implementation.
+
+1.2.2. Additional Conditions. This license is directly from Licensor to
+       Licensee.  Licensee acknowledges as a condition of benefiting from it
+       that no rights from Licensor are received from suppliers, distributors,
+       or otherwise in connection with this License.
+
+1.3. Defensive Termination. If any Licensee, its Affiliates, or its agents
+     initiates patent litigation or files, maintains, or voluntarily
+     participates in a lawsuit against another entity or any person asserting
+     that any Implementation infringes Necessary Claims, any patent licenses
+     granted under this License directly to the Licensee are immediately
+     terminated as of the date of the initiation of action unless 1) that suit
+     was in response to a corresponding suit regarding an Implementation first
+     brought against an initiating entity, or 2) that suit was brought to
+     enforce the terms of this License (including intervention in a third-party
+     action by a Licensee).
+
+1.4. Disclaimers. The Reference Implementation and Specification are provided
+     "AS IS" and without warranty. The entire risk as to implementing or
+     otherwise using the Reference Implementation or Specification is assumed
+     by the implementer and user. Licensor expressly disclaims any warranties
+     (express, implied, or otherwise), including implied warranties of
+     merchantability, non-infringement, fitness for a particular purpose, or
+     title, related to the material. IN NO EVENT WILL LICENSOR BE LIABLE TO
+     ANY OTHER PARTY FOR LOST PROFITS OR ANY FORM OF INDIRECT, SPECIAL,
+     INCIDENTAL, OR CONSEQUENTIAL DAMAGES OF ANY CHARACTER FROM ANY CAUSES OF
+     ACTION OF ANY KIND WITH RESPECT TO THIS LICENSE, WHETHER BASED ON BREACH
+     OF CONTRACT, TORT (INCLUDING NEGLIGENCE), OR OTHERWISE, AND WHETHER OR
+     NOT THE OTHER PARTY HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+2. Definitions.
+
+2.1. Affiliate.  "Affiliate" means an entity that directly or indirectly
+     Controls, is Controlled by, or is under common Control of that party.
+
+2.2. Control. "Control" means direct or indirect control of more than 50% of
+     the voting power to elect directors of that corporation, or for any other
+     entity, the power to direct management of such entity.
+
+2.3. Decoder.  "Decoder" means any decoder that conforms fully with all
+     non-optional portions of the Specification.
+
+2.4. Encoder.  "Encoder" means any encoder that produces a bitstream that can
+     be decoded by a Decoder only to the extent it produces such a bitstream.
+
+2.5. Final Deliverable.  "Final Deliverable" means the final version of a
+     deliverable approved by the Alliance for Open Media as a Final
+     Deliverable.
+
+2.6. Implementation.  "Implementation" means any implementation, including the
+     Reference Implementation, that is an Encoder and/or a Decoder. An
+     Implementation also includes components of an Implementation only to the
+     extent they are used as part of an Implementation.
+
+2.7. License. "License" means this license.
+
+2.8. Licensee. "Licensee" means any person or entity who exercises patent
+     rights granted under this License.
+
+2.9. Licensor.  "Licensor" means (i) any Licensee that makes, sells, offers
+     for sale, imports or distributes any Implementation, or (ii) a person
+     or entity that has a licensing obligation to the Implementation as a
+     result of its membership and/or participation in the Alliance for Open
+     Media working group that developed the Specification.
+
+2.10. Necessary Claims.  "Necessary Claims" means all claims of patents or
+      patent applications, (a) that currently or at any time in the future,
+      are owned or controlled by the Licensor, and (b) (i) would be an
+      Essential Claim as defined by the W3C Policy as of February 5, 2004
+      (https://www.w3.org/Consortium/Patent-Policy-20040205/#def-essential)
+      as if the Specification was a W3C Recommendation; or (ii) are infringed
+      by the Reference Implementation.
+
+2.11. Reference Implementation. "Reference Implementation" means an Encoder
+      and/or Decoder released by the Alliance for Open Media as a Final
+      Deliverable.
+
+2.12. Specification. "Specification" means the specification designated by
+      the Alliance for Open Media as a Final Deliverable for which this
+      License was issued.
+
+## libavif
+
+The AVIF container writer under `src/Darkraise/Imaging/Codecs/Avif/Container/` is ported to C# from
+[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`, and `src/stream.c` for `AvifBoxWriter.cs`), as are
+`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`) and
+`src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`). Those files of libavif are distributed
+under this licence (the first section of its `LICENSE` file):
+
+Copyright 2019 Joe Drago. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ## Arm optimized-routines
 
 `src/Darkraise/Imaging/Codecs/WebP/WebPMath.cs` and `WebPMathData.cs` port `math/exp.c`, `log.c`, `pow.c`, their data
@@ -576,6 +750,129 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## ttf-parser
+
+The sfnt table readers in `src/Darkraise/Text/Fonts/Sfnt/` whose first line names it (the table directory, `cmap`,
+`head`, `maxp`, `hhea`, `hmtx`, `name`, `OS/2`, `post` with Apple's standard glyph names, `VORG` and the choice of line
+metrics), the `loca` and `glyf` readers in `src/Darkraise/Text/Fonts/TrueType/` whose first line names it, the CFF
+reader and its charstring interpreter in `src/Darkraise/Text/Fonts/Cff/` whose first line names it, and the variation
+tables in `src/Darkraise/Text/Fonts/Variations/` whose first line names it (`fvar`, `avar`, `gvar`, `HVAR`, `VVAR`, `MVAR`
+and the variation stores), are ported to C# from [ttf-parser](https://github.com/harfbuzz/ttf-parser) 0.25.1, which is
+licensed under MIT or Apache-2.0 at the user's choice; it is used here under MIT.
+
+MIT License
+
+Copyright (c) 2018 Yevhenii Reizner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+## woff2
+
+The WOFF2 reader in `src/Darkraise/Text/Fonts/Woff/` whose first line names it (the directories, the rebuilt `glyf`,
+`loca` and `hmtx` tables and the font's checksum) is ported to C# from [woff2](https://github.com/google/woff2) 1.0.3.
+
+MIT License
+
+Copyright (c) 2013-2017 by the WOFF2 Authors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+## fontTools
+
+The Type1 reader in `src/Darkraise/Text/Fonts/Type1/` whose first line names it (the PFB segments and the decryption, the
+PostScript scanner and the charstring interpreter) is ported to C# from
+[fontTools](https://github.com/fonttools/fonttools) 4.69.1.
+
+MIT License
+
+Copyright (c) 2017 Just van Rossum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Adobe Glyph List
+
+`src/Darkraise/Text/Fonts/GlyphList.cs` holds the entries of `glyphlist.txt` (table version 2.0) of the
+[Adobe Glyph List](https://github.com/adobe-type-tools/agl-aglfn), without its comments.
+
+BSD 3-Clause License
+
+Copyright 2002-2019 Adobe (http://www.adobe.com/).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+Neither the name of Adobe nor the names of its contributors may be
+used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## MySqlConnector
 
@@ -726,3 +1023,114 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Fonts conformance corpus
+
+The fonts corpus `tests/assets/verification/conformance/fonts` (written by `tools/conformance/fonts_generate.py`)
+holds the files below. `source.json` pins each source's URL and SHA-256 (the W3C files by their git blob hashes in
+`tools/conformance/fonts_w3c.json`) and lists every renamed font; the licence texts ship in `cases/licences/`.
+
+The stores of the font fuzz targets (`tests/assets/verification/fuzz/font-*`) start from copies of the corpus's smallest
+files, a CFF table and a repacked form of two of them, and a campaign adds inputs it derives from these by damaging them.
+The notices below cover those too.
+
+### Noto Sans, Noto Serif
+
+`NotoSans-Regular.ttf`, `NotoSans-Regular.otf` and `NotoSerif-Regular.ttf` from
+[notofonts.github.io](https://github.com/notofonts/notofonts.github.io) at commit
+`0e03236297f1d4827976821753e93efc2bce365a`, unchanged, with WOFF, WOFF2 and collection forms and small subsets made
+from them. Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic). Licensed
+under the SIL Open Font License, Version 1.1 (`cases/licences/noto-ofl.txt`); no Reserved Font Name is declared.
+
+### Noto Sans CJK JP
+
+Subsets of `SubsetOTF/JP/NotoSansJP-Regular.otf` and `Variable/OTF/Subset/NotoSansJP-VF.otf` from
+[noto-cjk](https://github.com/notofonts/noto-cjk) at commit `f8d157532fbfaeda587e826d4cd5b21a49186f7c`. © 2014-2021
+Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Licensed under the SIL Open Font License, Version 1.1
+(`cases/licences/noto-cjk-ofl.txt`). The subsets are Modified Versions: they keep the copyright and licence records
+and are renamed Darkraise Test JP.
+
+### Roboto Flex
+
+`RobotoFlex[GRAD,XOPQ,XTRA,YOPQ,YTAS,YTDE,YTFI,YTLC,YTUC,opsz,slnt,wdth,wght].ttf` from
+[roboto-flex](https://github.com/googlefonts/roboto-flex) at commit `04263028f0fe6dbb0cac9df9fc69e3dd69668b26`,
+unchanged, with WOFF, WOFF2 and a small subset made from it. Copyright 2017 The Roboto Flex Project Authors
+(https://github.com/TypeNetwork/Roboto-Flex). Licensed under the SIL Open Font License, Version 1.1
+(`cases/licences/roboto-flex-ofl.txt`); no Reserved Font Name is declared.
+
+### TeX Gyre Heros
+
+`qhvr.pfb` from TeX Gyre Heros 2.004 (`https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros/qhv2.004bas.zip`,
+SHA-256 `c4433fb32d0c9d88bdae92e9c6cd8ae9d8b4c70e2dac9cd68c2a1d4bca597c14`), unchanged. Copyright 2007--2009 for TeX
+Gyre extensions by B. Jackowski and J.M. Nowacki (on behalf of TeX Users Groups); Vietnamese characters were added by
+Han The Thanh. Distributed under the GUST Font License (`cases/licences/gust-font-license.txt`), an instance of the
+LaTeX Project Public License 1.3c; the package README is `cases/licences/readme-tex-gyre-heros.txt`.
+
+The corpus is a Derived Work of that package. It holds one of its fonts unchanged and these changed components, each
+under a new font name and file name, as the GUST Font License asks: `darkraise-test-heros-regular.pfa` and
+`darkraise-test-heros-regular.t1` re-encode the font as PFA and as a binary stream and rename it Darkraise Test
+Heros; `type1-seac.pfa` adds two glyphs (a `seac` accented glyph and a flex glyph) and renames it Darkraise Test
+Heros Seac; `darkraise-test-heros-small.pfa` keeps seven glyphs, uses StandardEncoding and renames it Darkraise Test
+Heros Small; `malformed/type1-*` damage those files on purpose, and `malformed/type1-nested-seac.pfa` replaces two
+glyphs with `seac` programs. The complete, unmodified package is available at the URL above.
+
+### W3C WOFF 1.0 user agent tests
+
+The `.woff` files of `woff1/tests/UserAgent/Tests/xhtml1` of [w3c/woff](https://github.com/w3c/woff) at commit
+`c509acda9b5e4b976b1f07d268c47b67e1430047`, unchanged. This software or document includes material copied from or
+derived from the WOFF File Format 1.0 test suite (https://github.com/w3c/woff). Copyright (c) World Wide Web
+Consortium. Licensed under the W3C Software and Document License (https://www.w3.org/copyright/software-license-2023/):
+
+> This work is being provided by the copyright holders under the following license.
+>
+> By obtaining and/or copying this work, you (the licensee) agree that you have read, understood, and will comply with
+> the following terms and conditions.
+>
+> Permission to copy, modify, and distribute this work, with or without modification, for any purpose and without
+> fee or royalty is hereby granted, provided that you include the following on ALL copies of the work or portions
+> thereof, including modifications:
+>
+> - The full text of this NOTICE in a location viewable to users of the redistributed or derivative work.
+> - Any pre-existing intellectual property disclaimers, notices, or terms and conditions. If none exist, the W3C
+>   software and document short notice should be included.
+> - Notice of any changes or modifications, through a copyright statement on the new code or document such as "This
+>   software or document includes material copied from or derived from [title and URI of the W3C document].
+>   Copyright (c) [$year-of-document] World Wide Web Consortium. https://www.w3.org/copyright/software-license-2023/"
+>
+> THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED,
+> INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF
+> THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+>
+> COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF ANY
+> USE OF THE SOFTWARE OR DOCUMENT.
+>
+> The name and trademarks of copyright holders may NOT be used in advertising or publicity pertaining to the work
+> without specific, written prior permission. Title to copyright in this work will at all times remain with copyright
+> holders.
+
+### web-platform-tests WOFF2 tests
+
+The `.woff2` files of `css/WOFF2/support` of [web-platform-tests](https://github.com/web-platform-tests/wpt) at
+commit `5d62e0c48b86c884f8c90cc75404a8cd50888d04`, unchanged.
+
+The 3-Clause BSD License
+
+Copyright © web-platform-tests contributors
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+   following disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote
+   products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

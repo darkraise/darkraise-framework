@@ -30,12 +30,20 @@ class A26FloorBeforeTheCampaign(unittest.TestCase):
             ["git", "-C", ROOT, "diff", "--name-only", BASE, EPIC_HEAD], capture_output=True, text=True, timeout=120, check=True
         ).stdout.split()
         self.assertGreater(len(changed), 100)
-        for target in sorted(os.listdir(STORE)):
-            ledger = os.path.join(STORE, target, "campaigns.jsonl")
-            if target == "icc-profile" or not os.path.isfile(ledger):
+        # The targets and ledgers as they stood at the epic's head: a later epic's target is no existing one.
+        store = os.path.relpath(STORE, ROOT).replace(os.sep, "/")
+        ledgers = subprocess.run(
+            ["git", "-C", ROOT, "ls-tree", "-r", "--name-only", EPIC_HEAD, "--", store],
+            capture_output=True, text=True, timeout=120, check=True,
+        ).stdout.split()
+        for ledger in sorted(p for p in ledgers if p.endswith("/campaigns.jsonl")):
+            target = ledger.split("/")[-2]
+            if target == "icc-profile":
                 continue
-            with open(ledger, encoding="utf-8") as handle:
-                lines = [json.loads(text) for text in handle if text.strip()]
+            text = subprocess.run(
+                ["git", "-C", ROOT, "show", f"{EPIC_HEAD}:{ledger}"], capture_output=True, text=True, timeout=120, check=True
+            ).stdout
+            lines = [json.loads(line) for line in text.splitlines() if line.strip()]
             for path in {p for line in lines for p in line.get("sourcePaths", [])}:
                 touched = [c for c in changed if c == path or c.startswith(path.rstrip("/") + "/")]
                 self.assertEqual(touched, [], f"{target} lists {path}, which the epic changed")

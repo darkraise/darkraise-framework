@@ -46,6 +46,11 @@ public static class FuzzTargets
         MetadataRewriteTarget.Target,
         XmpTarget.Target,
         JxlHeaderTarget.Target,
+        ServingTarget.Target,
+        AvifEncodeTarget.Target,
+        FontSfntTarget.Target,
+        FontWoff2Target.Target,
+        FontCharstringsTarget.Target,
         .. SelfTestTargets.All,
     ];
 

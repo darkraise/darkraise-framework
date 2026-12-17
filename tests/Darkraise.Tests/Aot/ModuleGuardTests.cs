@@ -12,12 +12,23 @@ namespace Darkraise.Tests.Aot;
 public sealed class ModuleGuardTests
 {
     private const string CodecOptionsOnly = "options only; the codec's epic removes the entry";
+    private const string Av1Stage = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end at every width";
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
         ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
         ["Jobs/Storage/Database"] = "the data module's own app",
+        ["Imaging/Codecs/Avif/Av1/Bitstream"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Coefficients"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Entropy"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Filters"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Intra"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Quant"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Rd"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Search"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Av1/Transform"] = Av1Stage,
+        ["Imaging/Codecs/Avif/Container"] = Av1Stage,
     };
 
     [Fact]
@@ -95,6 +106,7 @@ public sealed class ModuleGuardTests
         Assert.Empty(ModuleGuard.UnlistedCodecs(codecs, CodecChecks.Codecs));
         string[] expected =
         [
+            "Darkraise.Imaging.Codecs.Avif.AvifCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",

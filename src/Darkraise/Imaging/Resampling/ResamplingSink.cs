@@ -223,6 +223,68 @@ public sealed class ResamplingSink : IPixelSink, IDisposable
         _mode = Mode.Idle;
     }
 
+    // The bytes one image costs this sink: each buffer Begin rents, at its pooled length, and the sink's own objects.
+    // The vertical weights are built here once, as Begin builds them, because the rows kept depend on their spans.
+    // limit: a bound whose weight tables alone pass it is returned as long.MaxValue before the vertical table is rented
+    // and built, so a caller holding a budget refuses a huge target without paying for its table.
+    internal static long MemoryBound(
+        SizeI source,
+        SizeI target,
+        PixelFormat format,
+        ResampleOptions options,
+        long limit = long.MaxValue
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        RectI region = options.SourceRegion ?? new RectI(0, 0, source.Width, source.Height);
+        int pixelBytes = format.BytesPerPixel(0);
+        int channels = format.ChannelCount;
+        if (region.Width == target.Width && region.Height == target.Height)
+        {
+            return ObjectBytes;
+        }
+
+        if (options.Filter == ResampleFilter.Nearest)
+        {
+            return ObjectBytes
+                + RentedLength.Of((long)target.Width * sizeof(int))
+                + RentedLength.Of((long)target.Width * pixelBytes);
+        }
+
+        ResampleFilter filter = options.Filter;
+        long tables =
+            ResampleWeights.StorageBytes(filter, region.Height, target.Height)
+            + ResampleWeights.StorageBytes(filter, region.Width, target.Width);
+        if (tables > limit || tables > int.MaxValue)
+        {
+            return long.MaxValue;
+        }
+
+        int verticalLength = ResampleWeights.StorageLength(filter, region.Height, target.Height);
+        byte[] storage = CodecBuffers.Rent(verticalLength);
+        int keptRows;
+        try
+        {
+            ResampleWeights vertical = ResampleWeights.Build(filter, 0, region.Height, target.Height, storage);
+            keptRows = target.Height < region.Height ? MostOpenRows(vertical) : WidestRow(vertical);
+        }
+        finally
+        {
+            CodecBuffers.Return(storage);
+        }
+
+        long rowValues = (long)target.Width * channels;
+        return ObjectBytes
+            + RentedLength.Of(ResampleWeights.StorageLength(filter, region.Width, target.Width))
+            + RentedLength.Of(verticalLength)
+            + RentedLength.Of((long)region.Width * channels * sizeof(float))
+            + RentedLength.Of((keptRows + 1) * rowValues * sizeof(float))
+            + RentedLength.Of((long)target.Width * pixelBytes);
+    }
+
+    // The sink, its weight tables' headers and the pixel model: a few hundred bytes, rounded up generously.
+    private const long ObjectBytes = 16 * 1024;
+
     // The pixel a target index takes without a filter: the one under its centre.
     internal static int NearestIndex(int index, int sourceLength, int targetLength) =>
         (int)Math.Min(sourceLength - 1, (long)Math.Floor((index + 0.5) * ((double)sourceLength / targetLength)));

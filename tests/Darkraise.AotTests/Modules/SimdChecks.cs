@@ -72,6 +72,7 @@ internal static partial class SimdChecks
                 "ColorRows.Store",
                 "ColorRows.Transfer",
             ],
+            ["simd IntraSimd.Interpolate"] = ["IntraSimd.Widen"],
             ["simd JpegColor.RgbToYCbCr"] = ["JpegColor.RgbToYcc", "JpegColor.Store"],
             ["simd JpegColor.YCbCrToRgb"] = ["JpegColor.Load128", "JpegColor.Load256", "JpegColor.YccToRgb"],
             ["simd JpegFdct.Islow8x8"] = ["JpegFdct.Butterfly"],
@@ -178,5 +179,6 @@ internal static partial class SimdChecks
         RegisterDetail(checks);
         RegisterCoarse(checks);
         RegisterResampling(checks);
+        RegisterAvif(checks);
     }
 }

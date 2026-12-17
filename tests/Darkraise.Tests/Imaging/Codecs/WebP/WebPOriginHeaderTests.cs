@@ -20,6 +20,7 @@ public sealed class WebPOriginHeaderTests
         "WebPChunkWalker.cs",
         "WebPFile.cs",
         "WebPCheckpoints.cs",
+        "WebPPushSession.cs",
     ];
 
     private static readonly string[] Partials =

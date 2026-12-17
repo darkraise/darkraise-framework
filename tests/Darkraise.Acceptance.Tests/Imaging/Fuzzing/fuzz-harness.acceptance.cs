@@ -60,6 +60,11 @@ public sealed class FuzzHarnessAcceptanceTests
         "metadata-rewrite",
         "xmp",
         "jxl-header",
+        "serving",
+        "avif-encode",
+        "font-sfnt",
+        "font-woff2",
+        "font-charstrings",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -186,10 +191,39 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The serving target instruments Serving and the modules it drives; ServingTargetTests pins the rest of it.
+            if (id == "serving")
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        "Darkraise.Imaging.Serving",
+                        "Darkraise.Imaging.Codecs",
+                        "Darkraise.Imaging.Pixels",
+                        "Darkraise.Imaging.Resampling",
+                        "Darkraise.Imaging.Color",
+                        "Darkraise.Imaging.Metadata",
+                        "Darkraise.Imaging.Primitives",
+                        "Darkraise.IO",
+                    },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The colour target instruments the colour module; IccProfileTargetTests pins the rest of it.
             if (id == "icc-profile")
             {
                 Assert.Equal(new[] { "Darkraise.Imaging.Color" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The font targets instrument the font module; FontTargetTests pins the rest of them.
+            if (id.StartsWith("font-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Text.Fonts" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
@@ -210,8 +244,7 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests pin the
-            // rest of those targets.
+            // DdsDecodeTargetTests and AvifEncodeTargetTests pin the rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -223,6 +256,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "pnm-decode"
                     or "qoi-decode"
                     or "dds-decode"
+                    or "avif-encode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

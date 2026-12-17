@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "libavif": "1.4.2",
+    "libaom": "3.14.1",
+    "dav1d": "1.5.3"
+  },
+  "files": [
+    {
+      "file": "sources/alpha.png",
+      "sha256": "24f8b4175aab059ed7a617477c10cfeb159ba88da938adeba1161f8964e842c2"
+    },
+    {
+      "file": "sources/anim-0.png",
+      "sha256": "c419fb55f4c2c620faeda6da4cdb77440801ffa32651959fc8ad6490b26b1f93"
+    },
+    {
+      "file": "sources/anim-1.png",
+      "sha256": "7d8ededdcde0f50f63131ca78a4eda940a885fa420cbe36b0f13fa66997d14ff"
+    },
+    {
+      "file": "sources/anim-2.png",
+      "sha256": "b80c68c9263dfce4fd39430136339df2a80a5bc3b06284dc15e582e48b2b385f"
+    },
+    {
+      "file": "sources/gradient.png",
+      "sha256": "7a19a43c8eedeb070e0512cc581f3f8f96e3113acaf702d9dd0c366506a5bc0d"
+    },
+    {
+      "file": "sources/graphic.png",
+      "sha256": "ab29e60fa9f1d11d7ddf95f153c9157f19c69e54816d1e07f1e607bd5411d596"
+    },
+    {
+      "file": "sources/gray16.png",
+      "sha256": "aa04130efc6a9f3f60450e1928d5e8b6fd50fd053c4db52afcd8b11e067c1d15"
+    },
+    {
+      "file": "sources/gray8.png",
+      "sha256": "c3de2259eed5b1c9aead494e9b4bba2fdc144728075b5c44bc7ee0459a76a7a1"
+    },
+    {
+      "file": "sources/odd.png",
+      "sha256": "66c0fec851047a3ee25b676f65a516d6c1c033cfc286cb8af9279e969b731848"
+    },
+    {
+      "file": "sources/photo.png",
+      "sha256": "34207d61b31b64280b827aa2f27b2101ca54fb5ac409c89c94d11d89468483e8"
+    },
+    {
+      "file": "sources/rgb16.png",
+      "sha256": "5a533873706ce407dc4589e588aed9261d074aec4a3fa65016aa076b2561f676"
+    },
+    {
+      "file": "sources/row.png",
+      "sha256": "bca750c9a03744a436b264b354177553670c703b59f04f868ae42ef05e784837"
+    },
+    {
+      "file": "sources/tiny.png",
+      "sha256": "89c021c1388759f050ba36f87139c0c8efc4d9ed926b0b0b78d787c8efd85814"
+    },
+    {
+      "file": "sources/wide.png",
+      "sha256": "7d31c1dae5261c94749bc2acaed7bee84e96b6cf2663beb59b8dba2621b25cf9"
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-aq30",
+      "files": [
+        "sources/alpha.png"
+      ],
+      "quality": 70,
+      "alpha_quality": 30,
+      "speed": 9
+    },
+    {
+      "id": "alpha-lossless",
+      "files": [
+        "sources/alpha.png"
+      ],
+      "lossless": true,
+      "speed": 6
+    },
+    {
+      "id": "alpha-q60",
+      "files": [
+        "sources/alpha.png"
+      ],
+      "quality": 60,
+      "speed": 6
+    },
+    {
+      "id": "anim-3",
+      "files": [
+        "sources/anim-0.png",
+        "sources/anim-1.png",
+        "sources/anim-2.png"
+      ],
+      "quality": 60,
+      "speed": 9,
+      "delay_ms": 100
+    },
+    {
+      "id": "floor-gradient-q30-s6",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 30,
+      "speed": 6
+    },
+    {
+      "id": "floor-gradient-q30-s9",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 30,
+      "speed": 9
+    },
+    {
+      "id": "floor-gradient-q50-s6",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 50,
+      "speed": 6
+    },
+    {
+      "id": "floor-gradient-q50-s9",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 50,
+      "speed": 9
+    },
+    {
+      "id": "floor-gradient-q70-s6",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 70,
+      "speed": 6
+    },
+    {
+      "id": "floor-gradient-q70-s9",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 70,
+      "speed": 9
+    },
+    {
+      "id": "floor-gradient-q90-s6",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 90,
+      "speed": 6
+    },
+    {
+      "id": "floor-gradient-q90-s9",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 90,
+      "speed": 9
+    },
+    {
+      "id": "floor-graphic-q30-s6",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 30,
+      "speed": 6
+    },
+    {
+      "id": "floor-graphic-q30-s9",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 30,
+      "speed": 9
+    },
+    {
+      "id": "floor-graphic-q50-s6",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 50,
+      "speed": 6
+    },
+    {
+      "id": "floor-graphic-q50-s9",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 50,
+      "speed": 9
+    },
+    {
+      "id": "floor-graphic-q70-s6",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 70,
+      "speed": 6
+    },
+    {
+      "id": "floor-graphic-q70-s9",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 70,
+      "speed": 9
+    },
+    {
+      "id": "floor-graphic-q90-s6",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 90,
+      "speed": 6
+    },
+    {
+      "id": "floor-graphic-q90-s9",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "quality": 90,
+      "speed": 9
+    },
+    {
+      "id": "floor-photo-q30-s6",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 30,
+      "speed": 6
+    },
+    {
+      "id": "floor-photo-q30-s9",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 30,
+      "speed": 9
+    },
+    {
+      "id": "floor-photo-q50-s6",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 50,
+      "speed": 6
+    },
+    {
+      "id": "floor-photo-q50-s9",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 50,
+      "speed": 9
+    },
+    {
+      "id": "floor-photo-q70-s6",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 70,
+      "speed": 6
+    },
+    {
+      "id": "floor-photo-q70-s9",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 70,
+      "speed": 9
+    },
+    {
+      "id": "floor-photo-q90-s6",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 90,
+      "speed": 6
+    },
+    {
+      "id": "floor-photo-q90-s9",
+      "files": [
+        "sources/photo.png"
+      ],
+      "quality": 90,
+      "speed": 9
+    },
+    {
+      "id": "gray16-d10",
+      "files": [
+        "sources/gray16.png"
+      ],
+      "quality": 60,
+      "speed": 6,
+      "depth": 10
+    },
+    {
+      "id": "gray16-d12",
+      "files": [
+        "sources/gray16.png"
+      ],
+      "quality": 60,
+      "speed": 9,
+      "depth": 12
+    },
+    {
+      "id": "gray8",
+      "files": [
+        "sources/gray8.png"
+      ],
+      "quality": 60,
+      "speed": 6
+    },
+    {
+      "id": "gray8-lossless",
+      "files": [
+        "sources/gray8.png"
+      ],
+      "lossless": true,
+      "speed": 6
+    },
+    {
+      "id": "layout-422",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 60,
+      "speed": 6,
+      "layout": "422"
+    },
+    {
+      "id": "layout-444",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 60,
+      "speed": 6,
+      "layout": "444"
+    },
+    {
+      "id": "lossless-rgb",
+      "files": [
+        "sources/graphic.png"
+      ],
+      "lossless": true,
+      "speed": 9
+    },
+    {
+      "id": "matrix-bt2020ncl",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 60,
+      "speed": 9,
+      "matrix": "bt2020ncl"
+    },
+    {
+      "id": "matrix-bt709",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 60,
+      "speed": 6,
+      "matrix": "bt709"
+    },
+    {
+      "id": "matrix-identity",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 60,
+      "speed": 6,
+      "matrix": "identity",
+      "layout": "444"
+    },
+    {
+      "id": "quality-100",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 100,
+      "speed": 6
+    },
+    {
+      "id": "range-limited",
+      "files": [
+        "sources/gradient.png"
+      ],
+      "quality": 60,
+      "speed": 6,
+      "range": "limited"
+    },
+    {
+      "id": "rgb16-d10-444",
+      "files": [
+        "sources/rgb16.png"
+      ],
+      "quality": 60,
+      "speed": 6,
+      "depth": 10,
+      "layout": "444"
+    },
+    {
+      "id": "rgb16-d12-422",
+      "files": [
+        "sources/rgb16.png"
+      ],
+      "quality": 60,
+      "speed": 9,
+      "depth": 12,
+      "layout": "422"
+    },
+    {
+      "id": "size-1x1",
+      "files": [
+        "sources/tiny.png"
+      ],
+      "quality": 60,
+      "speed": 6
+    },
+    {
+      "id": "size-odd-s6",
+      "files": [
+        "sources/odd.png"
+      ],
+      "quality": 60,
+      "speed": 6
+    },
+    {
+      "id": "size-odd-s9",
+      "files": [
+        "sources/odd.png"
+      ],
+      "quality": 60,
+      "speed": 9
+    },
+    {
+      "id": "size-row",
+      "files": [
+        "sources/row.png"
+      ],
+      "quality": 60,
+      "speed": 6
+    },
+    {
+      "id": "size-wide-level",
+      "files": [
+        "sources/wide.png"
+      ],
+      "quality": 60,
+      "speed": 9
+    }
+  ]
+}

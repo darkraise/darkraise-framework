@@ -3011,7 +3011,8 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         string[] lines = File.ReadAllLines(Path.Combine(Acc.Repo(), ".github", "workflows", "ci.yml"));
         string[] seeded = [.. lines.Where(l => l.Contains("--seeds", StringComparison.Ordinal))];
         Assert.NotEmpty(seeded);
-        // Each decode target is seeded from its own format's conformance cases, and icc-profile from the colour corpus.
+        // Each decode target is seeded from its own format's conformance cases, icc-profile from the colour corpus and the
+        // font targets from the fonts corpus.
         string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis"];
         string[] seededFromStore = ["gltf-read", "obj-read", "wav-decode", "fbx-read", "svg-read", "unity-meta"];
         Assert.All(
@@ -3033,6 +3034,10 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                                 $"\"$FUZZ\" = {id} ]; then seeds=(--seeds tests/assets/verification/fuzz/{id}/seeds)",
                                 StringComparison.Ordinal
                             )
+                        )
+                        || (
+                            l.Contains("= font-", StringComparison.Ordinal)
+                            && l.Contains("conformance/fonts/cases", StringComparison.Ordinal)
                         ),
                     l
                 )

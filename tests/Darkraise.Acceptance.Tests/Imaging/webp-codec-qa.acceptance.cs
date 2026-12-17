@@ -4005,6 +4005,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
         "WebPChunkWalker.cs",
         "WebPFile.cs",
         "WebPCheckpoints.cs",
+        "WebPPushSession.cs",
     ];
 
     [Fact]

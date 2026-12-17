@@ -35,6 +35,12 @@ public sealed class PortedFileHeaderTests
 
     private const string LittleCms = "https://github.com/mm2/Little-CMS/blob/lcms2.19.1/src/";
 
+    private const string TtfParser = "https://github.com/harfbuzz/ttf-parser/blob/v0.25.1/src/";
+
+    private const string FontTools = "https://github.com/fonttools/fonttools/blob/4.69.1/Lib/fontTools/";
+
+    private const string Woff2 = "https://github.com/google/woff2/blob/v1.0.3/src/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -92,6 +98,61 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Color/Icc/IccLink.cs", LittleCms + "cmscnvrt.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccBlackPoint.cs", LittleCms + "cmssamp.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccPcs.cs", LittleCms + "cmspcs.c", "Little CMS 2.19.1"),
+        (
+            "Text/Fonts/GlyphList.cs",
+            "https://github.com/adobe-type-tools/agl-aglfn/blob/4036a9ca80a62f64f9de4f7321a9a045ad0ecfd6/glyphlist.txt",
+            "Adobe Glyph List 2.0"
+        ),
+        ("Text/Fonts/Cff/CffCharset.cs", TtfParser + "tables/cff/charset.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffDictReader.cs", TtfParser + "tables/cff/dict.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffEncoding.cs", TtfParser + "tables/cff/encoding.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffFont.cs", TtfParser + "tables/cff/cff1.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffFont.Version2.cs", TtfParser + "tables/cff/cff2.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffFontDict.cs", TtfParser + "tables/cff/cff1.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffIndex.cs", TtfParser + "tables/cff/index.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffPrivateDict.cs", TtfParser + "tables/cff/cff1.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffStandardStrings.cs", TtfParser + "tables/cff/std_names.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/Type2Program.cs", TtfParser + "tables/cff/charstring.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/ArraySubtable.cs", TtfParser + "tables/cmap/format6.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/CmapSubtable.cs", TtfParser + "tables/cmap/mod.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/CmapTable.cs", TtfParser + "tables/cmap/mod.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/GlyphNames.cs", TtfParser + "tables/post.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/GroupSubtable.cs", TtfParser + "tables/cmap/format12.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/HeadTable.cs", TtfParser + "tables/head.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/HighByteSubtable.cs", TtfParser + "tables/cmap/format2.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/MacintoshGlyphNames.cs", TtfParser + "tables/post.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/MaxpTable.cs", TtfParser + "tables/maxp.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/MetricsHeader.cs", TtfParser + "tables/hhea.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/MetricsTable.cs", TtfParser + "tables/hmtx.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/NameTable.cs", TtfParser + "tables/name.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/Os2Table.cs", TtfParser + "tables/os2.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/PostTable.cs", TtfParser + "tables/post.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/SegmentSubtable.cs", TtfParser + "tables/cmap/format4.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/SfntDirectory.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/SfntMetrics.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/VariationSubtable.cs", TtfParser + "tables/cmap/format14.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/VorgTable.cs", TtfParser + "tables/vorg.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/LocaTable.cs", TtfParser + "tables/loca.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/TrueTypeGlyph.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/TrueTypeOutline.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Type1/PostScriptScanner.cs", FontTools + "misc/psLib.py", "fontTools 4.69.1"),
+        ("Text/Fonts/Type1/Type1Data.cs", FontTools + "t1Lib/__init__.py", "fontTools 4.69.1"),
+        ("Text/Fonts/Type1/Type1Program.cs", FontTools + "misc/psCharStrings.py", "fontTools 4.69.1"),
+        ("Text/Fonts/Variations/AvarTable.cs", TtfParser + "tables/avar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/DeltaSetIndexMap.cs", TtfParser + "delta_set.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/FvarTable.cs", TtfParser + "tables/fvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/GvarTable.cs", TtfParser + "tables/gvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/InferredDeltas.cs", TtfParser + "tables/gvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/ItemVariationStore.cs", TtfParser + "var_store.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/MetricsVariations.cs", TtfParser + "tables/hvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/MvarTable.cs", TtfParser + "tables/mvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/TupleVariationReader.cs", TtfParser + "tables/gvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/VariationRegion.cs", TtfParser + "var_store.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Woff/Woff2Checksum.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2Directory.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2File.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2Glyphs.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2Metrics.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

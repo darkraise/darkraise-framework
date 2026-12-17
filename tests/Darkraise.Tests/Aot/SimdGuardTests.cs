@@ -9,13 +9,42 @@ namespace Darkraise.Tests.Aot;
 
 public sealed class SimdGuardTests
 {
-    private static readonly Dictionary<string, string> Allowlist = new()
+    // The AV1 transform lanes: the generic kernels call them through ITransformLane's static abstract members, which
+    // the IL call graph does not follow to the lane type, so no check can list them as helpers.
+    private static readonly string[] AvifLaneMembers =
+    [
+        "Clamp",
+        "Dot4RoundShift",
+        "HalfBtf",
+        "Load",
+        "MulRoundShift",
+        "RoundShift",
+        "Shift",
+        "Store",
+        "op_Addition",
+        "op_Multiply",
+        "op_Subtraction",
+        "op_UnaryNegation",
+    ];
+
+    private static readonly Dictionary<string, string> Allowlist = new Dictionary<string, string>
     {
         ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
-    };
+    }
+        .Concat(
+            AvifLaneMembers
+                .SelectMany(m => new[] { $"Vector128Lane.{m}", $"Vector256Lane.{m}" })
+                .Select(key =>
+                    KeyValuePair.Create(
+                        key,
+                        "an AV1 transform lane; simd ForwardTransform.Apply and InverseTransform.AddTo run it at every width"
+                    )
+                )
+        )
+        .ToDictionary();
 
     // 256-bit helpers whose 128-bit twin carries another name than an overload or a V128 suffix.
-    private static readonly Dictionary<string, string> NamedTwins = new()
+    private static readonly Dictionary<string, string> NamedTwins = new Dictionary<string, string>
     {
         ["ColorRows.Load"] = "ColorRows.Load128",
         ["NoiseReduction.Load"] = "NoiseReduction.Load128",
@@ -28,7 +57,9 @@ public sealed class SimdGuardTests
         ["PixelConverter.Widen256"] = "PixelConverter.Widen128",
         ["PyramidMath.Downsample8Bgra"] = "PyramidMath.Downsample8Bgra128",
         ["YCbCrMatrix.Vector256Path"] = "YCbCrMatrix.Vector128Path",
-    };
+    }
+        .Concat(AvifLaneMembers.Select(m => KeyValuePair.Create($"Vector256Lane.{m}", $"Vector128Lane.{m}")))
+        .ToDictionary();
 
     private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins.ToDictionary(
         pair => pair.Key,

@@ -414,7 +414,8 @@ jobs:
   references:
     if: github.event_name != 'push' && inputs.references != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # avif-encode builds libavif, libaom and dav1d from source (avif_build.py) before it generates.
+    timeout-minutes: 60
     # The value reaches the shell only through the environment, never as interpolated script text.
     env:
       REFERENCES: ${{ inputs.references }}
@@ -432,9 +433,9 @@ jobs:
             || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
           echo "format=$format" >> "$GITHUB_OUTPUT"
 
-      # png-encode, gif-encode and webp-encode build a .NET host in their generators (tools/conformance/png-encode-host,
-      # tools/conformance/gif-encode-host, tools/conformance/webp-encode-host).
-      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode'
+      # png-encode, gif-encode, webp-encode and avif-encode build a .NET host in their generators
+      # (tools/conformance/<format>-host); avif-encode's generator also checks a seeded random batch it does not keep.
+      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode' || steps.value.outputs.format == 'avif-encode'
         uses: ./.github/actions/setup-dotnet
 
       # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
@@ -480,6 +481,14 @@ jobs:
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
           diff -r "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
+
+      # The AV1 round trip (dav1d and libaom decode every case to the host's reconstruction) needs the references
+      # the generator just built, which no other job has.
+      - name: AV1 round trip
+        if: steps.value.outputs.format == 'avif-encode'
+        env:
+          DARKRAISE_AVIF_REFERENCES_REQUIRED: "1"
+        run: python3 -m unittest -v tools/tests/test_avif_roundtrip.py
 
       - uses: actions/upload-artifact@v4
         with:
@@ -730,6 +739,9 @@ jobs:
           if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
           if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
           if [ "$FUZZ" = icc-profile ]; then include="tests/assets/verification/conformance/icc/cases/profiles/**,tests/assets/verification/conformance/icc/cases/malformed/**"; fi
+          if [ "$FUZZ" = font-sfnt ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff1/**"; fi
+          if [ "$FUZZ" = font-woff2 ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff2/**"; fi
+          if [ "$FUZZ" = font-charstrings ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -764,6 +776,9 @@ jobs:
           if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
           if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
           if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles --seeds tests/assets/verification/conformance/icc/cases/malformed --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi
+          if [ "$FUZZ" = font-sfnt ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff1 --seeds tests/assets/verification/fuzz/font-sfnt/seeds); fi
+          if [ "$FUZZ" = font-woff2 ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff2 --seeds tests/assets/verification/fuzz/font-woff2/seeds); fi
+          if [ "$FUZZ" = font-charstrings ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/fuzz/font-charstrings/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -846,7 +861,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 142
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 174
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -862,7 +877,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 142
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 174
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

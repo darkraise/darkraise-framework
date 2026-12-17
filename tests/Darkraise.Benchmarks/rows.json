@@ -60,6 +60,27 @@
       "tools": [
         "cc=gcc"
       ]
+    },
+    "serve": {
+      "source": "tools/benchmarks/serve_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d/obj\" && curl -fsSL --retry 3 -o \"$d/libjpeg-turbo.tar.gz\" https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz && echo \"ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022  $d/libjpeg-turbo.tar.gz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/libwebp.tar.gz\" https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz && echo \"e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564  $d/libwebp.tar.gz\" | sha256sum -c --quiet - && tar -xzf \"$d/libjpeg-turbo.tar.gz\" -C \"$d\" && tar -xzf \"$d/libwebp.tar.gz\" -C \"$d\" && cmake -S \"$d/libjpeg-turbo-3.1.4.1\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DWITH_SIMD=1 -DREQUIRE_SIMD=1 -DENABLE_SHARED=0 -DWITH_TURBOJPEG=0 >/dev/null && cmake --build \"$d/build\" -j 2 >/dev/null && h=\"$(python3 -c 'import sys; sys.path.insert(0, \"tools/conformance\"); import resample_generate; print(resample_generate.fetch_header())')\" && cp \"$h\" \"$d/stb_image_resize2.h\" && t=\"$(python3 -c 'import sys; sys.path.insert(0, \"tools/conformance\"); import generate, icc_generate; print(generate.unpack_library(icc_generate.fetch_archive(icc_generate.load_source()[\"lcms2\"]), sys.argv[1]))' \"$d/lcms2\")\" && w=\"$d/libwebp-1.6.0\" && for f in \"$w\"/src/dsp/*.c \"$w\"/src/utils/*.c \"$w\"/src/enc/*.c \"$w\"/sharpyuv/*.c; do case \"$f\" in *_sse41.c) x=-msse4.1;; *_avx2.c) x=-mavx2;; *) x=;; esac; cc -O2 $x -DWEBP_HAVE_SSE2 -DWEBP_HAVE_SSE41 -DWEBP_HAVE_AVX2 -I\"$w\" -I\"$w/src\" -c \"$f\" -o \"$d/obj/$(basename \"$(dirname \"$f\")\")-$(basename \"$f\").o\" || exit 1; done && cc -O2 -march=x86-64-v3 -o {out} {source} -I\"$d/libjpeg-turbo-3.1.4.1/src\" -I\"$d/build\" -I\"$t/include\" -I\"$d\" -I\"$w/src\" -DLIBRARIES='\"libjpeg-turbo 3.1.4.1, stb_image_resize2.h 2.51 at a4f303e34a92d1410d510cbe85a1781ce4b8c9fd, Little CMS 2.19.1, libwebp 1.6.0\"' \"$t\"/src/*.c \"$d\"/obj/*.o \"$d/build/libjpeg.a\" -lm -lpthread",
+      "tools": [
+        "cc=gcc",
+        "cmake",
+        "nasm"
+      ],
+      "lossy": true
+    },
+    "avif": {
+      "source": "tools/benchmarks/avif_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import shutil, sys; sys.path.insert(0, \"tools/conformance\"); import avif_build, generate; p = avif_build.load_pins(); avif_build.apply_edits(avif_build.unpack(p[\"libaom\"], sys.argv[1] + \"/aom\"), p[\"edits\"][\"libaom\"]); avif_build.unpack(p[\"libavif\"], sys.argv[1] + \"/avif\"); shutil.copyfile(generate.fetch(p[\"stb_image\"]), sys.argv[1] + \"/stb_image.h\")' \"$d\" && cmake -S \"$d/aom\" -B \"$d/aom-build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=\"$d/prefix\" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DCONFIG_AV1_DECODER=0 -DENABLE_TESTS=0 -DENABLE_EXAMPLES=0 -DENABLE_TOOLS=0 -DENABLE_DOCS=0 -DENABLE_TESTDATA=0 >/dev/null && cmake --build \"$d/aom-build\" -j \"$(nproc)\" >/dev/null && cmake --install \"$d/aom-build\" >/dev/null && cmake -S \"$d/avif\" -B \"$d/avif-build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=\"$d/prefix\" -DCMAKE_PREFIX_PATH=\"$d/prefix\" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DAVIF_CODEC_AOM=SYSTEM -DAVIF_CODEC_AOM_DECODE=OFF -DAVIF_LIBYUV=OFF -DAVIF_LIBSHARPYUV=OFF -DAVIF_ZLIBPNG=OFF -DAVIF_JPEG=OFF -DAVIF_LIBXML2=OFF -DAVIF_BUILD_APPS=OFF -DAVIF_BUILD_TESTS=OFF >/dev/null && cmake --build \"$d/avif-build\" -j \"$(nproc)\" >/dev/null && cmake --install \"$d/avif-build\" >/dev/null && cc -O2 -o {out} {source} -I\"$d/prefix/include\" -I\"$d\" -DLIBRARIES='\"libavif 1.4.2 with libaom 3.14.1 (SIMD, run-time dispatch)\"' \"$d/prefix/lib/libavif.a\" \"$d/prefix/lib/libaom.a\" -lm -lpthread",
+      "tools": [
+        "cc=gcc",
+        "cmake",
+        "nasm",
+        "perl"
+      ],
+      "lossy": true
     }
   },
   "rows": [
@@ -400,6 +421,52 @@
         "source": "Rgb16",
         "target": "Rgb16",
         "size": "4000x3000"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "serve.jpeg.tiers",
+      "corpus": "benchmark.serve",
+      "native": "serve",
+      "operation": "tiers",
+      "compare": "self",
+      "options": {
+        "tiers": [
+          2048,
+          1024,
+          320
+        ],
+        "quality": 75,
+        "effort": 4
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "avif.encode.s6",
+      "corpus": "benchmark.png",
+      "native": "avif",
+      "operation": "encode.s6",
+      "compare": "self",
+      "options": {
+        "quality": 60,
+        "speed": 6,
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "avif.encode.s9",
+      "corpus": "benchmark.png",
+      "native": "avif",
+      "operation": "encode.s9",
+      "compare": "self",
+      "options": {
+        "quality": 60,
+        "speed": 9,
+        "photos": 8
       },
       "bar": 2.0,
       "gated": false

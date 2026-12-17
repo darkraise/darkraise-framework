@@ -139,7 +139,7 @@ programme spec's §8 table carries the same two columns.
 | darkcloud PDF on the framework | M4 | PDF renderer, PDF text extraction; tag v2.3.0 | 4 |
 | PDF writer | M5 | PDF parser and security, Portable text backend and subsetting | 4 |
 | PDF editing, forms and signatures | M5 | PDF writer; the CMS ruling (programme spec §10) | 5 |
-| TIFF codec | M5 | JPEG codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 2 |
+| TIFF codec | M5 | JPEG codec | 2 |
 | Engine on managed codecs | M5 | JPEG codec, PNG and APNG, GIF codec, WebP codec, Simple formats: BMP, ICO, TGA, PNM, QOI, TIFF codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 3 |
 | EPUB polish | M6 | - | 1 |
 | Kindle formats | M6 | - | 1 |

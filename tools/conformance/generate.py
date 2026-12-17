@@ -15,7 +15,7 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample, metadata; kind "values") is written whole by its own generator script, which builds its pinned
+A values corpus (icc, resample, metadata, serving, fonts; kind "values") is written whole by its own generator script, which builds its pinned
 reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
@@ -155,6 +155,16 @@ FORMATS = {
     "metadata-rewrite": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--rewrite"]},
     "metadata-raw": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--raw"],
                      "materialize": ["--materialize-raw"]},
+    # The serving corpus's references are written by ServingConformanceTests, not by its generator, so --verify
+    # compares everything else.
+    "serving": {"kind": "values", "generator": "serving_generate.py", "test_written": ["references/"]},
+    # The AVIF encoder's corpus: avif_generate.py builds the pinned libavif, libaom and dav1d (avif_build.py) and
+    # avif-encode-host, and checks a seeded random batch it does not commit.
+    "avif-encode": {"kind": "values", "generator": "avif_generate.py", "arguments": ["--random", "32", "--seed", "20261211"],
+                    "timeout": 7200},
+    # The fonts corpus: fonts_generate.py reads each case with the pinned fontTools in its own virtual environment
+    # and checks the CFF and Type1 outlines against FreeType, which it builds with woff2.
+    "fonts": {"kind": "values", "generator": "fonts_generate.py", "timeout": 3600},
 }
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -370,7 +380,11 @@ def main(argv):
         if values:
             # metadata's generator runs the pinned ExifTool, a Perl script.
             metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
-            print("cc=gcc python3 curl git-lfs" + metadata)
+            # avif_build.py builds libaom (Perl, make) and its own cmake, meson and ninja.
+            avif = " perl make" if args.format == "avif-encode" else ""
+            # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
+            fonts = " c++ make" if args.format == "fonts" else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -387,6 +401,12 @@ def main(argv):
             corpus = os.path.relpath(os.path.join(DEFAULT_ROOT, args.format), REPO_ROOT).replace(os.sep, "/")
             paths = [f"{corpus}/cases/**", f"{corpus}/references/**"]
             # The rewrite corpus edits the read corpus's files and its own derived sources.
+            if args.format == "serving":
+                paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "serving_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "avif-encode":
+                paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "avif_generate.py"), "--inputs"]).stdout.split()
             if args.format == "metadata-rewrite":
                 read = os.path.relpath(os.path.join(DEFAULT_ROOT, "metadata"), REPO_ROOT).replace(os.sep, "/")
                 paths += [f"{corpus}/sources/**", f"{read}/cases/**"]
@@ -425,7 +445,10 @@ def main(argv):
             print(f"apngdis={apngdis}")
             return 0
         if args.verify and values:
-            problems = verify_values(args.format, args.verify[1], args.verify[0])
+            test_written = spec.get("test_written", ())
+            for prefix in test_written:
+                print(f"not compared: {prefix} (written by the corpus's tests, which check it)")
+            problems = verify_values(args.format, args.verify[1], args.verify[0], test_written)
             for line in problems:
                 print(line)
             return 1 if problems else 0
@@ -459,14 +482,15 @@ def generate_values(spec, out_dir):
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
     run([sys.executable, os.path.join(HERE, spec["generator"]), *spec.get("arguments", ()), "--out", out_dir],
-        timeout=VALUES_TIMEOUT_SECONDS)
+        timeout=spec.get("timeout", VALUES_TIMEOUT_SECONDS))
 
 
-def verify_values(name, committed, generated):
+def verify_values(name, committed, generated, test_written=()):
     """The problems of a values corpus's regeneration: every file of either directory that the other lacks or holds
-    with other bytes, by its path in the corpus."""
+    with other bytes, by its path in the corpus, except under the prefixes a test writes."""
     problems = []
-    a, b = (list_files(root, "") for root in (committed, generated))
+    a, b = ({rel: digest for rel, digest in list_files(root, "").items() if not rel.startswith(tuple(test_written))}
+            for root in (committed, generated))
     for rel in sorted(a.keys() | b.keys()):
         if rel not in b:
             problems.append(f"missing: {rel}")

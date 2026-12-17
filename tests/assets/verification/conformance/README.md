@@ -603,3 +603,180 @@ corpus directory's files with the result. `--carry-from` is accepted and carries
 every file. `references=<name>:verify` compares the regenerated directory with the committed one byte for byte and
 names each file that differs (`differs:`), is not generated any more (`missing:`) or is not committed (`extra:`); a
 committed file still held as a Git LFS pointer is named as such.
+
+## Fonts corpus
+
+`fonts` holds the font parser's cases and fontTools' reading of each (spec
+`docs/dforge/specs/2026-12-15-font-parsing-design.md`, D11 and D12). It is a values corpus in `generate.py`'s
+`FORMATS`, written whole by `tools/conformance/fonts_generate.py`: the first stage fetches the pinned fonts, the W3C
+files listed in `tools/conformance/fonts_w3c.json` (checked by git blob hash) and the tool archives, builds FreeType
+2.15.0 with `tools/conformance/font_reference.c` and Google `woff2` 1.0.3 (each source file with one `cc` or `c++`
+call), and creates a virtual environment with the pinned fontTools 4.69.1 and brotli wheels (`--require-hashes`;
+PyPI access needed on the first run); the second stage runs inside it. Two runs write the same bytes.
+
+```
+conformance/fonts/
+  source.json                  the pins (fontTools, brotli, FreeType, woff2), every font's URL, SHA-256, project and
+                               licence, each project's Reserved Font Names, the renamed fonts, the W3C commits (git)
+  cases.json                   tolerances, cases and excluded W3C pages (git)
+  cases/**                     the font files and cases/licences/ (LFS)
+  references/<face>.json.gz    fontTools' reading of one face, gzipped JSON (LFS)
+```
+
+A case is `{id, file, class, features, faces | expect}` with optional `origin`, `format` (`Cff`: load the file with
+`FontLoadOptions.Format = FontFormat.Cff`), `freetype` (`agrees`: FreeType's outlines and advances matched),
+`warnings` (the tables a load reports a `FontWarning` for), `note` and, for a W3C case, `page` and `assert`.
+
+- `faces` lists one entry per face, in face order: `reference`, the reading the face must give, and for a WOFF,
+  WOFF2 or collection case the reading of the face it was made from (the generator checked that fontTools reads both
+  alike), with `tableHashes` for the tables whose decoded bytes differ (WOFF2's rebuilt tables hashed from
+  `woff2_decompress`'s output) and `absentTables` for those a WOFF2 encoder dropped (`DSIG`).
+- `expect` is `accept` or `refuse` for a W3C file (the page's test glyph: `P` when the font must load, `F` when the
+  fallback must show), or for a malformed case D9's contract: `{exception, stage}` with `stage` `load`, or `glyph`
+  and the `glyph` whose outline fails, or `{warning}` naming the table dropped at load.
+- `class` is one of `truetype`, `cff`, `cid-cff`, `cff2`, `variable-truetype`, `type1-pfb`, `type1-pfa`,
+  `type1-stream`, `bare-cff`, `woff`, `woff2`, `ttc`, `otc`, `woff2-collection`, `w3c-woff`, `w3c-woff2`,
+  `synthetic` and `malformed`; `features` are computed from the font. `FontCorpusFloorTests` requires every class and
+  every promised feature to have a case with its references present.
+- `tolerances` are in font units: `integer` 0 for codes, names, unscaled TrueType points and static advances, `cff`
+  and `type1` 1/1024, `scaledComposite` 1/1024, `variation` 1/64 after variation, and `normalized` 1/8192 for
+  normalized coordinates.
+
+A reading holds `format`, `faceIndex`, `unitsPerEm`, `fontMatrix`, `bounds`, `glyphCount`, `tables` (tag to SHA-256
+of the table's bytes), `names` (the selected names, fontTools' `getDebugName` order, and every record), `style`,
+`cmaps` (every subtable with its mappings, or for format 14 its default and non-default variations), `bestCmap`
+(the index `getBestCmap`'s order picks, or null), `glyphNames` (null when the face has none: `post` 3 and CID-keyed
+faces), `instructions` (glyph id to bytecode, hex), `cff` or `type1` (encoding, charset or CIDs, subroutine counts,
+FD indexes and dictionaries, font dictionary; Type1 adds `unicodeMap`), `verticalOrigins` (from `VORG`), `axes`,
+`namedInstances` and `locations`: the default, each named instance and two off-instance locations, each with `user`
+and `normalized` coordinates, `advances`, `leftSideBearings`, `advanceHeights` and `topSideBearings` (with `vmtx`),
+`metrics` (the raw fields, `MVAR` applied) and per glyph `outlines` and `boxes`. An outline is a flat list of `M x y`,
+`L x y`, `Q cx cy x y`, `C c1x c1y c2x c2y x y` and `Z`, quadratic segments explicit with their implied on-curve
+points, from `getGlyphSet(location=…)` (a TrueType glyph is shifted by `lsb - xMin` as the glyph set shifts it); a
+box is the control-point box of what was sent, or null.
+
+Conventions the readings follow:
+
+- A code mapped to glyph 0 is unmapped (fontTools drops it).
+- `glyphNames` of a bare CID-keyed face holds the `cidNNNNN` names fontTools makes up; the font names no glyph, and the
+  parser answers null.
+- A Type1 face's glyph ids follow its `CharStrings` order with `.notdef` moved to 0 (FreeType's order); its
+  `unicodeMap` takes each glyph name's single code point through the Adobe Glyph List, first glyph wins.
+- An `avar` version 2 table contributes only its version 1 maps (D7); fontTools would apply both.
+- fontTools reads no `post` 2.5: `synth-post25`'s names are the generator's, from Apple's standard order.
+- A `gvar` font without `vmtx` has `advanceHeights` of 0 and `topSideBearings` from fontTools' phantom points; the
+  font has no vertical metrics, and the parser answers null.
+- A point-matched composite is drawn from `getCoordinates`, which the pen protocol cannot do.
+- FreeType draws a CFF `seac` accent's contours before the base's, so the cross-check compares contours in any order;
+  the readings keep fontTools' order. FreeType gives a bare CID-keyed CFF's glyphs by CID and, when its FDs carry a
+  FontMatrix, its unscaled outlines in the top matrix's units, so that case is cross-checked at the reading's units
+  per em in pixels.
+
+To regenerate, run `python3 tools/conformance/generate.py fonts --out <new dir>` (or dispatch `references=fonts`)
+and replace the directory's files with the result; `references=fonts:verify` compares byte for byte.
+
+## Serving corpus
+
+`serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance
+A2, A3, A5 and A8). It is a values corpus in `generate.py`'s `FORMATS`, but its references are written by its test,
+not by its generator: `tools/conformance/serving_generate.py` writes the sources and the case list, and
+`ServingConformanceTests` writes each reference from the composition once Serving's bytes equal it.
+
+```
+conformance/serving/
+  source.json                  the photograph's pin, the ICC profiles of conformance/icc it embeds, the encoder versions,
+                               and every source's SHA-256 (git)
+  cases.json                   the case list (git)
+  sources/**                   the sources, built by Pillow (LFS)
+  references/<case>-<i>.<fmt>  output i of each case, as the composition encodes it (LFS)
+```
+
+The sources are libjpeg-turbo's `testorig.ppm` photograph (pinned as in `png-encode`) resized, and fixed patterns,
+encoded by Pillow 12.3.0 with libjpeg-turbo, libwebp 1.6.0 and zlib 1.3.1: JPEG baseline (with EXIF and XMP),
+progressive, a 2048x1344 one served to a box an eighth of its size, CMYK with and without an ICC profile, gray and
+Display P3; PNG RGBA and gray; APNG; animated GIF; WebP lossy, lossless and animated; BMP, TGA, PNM, QOI and ICO; the
+eight EXIF orientations of JPEG, PNG (eXIf) and WebP; and the largest full-canvas animated case of
+`serving-memory.json`. `cases.json` is `{schemaVersion, cases}`; a case is `{id, source, sha256, outputs}` with,
+where it applies, `decodedSize` (the size the scaled decode must deliver), `orientation`, `uprightSize` and
+`corners` (`tolerance` and the four upright corner colours, top left, top right, bottom left, bottom right). An output
+is `{format, size, mode}` with optional `allowUpscale`, `linearLight`, `animate`, `metadata` (a `MetadataScope`) and
+`profile` (`display-p3`), the request form `darkraise-memory-probe serve` reads.
+
+Three theories read it (trait `Category=Conformance`, gate `commit`): `ServingConformanceTests.Serve_equals_composition`
+serves every case and compares each output with the composition computed in the test (the same decode at the scale
+Serving decoded at, `Resampler.Resize` in stored orientation with Cover's centred region, `ColorConverter`, the EXIF
+orientation applied by hand, then the same encoder and options; an animated output is the push path fed whole
+composed frames) and with the committed reference; `Upright_corners` decodes each orientation case's output and
+compares its corners and aspect ratio with the upright image; `ServingMemoryTests.Peak_within_budget` finds the
+smallest budget that does not refuse each case (halving from 256 MiB, then bisecting to 1 MiB, in process) and runs the
+probe at it, whose peak must not pass it.
+
+To regenerate, run `python3 tools/conformance/generate.py serving --out <new dir>` (the photograph is fetched into the
+conformance cache; the ICC profiles of `conformance/icc` must be fetched from Git LFS), replace the corpus's
+`source.json`, `cases.json` and `sources/` with the result, then write the references with
+`DARKRAISE_WRITE_SERVING_REFERENCES=1 tools/test.sh --project core "FullyQualifiedName~ServingConformanceTests"`. A
+Pillow, libjpeg-turbo, libwebp or zlib version other than the pinned one is reported as a notice and may change the
+sources' bytes. `references=serving:verify` compares the regenerated files with the committed ones, `references/`
+excepted.
+
+## AVIF encode corpus
+
+`avif-encode` checks `AvifCodec`'s encoder (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8,
+acceptance A19, A23 and A24). It is a values corpus in `generate.py`'s `FORMATS`, written whole by
+`tools/conformance/avif_generate.py`.
+
+```
+conformance/avif-encode/
+  source.json            the generator, the photograph it reads and the avifenc configuration (git)
+  encode.json            the pinned libavif, libaom and dav1d versions, each source's SHA-256 and the cases (git)
+  sources/<name>.png     the sources, PNG with stored deflate blocks so every zlib writes the same bytes (LFS)
+  references/<case>.json our file's size and SHA-256, the reconstruction's and both decoders' SHA-256 and the
+                         avifenc size and PSNR (LFS)
+```
+
+The sources are gradients and a graphic from fixed seeds, `webp-encode`'s photograph as RGB, 1x1, one row, odd sides,
+a 2056-pixel-wide strip above level 2.0's width, gray at 8 and 16 bits, an alpha gradient, 16-bit RGB and three
+animation frames. A case is `{id, files}` with the options `AvifRoundTrip.CaseOptions` reads: `quality`,
+`alpha_quality`, `lossless`, `speed`, `depth`, `layout` (`420`, `422`, `444`), `matrix` (`bt601`, `bt709`,
+`bt2020ncl`, `identity`), `range` (`full`, `limited`) and, for the animation, `delay_ms`. The `floor-*` cases encode
+the photograph, a gradient and the graphic at qualities 30, 50, 70 and 90 and speeds 6 and 9; the others cover sizes,
+gray, alpha, depths, layouts, matrices, ranges, quality 100, lossless and the sequence.
+
+The generator builds the references of `avif_tools.json` (`avif_build.py`) and `tools/conformance/avif-encode-host`,
+encodes every case with the host (`--sources`), decodes each file with dav1d and with libaom's decoder
+(`avif_reference decode`) and fails unless both decodes equal the encoder's colour and alpha reconstructions byte for
+byte. For each still case it runs `avif_reference avifenc` with the case's settings (libavif driving libaom,
+`tune=psnr`, palette and intra block copy off, one thread) and records libaom's file size and per-plane PSNR against
+the source as libavif converts it. It then encodes 32 random cases from seed 20261211 the same way, checks them and
+keeps nothing of them.
+
+Two theories read it (trait `Category=Conformance`, gate `commit`): `AvifEncodeConformanceTests.File_and_reconstruction_hashes`
+encodes every case and compares our file's SHA-256 and the reconstruction's with the recorded file and decode hashes;
+`Quality_floor` computes, per source and speed, the Bjontegaard rate difference of our sizes and 6:1:1 weighted PSNRs
+(our reconstruction against `AvifColourInput`'s planes, which are libavif's) against the recorded avifenc numbers, and
+fails above +5% as the mean over the three sources or above +10% for one.
+
+To regenerate, run `python3 tools/conformance/generate.py avif-encode <new dir>` (`webp-encode`'s photograph must be
+fetched from Git LFS) and replace the corpus's files with the result. `references=avif-encode:verify` compares the
+regeneration with the committed corpus byte for byte.
+
+## AV1 vectors
+
+`av1-vectors/<kernel>.json` (asset `verification.av1-vectors`, plain git, gate `commit`) holds the results of
+libaom 3.14.1's own functions on seeded inputs, for the AVIF encoder's ported kernels; C# tests read them through
+`Av1Vectors.Load(kernel)`. `tools/conformance/av1_vectors.c` computes them, built by `avif_build.py` against the pins
+of `avif_tools.json` (its header lists each kernel's input and output fields), and
+`python3 tools/conformance/av1_vectors.py <kernel>...` writes them, one case per line, refusing a file above 2 MiB.
+`entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation.
+`obu-header` is the sequence header OBU libaom writes after one all-intra frame, over depths, layouts, ranges, CICP
+values (sRGB identity included), still and sequence headers, speeds 6 and 9 and sizes up to level 6.0.
+Every kernel that encodes runs libaom with deltaq-mode=0 and enable-cdef=1, as the encoder codes, unless it turns
+the loop filters off. `cdef` runs `av1_cdef_filter_fb` on seeded windows; `cdef-search` encodes each frame twice,
+CDEF off then on, and keeps the first decode (the deblocked frame the search reads), the skip map, libaom's CDEF
+parameters and unit indices, and a hash of the second decode. `quality-map` encodes a small image through libavif
+at each quality 0-100 (tune=psnr, as `avif_reference` drives libaom) and reads the base qindex back with libaom's
+decoder, so it holds libavif's quality-to-quantizer step and libaom's quantizer-to-qindex table together.
+
+The encoder's default CDFs (`Codecs/Avif/Av1/Entropy/DefaultCdfs.cs`) are generated from the same build by
+`python3 tools/conformance/av1_cdf_tables.py`, which prints the digest `RangeEncoderTests` holds; `--digest` prints it
+alone.

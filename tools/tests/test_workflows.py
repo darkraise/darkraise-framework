@@ -34,6 +34,13 @@ ICC_SEEDS = (
     " --seeds tests/assets/verification/conformance/icc/cases/malformed"
     ' --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi'
 )
+# Each font target starts from the corpus's small fonts of its formats, and from its own store.
+FONT_CASES = "tests/assets/verification/conformance/fonts/cases/"
+FONT_SEEDS = {
+    "font-sfnt": ["small", "synthetic", "malformed", "w3c/woff1"],
+    "font-woff2": ["small", "malformed", "w3c/woff2"],
+    "font-charstrings": ["small", "synthetic", "malformed"],
+}
 # The Category=Database total of the Linux job's six servers (postgres-14, postgres-18, mysql-8.4, mysql-9.7,
 # sqlserver-2022, sqlserver-2025), measured locally in two halves.
 LINUX_DATA_TESTS = 1394
@@ -172,7 +179,8 @@ class WorkflowTests(unittest.TestCase):
         body = jobs(read("ci.yml"))["references"]
         self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "if"), REFERENCES_IF)
-        self.assertEqual(job_value(body, "timeout-minutes"), "15")
+        # avif-encode builds libavif, libaom and dav1d from source before it generates.
+        self.assertEqual(job_value(body, "timeout-minutes"), "60")
 
     def test_references_value_only_through_env(self):
         body = jobs(read("ci.yml"))["references"]
@@ -319,14 +327,14 @@ class WorkflowTests(unittest.TestCase):
         return result, calls
 
     def test_references_sets_up_dotnet_for_the_encode_hosts(self):
-        # png-encode, gif-encode and webp-encode build a .NET host in their generators.
+        # png-encode, gif-encode, webp-encode and avif-encode build a .NET host in their generators.
         job_steps = steps(jobs(read("ci.yml"))["references"])
         dotnet = next(step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step))
         condition = next(line.strip() for line in dotnet if line.strip().startswith(("- if:", "if:")))
         self.assertEqual(
             condition,
             "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'"
-            " || steps.value.outputs.format == 'webp-encode'",
+            " || steps.value.outputs.format == 'webp-encode' || steps.value.outputs.format == 'avif-encode'",
         )
 
     def test_simple_encode_formats_get_a_dotnet_host(self):
@@ -459,7 +467,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("--filter-trait", conformance)
         for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
             self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", conformance)
-        for category in ("Timing", "Corpus", "Database"):
+        # The serving memory measures run in their own job; inside this step they pushed Darkraise.Tests past its hour.
+        for category in ("Timing", "Corpus", "Database", "ServingMemory"):
             self.assertEqual(2, conformance.count(f'--filter-not-trait "Category={category}"'), category)
         summary = next(text for text in texts if text.startswith("      - name: Summary\n"))
         self.assertIn("--suite corpus=test-results/corpus", summary)
@@ -975,7 +984,10 @@ class FuzzJobTests(unittest.TestCase):
         ] + [
             f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
             for simple in ("bmp", "ico", "tga", "pnm", "qoi")
-        ] + [ICC_SEEDS]
+        ] + [ICC_SEEDS] + [
+            f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
+            for target, folders in FONT_SEEDS.items()
+        ]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
@@ -1007,6 +1019,14 @@ class FuzzJobTests(unittest.TestCase):
         for directory in named[:2]:
             self.assertIn(f"{directory}/**", patterns)
         self.assertTrue(all(p.startswith("tests/assets/verification/conformance/icc/cases/") for p in patterns), patterns)
+
+    def test_font_seeds_and_their_lfs_objects(self):
+        """Each font target's job fetches exactly the corpus folders it starts from."""
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["fuzz"])]
+        fetch = next(text for text in texts if "git lfs pull --include" in text)
+        for target, folders in FONT_SEEDS.items():
+            include = ",".join(f"{FONT_CASES}{folder}/**" for folder in folders)
+            self.assertIn(f'if [ "$FUZZ" = {target} ]; then include="{include}"; fi', fetch)
 
 
 class DataFilterTests(unittest.TestCase):

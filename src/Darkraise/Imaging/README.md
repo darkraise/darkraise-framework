@@ -731,6 +731,98 @@ ImageMetadata shared = MetadataFilter.Apply(set.ToBlocks(), MetadataScope.NoLoca
 Not in this module: per-vendor maker-note tag decoding, XMP sidecar files, rewriting CR3 or RAF, and writing the JPEG
 XL header's orientation.
 
+## Serving
+
+`Darkraise.Imaging.Serving` turns one source into up to 16 resized, upright, colour-converted, re-encoded outputs
+with one decode: `ImageServer.Serve(source, request, codecs, cancellationToken)`. The decoded rows fan out to one
+chain per output (resize, colour, orientation) into a buffer of the output's size, so no full-size image is held, and
+a JPEG decodes at the smallest 1/2, 1/4 or 1/8 scale that still holds every output. It sits above the codec,
+resampling, colour and metadata modules and uses no document model; nothing else in the engine references it.
+
+- **Outputs** (`ServeOutput`): a destination, a format the registry encodes, a size and a mode: `Fit` inside the box,
+  `Cover` (a centred crop of the box's aspect ratio, then the box) or `Exact`; `Fit` and `Cover` do not upscale unless
+  `AllowUpscale`, and `Exact` always reaches its size.
+  `Filter` (default `Lanczos3`) and `LinearLight` go to the resampler. `Profile` converts to that RGB profile and
+  embeds it; null converts to sRGB and embeds none. `Metadata` (default `MetadataScope.None`) keeps source blocks
+  through `MetadataFilter`, with orientation 1 written into the blocks that carry it. `Encoder` and `LoopCount` go to
+  the encoder; `Animate` keeps a multi-frame source's frames, up to `ServeRequest.MaxOutputFrames` (300).
+- **Writing:** every output is encoded into memory first; the destinations are written in order only after all of them
+  have encoded, so a failure or a cancellation leaves every destination unwritten. `ServeResult` gives each output's
+  size, frame count, bytes and colour outcome.
+- **Budget:** `ServeRequest.MemoryBudget` (256 MiB by default) bounds the bytes a serve holds live, the codec's copy
+  of the source included. Before decoding, Serving reserves its own buffers exactly from the target sizes, the
+  encoders' working and encoded bytes from a table measured per format and options, and gives the decoder the rest as
+  `MaxDecompressedBytes`; a request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
+  read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the PNG encoder's
+  native zlib state are outside the budget and outside its measure. The decoder shares, the encoder table and the
+  sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
+- **JPEG floor:** the JPEG decoder checks its full stored decoded size against its share even when it decodes scaled,
+  so a JPEG served at 1/8 still needs that size to fit.
+- **Guesses:** an encoder the table does not know (a host codec) is reserved 16 bytes per pixel working and 16
+  encoded; a decoder it does not know gets the largest measured allowance.
+- **Linear light** applies to gray and RGB sources and uses the sRGB curve whatever the RGB profile says.
+- **EXIF:** a kept EXIF block keeps its stored dimension tags (`PixelXDimension`, `PixelYDimension`), which then name
+  the source's size, not the output's.
+- **Animation:** the largest animated case the default budget admits is an 87-frame 1024x576 GIF served to one
+  animated WebP output in a 1024 box (`tests/assets/verification/serving-memory.json`).
+
+```csharp
+using IByteSource source = ByteSource.FromMemory(jpeg);
+using var large = new MemoryStream();
+using var medium = new MemoryStream();
+using var square = new MemoryStream();
+var request = new ServeRequest
+{
+    Outputs =
+    [
+        new ServeOutput
+        {
+            Destination = large,
+            FormatId = "webp",
+            Size = new SizeI(1024, 1024),
+        },
+        new ServeOutput
+        {
+            Destination = medium,
+            FormatId = "webp",
+            Size = new SizeI(512, 512),
+        },
+        new ServeOutput
+        {
+            Destination = square,
+            FormatId = "jpeg",
+            Size = new SizeI(128, 128),
+            Mode = ResizeMode.Cover,
+        },
+    ],
+};
+ServeResult result = ImageServer.Serve(source, request);
+```
+
+## AVIF
+
+`AvifCodec` (in the default registry) encodes AVIF: stills and sequences of 8- and 16-bit gray, RGB and RGBA frames,
+alpha as an auxiliary image, with EXIF, XMP and ICC items. It does not decode. Its AV1 encoder is an intra-only port
+of libaom 3.14.1's all-intra mode at `cpu-used` 6 and 9 with `tune=psnr`: CDEF on, loop restoration, delta-q,
+palette, intra block copy and screen-content tools off, one tile, on the calling thread. A sequence is a run of key
+frames.
+
+- **Options** (`AvifEncoderOptions`): `Quality` 0-100 (60; mapped to the quantiser as libavif maps it), `AlphaQuality`,
+  `Lossless` (quantiser 0, 4:4:4 and, for RGB, the identity matrix), `Speed` 6 (default) or 9, `BitDepth` 8, 10 or
+  12 (8-bit input codes 8 bits), `Subsampling` (4:2:0 by default; gray codes 4:0:0), `Matrix` (`AvifMatrix.Bt601` by
+  default, `Bt709`, `Bt2020Ncl`, `Identity`), `FullRange` (true) and `LoopCount`.
+- **Determinism:** the bytes depend only on the pixels and the options. The encoder uses no transcendental function
+  and no fused multiply-add, so it writes the same file under the JIT and NativeAOT and at the scalar, 128-bit and
+  256-bit widths. It is not byte-identical to libaom: dav1d and libaom's decoder both decode its files to its own
+  reconstruction, and its BD-rate against avifenc is held within +5% on average (`conformance/avif-encode`).
+- **Cancellation:** the token is checked once per 64x64 superblock and inside every filter search loop.
+
+```csharp
+using var avif = new MemoryStream();
+var options = new AvifEncoderOptions { Quality = 70, Speed = 9 };
+CodecRegistry.CreateDefault().Encode("avif", [new EncodeFrame(image)], avif, options);
+```
+
 ## Performance floor
 
 Every SIMD kernel of the engine and of the codec primitives (bit coding, DCTs, colour and pixel conversion,

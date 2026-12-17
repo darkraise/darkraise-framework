@@ -1,4 +1,3 @@
-using System.Reflection;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Architecture;
@@ -7,9 +6,6 @@ namespace Darkraise.Imaging.Tests.Architecture;
 // model, and the modules below it name nothing of it.
 public sealed class MetadataLayeringTests
 {
-    private const BindingFlags Declared =
-        BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-
     private const string Metadata = "Darkraise.Imaging.Metadata";
 
     private static readonly string[] DocumentModel =
@@ -38,13 +34,13 @@ public sealed class MetadataLayeringTests
 
         var convictions = new List<string>();
         foreach (Type type in module)
-        foreach (Type referenced in References(type))
+        foreach (Type referenced in IlTypeReferences.WithSignatures(type))
         {
             if (DocumentModel.Any(ns => In(referenced.Namespace, ns)))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");
         }
         foreach (Type type in CoreTypes.Where(type => Below.Any(ns => In(type.Namespace, ns))))
-        foreach (Type referenced in References(type))
+        foreach (Type referenced in IlTypeReferences.WithSignatures(type))
         {
             if (In(referenced.Namespace, Metadata))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");
@@ -55,25 +51,4 @@ public sealed class MetadataLayeringTests
 
     private static bool In(string? ns, string root) =>
         ns is not null && (ns == root || ns.StartsWith(root + ".", StringComparison.Ordinal));
-
-    private static HashSet<Type> References(Type type)
-    {
-        var found = new HashSet<Type>(IlTypeReferences.Of(type));
-        IlTypeReferences.Add(type.BaseType, found);
-        foreach (Type contract in type.GetInterfaces())
-            IlTypeReferences.Add(contract, found);
-        foreach (FieldInfo field in type.GetFields(Declared))
-            IlTypeReferences.Add(field.FieldType, found);
-        foreach (PropertyInfo property in type.GetProperties(Declared))
-            IlTypeReferences.Add(property.PropertyType, found);
-        IEnumerable<MethodBase> methods = [.. type.GetMethods(Declared), .. type.GetConstructors(Declared)];
-        foreach (MethodBase method in methods)
-        {
-            if (method is MethodInfo info)
-                IlTypeReferences.Add(info.ReturnType, found);
-            foreach (ParameterInfo parameter in method.GetParameters())
-                IlTypeReferences.Add(parameter.ParameterType, found);
-        }
-        return found;
-    }
 }

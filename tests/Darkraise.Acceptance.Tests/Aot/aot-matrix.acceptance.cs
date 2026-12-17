@@ -1397,6 +1397,16 @@ public sealed class AotMatrixAcceptanceTests
             ["Imaging/Codecs/Tiff"] = Reason,
             ["Data"] = "the data module's own app",
             ["Jobs/Storage/Database"] = "the data module's own app",
+            ["Imaging/Codecs/Avif/Av1/Bitstream"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Coefficients"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Entropy"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Filters"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Intra"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Quant"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Rd"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Search"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Av1/Transform"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
+            ["Imaging/Codecs/Avif/Container"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
         };
         IReadOnlyList<string> problems = ModuleGuard.Problems(
             folders,

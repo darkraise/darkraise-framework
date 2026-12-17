@@ -69,11 +69,13 @@ def parse(argv):
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--assets-root", default=DEFAULT_ASSETS)
     parser.add_argument("--tools", action="store_true")
+    parser.add_argument("--list", action="store_true")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--servers")
     args = parser.parse_args(argv)
-    args.command = "tools" if args.tools else "plan" if args.plan else "preflight" if args.preflight else "run"
+    args.command = ("tools" if args.tools else "list" if args.list else "plan" if args.plan
+                    else "preflight" if args.preflight else "run")
     if args.command == "run":
         if not args.managed or not args.out:
             raise BadArguments("--managed and --out are required")
@@ -1085,6 +1087,13 @@ def main(argv: list[str]) -> int:
     if args.command == "tools":
         try:
             print(tools_line(load_table(args.table)))
+        except (OSError, ValueError) as e:
+            print(f"cannot read the table: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "list":
+        try:
+            print("\n".join(row["id"] for row in load_table(args.table)["rows"]))
         except (OSError, ValueError) as e:
             print(f"cannot read the table: {e}", file=sys.stderr)
             return 1

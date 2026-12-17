@@ -79,6 +79,9 @@ internal static class BenchCommand
         new(ColourRows.RgbMatrixId, ColourRows.Run, TakesOptions: true),
         new(ColourRows.CmykTableId, ColourRows.Run, TakesOptions: true),
         new(ColourRows.RgbTable16Id, ColourRows.Run, TakesOptions: true),
+        new(ServeRows.TiersId, ServeRows.Run, TakesOptions: true),
+        Avif(AvifRows.Speed6Id, speed: 6),
+        Avif(AvifRows.Speed9Id, speed: 9),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -116,6 +119,14 @@ internal static class BenchCommand
             id,
             (inputs, options, warmup, passes) =>
                 WebPEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, lossless, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Avif(string id, int speed) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                AvifRows.Run(CodecRegistry.CreateDefault(), inputs, options, speed, warmup, passes),
             TakesOptions: true
         );
 

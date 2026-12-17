@@ -1,0 +1,220 @@
+{
+  "reference": {
+    "fonttools": {
+      "name": "fontTools",
+      "version": "4.69.1",
+      "licence": "MIT",
+      "hashes": [
+        "20e9dfac71694d9eeae48bb53c877bdf43b914794d69a769940728a1929cc835"
+      ]
+    },
+    "brotli": {
+      "name": "Brotli (Python)",
+      "version": "1.2.1",
+      "licence": "MIT",
+      "hashes": [
+        "4b9dd0173ca5e01d1eb307d3c184fe8c09bdc168ede560889b1018d216d38c61",
+        "264fd5b200f6f6170cb551a4b9fcaabf8aa846ddaefe72db4d5f49f9d3743df9",
+        "a998857af4fcd19920bdf5f30f0f1a23f38472a703d33e49168cd4fd32438377"
+      ]
+    },
+    "freetype": {
+      "name": "FreeType",
+      "version": "2.15.0",
+      "licence": "FreeType License (FTL)",
+      "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz",
+      "sha256": "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
+      "size": 2716928
+    },
+    "woff2": {
+      "name": "Google woff2",
+      "version": "1.0.3",
+      "licence": "MIT",
+      "url": "https://github.com/google/woff2/archive/refs/tags/v1.0.3.tar.gz",
+      "sha256": "d57762026a77a83f85f6fac7b73fbf431e3258305cdfd8497447bad5b36f36c3",
+      "size": 39135
+    },
+    "brotli-c": {
+      "name": "Brotli (C, for woff2)",
+      "version": "1.2.1",
+      "licence": "MIT",
+      "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz",
+      "sha256": "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f",
+      "size": 646598
+    }
+  },
+  "fonts": [
+    {
+      "id": "noto-sans-ttf",
+      "project": "noto",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/0e03236297f1d4827976821753e93efc2bce365a/fonts/NotoSans/hinted/ttf/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+      "licence": "SIL Open Font License 1.1"
+    },
+    {
+      "id": "noto-sans-otf",
+      "project": "noto",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/0e03236297f1d4827976821753e93efc2bce365a/fonts/NotoSans/unhinted/otf/NotoSans-Regular.otf",
+      "sha256": "bfb44de2c2031c391ff856943fe8f105ebb5d725cb9a04d493d211d5bbd5c21b",
+      "licence": "SIL Open Font License 1.1"
+    },
+    {
+      "id": "noto-serif-ttf",
+      "project": "noto",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/0e03236297f1d4827976821753e93efc2bce365a/fonts/NotoSerif/hinted/ttf/NotoSerif-Regular.ttf",
+      "sha256": "19e72cd8d595fae5bd74a5206f5d938512e1183d4fed7abb1ec1be1d7efa5f88",
+      "licence": "SIL Open Font License 1.1"
+    },
+    {
+      "id": "noto-licence",
+      "project": "noto",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/0e03236297f1d4827976821753e93efc2bce365a/fonts/LICENSE",
+      "sha256": "f2095b08bed08b23a6fe26112fcd679a2bee3f002eef077eb05d215ed1051bd8",
+      "licence": "SIL Open Font License 1.1",
+      "licenceText": "cases/licences/noto-ofl.txt"
+    },
+    {
+      "id": "noto-cjk-otf",
+      "project": "noto-cjk",
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf",
+      "sha256": "dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073",
+      "licence": "SIL Open Font License 1.1"
+    },
+    {
+      "id": "noto-cjk-vf",
+      "project": "noto-cjk",
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/Variable/OTF/Subset/NotoSansJP-VF.otf",
+      "sha256": "85e5ef353081175fb9f764f037c550dd4b5ad913cb030c0de98a5d4d4018014b",
+      "licence": "SIL Open Font License 1.1"
+    },
+    {
+      "id": "noto-cjk-licence",
+      "project": "noto-cjk",
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/LICENSE",
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "licence": "SIL Open Font License 1.1",
+      "licenceText": "cases/licences/noto-cjk-ofl.txt"
+    },
+    {
+      "id": "roboto-flex",
+      "project": "roboto-flex",
+      "url": "https://raw.githubusercontent.com/googlefonts/roboto-flex/04263028f0fe6dbb0cac9df9fc69e3dd69668b26/fonts/RobotoFlex%5BGRAD,XOPQ,XTRA,YOPQ,YTAS,YTDE,YTFI,YTLC,YTUC,opsz,slnt,wdth,wght%5D.ttf",
+      "sha256": "94a7ea95ccee28c54885a507e3cc0a534ce41ec61d413935df0e07261a7ffe63",
+      "licence": "SIL Open Font License 1.1"
+    },
+    {
+      "id": "roboto-flex-licence",
+      "project": "roboto-flex",
+      "url": "https://raw.githubusercontent.com/googlefonts/roboto-flex/04263028f0fe6dbb0cac9df9fc69e3dd69668b26/OFL.txt",
+      "sha256": "454ec26838f2b8f2e2588e759dd3742577e0d305d3359a7b81c86641fcab7d21",
+      "licence": "SIL Open Font License 1.1",
+      "licenceText": "cases/licences/roboto-flex-ofl.txt"
+    },
+    {
+      "id": "heros-pfb",
+      "project": "tex-gyre",
+      "url": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros/qhv2.004bas.zip",
+      "sha256": "c4433fb32d0c9d88bdae92e9c6cd8ae9d8b4c70e2dac9cd68c2a1d4bca597c14",
+      "licence": "GUST Font License (LPPL 1.3c)",
+      "member": "fonts/type1/public/tex-gyre/qhvr.pfb"
+    },
+    {
+      "id": "heros-licence",
+      "project": "tex-gyre",
+      "url": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros/qhv2.004bas.zip",
+      "sha256": "c4433fb32d0c9d88bdae92e9c6cd8ae9d8b4c70e2dac9cd68c2a1d4bca597c14",
+      "licence": "GUST Font License (LPPL 1.3c)",
+      "member": "doc/fonts/tex-gyre/GUST-FONT-LICENSE.txt",
+      "licenceText": "cases/licences/gust-font-license.txt"
+    },
+    {
+      "id": "heros-readme",
+      "project": "tex-gyre",
+      "url": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros/qhv2.004bas.zip",
+      "sha256": "c4433fb32d0c9d88bdae92e9c6cd8ae9d8b4c70e2dac9cd68c2a1d4bca597c14",
+      "licence": "GUST Font License (LPPL 1.3c)",
+      "member": "doc/fonts/tex-gyre/README-TeX-Gyre-Heros.txt",
+      "licenceText": "cases/licences/readme-tex-gyre-heros.txt"
+    }
+  ],
+  "projects": {
+    "noto": {
+      "licence": "SIL Open Font License 1.1",
+      "reservedFontNames": [],
+      "licenceTexts": [
+        "cases/licences/noto-ofl.txt"
+      ]
+    },
+    "noto-cjk": {
+      "licence": "SIL Open Font License 1.1",
+      "reservedFontNames": [
+        "Source"
+      ],
+      "licenceTexts": [
+        "cases/licences/noto-cjk-ofl.txt"
+      ]
+    },
+    "roboto-flex": {
+      "licence": "SIL Open Font License 1.1",
+      "reservedFontNames": [],
+      "licenceTexts": [
+        "cases/licences/roboto-flex-ofl.txt"
+      ]
+    },
+    "tex-gyre": {
+      "licence": "GUST Font License (LPPL 1.3c)",
+      "reservedFontNames": [],
+      "licenceTexts": [
+        "cases/licences/gust-font-license.txt",
+        "cases/licences/readme-tex-gyre-heros.txt"
+      ]
+    }
+  },
+  "renamed": {
+    "noto-sans-jp-cid": {
+      "from": "Noto Sans JP",
+      "to": "Darkraise Test JP"
+    },
+    "noto-sans-jp-cff2": {
+      "from": "Noto Sans JP",
+      "to": "Darkraise Test JP"
+    },
+    "heros-pfa": {
+      "from": "TeX Gyre Heros",
+      "to": "Darkraise Test Heros"
+    },
+    "heros-stream": {
+      "from": "TeX Gyre Heros",
+      "to": "Darkraise Test Heros"
+    },
+    "small-heros-pfa": {
+      "from": "TeX Gyre Heros",
+      "to": "Darkraise Test Heros Small"
+    }
+  },
+  "w3c": {
+    "woff1": {
+      "repository": "w3c/woff",
+      "commit": "c509acda9b5e4b976b1f07d268c47b67e1430047",
+      "directory": "woff1/tests/UserAgent/Tests/xhtml1",
+      "licence": "W3C Software and Document License (https://www.w3.org/copyright/software-license-2023/)",
+      "licenceTexts": [
+        "cases/licences/w3c-woff-repository-license.md",
+        "cases/licences/w3c-software-and-document-license-2023.txt"
+      ],
+      "list": "tools/conformance/fonts_w3c.json"
+    },
+    "woff2": {
+      "repository": "web-platform-tests/wpt",
+      "commit": "5d62e0c48b86c884f8c90cc75404a8cd50888d04",
+      "directory": "css/WOFF2",
+      "licence": "3-Clause BSD License (web-platform-tests)",
+      "licenceTexts": [
+        "cases/licences/web-platform-tests-license.md"
+      ],
+      "list": "tools/conformance/fonts_w3c.json"
+    }
+  },
+  "bytes": 20781159,
+  "byteBudget": 25000000
+}
