@@ -13,6 +13,14 @@ internal static class HevcVectors
 {
     private static readonly ConcurrentDictionary<string, IReadOnlyList<JsonElement>> s_cases = new(StringComparer.Ordinal);
 
+    // The widths the kernels of Heic/Hevc/Simd are forced to; each must give HM's samples.
+    internal static readonly Darkraise.Imaging.Pixels.SimdWidth[] Widths =
+    [
+        Darkraise.Imaging.Pixels.SimdWidth.Scalar,
+        Darkraise.Imaging.Pixels.SimdWidth.V128,
+        Darkraise.Imaging.Pixels.SimdWidth.V256,
+    ];
+
     internal static IReadOnlyList<JsonElement> Load(string kernel) => s_cases.GetOrAdd(kernel, Read);
 
     internal static TheoryData<int> Indexes(string kernel)

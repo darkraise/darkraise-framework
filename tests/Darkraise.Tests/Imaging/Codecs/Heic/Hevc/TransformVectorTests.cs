@@ -1,11 +1,14 @@
 using System.Text.Json;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Simd;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Transform;
+using Darkraise.Imaging.Pixels;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Heic.Hevc;
 
 // transform.json: HM's xITrMxN (both inverse passes) for the DCT at 4 to 32 and the 4x4 DST, at depths 8 and 10, on
-// single coefficients, sparse low-frequency blocks, dense blocks and blocks at the 16-bit extremes.
+// single coefficients, sparse low-frequency blocks, dense blocks and blocks at the 16-bit extremes, each at the scalar,
+// 128-bit and 256-bit widths.
 public sealed class TransformVectorTests
 {
     public static TheoryData<int> TransformCases => HevcVectors.Indexes("transform");
@@ -18,17 +21,23 @@ public sealed class TransformVectorTests
         JsonElement input = vector.GetProperty("in");
         int size = input.GetProperty("size").GetInt32();
         int[] coefficients = HevcVectors.Int16s(input.GetProperty("coefficients"));
-        int[] residual = new int[size * size];
+        int[] expected = HevcVectors.Int16s(vector.GetProperty("out").GetProperty("residual"));
+        foreach (SimdWidth width in HevcVectors.Widths)
+        {
+            int[] residual = new int[size * size];
+            using (HevcSimd.Force(width))
+            {
+                HevcInverseTransform.Inverse(
+                    coefficients,
+                    residual,
+                    int.Log2(size),
+                    input.GetProperty("dst").GetInt32() == 1,
+                    input.GetProperty("depth").GetInt32()
+                );
+            }
 
-        HevcInverseTransform.Inverse(
-            coefficients,
-            residual,
-            int.Log2(size),
-            input.GetProperty("dst").GetInt32() == 1,
-            input.GetProperty("depth").GetInt32()
-        );
-
-        Assert.Equal(HevcVectors.Int16s(vector.GetProperty("out").GetProperty("residual")), residual);
+            Assert.True(expected.AsSpan().SequenceEqual(residual), $"the {width} path differs from HM");
+        }
     }
 
     [Fact]

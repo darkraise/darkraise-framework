@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Heic.Hevc.Simd;
+
 namespace Darkraise.Imaging.Codecs.Heic.Hevc.Intra;
 
 // Intra sample prediction, 8.4.4.2.4 to 8.4.4.2.6, from a reference line in HevcIntraReferences' layout (already
@@ -54,7 +56,7 @@ internal static class HevcIntraPredictor
         switch (mode)
         {
             case Planar:
-                PredictPlanar(line, target, stride, log2Size);
+                HevcIntraSimd.Planar(line, target, stride, log2Size);
                 break;
             case Dc:
                 PredictDc(line, target, stride, log2Size, boundary);
@@ -62,29 +64,6 @@ internal static class HevcIntraPredictor
             default:
                 PredictAngular(line, target, stride, log2Size, mode, boundary, bitDepth);
                 break;
-        }
-    }
-
-    // 8.4.4.2.5 (HM's xPredIntraPlanar).
-    private static void PredictPlanar(ReadOnlySpan<ushort> line, Span<ushort> target, int stride, int log2Size)
-    {
-        int size = 1 << log2Size;
-        int topRight = Above(line, size, size);
-        int bottomLeft = Left(line, size, size);
-        for (int y = 0; y < size; y++)
-        {
-            int left = Left(line, size, y);
-            Span<ushort> row = target.Slice(y * stride, size);
-            for (int x = 0; x < size; x++)
-            {
-                int value =
-                    ((size - 1 - x) * left)
-                    + ((x + 1) * topRight)
-                    + ((size - 1 - y) * Above(line, size, x))
-                    + ((y + 1) * bottomLeft)
-                    + size;
-                row[x] = (ushort)(value >> (log2Size + 1));
-            }
         }
     }
 
@@ -140,16 +119,18 @@ internal static class HevcIntraPredictor
             }
         }
 
-        for (int j = 0; j < size; j++)
+        if (vertical)
         {
-            int position = (j + 1) * angle;
-            int whole = position >> 5;
-            int fraction = position & 31;
-            for (int i = 0; i < size; i++)
+            HevcIntraSimd.Angular(main, target, stride, size, angle);
+        }
+        else
+        {
+            Span<ushort> block = stackalloc ushort[size * size];
+            HevcIntraSimd.Angular(main, block, size, size, angle);
+            for (int j = 0; j < size; j++)
             {
-                int at = i + whole + 1 + size;
-                int value = fraction == 0 ? main[at] : (((32 - fraction) * main[at]) + (fraction * main[at + 1]) + 16) >> 5;
-                target[vertical ? (j * stride) + i : (i * stride) + j] = (ushort)value;
+                for (int i = 0; i < size; i++)
+                    target[(i * stride) + j] = block[(j * size) + i];
             }
         }
 

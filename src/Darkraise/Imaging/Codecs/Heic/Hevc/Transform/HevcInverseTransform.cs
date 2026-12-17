@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Heic.Hevc.Simd;
+
 namespace Darkraise.Imaging.Codecs.Heic.Hevc.Transform;
 
 // The scaled-coefficient-to-residual stage of 8.6.4.2 as HM's xITrMxN computes it: a column pass clipped to the
@@ -21,6 +23,8 @@ internal static class HevcInverseTransform
     // 0, 32/n, 2*32/n, ... of it, columns 0 to n-1.
     private static readonly int[] s_matrix = BuildMatrix();
 
+    private static readonly int[][] s_matrices = [Square(4), Square(8), Square(16), Square(32)];
+
     // The 4x4 DST matrix of 8.6.4.2.
     private static ReadOnlySpan<int> Dst4 => [29, 55, 74, 84, 74, 74, 0, -74, 84, -29, -74, 55, 55, -84, 74, -29];
 
@@ -29,28 +33,31 @@ internal static class HevcInverseTransform
         int size = 1 << log2Size;
         int count = size * size;
         Span<int> intermediate = stackalloc int[count];
-        Span<int> sums = stackalloc int[size];
-        Pass(
-            coefficients[..count],
-            intermediate,
-            size,
-            dst,
-            MatrixShift + 1,
-            -(1 << DynamicRange),
-            (1 << DynamicRange) - 1,
-            sums
-        );
-        Pass(
-            intermediate,
-            residual[..count],
-            size,
-            dst,
-            MatrixShift + DynamicRange - 1 - bitDepth,
-            short.MinValue,
-            short.MaxValue,
-            sums
-        );
+        int firstShift = MatrixShift + 1;
+        int secondShift = MatrixShift + DynamicRange - 1 - bitDepth;
+        int low = -(1 << DynamicRange);
+        int high = (1 << DynamicRange) - 1;
+        if (dst)
+        {
+            Span<int> sums = stackalloc int[size];
+            Pass(coefficients[..count], intermediate, size, true, firstShift, low, high, sums);
+            Pass(intermediate, residual[..count], size, true, secondShift, short.MinValue, short.MaxValue, sums);
+            return;
+        }
+
+        HevcTransformSimd.Pass(coefficients[..count], intermediate, size, firstShift, low, high);
+        HevcTransformSimd.Pass(intermediate, residual[..count], size, secondShift, short.MinValue, short.MaxValue);
     }
+
+    // One DCT pass as HM computes it, through its butterflies: the scalar path of HevcTransformSimd.Pass.
+    internal static void DctPass(ReadOnlySpan<int> source, Span<int> target, int size, int shift, int minimum, int maximum)
+    {
+        Span<int> sums = stackalloc int[size];
+        Pass(source, target, size, false, shift, minimum, maximum, sums);
+    }
+
+    // The n-point matrix M_n[i][k] at [i * n + k]: rows 0, 32/n, 2*32/n, ... of transMatrix, columns 0 to n-1.
+    internal static ReadOnlySpan<int> Matrix(int size) => s_matrices[int.Log2(size) - 2];
 
     // xITransformSkip without rotation (a range extension): tsShift and bdShift of 8.6.4.2 folded into one shift.
     internal static void TransformSkip(ReadOnlySpan<int> coefficients, Span<int> residual, int log2Size, int bitDepth)
@@ -130,6 +137,15 @@ internal static class HevcInverseTransform
                 sum += matrix[(i * 4) + k] * source[offset + (i * stride)];
             sums[k] = sum;
         }
+    }
+
+    private static int[] Square(int size)
+    {
+        int[] matrix = new int[size * size];
+        int rowStep = 32 / size;
+        for (int i = 0; i < size; i++)
+            s_matrix.AsSpan(i * rowStep * 32, size).CopyTo(matrix.AsSpan(i * size, size));
+        return matrix;
     }
 
     // Each entry is the integer of 8.6.4.2 for cos(pi * (2n + 1) * m / 64), signed as the cosine: the angle folds

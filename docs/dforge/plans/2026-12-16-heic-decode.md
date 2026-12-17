@@ -342,7 +342,7 @@ Delivers: asked 1-4 · Changes: `Codecs/Heic/HeicCodec.cs`, `HevcCodedImageDecod
   the plane, grid, colour, composition, auxiliary and region tests, the registry rows and the budget table pass; the
   probe theory's `heic` rows run in the push run's `serving-memory` job.
 
-### Phase 8: SIMD and NativeAOT (building from c989a3db8)
+### Phase 8: SIMD and NativeAOT (done)
 Delivers: asked 10 · Changes: `Heic/Hevc/Simd/`, `tests/Darkraise.AotTests/Modules/HeicChecks.cs`,
 `SimdChecks.Hevc.cs`, `CodecChecks.cs`, `.github/workflows/portable-tests.yml`, `ci.yml` (the four counts)
 - D14's kernels at three widths; the AOT checks.
@@ -681,3 +681,27 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   15 passed; `ServeRobustnessTests` alone: 24 passed (the wide run's `Cancel_within_100ms` failure was load).
 - 2026-12-18, phase 7 done. Check: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Codecs.Heic|FullyQualifiedName~CodecRegistryOperation|FullyQualifiedName~Serving.ServeBudgetTests"`:
   4,512 passed, 285 skipped, 0 failed. Code: `50649c89d` and the phase's closing commit.
+- 2026-12-18, phase 8 (build): D14's kernels are in `Heic/Hevc/Simd`, dispatched on `HevcSimd.Width` (forced per
+  thread, as `Av1Simd`): `HevcTransformSimd.Pass` (one inverse DCT pass at 8 to 32; the vector paths sum M_n[i][k] times
+  each non-zero input, exact because every partial sum stays below 2^27; the 4-point DCT and the DST stay HM's
+  butterflies), `HevcIntraSimd.Planar` and `.Angular` (the interpolated rows; a horizontal mode's rows are written to a
+  block and transposed; the boundary filters stay scalar) and `HevcSaoSimd.Band` and `.Edge` (one row each, on 16-bit
+  lanes, scalar above 14 bits). `OffsetBlock` now calls one kernel per row over HM's own row and column ranges: each sign
+  HM carries from row to row is sign(c - n) of the same two source samples, so a row needs only the source (every caller
+  passes separate source and result buffers). 128-bit paths take blocks from 8 samples wide, 256-bit from 16, narrower
+  blocks the next narrower path. `TransformVectorTests`, `IntraVectorTests` and `FilterVectorTests`' SAO theory run
+  each HM vector at all three widths. AOT: `SimdChecks.Hevc.cs` (five checks, module `Imaging/Codecs/Heic/Hevc/Simd`)
+  and `HeicChecks.cs` (three, module `Imaging/Codecs/Heic`); the module guard's `Heic` and `Heic/Hevc` entries are
+  gone, the stage folders keep theirs; the pinned counts are 194 in `CheckRegistryTests` and the four workflow lines.
+  D16 names one embedded 2x2-grid file with alpha and depth; no corpus case is both, so `HeicSamples` embeds three
+  cases instead, byte for byte (`HeicSampleTests`): `alpha-grid` (2x2 grid, alpha grid), `alpha-depth` (alpha and
+  depth items) and `single-10bit`, every coded item's planes compared with the MD5s of `cases.json` at each width.
+  `ModuleGuardTests.Every_codec_in_core_is_checked` keeps `HeicCodec` in its expected list, as it keeps `AvifCodec`:
+  that list is computed against the four codecs with file checks in `CodecChecks`, not against `HeicChecks`.
+- 2026-12-18, phase 8 done. Check: `<f> "FullyQualifiedName~Aot|FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector|FullyQualifiedName~Heic.Hevc.FilterVector|FullyQualifiedName~HeicSample|FullyQualifiedName~PortedFileHeader"`:
+  3,722 passed, 1 failed (`Every_module_folder_has_a_check`: `Models/Editing`, from `master`); a NativeAOT publish
+  under the memory cap passes `--module Imaging/Codecs/Heic --expect v128` (8 passed) and the whole app with
+  `--minimum-expected-checks 194` (194 passed). Also: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Codecs.Heic|FullyQualifiedName~CodecRegistryOperation|FullyQualifiedName~Serving.ServeBudgetTests"`:
+  4,515 passed, 285 skipped, 0 failed; `DARKRAISE_CONFORMANCE_GATES=nightly <f> "FullyQualifiedName~HevcConformanceJctvc"`:
+  140 passed (this host decodes at 256 bits); `tools/warnings.sh core Imaging/Codecs/Heic/`: 0; tool tests
+  `test_workflows.py`, `test_register_sweep_3_acceptance.py`, `test_testing_framework_acceptance.py`: 107, 0 failed.

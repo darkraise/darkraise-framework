@@ -1,12 +1,15 @@
 using System.Text.Json;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Filters;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Simd;
+using Darkraise.Imaging.Pixels;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Heic.Hevc;
 
 // deblock-luma.json, deblock-chroma.json and sao.json: HM-18.0's xEdgeFilterLuma decisions with xPelFilterLuma,
 // xEdgeFilterChroma's QP and tc derivation with xPelFilterChroma, and offsetBlock, at depths 8 and 10. Each deblocking
-// vector is four lines across a vertical edge; the tests also run it transposed, across a horizontal edge.
+// vector is four lines across a vertical edge; the tests also run it transposed, across a horizontal edge. SAO runs at
+// every width.
 public sealed class FilterVectorTests
 {
     public static TheoryData<int> LumaCases => HevcVectors.Indexes("deblock-luma");
@@ -85,7 +88,6 @@ public sealed class FilterVectorTests
         int height = input.GetProperty("height").GetInt32();
         int stride = width + 2;
         ushort[] source = [.. HevcVectors.Int16s(input.GetProperty("samples")).Select(v => (ushort)v)];
-        ushort[] result = (ushort[])source.Clone();
         int[] offsets = [.. input.GetProperty("offsets").EnumerateArray().Select(v => v.GetInt32())];
         bool[] flags = [.. input.GetProperty("available").EnumerateArray().Select(v => v.GetInt32() != 0)];
         var available = HevcSaoNeighbours.None;
@@ -95,32 +97,40 @@ public sealed class FilterVectorTests
                 available |= (HevcSaoNeighbours)(1 << i);
         }
 
-        HevcSaoFilter.OffsetBlock(
-            input.GetProperty("depth").GetInt32(),
-            input.GetProperty("type").GetInt32(),
-            offsets,
-            source,
-            stride + 1,
-            result,
-            stride + 1,
-            stride,
-            width,
-            height,
-            available
-        );
-
-        int[] inner = new int[width * height];
-        for (int y = 0; y < height; y++)
+        int[] expected = HevcVectors.Int16s(vector.GetProperty("out").GetProperty("samples"));
+        foreach (SimdWidth simd in HevcVectors.Widths)
         {
-            for (int x = 0; x < width; x++)
-                inner[(y * width) + x] = result[((y + 1) * stride) + x + 1];
-        }
+            ushort[] result = (ushort[])source.Clone();
+            using (HevcSimd.Force(simd))
+            {
+                HevcSaoFilter.OffsetBlock(
+                    input.GetProperty("depth").GetInt32(),
+                    input.GetProperty("type").GetInt32(),
+                    offsets,
+                    source,
+                    stride + 1,
+                    result,
+                    stride + 1,
+                    stride,
+                    width,
+                    height,
+                    available
+                );
+            }
 
-        Assert.Equal(HevcVectors.Int16s(vector.GetProperty("out").GetProperty("samples")), inner);
-        for (int x = 0; x < stride; x++)
-        {
-            Assert.Equal(source[x], result[x]);
-            Assert.Equal(source[((height + 1) * stride) + x], result[((height + 1) * stride) + x]);
+            int[] inner = new int[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                    inner[(y * width) + x] = result[((y + 1) * stride) + x + 1];
+            }
+
+            Assert.True(expected.AsSpan().SequenceEqual(inner), $"the {simd} path differs from HM");
+            for (int x = 0; x < stride; x++)
+            {
+                Assert.Equal(source[x], result[x]);
+                Assert.Equal(source[((height + 1) * stride) + x], result[((height + 1) * stride) + x]);
+            }
         }
     }
 

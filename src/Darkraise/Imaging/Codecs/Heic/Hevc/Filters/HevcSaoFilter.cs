@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.Heic.Hevc.Bitstream;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Simd;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Syntax;
 using Darkraise.IO;
 
@@ -35,7 +36,9 @@ internal static class HevcSaoFilter
 
     // HM's offsetBlock over a width x height block at sourceOrigin and resultOrigin, both with the given stride. For an
     // edge type offsets holds the five classes from full valley to full peak (the middle one 0), for the band type the
-    // 32 bands; edge samples whose neighbour lies in an unavailable CTB keep their values.
+    // 32 bands; edge samples whose neighbour lies in an unavailable CTB keep their values. Each row goes to a
+    // HevcSaoSimd kernel over HM's row and column ranges; the edge classes' two neighbours are left and right (type
+    // 0), above and below (1), above-left and below-right (2), above-right and below-left (3).
     internal static void OffsetBlock(
         int bitDepth,
         int type,
@@ -50,151 +53,164 @@ internal static class HevcSaoFilter
         HevcSaoNeighbours available
     )
     {
-        int maximum = (1 << bitDepth) - 1;
-        int src = sourceOrigin;
-        int res = resultOrigin;
         int startX = (available & HevcSaoNeighbours.Left) != 0 ? 0 : 1;
         int endX = (available & HevcSaoNeighbours.Right) != 0 ? width : width - 1;
         switch (type)
         {
             case 0:
             {
-                for (int y = 0; y < height; y++, src += stride, res += stride)
-                {
-                    int signLeft = Math.Sign(source[src + startX] - source[src + startX - 1]);
-                    for (int x = startX; x < endX; x++)
-                    {
-                        int signRight = Math.Sign(source[src + x] - source[src + x + 1]);
-                        result[res + x] = Clip(source[src + x] + offsets[signRight + signLeft + 2], maximum);
-                        signLeft = -signRight;
-                    }
-                }
-
+                for (int y = 0; y < height; y++)
+                    Row(
+                        source,
+                        sourceOrigin + (y * stride),
+                        result,
+                        resultOrigin + (y * stride),
+                        startX,
+                        endX,
+                        -1,
+                        1,
+                        offsets,
+                        bitDepth
+                    );
                 break;
             }
 
             case 1:
             {
-                Span<int> signUp = stackalloc int[width];
-                bool above = (available & HevcSaoNeighbours.Above) != 0;
-                int startY = above ? 0 : 1;
+                int startY = (available & HevcSaoNeighbours.Above) != 0 ? 0 : 1;
                 int endY = (available & HevcSaoNeighbours.Below) != 0 ? height : height - 1;
-                if (!above)
-                {
-                    src += stride;
-                    res += stride;
-                }
-
-                for (int x = 0; x < width; x++)
-                    signUp[x] = Math.Sign(source[src + x] - source[src - stride + x]);
-                for (int y = startY; y < endY; y++, src += stride, res += stride)
-                {
-                    for (int x = 0; x < width; x++)
-                    {
-                        int signDown = Math.Sign(source[src + x] - source[src + stride + x]);
-                        result[res + x] = Clip(source[src + x] + offsets[signDown + signUp[x] + 2], maximum);
-                        signUp[x] = -signDown;
-                    }
-                }
-
+                for (int y = startY; y < endY; y++)
+                    Row(
+                        source,
+                        sourceOrigin + (y * stride),
+                        result,
+                        resultOrigin + (y * stride),
+                        0,
+                        width,
+                        -stride,
+                        stride,
+                        offsets,
+                        bitDepth
+                    );
                 break;
             }
 
             case 2:
             {
-                Span<int> signUp = stackalloc int[width + 1];
-                Span<int> signDown = stackalloc int[width + 1];
-                for (int x = startX; x < endX + 1; x++)
-                    signUp[x] = Math.Sign(source[src + stride + x] - source[src + x - 1]);
-
-                int firstStart = (available & HevcSaoNeighbours.AboveLeft) != 0 ? 0 : 1;
-                int firstEnd = (available & HevcSaoNeighbours.Above) != 0 ? endX : 1;
-                for (int x = firstStart; x < firstEnd; x++)
-                {
-                    int edge = Math.Sign(source[src + x] - source[src - stride + x - 1]) - signUp[x + 1];
-                    result[res + x] = Clip(source[src + x] + offsets[edge + 2], maximum);
-                }
-
-                src += stride;
-                res += stride;
-                for (int y = 1; y < height - 1; y++, src += stride, res += stride)
-                {
-                    for (int x = startX; x < endX; x++)
-                    {
-                        int sign = Math.Sign(source[src + x] - source[src + stride + x + 1]);
-                        result[res + x] = Clip(source[src + x] + offsets[sign + signUp[x] + 2], maximum);
-                        signDown[x + 1] = -sign;
-                    }
-
-                    signDown[startX] = Math.Sign(source[src + stride + startX] - source[src + startX - 1]);
-                    Span<int> swap = signUp;
-                    signUp = signDown;
-                    signDown = swap;
-                }
-
-                int lastStart = (available & HevcSaoNeighbours.Below) != 0 ? startX : width - 1;
-                int lastEnd = (available & HevcSaoNeighbours.BelowRight) != 0 ? width : width - 1;
-                for (int x = lastStart; x < lastEnd; x++)
-                {
-                    int edge = Math.Sign(source[src + x] - source[src + stride + x + 1]) + signUp[x];
-                    result[res + x] = Clip(source[src + x] + offsets[edge + 2], maximum);
-                }
-
+                Row(
+                    source,
+                    sourceOrigin,
+                    result,
+                    resultOrigin,
+                    (available & HevcSaoNeighbours.AboveLeft) != 0 ? 0 : 1,
+                    (available & HevcSaoNeighbours.Above) != 0 ? endX : 1,
+                    -stride - 1,
+                    stride + 1,
+                    offsets,
+                    bitDepth
+                );
+                for (int y = 1; y < height - 1; y++)
+                    Row(
+                        source,
+                        sourceOrigin + (y * stride),
+                        result,
+                        resultOrigin + (y * stride),
+                        startX,
+                        endX,
+                        -stride - 1,
+                        stride + 1,
+                        offsets,
+                        bitDepth
+                    );
+                Row(
+                    source,
+                    sourceOrigin + ((height - 1) * stride),
+                    result,
+                    resultOrigin + ((height - 1) * stride),
+                    (available & HevcSaoNeighbours.Below) != 0 ? startX : width - 1,
+                    (available & HevcSaoNeighbours.BelowRight) != 0 ? width : width - 1,
+                    -stride - 1,
+                    stride + 1,
+                    offsets,
+                    bitDepth
+                );
                 break;
             }
 
             case 3:
             {
-                // HM's signUpLine starts one entry into its buffer, so it reads and writes signUp[-1].
-                Span<int> signUp = stackalloc int[width + 1];
-                for (int x = startX - 1; x < endX; x++)
-                    signUp[x + 1] = Math.Sign(source[src + stride + x] - source[src + x + 1]);
-
-                int firstStart = (available & HevcSaoNeighbours.Above) != 0 ? startX : width - 1;
-                int firstEnd = (available & HevcSaoNeighbours.AboveRight) != 0 ? width : width - 1;
-                for (int x = firstStart; x < firstEnd; x++)
-                {
-                    int edge = Math.Sign(source[src + x] - source[src - stride + x + 1]) - signUp[x];
-                    result[res + x] = Clip(source[src + x] + offsets[edge + 2], maximum);
-                }
-
-                src += stride;
-                res += stride;
-                for (int y = 1; y < height - 1; y++, src += stride, res += stride)
-                {
-                    for (int x = startX; x < endX; x++)
-                    {
-                        int sign = Math.Sign(source[src + x] - source[src + stride + x - 1]);
-                        result[res + x] = Clip(source[src + x] + offsets[sign + signUp[x + 1] + 2], maximum);
-                        signUp[x] = -sign;
-                    }
-
-                    signUp[endX] = Math.Sign(source[src + stride + endX - 1] - source[src + endX]);
-                }
-
-                int lastStart = (available & HevcSaoNeighbours.BelowLeft) != 0 ? 0 : 1;
-                int lastEnd = (available & HevcSaoNeighbours.Below) != 0 ? endX : 1;
-                for (int x = lastStart; x < lastEnd; x++)
-                {
-                    int edge = Math.Sign(source[src + x] - source[src + stride + x - 1]) + signUp[x + 1];
-                    result[res + x] = Clip(source[src + x] + offsets[edge + 2], maximum);
-                }
-
+                Row(
+                    source,
+                    sourceOrigin,
+                    result,
+                    resultOrigin,
+                    (available & HevcSaoNeighbours.Above) != 0 ? startX : width - 1,
+                    (available & HevcSaoNeighbours.AboveRight) != 0 ? width : width - 1,
+                    -stride + 1,
+                    stride - 1,
+                    offsets,
+                    bitDepth
+                );
+                for (int y = 1; y < height - 1; y++)
+                    Row(
+                        source,
+                        sourceOrigin + (y * stride),
+                        result,
+                        resultOrigin + (y * stride),
+                        startX,
+                        endX,
+                        -stride + 1,
+                        stride - 1,
+                        offsets,
+                        bitDepth
+                    );
+                Row(
+                    source,
+                    sourceOrigin + ((height - 1) * stride),
+                    result,
+                    resultOrigin + ((height - 1) * stride),
+                    (available & HevcSaoNeighbours.BelowLeft) != 0 ? 0 : 1,
+                    (available & HevcSaoNeighbours.Below) != 0 ? endX : 1,
+                    -stride + 1,
+                    stride - 1,
+                    offsets,
+                    bitDepth
+                );
                 break;
             }
 
             default:
             {
-                int shift = bitDepth - 5;
-                for (int y = 0; y < height; y++, src += stride, res += stride)
-                {
-                    for (int x = 0; x < width; x++)
-                        result[res + x] = Clip(source[src + x] + offsets[source[src + x] >> shift], maximum);
-                }
-
+                for (int y = 0; y < height; y++)
+                    HevcSaoSimd.Band(
+                        source,
+                        sourceOrigin + (y * stride),
+                        result,
+                        resultOrigin + (y * stride),
+                        width,
+                        offsets,
+                        bitDepth
+                    );
                 break;
             }
         }
+    }
+
+    private static void Row(
+        ReadOnlySpan<ushort> source,
+        int sourceRow,
+        Span<ushort> result,
+        int resultRow,
+        int from,
+        int to,
+        int first,
+        int second,
+        ReadOnlySpan<int> offsets,
+        int bitDepth
+    )
+    {
+        if (to > from)
+            HevcSaoSimd.Edge(source, sourceRow + from, first, second, result, resultRow + from, to - from, offsets, bitDepth);
     }
 
     // The bytes Apply copies: the planes of one picture of the SPS's size, when the SPS enables SAO.
@@ -344,6 +360,4 @@ internal static class HevcSaoFilter
             }
         }
     }
-
-    private static ushort Clip(int value, int maximum) => (ushort)Math.Clamp(value, 0, maximum);
 }

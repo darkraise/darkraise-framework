@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Darkraise.Imaging.Codecs.Heic.Hevc.Intra;
+using Darkraise.Imaging.Codecs.Heic.Hevc.Simd;
+using Darkraise.Imaging.Pixels;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Heic.Hevc;
 
 // intra.json: HM's xPredIntraPlanar, xPredIntraAng and xDCPredFiltering for all 35 modes, luma at 4 to 32 (boundary
-// filters on) and chroma at 4 to 16, depths 8 and 10, from smooth and random unfiltered references. Substitution,
+// filters on) and chroma at 4 to 16, depths 8 and 10, from smooth and random unfiltered references, at every width. Substitution,
 // reference filtering and the chroma mode table are checked against values worked out from H.265 by hand.
 public sealed class IntraVectorTests
 {
@@ -30,27 +32,33 @@ public sealed class IntraVectorTests
 
         // A stride wider than the block, so a row written past its width or a column/row swap shows.
         int stride = size + 3;
-        ushort[] target = new ushort[stride * size];
-        HevcIntraPredictor.Predict(
-            line,
-            target,
-            stride,
-            int.Log2(size),
-            input.GetProperty("mode").GetInt32(),
-            input.GetProperty("chroma").GetInt32() == 0,
-            input.GetProperty("depth").GetInt32()
-        );
-
         int[] expected = HevcVectors.Int16s(vector.GetProperty("out").GetProperty("predicted"));
-        int[] predicted = new int[size * size];
-        for (int y = 0; y < size; y++)
+        foreach (SimdWidth width in HevcVectors.Widths)
         {
-            for (int x = 0; x < size; x++)
-                predicted[(y * size) + x] = target[(y * stride) + x];
-            Assert.All(target.AsSpan((y * stride) + size, 3).ToArray(), v => Assert.Equal(0, v));
-        }
+            ushort[] target = new ushort[stride * size];
+            using (HevcSimd.Force(width))
+            {
+                HevcIntraPredictor.Predict(
+                    line,
+                    target,
+                    stride,
+                    int.Log2(size),
+                    input.GetProperty("mode").GetInt32(),
+                    input.GetProperty("chroma").GetInt32() == 0,
+                    input.GetProperty("depth").GetInt32()
+                );
+            }
 
-        Assert.Equal(expected, predicted);
+            int[] predicted = new int[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                    predicted[(y * size) + x] = target[(y * stride) + x];
+                Assert.All(target.AsSpan((y * stride) + size, 3).ToArray(), v => Assert.Equal(0, v));
+            }
+
+            Assert.True(expected.AsSpan().SequenceEqual(predicted), $"the {width} path differs from HM");
+        }
     }
 
     [Fact]

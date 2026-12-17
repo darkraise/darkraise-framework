@@ -214,5 +214,6 @@ internal static partial class SimdChecks
         RegisterResampling(checks);
         RegisterAvif(checks);
         RegisterHeif(checks);
+        RegisterHevc(checks);
     }
 }
