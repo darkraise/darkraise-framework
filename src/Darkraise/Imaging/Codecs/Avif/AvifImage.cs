@@ -8,6 +8,7 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Codecs.Avif.Container;
 using Darkraise.Imaging.Codecs.Heif;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
 
@@ -37,6 +38,11 @@ internal sealed class AvifImage
     private long _inputBytes;
     private ImageInfo? _trackInfo;
     private CicpColour? _trackColour;
+    private HeifTransforms? _trackTransforms;
+
+    // A track's clean aperture and orientation from its sample entry, once Identify or DecodeFrames has read them.
+    internal HeifTransforms? TrackTransforms => _trackTransforms;
+    private SizeI _trackSize;
 
     private AvifImage(
         IByteSource source,
@@ -178,7 +184,7 @@ internal sealed class AvifImage
         }
     }
 
-    private static bool AllSync(AvifDecodeTrack track) => track.Samples.Samples().All(sample => sample.IsSync);
+    private static bool AllSync(AvifDecodeTrack track) => track.Samples.AllSync();
 
     public ImageInfo Identify(CancellationToken cancellationToken)
     {
@@ -232,8 +238,8 @@ internal sealed class AvifImage
             try
             {
                 if (
-                    colour.Width != info.Width
-                    || colour.Height != info.Height
+                    colour.Width != _trackSize.Width
+                    || colour.Height != _trackSize.Height
                     || YuvToRgb.OutputFormat(colour.Layout, colour.LumaDepth, alpha is not null) != info.PixelFormat
                 )
                 {
@@ -247,7 +253,7 @@ internal sealed class AvifImage
                     alpha,
                     Colour!.PremultipliedById != 0 && Colour.PremultipliedById == Alpha?.Id,
                     _trackColour!,
-                    new HeifTransforms(null, 1),
+                    _trackTransforms!,
                     request.Region,
                     Colour.IccProfile,
                     pixels,
@@ -351,11 +357,18 @@ internal sealed class AvifImage
             animation = new AnimationInfo { LoopCount = LoopCount(colourTrack.RepetitionCount), FrameDelays = delays };
         }
 
+        _trackSize = new SizeI(header.Width, header.Height);
+        _trackTransforms = new HeifTransforms(
+            colourTrack.Clap is { } clap ? HeifTransformReader.CleanAperture(colourTrack.Id, clap, _trackSize) : null,
+            HeifTransformReader.Orientation(colourTrack.IrotQuarterTurns, colourTrack.ImirAxis)
+        );
+        RectI crop = _trackTransforms.CleanAperture ?? new RectI(0, 0, header.Width, header.Height);
         _trackInfo = new ImageInfo
         {
             FormatId = FormatId,
-            Width = header.Width,
-            Height = header.Height,
+            Width = crop.Width,
+            Height = crop.Height,
+            Orientation = _trackTransforms.Orientation,
             PixelFormat = YuvToRgb.OutputFormat(header.Layout, header.LumaDepth, alpha is not null),
             BitsPerSample = header.LumaDepth,
             FrameCount = FrameCount,

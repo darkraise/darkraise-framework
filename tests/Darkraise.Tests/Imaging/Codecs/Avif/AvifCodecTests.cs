@@ -87,6 +87,37 @@ public sealed class AvifCodecTests
         Assert.Equal((24, 16), (decoded.Width, decoded.Height));
     }
 
+    // Decision 4 writes irot and imir into a sequence's sample entry too; the track path reads them back from there.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void Sequence_orientation_round_trips_through_the_sample_entry(int orientation)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgba8);
+        image.GetPlane(0).Span.Fill(0xC0);
+        image.Orientation = orientation;
+        var codec = new AvifCodec();
+        using var file = new MemoryStream();
+        codec.Encode(
+            [new EncodeFrame(image, TimeSpan.FromMilliseconds(100)), new EncodeFrame(image, TimeSpan.FromMilliseconds(100))],
+            file,
+            new AvifEncoderOptions { Speed = 9 },
+            CancellationToken.None
+        );
+        using IByteSource source = ByteSource.FromMemory(file.ToArray());
+
+        ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal(2, info.FrameCount);
+        Assert.Equal(orientation, info.Orientation);
+        using var sink = new BufferSink();
+        ImageInfo decodedInfo = codec.Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        Assert.Equal(orientation, decodedInfo.Orientation);
+        using PixelBuffer decoded = sink.TakeBuffer();
+        Assert.Equal((24, 16), (decoded.Width, decoded.Height));
+    }
+
     private static int IndexOf(byte[] data, ReadOnlySpan<byte> type) => data.AsSpan().IndexOf(type);
 
     [Fact]

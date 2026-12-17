@@ -19,7 +19,8 @@ internal static class AvifRepetition
 
 // One track of an AVIF image sequence with an AV1 sample entry: its id, tkhd size, the track it is an auxiliary of
 // (auxl) and the track premultiplied by it (prem), the av1C payload, the colour of its colr boxes and the aux type of
-// its auxi box, and libavif's repetition count.
+// its auxi box, libavif's repetition count, and the clap, irot and imir of its sample entry (read.c takes a track's
+// transformative properties from its sample description, avifSampleTableGetProperties).
 internal sealed record AvifDecodeTrack(
     IsoTrack Samples,
     uint Id,
@@ -31,7 +32,10 @@ internal sealed record AvifDecodeTrack(
     CicpColour? Nclx,
     byte[]? IccProfile,
     string? AuxType,
-    int RepetitionCount
+    int RepetitionCount,
+    HeifClap? Clap = null,
+    int? IrotQuarterTurns = null,
+    int? ImirAxis = null
 );
 
 // avifParseMovieBox and avifParseTrackBox: the tracks of moov that carry av01 samples.
@@ -121,14 +125,51 @@ internal static class AvifTrackReader
         CicpColour? nclx = null;
         byte[]? icc = null;
         string? auxType = null;
+        HeifClap? clap = null;
+        int? irot = null;
+        int? imir = null;
         foreach (IsoBox child in reader.Children(av01, VisualSampleEntryBytes))
         {
             switch (child.TypeName)
             {
+                case "clap" when clap is null:
+                    byte[] clapPayload = Kept(reader, child, limits);
+                    if (clapPayload.Length < 32)
+                    {
+                        throw new MalformedFileException(
+                            $"box 'clap' at {child.Offset} holds {clapPayload.Length} bytes, not 32."
+                        );
+                    }
+
+                    clap = new HeifClap(
+                        BinaryPrimitives.ReadUInt32BigEndian(clapPayload),
+                        BinaryPrimitives.ReadUInt32BigEndian(clapPayload.AsSpan(4)),
+                        BinaryPrimitives.ReadUInt32BigEndian(clapPayload.AsSpan(8)),
+                        BinaryPrimitives.ReadUInt32BigEndian(clapPayload.AsSpan(12)),
+                        BinaryPrimitives.ReadInt32BigEndian(clapPayload.AsSpan(16)),
+                        BinaryPrimitives.ReadUInt32BigEndian(clapPayload.AsSpan(20)),
+                        BinaryPrimitives.ReadInt32BigEndian(clapPayload.AsSpan(24)),
+                        BinaryPrimitives.ReadUInt32BigEndian(clapPayload.AsSpan(28))
+                    );
+                    break;
+                case "irot" when irot is null:
+                    irot = TransformByte(reader, child, limits) & 3;
+                    break;
+                case "imir" when imir is null:
+                    imir = TransformByte(reader, child, limits) & 1;
+                    break;
                 case "av1C" when configuration is null:
                     configuration = Kept(reader, child, limits);
                     break;
                 case "colr":
+                    // The profile counts against MaxMetadataBytes, as ICC, EXIF, XMP and IPTC together do.
+                    if (child.PayloadSize - 4 > limits.MaxMetadataBytes)
+                    {
+                        throw new ImageLimitExceededException(
+                            $"box 'colr' at {child.Offset} declares {child.PayloadSize} payload bytes, over the MaxMetadataBytes cap of {limits.MaxMetadataBytes}."
+                        );
+                    }
+
                     byte[] colr = Kept(reader, child, limits);
                     if (colr.AsSpan(0, Math.Min(4, colr.Length)).SequenceEqual("nclx"u8) && colr.Length >= 11 && nclx is null)
                     {
@@ -177,8 +218,19 @@ internal static class AvifTrackReader
             nclx,
             icc,
             auxType,
-            repetitions
+            repetitions,
+            clap,
+            irot,
+            imir
         );
+    }
+
+    private static int TransformByte(IsoBmffReader reader, IsoBox box, DecodeLimits limits)
+    {
+        byte[] payload = Kept(reader, box, limits);
+        return payload.Length > 0
+            ? payload[0]
+            : throw new MalformedFileException($"box '{box.TypeName}' at {box.Offset} is empty.");
     }
 
     // avifParseTrackHeaderBox: track_ID, duration (indefinite when all ones), and the 16.16 width and height.
