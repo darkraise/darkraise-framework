@@ -151,6 +151,24 @@ Each store's starting `corpus/` holds 16 inputs of at most 4,096 bytes in ordina
 cases that decode, behind selector 3 (`<case id>-s3`), and `av1-frame` seeds. The remarks of `AvifDecodeTarget.cs` and
 `Av1FrameTarget.cs` record the peak inputs' measurements. `serving` serves an AVIF source under `avif-decode`'s limits.
 
+## The HEIC targets
+
+`heic-decode` reads the whole input as the file. A run identifies it, decodes it, decodes its top-left quarter, lists
+its auxiliary images and decodes the first four of them, under D15's limits of the HEIC plan (1,048,576 pixels, 4,096
+a side, 64 MiB decompressed). It fails an input, outside the three expected exceptions, when a sink's protocol is
+broken or a call disagrees with Identify (size, format) or with the listing (an auxiliary image's size after its clean
+aperture, its bit depth). Its seeds are the `conformance/heic` cases and `seeds/fuzz-worst.heic`; its starting
+`corpus/` holds every `conformance/heic` case (all under 4 KiB) by id.
+
+`hevc-stream` feeds the HEVC decoder directly: a selector byte, then NAL units each led by its length, as a HEIF sample
+holds them. `selector % 3` is the length's size (4, 2 or 1 bytes); `(selector / 3) % 2` even decodes the units as one
+picture, as an item's data is decoded, odd as up to four consecutive pictures through one decoder, a picture starting
+at each slice segment with `first_slice_segment_in_pic_flag`. It decodes under `heic-decode`'s limits with no refund
+in the run. Its `seeds/` hold every `conformance/hevc` case, malformed and unsupported ones included, in that form
+behind selector 3 (named by the case's id), so its campaign fetches no LFS object, and `fuzz-worst.hevc`; its
+`corpus/` holds the seeds of at most 4,096 bytes. The remarks of `HeicDecodeTarget.cs` and `HevcStreamTarget.cs`
+record the peak inputs' measurements.
+
 ## Running a campaign
 
 ```bash
@@ -167,13 +185,14 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, the
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
-   targets (see above) and the `conformance/avif-decode` cases for `avif-decode`; no other target is seeded from a
-   conformance corpus (`av1-frame` starts from its store's `seeds/` alone).
+   targets (see above), the `conformance/avif-decode` cases for `avif-decode` and the `conformance/heic` cases for
+   `heic-decode`; no other target is seeded from a conformance corpus (`av1-frame` and `hevc-stream` start from their
+   stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
-   each of the five simple-format targets, `icc-profile`, the font targets and the AVIF targets from its own (see
-   above), and `dds-decode` from its own
+   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets and the HEIC targets from
+   its own (see above), and `dds-decode` from its own
    (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
    `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
    fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`

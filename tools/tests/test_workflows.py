@@ -952,6 +952,10 @@ class FuzzJobTests(unittest.TestCase):
             fetch,
         )
         self.assertIn(
+            'if [ "$FUZZ" = heic-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.heic)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
         self.assertIn(
@@ -980,6 +984,8 @@ class FuzzJobTests(unittest.TestCase):
         seeds = [
             'if [ "$FUZZ" = avif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/avif-decode/cases --seeds tests/assets/verification/fuzz/avif-decode/seeds); fi',
             'if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi',
+            'if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi',
+            'if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi',
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',

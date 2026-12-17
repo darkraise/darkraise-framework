@@ -50,6 +50,8 @@ public static class FuzzTargets
         AvifEncodeTarget.Target,
         AvifDecodeTarget.Target,
         Av1FrameTarget.Target,
+        HeicDecodeTarget.Target,
+        HevcStreamTarget.Target,
         FontSfntTarget.Target,
         FontWoff2Target.Target,
         FontCharstringsTarget.Target,

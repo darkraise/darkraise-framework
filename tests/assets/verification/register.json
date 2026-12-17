@@ -1261,6 +1261,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.heic-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/heic-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.hevc-stream",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/hevc-stream/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.avif-decode",
       "kind": "corpus",
       "requirementIds": [
