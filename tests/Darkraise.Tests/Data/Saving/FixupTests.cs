@@ -568,6 +568,246 @@ public sealed class FixupTests
         Assert.Equal(["8, 2", "9, 1"], JoinRows(context));
     }
 
+    // The second post's new key is refused, and the first asks for the key the second leaves.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refused_key_in_a_chain_mixes_no_join_rows(bool inTwoSaves)
+    {
+        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var first = new Rel.Post { Id = 7, Tags = { new Rel.Tag { Id = 1 } } };
+        var second = new Rel.Post { Id = 8, Tags = { new Rel.Tag { Id = 2 } } };
+        context.Add(first);
+        context.Add(second);
+        context.Attach(new Rel.Post { Id = 10 });
+        context.StateManager.DetectChanges();
+
+        second.Id = 10;
+        if (inTwoSaves)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        first.Id = 8;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        second.Id = 9;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(["8, 1", "9, 2"], JoinRows(context));
+    }
+
+    [Fact]
+    public async Task A_settled_entrys_refused_key_change_can_be_taken_back()
+    {
+        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var first = new Rel.Post { Id = 7, Tags = { new Rel.Tag { Id = 1 } } };
+        var second = new Rel.Post { Id = 8, Tags = { new Rel.Tag { Id = 2 } } };
+        context.Add(first);
+        context.Attach(second);
+        context.StateManager.DetectChanges();
+
+        (first.Id, second.Id) = (8, 7);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        (first.Id, second.Id) = (7, 8);
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(["7, 1", "8, 2"], JoinRows(context));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_tag_added_under_a_refused_key_stays_with_its_post(bool otherHasIt)
+    {
+        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var first = new Rel.Post { Id = 7, Tags = { new Rel.Tag { Id = 1 } } };
+        var second = new Rel.Post { Id = 8, Tags = { new Rel.Tag { Id = 2 } } };
+        context.Add(first);
+        context.Add(second);
+        context.StateManager.DetectChanges();
+
+        first.Id = 8;
+        first.Tags.Add(otherHasIt ? second.Tags.First() : new Rel.Tag { Id = 3 });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        first.Id = 9;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(["8, 2", "9, 1", otherHasIt ? "9, 2" : "9, 3"], JoinRows(context));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_tag_added_while_keys_are_exchanged_stays_with_its_post(bool otherHasIt)
+    {
+        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var first = new Rel.Post { Id = 7, Tags = { new Rel.Tag { Id = 1 } } };
+        var second = new Rel.Post { Id = 8, Tags = { new Rel.Tag { Id = 2 } } };
+        context.Add(first);
+        context.Add(second);
+        context.StateManager.DetectChanges();
+
+        (first.Id, second.Id) = (8, 7);
+        first.Tags.Add(otherHasIt ? second.Tags.First() : new Rel.Tag { Id = 3 });
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(["7, 2", "8, 1", otherHasIt ? "8, 2" : "8, 3"], JoinRows(context));
+    }
+
+    [Fact]
+    public async Task A_tag_removed_with_a_key_change_leaves_no_join_row()
+    {
+        await using var context = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var gone = new Rel.Tag { Id = 1 };
+        var post = new Rel.Post
+        {
+            Id = 7,
+            Tags =
+            {
+                gone,
+                new Rel.Tag { Id = 2 },
+            },
+        };
+        context.Add(post);
+        context.StateManager.DetectChanges();
+
+        post.Id = 9;
+        post.Tags.Remove(gone);
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(["9, 2"], JoinRows(context));
+    }
+
+    // "cleared": the customer had a key, lost it and got a refused one; else the refused key is its first.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_order_added_under_a_refused_key_follows_its_customer(bool cleared)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var early = new Rel.Order { Id = 10 };
+        var late = new Rel.Order { Id = 11 };
+        var customer = new Rel.Customer { Id = cleared ? 7 : 0, Orders = { early } };
+        context.Attach(new Rel.Customer { Id = 5 });
+        context.Add(customer);
+        context.StateManager.DetectChanges();
+        customer.Id = 0;
+        context.StateManager.DetectChanges();
+
+        customer.Id = 5;
+        customer.Orders.Add(late);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        customer.Id = 6;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal((6, 6), (early.CustomerId, late.CustomerId));
+        Assert.Same(customer, late.Customer);
+    }
+
+    [Theory]
+    [InlineData("Remove")]
+    [InlineData("=Detached")]
+    public async Task Removing_the_entity_of_a_refused_key_takes_only_its_own_dependents(string op)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var own = new Rel.Order { Id = 10 };
+        var others = new Rel.Order { Id = 20, CustomerId = 8 };
+        var first = new Rel.Customer { Id = 7, Orders = { own } };
+        var second = new Rel.Customer { Id = 8, Orders = { others } };
+        context.Add(first);
+        context.Attach(second);
+        context.StateManager.DetectChanges();
+
+        first.Id = 8;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        if (op == "Remove")
+            context.Remove(first);
+        else
+            context.Entry(first).State = EntityState.Detached;
+
+        Assert.Equal(EntityState.Unchanged, context.Entry(others).State);
+        Assert.Same(second, others.Customer);
+        Assert.Same(others, Assert.Single(second.Orders));
+        Assert.Equal(EntityState.Detached, context.Entry(own).State);
+    }
+
+    [Fact]
+    public async Task A_customer_and_its_order_given_one_new_key_stay_connected()
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        var order = new Rel.Order { Id = 10 };
+        var customer = new Rel.Customer { Id = 7, Orders = { order } };
+        context.Add(customer);
+        context.StateManager.DetectChanges();
+
+        customer.Id = 8;
+        order.CustomerId = 8;
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal(8, order.CustomerId);
+        Assert.Same(customer, order.Customer);
+        Assert.Same(order, Assert.Single(customer.Orders));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dependents_wait_out_a_null_key(bool settled)
+    {
+        await using var context = new CodeContext(Scripted.Options<CodeContext>(new ScriptedSource()));
+        var book = new Book { Id = 1, ShelfCode = "z" };
+        if (settled)
+            context.Attach(book);
+        var shelf = new Shelf { Code = "a", Books = { book } };
+        context.Add(shelf);
+        context.StateManager.DetectChanges();
+        Assert.Equal("a", book.ShelfCode);
+
+        shelf.Code = null!;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        shelf.Code = "b";
+        context.StateManager.DetectChanges();
+        context.StateManager.PrepareAddedKeys();
+
+        Assert.Equal("b", book.ShelfCode);
+        Assert.Same(shelf, book.Shelf);
+        Assert.Equal(settled ? EntityState.Modified : EntityState.Added, context.Entry(book).State);
+    }
+
+    public sealed class Shelf
+    {
+        public string Code { get; set; } = "";
+
+        public ICollection<Book> Books { get; set; } = new List<Book>();
+    }
+
+    public sealed class Book
+    {
+        public int Id { get; set; }
+
+        public string ShelfCode { get; set; } = "";
+
+        public Shelf Shelf { get; set; } = null!;
+    }
+
+    public sealed class CodeContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Shelf>().HasKey(shelf => shelf.Code);
+            modelBuilder.Entity<Book>();
+            modelBuilder
+                .Entity<Shelf>()
+                .HasMany(shelf => shelf.Books)
+                .WithOne(book => book.Shelf)
+                .HasForeignKey(book => book.ShelfCode);
+        }
+    }
+
     private static string[] JoinRows(Rel.BlogContext context) =>
         [
             .. context

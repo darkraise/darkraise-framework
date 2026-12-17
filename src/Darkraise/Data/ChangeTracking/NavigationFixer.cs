@@ -16,8 +16,11 @@ internal sealed class NavigationFixer(StateManager manager)
     private readonly Dictionary<InternalEntry, List<(InternalEntry Dependent, RuntimeForeignKey Key)>> waitingFor = [];
     private readonly Dictionary<InternalEntry, List<(RuntimeForeignKey Key, InternalEntry Principal)>> waitingOn = [];
 
-    // The key a re-keyed principal's dependents are filed under where the identity map does not tell; null when they wait.
-    private readonly Dictionary<InternalEntry, CompositeKey?> filedUnder = [];
+    // The Added principal each filed dependent belongs to, both ways. Its key can change, and while two principals ask for
+    // one key the value a dependent is filed under does not tell whose it is. A dependent without a link belongs to the
+    // principal the identity map holds under its value.
+    private readonly Dictionary<(InternalEntry Dependent, RuntimeForeignKey Key), InternalEntry> principalOf = [];
+    private readonly Dictionary<InternalEntry, HashSet<(InternalEntry Dependent, RuntimeForeignKey Key)>> dependentsOf = [];
 
     // Tracked principals whose navigations can hold a dependent, per type: what a new dependent's collection scan reads.
     private readonly Dictionary<RuntimeEntityType, HashSet<InternalEntry>> holders = [];
@@ -159,7 +162,6 @@ internal sealed class NavigationFixer(StateManager manager)
                 continue;
             }
             CompositeKey? value = ForeignKeyOf(entry, foreignKey);
-            index.Set(foreignKey, entry, value);
             if (
                 principal is null
                 && value is { } held
@@ -169,6 +171,7 @@ internal sealed class NavigationFixer(StateManager manager)
             {
                 principal = byKey;
             }
+            SetFiled(entry, foreignKey, value, principal);
             if (principal is not null)
                 principals.Add((foreignKey, principal));
         }
@@ -237,7 +240,7 @@ internal sealed class NavigationFixer(StateManager manager)
         if (foreignKey.IsRequired && ForeignKeyOf(dependent, foreignKey) is null)
         {
             Sever(dependent, foreignKey);
-            index.Set(foreignKey, dependent, null);
+            SetFiled(dependent, foreignKey, null, null);
             return;
         }
         FollowKey(dependent, foreignKey);
@@ -305,11 +308,22 @@ internal sealed class NavigationFixer(StateManager manager)
     private void FollowKey(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
         CompositeKey? value = ForeignKeyOf(dependent, foreignKey);
-        InternalEntry? principal =
-            value is { } held && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? found) ? found : null;
+        InternalEntry? principal = null;
+        if (value is { } held)
+        {
+            // The application may have given its principal the same new key.
+            if (
+                principalOf.TryGetValue((dependent, foreignKey), out InternalEntry? own)
+                && !KeyPending(own)
+                && KeyOf(own) == held
+            )
+                principal = own;
+            else if (manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey))
+                principal = byKey;
+        }
         Release(dependent, foreignKey, principal);
         StopWaiting(dependent, foreignKey);
-        index.Set(foreignKey, dependent, value);
+        SetFiled(dependent, foreignKey, value, principal);
         manager.Deletes.Rejoined(dependent, foreignKey);
         if (principal is not null)
         {
@@ -453,7 +467,7 @@ internal sealed class NavigationFixer(StateManager manager)
         manager.Deletes.Rejoined(dependent, foreignKey);
         if (pending)
         {
-            index.Set(foreignKey, dependent, null);
+            SetFiled(dependent, foreignKey, null, null);
             Wait(dependent, foreignKey, principal);
             if (settled)
                 StateManager.MarkForeignKey(dependent, foreignKey);
@@ -480,7 +494,7 @@ internal sealed class NavigationFixer(StateManager manager)
         {
             // Unfiled, the key it holds would look changed to the next detection, which would take the severing back.
             StopWaiting(dependent, foreignKey);
-            index.Set(foreignKey, dependent, ForeignKeyOf(dependent, foreignKey));
+            SetFiled(dependent, foreignKey, ForeignKeyOf(dependent, foreignKey), null);
         }
         manager.Deletes.Severed(dependent, foreignKey);
     }
@@ -500,7 +514,7 @@ internal sealed class NavigationFixer(StateManager manager)
             tracker.Set(dependent, property.Index, ScalarValue.Null(property.Kind));
             changed = true;
         }
-        index.Set(foreignKey, dependent, null);
+        SetFiled(dependent, foreignKey, null, null);
         if (changed && dependent.State != EntityState.Added)
             StateManager.MarkForeignKey(dependent, foreignKey);
     }
@@ -548,10 +562,21 @@ internal sealed class NavigationFixer(StateManager manager)
     }
 
     private InternalEntry? EndOf(InternalEntry row, RuntimeForeignKey foreignKey) =>
-        WaitingPrincipal(row, foreignKey) is { } waited ? waited
-        : ForeignKeyOf(row, foreignKey) is { } held && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? end)
-            ? end
-        : null;
+        WaitingPrincipal(row, foreignKey) ?? PrincipalByValue(row, foreignKey, ForeignKeyOf(row, foreignKey));
+
+    // The tracked principal the dependent belongs to by the foreign-key value it holds: the one it is linked to while it is
+    // filed under that value, else the one the identity map holds there.
+    private InternalEntry? PrincipalByValue(InternalEntry dependent, RuntimeForeignKey foreignKey, CompositeKey? value)
+    {
+        if (value is not { } held)
+            return null;
+        if (
+            principalOf.TryGetValue((dependent, foreignKey), out InternalEntry? linked)
+            && index.Filed(dependent, foreignKey) == held
+        )
+            return linked;
+        return manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey) ? byKey : null;
+    }
 
     private static bool Stays(InternalEntry entry) => entry is { State: not EntityState.Deleted, IsLeaving: false };
 
@@ -601,11 +626,8 @@ internal sealed class NavigationFixer(StateManager manager)
             && manager.Find(named) is { } byNavigation
         )
             previous.Add(byNavigation);
-        if (
-            index.Filed(dependent, foreignKey) is { } held
-            && manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? byKey)
-        )
-            previous.Add(byKey);
+        if (PrincipalByValue(dependent, foreignKey, index.Filed(dependent, foreignKey)) is { } byValue)
+            previous.Add(byValue);
         foreach ((RuntimeForeignKey key, InternalEntry waited) in waitingOn.GetValueOrDefault(dependent) ?? [])
         {
             if (key == foreignKey)
@@ -635,13 +657,14 @@ internal sealed class NavigationFixer(StateManager manager)
     {
         if (foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is { } named)
             return ReferenceEquals(named, principal.Entity);
-        foreach ((RuntimeForeignKey key, InternalEntry waited) in waitingOn.GetValueOrDefault(dependent) ?? [])
-        {
-            if (key == foreignKey)
-                return waited == principal;
-        }
-        return !KeyPending(principal) && index.Filed(dependent, foreignKey) is { } held && held == KeyOf(principal);
+        return Reaches(dependent, foreignKey, index.Filed(dependent, foreignKey), principal);
     }
+
+    // Whether the dependent, holding value in its foreign key, waits for the principal or belongs to it.
+    private bool Reaches(InternalEntry dependent, RuntimeForeignKey foreignKey, CompositeKey? value, InternalEntry principal) =>
+        (WaitingPrincipal(dependent, foreignKey) ?? PrincipalByValue(dependent, foreignKey, value)) is { } reached
+            ? reached == principal
+            : value is { } held && !KeyPending(principal) && held == KeyOf(principal);
 
     private void StopWaiting(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
@@ -680,7 +703,7 @@ internal sealed class NavigationFixer(StateManager manager)
                 waitingFor.Remove(principal);
             undo?.Add(() =>
             {
-                index.Set(foreignKey, dependent, null);
+                SetFiled(dependent, foreignKey, null, null);
                 Wait(dependent, foreignKey, principal);
             });
             CopyKey(dependent, foreignKey, principal);
@@ -693,112 +716,156 @@ internal sealed class NavigationFixer(StateManager manager)
     /// <paramref name="entry"/>, whose dependents are filed under <paramref name="left"/>, entered the key index under
     /// another key; they follow it at the next <see cref="FollowKeys"/>.
     /// </summary>
-    public void Rekeyed(InternalEntry entry, CompositeKey left) => filedUnder.TryAdd(entry, left);
-
-    /// <summary>
-    /// The dependents of every entry of <paramref name="entries"/> whose assigned key the application changed take the new
-    /// key, or wait when the entry has none any more, as EF Core's key propagation does. They do not follow to a key that
-    /// another entry keeps or takes too: the save refuses it, and there they could not be told from that entry's own.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The foreign key is part of a settled dependent's key.</exception>
-    public void FollowKeys(IReadOnlyCollection<InternalEntry> entries)
-    {
-        List<(InternalEntry Principal, CompositeKey Left, CompositeKey? Now)> changes = [];
-        List<(InternalEntry Principal, RuntimeForeignKey Key, InternalEntry Dependent)> moves = [];
-        // A dependent whose own key holds the foreign key passes the change on, one level a round.
-        do
-        {
-            changes.Clear();
-            moves.Clear();
-            foreach (InternalEntry entry in entries)
-            {
-                if (
-                    entry.EntityType.ReferencingForeignKeys.Count > 0
-                    && KeyLeft(entry) is { } left
-                    && KnownKey(entry) is var now
-                    && now != left
-                )
-                {
-                    changes.Add((entry, left, now));
-                }
-            }
-            if (changes.Count == 0)
-                return;
-            HashSet<(RuntimeEntityType, CompositeKey)> taken = [];
-            HashSet<(RuntimeEntityType, CompositeKey)> refused = [];
-            foreach ((InternalEntry entry, _, CompositeKey? now) in changes)
-            {
-                if (now is { } key && (!taken.Add((entry.EntityType, key)) || IsKept(entry, key)))
-                    refused.Add((entry.EntityType, key));
-            }
-            changes.RemoveAll(change => change.Now is { } key && refused.Contains((change.Principal.EntityType, key)));
-            foreach ((InternalEntry entry, CompositeKey left, _) in changes)
-                CollectMoves(entry, left, moves);
-            foreach ((InternalEntry entry, _, CompositeKey? now) in changes)
-                filedUnder[entry] = now;
-            foreach ((InternalEntry principal, RuntimeForeignKey foreignKey, InternalEntry dependent) in moves)
-            {
-                if (KeyPending(principal))
-                {
-                    index.Set(foreignKey, dependent, null);
-                    Wait(dependent, foreignKey, principal);
-                }
-                else
-                {
-                    CopyKey(dependent, foreignKey, principal);
-                }
-                StateManager.MarkForeignKey(dependent, foreignKey);
-            }
-        } while (moves.Count > 0);
-    }
-
-    /// <summary>Every dependent follows its principal's key, and the identity map holds every known key.</summary>
-    public void KeysIndexed() => filedUnder.Clear();
-
-    // The key the entry's dependents are filed under: the recorded one, else an Added entry's in the identity map. Null
-    // when they wait.
-    private CompositeKey? KeyLeft(InternalEntry entry)
-    {
-        if (filedUnder.TryGetValue(entry, out CompositeKey? recorded))
-            return recorded;
-        if (entry.State != EntityState.Added || !entry.InKeyIndex)
-            return null;
-        return entry.EntityType.RequiredKey.Properties.Count > 1
-            ? entry.IndexedCompositeKey
-            : new CompositeKey([entry.IndexedKey]);
-    }
-
-    private CompositeKey? KnownKey(InternalEntry entry) => KeyPending(entry) ? null : KeyOf(entry);
-
-    private bool IsKept(InternalEntry entry, CompositeKey key) =>
-        manager.TryGetIndexed(entry.EntityType, key, out InternalEntry? other) && other != entry && KnownKey(other) == key;
-
-    private void CollectMoves(
-        InternalEntry entry,
-        CompositeKey left,
-        List<(InternalEntry Principal, RuntimeForeignKey Key, InternalEntry Dependent)> moves
-    )
+    public void Rekeyed(InternalEntry entry, CompositeKey left)
     {
         foreach (RuntimeForeignKey foreignKey in entry.EntityType.ReferencingForeignKeys)
         {
             foreach (InternalEntry dependent in index.Dependents(foreignKey, left))
             {
-                if (
-                    dependent.State == EntityState.Deleted
-                    || (
-                        foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is { } named
-                        && !ReferenceEquals(named, entry.Entity)
-                    )
-                )
-                {
-                    continue;
-                }
-                if (dependent.State != EntityState.Added && TouchesKey(dependent.EntityType, foreignKey))
-                    throw StateManager.KeyChanged(dependent.EntityType, FirstKeyProperty(dependent.EntityType, foreignKey));
-                moves.Add((entry, foreignKey, dependent));
+                if (!principalOf.ContainsKey((dependent, foreignKey)))
+                    Link(dependent, foreignKey, entry);
             }
         }
     }
+
+    /// <summary>
+    /// The dependents of every entry of <paramref name="entries"/> whose assigned key the application changed take the new
+    /// key, or wait when the entry has none any more, as EF Core's key propagation does. They do not follow to a key that
+    /// another entry holds or asks for too, because the save refuses it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The foreign key is part of a settled dependent's key.</exception>
+    public void FollowKeys(IReadOnlyCollection<InternalEntry> entries)
+    {
+        List<(InternalEntry Principal, RuntimeForeignKey Key, InternalEntry Dependent)> moves = [];
+        // A dependent whose own key holds the foreign key passes the change on, one level a round.
+        do
+        {
+            moves.Clear();
+            Dictionary<(RuntimeEntityType, CompositeKey), int>? asked = null;
+            foreach (InternalEntry entry in entries)
+            {
+                if (
+                    entry.EntityType.ReferencingForeignKeys.Count == 0
+                    || (entry.State != EntityState.Added && !dependentsOf.ContainsKey(entry))
+                )
+                    continue;
+                CompositeKey? now = KnownKey(entry);
+                List<(InternalEntry Dependent, RuntimeForeignKey Key)> behind = Behind(entry, now);
+                if (behind.Count == 0 || (now is { } key && IsTaken(entry, key, asked ??= AskedKeys(entries))))
+                    continue;
+                foreach ((InternalEntry dependent, RuntimeForeignKey foreignKey) in behind)
+                {
+                    if (dependent.State != EntityState.Added && TouchesKey(dependent.EntityType, foreignKey))
+                        throw StateManager.KeyChanged(dependent.EntityType, FirstKeyProperty(dependent.EntityType, foreignKey));
+                    moves.Add((entry, foreignKey, dependent));
+                }
+            }
+            foreach ((InternalEntry principal, RuntimeForeignKey foreignKey, InternalEntry dependent) in moves)
+                Follow(dependent, foreignKey, principal);
+        } while (moves.Count > 0);
+    }
+
+    /// <summary>
+    /// The Added <paramref name="dependent"/> takes the keys its principals have by now, as <see cref="FollowKeys"/> would
+    /// give it; false when it took none.
+    /// </summary>
+    public bool TakeKeys(InternalEntry dependent)
+    {
+        bool taken = false;
+        foreach (RuntimeForeignKey foreignKey in dependent.EntityType.ForeignKeys)
+        {
+            if (!principalOf.TryGetValue((dependent, foreignKey), out InternalEntry? principal))
+                continue;
+            CompositeKey? now = KnownKey(principal);
+            if (
+                index.Filed(dependent, foreignKey) == now
+                || (now is { } key && IsTaken(principal, key, AskedKeys(manager.Entries)))
+            )
+                continue;
+            Follow(dependent, foreignKey, principal);
+            taken = true;
+        }
+        return taken;
+    }
+
+    private void Follow(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
+    {
+        if (KeyPending(principal))
+        {
+            SetFiled(dependent, foreignKey, null, null);
+            Wait(dependent, foreignKey, principal);
+        }
+        else
+        {
+            CopyKey(dependent, foreignKey, principal);
+        }
+        StateManager.MarkForeignKey(dependent, foreignKey);
+    }
+
+    // The entry's dependents filed under another key than now: those linked to it, and those without a link under the key
+    // it is indexed by. A deleted one keeps its value, and so does one whose navigation names another entity.
+    private List<(InternalEntry Dependent, RuntimeForeignKey Key)> Behind(InternalEntry entry, CompositeKey? now)
+    {
+        List<(InternalEntry Dependent, RuntimeForeignKey Key)> behind = [];
+        foreach ((InternalEntry dependent, RuntimeForeignKey foreignKey) in dependentsOf.GetValueOrDefault(entry) ?? [])
+        {
+            if (index.Filed(dependent, foreignKey) != now && Follows(dependent, foreignKey, entry))
+                behind.Add((dependent, foreignKey));
+        }
+        if (entry.InKeyIndex && IndexedKeyOf(entry) is var indexed && indexed != now)
+        {
+            foreach (RuntimeForeignKey foreignKey in entry.EntityType.ReferencingForeignKeys)
+            {
+                foreach (InternalEntry dependent in index.Dependents(foreignKey, indexed))
+                {
+                    if (!principalOf.ContainsKey((dependent, foreignKey)) && Follows(dependent, foreignKey, entry))
+                        behind.Add((dependent, foreignKey));
+                }
+            }
+        }
+        return behind;
+    }
+
+    private static bool Follows(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal) =>
+        dependent.State != EntityState.Deleted
+        && (
+            foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is not { } named
+            || ReferenceEquals(named, principal.Entity)
+        );
+
+    // The key an entry's dependents are to hold: null while an Added one's is pending. A settled entry's cannot change.
+    private CompositeKey? KnownKey(InternalEntry entry) =>
+        entry.State != EntityState.Added && entry.InKeyIndex ? IndexedKeyOf(entry)
+        : KeyPending(entry) ? null
+        : KeyOf(entry);
+
+    private static CompositeKey IndexedKeyOf(InternalEntry entry) =>
+        entry.EntityType.RequiredKey.Properties.Count > 1 ? entry.IndexedCompositeKey : new CompositeKey([entry.IndexedKey]);
+
+    // How many Added principals have each key now.
+    private Dictionary<(RuntimeEntityType, CompositeKey), int> AskedKeys(IReadOnlyCollection<InternalEntry> entries)
+    {
+        Dictionary<(RuntimeEntityType, CompositeKey), int> asked = [];
+        foreach (InternalEntry entry in entries)
+        {
+            if (
+                entry.State == EntityState.Added
+                && entry.EntityType.ReferencingForeignKeys.Count > 0
+                && KnownKey(entry) is { } key
+            )
+                asked[(entry.EntityType, key)] = asked.GetValueOrDefault((entry.EntityType, key)) + 1;
+        }
+        return asked;
+    }
+
+    // Whether an entry other than this one has the key: an Added one now, a settled one for good.
+    private bool IsTaken(InternalEntry entry, CompositeKey key, Dictionary<(RuntimeEntityType, CompositeKey), int> asked) =>
+        asked.GetValueOrDefault((entry.EntityType, key)) > (entry.State == EntityState.Added ? 1 : 0)
+        || (
+            manager.TryGetIndexed(entry.EntityType, key, out InternalEntry? other)
+            && other != entry
+            && other.State != EntityState.Added
+        );
 
     /// <summary>Whether a key property of <paramref name="dependent"/> waits for a principal's unassigned key.</summary>
     public bool HasPendingKey(InternalEntry dependent) => PendingKey(dependent) is not null;
@@ -826,64 +893,69 @@ internal sealed class NavigationFixer(StateManager manager)
     /// <summary>The tracked row of <paramref name="skip"/>'s join type that joins <paramref name="from"/> to <paramref name="to"/>.</summary>
     public InternalEntry? FindJoinRow(RuntimeSkipNavigation skip, InternalEntry from, InternalEntry to)
     {
-        if (KeyPending(from))
+        foreach (InternalEntry row in DependentsOf(from, skip.ForeignKey))
         {
-            foreach ((InternalEntry row, RuntimeForeignKey foreignKey) in waitingFor.GetValueOrDefault(from) ?? [])
-            {
-                if (foreignKey == skip.ForeignKey && Joins(row, skip.InverseForeignKey, to))
-                    return row;
-            }
-            return null;
-        }
-        foreach (InternalEntry row in index.Dependents(skip.ForeignKey, KeyOf(from)))
-        {
-            if (row.EntityType == skip.JoinType && Joins(row, skip.InverseForeignKey, to))
+            if (
+                row.EntityType == skip.JoinType
+                && Reaches(row, skip.InverseForeignKey, ForeignKeyOf(row, skip.InverseForeignKey), to)
+            )
                 return row;
         }
         return null;
     }
 
-    // Whether the row's foreign key reaches the principal: waiting for it, or holding its known key.
-    private bool Joins(InternalEntry row, RuntimeForeignKey foreignKey, InternalEntry principal)
-    {
-        if (waitingOn.TryGetValue(row, out List<(RuntimeForeignKey Key, InternalEntry Principal)>? on))
-        {
-            foreach ((RuntimeForeignKey key, InternalEntry waited) in on)
-            {
-                if (key == foreignKey)
-                    return waited == principal;
-            }
-        }
-        return !KeyPending(principal) && ForeignKeyOf(row, foreignKey) is { } held && held == KeyOf(principal);
-    }
-
     /// <summary>
     /// The tracked dependents of <paramref name="principal"/> through <paramref name="foreignKey"/>: those waiting for its
-    /// key and those filed under it.
+    /// key, those linked to it, whatever key they are filed under, and those filed under its key that belong to no other.
     /// </summary>
     public List<InternalEntry> DependentsOf(InternalEntry principal, RuntimeForeignKey foreignKey)
     {
         List<InternalEntry> dependents = [];
+        HashSet<InternalEntry> seen = [];
         foreach ((InternalEntry dependent, RuntimeForeignKey key) in waitingFor.GetValueOrDefault(principal) ?? [])
         {
-            if (key == foreignKey)
+            if (key == foreignKey && seen.Add(dependent))
                 dependents.Add(dependent);
         }
         if (!KeyPending(principal))
         {
-            foreach (InternalEntry dependent in index.Dependents(foreignKey, KeyOf(principal)))
+            CompositeKey held = KeyOf(principal);
+            bool holds = !manager.TryGetIndexed(foreignKey.Principal, held, out InternalEntry? at) || at == principal;
+            foreach (InternalEntry dependent in index.Dependents(foreignKey, held))
             {
-                if (!dependents.Contains(dependent))
+                bool belongs = principalOf.TryGetValue((dependent, foreignKey), out InternalEntry? linked)
+                    ? linked == principal
+                    : holds;
+                if (belongs && seen.Add(dependent))
                     dependents.Add(dependent);
             }
+        }
+        foreach ((InternalEntry dependent, RuntimeForeignKey key) in dependentsOf.GetValueOrDefault(principal) ?? [])
+        {
+            if (key == foreignKey && seen.Add(dependent))
+                dependents.Add(dependent);
         }
         return dependents;
     }
 
-    /// <summary>Whether <paramref name="principal"/> is Added with a key that is not known yet.</summary>
+    /// <summary>
+    /// Whether <paramref name="principal"/> is Added with a key that is not known yet, or that holds null, which the save
+    /// refuses.
+    /// </summary>
     public bool KeyPending(InternalEntry principal) =>
         principal.State == EntityState.Added
-        && (manager.TrackerOf(principal.EntityType).IsUnassigned(principal) || HasPendingKey(principal));
+        && (manager.TrackerOf(principal.EntityType).IsUnassigned(principal) || HasPendingKey(principal) || HasNullKey(principal));
+
+    private bool HasNullKey(InternalEntry principal)
+    {
+        EntityTracker tracker = manager.TrackerOf(principal.EntityType);
+        foreach (RuntimeProperty property in principal.EntityType.RequiredKey.Properties)
+        {
+            if (tracker.Get(principal, property.Index).IsNull)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>Whether a property of <paramref name="foreignKey"/> is a key property of <paramref name="type"/>.</summary>
     public static bool TouchesKey(RuntimeEntityType type, RuntimeForeignKey foreignKey)
@@ -911,7 +983,11 @@ internal sealed class NavigationFixer(StateManager manager)
     /// <summary>The entry stopped being tracked: it leaves the index, the waiting lists and the scan.</summary>
     public void Untracked(InternalEntry entry)
     {
-        filedUnder.Remove(entry);
+        if (dependentsOf.Remove(entry, out HashSet<(InternalEntry Dependent, RuntimeForeignKey Key)>? linked))
+        {
+            foreach ((InternalEntry Dependent, RuntimeForeignKey Key) link in linked)
+                principalOf.Remove(link);
+        }
         ForgetDependent(entry);
         if (waitingFor.Remove(entry, out List<(InternalEntry Dependent, RuntimeForeignKey Key)>? waiting))
         {
@@ -930,6 +1006,8 @@ internal sealed class NavigationFixer(StateManager manager)
     private void ForgetDependent(InternalEntry dependent)
     {
         index.Remove(dependent);
+        foreach (RuntimeForeignKey foreignKey in dependent.EntityType.ForeignKeys)
+            Unlink(dependent, foreignKey);
         if (!waitingOn.Remove(dependent, out List<(RuntimeForeignKey Key, InternalEntry Principal)>? on))
             return;
         foreach ((RuntimeForeignKey foreignKey, InternalEntry principal) in on)
@@ -971,7 +1049,38 @@ internal sealed class NavigationFixer(StateManager manager)
                 undo?.Add(() => tracker.Set(dependent, property, old));
             }
         }
-        index.Set(foreignKey, dependent, key);
+        SetFiled(dependent, foreignKey, key, principal);
+    }
+
+    // Files the dependent under the value its foreign key holds, linked to the principal when that is Added and has the
+    // value as its key; a null value only takes it out.
+    private void SetFiled(InternalEntry dependent, RuntimeForeignKey foreignKey, CompositeKey? value, InternalEntry? principal)
+    {
+        index.Set(foreignKey, dependent, value);
+        Unlink(dependent, foreignKey);
+        if (value is { } held && principal is { State: EntityState.Added } && KeyOf(principal) == held)
+            Link(dependent, foreignKey, principal);
+    }
+
+    private void Link(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
+    {
+        principalOf.Add((dependent, foreignKey), principal);
+        if (!dependentsOf.TryGetValue(principal, out HashSet<(InternalEntry Dependent, RuntimeForeignKey Key)>? linked))
+        {
+            linked = [];
+            dependentsOf.Add(principal, linked);
+        }
+        linked.Add((dependent, foreignKey));
+    }
+
+    private void Unlink(InternalEntry dependent, RuntimeForeignKey foreignKey)
+    {
+        if (!principalOf.Remove((dependent, foreignKey), out InternalEntry? principal))
+            return;
+        HashSet<(InternalEntry Dependent, RuntimeForeignKey Key)> linked = dependentsOf[principal];
+        linked.Remove((dependent, foreignKey));
+        if (linked.Count == 0)
+            dependentsOf.Remove(principal);
     }
 
     private void ConnectDependents(InternalEntry principal)
@@ -994,6 +1103,16 @@ internal sealed class NavigationFixer(StateManager manager)
                 )
                 {
                     continue;
+                }
+                if (principalOf.TryGetValue((dependent, foreignKey), out InternalEntry? linked))
+                {
+                    if (linked != principal)
+                        continue;
+                }
+                else if (principal.State == EntityState.Added)
+                {
+                    Link(dependent, foreignKey, principal);
+                    undo?.Add(() => Unlink(dependent, foreignKey));
                 }
                 Connect(dependent, foreignKey, principal);
                 if (JoinsOf(dependent.EntityType).Length > 0)
@@ -1070,10 +1189,8 @@ internal sealed class NavigationFixer(StateManager manager)
         foreach (RuntimeSkipNavigation skip in JoinsOf(row.EntityType))
         {
             if (
-                ForeignKeyOf(row, skip.ForeignKey) is { } left
-                && ForeignKeyOf(row, skip.InverseForeignKey) is { } right
-                && manager.TryGetIndexed(skip.DeclaringType, left, out InternalEntry? from)
-                && manager.TryGetIndexed(skip.TargetType, right, out InternalEntry? to)
+                PrincipalByValue(row, skip.ForeignKey, ForeignKeyOf(row, skip.ForeignKey)) is { } from
+                && PrincipalByValue(row, skip.InverseForeignKey, ForeignKeyOf(row, skip.InverseForeignKey)) is { } to
             )
             {
                 AddMember(skip.Accessor, from.Entity, to.Entity);
