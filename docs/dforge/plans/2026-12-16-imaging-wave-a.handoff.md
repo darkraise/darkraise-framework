@@ -1,4 +1,4 @@
-# Imaging wave A handoff 48 — 2026-12-18
+# Imaging wave A handoff 49 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -22,19 +22,15 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `4a2a34797` (phase 10: blending, coalescing, modular filters, preview), `f40ba01e6` and `8a4434a57` (phase 9's spline
-  bounds, after two background security reviews); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-33 done (33 = JPEG XL phase 10). Next is phase 34,
-  JPEG XL phase 11 (JPEG reconstruction), session 31 of the plan's list (session 30 unused; the run's cap is planned
-  plus three).
+  `414ed8c42` (phase 11, JPEG reconstruction); nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-34 done (34 = JPEG XL phase 11). Next is phase 35,
+  JPEG XL phase 12 (SIMD kernels, D13), session 32 of the plan's list (the run's cap is planned plus three).
 - libjxl 0.11.2 source: `~/.cache/darkraise-conformance/ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea.tar.gz`
   (extract to the session scratchpad); `cjxl`/`djxl`/`jxlinfo` in `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`.
-- What decodes now: every frame, coalesced as libjxl does (`JpegXlCodec.DecodeDisplayed`; `Render/JxlBlendingStage.cs`
-  = stage_blending.cc; reference slots in `JxlDecoderState`), modular frames with Gaborish and EPF
-  (`JxlFrameDecoder.FilterModular`), the preview (`DecodePreview`, false without one). Still refused: modular YCbCr
-  frames, XYB images in an encoding the codec cannot output, and blending in an XYB image's substitute encoding (an
-  ICC profile), as libjxl without a CMS refuses it. `jbrd` reconstruction is phase 11's: `HasJpegReconstruction` is
-  already read; `TryReconstructJpeg` does not exist yet.
+- What decodes now: every frame, coalesced as libjxl does, modular frames with Gaborish and EPF, the preview, and
+  `JpegXlCodec.TryReconstructJpeg` (phase 11: `Codecs/JpegXl/Jpeg/`, the JPEG branch of `JxlGroupDecoder`, a JPEG mode
+  of `JxlFrameDecoder.Decode`). Still refused: modular YCbCr frames, XYB images in an encoding the codec cannot output,
+  blending in an XYB image's substitute encoding, and a jbrd file with a preview or more than one frame.
 - The HEIC and AVIF reports stay open until the owner accepts them; HEIC's asked 6 and 10 and A12 wait on the owner's
   push and dispatches (`docs/dforge/plans/2026-12-16-heic-decode.verify.md`).
 
@@ -42,9 +38,10 @@
 
 ```bash
 f="tools/test.sh --project core"
-DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlReconstruction|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"   # phase 11's check (JxlReconstructionTests does not exist yet)
+DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlVarDctConformance|FullyQualifiedName~JxlFilterConformance|FullyQualifiedName~SimdGuard|FullyQualifiedName~Aot"   # phase 12's check (plus the NativeAOT publishes the JPEG XL plan names)
+DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlReconstruction"   # phase 11's rows, 20 tests, under a minute
 DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlAnimationConformance|FullyQualifiedName~JxlUninitialised"   # phase 10's rows, about 4 minutes
-DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JpegXl|FullyQualifiedName~Jxl|FullyQualifiedName~CodecRegistry|FullyQualifiedName~Darkraise.Tests.Aot|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Imaging.Tests.Architecture"   # whole JPEG XL suite and guards, 833 tests, several minutes (background)
+DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JpegXl|FullyQualifiedName~Jxl|FullyQualifiedName~CodecRegistry|FullyQualifiedName~Darkraise.Tests.Aot|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Imaging.Tests.Architecture"   # whole JPEG XL suite and guards, about 853 tests, several minutes (background)
 systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- timeout 900 tools/build.sh src/Darkraise/Darkraise.csproj
 timeout 600 python3 tools/tool-tests.py tools/tests/test_conformance_values.py
 timeout 900 python3 tools/conformance/jxl_generate.py --corpus jpeg-xl --out <scratch dir>   # regenerates the commit corpus byte for byte; diff it against the committed one
@@ -53,19 +50,17 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Done and checked
 
-- Phase 10 / wave phase 33: its check (`JxlAnimationConformance|JxlUninitialised|Aot`, with `PortedFileHeader`,
-  `JpegXlOrigin`, `JxlIdentify`, `ModuleGuard`): 436 tests, the one failure the known `Models/Editing` guard. All 14
-  animation rows pass (the three animations, blendmodes, cmyk_layers, the alpha cases, mul_no_extra_channels,
-  sunset_logo, grayscale_public_university, spot, synth-crop-empty-canvas, synth-preview with its preview). The whole
-  JPEG XL suite with guards: 833 tests, failures only the three known ones. `test_conformance_values.py` passes; gates
-  1, 3, 12 pass. The regenerated commit corpus differs from the committed one only by `synth-preview`; the new files
-  are LFS objects.
-- `with_preview`: jxlinfo reports the 21x13 preview and djxl decodes the main image byte for byte as the image alone.
+- Phase 11 / wave phase 34: `JxlReconstruction|Aot|ModuleGuard|PortedFileHeader|JpegXlOrigin|Imaging.Tests.Architecture|
+  JxlVarDctConformance|JxlColourConformance|JxlFilterConformance` (gates commit,nightly): 444 tests, 442 pass, the two
+  failures the known `Models/Editing` guard and `ServingLayeringTests`. All 15 `jbrd` rows (12 commit, bench_oriented_brg,
+  cafe, grayscale_jpeg) rebuild byte for byte; four damaged boxes throw and write nothing. Gates 1, 3, 12 pass. The AOT
+  check count is 203 in all five places.
 
 ## Not verified
 
-- The JPEG XL corpora and `JpegXlChecks` (202 checks; phase 10 added one) have not run on CI or under NativeAOT. The
-  five pinned counts are 202.
+- The JPEG XL corpora and `JpegXlChecks` (203 checks; phase 11 added the jbrd rebuild) have not run on CI or under
+  NativeAOT, and the rebuild has not been published with NativeAOT (phase 12's publish runs it).
+- The whole JPEG XL suite was not rerun after phase 11; the rows its change touches (VarDCT, filters, colour) were.
 - Noise with a preview frame before it (the preview's header counts as a nonvisible frame) has no row.
 - Everything the HEIC and AVIF reports leave to CI (push run, gates 4, 5, 6, 10, 13, 14).
 
@@ -100,9 +95,13 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
   run the theory, and restore the file.
 - No numpy on this host: parse npy with `struct` and `array`. `dotnet-dump` is in `~/.dotnet/tools`.
 - The AOT check count is pinned in five places: four `--minimum-expected-checks` lines in
-  `.github/workflows/portable-tests.yml` and `ci.yml`, and `CheckRegistryTests` (`Assert.Equal(202, …)`).
+  `.github/workflows/portable-tests.yml` and `ci.yml`, and `CheckRegistryTests` (`Assert.Equal(203, …)`).
+- Phase 13 (A7) needs a cancellation test of a large baseline jbrd write: `JxlJpegWriter` checks the token per marker
+  and per MCU row; the Brotli part and the coefficients are charged to `JxlDecodeBudget`.
 - Every new C# file needs a `PortedFileHeaderTests.Ported` row or a `JpegXlOriginTests.Written` entry; a new folder
-  under `Codecs/JpegXl` (phase 11's `Jpeg/`) goes into `ModuleGuardTests`' allowlist.
+  under `Codecs/JpegXl` goes into `ModuleGuardTests`' allowlist.
+- Commands that `cd` into a subfolder move the session's working directory; give `tools/test.sh` and `tools/build.sh`
+  calls a leading `cd` to the checkout.
 - `tools/test.sh` prints failed names only; assertion text is in the newest `.superpowers/run/test-core-*.log`.
 - `docs/dforge` is git-ignored: `git add -f`. `register.json` and the corpus JSON are written with
   `generate.write_json`, which round-trips the committed files byte for byte.
@@ -110,6 +109,5 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Next
 
-1. Read JPEG XL plan phase 11 and D9, list the `jbrd` rows (`Rows("jbrd")`), and port `jpeg/jpeg_data.cc`,
-   `dec_jpeg_data.cc` and `dec_jpeg_data_writer.cc` into `Codecs/JpegXl/Jpeg/` behind `TryReconstructJpeg`, the
-   quantised coefficients taken from the VarDCT frame's JPEG-compatible path.
+1. Read JPEG XL plan phase 12 and D13, list the kernels D13 names with their libjxl Highway sources, and port each with
+   scalar, 128-bit and 256-bit paths into `SimdChecks.JpegXl.cs`, moving the pinned AOT counts with each new check.
