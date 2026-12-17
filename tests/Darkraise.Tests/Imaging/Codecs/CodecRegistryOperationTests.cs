@@ -17,7 +17,6 @@ public sealed class CodecRegistryOperationTests
         new()
         {
             { "tiff", Padded((byte)'I', (byte)'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00) },
-            { "heif", Padded([0, 0, 0, 0x18, .. "ftypheic"u8, 0, 0, 0, 0, .. "mif1heic"u8]) },
             { "jxl", Padded(0xFF, 0x0A, 0xFA, 0x00) },
             { "psd", Padded([.. "8BPS"u8, 0, 1]) },
         };

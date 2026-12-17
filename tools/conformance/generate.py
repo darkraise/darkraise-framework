@@ -185,6 +185,8 @@ FORMATS = {
     # --materialize fetches each row's zip by its pin and cuts it again without HM.
     "hevc-jctvc": {"kind": "values", "generator": "hevc_jctvc_generate.py", "timeout": 3600,
                    "materialize": ["--materialize"]},
+    # The HEIC corpus: heic_generate.py wraps HM streams in HEIF files and reads them back with dec265 and libheif.
+    "heic": {"kind": "values", "generator": "heic_generate.py", "timeout": 3600},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -406,7 +408,7 @@ def main(argv):
             # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
             fonts = " c++ make" if args.format == "fonts" else ""
             # hevc_build.py builds HM (make, C++, patch) and libheif, libde265 and x265 with the pinned cmake.
-            hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc") else ""
+            hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic") else ""
             print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
@@ -433,6 +435,9 @@ def main(argv):
             if args.format == "hevc":
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "hevc_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "heic":
+                paths = [f"{corpus}/cases/**", f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "heic_generate.py"), "--inputs"]).stdout.split()
             # Its streams come from the pinned zips: the generator reads no committed file.
             if args.format == "hevc-jctvc":
                 paths = []

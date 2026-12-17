@@ -9,6 +9,7 @@ internal sealed class HevcPicture
 {
     internal HevcPicture(HevcSps sps)
     {
+        Sps = sps;
         Width = sps.Width;
         Height = sps.Height;
         ChromaFormatIdc = sps.ChromaFormatIdc;
@@ -27,6 +28,9 @@ internal sealed class HevcPicture
             Cr = AllocationHook.Allocate<ushort>((long)ChromaWidth * ChromaHeight);
         }
     }
+
+    // The SPS the picture was decoded under: its VUI describes the picture's colour.
+    internal HevcSps Sps { get; }
 
     internal int Width { get; }
 

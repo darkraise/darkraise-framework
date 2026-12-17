@@ -71,7 +71,22 @@ internal sealed class HevcDecoder
 
     // One picture from a HEIF sample: NAL units each led by its size in lengthSize bytes (hvcC's lengthSizeMinusOne
     // plus 1).
-    internal HevcPicture DecodeSample(ReadOnlyMemory<byte> sample, int lengthSize, CancellationToken cancellationToken)
+    internal HevcPicture DecodeSample(ReadOnlyMemory<byte> sample, int lengthSize, CancellationToken cancellationToken) =>
+        DecodePicture(SplitSample(sample, lengthSize), cancellationToken);
+
+    // The SPS a HEIF sample's first slice segment activates, read from the headers alone.
+    internal HevcSps ReadActiveSps(ReadOnlyMemory<byte> sample, int lengthSize, CancellationToken cancellationToken)
+    {
+        foreach (ReadOnlyMemory<byte> bytes in SplitSample(sample, lengthSize))
+        {
+            if (_headers.Accept(HevcNalUnit.Parse(bytes.Span), cancellationToken) is { } segment)
+                return segment.Pps.Sps;
+        }
+
+        throw new MalformedFileException("An HEVC image holds no slice segment.");
+    }
+
+    internal static List<ReadOnlyMemory<byte>> SplitSample(ReadOnlyMemory<byte> sample, int lengthSize)
     {
         if (lengthSize is not (1 or 2 or 4))
             throw new MalformedFileException($"An HEVC NAL unit length size of {lengthSize} bytes is not 1, 2 or 4.");
@@ -91,6 +106,6 @@ internal sealed class HevcDecoder
             position += (int)length;
         }
 
-        return DecodePicture(units, cancellationToken);
+        return units;
     }
 }

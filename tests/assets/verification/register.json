@@ -768,6 +768,32 @@
       "passCriteriaRef": "conformance/hevc"
     },
     {
+      "id": "conformance.heic",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/heic/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "heic_generate.py over HM-18.0 with conformance/hevc's patches, libde265 1.1.3's dec265 and libheif 1.23.7 (hevc_build.py): HEIF files its own box writer builds around HM intra streams of Kodak crops (single images, 10-bit, VUI and nclx colour, ICC, Exif, XMP, grids with partial last tiles and reversed dimg, iden, alpha coded, 4:0:0, limited-range, premultiplied and as a grid, depth with and without its SEI in auxC, an Apple gain-map URN, clap, irot and imir) and files libheif writes (heif-enc and heic_reference encode, alpha as 4:0:0), plus refused and malformed files with their expected exception; each coded item's plane MD5s are dec265's (equal to HM's), each grid and iden's assembled planes and the auxiliary facts libheif's, raw planes kept up to 256x256 samples; where libheif reads a file otherwise than the rulings, the row and source.json record the difference",
+      "passCriteriaRef": "conformance/heic"
+    },
+    {
+      "id": "serving.heic-probe",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "serving/heic-probe/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "heic_generate.py --probe-out over HM-18.0 (hevc_build.py): one 512x512 intra stream of kodim23.png at 128,0, QP 37, repeated in every tile of a grid at 1008x756, 2016x1512, 3024x2268 and 4032x3024 (the serving measure's quarters of a 4032x3024 phone photograph), with probe.json naming each file's size, tiling and SHA-256; MemoryProbeTests decodes them because the probe cannot encode HEIC",
+      "passCriteriaRef": "serving-memory.json"
+    },
+    {
       "id": "conformance.metadata",
       "kind": "corpus",
       "requirementIds": [

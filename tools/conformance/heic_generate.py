@@ -3,6 +3,10 @@
 the HEIC plan (docs/dforge/plans/2026-12-16-heic-decode.md, D5-D8, D11, D13) and the shared HEIF layer's rulings.
 
     heic_generate.py --out <dir>      write the corpus into <dir>, which must not exist
+    heic_generate.py --probe-out <dir>
+                                      write the serving probe's inputs (D16) into <dir>, which must not exist: a
+                                      4032x3024 grid of 512x512 tiles and its three smaller quarters, one HM tile
+                                      repeated, with probe.json
     heic_generate.py --inputs         print the repository files the generator reads (Kodak PNGs and one ICC profile,
                                       in Git LFS)
 
@@ -784,6 +788,47 @@ def colr_of(heif, item):
     return primaries, transfer, matrix, bool(flags & 0x80)
 
 
+# -- Serving probe inputs (D16) -------------------------------------------------------------------------------------
+
+PROBE_SIZE = (4032, 3024)
+PROBE_TILE = 512
+PROBE_STREAM = stream("probe-tile", kodak("kodim23", 128, 0), (PROBE_TILE, PROBE_TILE), qp=37)
+
+
+def probe_layout(quarter):
+    """(width, height, rows, columns) of the probe grid at quarter/4 of PROBE_SIZE: the fit sizes the serving measure
+    writes (quarters 1-3) and the probe theory reads (quarter 4)."""
+    width, height = PROBE_SIZE[0] * quarter // 4, PROBE_SIZE[1] * quarter // 4
+    return width, height, -(-height // PROBE_TILE), -(-width // PROBE_TILE)
+
+
+def probe_file(coded, quarter):
+    """A grid of the one coded tile, repeated rows x columns times, cropped to the quarter's size."""
+    width, height, rows, columns = probe_layout(quarter)
+    f = File()
+    tiles = [f.add_coded(coded, hidden=True) for _ in range(rows * columns)]
+    grid = f.add_grid(tiles, rows, columns, width, height)
+    return f.write(grid)
+
+
+def build_probe(tools, work):
+    """{name: bytes} of the probe inputs and probe.json describing them."""
+    coded = Coded(PROBE_STREAM["id"], tools.encode_stream(PROBE_STREAM, work))
+    files = {}
+    rows = []
+    for quarter in (1, 2, 3, 4):
+        width, height, grid_rows, columns = probe_layout(quarter)
+        name = f"heic-{width}x{height}.heic"
+        files[name] = probe_file(coded, quarter)
+        rows.append({"file": name, "width": width, "height": height, "rows": grid_rows, "columns": columns,
+                     "tile": PROBE_TILE, "sha256": hg.sha256(files[name]), "bytes": len(files[name])})
+    probe = {"generator": "tools/conformance/heic_generate.py --probe-out",
+             "source": "kodim23.png at 128,0, one 512x512 HM-18.0 intra stream at QP 37 repeated in every tile",
+             "licence": LICENCES["Kodak-unrestricted"], "files": rows}
+    files["probe.json"] = (render_json(probe) + "\n").encode()
+    return files
+
+
 # -- Writing --------------------------------------------------------------------------------------------------------
 
 def build(tools, work):
@@ -849,14 +894,26 @@ def main(argv):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out")
     mode.add_argument("--inputs", action="store_true")
+    mode.add_argument("--probe-out")
     args = parser.parse_args(argv)
     if args.inputs:
         print("\n".join(inputs()))
         return 0
-    out = os.path.abspath(args.out)
+    out = os.path.abspath(args.out or args.probe_out)
     if os.path.lexists(out):
         raise CorpusError(f"out-dir exists: {out}")
     tools = Tools()
+    if args.probe_out:
+        with tempfile.TemporaryDirectory(prefix="heic-probe-") as work:
+            files = build_probe(tools, work)
+            staging = os.path.join(work, "out")
+            os.makedirs(staging)
+            for name, data in sorted(files.items()):
+                with open(os.path.join(staging, name), "wb") as f:
+                    f.write(data)
+            shutil.copytree(staging, out)
+        print(f"heic probe: {len(files) - 1} files, {sum(len(d) for d in files.values())} bytes written")
+        return 0
     with tempfile.TemporaryDirectory(prefix="heic-generate-") as work:
         rows, files = build(tools, work)
         staging = os.path.join(work, "out")

@@ -923,3 +923,41 @@ picture set names a picture the cut removed, for which HM inserts a lost picture
 checks the cut's SHA-256; the nightly corpus job does that. To regenerate, run `python3 tools/conformance/generate.py
 hevc-jctvc <new dir>` (about 12 minutes once `hevc_build.py` has built the references and the zips are cached) and
 replace the two files with the result.
+
+## HEIC corpus
+
+`conformance/heic` (asset `conformance.heic`, gate `commit`, `cases/` and `references/` in Git LFS) checks the HEIC
+codec over the shared HEIF layer (plan `docs/dforge/plans/2026-12-16-heic-decode.md`, D5-D8 and D13, and the layer's
+rulings). `tools/conformance/heic_generate.py` writes it, about 2 MB in four minutes once `hevc_build.py` has built the
+references:
+
+```
+conformance/heic/
+  source.json            the references' versions, the inputs, licences, total bytes and every difference from libheif
+  cases.json             {schemaVersion, cases}: one row per file
+  cases/<id>.heic        the files (LFS)
+  references/<id>/       raw planes of at most 256x256 samples, 16-bit little-endian (LFS)
+```
+
+Most files are built by the generator's own box writer around HM intra streams of Kodak crops: one per class the plan
+names (single images at 8 and 10 bits, VUI and `colr` nclx colour, neither, ICC, Exif, XMP, grids with a partial last
+row and column and with `dimg` reversed, `iden`, alpha coded 4:0:0 and 4:2:0, limited-range, premultiplied and as a
+grid, both alpha URNs, depth with and without its depth representation SEI in `auxC`, Apple's gain-map URN, `clap`,
+`irot` and `imir` on the image or on a depth map), and the files the rulings refuse with their exception. Three are
+written by libheif: `heif-enc` from a Y4M picture and `heic_reference encode` with alpha, plain and premultiplied.
+
+A row holds the file's `sha256`, `classes`, `primary` item, `expected` outcome (`decode`, or `exception` with its type)
+and `ruling`; `items`, each coded item's size, layout, depths and plane MD5s as `dec265` decodes its `hvcC` and data
+(cropped to the conformance window; HM's decode must be equal), with `raw` plane files for small items; `assembled`,
+the MD5s of each grid and `iden` item's planes as libheif assembles them, before alpha rescaling; `colour`, what ruling
+5 and D5 resolve (`colr`, else the VUI, else BT.601 with the stream's range and warning `heif.colour-unspecified`);
+`auxiliary`, each auxiliary image with its kind, URN, stored size, depth, raw transforms and depth representation; and
+`libheif`, libheif's own facts. Where libheif reads a file otherwise than the rulings (its default matrix is 2, not
+BT.601, and it decodes seven files the rulings refuse), the row's `difference` says how and the expected value is the
+ruling's. `HeicCorpusFloorTests` reads only `cases.json`: every class has a case. To regenerate, run `python3
+tools/conformance/generate.py heic <new dir>` and replace the directory with the result; two runs write the same bytes.
+
+The serving probe's HEIC inputs live beside it in `serving/heic-probe/` (asset `serving.heic-probe`, gate `commit`,
+Git LFS): `python3 tools/conformance/heic_generate.py --probe-out <dir>` writes a grid of one 512x512 HM tile, repeated,
+at 1008x756, 2016x1512, 3024x2268 and 4032x3024 with `probe.json`, under 400 KB. The probe cannot encode HEIC, so
+`MemoryProbeTests` decodes these files for the `heic` row of `serving-memory.json`.

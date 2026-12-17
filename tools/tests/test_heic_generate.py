@@ -216,6 +216,22 @@ class CaseTests(unittest.TestCase):
 
 
 @unittest.skipUnless(references_built(), "hevc_build.py's references are not built")
+class ProbeTests(unittest.TestCase):
+    def test_the_quarters_of_a_phone_photograph_in_512_tiles(self):
+        self.assertEqual([g.probe_layout(q) for q in (1, 2, 3, 4)],
+                         [(1008, 756, 2, 2), (2016, 1512, 3, 4), (3024, 2268, 5, 6), (4032, 3024, 6, 8)])
+
+    def test_a_probe_file_is_a_grid_of_the_one_tile(self):
+        coded = fake_coded()["colour"]
+        heif = Heif.read(g.probe_file(coded, 1))
+        grid = heif.items[heif.primary]
+        self.assertEqual(grid["type"], "grid")
+        tiles = heif.targets("dimg", heif.primary)
+        self.assertEqual(len(tiles), 4)
+        self.assertTrue(all(heif.items[t]["payload"] == coded.payload for t in tiles))
+        self.assertTrue(all(heif.items[t]["hidden"] for t in tiles))
+
+
 class ReferenceTests(unittest.TestCase):
     def test_a_file_with_depth_is_referenced_by_dec265_and_libheif(self):
         tools = g.Tools()

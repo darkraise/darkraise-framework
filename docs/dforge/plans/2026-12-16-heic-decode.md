@@ -642,3 +642,22 @@ does not push; the owner pushes the wave branch for CI Â· last session: Verify â
   materialized cases: 140 passed (413 pictures); with `FullyQualifiedName~Heic|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Aot.ModuleGuardTests|FullyQualifiedName~Notices`
   under the commit gate: 4,322 passed, 280 jctvc rows skipped, 1 failed (`Models/Editing`'s missing AOT check from
   `master`); `tools/warnings.sh core Imaging/Codecs/Heic/`: 0. Code: `be2fd2830`.
+- 2026-12-18, phase 7 (build): D12's precondition held (`058cf3c03` is an ancestor of HEAD, `HeifLayerContractTests`
+  23 passed); no `heif-layer:` commit was needed. `HevcConfiguration` reads the `hvcC` record (a record shorter than its
+  23 fixed bytes, an array or NAL unit past its end, or no SPS is malformed: a HEIF image item carries its SPS there).
+  `HevcCodedImageDecoder.ReadHeader` reads the parameter sets and the item's slice headers up to the first slice
+  segment (`HevcDecoder.ReadActiveSps`), so the header is the active SPS's, cropped to its conformance window, with
+  the VUI's colour (D5); `Decode` charges the picture, its maps and the SAO copy through `HevcDecoder.Charge`, copies the
+  cropped planes into budget buffers (reused for same-size tiles through `HeifDecodeBudget.Release`) and refunds the
+  picture. The decoder's own picture arrays are not reused across tiles: they are refunded per tile, so the budget
+  holds one tile's working set at a time. An auxiliary image's depth for `GetAuxiliaryImages` is its `hvcC`'s SPS
+  depth (`HevcCodedImageDecoder.LumaDepth`), so the listing reads no item data and the layer's private header cache
+  stays untouched. `DecodeAuxiliary` reports the range as `ImageInfo.Cicp` with code points 2 (unspecified); the
+  request's region and target size are ignored for an auxiliary. `Encode` throws `NotSupportedException` (D9: decode
+  only). `DepthRepresentation` also carries `DisparityReferenceViewId`, which the SEI holds and the corpus records.
+- 2026-12-18, phase 7 (build): `heic_generate.py --out` wrote `conformance/heic` (44 cases, 2.09 MB, 32 rows with a
+  `difference` from libheif) and two runs gave identical bytes; `generate.py heic` dispatches it. D16's probe inputs
+  are `heic_generate.py --probe-out`: one 512x512 HM tile of kodim23 at QP 37 repeated across grids at the measure's
+  four quarter sizes of 4032x3024 (388 KB, identical over two runs), committed in `serving/heic-probe/` (asset
+  `serving.heic-probe`, LFS, gate `commit`). The `heif` row of `CodecRegistryOperationTests` is dropped, as AVIF dropped
+  its row, and `CodecRegistryResolutionTests.CreateDefault_HoldsTheBuiltIns` lists `HeicCodec`.
