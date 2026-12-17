@@ -8,6 +8,7 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
@@ -43,6 +44,7 @@ internal static class CodecChecks
         typeof(QoiCodec),
         typeof(DdsCodec),
         typeof(AvifCodec),
+        typeof(HeicCodec),
     ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
@@ -904,6 +906,7 @@ internal static class CodecChecks
             typeof(PnmCodec),
             typeof(QoiCodec),
             typeof(AvifCodec),
+            typeof(HeicCodec),
         ];
         context.Require(
             types.All(Codecs.Contains) && builtIn.All(types.Contains),

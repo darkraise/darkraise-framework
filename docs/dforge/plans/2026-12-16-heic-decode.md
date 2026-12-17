@@ -329,7 +329,7 @@ Delivers: asked 1, 5 · Changes: `Heic/Hevc/Syntax/`, `Heic/Hevc/Filters/`
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.HevcConformance|FullyQualifiedName~Heic.Hevc.HevcMalformed"`: every
   `hevc` and `hevc-jctvc` commit-gate case matches or fails as recorded.
 
-### Phase 7: The HEIC codec (after AVIF phase 3, on the wave branch) (building from 60409b593)
+### Phase 7: The HEIC codec (after AVIF phase 3, on the wave branch) (done)
 Delivers: asked 1-4 · Changes: `Codecs/Heic/HeicCodec.cs`, `HevcCodedImageDecoder.cs`, the D8 public types,
 `CodecRegistry.cs`, `tests/Darkraise.Tests/Imaging/Codecs/CodecRegistryOperationTests.cs`,
 `Imaging/Serving/ServingDecoderTable.cs`, `tests/assets/verification/serving-memory.json`,
@@ -668,3 +668,16 @@ does not push; the owner pushes the wave branch for CI · last session: Verify �
   (23), `test_conformance_generate.py`, `test_conformance_values.py`, `test_lfs_pointers.py`, `test_workflows.py`: 0
   failed. 7b: the `heic` serving row (measure, `serving-memory.json`, `ServingDecoderTable`) and `HeicCodec` in
   `CodecChecks.Codecs`, without which `ModuleGuardTests.Every_codec_in_core_is_checked` fails.
+- 2026-12-18, phase 7b (build): the serving measure first failed with `UnknownPool` on the 2016 and 3024 grids:
+  `HeifMeta.ReadInfos` lists the `infe` boxes with LINQ, whose builder rents from `ArrayPool<IsoBox>.Shared` past
+  eight items (12 and more tiles), a pool the live-bytes meter had not learned. The meter now learns it, as it learns
+  the PNG form list's pool; the HEIF layer is unchanged, so no `heif-layer:` commit. The measure then gave `heic`
+  fixed 0, row multiple 5, divisor 1 (peaks 4.69, 11.59 and 23.10 MB at widths 1008, 2016 and 3024); only that row was
+  copied into `serving-memory.json` (the same run moved `webp` to a row multiple of 24, noise left out) and into
+  `ServingDecoderTable`. `HeicCodec` joined `CodecChecks.Codecs` and the registry check's built-ins, and the guard's
+  list of codecs without checks of their own; its own AOT checks are phase 8's. Checks:
+  `<f> "FullyQualifiedName~Serving.MemoryProbeTests|FullyQualifiedName~Serving.ServeBudgetTests|FullyQualifiedName~Aot.ModuleGuardTests|FullyQualifiedName~Aot.CheckRegistryTests"`:
+  220 passed, 6 skipped, 1 failed (`Models/Editing`'s missing AOT check from `master`); `-c Release ServeBudgetTests`:
+  15 passed; `ServeRobustnessTests` alone: 24 passed (the wide run's `Cancel_within_100ms` failure was load).
+- 2026-12-18, phase 7 done. Check: `DARKRAISE_CONFORMANCE_GATES=commit <f> "FullyQualifiedName~Codecs.Heic|FullyQualifiedName~CodecRegistryOperation|FullyQualifiedName~Serving.ServeBudgetTests"`:
+  4,512 passed, 285 skipped, 0 failed. Code: `50649c89d` and the phase's closing commit.

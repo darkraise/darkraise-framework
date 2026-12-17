@@ -117,6 +117,7 @@ public sealed class ModuleGuardTests
         [
             "Darkraise.Imaging.Codecs.Avif.AvifCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Heic.HeicCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",

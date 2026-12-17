@@ -244,6 +244,10 @@ public sealed class LiveBytesMeter : IDisposable
             Learn<(Darkraise.Imaging.Codecs.Png.PngColorType Type, int Depth)>(
                 System.Runtime.CompilerServices.Unsafe.SizeOf<(Darkraise.Imaging.Codecs.Png.PngColorType, int)>()
             );
+            // HeifMeta lists a meta box's infe children through LINQ, which rents past eight items: a HEIC grid.
+            Learn<Darkraise.IO.Containers.IsoBox>(
+                System.Runtime.CompilerServices.Unsafe.SizeOf<Darkraise.IO.Containers.IsoBox>()
+            );
         }
 
         public override void Dispose()
