@@ -349,7 +349,7 @@ Delivers: asked 10 · Changes: `Heic/Hevc/Simd/`, `tests/Darkraise.AotTests/Modu
 - Check: `<f> "FullyQualifiedName~Aot|FullyQualifiedName~Heic.Hevc.TransformVector|FullyQualifiedName~Heic.Hevc.IntraVector|FullyQualifiedName~Heic.Hevc.FilterVector"`;
   a local NativeAOT publish of `darkraise-aot` under the memory cap passes `--module Imaging/Codecs/Heic --expect v128`.
 
-### Phase 9: Untrusted input, fuzz, documentation
+### Phase 9: Untrusted input, fuzz, documentation (building from 6b7f4d842)
 Delivers: asked 5, 6, 9 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (two targets),
 `tests/assets/verification/fuzz/heic-decode/` and `hevc-stream/`, `register.json`, `ci.yml` (seed lines),
 `tests/Darkraise.Tests/Imaging/Codecs/Heic/` (limits, cancellation, threading, peak-input and README tests),
