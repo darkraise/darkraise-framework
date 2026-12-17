@@ -823,11 +823,11 @@ internal static class InlineLayout
             return (above, below);
         }
 
-        // Half the leading above the ascent, the rest below the descent.
+        // Half the leading, floored to whole pixels as Chrome does, above the ascent; the rest below the descent.
         private static (float Above, float Below) Leading(FontInfo font)
         {
             float leading = font.LineHeight - (font.Ascent + font.Descent);
-            float above = font.Ascent + BoxStyles.Snap(leading / 2);
+            float above = font.Ascent + MathF.Floor(leading / 2);
             return (above, font.LineHeight - above);
         }
 
