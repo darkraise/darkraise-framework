@@ -1197,8 +1197,9 @@ Files of `testFiles/` in https://github.com/AOMediaCodec/av1-avif at commit
 HM-18.0, the reference software of ITU-T H.265 | ISO/IEC 23008-2 (HEVC); the patches carry HM's lines as context and
 change some of them. `tools/conformance/hevc_vectors.cpp` copies unchanged the lines of HM's
 `source/Lib/TLibCommon/TComLoopFilter.cpp` that compute the deblocking decisions, and its `DEFAULT_INTRA_TC_OFFSET`
-definition. `src/Darkraise/Imaging/Codecs/Heic/Hevc/Transform/HevcInverseTransform.cs` is ported to C# from HM's
-`source/Lib/TLibCommon/TComTrQuant.cpp` and `TComRom.cpp`. HM is distributed under this licence (its `COPYING` file):
+definition. `HevcInverseTransform.cs`, `HevcDequantizer.cs` and `HevcScalingFactors.cs` of
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Transform/` are ported to C# from HM's `source/Lib/TLibCommon/TComTrQuant.cpp`
+and `TComRom.cpp`. HM is distributed under this licence (its `COPYING` file):
 
 The copyright in this software is being made available under the BSD
 License, included below. This software may be subject to other third party
