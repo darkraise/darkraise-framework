@@ -327,3 +327,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 28 · session 19 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 28 · done (this commit and the guard fix before it); its Log lines are in the JPEG XL plan.
 - 2026-12-18 · phase 29 · session 21 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 29 · session 22 · Owner's files: `.superpowers/` (tool run logs, untracked).
