@@ -34,6 +34,7 @@ HEIF_TOOLS = ("heif-enc", "heif-dec", "heif-info")
 # Each program: its source, its language, and the libraries it links (HM's static libraries, or libheif's).
 TOOLS = {
     "hevc_vectors": {"source": "hevc_vectors.cpp", "links": "hm"},
+    "heic_reference": {"source": "heic_reference.c", "links": "heif"},
 }
 
 
