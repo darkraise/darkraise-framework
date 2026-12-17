@@ -11,7 +11,14 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 // GaborishStage: each of the three planes through a symmetric 3x3 kernel, its weights normalised to sum to one.
 internal static class JxlGaborishStage
 {
-    public static void Apply(JxlLoopFilter filter, float[][] planes, int width, int height, CancellationToken cancellationToken)
+    public static void Apply(
+        JxlLoopFilter filter,
+        float[][] planes,
+        int width,
+        int height,
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
+    )
     {
         for (int c = 0; c < 3; c++)
         {
@@ -22,7 +29,7 @@ internal static class JxlGaborishStage
             w0 *= mul;
             w1 *= mul;
             w2 *= mul;
-            float[] input = JxlStageBorders.Padded(planes[c], width, height, 1);
+            float[] input = JxlStageBorders.Padded(planes[c], width, height, 1, budget);
             float[] output = planes[c];
             int stride = width + 2;
             for (int y = 0; y < height; y++)
@@ -39,6 +46,8 @@ internal static class JxlGaborishStage
                     output[(y * width) + x] = MathF.FusedMultiplyAdd(sum2, w2, MathF.FusedMultiplyAdd(sum1, w1, sum0 * w0));
                 }
             }
+
+            budget.Release(input);
         }
     }
 }

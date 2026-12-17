@@ -16,11 +16,11 @@ internal static class JxlEpfSigma
     // kInvSigmaNum.
     public const float InvSigmaNum = -1.1715728752538099024f;
 
-    public static float[] Compute(JxlLoopFilter filter, JxlVarDctFrame frame)
+    public static float[] Compute(JxlLoopFilter filter, JxlVarDctFrame frame, JxlDecodeBudget budget)
     {
         int xBlocks = frame.XBlocks;
         float quantScale = frame.Quantizer.GlobalScaleFloat;
-        float[] sigma = new float[(long)xBlocks * frame.YBlocks];
+        float[] sigma = budget.Allocate<float>((long)xBlocks * frame.YBlocks, "EPF sigma");
         for (int by = 0; by < frame.YBlocks; by++)
         {
             for (int bx = 0; bx < xBlocks; bx++)

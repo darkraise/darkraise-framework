@@ -349,12 +349,14 @@ internal sealed class JxlVarDctFrame
         var filter = _header.LoopFilter;
         if (filter.Gaborish)
         {
-            JxlGaborishStage.Apply(filter, planes, width, height, cancellationToken);
+            JxlGaborishStage.Apply(filter, planes, width, height, _budget, cancellationToken);
         }
 
         if (filter.EpfIterations > 0)
         {
-            JxlEpfStage.Apply(filter, JxlEpfSigma.Compute(filter, this), XBlocks, planes, width, height, cancellationToken);
+            float[] sigma = JxlEpfSigma.Compute(filter, this, _budget);
+            JxlEpfStage.Apply(filter, sigma, XBlocks, planes, width, height, _budget, cancellationToken);
+            _budget.Release(sigma);
         }
 
         int count = width * height;

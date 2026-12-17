@@ -36,22 +36,23 @@ internal static class JxlEpfStage
         float[][] planes,
         int width,
         int height,
+        JxlDecodeBudget budget,
         CancellationToken cancellationToken
     )
     {
         if (filter.EpfIterations >= 3)
         {
-            Pass0(filter, sigma, xBlocks, planes, width, height, cancellationToken);
+            Pass0(filter, sigma, xBlocks, planes, width, height, budget, cancellationToken);
         }
 
         if (filter.EpfIterations >= 1)
         {
-            Pass1(filter, sigma, xBlocks, planes, width, height, cancellationToken);
+            Pass1(filter, sigma, xBlocks, planes, width, height, budget, cancellationToken);
         }
 
         if (filter.EpfIterations >= 2)
         {
-            Pass2(filter, sigma, xBlocks, planes, width, height, cancellationToken);
+            Pass2(filter, sigma, xBlocks, planes, width, height, budget, cancellationToken);
         }
     }
 
@@ -68,12 +69,13 @@ internal static class JxlEpfStage
         float[][] planes,
         int width,
         int height,
+        JxlDecodeBudget budget,
         CancellationToken cancellationToken
     )
     {
         const int border = 3;
         int stride = width + (2 * border);
-        float[][] input = [.. planes.Take(3).Select(plane => JxlStageBorders.Padded(plane, width, height, border))];
+        float[][] input = [.. planes.Take(3).Select(plane => JxlStageBorders.Padded(plane, width, height, border, budget))];
         float sm = (float)(filter.EpfPass0SigmaScale * 1.65);
         float bsm = sm * filter.EpfBorderSadMul;
         Span<float> sads = stackalloc float[12];
@@ -124,6 +126,8 @@ internal static class JxlEpfStage
                 Store(planes, (y * width) + x, w, sx, sy, sb);
             }
         }
+
+        Release(input, budget);
     }
 
     private static void Pass1(
@@ -133,12 +137,13 @@ internal static class JxlEpfStage
         float[][] planes,
         int width,
         int height,
+        JxlDecodeBudget budget,
         CancellationToken cancellationToken
     )
     {
         const int border = 2;
         int s = width + (2 * border);
-        float[][] input = [.. planes.Take(3).Select(plane => JxlStageBorders.Padded(plane, width, height, border))];
+        float[][] input = [.. planes.Take(3).Select(plane => JxlStageBorders.Padded(plane, width, height, border, budget))];
         const float sm = 1.65f;
         float bsm = sm * filter.EpfBorderSadMul;
         for (int y = 0; y < height; y++)
@@ -219,6 +224,8 @@ internal static class JxlEpfStage
                 Store(planes, (y * width) + x, w, sx, sy, sb);
             }
         }
+
+        Release(input, budget);
     }
 
     private static void Pass2(
@@ -228,12 +235,13 @@ internal static class JxlEpfStage
         float[][] planes,
         int width,
         int height,
+        JxlDecodeBudget budget,
         CancellationToken cancellationToken
     )
     {
         const int border = 1;
         int s = width + (2 * border);
-        float[][] input = [.. planes.Take(3).Select(plane => JxlStageBorders.Padded(plane, width, height, border))];
+        float[][] input = [.. planes.Take(3).Select(plane => JxlStageBorders.Padded(plane, width, height, border, budget))];
         float sm = (float)(filter.EpfPass2SigmaScale * 1.65);
         float bsm = sm * filter.EpfBorderSadMul;
         float scaleX = filter.EpfChannelScale[0];
@@ -272,6 +280,8 @@ internal static class JxlEpfStage
                 Store(planes, (y * width) + x, w, sx, sy, sb);
             }
         }
+
+        Release(input, budget);
     }
 
     // AddPixel.
@@ -289,6 +299,14 @@ internal static class JxlEpfStage
         planes[0][at] = sx * inverse;
         planes[1][at] = sy * inverse;
         planes[2][at] = sb * inverse;
+    }
+
+    private static void Release(float[][] input, JxlDecodeBudget budget)
+    {
+        foreach (float[] plane in input)
+        {
+            budget.Release(plane);
+        }
     }
 
     private static void Copy(float[][] planes, float[][] input, int from, int at)

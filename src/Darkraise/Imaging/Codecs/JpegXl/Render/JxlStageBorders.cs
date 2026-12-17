@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
+
 namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 
 // SimpleRenderPipeline's borders: a stage reads its whole input plane with `border` samples on every side mirrored from
@@ -21,11 +23,12 @@ internal static class JxlStageBorders
         return x;
     }
 
-    // The plane, width x height, copied into one (width + 2 border) wide and (height + 2 border) high.
-    public static float[] Padded(float[] plane, int width, int height, int border)
+    // The plane, width x height, copied into one (width + 2 border) wide and (height + 2 border) high, charged to the
+    // budget (the caller releases it).
+    public static float[] Padded(float[] plane, int width, int height, int border, JxlDecodeBudget budget)
     {
         int stride = width + (2 * border);
-        float[] padded = new float[(long)stride * (height + (2 * border))];
+        float[] padded = budget.Allocate<float>((long)stride * (height + (2 * border)), "filter plane");
         for (int y = -border; y < height + border; y++)
         {
             int source = Mirror(y, height) * width;
