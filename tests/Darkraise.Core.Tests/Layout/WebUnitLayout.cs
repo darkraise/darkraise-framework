@@ -43,11 +43,12 @@ internal static class WebUnitLayout
         string html,
         float width = 1280,
         float height = 800,
-        string? directory = null
+        string? directory = null,
+        Func<HtmlElement, ImageSize?>? images = null
     )
     {
         HtmlDocument document = HtmlDocument.Parse(html);
-        return (document, LoadDocument(document, width, height, directory));
+        return (document, LoadDocument(document, width, height, directory, images));
     }
 
     // Lays out a document built in code, which the parser's depth cap does not reach.
@@ -55,7 +56,8 @@ internal static class WebUnitLayout
         HtmlDocument document,
         float width = 1280,
         float height = 800,
-        string? directory = null
+        string? directory = null,
+        Func<HtmlElement, ImageSize?>? images = null
     )
     {
         HtmlElement style = document.CreateElement("style");
@@ -77,7 +79,7 @@ internal static class WebUnitLayout
             SimpleLineBreaker.Instance,
             width,
             height,
-            element => ImageSize(element, directory)
+            images ?? (element => ImageSize(element, directory))
         );
     }
 

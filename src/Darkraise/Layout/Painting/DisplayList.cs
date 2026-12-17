@@ -1,0 +1,98 @@
+using System.Numerics;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Layout.Painting;
+
+/// <summary>
+/// What one frame of a page draws, in CSS painting order (CSS 2.1 Appendix E): the canvas, then each stacking context's
+/// backgrounds and borders, negative layers, blocks, inline content, positioned layers and positive layers, with clips,
+/// opacity groups, transforms and scroll containers as nested groups. Everything is at the page's and every scroll
+/// container's current scroll offsets. Immutable.
+/// </summary>
+public sealed class DisplayList
+{
+    private readonly DisplayItem[] _items;
+    private readonly HitRegion[] _hits;
+
+    internal DisplayList(DisplayItem[] items, HitRegion[] hits, float width, float height)
+    {
+        _items = items;
+        _hits = hits;
+        Width = width;
+        Height = height;
+    }
+
+    /// <summary>The items in the order they are drawn; every group start has its <see cref="PopItem"/>.</summary>
+    public IReadOnlyList<DisplayItem> Items => _items;
+
+    /// <summary>The viewport's width in CSS pixels.</summary>
+    public float Width { get; }
+
+    /// <summary>The viewport's height in CSS pixels.</summary>
+    public float Height { get; }
+
+    /// <summary>The page's horizontal scroll offset.</summary>
+    public float ScrollX { get; init; }
+
+    /// <summary>The page's vertical scroll offset.</summary>
+    public float ScrollY { get; init; }
+
+    /// <summary>The page's scrollable width, at least the viewport's.</summary>
+    public float ScrollWidth { get; init; }
+
+    /// <summary>The page's scrollable height, at least the viewport's.</summary>
+    public float ScrollHeight { get; init; }
+
+    /// <summary>
+    /// Finds the element at a point of the viewport, as <c>document.elementFromPoint</c> does: the topmost box in
+    /// painting order whose border box (or line fragment) holds the point inside every clip and transform around it,
+    /// leaving out boxes with <c>visibility: hidden</c> or <c>pointer-events: none</c>. Text hits its parent element.
+    /// </summary>
+    /// <param name="x">The point's x from the viewport's left.</param>
+    /// <param name="y">The point's y from the viewport's top.</param>
+    /// <returns>The element, or null outside every box.</returns>
+    public HtmlElement? HitTest(float x, float y)
+    {
+        HtmlElement? found = null;
+        var states = new Stack<(Vector2 Point, bool Inside)>();
+        var point = new Vector2(x, y);
+        bool inside = true;
+        int next = 0;
+        for (int i = 0; i <= _items.Length; i++)
+        {
+            for (; next < _hits.Length && _hits[next].Index == i; next++)
+                if (inside && _hits[next].Radii.Contains(_hits[next].Bounds, point.X, point.Y))
+                    found = _hits[next].Element;
+            if (i == _items.Length)
+                break;
+            switch (_items[i])
+            {
+                case PushClipItem clip:
+                    states.Push((point, inside));
+                    inside = inside && clip.Radii.Contains(clip.Bounds, point.X, point.Y);
+                    break;
+                case PushScrollItem scroll:
+                    states.Push((point, inside));
+                    inside = inside && scroll.Radii.Contains(scroll.Viewport, point.X, point.Y);
+                    break;
+                case PushTransformItem transform:
+                    states.Push((point, inside));
+                    if (Matrix3x2.Invert(transform.Transform, out Matrix3x2 inverse))
+                        point = Vector2.Transform(point, inverse);
+                    else
+                        inside = false;
+                    break;
+                case PushOpacityItem:
+                    states.Push((point, inside));
+                    break;
+                case PopItem when states.Count > 0:
+                    (point, inside) = states.Pop();
+                    break;
+            }
+        }
+        return found;
+    }
+}
+
+// A box's hit area, tested once the items before Index are drawn: the groups open at that point apply to it.
+internal readonly record struct HitRegion(int Index, DisplayRect Bounds, BoxRadii Radii, HtmlElement Element);

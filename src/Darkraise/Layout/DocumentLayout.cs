@@ -31,6 +31,9 @@ internal sealed class DocumentLayout
 
     internal IReadOnlyList<LayoutIssue> Issues { get; private init; } = [];
 
+    // What the pass resolved fonts and image sizes with; painting reads the same.
+    internal LayoutContext? Context { get; private init; }
+
     internal float ViewportWidth { get; }
 
     internal float ViewportHeight { get; }
@@ -62,7 +65,7 @@ internal sealed class DocumentLayout
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight) { ImageSizes = imageSizes };
         var builder = new BoxTreeBuilder(styles);
         LayoutBox? root = builder.Build(document);
-        var layout = new DocumentLayout(root, viewportWidth, viewportHeight) { Issues = builder.Issues };
+        var layout = new DocumentLayout(root, viewportWidth, viewportHeight) { Issues = builder.Issues, Context = context };
         layout.ScrollWidth = viewportWidth;
         layout.ScrollHeight = viewportHeight;
         if (root is not null)
@@ -78,6 +81,9 @@ internal sealed class DocumentLayout
         }
         return layout;
     }
+
+    // The display list of the current frame, at the current scroll offsets.
+    internal Painting.DisplayList Paint() => Painting.DisplayListBuilder.Build(this);
 
     // The element's border box from the viewport's top left; null for one with no box.
     internal LayoutRect? BorderBox(HtmlElement element) => _boxes.TryGetValue(element, out LayoutRect rect) ? rect : null;
@@ -158,6 +164,9 @@ internal sealed class DocumentLayout
             shiftY -= box.StickyY;
         }
         Add(box.Element, rect);
+        (box.PaintX, box.PaintY) = (rect.X, rect.Y);
+        if (box.Marker is { } marker)
+            Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
         if (box.Element is { } element && box.IsScrollContainer)
             _scrollers[element] = box;
         Scrollport inner = port;
@@ -245,6 +254,7 @@ internal sealed class DocumentLayout
                     InlineBox(box, x, y, shiftX, shiftY, cb, in port);
                     break;
                 case BoxKind.Text:
+                    (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
                     if (
                         box.Node?.ParentNode is HtmlElement parent
                         && box.Fragments is { } fragments
@@ -277,6 +287,7 @@ internal sealed class DocumentLayout
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
         }
+        (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
         foreach (LayoutRect fragment in fragments)
             Add(box.Element, fragment.Offset(x - shiftX, y - shiftY));
         if (box.Style.PositionScheme() is not ("static" or ""))

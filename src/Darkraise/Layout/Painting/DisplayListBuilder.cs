@@ -1,0 +1,1090 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Css;
+using Darkraise.Css.Values;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Layout.Painting;
+
+/// <summary>
+/// Builds a frame's <see cref="DisplayList"/> from a laid-out document in CSS 2.1 Appendix E's order. Boxes that are
+/// positioned or make a stacking context are layers, painted from their stacking context's lists (negative z-index,
+/// then positioned boxes and zero z-index in tree order, then positive z-index); the rest paint in flow: backgrounds
+/// and borders of blocks first, then inline content, inline blocks and replaced content, each atomically. A layer gets
+/// the overflow clips of the ancestors between it and its stacking context that contain it; outlines come last in
+/// their stacking context.
+/// </summary>
+internal sealed class DisplayListBuilder
+{
+    private readonly DocumentLayout _layout;
+    private readonly LayoutContext _context;
+    private readonly List<DisplayItem> _items = [];
+    private readonly List<HitRegion> _hits = [];
+    private readonly Dictionary<LayoutBox, Layer> _layers = new(ReferenceEqualityComparer.Instance);
+
+    // The clips open in the stacking context being painted, which an outline painted at its end reopens.
+    private readonly List<DisplayItem> _clips = [];
+    private readonly List<Outline> _outlines = [];
+
+    // Every group open, innermost last; where the current stacking context's clips start in _clips.
+    private readonly List<DisplayItem> _groups = [];
+    private int _clipBase;
+
+    // The body whose background went to the canvas: its own box paints none.
+    private LayoutBox? _canvasSource;
+
+    private readonly Dictionary<LayoutBox, Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>> _texts = new(
+        ReferenceEqualityComparer.Instance
+    );
+
+    private DisplayListBuilder(DocumentLayout layout, LayoutContext context)
+    {
+        _layout = layout;
+        _context = context;
+    }
+
+    internal static DisplayList Build(DocumentLayout layout)
+    {
+        DisplayItem[] items = [];
+        HitRegion[] hits = [];
+        if (layout.Root is { } root && layout.Context is { } context)
+        {
+            var builder = new DisplayListBuilder(layout, context);
+            var top = new Layer(root, null, stackingContext: true, z: 0, order: 0);
+            builder._layers[root] = top;
+            builder.CollectLayers(root, top, null, []);
+            builder.PaintCanvas(root);
+            builder.PaintLayer(top);
+            items = [.. builder._items];
+            hits = [.. builder._hits];
+        }
+        return new DisplayList(items, hits, layout.ViewportWidth, layout.ViewportHeight)
+        {
+            ScrollX = layout.ScrollX,
+            ScrollY = layout.ScrollY,
+            ScrollWidth = layout.ScrollWidth,
+            ScrollHeight = layout.ScrollHeight,
+        };
+    }
+
+    // A positioned box or one making a stacking context. Clips are the ancestors whose overflow clip applies to it,
+    // outermost first, between it and its stacking context (that one included); Container is the line container whose
+    // lines hold an inline layer.
+    private sealed class Layer(LayoutBox box, LayoutBox? container, bool stackingContext, int z, int order)
+    {
+        internal LayoutBox Box { get; } = box;
+
+        internal LayoutBox? Container { get; } = container;
+
+        internal bool IsStackingContext { get; } = stackingContext;
+
+        internal int Z { get; } = z;
+
+        internal int Order { get; } = order;
+
+        internal LayoutBox[] Clips { get; set; } = [];
+
+        internal List<Layer>? Negative { get; set; }
+
+        internal List<Layer>? Normal { get; set; }
+
+        internal List<Layer>? Positive { get; set; }
+    }
+
+    private readonly record struct Outline(BorderItem Item, DisplayItem[] Clips);
+
+    // Layers.
+
+    private void CollectLayers(LayoutBox box, Layer context, LayoutBox? container, List<LayoutBox> path)
+    {
+        path.Add(box);
+        if (box.Marker is { } marker)
+            CollectChild(marker, box, context, null, path);
+        LayoutBox? inner =
+            box.ChildrenInline ? box
+            : box.Kind == BoxKind.Inline ? container
+            : null;
+        foreach (LayoutBox child in box.Children)
+            CollectChild(child, box, context, inner, path);
+        path.RemoveAt(path.Count - 1);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CollectChild(LayoutBox child, LayoutBox parent, Layer context, LayoutBox? container, List<LayoutBox> path)
+    {
+        if (child.Kind is BoxKind.Text or BoxKind.LineBreak)
+            return;
+        ComputedStyle style = child.Style;
+        string position = style.PositionScheme();
+        bool positioned = position is "relative" or "absolute" or "fixed" or "sticky";
+        int? z = style.ZIndexOf();
+        bool atomicOrBlock = child.Kind != BoxKind.Inline;
+        bool stacking =
+            (positioned && (z is not null || position is "fixed" or "sticky"))
+            || style.OpacityOf() < 1
+            || (atomicOrBlock && style.HasTransform())
+            || style.HasClipPath()
+            || (z is not null && parent.Style.BlockifiesChildren);
+        if (!positioned && !stacking)
+        {
+            CollectLayers(child, context, container, path);
+            return;
+        }
+        var layer = new Layer(child, container, stacking, stacking ? z ?? 0 : 0, _layers.Count);
+        _layers[child] = layer;
+        layer.Clips = ClipChain(child, context.Box, path);
+        List<Layer> list =
+            layer.Z < 0 ? context.Negative ??= []
+            : layer.Z > 0 ? context.Positive ??= []
+            : context.Normal ??= [];
+        list.Add(layer);
+        CollectLayers(child, stacking ? layer : context, container, path);
+    }
+
+    // The ancestors in path (from the stacking context's box down to the box's parent) whose overflow clips the box:
+    // each one its containing block chain passes through (CSS 2.1 §11.1.1). A fixed box escapes them all.
+    private static LayoutBox[] ClipChain(LayoutBox box, LayoutBox contextBox, List<LayoutBox> path)
+    {
+        List<LayoutBox>? chain = null;
+        LayoutBox current = box;
+        bool skipAll = current.Style.PositionScheme() == "fixed";
+        LayoutBox? until = current.IsOutOfFlow && !skipAll ? current.ContainingBlock : null;
+        if (current.IsOutOfFlow && until is null)
+            skipAll = true;
+        for (int i = path.Count - 1; i >= 0 && !skipAll; i--)
+        {
+            LayoutBox ancestor = path[i];
+            if (until is not null)
+            {
+                if (!ReferenceEquals(ancestor, until))
+                {
+                    if (ReferenceEquals(ancestor, contextBox))
+                        break;
+                    continue;
+                }
+                until = null;
+            }
+            if (ClipsOverflow(ancestor))
+                (chain ??= []).Add(ancestor);
+            if (ReferenceEquals(ancestor, contextBox))
+                break;
+            if (ancestor.IsOutOfFlow)
+            {
+                if (ancestor.Style.PositionScheme() == "fixed" || ancestor.ContainingBlock is null)
+                    break;
+                until = ancestor.ContainingBlock;
+            }
+        }
+        if (chain is null)
+            return [];
+        chain.Reverse();
+        return [.. chain];
+    }
+
+    private static bool ClipsOverflow(LayoutBox box) =>
+        box.IsScrollContainer
+        || (
+            box.Replaced == ReplacedKind.None
+            && box.Kind != BoxKind.Inline
+            && (box.Style.Keyword(BoxStyles.OverflowX) == "clip" || box.Style.Keyword(BoxStyles.OverflowY) == "clip")
+        );
+
+    private bool IsLayer(LayoutBox box) => _layers.ContainsKey(box);
+
+    // Painting a stacking context or a positioned layer.
+
+    private void PaintLayer(Layer layer)
+    {
+        int clips = 0;
+        foreach (LayoutBox clipper in layer.Clips)
+            if (PushOverflowClip(clipper))
+                clips++;
+        LayoutBox box = layer.Box;
+        int effects = 0;
+        int clipBase = _clipBase;
+        int outlineBase = _outlines.Count;
+        if (layer.IsStackingContext)
+        {
+            effects = PushEffects(box);
+            _clipBase = _clips.Count;
+        }
+        if (box.Kind == BoxKind.Inline)
+        {
+            if (layer.IsStackingContext)
+                PaintLayers(layer.Negative);
+            if (layer.Container is { } container)
+                PaintInlineBox(container, box, container.Element);
+        }
+        else
+        {
+            if (layer.Box != _layout.Root)
+                PaintDecorations(box);
+            if (layer.IsStackingContext)
+                PaintLayers(layer.Negative);
+            PaintFlow(box);
+        }
+        if (layer.IsStackingContext)
+        {
+            PaintLayers(layer.Normal);
+            PaintLayers(layer.Positive);
+            PaintOutlines(outlineBase);
+            _clipBase = clipBase;
+        }
+        Pop(effects);
+        Pop(clips);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintLayers(List<Layer>? layers)
+    {
+        if (layers is null)
+            return;
+        if (layers.Count > 1 && layers[0].Z != 0)
+            layers.Sort(static (a, b) => a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.Order.CompareTo(b.Order));
+        foreach (Layer layer in layers)
+            PaintLayer(layer);
+    }
+
+    // A stacking context's transform, clip-path and opacity, outermost first; how many groups were opened.
+    private int PushEffects(LayoutBox box)
+    {
+        ComputedStyle style = box.Style;
+        HtmlElement? element = box.Element;
+        var border = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
+        int count = 0;
+        if (box.Kind != BoxKind.Inline && style.HasTransform())
+        {
+            OpenGroup(new PushTransformItem(element, style.TransformOf(border.X, border.Y, border.Width, border.Height)));
+            count++;
+        }
+        if (style.ClipPathOf(border) is var (bounds, radii))
+        {
+            OpenClip(new PushClipItem(element, bounds, radii));
+            count++;
+        }
+        float opacity = style.OpacityOf();
+        if (opacity < 1)
+        {
+            OpenGroup(new PushOpacityItem(element, opacity));
+            count++;
+        }
+        return count;
+    }
+
+    private void OpenGroup(DisplayItem group)
+    {
+        _items.Add(group);
+        _groups.Add(group);
+    }
+
+    private void OpenClip(DisplayItem clip)
+    {
+        OpenGroup(clip);
+        _clips.Add(clip);
+    }
+
+    private void Pop(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            DisplayItem group = _groups[^1];
+            _groups.RemoveAt(_groups.Count - 1);
+            if (_clips.Count > 0 && ReferenceEquals(_clips[^1], group))
+                _clips.RemoveAt(_clips.Count - 1);
+            _items.Add(PopItem.Instance);
+        }
+    }
+
+    // A box's overflow clip around its content: a scroll group for a scroll container, a clip for overflow: clip on
+    // either axis. False when the box clips nothing.
+    private bool PushOverflowClip(LayoutBox box)
+    {
+        if (!ClipsOverflow(box))
+            return false;
+        BoxEdges border = box.Border;
+        var padding = new DisplayRect(box.PaintX + border.Left, box.PaintY + border.Top, box.ClientWidth, box.ClientHeight);
+        BoxRadii radii = box.Style.RadiiOf(box.Width, box.Height).Shrink(border.Top, border.Right, border.Bottom, border.Left);
+        if (box.IsScrollContainer)
+        {
+            OpenClip(
+                new PushScrollItem(
+                    box.Element,
+                    padding,
+                    radii,
+                    box.ScrollX,
+                    box.ScrollY,
+                    Math.Max(box.ScrollWidth, padding.Width),
+                    Math.Max(box.ScrollHeight, padding.Height)
+                )
+            );
+            return true;
+        }
+        // overflow: clip on one axis leaves the other unclipped.
+        const float Far = 1 << 24;
+        bool clipX = box.Style.Keyword(BoxStyles.OverflowX) == "clip";
+        bool clipY = box.Style.Keyword(BoxStyles.OverflowY) == "clip";
+        var bounds = new DisplayRect(
+            clipX ? padding.X : -Far,
+            clipY ? padding.Y : -Far,
+            clipX ? padding.Width : 2 * Far,
+            clipY ? padding.Height : 2 * Far
+        );
+        OpenClip(new PushClipItem(box.Element, bounds, clipX && clipY ? radii : default));
+        return true;
+    }
+
+    // Outlines of the stacking context's boxes, each inside the clips that were open around its box.
+    private void PaintOutlines(int start)
+    {
+        for (int i = start; i < _outlines.Count; i++)
+        {
+            Outline outline = _outlines[i];
+            int opened = 0;
+            foreach (DisplayItem clip in outline.Clips)
+            {
+                _items.Add(
+                    clip switch
+                    {
+                        PushScrollItem scroll => new PushClipItem(scroll.Element, scroll.Viewport, scroll.Radii),
+                        _ => clip,
+                    }
+                );
+                opened++;
+            }
+            _items.Add(outline.Item);
+            for (int k = 0; k < opened; k++)
+                _items.Add(PopItem.Instance);
+        }
+        _outlines.RemoveRange(start, _outlines.Count - start);
+    }
+
+    // In-flow painting.
+
+    // A box's content in flow: its blocks' backgrounds and borders, then their content, inside its overflow clip.
+    private void PaintFlow(LayoutBox box)
+    {
+        bool clipped = PushOverflowClip(box);
+        PaintBlocks(box);
+        PaintContent(box);
+        if (clipped)
+            Pop(1);
+    }
+
+    private void PaintBlocks(LayoutBox box)
+    {
+        if (box.ChildrenInline)
+            return;
+        foreach (LayoutBox child in box.Children)
+        {
+            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || IsLayer(child))
+                continue;
+            PaintDecorations(child);
+            bool clipped = PushOverflowClip(child);
+            PaintBlocks(child);
+            if (clipped)
+                Pop(1);
+        }
+    }
+
+    private void PaintContent(LayoutBox box)
+    {
+        if (box.Replaced != ReplacedKind.None)
+        {
+            PaintReplaced(box);
+            return;
+        }
+        if (box.Marker is { } marker && !IsLayer(marker))
+            PaintAtomic(marker);
+        if (box.ChildrenInline)
+        {
+            PaintInline(box);
+            return;
+        }
+        foreach (LayoutBox child in box.Children)
+        {
+            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || IsLayer(child))
+                continue;
+            bool clipped = PushOverflowClip(child);
+            PaintContent(child);
+            if (clipped)
+                Pop(1);
+        }
+    }
+
+    // An inline block, replaced element or block inside an inline: painted as if it made a stacking context, its
+    // positioned descendants left to theirs.
+    private void PaintAtomic(LayoutBox box)
+    {
+        if (IsLayer(box))
+            return;
+        PaintDecorations(box);
+        PaintFlow(box);
+    }
+
+    // Backgrounds, borders and shadows.
+
+    private void PaintDecorations(LayoutBox box)
+    {
+        var rect = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
+        ComputedStyle style = box.Style;
+        if (box.Element is { } element && style.TakesPointer())
+            _hits.Add(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
+        if (!style.IsVisible() || box.IsAnonymous || box.Replaced == ReplacedKind.MarkerSymbol)
+            return;
+        BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
+        PaintBox(box.Element, style, rect, radii, box.Border, box.Padding, true, true, !ReferenceEquals(box, _canvasSource));
+        AddOutline(box.Element, style, rect, radii);
+    }
+
+    // Shadows, background and border of a border box; an inline box's fragment leaves out the start or end side it
+    // does not hold.
+    private void PaintBox(
+        HtmlElement? element,
+        ComputedStyle style,
+        DisplayRect rect,
+        BoxRadii radii,
+        BoxEdges border,
+        BoxEdges padding,
+        bool start,
+        bool end,
+        bool background = true
+    )
+    {
+        if (!start)
+            (border, padding, radii) = (
+                border with
+                {
+                    Left = 0,
+                },
+                padding with
+                {
+                    Left = 0,
+                },
+                radii with
+                {
+                    TopLeft = default,
+                    BottomLeft = default,
+                }
+            );
+        if (!end)
+            (border, padding, radii) = (
+                border with
+                {
+                    Right = 0,
+                },
+                padding with
+                {
+                    Right = 0,
+                },
+                radii with
+                {
+                    TopRight = default,
+                    BottomRight = default,
+                }
+            );
+        var paddingBox = rect.Inflate(-border.Top, -border.Right, -border.Bottom, -border.Left);
+        BoxRadii paddingRadii = radii.Shrink(border.Top, border.Right, border.Bottom, border.Left);
+        IReadOnlyList<CssValue> shadows = style.Get(PaintStyles.BoxShadow) is CssValueList list ? list.Items : [];
+        for (int i = shadows.Count - 1; i >= 0; i--)
+            if (shadows[i] is CssShadow { Inset: false } shadow)
+                AddShadow(element, style, shadow, rect, radii);
+        if (background)
+            PaintBackground(element, style, rect, radii, border, padding, null);
+        for (int i = shadows.Count - 1; i >= 0; i--)
+            if (shadows[i] is CssShadow { Inset: true } shadow)
+                AddShadow(element, style, shadow, paddingBox, paddingRadii);
+        BorderSide top = style.Side(0, border.Top);
+        BorderSide right = style.Side(1, border.Right);
+        BorderSide bottom = style.Side(2, border.Bottom);
+        BorderSide left = style.Side(3, border.Left);
+        if (top.IsVisible || right.IsVisible || bottom.IsVisible || left.IsVisible)
+            _items.Add(new BorderItem(element, rect, radii, top, right, bottom, left));
+    }
+
+    private void AddShadow(HtmlElement? element, ComputedStyle style, CssShadow shadow, DisplayRect rect, BoxRadii radii)
+    {
+        DisplayColor color = DisplayColor.Of(shadow.Color.Resolve(style.Color, style.UsesDarkScheme));
+        if (color.IsTransparent)
+            return;
+        _items.Add(
+            new BoxShadowItem(
+                element,
+                rect,
+                radii,
+                (float)shadow.OffsetX.Resolve(style.Lengths, 0),
+                (float)shadow.OffsetY.Resolve(style.Lengths, 0),
+                (float)shadow.Blur.Resolve(style.Lengths, 0),
+                (float)shadow.Spread.Resolve(style.Lengths, 0),
+                color,
+                shadow.Inset
+            )
+        );
+    }
+
+    private void AddOutline(HtmlElement? element, ComputedStyle style, DisplayRect rect, BoxRadii radii)
+    {
+        BorderLineStyle line = PaintStyles.LineStyle(style.Keyword(PaintStyles.OutlineStyle));
+        float width = style.Length(PaintStyles.OutlineWidth, 0);
+        if (line == BorderLineStyle.None || width <= 0)
+            return;
+        DisplayColor color = style.Color(PaintStyles.OutlineColor);
+        if (color.IsTransparent)
+            return;
+        float grow = width + style.Length(PaintStyles.OutlineOffset, 0);
+        var side = new BorderSide(width, line, color);
+        var item = new BorderItem(element, rect.Inflate(grow, grow, grow, grow), radii.Grow(grow), side, side, side, side)
+        {
+            IsOutline = true,
+        };
+        _outlines.Add(new Outline(item, _clips[_clipBase..].ToArray()));
+    }
+
+    // The background colour under the image layers, bottom layer last (CSS Backgrounds 3 §2.11); positioned against
+    // `origin` (the root's box for the canvas) when given.
+    private void PaintBackground(
+        HtmlElement? element,
+        ComputedStyle style,
+        DisplayRect rect,
+        BoxRadii radii,
+        BoxEdges border,
+        BoxEdges padding,
+        (DisplayRect Area, DisplayRect Origin)? canvas
+    )
+    {
+        IReadOnlyList<CssValue> images = style.Layers(PaintStyles.BackgroundImage);
+        IReadOnlyList<CssValue> clips = style.Layers(PaintStyles.BackgroundClip);
+        DisplayColor color = style.Color(PaintStyles.BackgroundColor);
+        if (!color.IsTransparent)
+        {
+            (DisplayRect area, BoxRadii areaRadii) = canvas is { } c
+                ? (c.Area, default)
+                : ClipBox(Pick(clips, images.Count - 1), rect, radii, border, padding);
+            _items.Add(new FillItem(element, area, areaRadii, color));
+        }
+        IReadOnlyList<CssValue> origins = style.Layers(PaintStyles.BackgroundOrigin);
+        IReadOnlyList<CssValue> sizes = style.Layers(PaintStyles.BackgroundSize);
+        IReadOnlyList<CssValue> xs = style.Layers(PaintStyles.BackgroundPositionX);
+        IReadOnlyList<CssValue> ys = style.Layers(PaintStyles.BackgroundPositionY);
+        IReadOnlyList<CssValue> repeats = style.Layers(PaintStyles.BackgroundRepeat);
+        for (int i = images.Count - 1; i >= 0; i--)
+        {
+            if (images[i] is not CssGradient gradient)
+                continue;
+            (DisplayRect area, BoxRadii areaRadii) = canvas is { } c
+                ? (c.Area, default)
+                : ClipBox(Pick(clips, i), rect, radii, border, padding);
+            DisplayRect positioning = canvas?.Origin ?? ClipBox(Pick(origins, i), rect, radii, border, padding).Bounds;
+            AddGradient(
+                element,
+                style,
+                gradient,
+                area,
+                areaRadii,
+                positioning,
+                Pick(sizes, i),
+                Pick(xs, i),
+                Pick(ys, i),
+                Pick(repeats, i)
+            );
+        }
+    }
+
+    private static CssValue Pick(IReadOnlyList<CssValue> values, int index) => values[Math.Max(0, index) % values.Count];
+
+    private static (DisplayRect Bounds, BoxRadii Radii) ClipBox(
+        CssValue box,
+        DisplayRect rect,
+        BoxRadii radii,
+        BoxEdges border,
+        BoxEdges padding
+    )
+    {
+        string name = box is CssKeyword keyword ? keyword.Name : "border-box";
+        if (name is "border-box" or "text")
+            return (rect, radii);
+        DisplayRect inner = rect.Inflate(-border.Top, -border.Right, -border.Bottom, -border.Left);
+        BoxRadii innerRadii = radii.Shrink(border.Top, border.Right, border.Bottom, border.Left);
+        if (name == "padding-box")
+            return (inner, innerRadii);
+        return (
+            inner.Inflate(-padding.Top, -padding.Right, -padding.Bottom, -padding.Left),
+            innerRadii.Shrink(padding.Top, padding.Right, padding.Bottom, padding.Left)
+        );
+    }
+
+    // A gradient layer: its size (no natural size, so auto and contain and cover fill the positioning area), position
+    // and repetition (CSS Backgrounds 3 §3.6-3.9).
+    private void AddGradient(
+        HtmlElement? element,
+        ComputedStyle style,
+        CssGradient gradient,
+        DisplayRect area,
+        BoxRadii radii,
+        DisplayRect positioning,
+        CssValue size,
+        CssValue x,
+        CssValue y,
+        CssValue repeat
+    )
+    {
+        float width = positioning.Width;
+        float height = positioning.Height;
+        if (size is CssValueList { Items: [var w, var h] })
+        {
+            float? sw = w is CssNumeric nw ? (float)nw.Resolve(style.Lengths, positioning.Width) : null;
+            float? sh = h is CssNumeric nh ? (float)nh.Resolve(style.Lengths, positioning.Height) : null;
+            width = sw ?? width;
+            height = sh ?? height;
+        }
+        (string repeatX, string repeatY) = repeat is CssValueList { Items: [CssKeyword rx, CssKeyword ry] }
+            ? (rx.Name, ry.Name)
+            : ("repeat", "repeat");
+        if (repeatX == "round" && width > 0)
+            width = positioning.Width / Math.Max(1, MathF.Round(positioning.Width / width));
+        if (repeatY == "round" && height > 0)
+            height = positioning.Height / Math.Max(1, MathF.Round(positioning.Height / height));
+        if (width <= 0 || height <= 0 || GradientResolver.Resolve(gradient, style, width, height) is not { } resolved)
+            return;
+        (float left, float spacingX, bool tileX) = Axis(repeatX, x, style, positioning.X, positioning.Width, width);
+        (float top, float spacingY, bool tileY) = Axis(repeatY, y, style, positioning.Y, positioning.Height, height);
+        _items.Add(
+            new GradientItem(element, area, radii, new DisplayRect(left, top, width, height), resolved)
+            {
+                RepeatX = tileX,
+                RepeatY = tileY,
+                SpacingX = spacingX,
+                SpacingY = spacingY,
+            }
+        );
+    }
+
+    private static (float Start, float Spacing, bool Repeats) Axis(
+        string repeat,
+        CssValue position,
+        ComputedStyle style,
+        float start,
+        float extent,
+        float tile
+    )
+    {
+        if (repeat == "space")
+        {
+            int count = (int)MathF.Floor(extent / tile);
+            if (count > 1)
+                return (start, (extent - count * tile) / (count - 1), true);
+        }
+        float offset = position is CssNumeric numeric ? (float)numeric.Resolve(style.Lengths, extent - tile) : 0;
+        return (start + offset, 0, repeat is "repeat" or "round");
+    }
+
+    // The canvas: the Canvas system colour, then the root's background, or the body's when the root's is transparent
+    // with no image (CSS Backgrounds 3 §2.11.2), over the whole viewport, its images positioned against the root's box;
+    // then the root's border and outline.
+    private void PaintCanvas(LayoutBox root)
+    {
+        var viewport = new DisplayRect(0, 0, _layout.ViewportWidth, _layout.ViewportHeight);
+        ComputedStyle style = root.Style;
+        if (root.Element is { } element && style.TakesPointer())
+            _hits.Add(new HitRegion(0, viewport, default, element));
+        CssColor canvas = (style.UsesDarkScheme ? CssSystemColor.ByName["canvas"].Dark : CssSystemColor.ByName["canvas"].Light);
+        _items.Add(new FillItem(null, viewport, default, DisplayColor.Of(canvas)));
+        if (!style.IsVisible())
+            return;
+        LayoutBox source = root;
+        if (IsTransparent(style) && root.Element?.LocalName == "html")
+            foreach (LayoutBox child in root.Children)
+                if (child.Element is { LocalName: "body" })
+                {
+                    _canvasSource = source = child;
+                    break;
+                }
+        var rect = new DisplayRect(root.PaintX, root.PaintY, root.Width, root.Height);
+        PaintBackground(source.Element, source.Style, rect, default, default, default, (viewport, rect));
+        BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
+        BorderSide top = style.Side(0, root.Border.Top);
+        BorderSide right = style.Side(1, root.Border.Right);
+        BorderSide bottom = style.Side(2, root.Border.Bottom);
+        BorderSide left = style.Side(3, root.Border.Left);
+        if (top.IsVisible || right.IsVisible || bottom.IsVisible || left.IsVisible)
+            _items.Add(new BorderItem(root.Element, rect, radii, top, right, bottom, left));
+        AddOutline(root.Element, style, rect, radii);
+    }
+
+    private static bool IsTransparent(ComputedStyle style) =>
+        style.Color(PaintStyles.BackgroundColor).IsTransparent
+        && style.Layers(PaintStyles.BackgroundImage).All(image => image is CssKeyword);
+
+    // Inline content.
+
+    private void PaintInline(LayoutBox container)
+    {
+        PaintInlineChildren(container, container.Children, container.Element);
+        if (container.Lines is not { } lines || !container.Style.IsVisible())
+            return;
+        foreach (LineBox line in lines)
+        {
+            if (line.EllipsisAt < 0)
+                continue;
+            FontInfo font = _context.FontOf(container.Style);
+            float advance = _context.AdvanceOf(font, "\u2026");
+            _items.Add(
+                new TextRunItem(
+                    container.Element,
+                    "\u2026",
+                    font.Handle,
+                    container.PaintX + line.EllipsisX,
+                    container.PaintY + line.Baseline,
+                    [advance],
+                    DisplayColor.Of(container.Style.Color)
+                )
+                {
+                    Shadows = container.Style.TextShadows(),
+                }
+            );
+        }
+    }
+
+    private void PaintInlineChildren(LayoutBox container, List<LayoutBox> children, HtmlElement? element)
+    {
+        foreach (LayoutBox child in children)
+        {
+            if (child.IsOutOfFlow || IsLayer(child))
+                continue;
+            switch (child.Kind)
+            {
+                case BoxKind.Text:
+                    PaintText(container, child, element);
+                    break;
+                case BoxKind.Inline:
+                    PaintInlineBox(container, child, element);
+                    break;
+                case BoxKind.Atomic:
+                    if (!AfterEllipsis(container, child))
+                        PaintAtomic(child);
+                    break;
+                case BoxKind.Block:
+                    PaintAtomic(child);
+                    break;
+            }
+        }
+    }
+
+    // An inline box's fragments (start and end edges on its first and last), then its content.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PaintInlineBox(LayoutBox container, LayoutBox box, HtmlElement? parent)
+    {
+        ComputedStyle style = box.Style;
+        List<LayoutRect> fragments = box.Fragments ?? [];
+        bool visible = style.IsVisible() && !box.IsAnonymous;
+        BoxEdges border = style.BorderWidths();
+        BoxEdges padding = style.PaddingEdges(container.ContentWidth);
+        for (int i = 0; i < fragments.Count; i++)
+        {
+            DisplayRect rect = DisplayRect.Of(fragments[i].Offset(box.PaintX, box.PaintY));
+            BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
+            if (box.Element is { } element && style.TakesPointer() && !rect.IsEmpty)
+                _hits.Add(new HitRegion(_items.Count, rect, radii, element));
+            if (!visible)
+                continue;
+            PaintBox(box.Element, style, rect, radii, border, padding, i == 0, i == fragments.Count - 1);
+            if (i == 0)
+                AddOutline(box.Element, style, rect, radii);
+        }
+        PaintInlineChildren(container, box.Children, box.Element ?? parent);
+    }
+
+    // The fragments of the container's lines, by the text box they belong to.
+    private Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>> TextsOf(LayoutBox container)
+    {
+        if (_texts.TryGetValue(container, out var map))
+            return map;
+        map = new(ReferenceEqualityComparer.Instance);
+        foreach (LineBox line in container.Lines ?? [])
+        foreach (LineFragment fragment in line.Fragments)
+        {
+            if (fragment.Kind == LineFragmentKind.Atomic)
+                continue;
+            if (!map.TryGetValue(fragment.Box, out var list))
+                map[fragment.Box] = list = [];
+            list.Add((line, fragment));
+        }
+        _texts[container] = map;
+        return map;
+    }
+
+    private static bool AfterEllipsis(LayoutBox container, LayoutBox atomic)
+    {
+        foreach (LineBox line in container.Lines ?? [])
+        {
+            if (line.EllipsisAt < 0)
+                continue;
+            foreach (LineFragment fragment in line.Fragments)
+                if (fragment.Kind == LineFragmentKind.Atomic && ReferenceEquals(fragment.Box, atomic))
+                    return fragment.Start >= line.EllipsisAt;
+        }
+        return false;
+    }
+
+    private void PaintText(LayoutBox container, LayoutBox box, HtmlElement? parent)
+    {
+        HtmlElement? element = box.Node?.ParentNode as HtmlElement ?? parent;
+        if (!TextsOf(container).TryGetValue(box, out var fragments) || container.Inline is not { } content)
+            return;
+        ComputedStyle style = box.Style;
+        bool visible = style.IsVisible();
+        bool hits = element is not null && style.TakesPointer();
+        FontInfo font = _context.FontOf(style);
+        float[] advances = container.PlacedAdvances ?? content.Advance;
+        DisplayColor color = DisplayColor.Of(style.Color);
+        IReadOnlyList<TextShadow> shadows = style.TextShadows();
+        foreach ((LineBox line, LineFragment fragment) in fragments)
+        {
+            DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
+            if (hits && !rect.IsEmpty)
+                _hits.Add(new HitRegion(_items.Count, rect, default, element!));
+            if (!visible)
+                continue;
+            int end = line.EllipsisAt >= 0 ? Math.Min(fragment.End, line.EllipsisAt) : fragment.End;
+            if (end <= fragment.Start)
+                continue;
+            float baseline = rect.Y + font.Ascent;
+            string text;
+            float[] run;
+            if (fragment.Kind == LineFragmentKind.Hyphen)
+            {
+                text = "\u2010";
+                run = [rect.Width];
+            }
+            else
+            {
+                text = Visible(content.Text, fragment.Start, end);
+                run = advances[fragment.Start..end];
+            }
+            var item = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color) { Shadows = shadows };
+            float width = item.Width;
+            AddDecorations(element, box, font, rect.X, baseline, width, over: true);
+            _items.Add(item);
+            AddDecorations(element, box, font, rect.X, baseline, width, over: false);
+        }
+    }
+
+    // The characters as drawn: white space a font would show as a glyph becomes a space, a soft hyphen nothing.
+    private static string Visible(string text, int start, int end)
+    {
+        ReadOnlySpan<char> span = text.AsSpan(start, end - start);
+        if (span.IndexOfAny('\n', '\t', '\u00AD') < 0)
+            return span.ToString();
+        return string.Create(
+            span.Length,
+            (text, start),
+            static (chars, state) =>
+            {
+                for (int i = 0; i < chars.Length; i++)
+                {
+                    char c = state.text[state.start + i];
+                    chars[i] = c switch
+                    {
+                        '\n' or '\t' => ' ',
+                        '\u00AD' => '\u200B',
+                        _ => c,
+                    };
+                }
+            }
+        );
+    }
+
+    // Underlines and overlines go under the text, line-throughs over it (CSS Text Decoration 3 §2.3).
+    private void AddDecorations(
+        HtmlElement? element,
+        LayoutBox box,
+        FontInfo font,
+        float x,
+        float baseline,
+        float width,
+        bool over
+    )
+    {
+        foreach (ComputedStyle decorating in box.Decorations)
+        {
+            foreach (string line in LineKeywords(decorating.Get(BoxStyles.TextDecorationLine)))
+            {
+                bool through = line == "line-through";
+                if (through == over || line is not ("underline" or "overline" or "line-through"))
+                    continue;
+                float thickness = Thickness(decorating, font, through);
+                float top = line switch
+                {
+                    "underline" => baseline + UnderlineOffset(decorating, font),
+                    "overline" => baseline - font.Ascent,
+                    _ => baseline - font.Metrics.StrikeoutOffset,
+                };
+                _items.Add(
+                    new DecorationItem(
+                        element,
+                        new DisplayRect(x, top, width, thickness),
+                        DecorationStyle(decorating.Keyword(PaintStyles.TextDecorationStyle)),
+                        decorating.Color(PaintStyles.TextDecorationColor)
+                    )
+                );
+            }
+        }
+    }
+
+    private static IEnumerable<string> LineKeywords(CssValue value)
+    {
+        if (value is CssKeyword keyword)
+            yield return keyword.Name;
+        else if (value is CssValueList list)
+            foreach (CssValue item in list.Items)
+                if (item is CssKeyword k)
+                    yield return k.Name;
+    }
+
+    private static float Thickness(ComputedStyle style, FontInfo font, bool through)
+    {
+        if (style.Get(PaintStyles.TextDecorationThickness) is CssNumeric thickness)
+            return Math.Max(1, (float)thickness.Resolve(style.Lengths, style.FontSize));
+        float metric = through ? font.Metrics.StrikeoutThickness : font.Metrics.UnderlineThickness;
+        return Math.Max(1, MathF.Round(metric));
+    }
+
+    private static float UnderlineOffset(ComputedStyle style, FontInfo font) =>
+        style.Get(PaintStyles.TextUnderlineOffset) is CssNumeric offset
+            ? (float)offset.Resolve(style.Lengths, style.FontSize)
+            : Math.Max(1, MathF.Round(font.Metrics.UnderlineOffset));
+
+    private static DecorationLineStyle DecorationStyle(string keyword) =>
+        keyword switch
+        {
+            "double" => DecorationLineStyle.Double,
+            "dotted" => DecorationLineStyle.Dotted,
+            "dashed" => DecorationLineStyle.Dashed,
+            "wavy" => DecorationLineStyle.Wavy,
+            _ => DecorationLineStyle.Solid,
+        };
+
+    // Replaced content.
+
+    private void PaintReplaced(LayoutBox box)
+    {
+        ComputedStyle style = box.Style;
+        if (!style.IsVisible())
+            return;
+        BoxEdges border = box.Border;
+        BoxEdges padding = box.Padding;
+        var content = new DisplayRect(
+            box.PaintX + border.Left + padding.Left,
+            box.PaintY + border.Top + padding.Top,
+            box.ContentWidth,
+            box.ContentHeight
+        );
+        HtmlElement? element = box.Element;
+        switch (box.Replaced)
+        {
+            case ReplacedKind.Image when element?.GetAttributeValue("src") is { Length: > 0 } source:
+                DisplayRect destination = content;
+                if (_context.ImageSizes?.Invoke(element) is { Width: > 0, Height: > 0 } natural)
+                    destination = ObjectFit(style, content, natural);
+                _items.Add(new ImageItem(element, source, destination, content, style.Interpolation()));
+                break;
+            case ReplacedKind.MarkerSymbol:
+                PaintSymbol(box);
+                break;
+            case ReplacedKind.TextField:
+            case ReplacedKind.TextArea:
+            case ReplacedKind.Select:
+            case ReplacedKind.ListBox:
+            case ReplacedKind.CheckBox:
+            case ReplacedKind.Radio:
+            case ReplacedKind.Range:
+            case ReplacedKind.Color:
+            case ReplacedKind.Progress:
+            case ReplacedKind.Meter:
+                DisplayColor accent =
+                    style.Get(PaintStyles.AccentColor) is CssColorValue
+                        ? style.Color(PaintStyles.AccentColor)
+                        : DisplayColor.Of(style.Color);
+                _items.Add(
+                    new FormFieldItem(element, FieldKind(box.Replaced), content, accent)
+                    {
+                        IsChecked = element?.HasAttribute("checked") == true,
+                        IsDisabled = element?.HasAttribute("disabled") == true,
+                    }
+                );
+                break;
+        }
+    }
+
+    private static FormFieldKind FieldKind(ReplacedKind kind) =>
+        kind switch
+        {
+            ReplacedKind.TextArea => FormFieldKind.TextArea,
+            ReplacedKind.Select => FormFieldKind.Select,
+            ReplacedKind.ListBox => FormFieldKind.ListBox,
+            ReplacedKind.CheckBox => FormFieldKind.CheckBox,
+            ReplacedKind.Radio => FormFieldKind.Radio,
+            ReplacedKind.Range => FormFieldKind.Range,
+            ReplacedKind.Color => FormFieldKind.Color,
+            ReplacedKind.Progress => FormFieldKind.Progress,
+            ReplacedKind.Meter => FormFieldKind.Meter,
+            _ => FormFieldKind.TextField,
+        };
+
+    // object-fit and object-position (CSS Images 3 §5.5-5.6) for an image of a natural size in its content box.
+    private static DisplayRect ObjectFit(ComputedStyle style, DisplayRect content, ImageSize natural)
+    {
+        float width = content.Width;
+        float height = content.Height;
+        string fit = style.Keyword(PaintStyles.ObjectFit);
+        if (fit != "fill")
+        {
+            float contain = Math.Min(content.Width / natural.Width, content.Height / natural.Height);
+            float cover = Math.Max(content.Width / natural.Width, content.Height / natural.Height);
+            float scale = fit switch
+            {
+                "contain" => contain,
+                "cover" => cover,
+                "scale-down" => Math.Min(1, contain),
+                _ => 1,
+            };
+            width = natural.Width * scale;
+            height = natural.Height * scale;
+        }
+        float x = content.X;
+        float y = content.Y;
+        if (style.Get(PaintStyles.ObjectPosition) is CssPosition position)
+        {
+            x += (float)position.X.Resolve(style.Lengths, content.Width - width);
+            y += (float)position.Y.Resolve(style.Lengths, content.Height - height);
+        }
+        return new DisplayRect(x, y, width, height);
+    }
+
+    // A disc, circle, square or disclosure triangle: Chrome draws its symbol a little above the baseline, centred on
+    // half the x-height.
+    private void PaintSymbol(LayoutBox box)
+    {
+        MarkerShape? shape = box.Text switch
+        {
+            "\u2022" => MarkerShape.Disc,
+            "\u25E6" => MarkerShape.Circle,
+            "\u25AA" => MarkerShape.Square,
+            "\u25BE" => MarkerShape.DisclosureOpen,
+            "\u25B8" => MarkerShape.DisclosureClosed,
+            _ => null,
+        };
+        if (shape is not { } s)
+            return;
+        FontInfo font = _context.FontOf(box.Style);
+        float size = Math.Max(1, box.Width - 2);
+        float baseline = box.PaintY + (box.Baseline ?? box.Height);
+        float centre = baseline - font.Metrics.XHeight / 2;
+        _items.Add(
+            new MarkerItem(
+                box.Element,
+                new DisplayRect(box.PaintX + 1, centre - size / 2, size, size),
+                s,
+                DisplayColor.Of(box.Style.Color)
+            )
+        );
+    }
+}

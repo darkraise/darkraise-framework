@@ -1,5 +1,7 @@
+using System.Numerics;
 using Darkraise.Css;
 using Darkraise.Layout;
+using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Html.Core;
@@ -25,6 +27,16 @@ internal static class LayoutChecks
         <div id=s><div id=t></div><div id=u></div></div></body></html>
         """;
 
+    private const string PaintPage = """
+        <!DOCTYPE html><html><head><style>
+          body { margin: 0; font-size: 20px; }
+          #n { position: absolute; z-index: -1; width: 50px; height: 50px; background: red; }
+          #o { opacity: 0.5; height: 40px; background: linear-gradient(to right, red, blue); }
+          #t { width: 20px; height: 20px; transform: translate(100px, 0); background: green; }
+          #z { position: absolute; z-index: 1; top: 0; left: 0; width: 10px; height: 10px; }
+        </style></head><body><div id=z></div><div id=n></div><div id=o>A</div><div id=t></div></body></html>
+        """;
+
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Layout/Text", "The font file measurer and the simple line breaker measure and break text", Text));
@@ -34,6 +46,13 @@ internal static class LayoutChecks
                 "Blocks lay out with auto margins and collapsing, lines wrap, inline blocks sit on lines, absolute boxes,"
                     + " images and list markers are placed, a scroll container scrolls and holds its sticky box",
                 Blocks
+            )
+        );
+        checks.Add(
+            new(
+                "Layout/Painting",
+                "A page paints in stacking order with opacity and transform groups, rasterizes its gradient and hit-tests",
+                Painting
             )
         );
     }
@@ -104,6 +123,40 @@ internal static class LayoutChecks
         LayoutRect scrolled = layout.BorderBox(document.GetElementById("u")!) ?? default;
         context.Require(Math.Abs(scrolled.Y - (u.Y - 100)) < 0.01, $"#u at {scrolled}, before the scroll at {u}");
         context.Require(t.Y == s.Y, $"sticky #t at {t} did not stay at the top of #s at {s}");
+    }
+
+    private static void Painting(CheckContext context)
+    {
+        HtmlDocument document = HtmlDocument.Parse(PaintPage);
+        using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 });
+        DisplayList list = DocumentLayout.Run(document, styles, Measurer(), SimpleLineBreaker.Instance, 400, 300).Paint();
+        string?[] fills = [.. list.Items.OfType<FillItem>().Select(fill => fill.Element?.Id)];
+        context.Require(fills is [null, "n", "t"], $"fills in order [{string.Join(", ", fills)}]");
+        int depth = 0;
+        foreach (DisplayItem item in list.Items)
+            depth += item switch
+            {
+                PushOpacityItem or PushTransformItem or PushClipItem or PushScrollItem => 1,
+                PopItem => -1,
+                _ => 0,
+            };
+        context.Require(depth == 0, $"{depth} groups left open");
+        context.Require(list.Items.OfType<PushOpacityItem>().Any(o => o.Opacity == 0.5f), "no opacity group");
+        PushTransformItem? transform = list.Items.OfType<PushTransformItem>().FirstOrDefault();
+        context.Require(
+            transform is not null && Vector2.Transform(Vector2.Zero, transform.Transform) == new Vector2(100, 0),
+            "#t is not translated by 100px"
+        );
+        context.Require(list.Items.OfType<TextRunItem>().Any(run => run.Text == "A"), "no text run for #o");
+        GradientItem? gradient = list.Items.OfType<GradientItem>().FirstOrDefault();
+        context.Require(gradient is not null, "#o has no gradient layer");
+        GradientRaster strip = GradientRasterizer.RasterizeStrip(gradient!.Gradient, 2);
+        context.Require(
+            strip.Pixels[2] > strip.Pixels[0] && strip.Pixels[4] > strip.Pixels[6],
+            $"strip [{string.Join(", ", strip.Pixels)}] does not run from red to blue"
+        );
+        context.Require(list.HitTest(5, 5)?.Id == "z", $"hit {list.HitTest(5, 5)?.Id} at (5, 5)");
+        context.Require(list.HitTest(110, 50)?.Id == "t", $"hit {list.HitTest(110, 50)?.Id} at (110, 50)");
     }
 
     private static LayoutBox? Find(LayoutBox? box, HtmlElement element)

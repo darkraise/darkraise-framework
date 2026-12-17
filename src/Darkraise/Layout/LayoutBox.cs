@@ -140,6 +140,16 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal List<LineBox>? Lines { get; set; }
 
+    // Each character's advance in the lines as placed, by the index of the inline content's text.
+    internal float[]? PlacedAdvances { get; set; }
+
+    // Where the box is on screen at the current scroll offsets, set as the boxes are collected: a block or atomic box's
+    // border-box top left, or the origin its fragments are relative to (its line container's border box, moved by
+    // sticky inline ancestors) for an inline, text or line-break box.
+    internal float PaintX { get; set; }
+
+    internal float PaintY { get; set; }
+
     // The flattened contents of the lines, rebuilt once per pass.
     internal InlineContent? Inline { get; set; }
 

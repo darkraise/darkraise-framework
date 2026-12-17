@@ -81,3 +81,53 @@ top): each inset keeps its border box inside the view rectangle, which is the ne
 less its padding (the viewport for the page), with percentages of that rectangle, while its margin box stays inside
 its containing block's content box, or, when that block is the scroll container itself, its whole scrollable area less
 its padding. `LayoutBox.StickyX` and `StickyY` keep the offsets for painting.
+
+## Painting
+
+`Darkraise.Layout.Painting` holds what a frame draws: a `DisplayList` of `DisplayItem`s in CSS 2.1 Appendix E's
+painting order, at the current scroll offsets. Each stacking context paints its background and border, its negative
+z-index layers, its in-flow blocks' backgrounds and borders, its inline content (text runs, inline boxes, inline blocks
+and replaced content, each atomically), its positioned boxes and zero z-index layers in tree order, its positive
+z-index layers, and last its outlines. A stacking context comes from the root, a positioned box with a z-index, a fixed
+or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`), `clip-path`, or a z-index on a
+flex or grid item. Groups (`PushClipItem`, `PushScrollItem`, `PushOpacityItem`, `PushTransformItem`) open around what
+they apply to and close with a `PopItem`; a layer painted out of tree order gets the overflow clips of the ancestors
+its containing block chain passes through, so an absolutely positioned box escapes a clipping box that does not
+contain it, and a fixed box escapes all.
+
+The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
+`FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),
+`GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation),
+`TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
+`DecorationItem` (underlines and overlines under the text, line-throughs over it), `MarkerItem` and `FormFieldItem`.
+`DisplayList.HitTest` answers the element at a point as `elementFromPoint` does, through the same clips and
+transforms, leaving out `visibility: hidden` and `pointer-events: none`.
+
+Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or centre, stops fixed up and colour
+hints expanded, premultiplied sRGB interpolation) and rasterized in core by `GradientRasterizer`, so every host draws
+the same pixels: a linear gradient as a one-pixel strip along its line, a radial or conic one at its drawn size up to
+`GradientRasterizer.MaxPixels`, smaller beyond. A host walks the list with a stack of open groups:
+
+```csharp
+var open = new Stack<DisplayItem>();
+var fills = new List<(DisplayRect Bounds, DisplayColor Color, int Depth)>();
+foreach (DisplayItem item in list.Items)
+{
+    switch (item)
+    {
+        case PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem:
+            open.Push(item);
+            break;
+        case PopItem:
+            open.Pop();
+            break;
+        case FillItem fill:
+            fills.Add((fill.Bounds, fill.Color, open.Count));
+            break;
+        case GradientItem gradient when gradient.Gradient.Kind == GradientKind.Linear:
+            GradientRaster strip = GradientRasterizer.RasterizeStrip(gradient.Gradient, 64);
+            break;
+    }
+}
+HtmlElement? target = list.HitTest(10, 10);
+```

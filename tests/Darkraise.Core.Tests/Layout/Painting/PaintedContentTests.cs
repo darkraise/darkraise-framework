@@ -1,0 +1,159 @@
+using Darkraise.Layout;
+using Darkraise.Layout.Painting;
+
+namespace Darkraise.Tests.Layout.Painting;
+
+[Trait("Category", "Webview")]
+public sealed class PaintedContentTests
+{
+    private static readonly DisplayColor Red = new(1, 0, 0, 1);
+
+    [Fact]
+    public void Text_runs_carry_their_advances_baseline_and_colour()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><p style='margin:0;font-size:16px;color:rgb(255,0,0);word-spacing:4px'>ab cd</p></body>"
+        );
+        TextRunItem run = Assert.Single(list.Items.OfType<TextRunItem>());
+        Assert.Equal("ab cd", run.Text);
+        Assert.Equal(0, run.X);
+        Assert.Equal(13, run.Baseline);
+        Assert.Equal([16f, 16, 20, 16, 16], run.Advances);
+        Assert.Equal(84, run.Width);
+        Assert.Equal(Red, run.Color);
+        Assert.Equal("p", run.Element?.LocalName);
+    }
+
+    [Fact]
+    public void Justified_lines_spread_their_spaces_in_the_advances()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><p style='margin:0;width:100px;text-align:justify'>aa bb cc</p></body>"
+        );
+        // The space ending the line hangs: the rest fills the line.
+        TextRunItem first = list.Items.OfType<TextRunItem>().First();
+        Assert.Equal("aa bb", first.Text);
+        Assert.Equal(100, first.Width, 0.01f);
+    }
+
+    [Fact]
+    public void Underlines_go_under_the_text_and_line_throughs_over_it()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><p style='margin:0;text-decoration:underline line-through red wavy'>ab</p></body>"
+        );
+        TextRunItem run = Assert.Single(list.Items.OfType<TextRunItem>());
+        DecorationItem[] lines = [.. list.Items.OfType<DecorationItem>()];
+        Assert.Equal(2, lines.Length);
+        Assert.True(Paint.IndexOf(list, lines[0]) < Paint.IndexOf(list, run));
+        Assert.True(Paint.IndexOf(list, lines[1]) > Paint.IndexOf(list, run));
+        Assert.True(lines[0].Bounds.Y >= run.Baseline);
+        Assert.True(lines[1].Bounds.Y < run.Baseline);
+        Assert.All(lines, line => Assert.Equal(32, line.Bounds.Width));
+        Assert.All(lines, line => Assert.Equal(DecorationLineStyle.Wavy, line.Style));
+        Assert.All(lines, line => Assert.Equal(Red, line.Color));
+    }
+
+    [Fact]
+    public void An_ellipsis_replaces_the_text_that_does_not_fit()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><div style='width:50px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'>abcdefgh</div></body>"
+        );
+        TextRunItem[] runs = [.. list.Items.OfType<TextRunItem>()];
+        Assert.Equal(["ab", "\u2026"], runs.Select(run => run.Text));
+        Assert.Equal(32, runs[1].X);
+    }
+
+    [Fact]
+    public void Text_shadows_ride_on_their_run()
+    {
+        (_, DisplayList list) = Paint.Load("<p style='text-shadow:1px 2px 3px red, 0 0 blue'>a</p>");
+        TextRunItem run = Assert.Single(list.Items.OfType<TextRunItem>());
+        Assert.Equal(2, run.Shadows.Count);
+        Assert.Equal(new TextShadow(1, 2, 3, Red), run.Shadows[0]);
+    }
+
+    [Fact]
+    public void Backgrounds_follow_background_clip_and_radii_shrink_to_fit()
+    {
+        (_, DisplayList list) = Paint.Load(
+            """
+            <body style='margin:0'>
+            <div id=c style='padding:5px;border:2px solid black;width:20px;height:20px;background:red;background-clip:content-box'></div>
+            <div id=r style='width:20px;height:10px;border-radius:20px;background:red'></div>
+            </body>
+            """
+        );
+        Assert.Equal(new DisplayRect(7, 7, 20, 20), Paint.Single<FillItem>(list, "c").Bounds);
+        BorderItem border = Paint.Single<BorderItem>(list, "c");
+        Assert.Equal(new DisplayRect(0, 0, 34, 34), border.Bounds);
+        Assert.Equal(new BorderSide(2, BorderLineStyle.Solid, new DisplayColor(0, 0, 0, 1)), border.Top);
+        Assert.Equal(new CornerRadius(5, 5), Paint.Single<FillItem>(list, "r").Radii.TopLeft);
+    }
+
+    [Fact]
+    public void Outer_shadows_go_under_the_background_and_inset_ones_over_it()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><div id=s style='width:20px;height:20px;border:1px solid;background:red;box-shadow:inset 1px 1px blue, 2px 3px 4px 5px green'></div></body>"
+        );
+        BoxShadowItem[] shadows = [.. list.Items.OfType<BoxShadowItem>()];
+        int fill = Paint.IndexOf(list, Paint.Single<FillItem>(list, "s"));
+        BoxShadowItem outer = Assert.Single(shadows, s => !s.IsInset);
+        BoxShadowItem inset = Assert.Single(shadows, s => s.IsInset);
+        Assert.True(Paint.IndexOf(list, outer) < fill && Paint.IndexOf(list, inset) > fill);
+        Assert.Equal((2f, 3f, 4f, 5f), (outer.OffsetX, outer.OffsetY, outer.Blur, outer.Spread));
+        Assert.Equal(new DisplayRect(0, 0, 22, 22), outer.Bounds);
+        Assert.Equal(new DisplayRect(1, 1, 20, 20), inset.Bounds);
+    }
+
+    [Fact]
+    public void The_body_background_goes_to_the_canvas()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='background:rgb(0,128,0)'><div style='height:20px'></div></body>",
+            400,
+            300
+        );
+        FillItem[] fills = [.. list.Items.OfType<FillItem>()];
+        Assert.Equal(2, fills.Length);
+        Assert.Equal(new DisplayColor(1, 1, 1, 1), fills[0].Color);
+        Assert.Equal(new DisplayRect(0, 0, 400, 300), fills[1].Bounds);
+        Assert.Equal("body", fills[1].Element?.LocalName);
+
+        (_, list) = Paint.Load("<html style='color-scheme:dark'><body></body></html>");
+        Assert.Equal(
+            DisplayColor.Of(Darkraise.Css.Values.CssColor.FromBytes(18, 18, 18)),
+            list.Items.OfType<FillItem>().First().Color
+        );
+    }
+
+    [Fact]
+    public void Images_fit_their_content_box()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><img id=i src='a.png' style='width:100px;height:50px;padding:1px;object-fit:contain;image-rendering:pixelated'></body>",
+            images: element => element.Id == "i" ? new ImageSize(20, 20) : null
+        );
+        ImageItem image = Paint.Single<ImageItem>(list, "i");
+        Assert.Equal("a.png", image.Source);
+        Assert.Equal(new DisplayRect(1, 1, 100, 50), image.Clip);
+        Assert.Equal(new DisplayRect(26, 1, 50, 50), image.Destination);
+        Assert.Equal(ImageInterpolation.NearestNeighbor, image.Interpolation);
+    }
+
+    [Fact]
+    public void List_markers_and_fields_paint_their_symbols()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<ul><li>a</li><li style='list-style-type:square'>b</li></ul><input id=c type=checkbox checked disabled><input id=t value=x>"
+        );
+        Assert.Equal([MarkerShape.Disc, MarkerShape.Square], list.Items.OfType<MarkerItem>().Select(m => m.Shape));
+        FormFieldItem check = Paint.Single<FormFieldItem>(list, "c");
+        Assert.Equal(FormFieldKind.CheckBox, check.Kind);
+        Assert.True(check.IsChecked && check.IsDisabled);
+        Assert.Equal(13, check.Bounds.Width);
+        Assert.Equal(FormFieldKind.TextField, Paint.Single<FormFieldItem>(list, "t").Kind);
+    }
+}

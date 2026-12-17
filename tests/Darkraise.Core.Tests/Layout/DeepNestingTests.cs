@@ -23,7 +23,7 @@ public sealed class DeepNestingTests
             "div|span|span style='display:inline-block'|div style='position:absolute'|p|li style='list-style-position:inside'",
         };
 
-    private static string Nested(string shape, int depth)
+    internal static string Nested(string shape, int depth)
     {
         string[] levels = shape.Split('|');
         var html = new StringBuilder("<!DOCTYPE html><html><head></head><body>");
@@ -40,7 +40,7 @@ public sealed class DeepNestingTests
         return html.Append("</body></html>").ToString();
     }
 
-    private static T OnSmallStack<T>(Func<T> work)
+    internal static T OnSmallStack<T>(Func<T> work)
     {
         T result = default!;
         Exception? failure = null;

@@ -164,6 +164,9 @@ internal static class InlineLayout
     private sealed class Formatter(LayoutBox container, InlineContent content, float width, LayoutContext context)
     {
         private readonly float[] _advance = (float[])content.Advance.Clone();
+
+        // Each character's advance as placed (tabs, letter and word spacing, justification), for painting.
+        private readonly float[] _placed = new float[content.Text.Length];
         private readonly float[] _startEdge = new float[content.Items.Count];
         private readonly float[] _endEdge = new float[content.Items.Count];
         private readonly List<int> _open = [];
@@ -239,6 +242,7 @@ internal static class InlineLayout
                 }
             }
             container.Lines = lines;
+            container.PlacedAdvances = _placed;
             if (style.Keyword(BoxStyles.TextOverflow) == "ellipsis" && style.IsScrollContainer())
                 foreach (LineBox line in lines)
                     if (line.EllipsisAt < 0 && line.Left + line.ContentWidth > width + Epsilon)
@@ -507,6 +511,7 @@ internal static class InlineLayout
                             Flush(c);
                             (textItem, textStart, textX, textEntry) = (itemIndex, c, x, current);
                         }
+                        _placed[c] = advance;
                         x += advance;
                         break;
                     case InlineItemKind.Atomic:
