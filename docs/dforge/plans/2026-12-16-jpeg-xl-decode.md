@@ -269,7 +269,7 @@ Delivers: asked 1 · Changes: `Codecs/JpegXl/VarDct/`, `ModuleGuardTests.cs`, `J
 - Check: `<f> "FullyQualifiedName~JxlVarDctConformance|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"`: the
   `vardct` rows (Gaborish and EPF off).
 
-### Phase 7: Restoration filters, passes, LF frames
+### Phase 7: Restoration filters, passes, LF frames (building from 594b42e)
 Delivers: asked 1 · Changes: `Codecs/JpegXl/Render/` (Gaborish, EPF), `Codecs/JpegXl/VarDct/`, `ModuleGuardTests.cs`,
 `JpegXlChecks`, pinned counts
 - Check: `<f> "FullyQualifiedName~JxlFilterConformance|FullyQualifiedName~Aot|FullyQualifiedName~ModuleGuard"`: bike,
