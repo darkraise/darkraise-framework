@@ -445,3 +445,8 @@ does not push; the owner pushes the wave branch for CI Â· last session: Verify â
   `TComPattern::initIntraPatternChType` and has no kernel; the conformance streams cover it.
 - 2026-12-17, phase 1 (build): libheif is built without PNG, JPEG or TIFF input, so the build takes nothing from the
   host; `heif-enc`'s alpha files (D13) need an alpha source format, decided when `heic_generate.py` is written.
+- 2026-12-17, phase 1 (build): the syntax-trace vectors are a tenth kernel of `hevc_vectors.py`, `syntax-trace`, made
+  like `av1-headers`: it traces the first N CTUs of each `conformance/hevc` case whose `cases.json` row carries
+  `"trace": N` and keys each record by the case's SHA-256, so `hevc_generate.py` chooses the traced streams and
+  `syntax-trace.json` is written in the commit that adds the corpus. `hevc-vectors/` is in Git LFS at the commit gate
+  (`verification.hevc-vectors`, R5), as this plan's checks pull it; the nine harness kernels are 4.9 MB.
