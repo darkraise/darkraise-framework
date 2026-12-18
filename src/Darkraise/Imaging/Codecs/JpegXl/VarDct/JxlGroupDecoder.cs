@@ -207,7 +207,8 @@ internal sealed class JxlGroupDecoder
                             continue;
                         }
 
-                        int blockCtx = blockContext.Context(frame.QuantDc[row + bx], frame.QuantField[row + bx], ord, c);
+                        // DecodeACVarBlock reads qdc_row at the full-resolution block, qf_row at the channel's own.
+                        int blockCtx = blockContext.Context(frame.QuantDc[row + bx], frame.QuantField[row + sbx[c]], ord, c);
                         for (int pass = 0; pass < passes; pass++)
                         {
                             ReadVarBlock(
