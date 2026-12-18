@@ -45,13 +45,60 @@ internal sealed class JxlCodestream
         }
 
         var boxes = JxlBoxes.Walk(source, limits, _ => { }, (_, failure) => throw failure, cancellationToken);
-        var parts = JxlBoxes.CodestreamParts(boxes, out _);
+        var parts = Parts(source, boxes);
         if (parts.Count == 0)
         {
             throw new MalformedFileException("The JPEG XL container holds no codestream box.");
         }
 
         return new JxlCodestream(source, [.. parts], boxes);
+    }
+
+    // The codestream boxes in file order, refused as libjxl's decoder refuses them (decode.cc, JxlDecoderProcessInput):
+    // nothing after a jxlc box or a jxlp box whose index has its high bit set, and no jxlp box too small for its index.
+    // The metadata reader collects the parts without these checks (JxlBoxes.CodestreamParts).
+    private static List<(long Start, long Length)> Parts(IByteSource source, IReadOnlyList<JxlBox> boxes)
+    {
+        var parts = new List<(long Start, long Length)>();
+        bool ended = false;
+        Span<byte> index = stackalloc byte[4];
+        foreach (var box in boxes)
+        {
+            if (box.Type is not (JxlBoxes.Jxlc or JxlBoxes.Jxlp))
+            {
+                continue;
+            }
+
+            if (ended)
+            {
+                throw new MalformedFileException(
+                    $"The JPEG XL container has a codestream box at {box.Offset} after the codestream's last part."
+                );
+            }
+
+            if (box.Type == JxlBoxes.Jxlc)
+            {
+                parts.Add((box.PayloadOffset, box.PayloadSize));
+                ended = true;
+                continue;
+            }
+
+            if (box.PayloadSize < 4)
+            {
+                throw new MalformedFileException($"The JPEG XL jxlp box at {box.Offset} is too small to hold its index.");
+            }
+
+            if (source.ReadAt(box.PayloadOffset, index) != 4)
+            {
+                throw new MalformedFileException($"The JPEG XL jxlp box at {box.Offset} ends before its index.");
+            }
+
+            ended = (index[0] & 0x80) != 0;
+
+            parts.Add((box.PayloadOffset + 4, box.PayloadSize - 4));
+        }
+
+        return parts;
     }
 
     // A reader of the codestream from offset on; each frame takes its own, as the reader buffers from its start.
