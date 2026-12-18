@@ -1,0 +1,67 @@
+using Darkraise.Layout.Painting;
+using Darkraise.Web;
+using static Darkraise.Tests.Web.Page.WebInteraction;
+
+namespace Darkraise.Tests.Web.Selection;
+
+// What a host asks of the page by selector: where an element is, and keyboard focus moved to it.
+[Trait("Category", "Webview")]
+public sealed class WebElementQueryTests
+{
+    private const string Page =
+        "<style>body { margin: 0 } #a { margin: 10px 20px; width: 50px; height: 30px } .gone { display: none }</style>"
+        + "<div id=a></div><div style='height: 3000px'></div><button id=b>Last</button><p class=gone id=g>Hidden</p>";
+
+    [Fact]
+    public void BoxOf_gives_the_first_match_border_box_from_the_viewport_and_null_without_one()
+    {
+        (WebPage page, _) = Open(Page);
+        using (page)
+        {
+            Assert.Equal(new DisplayRect(20, 10, 50, 30), page.BoxOf("#a"));
+            Assert.Null(page.BoxOf("#missing"));
+            Assert.Null(page.BoxOf(".gone"));
+
+            page.ScrollBy(0, 5);
+            page.Update();
+            Assert.Equal(new DisplayRect(20, 5, 50, 30), page.BoxOf("div"));
+        }
+    }
+
+    [Fact]
+    public void BoxOf_refuses_a_selector_that_does_not_parse()
+    {
+        (WebPage page, _) = Open(Page);
+        using (page)
+            Assert.Throws<FormatException>(() => page.BoxOf("#a["));
+    }
+
+    [Fact]
+    public void FocusElement_focuses_as_the_keyboard_does_and_scrolls_the_element_into_view()
+    {
+        (WebPage page, _) = Open(Page);
+        using (page)
+        {
+            Assert.True(page.FocusElement("#b"));
+            page.Update();
+
+            Assert.Equal("b", page.FocusedElement?.Id);
+            Assert.Equal("auto", Computed(page, "#b", "outline-style"));
+            Assert.True(page.BoxOf("#b") is { } box && box.Bottom <= 600 && box.Y >= 0);
+        }
+    }
+
+    [Fact]
+    public void FocusElement_leaves_the_focus_when_nothing_focusable_matches()
+    {
+        (WebPage page, _) = Open(Page);
+        using (page)
+        {
+            page.FocusElement("#b");
+            Assert.False(page.FocusElement("#a"));
+            Assert.False(page.FocusElement("#g"));
+            Assert.False(page.FocusElement("#missing"));
+            Assert.Equal("b", page.FocusedElement?.Id);
+        }
+    }
+}

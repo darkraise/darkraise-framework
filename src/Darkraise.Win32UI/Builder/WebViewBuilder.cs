@@ -1,0 +1,61 @@
+namespace Darkraise.Win32UI.Builder;
+
+using Darkraise.Layout.Text;
+using Darkraise.Web;
+using Darkraise.Win32UI.Controls.Web;
+
+/// <summary>Fluent builder for <see cref="WebView"/>.</summary>
+public class WebViewBuilder : ViewBuilder<WebView, WebViewBuilder>
+{
+    public WebViewBuilder()
+        : base(new WebView()) { }
+
+    /// <summary>Shows the HTML file at a path.</summary>
+    public WebViewBuilder Source(string path)
+    {
+        Control.Source = path;
+        return this;
+    }
+
+    /// <summary>Shows markup, reading its linked files relative to a directory.</summary>
+    public WebViewBuilder Html(string html, string baseDirectory)
+    {
+        Control.LoadHtml(html, baseDirectory);
+        return this;
+    }
+
+    /// <summary>Sets the zoom, from 0.25 to 5.</summary>
+    public WebViewBuilder Zoom(double zoom)
+    {
+        Control.Zoom = zoom;
+        return this;
+    }
+
+    /// <summary>Sets whether the page reloads when its files change on disk.</summary>
+    public WebViewBuilder AutoReload(bool autoReload = true)
+    {
+        Control.AutoReload = autoReload;
+        return this;
+    }
+
+    /// <summary>Sets how text is measured; null measures through DirectWrite.</summary>
+    public WebViewBuilder TextMeasurer(ITextMeasurer? measurer)
+    {
+        Control.TextMeasurer = measurer;
+        return this;
+    }
+
+    /// <summary>Handles a link that leaves the page.</summary>
+    public WebViewBuilder OnNavigationRequested(EventHandler<WebNavigationEventArgs> handler)
+    {
+        Control.NavigationRequested += handler;
+        return this;
+    }
+
+    /// <summary>Handles a page that could not be loaded.</summary>
+    public WebViewBuilder OnLoadFailed(EventHandler<WebLoadFailedEventArgs> handler)
+    {
+        Control.LoadFailed += handler;
+        return this;
+    }
+}

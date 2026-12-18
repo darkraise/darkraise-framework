@@ -1,0 +1,144 @@
+using Darkraise.Imaging.Testing;
+using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
+using Darkraise.Web;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Web;
+using Darkraise.Win32UI.Layout;
+
+namespace Darkraise.Win32UI.Tests;
+
+// A WebView driven without a window: a manual host for posts and the clock, the box font for text, and recorders in
+// place of the clipboard, the select popup, the focus leaving the control and file watching.
+internal sealed class WebViewHarness : IDisposable
+{
+    internal const string Sheet = "<style>* { font-family: WebBox; } body { margin: 0; }</style>";
+
+    private static readonly Lazy<FontFace> BoxFont = new(() =>
+        FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
+    );
+
+    internal WebViewHarness(int width = 400, int height = 300)
+    {
+        View = new WebView
+        {
+            TextMeasurer = new FontFileTextMeasurer(BoxFont.Value),
+            Host = Host,
+            Modifiers = () => Held,
+            ClipboardSetter = Copied.Add,
+            OpenSelectPopup = (field, at) => Popups.Add((field, at)),
+            MoveFocusOut = reverse => FocusLeft.Add(reverse),
+            WatchFiles = (files, changed) =>
+            {
+                Watched = [.. files];
+                Changed = changed;
+                Watching++;
+                return new Unwatch(this);
+            },
+        };
+        View.ArrangeOverride(new Rectangle(0, 0, width, height));
+    }
+
+    internal ManualWebHost Host { get; } = new();
+
+    internal WebView View { get; }
+
+    internal WebModifiers Held { get; set; }
+
+    internal List<string> Copied { get; } = [];
+
+    internal List<(FormFieldState Field, Rectangle At)> Popups { get; } = [];
+
+    internal List<bool> FocusLeft { get; } = [];
+
+    internal IReadOnlyList<string> Watched { get; private set; } = [];
+
+    internal Action? Changed { get; private set; }
+
+    // Watches started and not yet disposed.
+    internal int Watching { get; private set; }
+
+    internal WebPage Page => View.Page!;
+
+    internal WebViewHarness Load(string html)
+    {
+        View.LoadHtml(Sheet + html, AppContext.BaseDirectory);
+        Settle();
+        return this;
+    }
+
+    // Runs queued reads, decodes and posts, then lets the control take what they changed, until nothing is left.
+    internal void Settle()
+    {
+        do
+        {
+            Host.RunUntilIdle();
+            View.Pump();
+        } while (Host.PendingCount > 0);
+    }
+
+    // A watched file changed: the watcher's callback runs and its post is taken.
+    internal void Change()
+    {
+        Changed!();
+        Settle();
+    }
+
+    internal void Advance(TimeSpan time)
+    {
+        Host.Advance(time);
+        View.Tick();
+        Settle();
+    }
+
+    // The centre of an element's box, in the control's coordinates.
+    internal (int X, int Y) Centre(string selector)
+    {
+        Rectangle box = View.BoxOf(selector) ?? throw new InvalidOperationException($"{selector} has no box.");
+        return (box.X + box.Width / 2, box.Y + box.Height / 2);
+    }
+
+    internal void Click(string selector, MouseButton button = MouseButton.Left) => Click(Centre(selector), button);
+
+    internal void Click((int X, int Y) at, MouseButton button = MouseButton.Left)
+    {
+        View.OnMouseDown(button, at.X, at.Y);
+        View.OnMouseUp(button, at.X, at.Y);
+        Settle();
+    }
+
+    internal void Move((int X, int Y) at)
+    {
+        View.OnMouseMove(at.X, at.Y);
+        Settle();
+    }
+
+    internal bool Key(int virtualKey, WebModifiers modifiers = WebModifiers.None)
+    {
+        Held = modifiers;
+        try
+        {
+            bool used = View.OnKeyDown(virtualKey);
+            Settle();
+            return used;
+        }
+        finally
+        {
+            Held = WebModifiers.None;
+        }
+    }
+
+    internal bool Wheel((int X, int Y) at, int delta, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        bool used = View.OnMouseWheel(new MouseWheelInput(delta, false, modifiers, at.X, at.Y));
+        Settle();
+        return used;
+    }
+
+    public void Dispose() => View.Dispose();
+
+    private sealed class Unwatch(WebViewHarness harness) : IDisposable
+    {
+        public void Dispose() => harness.Watching--;
+    }
+}

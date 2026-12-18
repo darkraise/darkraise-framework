@@ -36,4 +36,9 @@
          the test project's Win32UI/Assets/solid.png. -->
     <EmbeddedResource Include="Assets\solid.png" LogicalName="Darkraise.Win32UIDemo.Assets.solid.png" />
   </ItemGroup>
+  <!-- The WebView page shows corpus pages: the two pages and the images they read, kept in their folders. -->
+  <ItemGroup>
+    <Content Include="..\..\tests\assets\verification\webview\pages\gallery-grid.html;..\..\tests\assets\verification\webview\pages\review-notes.html" LinkBase="WebPages\pages" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\tests\assets\verification\webview\assets\**\*" LinkBase="WebPages\assets" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

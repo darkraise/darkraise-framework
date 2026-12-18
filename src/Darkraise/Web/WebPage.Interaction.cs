@@ -185,6 +185,40 @@ public sealed partial class WebPage
         }
     }
 
+    /// <summary>Gets where the first element matching a selector is, as the latest layout placed it.</summary>
+    /// <param name="selectors">A selector list.</param>
+    /// <returns>Its border box in CSS pixels from the viewport's top left, or null when nothing matches or has a box.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selectors"/> is null.</exception>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public DisplayRect? BoxOf(string selectors)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(selectors);
+        if (_current is not { } page || page.Document.QuerySelector(selectors) is not { } element)
+            return null;
+        return _layout?.BorderBox(element) is { } box ? new DisplayRect(box.X, box.Y, box.Width, box.Height) : null;
+    }
+
+    /// <summary>
+    /// Moves the focus to the first element matching a selector as the keyboard does: it shows <c>:focus-visible</c>
+    /// and the next <see cref="Update"/> scrolls it into view.
+    /// </summary>
+    /// <param name="selectors">A selector list.</param>
+    /// <returns>Whether the focus moved there: false when the match cannot take focus or nothing matches.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selectors"/> is null.</exception>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool FocusElement(string selectors)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(selectors);
+        if (_current is not { } page || page.Document.QuerySelector(selectors) is not { } element || !IsFocusable(element))
+            return false;
+        Focus(element, visible: true, byKey: true);
+        return true;
+    }
+
     /// <summary>
     /// Scrolls to a fragment's target as following a <c>#fragment</c> link does: the element with that id, else the
     /// first <c>a</c> with that name, its top less its <c>scroll-margin-top</c> at the viewport's top, and makes it the

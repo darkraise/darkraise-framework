@@ -68,6 +68,9 @@ public static partial class View
     /// <summary>Creates an <see cref="ImageInspectorBuilder"/>.</summary>
     public static ImageInspectorBuilder ImageInspector() => new();
 
+    /// <summary>Creates a <see cref="WebViewBuilder"/>.</summary>
+    public static WebViewBuilder WebView() => new();
+
     /// <summary>Creates a <see cref="WaveformViewBuilder"/>.</summary>
     public static WaveformViewBuilder WaveformView() => new();
 
