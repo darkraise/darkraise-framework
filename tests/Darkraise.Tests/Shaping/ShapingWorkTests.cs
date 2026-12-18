@@ -44,6 +44,8 @@ public sealed class ShapingWorkTests
     // A Balinese consonant and n pre-base vowel signs: each sign moves to the syllable's start. At these cluster levels
     // the moves merge no cluster, so only the moves themselves are charged.
     [Theory]
+    [InlineData(ShapingClusterLevel.MonotoneGraphemes)]
+    [InlineData(ShapingClusterLevel.MonotoneCharacters)]
     [InlineData(ShapingClusterLevel.Characters)]
     [InlineData(ShapingClusterLevel.Graphemes)]
     public void Moving_USE_pre_base_vowels_is_charged_at_every_cluster_level(ShapingClusterLevel level)
@@ -55,6 +57,37 @@ public sealed class ShapingWorkTests
         Assert.Equal(101, Shape(font, Text(100), options).Glyphs.Length);
 
         static string Text(int n) => "\u1B13" + new string('\u1B3E', n);
+    }
+
+    // KO KAI and n pairs of a tone mark and SARA AM: each SARA AM's NIKHAHIT merges the growing cluster before it, at the
+    // monotone levels only (at the others nothing merges and NIKHAHIT moves past one mark).
+    [Fact]
+    public void Decomposing_Thai_SARA_AM_is_charged()
+    {
+        const ShapingClusterLevel level = ShapingClusterLevel.MonotoneGraphemes;
+        ShapingFont font = LineFonts.Create((0xE01, 0xE01, 500), (0xE32, 0xE33, 300), (0xE48, 0xE48, 0), (0xE4D, 0xE4D, 0));
+        var options = new ShapingOptions { ClusterLevel = level };
+
+        Assert.Throws<ImageLimitExceededException>(() => Shape(font, Text(40_000), options));
+        Assert.Equal(301, Shape(font, Text(100), options).Glyphs.Length);
+
+        static string Text(int n) => "\u0E01" + string.Concat(Enumerable.Repeat("\u0E48\u0E33", n));
+    }
+
+    // Without a cap, the same floods stop soon after their token is cancelled.
+    [Theory]
+    [InlineData("\u0915", "\u093E\u093F", 0x93E, 0x93F, ShapingClusterLevel.MonotoneGraphemes)]
+    [InlineData("\u1B13", "\u1B3E", 0x1B3E, 0x1B3E, ShapingClusterLevel.Characters)]
+    public void A_cancelled_flood_stops(string first, string repeated, int low, int high, ShapingClusterLevel level)
+    {
+        var limits = new ShapingLimits { MaxOperationFactor = int.MaxValue };
+        ShapingFont font = LineFonts.Create([(first[0], first[0], 500), (low, high, 200)], limits);
+        string text = first + string.Concat(Enumerable.Repeat(repeated, 100_000));
+        using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            TextShaper.Shape(font, text, 0, text.Length, new ShapingOptions { ClusterLevel = level }, source.Token)
+        );
     }
 
     // A ContextSubst format 1 rule set of `rules` rules, each a then c, tried at every a of a text of a's.

@@ -168,10 +168,29 @@ public sealed class ShapingLimitsTests
         FontInstance instance = FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance;
         var vertical = new ShapingOptions { Direction = ShapingDirection.TopToBottom };
 
+        byte[] withVorg = cff.Wrap()
+            .Set("cmap", Cmap((3, 10, Groups(12, (0x61, 0x61, 1)))))
+            .Set("VORG", Words(1, 0, 880, 0))
+            .Build();
+        FontInstance origins = FontFile.Load(withVorg, cancellationToken: Token).Faces[0].DefaultInstance;
+
         Assert.Single(Shape(ShapingFont.Create(instance, cancellationToken: Token), "a", vertical).Glyphs.ToArray());
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Shape(ShapingFont.Create(instance, new ShapingLimits { MaxMetricWork = 1 }, Token), "a", vertical)
-        );
+        // The least work the run takes when VORG gives the origin: without VORG the outline's bounds cost more.
+        int least = Enumerable.Range(1, 64).First(work => Shapes(origins, work));
+        Assert.False(Shapes(instance, least));
+
+        bool Shapes(FontInstance face, int work)
+        {
+            try
+            {
+                Shape(ShapingFont.Create(face, new ShapingLimits { MaxMetricWork = work }, Token), "a", vertical);
+                return true;
+            }
+            catch (ImageLimitExceededException)
+            {
+                return false;
+            }
+        }
     }
 
     // Each item alone makes 1,000 glyphs, well inside its own cap; the block's 10,000 items make 10,000,000, past 256 times
@@ -203,7 +222,10 @@ public sealed class ShapingLimitsTests
 
         GlyphRun run = OnSmallStack(() => Shape(font, new string('a', 65_536)));
 
+        Assert.Empty(font.Warnings);
         Assert.Equal(65_536, run.Glyphs.Length);
+        // The chains were resolved: the exit anchors' heights moved the glyphs.
+        Assert.Contains(run.Glyphs.ToArray(), glyph => glyph.YOffset != 0);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
 using Xunit;
 using static Darkraise.Tests.Fonts.SfntBuilder;
+using static Darkraise.Tests.Shaping.LayoutTables;
 
 namespace Darkraise.Tests.Shaping;
 
@@ -91,18 +92,55 @@ public sealed class KernTableTests
         Assert.Equal([(510f, 0f), (530f, 0f)], Shape(font, "AC"));
     }
 
-    private static ShapingFont Font(byte[] kern)
+    [Fact]
+    public void A_cross_stream_subtable_is_skipped_with_a_warning()
+    {
+        ShapingFont font = Font([.. Words(0, 1), .. Words(0, 20, 0x0005), .. Words(1, 0, 0, 0), .. Words(1, 3, -100)]);
+
+        Assert.Contains(font.Warnings, warning => warning.Table == "kern");
+        Assert.Equal([(510f, 0f), (530f, 0f)], Shape(font, "AC"));
+    }
+
+    [Fact]
+    public void A_font_with_only_morx_and_kerx_shapes_as_without_them()
+    {
+        byte[] junk = [.. Words(2, 0), .. Long(1), .. Words(0xFFFF, 0xFFFF)];
+
+        ShapingFont font = Font(null, ("morx", junk), ("kerx", junk));
+
+        Assert.Empty(font.Warnings);
+        Assert.Equal(Shape(Font(null), "ABC"), Shape(font, "ABC"));
+    }
+
+    [Fact]
+    public void A_GPOS_kern_feature_takes_precedence_over_the_kern_table()
+    {
+        byte[] kern = [.. Words(0, 1), .. Words(0, 20, 0x0001), .. Words(1, 0, 0, 0), .. Words(1, 3, -100)];
+        byte[] gpos = Table([("kern", [0])], new Lookup(3, 0, Cursive(99, 0, 0)));
+
+        Assert.Equal([(460f, 0f), (480f, -50f)], Shape(Font(kern), "AC"));
+        Assert.Equal([(510f, 0f), (530f, 0f)], Shape(Font(kern, ("GPOS", gpos)), "AC"));
+    }
+
+    private static ShapingFont Font(byte[]? kern, params (string Tag, byte[] Data)[] tables)
     {
         // A Mac Roman cmap mapping A, B and C to glyphs 1, 2 and 3.
         var roman = new byte[256];
         roman['A'] = 1;
         roman['B'] = 2;
         roman['C'] = 3;
-        byte[] font = new SfntBuilder()
-            .Glyphs([], [], [], [])
-            .Set("cmap", Cmap((1, 0, [.. Words(0, 262, 0), .. roman])))
-            .Set("kern", kern)
-            .Build();
+        SfntBuilder builder = new SfntBuilder().Glyphs([], [], [], []).Set("cmap", Cmap((1, 0, [.. Words(0, 262, 0), .. roman])));
+        if (kern is not null)
+        {
+            builder.Set("kern", kern);
+        }
+
+        foreach ((string tag, byte[] data) in tables)
+        {
+            builder.Set(tag, data);
+        }
+
+        byte[] font = builder.Build();
         return ShapingFont.Create(FontFile.Load(font).Faces[0].DefaultInstance);
     }
 
