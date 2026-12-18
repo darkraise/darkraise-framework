@@ -38,8 +38,11 @@ internal sealed class ShapingBuffer
 {
     public const int ContextLength = 5;
 
+    private const int OperationsPerTokenCheck = 4_096;
+
     private GlyphInfo[] _spare;
     private bool _separateOut;
+    private long _operationsSinceCheck;
 
     public ShapingBuffer(int capacity, long maxLength, long maxOperations, CancellationToken cancellationToken)
     {
@@ -102,12 +105,21 @@ internal sealed class ShapingBuffer
         return _serial;
     }
 
+    // Charges the call's operation budget, and checks the token each OperationsPerTokenCheck operations, so that the
+    // walks HarfBuzz leaves uncharged (cluster merges, the syllable sort, would-substitute queries) are bounded too.
     public void ConsumeOperations(long count)
     {
         MaxOperations -= count;
         if (MaxOperations < 0)
         {
             throw new ImageLimitExceededException("Shaping took more operations than ShapingLimits.MaxOperationFactor allows.");
+        }
+
+        _operationsSinceCheck += count;
+        if (_operationsSinceCheck >= OperationsPerTokenCheck)
+        {
+            _operationsSinceCheck = 0;
+            CancellationToken.ThrowIfCancellationRequested();
         }
     }
 
@@ -350,12 +362,14 @@ internal sealed class ShapingBuffer
         }
 
         // At the start of the buffer, continue in the out-buffer.
+        int walked = end - start;
         if (Idx == start && Info[start].Cluster != cluster)
         {
             GlyphInfo[] output = OutInfo;
             for (int i = OutLen; i > 0 && output[i - 1].Cluster == Info[start].Cluster; i--)
             {
                 SetCluster(ref output[i - 1], cluster);
+                walked++;
             }
         }
 
@@ -363,6 +377,8 @@ internal sealed class ShapingBuffer
         {
             SetCluster(ref Info[i], cluster);
         }
+
+        ConsumeOperations(walked);
     }
 
     public void MergeOutClusters(int start, int end)
@@ -392,11 +408,13 @@ internal sealed class ShapingBuffer
         }
 
         // At the end of the out-buffer, continue in the buffer.
+        int walked = end - start;
         if (end == OutLen)
         {
             for (int i = Idx; i < Len && Info[i].Cluster == output[end - 1].Cluster; i++)
             {
                 SetCluster(ref Info[i], cluster);
+                walked++;
             }
         }
 
@@ -404,6 +422,8 @@ internal sealed class ShapingBuffer
         {
             SetCluster(ref output[i], cluster);
         }
+
+        ConsumeOperations(walked);
     }
 
     // Merges clusters for deleting the current glyph, and skips it.
@@ -552,6 +572,7 @@ internal sealed class ShapingBuffer
                 j--;
             }
 
+            ConsumeOperations(1 + (2L * (i - j)));
             if (i == j)
             {
                 continue;

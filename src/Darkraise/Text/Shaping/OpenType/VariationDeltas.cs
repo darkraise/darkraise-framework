@@ -43,21 +43,28 @@ internal sealed class VariationDeltas
     public static int ToF2Dot14(float coordinate) => (int)MathF.Round(coordinate * 16384f, MidpointRounding.AwayFromZero);
 
     // ItemVarStoreInstancer::operator(): no store, no coordinates or NO_VARIATION give 0, as does an index the store does
-    // not hold.
-    public float this[uint varIdx] =>
-        _store is null || _coords.Length == 0 || varIdx == NoVariation
-            ? 0
-            : _store.GetDelta((int)(varIdx >> 16), (int)(varIdx & 0xFFFF), _scales);
+    // not hold. A delta costs its list's region count, charged to the budget when there is one.
+    public float GetDelta(uint varIdx, ShapingBuffer? budget)
+    {
+        if (_store is null || _coords.Length == 0 || varIdx == NoVariation)
+        {
+            return 0;
+        }
+
+        int list = (int)(varIdx >> 16);
+        budget?.ConsumeOperations(1 + (_store.GetRegionCount(list) ?? 0));
+        return _store.GetDelta(list, (int)(varIdx & 0xFFFF), _scales);
+    }
 
     // Device::get_x_delta and get_y_delta: the hinting formats need a ppem (none, D8) and give 0, as an unknown format
     // does; a VariationIndex gives the store's delta at the location. `device` is a sanitized Device or 0 for Null.
-    public float GetDeviceDelta(TableReader table, int device)
+    public float GetDeviceDelta(TableReader table, int device, ShapingBuffer budget)
     {
         if (device == 0 || table.UInt16(device + 4) != VariationIndexFormat)
         {
             return 0;
         }
 
-        return this[((uint)table.UInt16(device) << 16) | table.UInt16(device + 2)];
+        return GetDelta(((uint)table.UInt16(device) << 16) | table.UInt16(device + 2), budget);
     }
 }

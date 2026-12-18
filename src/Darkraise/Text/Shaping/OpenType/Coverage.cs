@@ -109,11 +109,12 @@ internal readonly struct Coverage(TableReader table, int offset)
     }
 
     // collect_coverage into a digest.
-    public void Collect(ref SetDigest digest)
+    // Returns the entries visited.
+    public int Collect(ref SetDigest digest)
     {
         if (offset == 0)
         {
-            return;
+            return 0;
         }
 
         switch (table.UInt16(offset))
@@ -126,7 +127,7 @@ internal readonly struct Coverage(TableReader table, int offset)
                     digest.Add(table.UInt16(offset + 4 + (2 * i)));
                 }
 
-                break;
+                return count;
             }
             case 2:
             {
@@ -136,12 +137,14 @@ internal readonly struct Coverage(TableReader table, int offset)
                     int record = offset + 4 + (6 * i);
                     if (!digest.AddRange(table.UInt16(record), table.UInt16(record + 2)))
                     {
-                        return;
+                        return i + 1;
                     }
                 }
 
-                break;
+                return count;
             }
+            default:
+                return 0;
         }
     }
 

@@ -201,7 +201,7 @@ public sealed class TextBlock
     // text before each item, in line units.
     private sealed class Paragraph
     {
-        private Paragraph(TextRange range, BidiParagraph bidi, Item[] items, LineBreakOpportunity[] opportunities)
+        private Paragraph(string text, TextRange range, BidiParagraph bidi, Item[] items, LineBreakOpportunity[] opportunities)
         {
             Range = range;
             Bidi = bidi;
@@ -211,6 +211,13 @@ public sealed class TextBlock
             for (int i = 0; i < items.Length; i++)
             {
                 Before[i + 1] = Before[i] + items[i].Advance[^1];
+            }
+
+            SpaceStart = new int[range.Length + 1];
+            for (int k = 0; k <= range.Length; k++)
+            {
+                int x = range.Start + k;
+                SpaceStart[k] = k > 0 && IsTrailingSpace(text[x - 1]) ? SpaceStart[k - 1] : x;
             }
         }
 
@@ -223,6 +230,10 @@ public sealed class TextBlock
         public LineBreakOpportunity[] Opportunities { get; }
 
         public double[] Before { get; }
+
+        // For each index of the paragraph, counted from its start, where the run of trailing white space ending there
+        // starts, so that a line's content end is found in constant time.
+        public int[] SpaceStart { get; }
 
         public static Paragraph Create(
             string text,
@@ -288,7 +299,7 @@ public sealed class TextBlock
                 at = end;
             }
 
-            return new Paragraph(range, bidi, [.. items], [.. opportunities]);
+            return new Paragraph(text, range, bidi, [.. items], [.. opportunities]);
         }
 
         // The items of one stretch of one level, script and style: grapheme clusters grouped by the font each takes, a
@@ -515,7 +526,8 @@ public sealed class TextBlock
     }
 
     // Lays paragraphs out into lines, greedily: each line takes the last opportunity that fits by the items' advances,
-    // and steps back to an earlier one while the line, cut and reshaped, is still too wide.
+    // and when the line, cut and reshaped, is still too wide, bisects the earlier opportunities for the last one whose
+    // line fits, so that a line costs a logarithmic number of builds. A build's glyphs are charged to the budget.
     private sealed class LineBreaker(
         string text,
         float width,
@@ -564,10 +576,9 @@ public sealed class TextBlock
                 if (best >= 0)
                 {
                     line = Build(paragraph, start, opportunities[best].Index, emergency: false);
-                    while (line.Width > _limit && best > next)
+                    if (line.Width > _limit && best > next)
                     {
-                        best--;
-                        line = Build(paragraph, start, opportunities[best].Index, emergency: false);
+                        (best, line) = StepBack(paragraph, start, next, best - 1);
                     }
 
                     next = best + 1;
@@ -592,6 +603,29 @@ public sealed class TextBlock
             }
         }
 
+        // The last of opportunities low to high whose line fits, assuming a line grows with its end; low when none does.
+        private (int Best, TextLine Line) StepBack(Paragraph paragraph, int start, int low, int high)
+        {
+            LineBreakOpportunity[] opportunities = paragraph.Opportunities;
+            TextLine? fitting = null;
+            while (low < high)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int middle = low + ((high - low + 1) >>> 1);
+                TextLine line = Build(paragraph, start, opportunities[middle].Index, emergency: false);
+                if (line.Width <= _limit)
+                {
+                    (low, fitting) = (middle, line);
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            return (low, fitting ?? Build(paragraph, start, opportunities[low].Index, emergency: false));
+        }
+
         // The end of the last grapheme cluster of [start, end) that fits on the line, at least the first one's.
         private int LastFittingCluster(Paragraph paragraph, int start, int end)
         {
@@ -611,7 +645,7 @@ public sealed class TextBlock
         }
 
         private bool Fits(Paragraph paragraph, int start, int end) =>
-            Position(paragraph, ContentEnd(start, end)) - Position(paragraph, start) <= _limit;
+            Position(paragraph, ContentEnd(paragraph, start, end)) - Position(paragraph, start) <= _limit;
 
         // Where index x of the paragraph's text is on an unbroken line of it, by the items' own advances.
         private static double Position(Paragraph paragraph, int x)
@@ -647,15 +681,8 @@ public sealed class TextBlock
             return low;
         }
 
-        private int ContentEnd(int start, int end)
-        {
-            while (end > start && IsTrailingSpace(text[end - 1]))
-            {
-                end--;
-            }
-
-            return end;
-        }
+        private static int ContentEnd(Paragraph paragraph, int start, int end) =>
+            Math.Max(start, paragraph.SpaceStart[end - paragraph.Range.Start]);
 
         private int SeparatorStart(int start, int end)
         {
@@ -670,7 +697,7 @@ public sealed class TextBlock
         private TextLine Build(Paragraph paragraph, int start, int end, bool emergency)
         {
             int runEnd = SeparatorStart(start, end);
-            int contentEnd = ContentEnd(start, end);
+            int contentEnd = ContentEnd(paragraph, start, end);
             Item[] items = paragraph.Items;
             _runs.Clear();
             double x = 0;
@@ -690,6 +717,7 @@ public sealed class TextBlock
                         int pieceStart = Math.Max(runStart, item.Start);
                         int pieceEnd = Math.Min(runStop, item.End);
                         GlyphRun glyphs = item.Piece(text, pieceStart, pieceEnd, budget, cancellationToken);
+                        budget.SpendOperations(glyphs.Glyphs.Length + 1);
                         double advance = 0;
                         foreach (ShapedGlyph glyph in glyphs.Glyphs.Span)
                         {

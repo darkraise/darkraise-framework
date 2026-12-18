@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging;
 using Darkraise.Text.Unicode;
 
 namespace Darkraise.Text.Shaping.OpenType;
@@ -263,9 +264,13 @@ internal static class ContextLookups
             }
 
             buffer.MoveTo(positions[idx]);
+
+            // HarfBuzz stops applying nested lookups here and goes on; a cap reached fails the call (shaping plan D11).
             if (buffer.MaxOperations <= 0)
             {
-                break;
+                throw new ImageLimitExceededException(
+                    "Shaping took more operations than ShapingLimits.MaxOperationFactor allows."
+                );
             }
 
             if (!c.Recurse(c.Table.UInt16(record + 2)))
@@ -443,20 +448,26 @@ internal static class ContextLookups
 
     // Context::dispatch for hb_would_apply_context_t. Formats 2 and 3 do not check the first glyph's coverage: the
     // lookup's digest stands in for it.
-    public static bool WouldApplyContext(TableReader table, int subtable, ReadOnlySpan<int> glyphs)
+    public static bool WouldApplyContext(TableReader table, int subtable, ReadOnlySpan<int> glyphs, ShapingBuffer budget)
     {
         switch (table.UInt16(subtable))
         {
             case 1:
             {
                 int index = new Coverage(table, OffsetFrom(table, subtable, subtable + 2)).GetIndex(glyphs[0]);
-                return WouldApplyRuleSet(table, OffsetArrayItem(table, subtable, subtable + 4, index), glyphs, MatchFunc.Glyph);
+                return WouldApplyRuleSet(
+                    table,
+                    OffsetArrayItem(table, subtable, subtable + 4, index),
+                    glyphs,
+                    MatchFunc.Glyph,
+                    budget
+                );
             }
             case 2:
             {
                 var classDef = new ClassDefinition(table, OffsetFrom(table, subtable, subtable + 4));
                 int ruleSet = OffsetArrayItem(table, subtable, subtable + 6, classDef.GetClass(glyphs[0]));
-                return WouldApplyRuleSet(table, ruleSet, glyphs, new MatchFunc(MatchKind.Class, classDef));
+                return WouldApplyRuleSet(table, ruleSet, glyphs, new MatchFunc(MatchKind.Class, classDef), budget);
             }
             case 3:
                 return WouldMatchInput(
@@ -472,7 +483,13 @@ internal static class ContextLookups
     }
 
     // ChainContext::dispatch for hb_would_apply_context_t, as WouldApplyContext.
-    public static bool WouldApplyChainContext(TableReader table, int subtable, ReadOnlySpan<int> glyphs, bool zeroContext)
+    public static bool WouldApplyChainContext(
+        TableReader table,
+        int subtable,
+        ReadOnlySpan<int> glyphs,
+        bool zeroContext,
+        ShapingBuffer budget
+    )
     {
         switch (table.UInt16(subtable))
         {
@@ -484,14 +501,15 @@ internal static class ContextLookups
                     OffsetArrayItem(table, subtable, subtable + 4, index),
                     glyphs,
                     zeroContext,
-                    MatchFunc.Glyph
+                    MatchFunc.Glyph,
+                    budget
                 );
             }
             case 2:
             {
                 var input = new ClassDefinition(table, OffsetFrom(table, subtable, subtable + 6));
                 int ruleSet = OffsetArrayItem(table, subtable, subtable + 10, input.GetClass(glyphs[0]));
-                return WouldApplyChainRuleSet(table, ruleSet, glyphs, zeroContext, new MatchFunc(MatchKind.Class, input));
+                return WouldApplyChainRuleSet(table, ruleSet, glyphs, zeroContext, new MatchFunc(MatchKind.Class, input), budget);
             }
             case 3:
             {
@@ -513,9 +531,16 @@ internal static class ContextLookups
         }
     }
 
-    private static bool WouldApplyRuleSet(TableReader table, int ruleSet, ReadOnlySpan<int> glyphs, MatchFunc match)
+    private static bool WouldApplyRuleSet(
+        TableReader table,
+        int ruleSet,
+        ReadOnlySpan<int> glyphs,
+        MatchFunc match,
+        ShapingBuffer budget
+    )
     {
         int numRules = ruleSet == 0 ? 0 : table.UInt16(ruleSet);
+        budget.ConsumeOperations(numRules);
         for (int i = 0; i < numRules; i++)
         {
             int rule = OffsetFrom(table, ruleSet, ruleSet + 2 + (2 * i));
@@ -533,10 +558,12 @@ internal static class ContextLookups
         int ruleSet,
         ReadOnlySpan<int> glyphs,
         bool zeroContext,
-        MatchFunc match
+        MatchFunc match,
+        ShapingBuffer budget
     )
     {
         int numRules = ruleSet == 0 ? 0 : table.UInt16(ruleSet);
+        budget.ConsumeOperations(numRules);
         for (int i = 0; i < numRules; i++)
         {
             ChainRule rule = ReadChainRule(table, OffsetFrom(table, ruleSet, ruleSet + 2 + (2 * i)));

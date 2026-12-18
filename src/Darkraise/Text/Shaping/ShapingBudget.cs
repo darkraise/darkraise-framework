@@ -55,4 +55,14 @@ internal sealed class ShapingBudget
 
         Glyphs -= count;
     }
+
+    public void SpendOperations(long count)
+    {
+        if (count > Operations)
+        {
+            throw new ImageLimitExceededException("Shaping took more operations than ShapingLimits.MaxOperationFactor allows.");
+        }
+
+        Operations -= count;
+    }
 }

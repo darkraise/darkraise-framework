@@ -217,6 +217,18 @@ public sealed class TextBlockTests
         Assert.Empty(TextBlock.Create("", [], BidiDirection.Auto).BreakLines(10));
     }
 
+    // No break follows an opening bracket and its spaces, so at width 0 each space is a cluster tried against the line: the
+    // trailing white space is found in constant time, where a scan back over it made the call quadratic.
+    [Fact]
+    public void A_bracket_and_a_long_run_of_spaces_break_in_linear_time()
+    {
+        string text = "(" + new string(' ', 100_000) + "abc";
+
+        IReadOnlyList<TextLine> lines = Block(text).BreakLines(0);
+
+        Assert.Equal([1, 100_000, 1, 1, 1], lines.Select(line => line.Length));
+    }
+
     private static TextBlock Block(string text, ShapingFont? font = null, BidiDirection direction = BidiDirection.LeftToRight) =>
         TextBlock.Create(text, [new TextStyleRun(0, text.Length, new FontFallback([font ?? Font]), 10, [], null)], direction);
 

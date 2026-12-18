@@ -206,7 +206,7 @@ public sealed class ShapingFont
     }
 
     // The deltas at the instance's location: GDEF's ItemVariationStore through the font module's reader, its region
-    // pass under the token. A store that is damaged or passes the load budget is left out with a warning, and its
+    // pass under the token. A store that is damaged or passes the table's budget is left out with a warning, and its
     // VariationIndex tables and ConditionValue conditions then read a delta of 0, as with no store.
     private VariationDeltas CreateDeltas(TableReader gdef, List<ShapingWarning> warnings, CancellationToken cancellationToken)
     {
@@ -232,9 +232,14 @@ public sealed class ShapingFont
 
         try
         {
+            // The store is held to the budget the table is checked under: MaxSanitizeFactor times the table's length.
+            var budget = new FontLimits
+            {
+                MaxDecompressedBytes = (int)Math.Min(int.MaxValue, Limits.SanitizeCap(gdef.Data.Length)),
+            };
             var store = Fonts.Variations.ItemVariationStore.Parse(
                 gdef.Data[offset..],
-                new LoadContext(FontLimits.Default, cancellationToken)
+                new LoadContext(budget, cancellationToken)
             );
             return new VariationDeltas(coords, store, store.GetScales(rounded, cancellationToken));
         }

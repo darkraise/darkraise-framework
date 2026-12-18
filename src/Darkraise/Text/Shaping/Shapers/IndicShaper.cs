@@ -298,7 +298,7 @@ internal sealed class IndicShaper : ComplexShaper
         {
             if (info[i].ShaperPosition == OtPosition.BaseC)
             {
-                info[i].ShaperPosition = ConsonantPositionFromFace(indicPlan, info[i].Codepoint, virama, font);
+                info[i].ShaperPosition = ConsonantPositionFromFace(indicPlan, info[i].Codepoint, virama, font, buffer);
             }
         }
     }
@@ -307,25 +307,35 @@ internal sealed class IndicShaper : ComplexShaper
     // Virama,Consonant. However, some broken fonts (like Free Sans) simply copied lookups from old-spec to new-spec
     // without modification, and Uniscribe seems to respect those lookups, so both sequences are matched. Vatu is done
     // as well, for https://github.com/harfbuzz/harfbuzz/issues/1587.
-    private static byte ConsonantPositionFromFace(IndicPlan indicPlan, int consonant, int virama, ShapingFont font)
+    private static byte ConsonantPositionFromFace(
+        IndicPlan indicPlan,
+        int consonant,
+        int virama,
+        ShapingFont font,
+        ShapingBuffer buffer
+    )
     {
         ReadOnlySpan<int> glyphs = [virama, consonant, virama];
         if (
-            indicPlan.Blwf.WouldSubstitute(glyphs[..2], font)
-            || indicPlan.Blwf.WouldSubstitute(glyphs[1..], font)
-            || indicPlan.Vatu.WouldSubstitute(glyphs[..2], font)
-            || indicPlan.Vatu.WouldSubstitute(glyphs[1..], font)
+            indicPlan.Blwf.WouldSubstitute(glyphs[..2], font, buffer)
+            || indicPlan.Blwf.WouldSubstitute(glyphs[1..], font, buffer)
+            || indicPlan.Vatu.WouldSubstitute(glyphs[..2], font, buffer)
+            || indicPlan.Vatu.WouldSubstitute(glyphs[1..], font, buffer)
         )
         {
             return OtPosition.BelowC;
         }
 
-        if (indicPlan.Pstf.WouldSubstitute(glyphs[..2], font) || indicPlan.Pstf.WouldSubstitute(glyphs[1..], font))
+        if (
+            indicPlan.Pstf.WouldSubstitute(glyphs[..2], font, buffer) || indicPlan.Pstf.WouldSubstitute(glyphs[1..], font, buffer)
+        )
         {
             return OtPosition.PostC;
         }
 
-        if (indicPlan.Pref.WouldSubstitute(glyphs[..2], font) || indicPlan.Pref.WouldSubstitute(glyphs[1..], font))
+        if (
+            indicPlan.Pref.WouldSubstitute(glyphs[..2], font, buffer) || indicPlan.Pref.WouldSubstitute(glyphs[1..], font, buffer)
+        )
         {
             return OtPosition.PostC;
         }
@@ -420,8 +430,8 @@ internal sealed class IndicShaper : ComplexShaper
                     config.RephMode == RephMode.Explicit ? info[start + 2].Codepoint : 0,
                 ];
                 if (
-                    indicPlan.Rphf.WouldSubstitute(glyphs[..2], font)
-                    || (config.RephMode == RephMode.Explicit && indicPlan.Rphf.WouldSubstitute(glyphs, font))
+                    indicPlan.Rphf.WouldSubstitute(glyphs[..2], font, buffer)
+                    || (config.RephMode == RephMode.Explicit && indicPlan.Rphf.WouldSubstitute(glyphs, font, buffer))
                 )
                 {
                     limit += 2;
@@ -763,7 +773,7 @@ internal sealed class IndicShaper : ComplexShaper
             for (int i = baseIndex + 1; i + prefLength - 1 < end; i++)
             {
                 ReadOnlySpan<int> glyphs = [info[i].Codepoint, info[i + 1].Codepoint];
-                if (indicPlan.Pref.WouldSubstitute(glyphs, font))
+                if (indicPlan.Pref.WouldSubstitute(glyphs, font, buffer))
                 {
                     for (int j = 0; j < prefLength; j++)
                     {
@@ -1277,12 +1287,13 @@ internal sealed class IndicShaper : ComplexShaper
     {
         private readonly (int Start, int End) _lookups = map.GetStageLookups(0, map.GetFeatureStage(0, tag));
 
-        public bool WouldSubstitute(ReadOnlySpan<int> glyphs, ShapingFont font)
+        public bool WouldSubstitute(ReadOnlySpan<int> glyphs, ShapingFont font, ShapingBuffer buffer)
         {
             List<FeatureMap.LookupMap> lookups = map.Lookups[0];
             for (int i = _lookups.Start; i < _lookups.End; i++)
             {
-                if (LookupApplier.WouldSubstitute(font, lookups[i].Index, glyphs, zeroContext))
+                buffer.ConsumeOperations(1);
+                if (LookupApplier.WouldSubstitute(font, lookups[i].Index, glyphs, zeroContext, buffer))
                 {
                     return true;
                 }

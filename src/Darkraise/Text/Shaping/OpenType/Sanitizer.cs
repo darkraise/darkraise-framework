@@ -96,7 +96,8 @@ internal sealed class Sanitizer
                 continue;
             }
 
-            return sane ? sanitizer._data : null;
+            // A bare null would convert through byte[] to an empty table, and the caller would miss the drop.
+            return sane ? sanitizer._data : (ReadOnlyMemory<byte>?)null;
         }
     }
 

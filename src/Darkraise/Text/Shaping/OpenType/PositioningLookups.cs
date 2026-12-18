@@ -781,7 +781,7 @@ internal static class PositioningLookups
         int offset = table.UInt16(field);
         return offset == 0 || !c.ApplySanitizer.Offset16(field, anchor, GlyphDefinitionTable.SanitizeDevice)
             ? 0
-            : c.Font.Deltas.GetDeviceDelta(table, anchor + offset);
+            : c.Font.Deltas.GetDeviceDelta(table, anchor + offset, c.Buffer);
     }
 
     // The number of 16-bit values a ValueRecord of the format holds.
@@ -893,7 +893,7 @@ internal static class PositioningLookups
             return 0;
         }
 
-        return c.Font.Deltas.GetDeviceDelta(table, valueBase + offset);
+        return c.Font.Deltas.GetDeviceDelta(table, valueBase + offset, c.Buffer);
     }
 
     // GPOS::position_finish_offsets: attached glyphs (cursive and mark) take the offsets of the glyphs they attach to,

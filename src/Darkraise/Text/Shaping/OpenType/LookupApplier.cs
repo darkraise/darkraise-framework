@@ -32,7 +32,13 @@ internal static class LookupApplier
     }
 
     // hb_ot_layout_lookup_would_substitute: whether a GSUB lookup would substitute the glyphs as its whole input.
-    public static bool WouldSubstitute(ShapingFont font, int lookupIndex, ReadOnlySpan<int> glyphs, bool zeroContext)
+    public static bool WouldSubstitute(
+        ShapingFont font,
+        int lookupIndex,
+        ReadOnlySpan<int> glyphs,
+        bool zeroContext,
+        ShapingBuffer budget
+    )
     {
         LayoutTable gsub = font.Gsub;
         if ((uint)lookupIndex >= (uint)gsub.LookupCount || glyphs.IsEmpty)
@@ -40,7 +46,7 @@ internal static class LookupApplier
             return false;
         }
 
-        if (!gsub.GetLookupDigest(lookupIndex, SubstitutionLookups.CollectCoverage).MayHave((uint)glyphs[0]))
+        if (!gsub.GetLookupDigest(lookupIndex, SubstitutionLookups.CollectCoverage, budget).MayHave((uint)glyphs[0]))
         {
             return false;
         }
@@ -50,7 +56,7 @@ internal static class LookupApplier
         int type = gsub.GetLookupType(lookup);
         for (int i = 0; i < gsub.GetSubtableCount(lookup); i++)
         {
-            if (SubstitutionLookups.WouldApply(table, type, gsub.GetSubtableOffset(lookup, i), glyphs, zeroContext))
+            if (SubstitutionLookups.WouldApply(table, type, gsub.GetSubtableOffset(lookup, i), glyphs, zeroContext, budget))
             {
                 return true;
             }

@@ -64,7 +64,7 @@ internal sealed class GlyphDefinitionTable
             for (int i = 0; i < count; i++)
             {
                 int coverage = (int)table.UInt32(markGlyphSetsOffset + 4 + (4 * i));
-                new Coverage(table, coverage == 0 ? 0 : markGlyphSetsOffset + coverage).Collect(ref markGlyphSets[i]);
+                _ = new Coverage(table, coverage == 0 ? 0 : markGlyphSetsOffset + coverage).Collect(ref markGlyphSets[i]);
             }
         }
 

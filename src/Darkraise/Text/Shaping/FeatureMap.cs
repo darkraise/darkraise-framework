@@ -627,7 +627,7 @@ internal sealed class FeatureMapBuilder
     {
         LayoutTable layout = _tables[table];
         int lookupCount = layout.LookupCount;
-        int feature = layout.FeatureOffset(featureIndex, variationsIndex);
+        int feature = layout.FeatureOffset(featureIndex, variationsIndex, budget);
         int count = layout.GetFeatureLookupCount(feature);
         budget.ConsumeOperations(count);
         for (int i = 0; i < count; i++)

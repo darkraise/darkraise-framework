@@ -160,12 +160,21 @@ internal static class SubstitutionLookups
 
     // SubstLookupSubTable::dispatch for hb_would_apply_context_t: whether the subtable would substitute the glyphs, all
     // of them its input; zeroContext refuses chained rules with backtrack or lookahead.
-    public static bool WouldApply(TableReader table, int type, int subtable, ReadOnlySpan<int> glyphs, bool zeroContext)
+    public static bool WouldApply(
+        TableReader table,
+        int type,
+        int subtable,
+        ReadOnlySpan<int> glyphs,
+        bool zeroContext,
+        ShapingBuffer budget
+    )
     {
         if (subtable == 0)
         {
             return false;
         }
+
+        budget.ConsumeOperations(1);
 
         int format = table.UInt16(subtable);
         switch (type)
@@ -186,6 +195,7 @@ internal static class SubstitutionLookups
                 // LigatureSet::would_apply and Ligature::would_apply: the same glyphs as one ligature's components.
                 int ligatureSet = ContextLookups.OffsetArrayItem(table, subtable, subtable + 4, index);
                 int count = ligatureSet == 0 ? 0 : table.UInt16(ligatureSet);
+                budget.ConsumeOperations(count);
                 for (int i = 0; i < count; i++)
                 {
                     int ligature = ContextLookups.OffsetFrom(table, ligatureSet, ligatureSet + 2 + (2 * i));
@@ -210,15 +220,15 @@ internal static class SubstitutionLookups
                 return false;
             }
             case Context:
-                return ContextLookups.WouldApplyContext(table, subtable, glyphs);
+                return ContextLookups.WouldApplyContext(table, subtable, glyphs, budget);
             case ChainContext:
-                return ContextLookups.WouldApplyChainContext(table, subtable, glyphs, zeroContext);
+                return ContextLookups.WouldApplyChainContext(table, subtable, glyphs, zeroContext, budget);
             case Extension when format == 1:
             {
                 long target = subtable + (long)table.UInt32(subtable + 4);
                 return target != subtable
                     && target <= int.MaxValue
-                    && WouldApply(table, table.UInt16(subtable + 2), (int)target, glyphs, zeroContext);
+                    && WouldApply(table, table.UInt16(subtable + 2), (int)target, glyphs, zeroContext, budget);
             }
             default:
                 return false;
@@ -227,11 +237,11 @@ internal static class SubstitutionLookups
 
     // hb_collect_coverage_context_t over one subtable, the accelerator's digest: the coverage of its first glyph; a
     // format the dispatch does not know adds nothing.
-    public static void CollectCoverage(TableReader table, int type, int subtable, ref SetDigest digest)
+    public static int CollectCoverage(TableReader table, int type, int subtable, ref SetDigest digest)
     {
         if (subtable == 0)
         {
-            return;
+            return 0;
         }
 
         int format = table.UInt16(subtable);
@@ -243,28 +253,24 @@ internal static class SubstitutionLookups
             case Ligature when format == 1:
             case ReverseChainSingle when format == 1:
             case Context or ChainContext when format is 1 or 2:
-                FirstCoverage(table, subtable).Collect(ref digest);
-                break;
+                return FirstCoverage(table, subtable).Collect(ref digest);
             case Context when format == 3:
-                new Coverage(table, ContextLookups.OffsetFrom(table, subtable, subtable + 6)).Collect(ref digest);
-                break;
+                return new Coverage(table, ContextLookups.OffsetFrom(table, subtable, subtable + 6)).Collect(ref digest);
             case ChainContext when format == 3:
             {
                 int input = subtable + 4 + (2 * table.UInt16(subtable + 2));
                 int first = table.UInt16(input) == 0 ? 0 : ContextLookups.OffsetFrom(table, subtable, input + 2);
-                new Coverage(table, first).Collect(ref digest);
-                break;
+                return new Coverage(table, first).Collect(ref digest);
             }
             case Extension when format == 1:
             {
                 long target = subtable + (long)table.UInt32(subtable + 4);
-                if (target != subtable && target <= int.MaxValue)
-                {
-                    CollectCoverage(table, table.UInt16(subtable + 2), (int)target, ref digest);
-                }
-
-                break;
+                return target != subtable && target <= int.MaxValue
+                    ? CollectCoverage(table, table.UInt16(subtable + 2), (int)target, ref digest)
+                    : 0;
             }
+            default:
+                return 0;
         }
     }
 

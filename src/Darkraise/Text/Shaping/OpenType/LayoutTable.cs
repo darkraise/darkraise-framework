@@ -8,7 +8,8 @@ using System.Runtime.CompilerServices;
 
 namespace Darkraise.Text.Shaping.OpenType;
 
-internal delegate void CoverageCollector(TableReader table, int type, int subtable, ref SetDigest digest);
+// Returns the coverage entries it visited.
+internal delegate int CoverageCollector(TableReader table, int type, int subtable, ref SetDigest digest);
 
 // The script, language system, feature and lookup lists of GSUB or GPOS (GSUBGPOS version 1), read after HarfBuzz's
 // sanitizer. Indices follow HarfBuzz: NotFound (0xFFFF) names the Null script or the default language system, and a
@@ -124,8 +125,9 @@ internal sealed class LayoutTable
     public uint GetFeatureTag(int feature) =>
         feature == NotFound || feature >= FeatureCount ? 0 : _table.UInt32(_featureList + 2 + (6 * feature));
 
-    // GSUBGPOS::get_feature_variation: the feature a FeatureVariations record substitutes, else the listed one.
-    public int FeatureOffset(int feature, int variationsIndex)
+    // GSUBGPOS::get_feature_variation: the feature a FeatureVariations record substitutes, else the listed one; the
+    // substitutions scanned are charged to the plan's budget.
+    public int FeatureOffset(int feature, int variationsIndex, ShapingBuffer budget)
     {
         if (variationsIndex != NoVariations && FeatureVariationsOffset != 0)
         {
@@ -140,10 +142,13 @@ internal sealed class LayoutTable
                     int substitution = table + 6 + (6 * i);
                     if (_table.UInt16(substitution) == feature)
                     {
+                        budget.ConsumeOperations(i + 1);
                         int alternate = (int)_table.UInt32(substitution + 2);
                         return alternate == 0 ? 0 : table + alternate;
                     }
                 }
+
+                budget.ConsumeOperations(count);
             }
         }
 
@@ -152,7 +157,9 @@ internal sealed class LayoutTable
 
     // FeatureVariations::find_index: the first record whose condition set holds at the font's coordinates, or
     // NoVariations. A Null condition set holds everywhere. The conditions were sanitized with their depth bounded, and
-    // evaluating them reaches no condition the sanitizer did not, so the sanitize budget bounds this work too.
+    // evaluating them reaches no condition the sanitizer did not, so the sanitize budget bounds this work too. A
+    // ConditionValue's delta is read once per index: each store row costs its regions once, so the store's own size
+    // bounds that work.
     public int FindVariationsIndex(VariationDeltas deltas, CancellationToken cancellationToken)
     {
         if (FeatureVariationsOffset == 0)
@@ -160,12 +167,13 @@ internal sealed class LayoutTable
             return NoVariations;
         }
 
+        var walk = new ConditionWalk(deltas, cancellationToken);
         uint count = _table.UInt32(FeatureVariationsOffset + 4);
         for (int i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             int set = (int)_table.UInt32(FeatureVariationsOffset + 8 + (8 * i));
-            if (set == 0 || EvaluateConditionSet(FeatureVariationsOffset + set, deltas))
+            if (set == 0 || EvaluateConditionSet(FeatureVariationsOffset + set, walk))
             {
                 return i;
             }
@@ -190,13 +198,13 @@ internal sealed class LayoutTable
     public int GetFeatureLookupIndex(int featureOffset, int i) => _table.UInt16(featureOffset + 4 + (2 * i));
 
     // ConditionSet::evaluate: every condition holds; a Null condition is the Null Condition, of format 0, which fails.
-    private bool EvaluateConditionSet(int set, VariationDeltas deltas)
+    private bool EvaluateConditionSet(int set, ConditionWalk walk)
     {
         int count = _table.UInt16(set);
         for (int i = 0; i < count; i++)
         {
             int condition = (int)_table.UInt32(set + 2 + (4 * i));
-            if (!EvaluateCondition(condition == 0 ? 0 : set + condition, deltas))
+            if (!EvaluateCondition(condition == 0 ? 0 : set + condition, walk))
             {
                 return false;
             }
@@ -207,12 +215,15 @@ internal sealed class LayoutTable
 
     // Condition::evaluate: an axis range (format 1), a value from the GDEF store (2), and, or (3, 4) and not (5); any other
     // format, and the Null condition at 0, is false.
-    private bool EvaluateCondition(int condition, VariationDeltas deltas)
+    private bool EvaluateCondition(int condition, ConditionWalk walk)
     {
         if (condition == 0)
         {
             return false;
         }
+
+        walk.Step();
+        VariationDeltas deltas = walk.Deltas;
 
         switch (_table.UInt16(condition))
         {
@@ -225,7 +236,7 @@ internal sealed class LayoutTable
             case 2:
             {
                 // C++ adds the float delta to an int: truncation toward zero.
-                int value = (int)(_table.Int16(condition + 2) + deltas[_table.UInt32(condition + 4)]);
+                int value = (int)(_table.Int16(condition + 2) + walk.GetDelta(_table.UInt32(condition + 4)));
                 return value > 0;
             }
             case 3:
@@ -235,7 +246,7 @@ internal sealed class LayoutTable
                 int count = _table.UInt8(condition + 2);
                 for (int i = 0; i < count; i++)
                 {
-                    if (EvaluateCondition(Offset24(condition, condition + 3 + (3 * i)), deltas) == any)
+                    if (EvaluateCondition(Offset24(condition, condition + 3 + (3 * i)), walk) == any)
                     {
                         return any;
                     }
@@ -244,7 +255,7 @@ internal sealed class LayoutTable
                 return !any;
             }
             case 5:
-                return !EvaluateCondition(Offset24(condition, condition + 2), deltas);
+                return !EvaluateCondition(Offset24(condition, condition + 2), walk);
             default:
                 return false;
         }
@@ -307,8 +318,9 @@ internal sealed class LayoutTable
         return offset == 0 ? 0 : _lookupList + offset;
     }
 
-    // The union of the coverage digests of a lookup's subtables, collected once per lookup by the table's own collector.
-    public SetDigest GetLookupDigest(int lookupIndex, CoverageCollector collect)
+    // The union of the coverage digests of a lookup's subtables, collected once per lookup by the table's own collector,
+    // the entries visited charged to the call that collects it.
+    public SetDigest GetLookupDigest(int lookupIndex, CoverageCollector collect, ShapingBuffer budget)
     {
         StrongBox<SetDigest>?[] digests =
             Volatile.Read(ref _lookupDigests)
@@ -325,7 +337,7 @@ internal sealed class LayoutTable
         int type = GetLookupType(lookup);
         for (int i = 0; i < GetSubtableCount(lookup); i++)
         {
-            collect(_table, type, GetSubtableOffset(lookup, i), ref digest);
+            budget.ConsumeOperations(1 + collect(_table, type, GetSubtableOffset(lookup, i), ref digest));
         }
 
         Volatile.Write(ref digests[lookupIndex], new StrongBox<SetDigest>(digest));
@@ -676,6 +688,34 @@ internal sealed class LayoutTable
         {
             int offset = s.UInt16(lookup + 6 + (2 * index));
             return offset != 0 && s.UInt16(lookup + offset) == 1 ? s.UInt16(lookup + offset + 2) : 0;
+        }
+    }
+
+    // The state of one FeatureVariations evaluation: the deltas read so far and a token check per 4,096 conditions.
+    private sealed class ConditionWalk(VariationDeltas deltas, CancellationToken cancellationToken)
+    {
+        private readonly Dictionary<uint, float> _read = [];
+        private int _steps;
+
+        public VariationDeltas Deltas => deltas;
+
+        public void Step()
+        {
+            if ((++_steps & 4_095) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+
+        public float GetDelta(uint varIdx)
+        {
+            if (!_read.TryGetValue(varIdx, out float delta))
+            {
+                delta = deltas.GetDelta(varIdx, null);
+                _read.Add(varIdx, delta);
+            }
+
+            return delta;
         }
     }
 }

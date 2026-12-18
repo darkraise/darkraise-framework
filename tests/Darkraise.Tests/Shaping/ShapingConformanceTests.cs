@@ -116,11 +116,11 @@ public sealed partial class ShapingConformanceTests
         );
     }
 
-    // The difference from HarfBuzz's expectation, or null.
-    private static string? Check(ShapingCase c)
+    // The difference from HarfBuzz's expectation, or null; the font comes from `fonts`, by default the theory's own.
+    internal static string? Check(ShapingCase c, ConcurrentDictionary<string, ShapingFont>? fonts = null)
     {
         HbOptions options = HbOptions.Parse(c.Options);
-        ShapingFont font = FontFor(c, options);
+        ShapingFont font = FontFor(c, options, fonts ?? Fonts);
 
         var text = new StringBuilder();
         foreach (int cp in c.Before)
@@ -265,11 +265,15 @@ public sealed partial class ShapingConformanceTests
         return tag;
     }
 
-    private static ShapingFont FontFor(ShapingCase c, HbOptions options)
+    // Creates the case's font in `fonts` unless it is there, without shaping with it.
+    internal static void AddFont(ShapingCase c, ConcurrentDictionary<string, ShapingFont> fonts) =>
+        FontFor(c, HbOptions.Parse(c.Options), fonts);
+
+    private static ShapingFont FontFor(ShapingCase c, HbOptions options, ConcurrentDictionary<string, ShapingFont> fonts)
     {
         string path = ShapingCorpus.Path(c.Corpus, c.Font!);
         string variations = options.Value("--variations") ?? "";
-        return Fonts.GetOrAdd(
+        return fonts.GetOrAdd(
             $"{path}#{c.FaceIndex}#{variations}",
             _ =>
             {
