@@ -1,4 +1,4 @@
-# Imaging wave A handoff 65 — 2026-12-18
+# Imaging wave A handoff 66 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -10,28 +10,33 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `feat(shaping): add variations, kern and fallbacks`; nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-45 done; next phase 46 (shaping phase 9).
+  `feat(shaping): add the Arabic and Hebrew shapers`; nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-46 done; next phase 47 (shaping phase 10).
   AVIF, HEIC and JPEG XL each have a verify report and stay open until the owner accepts it.
-- Shaping plan `docs/dforge/plans/2026-12-16-text-shaping.md`: phases 1-8 done; next phase 9: Arabic and Hebrew
-  (`Shaping/Shapers/`: the Arabic family with `stch`, the fallback presentation-form writer for fonts without `GSUB`,
-  Hebrew); D2's note: Arabic joining types and the fallback tables (`gen-arabic-table.py`) are phase 9's, extending
-  `tools/unicode/generate.py`. Check `test "FullyQualifiedName~Shaping"`, group `arabic` passing (new `Arabic`
-  theory in `ShapingConformanceTests`, as `Extended` was added).
+- Shaping plan `docs/dforge/plans/2026-12-16-text-shaping.md`: phases 1-9 done; next phase 10: Indic, Khmer, Myanmar
+  (`Shaping/Shapers/`: the Ragel syllable machines as state tables with a small driver, the header naming the `.rl`
+  source; reordering; dotted circle; `hb-ot-shaper-syllabic.cc`; the Indic tables are already generated in
+  `Text/Unicode/Data/IndicCategoryTable.g.cs` and `IndicCategories.g.cs`, read through
+  `UnicodeProperties.GetIndicCategories`). Check `test "FullyQualifiedName~Shaping"`, group `indic` passing (new
+  `Indic` theory in `ShapingConformanceTests`, as `Arabic` was added; `indic` has 36 commit and 278 nightly cases).
 - Owner choices taken in this run (shaping plan Log): 1 (phase 1, floor names the corpus's kern formats), 2 (a `*` case
   may reach a shaping cap), 3 (fonts without outline tables load as `FontFormat.NoOutlines`).
-- Phase 8's pieces: `ShapingFont` (2.14 coordinates, `Deltas`, `GsubVariations`/`GposVariations`, `Kern`),
-  `OpenType/VariationDeltas`, `OpenType/KernTable`, `GlyphMetrics` (one per `Shape` call, on `ShapingBuffer.Metrics`),
-  `ShapingFallback`; font module: `MetricWork`, `ExtentBox`, the `InstanceData`/`FontInstance` metric overloads.
-- HarfBuzz 11.4.5 sources: archive
-  `~/.cache/darkraise-conformance/0f052eb4ab01d8bae98ba971c954becb32be57d7250f18af343b1d27892e03fa-harfbuzz-11.4.5.tar.xz`;
-  extract with `tar -xJf … --wildcards 'harfbuzz-11.4.5/src/hb-*' 'harfbuzz-11.4.5/src/OT/*'` into the scratchpad
-  (`hb-ot-shaper-arabic.cc`, `hb-ot-shaper-arabic-fallback.hh`, `hb-ot-shaper-arabic-joining-list.hh`,
-  `hb-ot-shaper-hebrew.cc`, `gen-arabic-table.py` from the archive's `src/`).
+- Phase 9's pieces: `Shapers/ArabicShaper.cs` (`CreatePlan`, `SetupMasks`, `HasArabicJoining` static for phase 11's
+  USE), `Shapers/ArabicFallback.cs` (synthesized GSUB run by `LookupApplier.SubstituteSynthesized`),
+  `Shapers/HebrewShaper.cs`; `ShaperSelection.For` maps Arabic and Hebrew, everything else still to the default shaper.
+  The shaper hooks are on `ComplexShaper` (`CollectFeatures`, `OverrideFeatures`, `CreateData`, `PreprocessText`,
+  `SetupMasks`, `ReorderMarks`, `Decompose`/`Compose`, `PostprocessGlyphs`; pauses through `FeatureMapBuilder.AddGsubPause`).
+  Per-glyph shaper bytes are `GlyphInfo.ShaperCategory`/`ShaperPosition` (HarfBuzz's var2 category/auxiliary bytes);
+  `GlyphInfo.Syllable` is the syllable byte.
+- HarfBuzz 11.4.5 sources are extracted in this session's scratchpad only; re-extract: archive
+  `~/.cache/darkraise-conformance/0f052eb4ab01d8bae98ba971c954becb32be57d7250f18af343b1d27892e03fa-harfbuzz-11.4.5.tar.xz`,
+  `tar -xJf … --wildcards 'harfbuzz-11.4.5/src/hb-*' 'harfbuzz-11.4.5/src/OT/*' 'harfbuzz-11.4.5/src/gen-*'` into the
+  scratchpad (`hb-ot-shaper-indic*.{cc,hh}`, `hb-ot-shaper-indic-machine.hh` and `.rl`, `hb-ot-shaper-khmer*`,
+  `hb-ot-shaper-myanmar*`, `hb-ot-shaper-syllabic.*`).
 - Nightly shaping fonts are materialized in `tests/assets/verification/conformance/shaping-nightly/cases/`
   (git-ignored); the corpus loader is `tests/Darkraise.Tests/Shaping/ShapingCorpus.cs`, the theory
-  `ShapingConformanceTests` (`Basic`, `Gsub`, `Gpos`, `Extended`; rows from `ShapingCorpusFloorTests.PinnedGroups`;
-  `arabic` has 10 commit and 151 nightly cases).
+  `ShapingConformanceTests` (`Basic`, `Gsub`, `Gpos`, `Extended`, `Arabic`; rows from
+  `ShapingCorpusFloorTests.PinnedGroups`).
 
 ## Commands
 
@@ -47,15 +52,20 @@ csharpier format <files>
 
 ## Done and checked
 
-- Shaping phase 8: `ShapingConformanceTests` (Release, both gates) 22 of 22 (`extended` 136 commit and 158 nightly
-  cases, 97 of which failed before the phase); `KernTableTests` 4 of 4; the wider command above 3,372 of 3,373 plus 3
-  of 3 on the framework host, the one failure the known `ModuleGuardTests` one.
-- Shaping phases 1-7: as the shaping plan's Log records with their checks.
+- Shaping phase 9: `ShapingConformanceTests` (Release, both gates) 24 of 24 (`arabic` 10 commit and 151 nightly
+  cases); the Shaping and AOT filters on a fresh build 830 of 831; `CheckRegistryTests` 219 of 219; the generator's tool
+  test 10 of 10; the wider command 3,374 of 3,375 plus 3 of 3 on the framework host; the one failure each time the
+  known `ModuleGuardTests` one. The generated Arabic tables equalled HarfBuzz's `hb-ot-shaper-arabic-table.hh` in full.
+- Shaping phases 1-8: as the shaping plan's Log records with their checks.
 
 ## Not verified
 
-- VariationIndex deltas: their only cases (`text-rendering-tests/GPOS-5/2-6`) are in the `arabic` group; phase 9's
-  rows check them. `ConditionValue` and the and, or and not FeatureVariations conditions have no corpus case.
+- `ConditionValue` and the and, or and not FeatureVariations conditions have no corpus case.
+- Phase 8's unbudgeted work found by a security review (shaping plan Log, phase 9): VariationIndex delta evaluation
+  costs the store's region count uncharged, and the FeatureVariations substitution scan in plan compile is uncharged;
+  phase 13 bounds both.
+- The Arabic `stch` path past the glyph cap (copies capped one past `MaxLength`, refused by `Ensure`) has no test of its
+  own: phase 13's limits tests.
 - The `MaxMetricWork` cap, the GPOS apply-time checks, the 16-bit attachment-chain guards, long mark runs, the
   sanitizer's repair path and the GDEF blocklist have no test of their own: phase 13's `ShapingLimitsTests`,
   `ShapingMalformedTests` and peak-input tests.
@@ -82,6 +92,8 @@ csharpier format <files>
 - `ShapingBuffer` needs `Metrics = new GlyphMetrics(font, token)` (a required member) wherever one is made.
 - HarfBuzz Null objects: a Null offset reads as an all-zero structure; keep every reader guarding position 0. GPOS's
   load-time sanitize is lazy: check through `ApplyContext.ApplySanitizer` before reading past it.
+- `tools/unicode/generate.py` changes need `tools/tests/test_unicode_generate.py`'s output count raised, and
+  `UnicodeDataSizeTests` holds the tables within 5 % of 138,219 bytes (142,557 now; about 2,500 bytes of room).
 - `ushort.CompareTo(int)` boxes and throws `ArgumentException`; compare glyph ids as `int`.
 - hb-shape's `--ned`/`--no-advances` output prints pen plus offset; the harness does the same.
 - No uharfbuzz, fontTools or hb-shape on the host: inspect fonts with a short `struct` parser in the scratchpad.
@@ -90,10 +102,10 @@ csharpier format <files>
 
 ## Next
 
-1. Shaping phase 9: read the plan's D7 (Arabic family, `stch`, fallback shaping) and phase 9's Changes; extend
-   `tools/unicode/generate.py` for joining types and the fallback tables, port `hb-ot-shaper-arabic.cc` with its
-   fallback writer (GSUB single and ligature subtables for the same engine) and `hb-ot-shaper-hebrew.cc`.
-2. Add `ArabicRows()`/`Arabic` to `ShapingConformanceTests`; run the phase Check, fix what the `arabic` cases show
-   (GPOS-5 there checks VariationIndex deltas).
-3. Add `Ported` rows, run the wider command above, mark phase 9 (wave phase 46) done in both plans with its Log line
+1. Shaping phase 10: re-extract the HarfBuzz sources; read the plan's D7 and phase 10's Changes; port
+   `hb-ot-shaper-syllabic.cc`, the Indic shaper with its machine (state tables plus a driver), then Khmer and Myanmar
+   (and Myanmar Zawgyi's trivial shaper, if `ShaperKind.MyanmarZawgyi` needs one); map them in `ShaperSelection.For`.
+2. Add `IndicRows()`/`Indic` to `ShapingConformanceTests`; run the phase Check, fix what the `indic` cases show;
+   `in-house/indic-decompose/1` needs a font without `hhea`/`hmtx` to load (gap below).
+3. Add `Ported` rows, run the wider command above, mark phase 10 (wave phase 47) done in both plans with its Log line
    and commit.
