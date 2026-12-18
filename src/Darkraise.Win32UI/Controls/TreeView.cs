@@ -134,7 +134,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     // Rows whose name or description the last paint cut short (or hid); the row tooltip offers them whole.
     private readonly HashSet<TreeNode> _cutRows = new(ReferenceEqualityComparer.Instance);
-    private RowTooltip? _rowTooltip;
+    private UnfadedTooltip? _rowTooltip;
     private TreeNode? _rowTooltipNode;
 
     internal Tooltip? RowTooltipForTest => _rowTooltip;
@@ -450,7 +450,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         }
 
         string text = string.IsNullOrEmpty(node.Description) ? node.Text : $"{node.Text}\n{node.Description}";
-        _rowTooltip ??= new RowTooltip { HwndFreeOpenForTest = RowTooltipWithoutWindowForTest };
+        _rowTooltip ??= new UnfadedTooltip { HwndFreeOpenForTest = RowTooltipWithoutWindowForTest };
         if (ReferenceEquals(_rowTooltip.Target, this) && ReferenceEquals(_rowTooltipNode, node) && _rowTooltip.Text == text)
             return;
 
@@ -458,13 +458,6 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         _rowTooltip.Text = text;
         _rowTooltip.Target = this;
         _rowTooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
-    }
-
-    // Closes without the leave fade: a tooltip opened again while its window fades out would reuse that window, at
-    // the previous row's place and width.
-    private sealed class RowTooltip : Tooltip
-    {
-        protected override bool AnimateTransitions => false;
     }
 
     /// <summary>

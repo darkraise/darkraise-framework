@@ -321,6 +321,39 @@ internal static class OverlayDemos
 
         stack.Add(
             Section(
+                "Rows of a list",
+                """
+                // The author column explains itself on every row; the subject shows whole only where it is cut.
+                const float AuthorWidth = 96;
+                var list = new ListBox { Width = 360, Height = 140 };
+                list.Items.AddRange(commits.Select(c => c.Subject));
+                list.ItemTemplate = (ctx, row) =>
+                {
+                    var commit = commits[row.Index];
+                    var b = row.Bounds;
+                    ThemeRenderer.DrawText(ctx, commit.Author, row.Tokens.ForegroundMuted, b.X, b.Y, AuthorWidth, b.Height, vAlign: 1);
+                    subjectX = b.X + AuthorWidth;
+                    subjectWidth = b.Width - AuthorWidth;
+                    ThemeRenderer.DrawText(ctx, commit.Subject, row.Foreground, subjectX, b.Y, subjectWidth, b.Height, vAlign: 1, trim: true);
+                };
+                // x is in the coordinates of row.Bounds.
+                list.RowTooltipFor = (row, x) =>
+                    x < subjectX ? $"{commits[row].Author}, {commits[row].Date}"
+                    : ThemeRenderer.MeasureText(commits[row].Subject).Width > subjectWidth ? commits[row].Subject
+                    : null;
+                """,
+                CommitList(),
+                new Label
+                {
+                    Text = "Rest the pointer on an author, then on a subject: only a cut subject has a tip.",
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Rich tooltip",
                 """
                 var brush = new Button { Icon = IconKind.Brush, Variant = ButtonVariant.Ghost };
@@ -361,6 +394,46 @@ internal static class OverlayDemos
         );
 
         return stack;
+    }
+
+    private static ListBox CommitList()
+    {
+        const float AuthorWidth = 96;
+        (string Author, string Date, string Subject)[] commits =
+        [
+            ("Ada Novak", "12 Mar 2026", "Keep the selected row in view when the list is filtered"),
+            ("Ben Ortiz", "11 Mar 2026", "Fix a typo"),
+            ("Ada Novak", "9 Mar 2026", "Read the line height from the font, not from a fixed number"),
+            ("Chloe Park", "2 Mar 2026", "Add a dark icon"),
+        ];
+        float subjectX = 0;
+        float subjectWidth = 0;
+        var list = new ListBox { Width = 360, Height = 140 };
+        list.Items.AddRange(commits.Select(c => c.Subject));
+        list.ItemTemplate = (ctx, row) =>
+        {
+            var commit = commits[row.Index];
+            var b = row.Bounds;
+            ThemeRenderer.DrawText(ctx, commit.Author, row.Tokens.ForegroundMuted, b.X, b.Y, AuthorWidth, b.Height, vAlign: 1);
+            subjectX = b.X + AuthorWidth;
+            subjectWidth = b.Width - AuthorWidth;
+            ThemeRenderer.DrawText(
+                ctx,
+                commit.Subject,
+                row.Foreground,
+                subjectX,
+                b.Y,
+                subjectWidth,
+                b.Height,
+                vAlign: 1,
+                trim: true
+            );
+        };
+        list.RowTooltipFor = (row, x) =>
+            x < subjectX ? $"{commits[row].Author}, {commits[row].Date}"
+            : ThemeRenderer.MeasureText(commits[row].Subject).Width > subjectWidth ? commits[row].Subject
+            : null;
+        return list;
     }
 
     private static Control AttachTooltip(

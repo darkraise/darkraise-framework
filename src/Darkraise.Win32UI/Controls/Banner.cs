@@ -61,7 +61,7 @@ public class Banner : Panel
     // The strip's part that holds the icon and the message, while the last paint trimmed the message.
     private Rectangle? _trimmedMessageArea;
     private Point? _pointer;
-    private MessageTooltip? _messageTooltip;
+    private UnfadedTooltip? _messageTooltip;
 
     public Banner()
     {
@@ -414,7 +414,7 @@ public class Banner : Panel
             return;
         }
 
-        _messageTooltip ??= new MessageTooltip { HwndFreeOpenForTest = MessageTooltipWithoutWindowForTest };
+        _messageTooltip ??= new UnfadedTooltip { HwndFreeOpenForTest = MessageTooltipWithoutWindowForTest };
         if (ReferenceEquals(_messageTooltip.Target, this) && _messageTooltip.Text == Text)
             return;
 
@@ -422,13 +422,6 @@ public class Banner : Panel
         _messageTooltip.Text = Text;
         _messageTooltip.Target = this;
         _messageTooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
-    }
-
-    // Closes without the leave fade: a tooltip opened again while its window fades out would reuse that window, at
-    // the previous place and width.
-    private sealed class MessageTooltip : Tooltip
-    {
-        protected override bool AnimateTransitions => false;
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
