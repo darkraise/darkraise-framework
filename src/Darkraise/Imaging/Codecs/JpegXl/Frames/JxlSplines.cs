@@ -30,12 +30,16 @@ internal sealed class JxlSplines
 
     private static readonly float[] ChannelWeight = [0.0042f, 0.075f, 0.07f, .3333f];
 
+    // What one segment costs: its record and colour array, and its slot in the list (whose growth doubles it).
+    private const long SegmentBytes = 96;
+
     private readonly List<Segment> _segments = [];
     private readonly (long X, long Y)[] _startingPoints;
     private readonly int _quantizationAdjustment;
     private readonly Quantized[] _splines;
     private int[] _segmentIndices = [];
     private int[] _segmentYStart = [];
+    private long _segmentRows;
 
     private JxlSplines((long X, long Y)[] startingPoints, int quantizationAdjustment, Quantized[] splines)
     {
@@ -116,7 +120,6 @@ internal sealed class JxlSplines
         CancellationToken cancellationToken
     )
     {
-        var segmentsByY = new List<(long Y, int Index)>();
         ulong totalEstimatedArea = 0;
         var splines = new List<Spline>(_splines.Length);
         for (int i = 0; i < _splines.Length; i++)
@@ -161,17 +164,26 @@ internal sealed class JxlSplines
                 continue;
             }
 
-            SegmentsFromPoints(spline, toDraw, arcLength, ysize, segmentsByY, budget);
+            SegmentsFromPoints(spline, toDraw, arcLength, ysize, budget, cancellationToken);
         }
 
-        segmentsByY.Sort();
-        _segmentIndices = new int[segmentsByY.Count];
+        IndexSegmentsByRow(ysize, budget, cancellationToken);
+    }
+
+    // libjxl sorts (row, segment) pairs by row; segments are made in ascending order, so counting the rows and placing
+    // each segment in its rows in that order gives the same rows, each in segment order, without the pairs or the sort.
+    private void IndexSegmentsByRow(long ysize, JxlDecodeBudget budget, CancellationToken cancellationToken)
+    {
+        budget.Charge(2 * sizeof(int) * (ysize + 1), "spline segment rows");
         _segmentYStart = new int[ysize + 1];
-        for (int i = 0; i < segmentsByY.Count; i++)
+        for (int s = 0; s < _segments.Count; s++)
         {
-            _segmentIndices[i] = segmentsByY[i].Index;
-            long y = segmentsByY[i].Y;
-            if (y < ysize)
+            if ((s & 0xFFF) == 0)
+            {
+                JxlCheckpoints.Check(JxlCheckpoint.SplineSegment, s, cancellationToken);
+            }
+
+            for (int y = _segments[s].Y0; y < _segments[s].Y1; y++)
             {
                 _segmentYStart[y + 1]++;
             }
@@ -180,6 +192,21 @@ internal sealed class JxlSplines
         for (long y = 0; y < ysize; y++)
         {
             _segmentYStart[y + 1] += _segmentYStart[y];
+        }
+
+        int[] next = (int[])_segmentYStart.Clone();
+        _segmentIndices = new int[_segmentRows];
+        for (int s = 0; s < _segments.Count; s++)
+        {
+            if ((s & 0xFFF) == 0)
+            {
+                JxlCheckpoints.Check(JxlCheckpoint.SplineSegment, s, cancellationToken);
+            }
+
+            for (int y = _segments[s].Y0; y < _segments[s].Y1; y++)
+            {
+                _segmentIndices[next[y]++] = s;
+            }
         }
     }
 
@@ -227,8 +254,8 @@ internal sealed class JxlSplines
         List<((float X, float Y) Point, float Multiplier)> toDraw,
         float arcLength,
         long ysize,
-        List<(long Y, int Index)> segmentsByY,
-        JxlDecodeBudget budget
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
     )
     {
         float invArcLength = 1.0f / arcLength;
@@ -236,6 +263,11 @@ internal sealed class JxlSplines
         Span<float> color = stackalloc float[3];
         foreach (var (point, multiplier) in toDraw)
         {
+            if ((k & 0xFFF) == 0)
+            {
+                JxlCheckpoints.Check(JxlCheckpoint.SplineSegment, k, cancellationToken);
+            }
+
             float progress = MathF.Min(1.0f, (k * DesiredRenderingDistance) * invArcLength);
             k++;
             for (int c = 0; c < 3; c++)
@@ -244,7 +276,7 @@ internal sealed class JxlSplines
             }
 
             float sigma = ContinuousIdct(spline.SigmaDct, (32 - 1) * progress);
-            ComputeSegments(point, multiplier, color, sigma, ysize, segmentsByY, budget);
+            ComputeSegments(point, multiplier, color, sigma, ysize, budget);
         }
     }
 
@@ -254,7 +286,6 @@ internal sealed class JxlSplines
         ReadOnlySpan<float> color,
         float sigma,
         long ysize,
-        List<(long Y, int Index)> segmentsByY,
         JxlDecodeBudget budget
     )
     {
@@ -272,24 +303,23 @@ internal sealed class JxlSplines
         }
 
         float maximumDistance = (float)Math.Sqrt((-2 * sigma * sigma) * ((Math.Log(0.1) * DistanceExp) - MathF.Log(maxColor)));
-        var segment = new Segment(
-            center.X,
-            center.Y,
-            [color[0], color[1], color[2]],
-            1.0f / sigma,
-            .25f * sigma * intensity,
-            maximumDistance
-        );
         // libjxl indexes every row from y0 to y1; the rows at or past ysize are never drawn, so only the frame's are.
         long y0 = Math.Max(LRound(center.Y - maximumDistance), 0);
-        long y1 = Math.Min(LRound(center.Y + maximumDistance), ysize - 1) + 1;
-        budget.Charge((Math.Max(0, y1 - y0) * 16) + 40, "spline segments");
-        for (long y = y0; y < y1; y++)
-        {
-            segmentsByY.Add((y, _segments.Count));
-        }
-
-        _segments.Add(segment);
+        long y1 = Math.Max(y0, Math.Min(LRound(center.Y + maximumDistance), ysize - 1) + 1);
+        budget.Charge(SegmentBytes + ((y1 - y0) * sizeof(int)), "spline segments");
+        _segmentRows += y1 - y0;
+        _segments.Add(
+            new Segment(
+                center.X,
+                center.Y,
+                [color[0], color[1], color[2]],
+                1.0f / sigma,
+                .25f * sigma * intensity,
+                maximumDistance,
+                (int)y0,
+                (int)y1
+            )
+        );
     }
 
     // ContinuousIDCT: lane j of eight sums the products of coefficients j, j + 8, j + 16 and j + 24; the lanes are then
@@ -523,7 +553,9 @@ internal sealed class JxlSplines
         float[] Color,
         float InvSigma,
         float SigmaOver4TimesIntensity,
-        float MaximumDistance
+        float MaximumDistance,
+        int Y0,
+        int Y1
     );
 
     // QuantizedSpline: delta-of-delta control points and the quantised colour and sigma DCTs.

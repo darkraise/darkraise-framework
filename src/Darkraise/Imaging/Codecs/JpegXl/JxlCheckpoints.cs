@@ -27,6 +27,7 @@ internal enum JxlCheckpoint
     SplineRead,
     SplineCurve,
     SplinePoint,
+    SplineSegment,
     SplineRow,
     Noise,
     NoiseRow,

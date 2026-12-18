@@ -54,6 +54,7 @@ public sealed class JxlCancellationTests
             { nameof(JxlCheckpoint.PatchReference), "patches_lossless", "frames" },
             { nameof(JxlCheckpoint.PatchRow), "patches_lossless", "frames" },
             { nameof(JxlCheckpoint.SplineCurve), "animation_spline", "frames" },
+            { nameof(JxlCheckpoint.SplineSegment), "animation_spline", "frames" },
             { nameof(JxlCheckpoint.SplineRow), "animation_spline", "frames" },
         };
 
