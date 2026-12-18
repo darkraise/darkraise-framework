@@ -204,8 +204,12 @@ internal static class WebViewDemos
             view.LoadFailed += Failed;
             try
             {
+                var limit = Task.Delay(TimeSpan.FromSeconds(5));
                 start();
-                await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+                await Task.WhenAny(done.Task, limit);
+                // Images decode after Loaded: a capture waits for them too, within the same limit.
+                while (view.IsBusy && !limit.IsCompleted)
+                    await Task.Delay(50);
             }
             finally
             {

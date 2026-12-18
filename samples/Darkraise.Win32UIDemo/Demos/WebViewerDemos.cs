@@ -71,7 +71,7 @@ internal static class WebViewerDemos
 
         public Task LeaveAsync() => OpenAsync(Path.Combine(Pages, "gallery-grid.html"));
 
-        // Opens a file and waits for its load to end (at most five seconds, so a capture never hangs).
+        // Opens a file and waits for its load and its images (at most five seconds, so a capture never hangs).
         private async Task OpenAsync(string path)
         {
             var done = new TaskCompletionSource();
@@ -81,8 +81,12 @@ internal static class WebViewerDemos
             _viewer.Page.LoadFailed += Failed;
             try
             {
+                var limit = Task.Delay(TimeSpan.FromSeconds(5));
                 _viewer.Open(path);
-                await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+                await Task.WhenAny(done.Task, limit);
+                // Images decode after Loaded: a capture waits for them too, within the same limit.
+                while (_viewer.Page.IsBusy && !limit.IsCompleted)
+                    await Task.Delay(50);
             }
             finally
             {
