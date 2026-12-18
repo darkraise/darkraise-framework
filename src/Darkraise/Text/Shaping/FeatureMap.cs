@@ -93,6 +93,13 @@ internal sealed class FeatureMap
         return index >= 0 ? Features[index].Index[table] : LayoutTable.NotFound;
     }
 
+    // get_feature_stage: the stage a feature's lookups are in, past every stage (no lookups) for a feature not mapped.
+    public int GetFeatureStage(int table, uint tag)
+    {
+        int index = Find(tag);
+        return index >= 0 ? Features[index].Stage[table] : int.MaxValue;
+    }
+
     // The lookups of one stage: from the previous stage's last lookup to this one's.
     public (int Start, int End) GetStageLookups(int table, int stage)
     {

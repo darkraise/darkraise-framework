@@ -4,7 +4,11 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Text.Shaping.OpenType;
+
+internal delegate void CoverageCollector(TableReader table, int type, int subtable, ref SetDigest digest);
 
 // The script, language system, feature and lookup lists of GSUB or GPOS (GSUBGPOS version 1), read after HarfBuzz's
 // sanitizer. Indices follow HarfBuzz: NotFound (0xFFFF) names the Null script or the default language system, and a
@@ -42,6 +46,9 @@ internal sealed class LayoutTable
     }
 
     public static LayoutTable Empty { get; } = new(default, 0, 0, 0, 0);
+
+    // hb_ot_layout_lookup_accelerator_t's digests, by lookup index, built on first use; shared across threads.
+    private StrongBox<SetDigest>?[]? _lookupDigests;
 
     // GSUBGPOS 1.1's FeatureVariations, 0 when there is none.
     public int FeatureVariationsOffset { get; }
@@ -298,6 +305,31 @@ internal sealed class LayoutTable
 
         int offset = _table.UInt16(_lookupList + 2 + (2 * index));
         return offset == 0 ? 0 : _lookupList + offset;
+    }
+
+    // The union of the coverage digests of a lookup's subtables, collected once per lookup by the table's own collector.
+    public SetDigest GetLookupDigest(int lookupIndex, CoverageCollector collect)
+    {
+        StrongBox<SetDigest>?[] digests =
+            Volatile.Read(ref _lookupDigests)
+            ?? Interlocked.CompareExchange(ref _lookupDigests, new StrongBox<SetDigest>?[LookupCount], null)
+            ?? _lookupDigests;
+        StrongBox<SetDigest>? cached = Volatile.Read(ref digests[lookupIndex]);
+        if (cached is not null)
+        {
+            return cached.Value;
+        }
+
+        var digest = default(SetDigest);
+        int lookup = LookupOffset(lookupIndex);
+        int type = GetLookupType(lookup);
+        for (int i = 0; i < GetSubtableCount(lookup); i++)
+        {
+            collect(_table, type, GetSubtableOffset(lookup, i), ref digest);
+        }
+
+        Volatile.Write(ref digests[lookupIndex], new StrongBox<SetDigest>(digest));
+        return digest;
     }
 
     public int GetLookupType(int lookup) => lookup == 0 ? 0 : _table.UInt16(lookup);

@@ -315,7 +315,16 @@ public sealed class PortedFileHeaderTests
         ("Text/Shaping/Shapers/ComplexShaper.cs", HarfBuzz + "hb-ot-shaper.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/DefaultShaper.cs", HarfBuzz + "hb-ot-shaper-default.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/HebrewShaper.cs", HarfBuzz + "hb-ot-shaper-hebrew.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/IndicMachine.cs", HarfBuzz + "hb-ot-shaper-indic-machine.rl", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/IndicShaper.cs", HarfBuzz + "hb-ot-shaper-indic.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/KhmerMachine.cs", HarfBuzz + "hb-ot-shaper-khmer-machine.rl", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/KhmerShaper.cs", HarfBuzz + "hb-ot-shaper-khmer.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/MyanmarMachine.cs", HarfBuzz + "hb-ot-shaper-myanmar-machine.rl", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/MyanmarShaper.cs", HarfBuzz + "hb-ot-shaper-myanmar.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/ShaperSelection.cs", HarfBuzz + "hb-ot-shaper.hh", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/SyllableMachine.cs", HarfBuzz + "hb-ot-shaper-indic-machine.hh", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/Syllabic.cs", HarfBuzz + "hb-ot-shaper-syllabic.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/VowelConstraints.cs", HarfBuzz + "hb-ot-shaper-vowel-constraints.cc", "HarfBuzz 11.4.5"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

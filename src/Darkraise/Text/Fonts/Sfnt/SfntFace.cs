@@ -86,12 +86,24 @@ internal sealed class SfntFace : FaceData
         var description = SfntDescription.Read(directory, context, warnings);
         context.CancellationToken.ThrowIfCancellationRequested();
         int glyphs = MaxpTable.ParseGlyphCount(directory.Data(directory.Require(SfntTag.Maxp)).Span);
-        var header = MetricsHeader.Parse(directory.Data(directory.Require(SfntTag.Hhea)).Span, "hhea");
-        ReadOnlyMemory<byte> hmtx = directory.Data(directory.Require(SfntTag.Hmtx));
-        var horizontal = MetricsTable.Parse(hmtx, header.MetricCount, glyphs, "hmtx");
-        if (!horizontal.IsComplete)
+        MetricsHeader header;
+        MetricsTable horizontal;
+        if (directory.TryGet(SfntTag.Hhea, out TableRecord hheaRecord) && directory.TryGet(SfntTag.Hmtx, out TableRecord hmtx))
         {
-            warnings.Add(new FontWarning("hmtx", "The hmtx table ends inside its side bearings; the missing ones are 0."));
+            header = MetricsHeader.Parse(directory.Data(hheaRecord).Span, "hhea");
+            horizontal = MetricsTable.Parse(directory.Data(hmtx), header.MetricCount, glyphs, "hmtx");
+            if (!horizontal.IsComplete)
+            {
+                warnings.Add(new FontWarning("hmtx", "The hmtx table ends inside its side bearings; the missing ones are 0."));
+            }
+        }
+        else
+        {
+            // HarfBuzz shapes such a font with a default advance, so it loads, with none of its own.
+            string missing = directory.Has(SfntTag.Hhea) ? "hmtx" : "hhea";
+            warnings.Add(new FontWarning(missing, $"The font has no {missing} table; its glyphs have no horizontal metrics."));
+            header = new MetricsHeader(0, 0, 0, 0);
+            horizontal = MetricsTable.None;
         }
 
         context.CancellationToken.ThrowIfCancellationRequested();
@@ -208,6 +220,8 @@ internal sealed class SfntFace : FaceData
     public override float? GetDeclaredVerticalOrigin(int glyphId) => glyphId < GlyphCount ? _origins?.GetOriginY(glyphId) : null;
 
     public bool HasVerticalMetrics => _vertical is not null;
+
+    public bool HasHorizontalMetrics => _horizontal != MetricsTable.None;
 
     public override float? GetPhantomTop(int glyphId, MetricWork work)
     {

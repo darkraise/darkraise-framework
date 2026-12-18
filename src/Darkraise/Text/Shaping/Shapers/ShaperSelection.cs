@@ -105,6 +105,10 @@ internal static class ShaperSelection
         {
             ShaperKind.Arabic => ArabicShaper.Instance,
             ShaperKind.Hebrew => HebrewShaper.Instance,
+            ShaperKind.Indic => IndicShaper.Instance,
+            ShaperKind.Khmer => KhmerShaper.Instance,
+            ShaperKind.Myanmar => MyanmarShaper.Instance,
+            ShaperKind.MyanmarZawgyi => MyanmarZawgyiShaper.Instance,
             _ => DefaultShaper.Instance,
         };
 }

@@ -31,7 +31,8 @@ internal sealed class GlyphMetrics(ShapingFont font, CancellationToken cancellat
     {
         if (!_advances.TryGetValue(glyph, out float advance))
         {
-            advance = Instance.GetAdvanceWidth((ushort)glyph, _work);
+            // hmtx's accelerator gives a face with no horizontal metrics a default advance of half an em.
+            advance = Instance.Face.HasHorizontalMetrics ? Instance.GetAdvanceWidth((ushort)glyph, _work) : UnitsPerEm / 2;
             _advances.Add(glyph, advance);
         }
 

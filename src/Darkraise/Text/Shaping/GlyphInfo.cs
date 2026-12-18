@@ -198,6 +198,8 @@ internal static class UnicodeProps
 
     public static bool IsContinuation(in GlyphInfo info) => (info.UnicodeProps & Continuation) != 0;
 
+    public static void ClearContinuation(ref GlyphInfo info) => info.UnicodeProps &= unchecked((ushort)~Continuation);
+
     public static bool IsUnicodeFormat(in GlyphInfo info) => GetGeneralCategory(info) == GeneralCategory.Cf;
 
     public static bool IsZwnj(in GlyphInfo info) => IsUnicodeFormat(info) && (info.UnicodeProps & Zwnj) != 0;
@@ -211,4 +213,13 @@ internal static class UnicodeProps
     public static bool IsLigatureGlyph(in GlyphInfo info) => (info.GlyphProps & GlyphProps.Ligature) != 0;
 
     public static bool IsSubstituted(in GlyphInfo info) => (info.GlyphProps & GlyphProps.Substituted) != 0;
+
+    public static bool IsLigated(in GlyphInfo info) => (info.GlyphProps & GlyphProps.Ligated) != 0;
+
+    public static bool IsMultiplied(in GlyphInfo info) => (info.GlyphProps & GlyphProps.Multiplied) != 0;
+
+    public static bool IsLigatedAndDidntMultiply(in GlyphInfo info) => IsLigated(info) && !IsMultiplied(info);
+
+    public static void ClearLigatedAndMultiplied(ref GlyphInfo info) =>
+        info.GlyphProps &= unchecked((ushort)~(GlyphProps.Ligated | GlyphProps.Multiplied));
 }

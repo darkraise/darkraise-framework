@@ -14,6 +14,9 @@ public sealed class FontFace
 
     internal FaceData Data { get; }
 
+    // False for an sfnt without hhea or hmtx, whose advances read as 0.
+    internal bool HasHorizontalMetrics => Data is not SfntFace sfnt || sfnt.HasHorizontalMetrics;
+
     // The tables, for a face that has some.
     internal SfntFace Sfnt => (SfntFace)Data;
 

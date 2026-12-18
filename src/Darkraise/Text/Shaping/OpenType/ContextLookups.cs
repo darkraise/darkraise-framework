@@ -441,6 +441,136 @@ internal static class ContextLookups
         }
     }
 
+    // Context::dispatch for hb_would_apply_context_t. Formats 2 and 3 do not check the first glyph's coverage: the
+    // lookup's digest stands in for it.
+    public static bool WouldApplyContext(TableReader table, int subtable, ReadOnlySpan<int> glyphs)
+    {
+        switch (table.UInt16(subtable))
+        {
+            case 1:
+            {
+                int index = new Coverage(table, OffsetFrom(table, subtable, subtable + 2)).GetIndex(glyphs[0]);
+                return WouldApplyRuleSet(table, OffsetArrayItem(table, subtable, subtable + 4, index), glyphs, MatchFunc.Glyph);
+            }
+            case 2:
+            {
+                var classDef = new ClassDefinition(table, OffsetFrom(table, subtable, subtable + 4));
+                int ruleSet = OffsetArrayItem(table, subtable, subtable + 6, classDef.GetClass(glyphs[0]));
+                return WouldApplyRuleSet(table, ruleSet, glyphs, new MatchFunc(MatchKind.Class, classDef));
+            }
+            case 3:
+                return WouldMatchInput(
+                    table,
+                    glyphs,
+                    table.UInt16(subtable + 2),
+                    subtable + 8,
+                    new MatchFunc(MatchKind.Coverage, default, subtable)
+                );
+            default:
+                return false;
+        }
+    }
+
+    // ChainContext::dispatch for hb_would_apply_context_t, as WouldApplyContext.
+    public static bool WouldApplyChainContext(TableReader table, int subtable, ReadOnlySpan<int> glyphs, bool zeroContext)
+    {
+        switch (table.UInt16(subtable))
+        {
+            case 1:
+            {
+                int index = new Coverage(table, OffsetFrom(table, subtable, subtable + 2)).GetIndex(glyphs[0]);
+                return WouldApplyChainRuleSet(
+                    table,
+                    OffsetArrayItem(table, subtable, subtable + 4, index),
+                    glyphs,
+                    zeroContext,
+                    MatchFunc.Glyph
+                );
+            }
+            case 2:
+            {
+                var input = new ClassDefinition(table, OffsetFrom(table, subtable, subtable + 6));
+                int ruleSet = OffsetArrayItem(table, subtable, subtable + 10, input.GetClass(glyphs[0]));
+                return WouldApplyChainRuleSet(table, ruleSet, glyphs, zeroContext, new MatchFunc(MatchKind.Class, input));
+            }
+            case 3:
+            {
+                int backtrackCount = table.UInt16(subtable + 2);
+                int inputArray = subtable + 4 + (2 * backtrackCount);
+                int inputCount = table.UInt16(inputArray);
+                int lookaheadCount = table.UInt16(inputArray + 2 + (2 * inputCount));
+                return (!zeroContext || (backtrackCount == 0 && lookaheadCount == 0))
+                    && WouldMatchInput(
+                        table,
+                        glyphs,
+                        inputCount,
+                        inputArray + 4,
+                        new MatchFunc(MatchKind.Coverage, default, subtable)
+                    );
+            }
+            default:
+                return false;
+        }
+    }
+
+    private static bool WouldApplyRuleSet(TableReader table, int ruleSet, ReadOnlySpan<int> glyphs, MatchFunc match)
+    {
+        int numRules = ruleSet == 0 ? 0 : table.UInt16(ruleSet);
+        for (int i = 0; i < numRules; i++)
+        {
+            int rule = OffsetFrom(table, ruleSet, ruleSet + 2 + (2 * i));
+            if (WouldMatchInput(table, glyphs, rule == 0 ? 0 : table.UInt16(rule), rule + 4, match))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool WouldApplyChainRuleSet(
+        TableReader table,
+        int ruleSet,
+        ReadOnlySpan<int> glyphs,
+        bool zeroContext,
+        MatchFunc match
+    )
+    {
+        int numRules = ruleSet == 0 ? 0 : table.UInt16(ruleSet);
+        for (int i = 0; i < numRules; i++)
+        {
+            ChainRule rule = ReadChainRule(table, OffsetFrom(table, ruleSet, ruleSet + 2 + (2 * i)));
+            if (
+                (!zeroContext || (rule.BacktrackCount == 0 && rule.LookaheadCount == 0))
+                && WouldMatchInput(table, glyphs, rule.InputCount, rule.Input, match)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // would_match_input: count glyphs, the first not matched, the rest against the input array from its second value.
+    private static bool WouldMatchInput(TableReader table, ReadOnlySpan<int> glyphs, int count, int input, MatchFunc match)
+    {
+        if (count != glyphs.Length)
+        {
+            return false;
+        }
+
+        for (int i = 1; i < count; i++)
+        {
+            if (!match.Matches(table, new GlyphInfo { Codepoint = glyphs[i] }, table.UInt16(input + (2 * (i - 1)))))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // RuleSet::apply, with its fast path for more than four rules.
     private static bool ApplyRuleSet(ApplyContext c, int ruleSet, MatchFunc match)
     {
