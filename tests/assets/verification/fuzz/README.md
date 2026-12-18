@@ -139,8 +139,8 @@ with `RethrowInternalErrors`, so an exception the parser would otherwise skip wi
 exception at all: the parser refuses nothing. The run parses under a `MaxNodes` of 300,000 (`HtmlParseTarget.MaxNodes`),
 because the formatting elements the parser reopens make far more nodes than input bytes and the default cap of 1,000,000
 would pass the heap ceiling. `seeds/` holds a review page and one input per mode, plus nesting past the depth cap and
-misnested formatting; `HtmlParseTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until
-the first campaign.
+misnested formatting; `HtmlParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/` holds a copy of `seeds/`,
+so the replay theory has rows for the target.
 
 ## The CSS target
 
@@ -148,8 +148,8 @@ the first campaign.
 rule, declaration and component value, and parses every style rule's selector (a nested rule's under its parent's) and
 matches it against each element of a small page. The parser recovers from any malformed CSS and refuses nothing, and an
 invalid selector only drops its rule, so any exception is a finding. `seeds/` holds a review page's sheet, nesting,
-malformed input, escapes and URLs, blocks nested past the cap, and selectors of every kind; `CssParseTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until the first
-campaign.
+malformed input, escapes and URLs, blocks nested past the cap, and selectors of every kind; `CssParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
+holds a copy of `seeds/`, so the replay theory has rows for the target.
 
 ## The layout target
 
@@ -160,8 +160,8 @@ Styling, layout and painting refuse nothing, so any exception is a finding; layo
 grid tracks, table columns and spans) bound the work. The node cap is low because the heap ceiling counts every byte a
 run allocates, 33 to 60 KB a node on dense pages. `seeds/` holds a review page, tables with spans and collapsed
 borders, flex and grid, positioned, sticky and scrolled content, form fields with a fieldset and details, and nesting
-past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. `corpus/` is empty until
-the first campaign.
+past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
+holds a copy of `seeds/`, so the replay theory has rows for the target.
 
 ## Running a campaign
 

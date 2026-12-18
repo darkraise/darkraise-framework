@@ -65,6 +65,9 @@ public sealed class FuzzHarnessAcceptanceTests
         "font-sfnt",
         "font-woff2",
         "font-charstrings",
+        "html-parse",
+        "css-parse",
+        "web-layout",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -235,6 +238,23 @@ public sealed class FuzzHarnessAcceptanceTests
                     id.StartsWith("games-ktex-", StringComparison.Ordinal)
                         ? new[] { "Darkraise.Games.DontStarve" }
                         : new[] { "Darkraise.Games.SpaceRanger", "Darkraise.Helpers.InflateBuffer" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The web targets instrument the HTML parser, the CSS module and layout; HtmlParseTargetTests,
+            // CssParseTargetTests and WebLayoutTargetTests pin the rest of them.
+            if (id is "html-parse" or "css-parse" or "web-layout")
+            {
+                Assert.Equal(
+                    id switch
+                    {
+                        "html-parse" => new[] { "Darkraise.Text.Html" },
+                        "css-parse" => new[] { "Darkraise.Css" },
+                        _ => new[] { "Darkraise.Layout", "Darkraise.Css" },
+                    },
                     prefixes
                 );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
