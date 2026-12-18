@@ -203,7 +203,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 12 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 12 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 36: JPEG XL phase 13 — Untrusted input, fuzz, documentation (building from 25ec430)
+### Phase 36: JPEG XL phase 13 — Untrusted input, fuzz, documentation (done)
 Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 13 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 13 as written there (D2).
 - Check: that phase's Check.
@@ -346,3 +346,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 35 · session 32 · `8ab616f72` charges jbrd scan work after a background security review of phase 11; JPEG XL phase 12 built (the next commit) and marked done; its build decisions are in the JPEG XL plan's Log.
 - 2026-12-18 · phase 36 · session 35 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 36 · session 35 · JPEG XL phase 13 part a committed (`5c97445e5`); owner choice 6 is in the JPEG XL plan's Log; the phase continues in session 36 from handoff 51.
+- 2026-12-18 · phase 36 · session 36 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 36 · session 36 · JPEG XL phase 13 built (part a `5c97445e5`, part b in this commit and the three before it) and marked done; its build decisions and owner choice 7 (serving holds JPEG XL to 3 frames) are in the JPEG XL plan's Log.

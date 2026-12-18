@@ -3,7 +3,7 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, ICO, CUR, GIF, JPEG, WebP, TGA, PNM and QOI are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
+PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
 and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
@@ -31,7 +31,7 @@ and text from its DirectWrite backend. Raw decoding reaches the engine through `
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
-| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -58,8 +58,8 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds thirteen codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI,
-DDS, AVIF and HEIC (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds fourteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
+QOI, DDS, AVIF and HEIC (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -128,6 +128,56 @@ string[] notes = [.. info.Warnings.Select(warning => $"{warning.Code}: {warning.
 using var stream = new MemoryStream();
 var options = new JpegEncoderOptions { Quality = 85, Progressive = true };
 registry.Encode("jpeg", [new EncodeFrame(preview)], stream, options);
+```
+
+## JPEG XL
+
+`JpegXlCodec` (`Darkraise.Imaging.Codecs.JpegXl`, in the default registry after `JpegCodec`) is a port of libjxl
+0.11.2's decoder. It reads bare codestreams and the box container (`jxlc` or `jxlp` parts, `Exif`, `xml ` and `brob`
+metadata boxes) and delivers what libjxl's decoder delivers by default, within the per-frame peak and RMSE limits of
+the libjxl conformance suite on `conformance/jpeg-xl` and, in the nightly corpus, `conformance/jpeg-xl-full`. It
+decodes only: `Encode` throws `NotSupportedException`.
+
+- **What it decodes:** VarDCT frames (XYB, YCbCr or no colour transform; Gaborish, the edge-preserving filter, any
+  number of passes, LF frames) and modular frames (every transform, the weighted predictor, palettes and squeeze),
+  with patches, splines, noise and upsampling. Animation and layers are coalesced as libjxl coalesces them by default:
+  cropped and blended frames, zero-duration frames and the reference slots compose into the displayed frames, which
+  `Decode` (one frame) and `DecodeFrames` (all of them) deliver, with `ImageInfo.Animation`'s delays and loop count.
+  A modular YCbCr frame, and an XYB image in an encoding the codec cannot output, are `UnsupportedFormatException`.
+- **Pixels:** the native format is `Rgb`/`Rgba`/`Gray`/`GrayAlpha` at 8 or 16 bits by the file's depth, or `Float32`
+  for float samples, PQ, HLG and other HDR images; an `IFormatChoosingSink` may take 8-bit, 16-bit, `Float16` or
+  `Float32` rows. Alpha is straight or premultiplied as the file signals. An image with a black channel arrives as
+  inverted CMYK (JPEG XL stores 1 - ink). `ImageInfo.IccProfile` is the embedded profile or the one libjxl synthesises
+  for an enumerated encoding (P3, Rec. 2020, DCI, custom primaries, 709, gamma, linear, sRGB, PQ, HLG); an XYB image
+  with an embedded profile arrives in sRGB, or linear sRGB to a float choice, and the header's profile describes the
+  rows. Orientation is reported, never applied; `DecodeRequest.TargetSize` is ignored.
+- **More than pixels:** `ReadInfo` gives the JPEG XL description (`JpegXlInfo`: colour encoding, tone mapping, extra
+  channels, preview size, frame names, whether a `jbrd` box is present); `DecodeExtraChannels` delivers one frame's
+  extra channels (alpha, depth, thermal, black, spot colours and the rest) as `Float32` gray buffers;
+  `DecodePreview` decodes the preview frame. `TryReconstructJpeg` rebuilds a recompressed JPEG byte for byte from its
+  `jbrd` box: it returns false when the file has none, and a damaged box throws `MalformedFileException`, in both
+  cases before writing anything.
+- **Untrusted input:** every image, frame, crop, upsampled and preview size is checked against `DecodeLimits` before
+  its planes are requested; planes, reference slots, trees, histograms, the patch dictionary, splines and the Brotli
+  output of `jbrd` and `brob` boxes are charged to `MaxDecompressedBytes` first; `MaxFrames` counts every frame, shown
+  or not; `MaxMetadataBytes` caps ICC, EXIF and XMP. Failures are `MalformedFileException`,
+  `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per frame, pass, LF group and AC or modular group, per 65,536 symbols of a
+  global stream, per 256 patches or splines, per band of 256 rows and, in the JPEG rebuild, per MCU row and per
+  64 KiB written.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(jxl);
+using var sink = new BufferSink();
+ImageInfo info = registry.Decode(source, new DecodeRequest(), sink);
+using PixelBuffer image = sink.TakeBuffer();
+
+var codec = new JpegXlCodec();
+JpegXlInfo details = codec.ReadInfo(source, DecodeLimits.Default, CancellationToken.None);
+using var jpeg = new MemoryStream();
+bool rebuilt =
+    details.HasJpegReconstruction && codec.TryReconstructJpeg(source, jpeg, DecodeLimits.Default, CancellationToken.None);
 ```
 
 ## PNG
