@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Drivers;
 using Darkraise.Tests.Data.Saving.Fakes;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
 
@@ -245,6 +246,46 @@ public sealed partial class FixupTests
         Assert.Equal((EntityState.Modified, (int?)1), (Detected(context, loose), loose.CrateId));
         Assert.Equal((EntityState.Unchanged, (int?)1), (context.Entry(stuck).State, stuck.CrateId));
         Assert.Equal((crate, crate), (loose.Crate, stuck.Crate));
+    }
+
+    // The setter refused the severing the removal asked for, so the removal was not applied and the next save sees it again.
+    [Fact]
+    public async Task A_box_whose_setter_refused_its_removal_is_refused_again_when_saved_unchanged()
+    {
+        var source = new ScriptedSource();
+        await using var context = new CrateContext(Scripted.Options<CrateContext>(source));
+        var stuck = new Box { Id = 2, CrateId = 1 };
+        var crate = new Crate { Id = 1, Boxes = { stuck } };
+        context.Attach(crate);
+        stuck.Stick();
+
+        crate.Boxes.Remove(stuck);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+
+        Assert.Equal((EntityState.Unchanged, (int?)1), (context.Entry(stuck).State, stuck.CrateId));
+        Assert.Empty(source.Sent);
+    }
+
+    [Fact]
+    public async Task A_box_whose_setter_refused_its_removal_leaves_its_crate_once_unstuck()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using var context = new CrateContext(Scripted.Options<CrateContext>(source));
+        var stuck = new Box { Id = 2, CrateId = 1 };
+        var crate = new Crate { Id = 1, Boxes = { stuck } };
+        context.Attach(crate);
+        stuck.Stick();
+
+        crate.Boxes.Remove(stuck);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        stuck.Unstick();
+
+        Assert.Equal(1, await context.SaveChangesAsync());
+        string sql = Assert.Single(Assert.Single(source.Sent));
+        Assert.StartsWith("UPDATE", sql, StringComparison.Ordinal);
+        Assert.Contains((ScalarKind.Int32, (object?)null), source.Parameters[0]);
+        Assert.Equal((EntityState.Unchanged, (int?)null, (Crate?)null), (context.Entry(stuck).State, stuck.CrateId, stuck.Crate));
     }
 
     [Theory]
@@ -684,6 +725,8 @@ public sealed partial class FixupTests
         }
 
         public void Stick() => stuck = true;
+
+        public void Unstick() => stuck = false;
     }
 
     public sealed class CrateContext(DbContextOptions options) : DbContext(options)
