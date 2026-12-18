@@ -169,6 +169,27 @@ behind selector 3 (named by the case's id), so its campaign fetches no LFS objec
 `corpus/` holds the seeds of at most 4,096 bytes. The remarks of `HeicDecodeTarget.cs` and `HevcStreamTarget.cs`
 record the peak inputs' measurements.
 
+## The JPEG XL targets
+
+`jxl-decode` reads the whole input as the file, a bare codestream or the box container. A run identifies it, reads its
+JPEG XL description, decodes every frame, decodes the first frame's extra channels and decodes the preview, under D17's
+limits of the JPEG XL plan (1,048,576 pixels, 16 frames counting the frames not displayed, 64 MiB decompressed). It
+fails an input, outside the three expected exceptions, when a sink's protocol is broken or a call disagrees with
+Identify (size, frame count, format) or with the description (extra channel count and size, whether a preview exists
+and its size). Its `seeds/` hold every `conformance/jpeg-xl` case by id, so its campaign fetches no LFS object (that
+corpus keeps each case in a folder, which a seed directory does not read), and `fuzz-worst.jxl`; its `corpus/` holds
+the first 16 cases of at most 4,096 bytes in ordinal order of their ids.
+
+`jxl-jbrd` reads the whole input as a container file and rebuilds its original JPEG from the `jbrd` box. A changed byte
+of the box's Brotli part garbles all that follows, so the target also takes a test-only form: a top-level `jbrU` box
+holds the bundle and then the Brotli part's content stored, which the target compresses into a `jbrd` box before the
+run (`JxlJbrdTarget.Store` writes that form from a file). It fails an input when the rebuild's answer differs from the
+description's `HasJpegReconstruction`, when it writes anything before throwing or when it returns false, or when the
+JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of `conformance/jpeg-xl` in both forms
+(`<id>.jxl`, `<id>-jbrU.jxl`) and `fuzz-worst.jxl`; its `corpus/` holds the first 16 seeds of at most 4,096 bytes. The
+remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
+source under its own budgets (`seeds/jxl.jxl`).
+
 ## Running a campaign
 
 ```bash
@@ -186,8 +207,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
    targets (see above), the `conformance/avif-decode` cases for `avif-decode` and the `conformance/heic` cases for
-   `heic-decode`; no other target is seeded from a conformance corpus (`av1-frame` and `hevc-stream` start from their
-   stores' `seeds/` alone).
+   `heic-decode`; no other target is seeded from a conformance corpus (`av1-frame`, `hevc-stream`, `jxl-decode` and
+   `jxl-jbrd` start from their stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),

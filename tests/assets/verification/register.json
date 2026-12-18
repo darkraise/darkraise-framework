@@ -1265,6 +1265,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.jxl-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/jxl-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.jxl-jbrd",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/jxl-jbrd/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.serving",
       "kind": "corpus",
       "requirementIds": [
