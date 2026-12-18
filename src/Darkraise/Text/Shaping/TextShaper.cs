@@ -77,6 +77,7 @@ public static class TextShaper
         {
             Flags = options.Flags,
             ClusterLevel = options.ClusterLevel,
+            Metrics = new GlyphMetrics(font, cancellationToken),
         };
         AddText(buffer, text, start, length);
 

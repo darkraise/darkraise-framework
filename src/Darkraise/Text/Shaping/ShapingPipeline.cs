@@ -10,8 +10,7 @@ using Darkraise.Text.Unicode;
 
 namespace Darkraise.Text.Shaping;
 
-// hb_ot_shape_internal: the steps every run takes, in HarfBuzz's order. kern and the fallbacks are applied by phase 8
-// of the shaping plan; their places are marked.
+// hb_ot_shape_internal: the steps every run takes, in HarfBuzz's order.
 internal static class ShapingPipeline
 {
     private const int DottedCircle = 0x25CC;
@@ -331,6 +330,12 @@ internal static class ShapingPipeline
         Normalizer.Normalize(plan, buffer, font);
         SetupMasks(plan, font, buffer, userFeatures);
 
+        // Unfortunate to go here, but necessary, as HarfBuzz says.
+        if (plan.FallbackMarkPositioning)
+        {
+            ShapingFallback.RecategorizeMarks(buffer);
+        }
+
         // hb_ot_map_glyphs_fast: the normalizer found every glyph.
         for (int i = 0; i < buffer.Len; i++)
         {
@@ -392,18 +397,23 @@ internal static class ShapingPipeline
         {
             for (int i = 0; i < count; i++)
             {
-                pos[i].XAdvance = font.GetHorizontalAdvance(info[i].Codepoint);
+                pos[i].XAdvance = buffer.Metrics.GetHorizontalAdvance(info[i].Codepoint);
             }
         }
         else
         {
             for (int i = 0; i < count; i++)
             {
-                pos[i].YAdvance = -font.GetVerticalAdvance(info[i].Codepoint);
-                (float x, float y) = font.GetVerticalOrigin(info[i].Codepoint);
+                pos[i].YAdvance = -buffer.Metrics.GetVerticalAdvance(info[i].Codepoint);
+                (float x, float y) = buffer.Metrics.GetVerticalOrigin(info[i].Codepoint);
                 pos[i].XOffset -= x;
                 pos[i].YOffset -= y;
             }
+        }
+
+        if ((buffer.ScratchFlags & ScratchFlags.HasSpaceFallback) != 0)
+        {
+            ShapingFallback.Spaces(font, buffer);
         }
     }
 
@@ -425,10 +435,16 @@ internal static class ShapingPipeline
             ZeroMarkWidthsByGdef(buffer, adjustOffsetsWhenZeroing);
         }
 
-        // hb_ot_shape_plan_t::position; kern and fallback kerning are phase 8's.
+        // hb_ot_shape_plan_t::position. Fallback kerning asks the font functions for kerning, which HarfBuzz's OpenType
+        // functions do not give, so it does nothing (ApplyFallbackKern).
         if (plan.ApplyGpos)
         {
             LookupApplier.Position(plan, font, buffer);
+        }
+
+        if (plan.ApplyKern)
+        {
+            font.Kern.Apply(plan, font, buffer);
         }
 
         if (plan.ZeroMarks && plan.Shaper.ZeroWidthMarks == ZeroWidthMarks.ByGdefLate)
@@ -440,7 +456,10 @@ internal static class ShapingPipeline
         ZeroWidthDefaultIgnorables(buffer);
         PositioningLookups.PositionFinishOffsets(font, buffer);
 
-        // Fallback mark positioning is phase 8's.
+        if (plan.FallbackMarkPositioning)
+        {
+            ShapingFallback.PositionMarks(plan, buffer, adjustOffsetsWhenZeroing);
+        }
     }
 
     private static void ZeroMarkWidthsByGdef(ShapingBuffer buffer, bool adjustOffsets)

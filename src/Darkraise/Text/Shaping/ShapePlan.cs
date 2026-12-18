@@ -132,7 +132,7 @@ internal sealed class ShapePlan
         var planner = new ShapePlanner(font, direction, script, language);
         CollectFeatures(planner, userFeatures);
         var plan = new ShapePlan(planner);
-        Span<int> variationsIndex = [LayoutTable.NotFound, LayoutTable.NotFound];
+        Span<int> variationsIndex = [font.GsubVariations, font.GposVariations];
         plan.Compile(planner, variationsIndex, budget);
         plan.Data = plan.Shaper.CreateData(plan);
         return plan;
@@ -246,10 +246,12 @@ internal sealed class ShapePlan
 
         ApplyFallbackKern = !(ApplyGpos || ApplyKern);
 
-        ZeroMarks = planner.ScriptZeroMarks && (!ApplyKern || !font.HasMachineKerning);
+        // HarfBuzz keeps marks unzeroed and unadjusted for a kern table with a state machine or cross-stream
+        // subtables, which are skipped here (D10), so the font shapes as if it had none.
+        ZeroMarks = planner.ScriptZeroMarks;
         HasGposMark = Map.Get1Mask(Tag("mark")) != 0;
 
-        AdjustMarkPositioningWhenZeroing = !ApplyGpos && (!ApplyKern || !font.HasCrossKerning);
+        AdjustMarkPositioningWhenZeroing = !ApplyGpos;
         FallbackMarkPositioning = AdjustMarkPositioningWhenZeroing && planner.ScriptFallbackMarkPositioning;
     }
 }

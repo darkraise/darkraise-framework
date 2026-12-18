@@ -24,9 +24,11 @@ foreach (ShapedGlyph glyph in run.Glyphs.Span)
 What the module does so far: the buffer, Unicode properties and clusters, the cmap HarfBuzz picks (symbol, Mac and
 Arabic private-use maps included), variation selectors, normalization, mirroring, default ignorables, the plan (tags,
 feature selection, the shaper choice), advances, every `GSUB` and `GPOS` lookup type with `GDEF`'s classes and mark
-filtering sets, and zero-width marks. Variations of the layout tables, the legacy `kern` table, the fallbacks, vertical
-metrics and the complex shapers follow in the phases of `docs/dforge/plans/2026-12-16-text-shaping.md`; until a
-script's shaper is ported its text takes the default shaper.
+filtering sets, zero-width marks, `FeatureVariations` and `GDEF`'s VariationIndex deltas at the instance's location,
+the legacy `kern` table (formats 0, 2 and 3; state machines and cross-stream subtables are skipped with a warning),
+HarfBuzz's fallback mark positioning and space widths, and vertical advances and origins. Metric reads are budgeted
+per call by `ShapingLimits.MaxMetricWork`. The complex shapers follow in the phases of
+`docs/dforge/plans/2026-12-16-text-shaping.md`; until a script's shaper is ported its text takes the default shaper.
 
 Fidelity is checked against HarfBuzz's own shaping tests (`ShapingConformanceTests`, conformance/shaping and
 shaping-nightly).

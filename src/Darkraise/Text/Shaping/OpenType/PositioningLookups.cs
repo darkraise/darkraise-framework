@@ -14,8 +14,8 @@ namespace Darkraise.Text.Shaping.OpenType;
 //
 // HarfBuzz rounds anchor arithmetic (roundf) to its integer scale. Positions here are font units, which are whole for a
 // static font, so rounding changes nothing there, and shaping plan D6 leaves positions unrounded under variations.
-// Device tables contribute nothing: they need a ppem (none here, D8) or variation coordinates (phase 8 of the shaping
-// plan), so HarfBuzz reads past them too.
+// Device tables need a ppem (none here, D8) or variation coordinates: away from a variable font's default their
+// VariationIndex tables add GDEF's deltas, and otherwise HarfBuzz reads past them too.
 internal static class PositioningLookups
 {
     public const int Single = 1;
@@ -153,7 +153,7 @@ internal static class PositioningLookups
             values = subtable + 8 + (2 * index * ValueLength(valueFormat));
         }
 
-        ApplyValue(c, table, valueFormat, values, ref buffer.CurPos());
+        ApplyValue(c, table, subtable, valueFormat, values, ref buffer.CurPos());
         buffer.Idx++;
         return true;
     }
@@ -203,9 +203,9 @@ internal static class PositioningLookups
             }
             else
             {
-                bool appliedFirst = len1 != 0 && ApplyValue(c, table, valueFormat1, record + 2, ref buffer.CurPos());
+                bool appliedFirst = len1 != 0 && ApplyValue(c, table, pairSet, valueFormat1, record + 2, ref buffer.CurPos());
                 bool appliedSecond =
-                    len2 != 0 && ApplyValue(c, table, valueFormat2, record + 2 + (2 * len1), ref buffer.Pos[pos]);
+                    len2 != 0 && ApplyValue(c, table, pairSet, valueFormat2, record + 2 + (2 * len1), ref buffer.Pos[pos]);
                 if (appliedFirst || appliedSecond)
                 {
                     buffer.UnsafeToBreak(buffer.Idx, pos + 1);
@@ -268,8 +268,9 @@ internal static class PositioningLookups
         int len2 = ValueLength(valueFormat2);
         int record = subtable + 16 + (2 * (len1 + len2) * ((class1 * class2Count) + class2));
 
-        bool appliedFirst = len1 != 0 && ApplyValue(c, table, valueFormat1, record, ref buffer.CurPos());
-        bool appliedSecond = len2 != 0 && ApplyValue(c, table, valueFormat2, record + (2 * len1), ref buffer.Pos[iterator.Idx]);
+        bool appliedFirst = len1 != 0 && ApplyValue(c, table, subtable, valueFormat1, record, ref buffer.CurPos());
+        bool appliedSecond =
+            len2 != 0 && ApplyValue(c, table, subtable, valueFormat2, record + (2 * len1), ref buffer.Pos[iterator.Idx]);
         if (appliedFirst || appliedSecond)
         {
             buffer.UnsafeToBreak(buffer.Idx, iterator.Idx + 1);
@@ -321,8 +322,8 @@ internal static class PositioningLookups
         int i = iterator.Idx;
         int j = buffer.Idx;
         buffer.UnsafeToBreak(i, j + 1);
-        (float exitX, float exitY) = GetAnchor(table, prevExit);
-        (float entryX, float entryY) = GetAnchor(table, thisEntry);
+        (float exitX, float exitY) = GetAnchor(c, table, prevExit);
+        (float entryX, float entryY) = GetAnchor(c, table, thisEntry);
 
         GlyphPosition[] pos = buffer.Pos;
         float d;
@@ -720,8 +721,8 @@ internal static class PositioningLookups
         }
 
         buffer.UnsafeToBreak(glyphPos, buffer.Idx + 1);
-        (float markX, float markY) = GetAnchor(table, markAnchor);
-        (float baseX, float baseY) = GetAnchor(table, glyphAnchor);
+        (float markX, float markY) = GetAnchor(c, table, markAnchor);
+        (float baseX, float baseY) = GetAnchor(c, table, glyphAnchor);
 
         ref GlyphPosition o = ref buffer.CurPos();
         o.XOffset = baseX - markX;
@@ -753,24 +754,50 @@ internal static class PositioningLookups
         return offset == 0 ? -1 : matrix + offset;
     }
 
-    // Anchor::get_anchor: formats 1 to 3 give their coordinates (format 2's contour point and format 3's devices need a
-    // ppem, D8); a Null or unknown anchor gives 0, 0.
-    private static (float X, float Y) GetAnchor(TableReader table, int anchor)
+    // Anchor::get_anchor: formats 1 to 3 give their coordinates (format 2's contour point needs a ppem, D8), and format
+    // 3's Device tables add their deltas away from a variable font's default, each checked when used; a Null or unknown
+    // anchor gives 0, 0.
+    private static (float X, float Y) GetAnchor(ApplyContext c, TableReader table, int anchor)
     {
-        if (anchor == 0 || table.UInt16(anchor) is not (1 or 2 or 3))
+        int format = anchor == 0 ? 0 : table.UInt16(anchor);
+        if (format is not (1 or 2 or 3))
         {
             return (0, 0);
         }
 
-        return (table.Int16(anchor + 2), table.Int16(anchor + 4));
+        float x = table.Int16(anchor + 2);
+        float y = table.Int16(anchor + 4);
+        if (format == 3 && c.Font.Deltas.HasNonzeroCoords)
+        {
+            x += AnchorDevice(c, table, anchor, anchor + 6);
+            y += AnchorDevice(c, table, anchor, anchor + 8);
+        }
+
+        return (x, y);
+    }
+
+    private static float AnchorDevice(ApplyContext c, TableReader table, int anchor, int field)
+    {
+        int offset = table.UInt16(field);
+        return offset == 0 || !c.ApplySanitizer.Offset16(field, anchor, GlyphDefinitionTable.SanitizeDevice)
+            ? 0
+            : c.Font.Deltas.GetDeviceDelta(table, anchor + offset);
     }
 
     // The number of 16-bit values a ValueRecord of the format holds.
     public static int ValueLength(int valueFormat) => System.Numerics.BitOperations.PopCount((uint)valueFormat & 0xFFFF);
 
     // ValueFormat::apply_value: true when a placement or the advance along the direction is not zero; yAdvance grows
-    // downward in the font and upward here, hence its negation.
-    private static bool ApplyValue(ApplyContext c, TableReader table, int format, int values, ref GlyphPosition pos)
+    // downward in the font and upward here, hence its negation. Device offsets are from `valueBase`: the subtable, or a
+    // format 1 pair positioning's pair set.
+    private static bool ApplyValue(
+        ApplyContext c,
+        TableReader table,
+        int valueBase,
+        int format,
+        int values,
+        ref GlyphPosition pos
+    )
     {
         if (format == 0)
         {
@@ -807,14 +834,66 @@ internal static class PositioningLookups
             values += 2;
         }
 
-        if ((format & ValueFormat.YAdvance) != 0 && !horizontal)
+        if ((format & ValueFormat.YAdvance) != 0)
         {
-            short value = table.Int16(values);
-            applied |= value != 0;
-            pos.YAdvance -= value;
+            if (!horizontal)
+            {
+                short value = table.Int16(values);
+                applied |= value != 0;
+                pos.YAdvance -= value;
+            }
+
+            values += 2;
+        }
+
+        // Device tables apply only away from a variable font's default (no ppem, D8); a damaged one reads as Null.
+        if ((format & ValueFormat.Devices) == 0 || !c.Font.Deltas.HasNonzeroCoords)
+        {
+            return applied;
+        }
+
+        if ((format & ValueFormat.XPlacementDevice) != 0)
+        {
+            pos.XOffset += GetDevice(c, table, valueBase, values, ref applied);
+            values += 2;
+        }
+
+        if ((format & ValueFormat.YPlacementDevice) != 0)
+        {
+            pos.YOffset += GetDevice(c, table, valueBase, values, ref applied);
+            values += 2;
+        }
+
+        if ((format & ValueFormat.XAdvanceDevice) != 0)
+        {
+            if (horizontal)
+            {
+                pos.XAdvance += GetDevice(c, table, valueBase, values, ref applied);
+            }
+
+            values += 2;
+        }
+
+        if ((format & ValueFormat.YAdvanceDevice) != 0 && !horizontal)
+        {
+            pos.YAdvance -= GetDevice(c, table, valueBase, values, ref applied);
         }
 
         return applied;
+    }
+
+    // ValueFormat::get_device: a value record's Device offset, checked when used (lazy_some_gpos), and its delta. A
+    // non-Null offset counts as applied, whatever its delta.
+    private static float GetDevice(ApplyContext c, TableReader table, int valueBase, int field, ref bool applied)
+    {
+        int offset = table.UInt16(field);
+        applied |= offset != 0;
+        if (offset == 0 || !c.ApplySanitizer.Offset16(field, valueBase, GlyphDefinitionTable.SanitizeDevice))
+        {
+            return 0;
+        }
+
+        return c.Font.Deltas.GetDeviceDelta(table, valueBase + offset);
     }
 
     // GPOS::position_finish_offsets: attached glyphs (cursive and mark) take the offsets of the glyphs they attach to,
@@ -1079,13 +1158,18 @@ internal static class PositioningLookups
     }
 }
 
-// The ValueFormat flags HarfBuzz reads; the Device flags are read past (D8).
+// The ValueFormat flags HarfBuzz reads.
 internal static class ValueFormat
 {
     public const int XPlacement = 0x0001;
     public const int YPlacement = 0x0002;
     public const int XAdvance = 0x0004;
     public const int YAdvance = 0x0008;
+    public const int XPlacementDevice = 0x0010;
+    public const int YPlacementDevice = 0x0020;
+    public const int XAdvanceDevice = 0x0040;
+    public const int YAdvanceDevice = 0x0080;
+    public const int Devices = 0x00F0;
 }
 
 // GPOS_impl::attach_type_t.

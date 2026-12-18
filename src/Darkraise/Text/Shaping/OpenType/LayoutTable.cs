@@ -14,6 +14,9 @@ internal sealed class LayoutTable
 {
     public const int NotFound = 0xFFFF;
 
+    // FeatureVariations::NOT_FOUND_INDEX.
+    public const int NoVariations = -1;
+
     // LookupFlag.
     public const int RightToLeft = 0x0001;
     public const int IgnoreFlags = 0x000E;
@@ -40,7 +43,7 @@ internal sealed class LayoutTable
 
     public static LayoutTable Empty { get; } = new(default, 0, 0, 0, 0);
 
-    // GSUBGPOS 1.1's FeatureVariations, sanitized here and applied by phase 8 of the shaping plan; 0 when there is none.
+    // GSUBGPOS 1.1's FeatureVariations, 0 when there is none.
     public int FeatureVariationsOffset { get; }
 
     public bool HasData => _table.Length != 0;
@@ -114,6 +117,56 @@ internal sealed class LayoutTable
     public uint GetFeatureTag(int feature) =>
         feature == NotFound || feature >= FeatureCount ? 0 : _table.UInt32(_featureList + 2 + (6 * feature));
 
+    // GSUBGPOS::get_feature_variation: the feature a FeatureVariations record substitutes, else the listed one.
+    public int FeatureOffset(int feature, int variationsIndex)
+    {
+        if (variationsIndex != NoVariations && FeatureVariationsOffset != 0)
+        {
+            int record = FeatureVariationsOffset + 8 + (8 * variationsIndex);
+            int substitutions = (int)_table.UInt32(record + 4);
+            if (substitutions != 0)
+            {
+                int table = FeatureVariationsOffset + substitutions;
+                int count = _table.UInt16(table + 4);
+                for (int i = 0; i < count; i++)
+                {
+                    int substitution = table + 6 + (6 * i);
+                    if (_table.UInt16(substitution) == feature)
+                    {
+                        int alternate = (int)_table.UInt32(substitution + 2);
+                        return alternate == 0 ? 0 : table + alternate;
+                    }
+                }
+            }
+        }
+
+        return FeatureOffset(feature);
+    }
+
+    // FeatureVariations::find_index: the first record whose condition set holds at the font's coordinates, or
+    // NoVariations. A Null condition set holds everywhere. The conditions were sanitized with their depth bounded, and
+    // evaluating them reaches no condition the sanitizer did not, so the sanitize budget bounds this work too.
+    public int FindVariationsIndex(VariationDeltas deltas, CancellationToken cancellationToken)
+    {
+        if (FeatureVariationsOffset == 0)
+        {
+            return NoVariations;
+        }
+
+        uint count = _table.UInt32(FeatureVariationsOffset + 4);
+        for (int i = 0; i < count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int set = (int)_table.UInt32(FeatureVariationsOffset + 8 + (8 * i));
+            if (set == 0 || EvaluateConditionSet(FeatureVariationsOffset + set, deltas))
+            {
+                return i;
+            }
+        }
+
+        return NoVariations;
+    }
+
     public int FeatureOffset(int feature)
     {
         if (feature == NotFound || _featureList == 0 || feature >= FeatureCount)
@@ -128,6 +181,73 @@ internal sealed class LayoutTable
     public int GetFeatureLookupCount(int featureOffset) => featureOffset == 0 ? 0 : _table.UInt16(featureOffset + 2);
 
     public int GetFeatureLookupIndex(int featureOffset, int i) => _table.UInt16(featureOffset + 4 + (2 * i));
+
+    // ConditionSet::evaluate: every condition holds; a Null condition is the Null Condition, of format 0, which fails.
+    private bool EvaluateConditionSet(int set, VariationDeltas deltas)
+    {
+        int count = _table.UInt16(set);
+        for (int i = 0; i < count; i++)
+        {
+            int condition = (int)_table.UInt32(set + 2 + (4 * i));
+            if (!EvaluateCondition(condition == 0 ? 0 : set + condition, deltas))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Condition::evaluate: an axis range (format 1), a value from the GDEF store (2), and, or (3, 4) and not (5); any other
+    // format, and the Null condition at 0, is false.
+    private bool EvaluateCondition(int condition, VariationDeltas deltas)
+    {
+        if (condition == 0)
+        {
+            return false;
+        }
+
+        switch (_table.UInt16(condition))
+        {
+            case 1:
+            {
+                int axis = _table.UInt16(condition + 2);
+                int coordinate = axis < deltas.Coords.Length ? deltas.Coords[axis] : 0;
+                return _table.Int16(condition + 4) <= coordinate && coordinate <= _table.Int16(condition + 6);
+            }
+            case 2:
+            {
+                // C++ adds the float delta to an int: truncation toward zero.
+                int value = (int)(_table.Int16(condition + 2) + deltas[_table.UInt32(condition + 4)]);
+                return value > 0;
+            }
+            case 3:
+            case 4:
+            {
+                bool any = _table.UInt16(condition) == 4;
+                int count = _table.UInt8(condition + 2);
+                for (int i = 0; i < count; i++)
+                {
+                    if (EvaluateCondition(Offset24(condition, condition + 3 + (3 * i)), deltas) == any)
+                    {
+                        return any;
+                    }
+                }
+
+                return !any;
+            }
+            case 5:
+                return !EvaluateCondition(Offset24(condition, condition + 2), deltas);
+            default:
+                return false;
+        }
+    }
+
+    private int Offset24(int from, int at)
+    {
+        int offset = (_table.UInt16(at) << 8) | _table.UInt8(at + 2);
+        return offset == 0 ? 0 : from + offset;
+    }
 
     private int ScriptOffset(int script)
     {

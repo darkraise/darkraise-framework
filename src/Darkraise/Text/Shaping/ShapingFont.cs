@@ -43,6 +43,15 @@ public sealed class ShapingFont
         Gdef =
             Build("GDEF", warnings, () => GlyphDefinitionTable.Create(gdef, gsub.Length, gpos.Length))
             ?? GlyphDefinitionTable.Empty;
+        Kern = KernTable.Load(
+            Face.TryGetTable("kern", out ReadOnlyMemory<byte> kern) ? kern : default,
+            Face.GlyphCount,
+            warnings,
+            cancellationToken
+        );
+        Deltas = CreateDeltas(gdef, warnings, cancellationToken);
+        GsubVariations = FindVariations("GSUB", Gsub, warnings, cancellationToken);
+        GposVariations = FindVariations("GPOS", Gpos, warnings, cancellationToken);
         Warnings = warnings;
     }
 
@@ -63,15 +72,21 @@ public sealed class ShapingFont
 
     internal LayoutTable Gpos { get; }
 
-    // The legacy kern table arrives in phase 8 of the shaping plan; until then no font has one.
-    internal bool HasKerning { get; private init; }
+    // The instance's location in 2.14 units and the deltas GDEF's variation store gives there.
+    internal VariationDeltas Deltas { get; }
 
-    internal bool HasMachineKerning { get; private init; }
+    // hb_ot_shape_plan_key_t::variations_index: the FeatureVariations record each table applies at the location.
+    internal int GsubVariations { get; }
 
-    internal bool HasCrossKerning { get; private init; }
+    internal int GposVariations { get; }
+
+    // The legacy kern table (D10), Empty when the font has none or it is damaged.
+    internal KernTable Kern { get; }
+
+    internal bool HasKerning => Kern.HasData;
 
     /// <summary>
-    /// Reads and checks a font instance's <c>GDEF</c>, <c>GSUB</c> and <c>GPOS</c> tables. A damaged table is left out
+    /// Reads and checks a font instance's <c>GDEF</c>, <c>GSUB</c>, <c>GPOS</c> and <c>kern</c> tables. A damaged table is left out
     /// with a <see cref="ShapingWarning"/>, so text still shapes with the rest.
     /// </summary>
     /// <param name="instance">The font instance, at the variation location to shape at.</param>
@@ -104,16 +119,6 @@ public sealed class ShapingFont
 
         return false;
     }
-
-    internal float GetHorizontalAdvance(int glyph) => Instance.GetAdvanceWidth((ushort)glyph);
-
-    // Vertical metrics as HarfBuzz falls back without vmtx (the line height) and a provisional origin (half the advance
-    // across, the vertical origin or the ascender up); phase 8 of the shaping plan ports hb_ot_get_glyph_v_origins.
-    internal float GetVerticalAdvance(int glyph) =>
-        Instance.GetAdvanceHeight((ushort)glyph) ?? (Instance.Metrics.Ascender - Instance.Metrics.Descender);
-
-    internal (float X, float Y) GetVerticalOrigin(int glyph) =>
-        (Instance.GetAdvanceWidth((ushort)glyph) / 2, Instance.GetVerticalOrigin((ushort)glyph) ?? Instance.Metrics.Ascender);
 
     // The plan for a run, from the cache or built under the call's budget; a plan with features over part of the text
     // is not cached, as HarfBuzz's.
@@ -198,6 +203,59 @@ public sealed class ShapingFont
         }
 
         return new TableReader(sane.Value, tag);
+    }
+
+    // The deltas at the instance's location: GDEF's ItemVariationStore through the font module's reader, its region
+    // pass under the token. A store that is damaged or passes the load budget is left out with a warning, and its
+    // VariationIndex tables and ConditionValue conditions then read a delta of 0, as with no store.
+    private VariationDeltas CreateDeltas(TableReader gdef, List<ShapingWarning> warnings, CancellationToken cancellationToken)
+    {
+        ReadOnlySpan<float> location = Instance.Location;
+        if (location.IsEmpty)
+        {
+            return VariationDeltas.None;
+        }
+
+        int[] coords = new int[location.Length];
+        float[] rounded = new float[location.Length];
+        for (int i = 0; i < coords.Length; i++)
+        {
+            coords[i] = VariationDeltas.ToF2Dot14(location[i]);
+            rounded[i] = coords[i] / 16384f;
+        }
+
+        int offset = Gdef.VariationStoreOffset;
+        if (offset == 0)
+        {
+            return new VariationDeltas(coords, null, []);
+        }
+
+        try
+        {
+            var store = Fonts.Variations.ItemVariationStore.Parse(
+                gdef.Data[offset..],
+                new LoadContext(FontLimits.Default, cancellationToken)
+            );
+            return new VariationDeltas(coords, store, store.GetScales(rounded, cancellationToken));
+        }
+        catch (Exception exception) when (exception is MalformedFileException or ImageLimitExceededException)
+        {
+            warnings.Add(new ShapingWarning("GDEF", $"The variation store of the GDEF table was left out: {exception.Message}"));
+            return new VariationDeltas(coords, null, []);
+        }
+    }
+
+    private int FindVariations(string tag, LayoutTable table, List<ShapingWarning> warnings, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return table.FindVariationsIndex(Deltas, cancellationToken);
+        }
+        catch (MalformedFileException exception)
+        {
+            warnings.Add(new ShapingWarning(tag, exception.Message));
+            return LayoutTable.NoVariations;
+        }
     }
 
     private static T? Build<T>(string tag, List<ShapingWarning> warnings, Func<T> build)

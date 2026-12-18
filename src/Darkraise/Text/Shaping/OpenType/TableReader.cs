@@ -13,6 +13,12 @@ internal readonly struct TableReader(ReadOnlyMemory<byte> data, string tag)
 
     public int Length => data.Length;
 
+    public byte UInt8(int offset)
+    {
+        Require(offset, 1);
+        return data.Span[offset];
+    }
+
     public ushort UInt16(int offset)
     {
         Require(offset, 2);

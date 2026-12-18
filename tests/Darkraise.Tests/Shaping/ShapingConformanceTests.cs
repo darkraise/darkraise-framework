@@ -44,6 +44,12 @@ public sealed partial class ShapingConformanceTests
     [MemberData(nameof(GposRows))]
     public void Gpos(string corpus, int row) => Run(corpus, "gpos", row);
 
+    public static IEnumerable<TheoryDataRow<string, int>> ExtendedRows() => Rows("extended");
+
+    [Theory]
+    [MemberData(nameof(ExtendedRows))]
+    public void Extended(string corpus, int row) => Run(corpus, "extended", row);
+
     private static IEnumerable<TheoryDataRow<string, int>> Rows(string group)
     {
         int index = Array.IndexOf(ShapingCorpus.Groups, group);

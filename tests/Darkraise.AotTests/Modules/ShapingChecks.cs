@@ -173,8 +173,10 @@ internal static class ShapingChecks
 
         // A mark attached to the base before it moves back by the base's advance and takes its offset.
         FontFace face = FontFile.Load(FontSamples.TrueType).Faces[0];
+        var font = ShapingFont.Create(face.DefaultInstance);
         var buffer = new ShapingBuffer(2, 2, 1_000, CancellationToken.None)
         {
+            Metrics = new GlyphMetrics(font, CancellationToken.None),
             Len = 2,
             Direction = ShapingDirection.LeftToRight,
             ScratchFlags = ScratchFlags.HasGposAttachment,
@@ -187,7 +189,7 @@ internal static class ShapingChecks
             AttachChain = -1,
             AttachType = AttachType.Mark,
         };
-        PositioningLookups.PositionFinishOffsets(ShapingFont.Create(face.DefaultInstance), buffer);
+        PositioningLookups.PositionFinishOffsets(font, buffer);
         context.Require(
             buffer.Pos[1].XOffset == -380 && buffer.Pos[1].YOffset == 40 && buffer.Pos[1].AttachChain == 0,
             $"the attached mark's offset is {buffer.Pos[1].XOffset}, {buffer.Pos[1].YOffset}"

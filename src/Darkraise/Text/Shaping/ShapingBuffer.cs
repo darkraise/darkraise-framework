@@ -77,6 +77,9 @@ internal sealed class ShapingBuffer
 
     public CancellationToken CancellationToken { get; }
 
+    // The call's metric reads (shaping plan D11).
+    public required GlyphMetrics Metrics { get; init; }
+
     public uint RandomState = 1;
 
     public int Invisible;

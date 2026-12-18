@@ -233,17 +233,26 @@ internal sealed partial class CffFont
     }
 
     // The box of the control points; null for a glyph without an outline.
-    public FontBounds? GetBounds(int glyphId, ReadOnlyMemory<float> scales = default) =>
-        Send(glyphId, scales, null, CancellationToken.None);
+    public FontBounds? GetBounds(int glyphId, ReadOnlyMemory<float> scales = default, MetricWork? metric = null)
+    {
+        var bounded = new BoundingSink(null);
+        Build(glyphId, scales, metric?.CancellationToken ?? CancellationToken.None, metric).Send(bounded);
+        return bounded.Bounds;
+    }
 
     private static string? Decode(CffIndex strings, int index) =>
         strings.TryGet(index, out ReadOnlyMemory<byte> text) && text.Length <= MaxStringBytes
             ? System.Text.Encoding.Latin1.GetString(text.Span)
             : null;
 
-    private OutlineBuffer Build(int glyphId, ReadOnlyMemory<float> scales, CancellationToken cancellationToken)
+    private OutlineBuffer Build(
+        int glyphId,
+        ReadOnlyMemory<float> scales,
+        CancellationToken cancellationToken,
+        MetricWork? metric = null
+    )
     {
-        var work = new GlyphWork(_limits, cancellationToken);
+        var work = new GlyphWork(_limits, cancellationToken, metric);
         var outline = new OutlineBuffer(work, PartOf(glyphId).Transform);
         try
         {

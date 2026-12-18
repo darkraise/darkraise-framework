@@ -248,7 +248,7 @@ Delivers: as `2026-12-16-text-shaping.md` phase 7 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 7 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 45: Shaping phase 8 — Variations, `kern`, fallbacks, vertical text
+### Phase 45: Shaping phase 8 — Variations, `kern`, fallbacks, vertical text (done)
 Delivers: as `2026-12-16-text-shaping.md` phase 8 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 8 as written there (D2).
 - Check: that phase's Check.
@@ -372,3 +372,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 43 · session 47 · done (this commit): shaping phase 6 built, groups `basic` and `gsub` pass (18 rows); Owner choices 2 (a `*` case may hit a cap) and 3 (fonts without outline tables load) are in the shaping plan's Log.
 - 2026-12-18 · phase 44 · session 48 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 44 · session 48 · done (this commit): shaping phase 7 built, groups `basic`, `gsub` and `gpos` pass (20 rows); its build decisions are in the shaping plan's Log.
+- 2026-12-18 · phase 45 · session 49 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 45 · session 49 · done (this commit): shaping phase 8 built, groups up to `extended` pass (22 rows); its build decisions are in the shaping plan's Log.

@@ -205,7 +205,55 @@ internal sealed class SfntFace : FaceData
         return top + _vertical.GetSideBearing(glyphId);
     }
 
-    public float? GetDeclaredVerticalOrigin(int glyphId) => glyphId < GlyphCount ? _origins?.GetOriginY(glyphId) : null;
+    public override float? GetDeclaredVerticalOrigin(int glyphId) => glyphId < GlyphCount ? _origins?.GetOriginY(glyphId) : null;
+
+    public bool HasVerticalMetrics => _vertical is not null;
+
+    public override float? GetPhantomTop(int glyphId, MetricWork work)
+    {
+        if (_vertical is null || TrueType is null)
+        {
+            return null;
+        }
+
+        return glyphId < GlyphCount ? TrueType.GetTop(glyphId) + _vertical.GetSideBearing(glyphId) : 0;
+    }
+
+    public override bool TryGetExtentBox(int glyphId, MetricWork work, out FontBounds box)
+    {
+        box = default;
+        if (glyphId >= GlyphCount)
+        {
+            return false;
+        }
+
+        if (TrueType is { } glyphs)
+        {
+            // HarfBuzz's undocumented rasterizer behaviour: the glyph shifts left by its declared left edge less its side
+            // bearing, so the box starts at the side bearing.
+            if (glyphs.GetDeclaredBounds(glyphId) is { } declared)
+            {
+                float left = Math.Min(declared.XMin, declared.XMax);
+                float bearing = _horizontal.FindSideBearing(glyphId) ?? left;
+                box = new FontBounds(
+                    bearing,
+                    Math.Min(declared.YMin, declared.YMax),
+                    bearing + Math.Max(declared.XMin, declared.XMax) - left,
+                    Math.Max(declared.YMin, declared.YMax)
+                );
+            }
+
+            return true;
+        }
+
+        if (Cff is { } cff)
+        {
+            box = ExtentBox.FromControlPoints(cff.GetBounds(glyphId, default, work));
+            return true;
+        }
+
+        return false;
+    }
 
     public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
     {
