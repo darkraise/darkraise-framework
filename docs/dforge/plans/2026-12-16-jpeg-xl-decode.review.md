@@ -134,3 +134,36 @@ other finding keeps its reviewer's severity.
 - `6fd6cf21f` P09-F1: the SIMD guard counts JPEG XL and AV1 lanes at their widths.
 - `5c038be25` P09-F3: `jxl-decode`'s oracle holds frames and the preview to whole deliveries.
 - `d616b936d` P10-F1: PQ and HLG profiles compared under D6 in the area runner.
+- `7047ae3f1` P10-F3: the area runner checks each delivered frame's `AlphaMode`.
+- `5173c187e` P10-F2: loop counts recorded and checked (row `synth-animation-loops`, its header rewritten to 3 loops).
+- `ac66f6b16` P10-F4: `GlobalSymbols` checks in the MA tree and ICC stream; rows for the patch reading and drawing
+  checks (`synth-patches-line`) and hand-built spline sections for the spline reading and point checks.
+- `9de929375` P10-F5: MA tree size refusal is `ImageLimitExceededException`; one-past rows for MA tree nodes, spline
+  control points and area, patch references (hand-built), the preview (`synth-preview-large`) and a crop past the
+  canvas (`synth-crop-over-canvas`).
+
+## Judge's confirmation of the fixes (dforge:judge-opus, 2026-12-18, `94096b38f..9de929375`)
+
+15 FIXED, 4 PARTIAL, 0 NOT FIXED; new defects: 1 High, 3 Low.
+
+- PARTIAL P01-F1: the charges are right, but no test fails if a call site drops its `charge:` (the VarDCT per-pass
+  site `JxlVarDctFrame.cs:348-353` included); P10-F7 still holds.
+- PARTIAL P03-F2: lifting the LF refusal opened the gray case (N1); the Log's "needed only its refusal lifted" is wrong
+  for gray.
+- PARTIAL P04-F4: the spline index charge is checked by reading only; `JxlHandBuilt.Splines` can now build a failing
+  case.
+- PARTIAL P05-F2: `references` charged and released, untested (a hand-built tree with reference properties, or a commit
+  row under AllocationHook).
+- N1 [High] `JxlFrameDecoder.cs:612-619`, `:287`, `JxlGroupDecoder.cs:243`: a non-XYB gray image with an LF frame
+  saves one LF plane (`JxlModularFrame.ColorChannels`), and the group decoder reads `frame.Dc[c]` for c = 0..2:
+  IndexOutOfRangeException where it was UnsupportedFormatException. libjxl copies channel 0 into three planes
+  (`rgb_from_gray`, dec_modular.cc:548-563). Stock cjxl writes it: a PGM with `-d 1 --progressive_dc=1
+  --disable_perceptual_optimizations`. The comment at `JxlFrameDecoder.cs:26` ("as their three planes") is wrong for it.
+- N2 [Low] histogram charges are never released (`JxlEntropyDecoder.cs:340,368,381`, `JxlVarDctFrame.cs:352`,
+  `JxlMaTree.cs:71,87`): per-frame AC codes and per-group trees pile up, so a long valid animation can be refused under
+  serving's 64 MiB.
+- N3 [Low] three entropy codes still uncharged (`JxlPermutation.cs:18`, `JxlCoeffOrder.cs:91`, `JxlHeader.cs:118`): up
+  to about 6.7 MB for the ICC stream's 41 clusters.
+- N4 [Low] the `GlobalSymbols` row uses nightly `cmyk_layers` (skipped on push); the MA-tree site has no row
+  (`JxlHandBuilt.MaTree` could build one past 65,536 nodes).
+- Lows fixed along the way: P01-F2, P01-F5 (with G-F3), P05-F3, P06-F4; the other 33 stay open.
