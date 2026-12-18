@@ -1,0 +1,1 @@
+Server=h;UID=u;ConnectTimeout=5;CommandTimeout=0;CancellationTimeout=3;ConnectionPruningInterval=0

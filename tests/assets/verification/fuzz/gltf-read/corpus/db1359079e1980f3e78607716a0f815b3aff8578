@@ -1,0 +1,18 @@
+{
+  "asset": {
+    "version": "2.tooass/fres.p'" },  "meshes": [
+    {
+ "primitives": [
+    {
+        "attributes": {
+     "POSITION": 0,
+      "COLOR_0":"VE" } }
+    ]
+    }
+  ],
+  "accessors": [
+{
+      "count": 1,  "type": "d="
+    }
+  ]
+}
