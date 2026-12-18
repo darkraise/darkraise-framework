@@ -2,6 +2,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Modular;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -15,8 +16,8 @@ namespace Darkraise.Imaging.Tests.Codecs.JpegXl;
 // modular stream, transform and render stage, the patch references, every 256 patches read and drawn (300 on one line in
 // synth-patches-line) and the rows patches are drawn on, the splines and the rows they are drawn on, and the JPEG writer's
 // markers, MCU rows and 64 KiB of output, the last two on cafe, a one-scan 1280x1600 baseline JPEG. No encoder writes
-// more than 255 splines or a spline 65,536 pixels long, so those two checks run on hand-built spline sections. Rows from
-// the nightly corpus skip where it is not materialized.
+// more than 255 splines, a spline 65,536 pixels long or an MA tree of 65,536 nodes, so those checks run on hand-built
+// sections. Rows from the nightly corpus skip where it is not materialized.
 public sealed class JxlCancellationTests
 {
     public static TheoryData<string, string, string> Sites() =>
@@ -161,6 +162,20 @@ public sealed class JxlCancellationTests
         var seen = Cancelled(JxlCheckpoint.SplinePoint, token => splines.Prepare(1024, 1024, 0f, 0f, budget, token));
         Assert.Equal((JxlCheckpoint.SplinePoint, 65_536L), seen[^1]);
         Assert.DoesNotContain(seen, check => check.Checkpoint == JxlCheckpoint.SplineSegment);
+    }
+
+    // An MA tree of 131,073 nodes, each split's second child splitting again: the check every 65,536 nodes throws at
+    // 131,072 once the one at 65,536 cancelled. No encoder writes a tree that large.
+    [Fact]
+    public void A_token_cancelled_while_an_MA_tree_is_read_stops_there()
+    {
+        uint[] properties = [.. Enumerable.Repeat<uint[]>([1, 0], 65_536).SelectMany(pair => pair), 0];
+        byte[] tree = JxlHandBuilt.MaTree(properties);
+        var seen = Cancelled(
+            JxlCheckpoint.GlobalSymbols,
+            token => JxlMaTree.Read(new JxlBitReader(tree), 1 << 20, new JxlDecodeBudget(DecodeLimits.Default), token)
+        );
+        Assert.Equal([(JxlCheckpoint.GlobalSymbols, 65_536L)], seen);
     }
 
     [Fact]

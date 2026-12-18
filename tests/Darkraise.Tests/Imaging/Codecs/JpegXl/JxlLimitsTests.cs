@@ -133,6 +133,56 @@ public sealed class JxlLimitsTests
         }
     }
 
+    // The spline segments are charged for every frame row they reach, beside the row table's 8 bytes a row: one spline
+    // from (0, 0) to (16, 16) whose sigma coefficients of 1,000 make its segments reach most rows of both frames, so the
+    // smallest budget that prepares it grows by more than the row table's share (without the segments' rows, by exactly
+    // that share: the segment count does not depend on the frame).
+    [Fact]
+    public void Spline_segments_are_charged_for_every_row_they_reach()
+    {
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 1, deltaToken: 2 * 16, dctToken: 2 * 1000);
+        const long Rows = 1000;
+        long segmentShare = Smallest(100 + Rows) - Smallest(100) - (8 * Rows);
+        Assert.True(segmentShare >= 4 * Rows, $"the segments took {segmentShare} bytes for {Rows} more rows");
+        Assert.Equal(0, segmentShare % 4);
+
+        long Smallest(long ysize)
+        {
+            long low = 0;
+            long high = 1 << 24;
+            while (low < high)
+            {
+                long middle = low + ((high - low) / 2);
+                if (Prepares(ysize, middle))
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            return low;
+        }
+
+        bool Prepares(long ysize, long bytes)
+        {
+            var budget = new JxlDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
+            try
+            {
+                JxlSplines
+                    .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
+                    .Prepare(200_000, ysize, 0f, 0f, budget, CancellationToken.None);
+                return true;
+            }
+            catch (ImageLimitExceededException)
+            {
+                return false;
+            }
+        }
+    }
+
     // 1,025 reference patches: a frame admits 1,024 and a quarter of its pixels, so four pixels take them (the first
     // then names a slot nothing saved) and three refuse them.
     [Fact]
