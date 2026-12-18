@@ -745,6 +745,109 @@ def vowel_constraints():
             for script in sorted(constraints, key=lambda s: script_order[s])]
 
 
+JOINING_NUMBERS = {"U": 0, "L": 1, "R": 2, "D": 3, "C": 3, "ALAPH": 4, "DALATH_RISH": 5, "T": 7, "X": 8}
+
+ARABIC_LIGATURES = (
+    0xF2EE, 0xFC08, 0xFC0E, 0xFC12, 0xFC32, 0xFC3F, 0xFC40, 0xFC41, 0xFC42,
+    0xFC44, 0xFC4E, 0xFC5E, 0xFC60, 0xFC61, 0xFC62, 0xFC6A, 0xFC6D, 0xFC6F,
+    0xFC70, 0xFC73, 0xFC75, 0xFC86, 0xFC8F, 0xFC91, 0xFC94, 0xFC9C, 0xFC9D,
+    0xFC9E, 0xFC9F, 0xFCA1, 0xFCA2, 0xFCA3, 0xFCA4, 0xFCA8, 0xFCAA, 0xFCAC,
+    0xFCB0, 0xFCC9, 0xFCCA, 0xFCCB, 0xFCCC, 0xFCCD, 0xFCCE, 0xFCCF, 0xFCD0,
+    0xFCD1, 0xFCD2, 0xFCD3, 0xFCD5, 0xFCDA, 0xFCDB, 0xFCDC, 0xFCDD, 0xFD30,
+    0xFD88, 0xFEF5, 0xFEF6, 0xFEF7, 0xFEF8, 0xFEF9, 0xFEFA, 0xFEFB, 0xFEFC,
+    0xF201, 0xF211, 0xF2EE,
+)
+
+ARABIC_PUA_LIGATURES = (
+    "F201;PUA ARABIC LIGATURE LELLAH ISOLATED FORM;Lo;0;AL;<isolated> 0644 0644 0647;;;;N;;;;;",
+    "F211;PUA ARABIC LIGATURE LAM WITH MEEM WITH JEEM INITIAL FORM;Lo;0;AL;<initial> 0644 0645 062C;;;;N;;;;;",
+    "F2EE;PUA ARABIC LIGATURE SHADDA WITH FATHATAN ISOLATED FORM;Lo;0;AL;<isolated> 0020 064B 0651;;;;N;;;;;",
+)
+
+
+def arabic_joining():
+    """gen-arabic-table.py's joining table: each code point ArabicShaping.txt lists; every other one is X."""
+    values = bytearray([JOINING_NUMBERS["X"]]) * MAX
+    for fields in data_lines(ucd_path("ArabicShaping.txt")):
+        u = int(fields[0], 16)
+        if fields[3] in ("ALAPH", "DALATH RISH"):
+            values[u] = JOINING_NUMBERS[fields[3].replace(" ", "_")]
+        else:
+            values[u] = JOINING_NUMBERS[fields[2]]
+    return values
+
+
+def arabic_shaping():
+    """gen-arabic-table.py's shaping table and its three ligature tables, from UnicodeData.txt's presentation forms."""
+    shapes, ligatures = {}, {}
+    lines = [[f.strip() for f in line.split(";")] for line in ARABIC_PUA_LIGATURES]
+    for fields in list(data_lines(ucd_path("UnicodeData.txt"))) + lines:
+        if fields[5][0:1] != "<":
+            continue
+        items = fields[5].split(" ")
+        shape, items = items[0][1:-1], tuple(int(x, 16) for x in items[1:])
+        c = int(fields[0], 16)
+        if shape not in ("initial", "medial", "isolated", "final"):
+            continue
+        if len(items) != 1:
+            # Mark ligatures start with a space and are in visual order: the space goes and the items are reversed.
+            if items[0] == 0x0020:
+                items = items[:0:-1]
+                shape = None
+            if c not in ARABIC_LIGATURES:
+                continue
+            ligatures.setdefault(items, {})[shape] = c
+        else:
+            shapes.setdefault(items[0], {})[shape] = c
+
+    first, last = min(shapes), max(shapes)
+    forms = []
+    for u in range(first, last + 1):
+        forms.extend(shapes[u].get(shape, 0) if u in shapes else 0
+                     for shape in ("initial", "medial", "final", "isolated"))
+
+    ligas_2, ligas_3, ligas_mark_2 = {}, {}, {}
+    for key in ligatures:
+        for shape in ligatures[key]:
+            c = ligatures[key][shape]
+            if len(key) == 3:
+                if shape == "isolated":
+                    liga = (shapes[key[0]]["initial"], shapes[key[1]]["medial"], shapes[key[2]]["final"])
+                elif shape == "final":
+                    liga = (shapes[key[0]]["medial"], shapes[key[1]]["medial"], shapes[key[2]]["final"])
+                elif shape == "initial":
+                    liga = (shapes[key[0]]["initial"], shapes[key[1]]["medial"], shapes[key[2]]["medial"])
+                else:
+                    raise GenerateError(f"unexpected ligature shape {shape}")
+                ligas_3.setdefault(liga[0], []).append((liga[1], liga[2], c))
+            elif len(key) == 2:
+                if shape is None:
+                    ligas_mark_2.setdefault(key[0], []).append((key[1], c))
+                    continue
+                if shape == "isolated":
+                    liga = (shapes[key[0]]["initial"], shapes[key[1]]["final"])
+                elif shape == "final":
+                    liga = (shapes[key[0]]["medial"], shapes[key[1]]["final"])
+                elif shape == "initial":
+                    liga = (shapes[key[0]]["initial"], shapes[key[1]]["medial"])
+                else:
+                    raise GenerateError(f"unexpected ligature shape {shape}")
+                ligas_2.setdefault(liga[0], []).append((liga[1], c))
+            else:
+                raise GenerateError(f"unexpected number of ligature components: {key}")
+
+    def flatten(table):
+        entries = []
+        for head in sorted(table):
+            entries.extend((head, len(table[head])))
+            for ligature in table[head]:
+                entries.extend(ligature)
+        return entries
+
+    return {"first": first, "last": last, "forms": forms, "ligatures3": flatten(ligas_3),
+            "ligatures": flatten(ligas_2), "mark_ligatures": flatten(ligas_mark_2)}
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Building the tables.
 
@@ -848,11 +951,16 @@ def build():
                              "HarfBuzz's USE category per code point, by the numbers of hb-ot-shaper-use-machine.rl."),
         "IndicCategoryTable": (Trie(indic_table, 0), "HarfBuzz's Indic categories per code point, as an index into "
                                                      "IndicCategories.Values."),
+        "ArabicJoiningTable": (Trie(arabic_joining(), JOINING_NUMBERS["X"]),
+                               "HarfBuzz's Arabic joining type per code point: U 0, L 1, R 2, D and C 3, the ALAPH "
+                               "group 4, the DALATH RISH group 5, T 7, and 8 for a code point ArabicShaping.txt does "
+                               "not list."),
     }
     return {
         "pins": pins, "tries": tries, "script_palette": script_palette, "script_names": script_names,
         "extension_sets": extension_sets, "decomposed": decomposed, "canonical": canonical, "composable": composable,
         "mirrors": mirrors, "brackets": brackets, "indic_palette": indic_palette, "vowels": vowels,
+        "arabic": arabic_shaping(),
     }
 
 
@@ -860,7 +968,8 @@ def build():
 # C# output.
 
 PORTED = {"UseCategoryTable": "gen-use-table.py", "IndicCategoryTable": "gen-indic-table.py",
-          "IndicCategories": "gen-indic-table.py", "VowelConstraintTable": "gen-vowel-constraints.py"}
+          "IndicCategories": "gen-indic-table.py", "VowelConstraintTable": "gen-vowel-constraints.py",
+          "ArabicJoiningTable": "gen-arabic-table.py", "ArabicShapingData": "gen-arabic-table.py"}
 
 
 def file_header(name, unicode):
@@ -973,6 +1082,31 @@ def outputs(model):
         "    internal static int Bytes => Entries.Length * sizeof(int);",
         "",
         span_literal("Entries", "int", entries, visibility="internal"),
+        "}",
+    ]))
+
+    arabic = model["arabic"]
+    files[f"{DATA_DIR}/ArabicShapingData.g.cs"] = csharp_file("ArabicShapingData", unicode, "\n".join([
+        "// The Arabic Presentation Forms of UnicodeData.txt, for shaping a font that has them and no GSUB: per code",
+        "// point from First to Last, its initial, medial, final and isolated forms (0 for none); then the ligatures",
+        "// HarfBuzz synthesizes, each list as a first component, its count of ligatures, and per ligature the other",
+        "// components and the ligature: Ligatures3 of three letters, Ligatures of two, MarkLigatures of two marks.",
+        "internal static class ArabicShapingData",
+        "{",
+        f"    internal const int First = 0x{arabic['first']:04X};",
+        "",
+        f"    internal const int Last = 0x{arabic['last']:04X};",
+        "",
+        "    internal static int Bytes =>",
+        "        (Forms.Length + Ligatures3.Length + Ligatures.Length + MarkLigatures.Length) * sizeof(ushort);",
+        "",
+        span_literal("Forms", "ushort", arabic["forms"], visibility="internal"),
+        "",
+        span_literal("Ligatures3", "ushort", arabic["ligatures3"], visibility="internal"),
+        "",
+        span_literal("Ligatures", "ushort", arabic["ligatures"], visibility="internal"),
+        "",
+        span_literal("MarkLigatures", "ushort", arabic["mark_ligatures"], visibility="internal"),
         "}",
     ]))
 

@@ -27,8 +27,13 @@ feature selection, the shaper choice), advances, every `GSUB` and `GPOS` lookup 
 filtering sets, zero-width marks, `FeatureVariations` and `GDEF`'s VariationIndex deltas at the instance's location,
 the legacy `kern` table (formats 0, 2 and 3; state machines and cross-stream subtables are skipped with a warning),
 HarfBuzz's fallback mark positioning and space widths, and vertical advances and origins. Metric reads are budgeted
-per call by `ShapingLimits.MaxMetricWork`. The complex shapers follow in the phases of
-`docs/dforge/plans/2026-12-16-text-shaping.md`; until a script's shaper is ported its text takes the default shaper.
+per call by `ShapingLimits.MaxMetricWork`. Shapers ported so far: the default one; the Arabic family (Arabic, Syriac,
+Mongolian, N'Ko and the other joining scripts: joining forms, `stch` stretching, the reordering of modifier combining
+marks, and for an Arabic font without its own forms the presentation-form fallback, whose lookups are synthesized as
+`GSUB` tables from the font's cmap; HarfBuzz's Windows-only Windows-1256 lookups are not); and Hebrew (the
+presentation forms with points for fonts without `GPOS` marks, the meteg reordering). The other complex shapers follow
+in the phases of `docs/dforge/plans/2026-12-16-text-shaping.md`; until a script's shaper is ported its text takes the
+default shaper.
 
 Fidelity is checked against HarfBuzz's own shaping tests (`ShapingConformanceTests`, conformance/shaping and
 shaping-nightly).

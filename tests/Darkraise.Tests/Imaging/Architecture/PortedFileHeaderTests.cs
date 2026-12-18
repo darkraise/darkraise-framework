@@ -277,6 +277,8 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Woff/Woff2File.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
         ("Text/Fonts/Woff/Woff2Glyphs.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
         ("Text/Fonts/Woff/Woff2Metrics.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Unicode/Data/ArabicJoiningTable.g.cs", HarfBuzz + "gen-arabic-table.py", "HarfBuzz 11.4.5"),
+        ("Text/Unicode/Data/ArabicShapingData.g.cs", HarfBuzz + "gen-arabic-table.py", "HarfBuzz 11.4.5"),
         ("Text/Unicode/Data/IndicCategories.g.cs", HarfBuzz + "gen-indic-table.py", "HarfBuzz 11.4.5"),
         ("Text/Unicode/Data/IndicCategoryTable.g.cs", HarfBuzz + "gen-indic-table.py", "HarfBuzz 11.4.5"),
         ("Text/Unicode/Data/UseCategoryTable.g.cs", HarfBuzz + "gen-use-table.py", "HarfBuzz 11.4.5"),
@@ -308,8 +310,11 @@ public sealed class PortedFileHeaderTests
         ("Text/Shaping/OpenType/SetDigest.cs", HarfBuzz + "hb-set-digest.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/OpenType/SubstitutionLookups.cs", HarfBuzz + "OT/Layout/GSUB/GSUB.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/OpenType/VariationDeltas.cs", HarfBuzz + "hb-ot-layout-common.hh", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/ArabicFallback.cs", HarfBuzz + "hb-ot-shaper-arabic-fallback.hh", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/ArabicShaper.cs", HarfBuzz + "hb-ot-shaper-arabic.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/ComplexShaper.cs", HarfBuzz + "hb-ot-shaper.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/DefaultShaper.cs", HarfBuzz + "hb-ot-shaper-default.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/HebrewShaper.cs", HarfBuzz + "hb-ot-shaper-hebrew.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/ShaperSelection.cs", HarfBuzz + "hb-ot-shaper.hh", "HarfBuzz 11.4.5"),
     ];
 

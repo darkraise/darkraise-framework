@@ -53,7 +53,7 @@ class OutputTests(unittest.TestCase):
         cls.files = generate.outputs(cls.model)
 
     def test_the_committed_tables_are_the_generator_s_output(self):
-        self.assertEqual(16, len(self.files))
+        self.assertEqual(18, len(self.files))
         for relative, text in self.files.items():
             path = os.path.join(ROOT, relative)
             self.assertTrue(os.path.isfile(path), f"{relative} is not committed")
@@ -70,6 +70,21 @@ class OutputTests(unittest.TestCase):
     def test_the_tables_fit_the_budget(self):
         total = sum(trie.bytes for trie, _ in self.model["tries"].values())
         self.assertLessEqual(total, 256 * 1024)
+
+    def test_the_arabic_tables_hold_harfbuzz_s_values(self):
+        # Values of HarfBuzz 11.4.5's hb-ot-shaper-arabic-table.hh, which the generator equalled in full when checked.
+        joining = self.model["tries"]["ArabicJoiningTable"][0]
+        self.assertEqual([2, 3, 4, 5, 8, 8, 3, 3],
+                         [joining.lookup(u) for u in (0x0627, 0x0628, 0x0710, 0x0715, 0x064B, 0x0041, 0x200D, 0x1820)])
+        arabic = self.model["arabic"]
+        self.assertEqual((0x0621, 0x06D3), (arabic["first"], arabic["last"]))
+        at = 4 * (0x0628 - arabic["first"])
+        self.assertEqual([0xFE91, 0xFE92, 0xFE90, 0xFE8F], arabic["forms"][at:at + 4])
+        ligatures, at = arabic["ligatures"], 0
+        while ligatures[at] != 0xFEDF:
+            at += 2 + 2 * ligatures[at + 1]
+        self.assertEqual(14, ligatures[at + 1])
+        self.assertEqual([0xFE8E, 0xFEFB], ligatures[at + 2 + 2 * 13:at + 2 + 2 * 14])
 
     def test_the_ported_tables_carry_harfbuzz_s_origin(self):
         for name, source in generate.PORTED.items():

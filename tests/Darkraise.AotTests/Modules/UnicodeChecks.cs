@@ -82,6 +82,7 @@ internal static class UnicodeChecks
             differences += Differs(UnicodeSamples.ScriptExtension[i], ScriptExtensionTable.Get(c));
             differences += Differs(UnicodeSamples.UseCategory[i], UseCategoryTable.Get(c));
             differences += Differs(UnicodeSamples.IndicCategory[i], IndicCategoryTable.Get(c));
+            differences += Differs(UnicodeSamples.ArabicJoining[i], ArabicJoiningTable.Get(c));
         }
         context.Require(differences == 0, $"{differences} sampled values differ from the generator's");
         context.Require(points.Length > 300, $"only {points.Length} code points are sampled");

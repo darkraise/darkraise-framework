@@ -70,7 +70,9 @@ internal static class ShapingChecks
         checks.Add(
             new("Text/Shaping", "text shapes to the font's glyphs, clusters merging marks, right to left reversed", Shape)
         );
-        checks.Add(new("Text/Shaping/Shapers", "scripts and font script tags choose HarfBuzz's shapers", Shapers));
+        checks.Add(
+            new("Text/Shaping/Shapers", "scripts and font script tags choose HarfBuzz's shapers, and Arabic text shapes", Shapers)
+        );
         checks.Add(
             new(
                 "Text/Shaping/OpenType",
@@ -119,6 +121,15 @@ internal static class ShapingChecks
             "Latin is not the default shaper"
         );
         context.Require(ShaperSelection.For(ShaperKind.Default).Name == "default", "no default shaper");
+        context.Require(ShaperSelection.For(ShaperKind.Arabic).Name == "arabic", "no Arabic shaper");
+        context.Require(ShaperSelection.For(ShaperKind.Hebrew).Name == "hebrew", "no Hebrew shaper");
+
+        // BEH BEH ALEF: the joining machine and, for a font without Arabic forms, the presentation-form fallback run.
+        ShapingFont font = ShapingFont.Create(FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance);
+        GlyphRun run = TextShaper.Shape(font, "\u0628\u0628\u0627", 0, 3, ShapingOptions.Default);
+        int[] clusters = [.. run.Glyphs.ToArray().Select(g => g.Cluster)];
+        context.Require(run.Direction == ShapingDirection.RightToLeft, "Arabic text is not right to left");
+        context.Require(clusters.SequenceEqual([2, 1, 0]), $"Arabic clusters {string.Join(' ', clusters)}");
     }
 
     private static void Tables(CheckContext context)

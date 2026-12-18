@@ -50,6 +50,12 @@ public sealed partial class ShapingConformanceTests
     [MemberData(nameof(ExtendedRows))]
     public void Extended(string corpus, int row) => Run(corpus, "extended", row);
 
+    public static IEnumerable<TheoryDataRow<string, int>> ArabicRows() => Rows("arabic");
+
+    [Theory]
+    [MemberData(nameof(ArabicRows))]
+    public void Arabic(string corpus, int row) => Run(corpus, "arabic", row);
+
     private static IEnumerable<TheoryDataRow<string, int>> Rows(string group)
     {
         int index = Array.IndexOf(ShapingCorpus.Groups, group);

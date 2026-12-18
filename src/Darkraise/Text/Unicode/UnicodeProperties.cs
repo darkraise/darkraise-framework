@@ -29,11 +29,13 @@ internal static class UnicodeProperties
         + ScriptExtensionTable.Bytes
         + UseCategoryTable.Bytes
         + IndicCategoryTable.Bytes
+        + ArabicJoiningTable.Bytes
         + ScriptData.Bytes
         + DecompositionData.Bytes
         + BidiData.Bytes
         + IndicCategories.Bytes
-        + VowelConstraintTable.Bytes;
+        + VowelConstraintTable.Bytes
+        + ArabicShapingData.Bytes;
 
     internal static GeneralCategory GetGeneralCategory(int codePoint) => (GeneralCategory)GeneralCategoryTable.Get(codePoint);
 
@@ -167,6 +169,12 @@ internal static class UnicodeProperties
 
     /// <summary>HarfBuzz's <c>hb_indic_get_categories</c>: the category in the low byte, the position in the high.</summary>
     internal static ushort GetIndicCategories(int codePoint) => IndicCategories.Values[IndicCategoryTable.Get(codePoint)];
+
+    /// <summary>
+    /// HarfBuzz's Arabic joining type: U 0, L 1, R 2, D and C 3, the ALAPH group 4, the DALATH RISH group 5, T 7, and 8
+    /// for a code point <c>ArabicShaping.txt</c> does not list.
+    /// </summary>
+    internal static byte GetArabicJoiningType(int codePoint) => ArabicJoiningTable.Get(codePoint);
 
     /// <summary>
     /// The prohibited vowel sequences of a script (HarfBuzz's vowel constraints): each sequence's length, then its code

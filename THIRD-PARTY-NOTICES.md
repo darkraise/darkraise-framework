@@ -1258,9 +1258,10 @@ SOFTWARE
 
 ### HarfBuzz table generators
 
-The USE category, Indic category and vowel constraint tables (`UseCategoryTable.g.cs`, `IndicCategoryTable.g.cs`,
-`IndicCategories.g.cs`, `VowelConstraintTable.g.cs`) are derived as HarfBuzz 11.4.5's `src/gen-use-table.py`,
-`src/gen-indic-table.py` and `src/gen-vowel-constraints.py` derive them (https://github.com/harfbuzz/harfbuzz, tag
+The USE category, Indic category, vowel constraint and Arabic tables (`UseCategoryTable.g.cs`,
+`IndicCategoryTable.g.cs`, `IndicCategories.g.cs`, `VowelConstraintTable.g.cs`, `ArabicJoiningTable.g.cs`,
+`ArabicShapingData.g.cs`) are derived as HarfBuzz 11.4.5's `src/gen-use-table.py`, `src/gen-indic-table.py`,
+`src/gen-vowel-constraints.py` and `src/gen-arabic-table.py` derive them (https://github.com/harfbuzz/harfbuzz, tag
 `11.4.5`); those parts of `tools/unicode/generate.py` are ported from them. HarfBuzz is licensed under the "Old MIT"
 license, whose text is given under "HarfBuzz shaping tests" above.
 

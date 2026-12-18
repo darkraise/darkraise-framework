@@ -18,6 +18,19 @@ internal static class LookupApplier
     public static void Position(ShapePlan plan, ShapingFont font, ShapingBuffer buffer) =>
         Apply(plan, font, buffer, 1, font.Gpos, PositioningLookups.Recurse);
 
+    // hb_ot_layout_substitute_lookup over a synthesized table, as the Arabic fallback runs its lookups: lookup i under
+    // masks[i], with a fresh context's defaults.
+    public static void SubstituteSynthesized(ShapingFont font, ShapingBuffer buffer, LayoutTable table, ReadOnlySpan<uint> masks)
+    {
+        var c = new ApplyContext(0, font, buffer, table, SubstitutionLookups.Recurse);
+        for (int i = 0; i < masks.Length; i++)
+        {
+            buffer.CancellationToken.ThrowIfCancellationRequested();
+            c.SetLookupMask(masks[i]);
+            ApplyString(c, table.LookupOffset(i));
+        }
+    }
+
     private static void Apply(
         ShapePlan plan,
         ShapingFont font,
