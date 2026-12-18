@@ -111,6 +111,8 @@ internal static class LookupApplier
             return false;
         }
 
+        // The walk over the buffer, which HarfBuzz skips by the lookup's digest when no glyph can match.
+        buffer.ConsumeOperations(buffer.Len);
         c.SetLookupProps(c.Layout.GetLookupProps(lookup));
         if (c.TableIndex == 1)
         {

@@ -37,6 +37,8 @@ internal static class PositioningLookups
         LayoutTable gpos = c.Layout;
         int type = gpos.GetLookupType(lookup);
         int count = gpos.GetSubtableCount(lookup);
+        // The first subtable is paid for by the glyph's step of the lookup's walk, or by the nested lookup's operation.
+        c.Buffer.ConsumeOperations(Math.Max(0, count - 1));
         for (int i = 0; i < count; i++)
         {
             if (Apply(c, type, gpos.GetSubtableOffset(lookup, i)))
@@ -455,6 +457,7 @@ internal static class PositioningLookups
             current = next;
         }
 
+        c.Buffer.ConsumeOperations(1 + links.Count);
         bool horizontal = Directions.IsHorizontal(c.Direction);
         for (int k = links.Count - 1; k >= 0; k--)
         {

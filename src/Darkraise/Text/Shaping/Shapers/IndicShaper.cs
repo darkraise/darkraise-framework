@@ -555,6 +555,7 @@ internal sealed class IndicShaper : ComplexShaper
                     {
                         // Move Halant to after last consonant.
                         GlyphInfo t = info[i];
+                        buffer.ConsumeOperations(1L + (j - i));
                         Array.Copy(info, i + 1, info, i, j - i);
                         info[j] = t;
                     }
@@ -635,7 +636,7 @@ internal sealed class IndicShaper : ComplexShaper
                 info[i].Syllable = (byte)(i - start);
             }
 
-            StableSortByPosition(info, start, end);
+            StableSortByPosition(buffer, info, start, end);
 
             // Find base again; also flip left-matra sequence.
             int firstLeftMatra = end;
@@ -809,7 +810,7 @@ internal sealed class IndicShaper : ComplexShaper
     }
 
     // hb_stable_sort with compare_indic_order: by position, keeping order among equals, no cluster merge.
-    private static void StableSortByPosition(GlyphInfo[] info, int start, int end)
+    private static void StableSortByPosition(ShapingBuffer buffer, GlyphInfo[] info, int start, int end)
     {
         for (int i = start + 1; i < end; i++)
         {
@@ -819,6 +820,8 @@ internal sealed class IndicShaper : ComplexShaper
                 j--;
             }
 
+            // Comparisons and moves, as ShapingBuffer.Sort charges them.
+            buffer.ConsumeOperations(1L + (2L * (i - j)));
             if (i != j)
             {
                 GlyphInfo moved = info[i];
@@ -1032,6 +1035,7 @@ internal sealed class IndicShaper : ComplexShaper
                         }
 
                         GlyphInfo tmp = info[oldPosition];
+                        buffer.ConsumeOperations(1L + (newPosition - oldPosition));
                         Array.Copy(info, oldPosition + 1, info, oldPosition, newPosition - oldPosition);
                         info[newPosition] = tmp;
 
@@ -1073,6 +1077,7 @@ internal sealed class IndicShaper : ComplexShaper
             // Move.
             buffer.MergeClusters(start, newRephPosition + 1);
             GlyphInfo reph = info[start];
+            buffer.ConsumeOperations(1L + (newRephPosition - start));
             Array.Copy(info, start + 1, info, start, newRephPosition - start);
             info[newRephPosition] = reph;
 
@@ -1131,6 +1136,7 @@ internal sealed class IndicShaper : ComplexShaper
 
                         buffer.MergeClusters(newPosition, oldPosition + 1);
                         GlyphInfo tmp = info[oldPosition];
+                        buffer.ConsumeOperations(1L + (oldPosition - newPosition));
                         Array.Copy(info, newPosition, info, newPosition + 1, oldPosition - newPosition);
                         info[newPosition] = tmp;
 

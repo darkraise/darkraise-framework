@@ -162,6 +162,7 @@ internal sealed class SkippingIterator
         while (Idx < stop)
         {
             Idx++;
+            _c.Buffer.ConsumeOperations(1);
             switch (Match(_c.Buffer.Info[Idx]))
             {
                 case Matched:
@@ -183,6 +184,7 @@ internal sealed class SkippingIterator
         while (Idx > 0)
         {
             Idx--;
+            _c.Buffer.ConsumeOperations(1);
             switch (Match(_c.Buffer.OutInfo[Idx]))
             {
                 case Matched:

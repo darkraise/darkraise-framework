@@ -442,10 +442,13 @@ internal sealed class ShapingBuffer
             {
                 uint mask = Info[Idx].Mask;
                 int oldCluster = output[OutLen - 1].Cluster;
-                for (int i = OutLen; i > 0 && output[i - 1].Cluster == oldCluster; i--)
+                int i = OutLen;
+                for (; i > 0 && output[i - 1].Cluster == oldCluster; i--)
                 {
                     SetCluster(ref output[i - 1], cluster, mask);
                 }
+
+                ConsumeOperations(1 + (OutLen - i));
             }
         }
         else if (Idx + 1 < Len)
@@ -478,10 +481,13 @@ internal sealed class ShapingBuffer
                     {
                         uint mask = Info[i].Mask;
                         int oldCluster = Info[j - 1].Cluster;
-                        for (int k = j; k > 0 && Info[k - 1].Cluster == oldCluster; k--)
+                        int k = j;
+                        for (; k > 0 && Info[k - 1].Cluster == oldCluster; k--)
                         {
                             SetCluster(ref Info[k - 1], cluster, mask);
                         }
+
+                        ConsumeOperations(1 + (j - k));
                     }
 
                     continue;

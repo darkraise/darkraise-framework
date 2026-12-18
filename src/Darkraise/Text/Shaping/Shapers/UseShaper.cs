@@ -449,6 +449,7 @@ internal sealed class UseShaper : ComplexShaper
 
                     buffer.MergeClusters(start, i + 1);
                     GlyphInfo t = info[start];
+                    buffer.ConsumeOperations(1L + (i - start));
                     Array.Copy(info, start + 1, info, start, i - start);
                     info[i] = t;
                     break;
@@ -475,6 +476,7 @@ internal sealed class UseShaper : ComplexShaper
             {
                 buffer.MergeClusters(j, i + 1);
                 GlyphInfo t = info[i];
+                buffer.ConsumeOperations(1L + (i - j));
                 Array.Copy(info, j, info, j + 1, i - j);
                 info[j] = t;
             }

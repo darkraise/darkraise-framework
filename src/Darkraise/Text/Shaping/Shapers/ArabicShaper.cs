@@ -225,6 +225,7 @@ internal sealed class ArabicShaper : ComplexShaper
 
             buffer.MergeClusters(start, j);
             GlyphInfo[] moved = info[i..j];
+            buffer.ConsumeOperations(1L + (i - start));
             Array.Copy(info, start, info, start + j - i, i - start);
             moved.CopyTo(info, start);
 

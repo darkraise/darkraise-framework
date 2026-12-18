@@ -73,11 +73,15 @@ internal sealed class KernTable
         bool reversed = false;
         foreach (Subtable subtable in _subtables)
         {
+            buffer.ConsumeOperations(1);
             buffer.CancellationToken.ThrowIfCancellationRequested();
             if (subtable.Horizontal != horizontal)
             {
                 continue;
             }
+
+            // Each subtable walks the run, where HarfBuzz skips one whose glyphs the run cannot hold.
+            buffer.ConsumeOperations(buffer.Len);
 
             if (reverse != reversed)
             {

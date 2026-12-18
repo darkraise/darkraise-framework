@@ -603,6 +603,7 @@ internal static class ContextLookups
     {
         TableReader table = c.Table;
         int numRules = ruleSet == 0 ? 0 : table.UInt16(ruleSet);
+        c.Buffer.ConsumeOperations(numRules);
         if (numRules <= 4)
         {
             return ApplyRules(c, ruleSet, numRules, match, onlyShort: false);
@@ -779,6 +780,7 @@ internal static class ContextLookups
     {
         TableReader table = c.Table;
         int numRules = ruleSet == 0 ? 0 : table.UInt16(ruleSet);
+        c.Buffer.ConsumeOperations(numRules);
 
         // With manual joiners (the Indic shapers) the fast path cannot tell input from lookahead matching.
         if (numRules <= 4 || !c.AutoZwnj || !c.AutoZwj)

@@ -45,6 +45,8 @@ internal static class SubstitutionLookups
         LayoutTable gsub = c.Layout;
         int type = gsub.GetLookupType(lookup);
         int count = gsub.GetSubtableCount(lookup);
+        // The first subtable is paid for by the glyph's step of the lookup's walk, or by the nested lookup's operation.
+        c.Buffer.ConsumeOperations(Math.Max(0, count - 1));
         for (int i = 0; i < count; i++)
         {
             if (Apply(c, type, gsub.GetSubtableOffset(lookup, i)))
@@ -381,6 +383,7 @@ internal static class SubstitutionLookups
     private static bool ApplyLigatureSet(ApplyContext c, TableReader table, int ligatureSet)
     {
         int numLigatures = ligatureSet == 0 ? 0 : table.UInt16(ligatureSet);
+        c.Buffer.ConsumeOperations(numLigatures);
         if (numLigatures <= 1)
         {
             return ApplyLigatures(c, table, ligatureSet, numLigatures);

@@ -272,6 +272,7 @@ internal sealed class ThaiShaper : ComplexShaper
                 buffer.MergeOutClusters(start, end);
                 output = buffer.OutInfo;
                 GlyphInfo t = output[end - 2];
+                buffer.ConsumeOperations(1L + (end - start - 2));
                 Array.Copy(output, start, output, start + 1, end - start - 2);
                 output[start] = t;
             }

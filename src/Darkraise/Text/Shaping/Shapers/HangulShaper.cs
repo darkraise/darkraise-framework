@@ -130,6 +130,7 @@ internal sealed class HangulShaper : ComplexShaper
                         buffer.MergeOutClusters(start, end + 1);
                         GlyphInfo[] info = buffer.OutInfo;
                         GlyphInfo tone = info[end];
+                        buffer.ConsumeOperations(1L + (end - start));
                         Array.Copy(info, start, info, start + 1, end - start);
                         info[start] = tone;
                     }

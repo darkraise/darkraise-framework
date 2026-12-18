@@ -204,6 +204,7 @@ internal sealed class KhmerShaper : ComplexShaper
                     buffer.MergeClusters(start, i + 2);
                     GlyphInfo t0 = info[i];
                     GlyphInfo t1 = info[i + 1];
+                    buffer.ConsumeOperations(1L + (i - start));
                     Array.Copy(info, start, info, start + 2, i - start);
                     info[start] = t0;
                     info[start + 1] = t1;
@@ -226,6 +227,7 @@ internal sealed class KhmerShaper : ComplexShaper
                 // Reorder left matra piece: move to the start.
                 buffer.MergeClusters(start, i + 1);
                 GlyphInfo t = info[i];
+                buffer.ConsumeOperations(1L + (i - start));
                 Array.Copy(info, start, info, start + 1, i - start);
                 info[start] = t;
             }
