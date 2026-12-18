@@ -124,10 +124,15 @@ internal sealed partial class DisplayListPainter
             if (shadow.Color.IsTransparent)
                 continue;
             foreach (Chunk chunk in chunks)
-                _shaper.Draw(chunk.Text, x + chunk.Offset + shadow.OffsetX, baseline + shadow.OffsetY, ToColor(shadow.Color));
+                _shaper.DrawOutlined(
+                    chunk.Text,
+                    x + chunk.Offset + shadow.OffsetX,
+                    baseline + shadow.OffsetY,
+                    ToColor(shadow.Color)
+                );
         }
         foreach (Chunk chunk in chunks)
-            _shaper.Draw(chunk.Text, x + chunk.Offset, baseline, color);
+            _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, baseline, color);
     }
 
     private Chunk[] Shaped(string text, FontHandle handle, WebTextFont font, IReadOnlyList<float> advances)

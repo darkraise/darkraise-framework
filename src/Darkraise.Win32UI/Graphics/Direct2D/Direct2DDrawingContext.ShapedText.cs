@@ -5,8 +5,61 @@ using System.Runtime.InteropServices.Marshalling;
 
 internal sealed partial class Direct2DDrawingContext : IShapedTextContext
 {
+    // DWRITE_RENDERING_MODE_OUTLINE and DWRITE_PIXEL_GEOMETRY_FLAT.
+    private const int RenderingModeOutline = 6;
+    private const int PixelGeometryFlat = 0;
+
+    // One for the process, like the factories: created on first use and never released.
+    private static IntPtr s_outlineParams;
+    private static bool s_outlineParamsChecked;
+    private static readonly Lock OutlineParamsLock = new();
+
     private IntPtr _colorGlyphContext;
     private bool _colorGlyphContextChecked;
+
+    public void DrawOutlined(ShapedText text, float x, float baseline, Color foreground)
+    {
+        IntPtr outline = OutlineParams();
+        if (outline == IntPtr.Zero)
+        {
+            Draw(text, x, baseline, foreground);
+            return;
+        }
+        _rt.GetTextRenderingParams(out IntPtr previous);
+        _rt.SetTextRenderingParams(outline);
+        try
+        {
+            Draw(text, x, baseline, foreground);
+        }
+        finally
+        {
+            _rt.SetTextRenderingParams(previous);
+            if (previous != IntPtr.Zero)
+                Marshal.Release(previous);
+        }
+    }
+
+    private static IntPtr OutlineParams()
+    {
+        lock (OutlineParamsLock)
+        {
+            if (!s_outlineParamsChecked)
+            {
+                s_outlineParamsChecked = true;
+                int hr = D2DFactoryManager.DWriteFactory.CreateCustomRenderingParams(
+                    1f,
+                    0f,
+                    0f,
+                    PixelGeometryFlat,
+                    RenderingModeOutline,
+                    out s_outlineParams
+                );
+                if (hr < 0)
+                    s_outlineParams = IntPtr.Zero;
+            }
+            return s_outlineParams;
+        }
+    }
 
     public ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters) =>
         DirectWriteShaper.Shape(text, fontFamily, emSize, fontStyle, clusters);

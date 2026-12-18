@@ -17,12 +17,19 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         TextCluster[] Clusters
     );
 
-    internal readonly record struct RecordedGlyphs(string Text, float X, float Baseline, Color Color, int Sequence);
+    internal readonly record struct RecordedGlyphs(
+        string Text,
+        float X,
+        float Baseline,
+        Color Color,
+        int Sequence,
+        bool Outlined = false
+    );
 
     /// <summary>Every <see cref="IShapedTextContext.Shape"/> call, in call order.</summary>
     public List<RecordedShape> Shapes { get; } = [];
 
-    /// <summary>Every <see cref="IShapedTextContext.Draw"/> call, its origin through the current transform.</summary>
+    /// <summary>Every <see cref="IShapedTextContext.Draw"/> and <see cref="IShapedTextContext.DrawOutlined"/> call, its origin through the current transform.</summary>
     public List<RecordedGlyphs> ShapedDraws { get; } = [];
 
     // Process-wide, because a painter may draw a run shaped on one recorder into another.
@@ -45,6 +52,14 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         var (tx, ty) = TransformPoint(x, baseline);
         ShapedTexts.TryGetValue(text, out string? shapedText);
         ShapedDraws.Add(new RecordedGlyphs(shapedText!, tx, ty, foreground, NextSequence()));
+    }
+
+    public void DrawOutlined(ShapedText text, float x, float baseline, Color foreground)
+    {
+        ObjectDisposedException.ThrowIf(text.IsDisposed, text);
+        var (tx, ty) = TransformPoint(x, baseline);
+        ShapedTexts.TryGetValue(text, out string? shapedText);
+        ShapedDraws.Add(new RecordedGlyphs(shapedText!, tx, ty, foreground, NextSequence(), Outlined: true));
     }
 
     /// <summary>Path clips, each recorded as its transformed bounding box; they take part in <see cref="ClipDepth"/>.</summary>

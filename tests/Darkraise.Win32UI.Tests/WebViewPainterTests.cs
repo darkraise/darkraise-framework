@@ -232,6 +232,17 @@ public sealed class WebViewPainterTests
     }
 
     [Fact]
+    public void Page_text_and_its_shadows_are_drawn_as_outlines_at_their_positions()
+    {
+        using var page = new Page("<p style='margin:0;text-shadow:1px 2px rgb(255,0,0)'>Shade</p>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal(2, context.ShapedDraws.Count);
+        Assert.All(context.ShapedDraws, draw => Assert.True(draw.Outlined));
+    }
+
+    [Fact]
     public void Characters_the_shaper_refuses_become_spaces_and_negative_advances_carry_into_the_next()
     {
         IWebTextMeasurer measurer = Measurer();
