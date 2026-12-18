@@ -328,8 +328,11 @@ internal sealed class WebViewerView : LPC.DockPanel
     {
         var row = new LPC.DockPanel { LastChildFill = true };
         var badge = new Badge { Text = KindName(item.Kind), Variant = Badge.BadgeVariant.Secondary };
-        row.Add(badge);
-        row.SetDock(badge, DockPosition.Left);
+        // A docked child takes the row's height; the badge keeps its own inside a stack.
+        var kind = new LPC.StackPanel { Align = StackAlign.Start };
+        kind.Add(badge);
+        row.Add(kind);
+        row.SetDock(kind, DockPosition.Left);
         if (item.Count > 1)
         {
             string count = item.Count > MaxShownCount ? $"×{MaxShownCount}+" : $"×{item.Count}";

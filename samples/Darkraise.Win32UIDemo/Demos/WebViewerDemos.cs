@@ -67,6 +67,12 @@ internal static class WebViewerDemos
                     await OpenAsync(@"C:\reviews\missing\page.html");
                     break;
             }
+            if (_viewer.PanelOpen)
+            {
+                // The strip is laid out with the next frame; it is below the fold at 1280x800.
+                await Task.Delay(50);
+                WebViewDemos.ScrollPageTo(_viewer.Children[0]);
+            }
         }
 
         public Task LeaveAsync() => OpenAsync(Path.Combine(Pages, "gallery-grid.html"));

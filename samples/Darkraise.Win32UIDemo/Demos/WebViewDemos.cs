@@ -84,6 +84,19 @@ internal static class WebViewDemos
         </body></html>
         """;
 
+    // Scrolls the demo page to a control of it.
+    internal static void ScrollPageTo(Control target)
+    {
+        for (Control? ancestor = target.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is ScrollViewer page)
+            {
+                page.ScrollIntoView(target);
+                return;
+            }
+        }
+    }
+
     // The page's four sections; the first view is the one tools/capture.sh --state drives, the third the zoom, the
     // fourth the form controls.
     private sealed class WebViewPage : LPC.StackPanel, ICaptureStates
@@ -150,7 +163,8 @@ internal static class WebViewDemos
                     _file.HoverElement("footer a");
                     break;
                 case "focus-ring":
-                    for (int i = 0; i < 3; i++)
+                    // The page has two links; a third Tab would leave it.
+                    for (int i = 0; i < 2; i++)
                         _file.PressKey("Tab");
                     break;
                 case "images-loading":
@@ -164,7 +178,7 @@ internal static class WebViewDemos
                     shown = _form;
                     break;
             }
-            ScrollIntoView(shown);
+            ScrollPageTo(shown);
         }
 
         public Task LeaveAsync() => ResetAsync();
@@ -215,18 +229,6 @@ internal static class WebViewDemos
             {
                 view.Loaded -= Loaded;
                 view.LoadFailed -= Failed;
-            }
-        }
-
-        private void ScrollIntoView(Control target)
-        {
-            for (Control? ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
-            {
-                if (ancestor is ScrollViewer page)
-                {
-                    page.ScrollIntoView(target);
-                    return;
-                }
             }
         }
 
