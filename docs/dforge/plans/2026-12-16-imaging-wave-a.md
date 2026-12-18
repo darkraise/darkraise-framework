@@ -386,3 +386,4 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 50 · session 62 · split: 50a (this commit) is shaping phase 13a (bounding and the limits, malformed, cancellation and threading tests); 50b is 13b. Its Log lines are in the shaping plan.
 - 2026-12-18 · phase 50 · session 63 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 50 · session 63 · done (this commit): shaping phase 13b built: the `text-shaping` and `text-paragraph` fuzz targets with their stores, peak inputs and tests, the README samples and their tests, CLAUDE.md, owner choice 6 (no glyph-count check) and a fix of the fuzz harness acceptance test the JPEG XL, AVIF and HEIC epics left failing; its Check and Log lines are in the shaping plan.
+- 2026-12-18 · phase 51 · session 64 · Owner's files: `.superpowers/` (tool run logs, untracked).
