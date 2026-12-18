@@ -348,3 +348,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 36 · session 35 · JPEG XL phase 13 part a committed (`5c97445e5`); owner choice 6 is in the JPEG XL plan's Log; the phase continues in session 36 from handoff 51.
 - 2026-12-18 · phase 36 · session 36 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 36 · session 36 · JPEG XL phase 13 built (part a `5c97445e5`, part b in this commit and the three before it) and marked done; its build decisions and owner choice 7 (serving holds JPEG XL to 3 frames) are in the JPEG XL plan's Log.
+- 2026-12-18 · phase 37 · session 37 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 37 · session 37 · JPEG XL Verify begun: review judged (56 findings), the five Highs and one Medium fixed (`a44eede3e`..`7a7edd482`); the Verify continues in the next session from handoff 53, one of the run's three spare sessions.
