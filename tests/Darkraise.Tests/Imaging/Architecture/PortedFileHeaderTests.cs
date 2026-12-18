@@ -300,6 +300,7 @@ public sealed class PortedFileHeaderTests
         ("Text/Shaping/OpenType/GlyphDefinitionTable.cs", HarfBuzz + "OT/Layout/GDEF/GDEF.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/OpenType/LayoutTable.cs", HarfBuzz + "hb-ot-layout-common.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/OpenType/LookupApplier.cs", HarfBuzz + "hb-ot-layout.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/OpenType/PositioningLookups.cs", HarfBuzz + "OT/Layout/GPOS/GPOS.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/OpenType/Sanitizer.cs", HarfBuzz + "hb-sanitize.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/OpenType/SetDigest.cs", HarfBuzz + "hb-set-digest.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/OpenType/SubstitutionLookups.cs", HarfBuzz + "OT/Layout/GSUB/GSUB.hh", "HarfBuzz 11.4.5"),

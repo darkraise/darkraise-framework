@@ -6,23 +6,36 @@
 
 namespace Darkraise.Text.Shaping.OpenType;
 
-// hb_ot_map_t::apply for GSUB: each stage's lookups over the whole buffer, then the stage's pause. HarfBuzz's buffer
-// and lookup digests only skip lookups that could not apply, and are not ported.
+// hb_ot_map_t::apply for GSUB and GPOS: each stage's lookups over the whole buffer, then the stage's pause. HarfBuzz's
+// buffer and lookup digests only skip lookups that could not apply, and are not ported.
 internal static class LookupApplier
 {
     // hb_ot_map_t::substitute.
-    public static void Substitute(ShapePlan plan, ShapingFont font, ShapingBuffer buffer)
+    public static void Substitute(ShapePlan plan, ShapingFont font, ShapingBuffer buffer) =>
+        Apply(plan, font, buffer, 0, font.Gsub, SubstitutionLookups.Recurse);
+
+    // hb_ot_map_t::position.
+    public static void Position(ShapePlan plan, ShapingFont font, ShapingBuffer buffer) =>
+        Apply(plan, font, buffer, 1, font.Gpos, PositioningLookups.Recurse);
+
+    private static void Apply(
+        ShapePlan plan,
+        ShapingFont font,
+        ShapingBuffer buffer,
+        int tableIndex,
+        LayoutTable layout,
+        RecurseFunc recurse
+    )
     {
-        LayoutTable gsub = font.Gsub;
-        var c = new ApplyContext(0, font, buffer, gsub, SubstitutionLookups.Recurse);
-        List<FeatureMap.LookupMap> lookups = plan.Map.Lookups[0];
+        var c = new ApplyContext(tableIndex, font, buffer, layout, recurse);
+        List<FeatureMap.LookupMap> lookups = plan.Map.Lookups[tableIndex];
         int i = 0;
-        foreach (FeatureMap.StageMap stage in plan.Map.Stages[0])
+        foreach (FeatureMap.StageMap stage in plan.Map.Stages[tableIndex])
         {
             for (; i < stage.LastLookup; i++)
             {
                 FeatureMap.LookupMap lookup = lookups[i];
-                if ((uint)lookup.Index >= (uint)gsub.LookupCount)
+                if ((uint)lookup.Index >= (uint)layout.LookupCount)
                 {
                     continue;
                 }
@@ -34,14 +47,15 @@ internal static class LookupApplier
                 c.AutoZwnj = lookup.AutoZwnj;
                 c.Random = lookup.Random;
                 c.PerSyllable = lookup.PerSyllable;
-                ApplyString(c, gsub.LookupOffset(lookup.Index));
+                ApplyString(c, layout.LookupOffset(lookup.Index));
             }
 
             stage.Pause?.Invoke(plan, font, buffer);
         }
     }
 
-    // apply_string: a forward lookup writes to the out-buffer; a reverse one rewrites in place from the end.
+    // apply_string: a forward GSUB lookup writes to the out-buffer, a GPOS one works in place; a reverse one rewrites in
+    // place from the end.
     private static bool ApplyString(ApplyContext c, int lookup)
     {
         ShapingBuffer buffer = c.Buffer;
@@ -51,6 +65,12 @@ internal static class LookupApplier
         }
 
         c.SetLookupProps(c.Layout.GetLookupProps(lookup));
+        if (c.TableIndex == 1)
+        {
+            buffer.Idx = 0;
+            return ApplyForward(c, lookup);
+        }
+
         if (!SubstitutionLookups.IsReverse(c.Layout, lookup))
         {
             buffer.ClearOutput();
@@ -77,11 +97,7 @@ internal static class LookupApplier
             }
 
             ref GlyphInfo cur = ref buffer.Cur();
-            if (
-                (cur.Mask & c.LookupMask) != 0
-                && c.CheckGlyphProperty(cur, c.LookupProps)
-                && SubstitutionLookups.ApplyLookup(c, lookup)
-            )
+            if ((cur.Mask & c.LookupMask) != 0 && c.CheckGlyphProperty(cur, c.LookupProps) && ApplyLookup(c, lookup))
             {
                 applied = true;
             }
@@ -93,6 +109,9 @@ internal static class LookupApplier
 
         return applied;
     }
+
+    private static bool ApplyLookup(ApplyContext c, int lookup) =>
+        c.TableIndex == 0 ? SubstitutionLookups.ApplyLookup(c, lookup) : PositioningLookups.ApplyLookup(c, lookup);
 
     private static bool ApplyBackward(ApplyContext c, int lookup)
     {

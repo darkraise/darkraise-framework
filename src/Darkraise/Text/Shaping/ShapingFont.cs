@@ -31,11 +31,10 @@ public sealed class ShapingFont
             static (s, p) => LayoutTable.Sanitize(s, p, SubstitutionLookups.Sanitize, SubstitutionLookups.Extension),
             cancellationToken
         );
-        // GPOS's subtables are checked from phase 7 of the shaping plan; until then only its lists are.
         TableReader gpos = Sanitize(
             "GPOS",
             warnings,
-            static (s, p) => LayoutTable.Sanitize(s, p, static (_, _, _) => true, 9),
+            static (s, p) => LayoutTable.Sanitize(s, p, PositioningLookups.Sanitize, PositioningLookups.Extension),
             cancellationToken
         );
         TableReader gdef = Sanitize("GDEF", warnings, GlyphDefinitionTable.Sanitize, cancellationToken);

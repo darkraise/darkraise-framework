@@ -47,6 +47,11 @@ internal enum MaySkip : byte
 // (backtrack), skipping what the lookup flags and the joiner rules say to skip.
 internal sealed class SkippingIterator
 {
+    // match's results: MATCH, NOT_MATCH and SKIP.
+    public const int Matched = 0;
+    public const int NotMatched = 1;
+    public const int Skipped = 2;
+
     private ApplyContext _c = null!;
     private int _end;
     private int _lookupProps;
@@ -81,6 +86,9 @@ internal sealed class SkippingIterator
 
     public void SetMatchFunc(MatchFunc match) => _match = match;
 
+    // GPOS's mark lookups walk with their own props (IgnoreMarks, or the lookup's without its ignore flags).
+    public void SetLookupProps(int lookupProps) => _lookupProps = lookupProps;
+
     // The position in the table of the HBUINT16 values to match, -1 for none.
     public void SetGlyphData(int position) => _data = position;
 
@@ -114,13 +122,13 @@ internal sealed class SkippingIterator
         return OpenType.MaySkip.No;
     }
 
-    // match: MATCH (0), NOT_MATCH (1) or SKIP (2).
+    // match: Matched, NotMatched or Skipped.
     public int Match(in GlyphInfo info)
     {
         MaySkip skip = MaySkip(info);
         if (skip == OpenType.MaySkip.Yes)
         {
-            return 2;
+            return Skipped;
         }
 
         // may_match: no for a masked-out glyph or another syllable, else the match function's answer, or maybe.
@@ -140,10 +148,10 @@ internal sealed class SkippingIterator
 
         if (match == 1 || (match == 2 && skip == OpenType.MaySkip.No))
         {
-            return 0;
+            return Matched;
         }
 
-        return skip == OpenType.MaySkip.No ? 1 : 2;
+        return skip == OpenType.MaySkip.No ? NotMatched : Skipped;
     }
 
     public bool Next() => Next(out _);
@@ -156,11 +164,11 @@ internal sealed class SkippingIterator
             Idx++;
             switch (Match(_c.Buffer.Info[Idx]))
             {
-                case 0:
+                case Matched:
                     AdvanceGlyphData();
                     unsafeTo = 0;
                     return true;
-                case 1:
+                case NotMatched:
                     unsafeTo = Idx + 1;
                     return false;
             }
@@ -177,11 +185,11 @@ internal sealed class SkippingIterator
             Idx--;
             switch (Match(_c.Buffer.OutInfo[Idx]))
             {
-                case 0:
+                case Matched:
                     AdvanceGlyphData();
                     unsafeFrom = 0;
                     return true;
-                case 1:
+                case NotMatched:
                     unsafeFrom = Math.Max(1, Idx) - 1;
                     return false;
             }
@@ -202,10 +210,11 @@ internal sealed class SkippingIterator
 
 internal delegate bool RecurseFunc(ApplyContext c, int lookupIndex);
 
-// hb_ot_apply_context_t: the state one table's lookups apply under, shared by GSUB and (from phase 7) GPOS.
+// hb_ot_apply_context_t: the state one table's lookups apply under, shared by GSUB and GPOS.
 internal sealed class ApplyContext
 {
     private readonly GlyphDefinitionTable _gdef;
+    private Sanitizer? _applySanitizer;
     private readonly bool _hasGlyphClasses;
     private readonly List<int[]> _savedMatchPositions = [];
     private int _savedDepth;
@@ -258,9 +267,22 @@ internal sealed class ApplyContext
     public bool PerSyllable;
     public bool Random;
 
-    // GPOS's mark-to-base cache (phase 7 of the shaping plan).
+    // GPOS's mark-to-base and mark-to-ligature cache.
     public int LastBase = -1;
     public int LastBaseUntil;
+
+    // The links ReverseCursiveMinorOffset turns around, kept between calls.
+    public List<(int From, int To, short Chain, byte Type)> CursiveLinks { get; } = [];
+
+    // The context's own hb_sanitize_context_t over the table: not writable, with a fresh budget for the call, for the
+    // GPOS structures that were read past when the table was read (lazy_some_gpos). Made on first use.
+    public Sanitizer ApplySanitizer =>
+        _applySanitizer ??= Sanitizer.ForApply(
+            Table.Data,
+            Table.Tag,
+            Font.Limits.SanitizeCap(Table.Length),
+            Buffer.CancellationToken
+        );
 
     public int[] MatchPositions;
 

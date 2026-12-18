@@ -71,7 +71,13 @@ internal static class ShapingChecks
             new("Text/Shaping", "text shapes to the font's glyphs, clusters merging marks, right to left reversed", Shape)
         );
         checks.Add(new("Text/Shaping/Shapers", "scripts and font script tags choose HarfBuzz's shapers", Shapers));
-        checks.Add(new("Text/Shaping/OpenType", "layout and glyph definition headers read, a truncated one refused", Tables));
+        checks.Add(
+            new(
+                "Text/Shaping/OpenType",
+                "layout and glyph definition headers read, a truncated one refused, GPOS checked and marks attached",
+                Tables
+            )
+        );
     }
 
     private static void Shape(CheckContext context)
@@ -139,5 +145,104 @@ internal static class ShapingChecks
 
         GlyphDefinitionTable gdef = GlyphDefinitionTable.Create(new TableReader(Gdef, "GDEF"), Gsub.Length, 0);
         context.Require(gdef.HasGlyphClasses && gdef.GetGlyphProps(6) == 0x08 && gdef.GetGlyphProps(4) == 0, "GDEF classes");
+
+        SanitizeFunc gposRoot = static (s, p) =>
+            LayoutTable.Sanitize(s, p, PositioningLookups.Sanitize, PositioningLookups.Extension);
+        ReadOnlyMemory<byte>? gpos = Sanitizer.Run(
+            Gpos(8),
+            "GPOS",
+            16_384,
+            gposRoot,
+            out int gposRepairs,
+            CancellationToken.None
+        );
+        context.Require(gpos is not null && gposRepairs == 0, "a sound GPOS was not kept whole");
+        context.Require(
+            LayoutTable.Create(new TableReader(gpos!.Value, "GPOS")).GetLookupType(48) == PositioningLookups.Single,
+            "GPOS lookup 0 is not a single positioning"
+        );
+        ReadOnlyMemory<byte>? repaired = Sanitizer.Run(
+            Gpos(0x7FFF),
+            "GPOS",
+            16_384,
+            gposRoot,
+            out gposRepairs,
+            CancellationToken.None
+        );
+        context.Require(repaired is not null && gposRepairs == 1, "a coverage offset past the GPOS table was not set to Null");
+
+        // A mark attached to the base before it moves back by the base's advance and takes its offset.
+        FontFace face = FontFile.Load(FontSamples.TrueType).Faces[0];
+        var buffer = new ShapingBuffer(2, 2, 1_000, CancellationToken.None)
+        {
+            Len = 2,
+            Direction = ShapingDirection.LeftToRight,
+            ScratchFlags = ScratchFlags.HasGposAttachment,
+        };
+        buffer.Pos[0] = new GlyphPosition { XAdvance = 500, XOffset = 20 };
+        buffer.Pos[1] = new GlyphPosition
+        {
+            XOffset = 100,
+            YOffset = 40,
+            AttachChain = -1,
+            AttachType = AttachType.Mark,
+        };
+        PositioningLookups.PositionFinishOffsets(ShapingFont.Create(face.DefaultInstance), buffer);
+        context.Require(
+            buffer.Pos[1].XOffset == -380 && buffer.Pos[1].YOffset == 40 && buffer.Pos[1].AttachChain == 0,
+            $"the attached mark's offset is {buffer.Pos[1].XOffset}, {buffer.Pos[1].YOffset}"
+        );
+    }
+
+    // A GPOS header: script 'latn' whose default language system lists feature 0, 'kern', of lookup 0, a single
+    // positioning (format 1, x advance -50) of glyph 3 whose coverage is at the given offset from the subtable.
+    private static byte[] Gpos(int coverageOffset)
+    {
+        ushort[] words =
+        [
+            1,
+            0,
+            10,
+            30,
+            44, // header
+            1,
+            0x6C61,
+            0x746E,
+            8, // script list
+            4,
+            0, // script
+            0,
+            0xFFFF,
+            1,
+            0, // language system
+            1,
+            0x6B65,
+            0x726E,
+            8, // feature list
+            0,
+            1,
+            0, // feature
+            1,
+            4, // lookup list
+            PositioningLookups.Single,
+            0,
+            1,
+            8, // lookup
+            1,
+            (ushort)coverageOffset,
+            4,
+            unchecked((ushort)-50), // single positioning
+            1,
+            1,
+            3, // coverage
+        ];
+        byte[] bytes = new byte[2 * words.Length];
+        for (int i = 0; i < words.Length; i++)
+        {
+            bytes[2 * i] = (byte)(words[i] >> 8);
+            bytes[(2 * i) + 1] = (byte)words[i];
+        }
+
+        return bytes;
     }
 }

@@ -10,8 +10,8 @@ using Darkraise.Text.Unicode;
 
 namespace Darkraise.Text.Shaping;
 
-// hb_ot_shape_internal: the steps every run takes, in HarfBuzz's order. GSUB, GPOS, kern and the fallbacks are
-// applied by the later phases of the shaping plan; their places are marked where the plan's map is consulted.
+// hb_ot_shape_internal: the steps every run takes, in HarfBuzz's order. kern and the fallbacks are applied by phase 8
+// of the shaping plan; their places are marked.
 internal static class ShapingPipeline
 {
     private const int DottedCircle = 0x25CC;
@@ -375,7 +375,7 @@ internal static class ShapingPipeline
     {
         buffer.ClearPositions();
         PositionDefault(font, buffer);
-        PositionPlan(plan, buffer);
+        PositionPlan(plan, font, buffer);
 
         if (Directions.IsBackward(buffer.Direction))
         {
@@ -407,14 +407,28 @@ internal static class ShapingPipeline
         }
     }
 
-    private static void PositionPlan(ShapePlan plan, ShapingBuffer buffer)
+    // hb_ot_position_plan. The OpenType font functions have no horizontal origins, so none are added or taken away.
+    private static void PositionPlan(ShapePlan plan, ShapingFont font, ShapingBuffer buffer)
     {
         // With no GPOS and a forward run, a zeroed mark keeps its place over the glyph before it.
         bool adjustOffsetsWhenZeroing = plan.AdjustMarkPositioningWhenZeroing && Directions.IsForward(buffer.Direction);
 
+        // GPOS::position_start.
+        for (int i = 0; i < buffer.Len; i++)
+        {
+            buffer.Pos[i].AttachChain = 0;
+            buffer.Pos[i].AttachType = 0;
+        }
+
         if (plan.ZeroMarks && plan.Shaper.ZeroWidthMarks == ZeroWidthMarks.ByGdefEarly)
         {
             ZeroMarkWidthsByGdef(buffer, adjustOffsetsWhenZeroing);
+        }
+
+        // hb_ot_shape_plan_t::position; kern and fallback kerning are phase 8's.
+        if (plan.ApplyGpos)
+        {
+            LookupApplier.Position(plan, font, buffer);
         }
 
         if (plan.ZeroMarks && plan.Shaper.ZeroWidthMarks == ZeroWidthMarks.ByGdefLate)
@@ -422,7 +436,11 @@ internal static class ShapingPipeline
             ZeroMarkWidthsByGdef(buffer, adjustOffsetsWhenZeroing);
         }
 
+        // Finish off, in this order; GPOS::position_finish_advances does nothing.
         ZeroWidthDefaultIgnorables(buffer);
+        PositioningLookups.PositionFinishOffsets(font, buffer);
+
+        // Fallback mark positioning is phase 8's.
     }
 
     private static void ZeroMarkWidthsByGdef(ShapingBuffer buffer, bool adjustOffsets)

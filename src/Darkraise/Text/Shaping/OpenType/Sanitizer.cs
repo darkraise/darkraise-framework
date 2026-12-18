@@ -100,6 +100,19 @@ internal sealed class Sanitizer
         }
     }
 
+    // The apply context's checker: the sanitized table, read-only (a check that would neuter fails), its budget started.
+    public static Sanitizer ForApply(
+        ReadOnlyMemory<byte> data,
+        string tag,
+        long operationCap,
+        CancellationToken cancellationToken
+    )
+    {
+        var sanitizer = new Sanitizer(data, tag, operationCap, cancellationToken);
+        sanitizer.StartProcessing();
+        return sanitizer;
+    }
+
     public ushort UInt16(int position) => BinaryPrimitives.ReadUInt16BigEndian(_data.Span.Slice(position, 2));
 
     public short Int16(int position) => BinaryPrimitives.ReadInt16BigEndian(_data.Span.Slice(position, 2));
