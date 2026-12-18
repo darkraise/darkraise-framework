@@ -887,6 +887,12 @@ def check_case(tools, case_id, directory, data, features, input_data, metadata, 
         expected = [struct.unpack("<e", struct.pack("<H", v))[0] for v in stored]
         if list(decoded) != expected:
             raise CorpusError(f"{case_id}: djxl's samples are not the half floats the image stores")
+    if "Alpha" in metadata["extra_channel_type"]:
+        info = tools.run("jxlinfo", "-v", os.path.join(directory, "input.jxl"))
+        premultiplied = [line.split()[1] == "1" for line in info.splitlines()
+                         if line.strip().startswith("alpha_premultiplied:")]
+        if any(premultiplied) != ("alpha-premultiplied" in features):
+            raise CorpusError(f"{case_id}: alpha_premultiplied {premultiplied} with features {features}")
     if "depth" in features and metadata["extra_channel_type"] != ["Depth", "Thermal"]:
         raise CorpusError(f"{case_id}: extra channels {metadata['extra_channel_type']}")
     for feature in features:

@@ -42,6 +42,21 @@ internal static class JxlConformance
         var collected = new FrameCollector();
         codec.DecodeFrames(source, new DecodeRequest(), collected, token);
         Assert.Equal(frames, collected.Frames.Count);
+        // D4: alpha is delivered straight or premultiplied as the file's alpha channel is; alpha_premultiplied is the
+        // only row of both corpora whose alpha is premultiplied (the generator checks the commit rows' jxlinfo).
+        bool alpha = row.GetProperty("metadata")
+            .GetProperty("extra_channel_type")
+            .EnumerateArray()
+            .Any(type => type.GetString() == "Alpha");
+        bool premultiplied = row.GetProperty("features")
+            .EnumerateArray()
+            .Any(feature => feature.GetString() == "alpha-premultiplied");
+        var alphaMode =
+            !alpha ? AlphaMode.None
+            : premultiplied ? AlphaMode.Premultiplied
+            : AlphaMode.Straight;
+        foreach (var frame in collected.Frames.Where(frame => frame.Header!.Format.ColorModel != ColorModel.Cmyk))
+            Assert.Equal(alphaMode, frame.Header!.Format.AlphaMode);
         byte[] delivered = Assert.IsType<byte[]>(collected.Frames[0].Header!.IccProfile);
         if (JxlProfileComparison.WrittenByLibjxl0112(icc.Data!))
         {
