@@ -28,6 +28,20 @@ public sealed class GridLayoutTests
     }
 
     [Fact]
+    public void Bare_text_in_a_grid_is_aligned_by_the_containers_place_items()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0;font-size:20px;line-height:30px'>"
+                + "<div id=c style='display:grid;place-items:center;width:200px;height:100px'>ab</div>"
+                + "<div id=s style='display:grid;width:200px;height:100px'>ab</div></body>"
+        );
+        LayoutBox centred = Assert.Single(BoxOf(layout, document.GetElementById("c")!).Children);
+        Assert.Equal((80f, 35f, 40f, 30f), (centred.X, centred.Y, centred.Width, centred.Height));
+        LayoutBox stretched = Assert.Single(BoxOf(layout, document.GetElementById("s")!).Children);
+        Assert.Equal((0f, 0f, 200f, 100f), (stretched.X, stretched.Y, stretched.Width, stretched.Height));
+    }
+
+    [Fact]
     public void Items_are_placed_in_order_modified_document_order()
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(

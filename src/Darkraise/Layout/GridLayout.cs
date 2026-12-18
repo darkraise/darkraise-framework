@@ -826,8 +826,7 @@ internal static class GridLayout
         }
 
         private bool IsBaseline(Item item) =>
-            !item.Box.IsAnonymous
-            && SelfAlignment(item.Box.Style, inline: false) is "baseline" or "first baseline" or "last baseline";
+            SelfAlignment(item.Box, inline: false) is "baseline" or "first baseline" or "last baseline";
 
         private static float Ascent(LayoutBox child) => child.Margin.Top + (BlockLayout.FirstBaseline(child) ?? child.Height);
 
@@ -845,7 +844,12 @@ internal static class GridLayout
         {
             LayoutBox child = item.Box;
             if (child.IsAnonymous)
-                return area;
+            {
+                if (SelfAlignment(child, inline: true) is "normal" or "stretch")
+                    return area;
+                (float narrow, float wide) = BlockLayout.ContentIntrinsic(child, context);
+                return Math.Min(Math.Max(narrow, area), wide);
+            }
             ComputedStyle style = child.Style;
             BoxEdges border = style.BorderWidths();
             BoxEdges padding = style.PaddingEdges(area);
@@ -858,7 +862,7 @@ internal static class GridLayout
             float max = ContentSize(style.LengthOrNull(BoxStyles.MaxWidth, area), borderBox, bp) ?? float.PositiveInfinity;
             if (ContentSize(style.LengthOrNull(BoxStyles.Width, area), borderBox, bp) is { } given)
                 return Math.Max(min, Math.Min(given, max));
-            string align = SelfAlignment(style, inline: true);
+            string align = SelfAlignment(child, inline: true);
             bool stretch =
                 left is not null
                 && right is not null
@@ -871,10 +875,11 @@ internal static class GridLayout
             return Math.Max(min, Math.Min(Math.Min(Math.Max(least, available), most), max));
         }
 
-        // justify-self or align-self, auto taken from the container's justify-items or align-items, legacy dropped.
-        private string SelfAlignment(ComputedStyle style, bool inline)
+        // justify-self or align-self, auto (an anonymous item's always) taken from the container's justify-items or
+        // align-items, legacy dropped.
+        private string SelfAlignment(LayoutBox child, bool inline)
         {
-            string value = style.Keyword(inline ? BoxStyles.JustifySelf : BoxStyles.AlignSelf);
+            string value = child.IsAnonymous ? "auto" : child.Style.Keyword(inline ? BoxStyles.JustifySelf : BoxStyles.AlignSelf);
             if (value is "auto" or "")
                 value = _style.Keyword(inline ? BoxStyles.JustifyItems : BoxStyles.AlignItems);
             if (value.StartsWith("legacy", StringComparison.Ordinal))
@@ -1382,14 +1387,14 @@ internal static class GridLayout
                 child.Width,
                 left,
                 right,
-                anonymous ? "normal" : SelfAlignment(style, inline: true)
+                SelfAlignment(child, inline: true)
             );
             (float y, float marginTop, float marginBottom) = Align(
                 areaHeight,
                 child.Height,
                 top,
                 bottom,
-                anonymous ? "normal" : SelfAlignment(style, inline: false)
+                SelfAlignment(child, inline: false)
             );
             if (item.BaselineShift is { } shift && top is not null && bottom is not null)
                 y = shift + marginTop;
@@ -1403,9 +1408,9 @@ internal static class GridLayout
         {
             LayoutBox child = item.Box;
             if (child.IsAnonymous)
-                return Math.Max(0, areaHeight);
+                return SelfAlignment(child, inline: false) is "normal" or "stretch" ? Math.Max(0, areaHeight) : null;
             ComputedStyle style = child.Style;
-            string align = SelfAlignment(style, inline: false);
+            string align = SelfAlignment(child, inline: false);
             if (!(align == "stretch" || (align == "normal" && child.Replaced == ReplacedKind.None)))
                 return null;
             if (child.Replaced != ReplacedKind.None || style.LengthOrNull(BoxStyles.Height, areaHeight) is not null)
