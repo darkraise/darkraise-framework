@@ -393,6 +393,58 @@ def with_preview(codestream, preview):
     return pack_bits(head) + preview[(preview_end + 7) // 8:] + codestream[(header_end + 7) // 8:]
 
 
+def with_loops(codestream, loops):
+    """codestream with its AnimationHeader's num_loops (0) rewritten to loops, 1 to 7 as Bits(3) (ISO/IEC 18181-1
+    A.6, A.7): libjxl 0.11.2's APNG and GIF readers set no loop count, so cjxl writes 0 for every input. Only the
+    header cjxl -d 0 writes for an 8-bit RGBA APNG is accepted: orientation 1, no intrinsic size, no preview, an
+    animation without timecodes, 8-bit integer samples, one all-default alpha channel, the default colour encoding and
+    tone mapping, no extensions and the default transform data, so the first frame starts at the byte after it."""
+    if not 1 <= loops <= 7:
+        raise CorpusError(f"{loops} loops: this script writes 1 to 7")
+    bits = Bits(codestream)
+    if bits.read(16) != 0x0AFF:
+        raise CorpusError("not a bare JPEG XL codestream")
+    if bits.read(1):
+        bits.read(5)
+        if bits.read(3) == 0:
+            bits.read(5)
+    else:
+        bits.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+        if bits.read(3) == 0:
+            bits.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+    if bits.read(1) or not bits.read(1):
+        raise CorpusError("ImageMetadata without extra fields: not an animation")
+    if bits.read(3) or bits.read(1) or bits.read(1):
+        raise CorpusError("an orientation, intrinsic size or preview in a header with_loops rewrites")
+    if not bits.read(1):
+        raise CorpusError("no animation in a header with_loops rewrites")
+    bits.u32(("val", 100, 0), ("val", 1000, 0), ("bits", 10, 1), ("bits", 30, 1))
+    bits.u32(("val", 1, 0), ("val", 1001, 0), ("bits", 8, 1), ("bits", 10, 1))
+    loops_start = bits.pos
+    if bits.u32(("val", 0, 0), ("bits", 3, 0), ("bits", 16, 0), ("bits", 32, 0)) != 0:
+        raise CorpusError("an animation that already loops a set number of times")
+    loops_end = bits.pos
+    if bits.read(1):
+        raise CorpusError("timecodes in a header with_loops rewrites")
+    if bits.read(1) or bits.u32(("val", 8, 0), ("val", 10, 0), ("val", 12, 0), ("bits", 6, 1)) != 8:
+        raise CorpusError("samples other than 8-bit integers in a header with_loops rewrites")
+    bits.read(1)
+    if bits.u32(("val", 0, 0), ("val", 1, 0), ("bits", 4, 2), ("bits", 12, 1)) != 1 or not bits.read(1):
+        raise CorpusError("extra channels other than one all-default alpha in a header with_loops rewrites")
+    if bits.read(1):
+        raise CorpusError("xyb_encoded in a lossless image")
+    if not bits.read(1) or not bits.read(1):
+        raise CorpusError("a colour encoding or tone mapping other than the default in a header with_loops rewrites")
+    if bits.u64() != 0:
+        raise CorpusError("header extensions in a header with_loops rewrites")
+    if not bits.read(1):
+        raise CorpusError("custom transform data in a header with_loops rewrites")
+    header_end = bits.pos
+    head = (bit_slice(codestream, 0, loops_start) + u32_bits(1, loops, 3)
+            + bit_slice(codestream, loops_end, header_end))
+    return pack_bits(head) + codestream[(header_end + 7) // 8:]
+
+
 def as_modular_ycbcr(codestream, modes):
     """A plain_header codestream whose one modular frame is rewritten to YCbCr (ISO/IEC 18181-1 C.2, libjxl's
     FrameHeader): do_YCbCr set and a chroma subsampling of the three channel modes (0 is half size where another
@@ -714,6 +766,8 @@ def synthetic_cases():
                   apng_crop(full, [(8, 6, first), (20, 22, second)]), ["-d", "0"], None))
     cases.append(("synth-preview", "animation", ["preview"], "lossless", "in.ppm", pnm(picture(60, 44, 3, 255, 23), 255),
                   LOSSLESS_PLAIN, "preview"))
+    cases.append(("synth-animation-loops", "animation", ["animation", "loops"], "lossless", "in.png",
+                  apng_crop(full, [(8, 6, first)]), ["-d", "0"], "loops"))
     return cases
 
 
@@ -773,6 +827,8 @@ def build_commit(tools, out, root, limits):
                 data = in_codestream(data, as_float16)
             elif post == "ycbcr":
                 data = in_codestream(data, lambda codestream: as_modular_ycbcr(codestream, [1, 1, 1]))
+            elif post == "loops":
+                data = in_codestream(data, lambda codestream: with_loops(codestream, 3))
             elif post == "preview":
                 preview_source = os.path.join(work, f"{case_id}-preview.ppm")
                 write(preview_source, preview_input())
@@ -793,6 +849,7 @@ def build_commit(tools, out, root, limits):
                           + {"jxlp": ", its jxlc box split into three jxlp boxes",
                              "float16": ", its BitDepth rewritten to 16-bit float (half-float sample patterns)",
                              "ycbcr": ", its frame header rewritten to modular YCbCr 4:4:4",
+                             "loops": ", its AnimationHeader's num_loops rewritten to 3",
                              "preview": ", its header rewritten to carry a second drawn image's frame as its preview"}
                           .get(post, ""),
                 "licence": "generated", "boxes": box_kinds(data),
@@ -802,6 +859,11 @@ def build_commit(tools, out, root, limits):
             }
             if post == "preview":
                 row["preview"] = dict(limit)
+            loops = animation_loops(tools, os.path.join(directory, "input.jxl"))
+            if loops is not None:
+                row["loops"] = loops
+            if ("loops" in features) != (loops not in (None, 0)):
+                raise CorpusError(f"{case_id}: num_loops {loops} with features {features}")
             rows.append(row)
         jpeg_root = os.path.join(root, "jpeg", "cases")
         jbrd = list(JBRD)
@@ -865,6 +927,14 @@ def build_commit(tools, out, root, limits):
                 "reconstructedJpeg": True, "originalIcc": icc,
             })
     return rows
+
+
+def animation_loops(tools, path):
+    """jxlinfo's num_loops for an animated file (0 loops forever), None for a still one."""
+    info = tools.run("jxlinfo", "-v", path).splitlines()
+    if "have_animation: 1" not in info:
+        return None
+    return int(next(line for line in info if line.startswith("num_loops:")).split()[1])
 
 
 def check_case(tools, case_id, directory, data, features, input_data, metadata, frames):

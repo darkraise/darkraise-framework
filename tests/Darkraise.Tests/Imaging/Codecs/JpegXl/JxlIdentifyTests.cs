@@ -55,6 +55,12 @@ public sealed class JxlIdentifyTests
                 Assert.Equal(frames[i].GetProperty("duration").GetDouble(), info.Animation.FrameDelays[i].TotalSeconds, 6);
         }
 
+        // The generator records jxlinfo's num_loops on every animated synthetic row (0 loops forever).
+        if (row.TryGetProperty("loops", out var loops))
+            Assert.Equal(loops.GetInt32(), Assert.IsType<AnimationInfo>(info.Animation).LoopCount);
+        else if (row.GetProperty("set").GetString() == "synthetic")
+            Assert.Null(info.Animation);
+
         var metadata = row.GetProperty("metadata");
         Assert.Equal(metadata.GetProperty("intensity_target").GetDouble(), jxl.IntensityTarget, 3);
         Assert.Equal(metadata.GetProperty("min_nits").GetDouble(), jxl.MinNits, 3);

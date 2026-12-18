@@ -3450,7 +3450,8 @@
           0,
           0
         ]
-      }
+      },
+      "loops": 0
     },
     {
       "id": "synth-preview",
@@ -3511,6 +3512,68 @@
         "rms_error": 0.0,
         "peak_error": 0.0
       }
+    },
+    {
+      "id": "synth-animation-loops",
+      "set": "synthetic",
+      "area": "animation",
+      "features": [
+        "animation",
+        "loops"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PNG this script draws, its AnimationHeader's num_loops rewritten to 3",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "2a44e1b1521f7eb583123abfd8ecd09237bcf5c88d3de51894902fc03ec59184",
+          "bytes": 207
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "e2a6b4619b8a689746d5bfbe990ecf8863cd2a0f5fb42180edac5164d9b1982c",
+          "bytes": 61518
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        },
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "loops": 3
     },
     {
       "id": "jbrd-baseline-420",
