@@ -120,9 +120,10 @@ internal static class ShapingChecks
             ShaperSelection.Categorize(UnicodeScript.Latin, ShapingDirection.LeftToRight, 0x6C61746E) == ShaperKind.Default,
             "Latin is not the default shaper"
         );
-        context.Require(ShaperSelection.For(ShaperKind.Default).Name == "default", "no default shaper");
-        context.Require(ShaperSelection.For(ShaperKind.Arabic).Name == "arabic", "no Arabic shaper");
-        context.Require(ShaperSelection.For(ShaperKind.Hebrew).Name == "hebrew", "no Hebrew shaper");
+        foreach (ShaperKind kind in Enum.GetValues<ShaperKind>())
+        {
+            context.Require(kind == ShaperKind.Default || ShaperSelection.For(kind).Name != "default", $"no {kind} shaper");
+        }
 
         // BEH BEH ALEF: the joining machine and, for a font without Arabic forms, the presentation-form fallback run.
         ShapingFont font = ShapingFont.Create(FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance);
@@ -130,6 +131,16 @@ internal static class ShapingChecks
         int[] clusters = [.. run.Glyphs.ToArray().Select(g => g.Cluster)];
         context.Require(run.Direction == ShapingDirection.RightToLeft, "Arabic text is not right to left");
         context.Require(clusters.SequenceEqual([2, 1, 0]), $"Arabic clusters {string.Join(' ', clusters)}");
+
+        // KO KAI SARA AM: SARA AM decomposes into NIKHAHIT and SARA AA, merged into the consonant's cluster.
+        GlyphRun thai = TextShaper.Shape(font, "\u0E01\u0E33", 0, 2, ShapingOptions.Default);
+        int[] thaiClusters = [.. thai.Glyphs.ToArray().Select(g => g.Cluster)];
+        context.Require(thaiClusters.SequenceEqual([0, 0, 0]), $"Thai clusters {string.Join(' ', thaiClusters)}");
+
+        // A Hangul L,V pair the font cannot compose stays two jamo in one cluster.
+        GlyphRun hangul = TextShaper.Shape(font, "\u1100\u1161", 0, 2, ShapingOptions.Default);
+        int[] hangulClusters = [.. hangul.Glyphs.ToArray().Select(g => g.Cluster)];
+        context.Require(hangulClusters.SequenceEqual([0, 0]), $"Hangul clusters {string.Join(' ', hangulClusters)}");
     }
 
     private static void Tables(CheckContext context)

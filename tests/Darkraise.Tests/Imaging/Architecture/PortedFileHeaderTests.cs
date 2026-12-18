@@ -314,6 +314,7 @@ public sealed class PortedFileHeaderTests
         ("Text/Shaping/Shapers/ArabicShaper.cs", HarfBuzz + "hb-ot-shaper-arabic.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/ComplexShaper.cs", HarfBuzz + "hb-ot-shaper.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/DefaultShaper.cs", HarfBuzz + "hb-ot-shaper-default.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/HangulShaper.cs", HarfBuzz + "hb-ot-shaper-hangul.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/HebrewShaper.cs", HarfBuzz + "hb-ot-shaper-hebrew.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/IndicMachine.cs", HarfBuzz + "hb-ot-shaper-indic-machine.rl", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/IndicShaper.cs", HarfBuzz + "hb-ot-shaper-indic.cc", "HarfBuzz 11.4.5"),
@@ -324,6 +325,9 @@ public sealed class PortedFileHeaderTests
         ("Text/Shaping/Shapers/ShaperSelection.cs", HarfBuzz + "hb-ot-shaper.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/SyllableMachine.cs", HarfBuzz + "hb-ot-shaper-indic-machine.hh", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/Syllabic.cs", HarfBuzz + "hb-ot-shaper-syllabic.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/ThaiShaper.cs", HarfBuzz + "hb-ot-shaper-thai.cc", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/UseMachine.cs", HarfBuzz + "hb-ot-shaper-use-machine.rl", "HarfBuzz 11.4.5"),
+        ("Text/Shaping/Shapers/UseShaper.cs", HarfBuzz + "hb-ot-shaper-use.cc", "HarfBuzz 11.4.5"),
         ("Text/Shaping/Shapers/VowelConstraints.cs", HarfBuzz + "hb-ot-shaper-vowel-constraints.cc", "HarfBuzz 11.4.5"),
     ];
 

@@ -98,17 +98,19 @@ internal static class ShaperSelection
         return ShaperKind.Default;
     }
 
-    // The shaper object for a kind. The complex shapers arrive in later phases of the shaping plan; until each does, its
-    // scripts take the default shaper.
+    // The shaper object for a kind.
     public static ComplexShaper For(ShaperKind kind) =>
         kind switch
         {
             ShaperKind.Arabic => ArabicShaper.Instance,
+            ShaperKind.Hangul => HangulShaper.Instance,
             ShaperKind.Hebrew => HebrewShaper.Instance,
             ShaperKind.Indic => IndicShaper.Instance,
             ShaperKind.Khmer => KhmerShaper.Instance,
             ShaperKind.Myanmar => MyanmarShaper.Instance,
             ShaperKind.MyanmarZawgyi => MyanmarZawgyiShaper.Instance,
+            ShaperKind.Thai => ThaiShaper.Instance,
+            ShaperKind.Use => UseShaper.Instance,
             _ => DefaultShaper.Instance,
         };
 }

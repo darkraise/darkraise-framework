@@ -37,7 +37,14 @@ internal sealed class SyllableMachine(
     private const byte NoAct = 255;
 
     // Returns whether a broken syllable was found, for HB_BUFFER_SCRATCH_FLAG_HAS_BROKEN_SYLLABLE.
-    public bool FindSyllables(GlyphInfo[] info, int length)
+    public bool FindSyllables(GlyphInfo[] info, int length) => Run(info, null, length);
+
+    // find_syllables_use: the machine reads only the glyphs whose indexes map lists in ascending order, map[count]
+    // being the buffer's length. A syllable [ts, te) of the list covers the glyphs map[ts] to map[te] - 1, so a glyph
+    // left out belongs to the syllable before it, and one before the first listed glyph to none.
+    public bool FindSyllables(GlyphInfo[] info, int[] map, int count) => Run(info, map, count);
+
+    private bool Run(GlyphInfo[] info, int[]? map, int length)
     {
         int cs = start;
         int ts = 0;
@@ -64,7 +71,7 @@ internal sealed class SyllableMachine(
         int keys = cs << 1;
         int inds = indexOffsets[cs];
         int slen = keySpans[cs];
-        byte key = info[p].ShaperCategory;
+        byte key = info[map is null ? p : map[p]].ShaperCategory;
         trans = indicies[
             inds + (slen > 0 && transKeys[keys] <= key && key <= transKeys[keys + 1] ? key - transKeys[keys] : slen)
         ];
@@ -130,7 +137,8 @@ internal sealed class SyllableMachine(
 
         void Found(byte type)
         {
-            for (int i = ts; i < te; i++)
+            int end = map is null ? te : map[te];
+            for (int i = map is null ? ts : map[ts]; i < end; i++)
             {
                 info[i].Syllable = (byte)((serial << 4) | type);
             }

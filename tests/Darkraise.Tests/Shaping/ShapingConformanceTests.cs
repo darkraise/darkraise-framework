@@ -62,6 +62,12 @@ public sealed partial class ShapingConformanceTests
     [MemberData(nameof(IndicRows))]
     public void Indic(string corpus, int row) => Run(corpus, "indic", row);
 
+    public static IEnumerable<TheoryDataRow<string, int>> UseRows() => Rows("use");
+
+    [Theory]
+    [MemberData(nameof(UseRows))]
+    public void Use(string corpus, int row) => Run(corpus, "use", row);
+
     private static IEnumerable<TheoryDataRow<string, int>> Rows(string group)
     {
         int index = Array.IndexOf(ShapingCorpus.Groups, group);
