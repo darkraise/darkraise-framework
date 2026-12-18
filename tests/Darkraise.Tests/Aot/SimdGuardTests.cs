@@ -117,6 +117,7 @@ public sealed class SimdGuardTests
         Assert.Contains(uses, u => u.Key == "JpegIdct.Islow8x8V128");
         Assert.Contains(uses, u => u.Key == "CompositeKernels.OverNormal8");
         Assert.Contains(uses, u => u.Key == "SpatialKernels.B3Smooth");
+        Assert.Contains(uses, u => u.Key == "JxlYCbCrStage.Convert" && u.Above128 && u.Has128);
     }
 
     [Fact]
@@ -144,6 +145,11 @@ public sealed class SimdGuardTests
                 Checked(),
                 new Dictionary<string, string> { ["X86Only.Add"] = "r" }
             )
+        );
+
+        Assert.Equal(
+            ["LaneOnly: references a vector above 128 bits but no Vector128<T>", "LaneOnly.Run: no SIMD check names this method"],
+            SimdGuard.Problems(SimdGuard.Inventory([typeof(LaneOnly)]), Checked(), Allowlist)
         );
 
         IReadOnlySet<string> wide = Checked("simd Wide.Run");
@@ -197,6 +203,12 @@ internal static class WideOnly
 internal static class X86Only
 {
     internal static Vector128<float> Add(Vector128<float> a, Vector128<float> b) => Sse41.Add(a, b);
+}
+
+// A dispatcher that names only a JPEG XL lane, as one that instantiates a generic kernel with it does.
+internal static class LaneOnly
+{
+    internal static Darkraise.Imaging.Codecs.JpegXl.Simd.JxlLane256 Run(Darkraise.Imaging.Codecs.JpegXl.Simd.JxlLane256 v) => v;
 }
 
 internal static class Unchecked

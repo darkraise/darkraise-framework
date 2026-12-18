@@ -78,6 +78,8 @@ internal static partial class SimdChecks
             ["simd JpegFdct.Islow8x8"] = ["JpegFdct.Butterfly"],
             ["simd JpegFdct.Quantize"] = ["JpegFdct.Quantize128", "JpegFdct.Quantize256", "JpegFdct.ShiftRight"],
             ["simd JpegIdct.Islow8x8"] = ["JpegIdct.Butterfly", "JpegIdct.Limit", "JpegIdct.Widen128", "JpegIdct.Widen256"],
+            ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D"],
+            ["simd JxlDct.ScaledIdct"] = ["JxlDct.Idct1D"],
             ["simd JpegResample.DownsampleH2V2"] = ["JpegResample.PairSums128", "JpegResample.PairSums256"],
             ["simd JpegResample.UpsampleH2V1Fancy"] = ["JpegResample.H2V1Pair"],
             ["simd JpegResample.UpsampleH2V2Fancy"] =
