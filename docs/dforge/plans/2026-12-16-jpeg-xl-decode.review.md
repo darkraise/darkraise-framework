@@ -125,3 +125,12 @@ other finding keeps its reviewer's severity.
 - `de47ca810` P01-F1 with P06-F4, P05-F2 and P01-F2: histograms, coefficient orders, raw quant tables and reference
   rows charged; prefix codes over 32,768 refused; serving's JPEG XL peak input remade at 408 a side.
 - `7a7edd482` P02-F1: `DecodeFrames` from `DecodeRequest.Frame` (`JxlDeliveryTests`).
+- `bd64c4763` P03-F2: LF frames of non-XYB images and modular YCbCr frames decode (rows `synth-lf-frame-plain`,
+  `synth-modular-ycbcr`); subsampled modular YCbCr is owner choice 8.
+- `871e28a7f` P06-F2: chroma AC contexts read the quant field at the channel's block (no file shows it).
+- `3ab99b614` P08-F2: jbrd ICC segments from an enumerated encoding's profile (row `jbrd-icc-enumerated`).
+- `32c588111` P04-F4: spline row index by counting sort, charged, `SplineSegment` checkpoint.
+- `a9fa385bf` P08-F1 (with G-F1): token checked between jbrd segments and in the bundle's loops.
+- `6fd6cf21f` P09-F1: the SIMD guard counts JPEG XL and AV1 lanes at their widths.
+- `5c038be25` P09-F3: `jxl-decode`'s oracle holds frames and the preview to whole deliveries.
+- `d616b936d` P10-F1: PQ and HLG profiles compared under D6 in the area runner.
