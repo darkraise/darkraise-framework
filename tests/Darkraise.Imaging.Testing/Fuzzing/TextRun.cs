@@ -32,8 +32,10 @@ internal static class TextRun
     internal static FuzzBudgets TextBudgets { get; } =
         new(MaxRequest: 64L << 20, IdentifyBudget: 1L << 20, BufferBudget: 512L << 20, HeapCeiling: 4L << 30);
 
-    // Cut so the costliest inputs stay inside the campaign's 20 s; TextTargetTests measures them.
-    internal static ShapingLimits Limits { get; } = new() { MaxOperationFactor = 1_024, MaxMetricWork = 1_048_576 };
+    // Cut so the costliest inputs stay inside the campaign's 20 s; TextTargetTests measures them. Built on each use,
+    // not in the static initializer: the constructor is instrumented code, and the fuzz host runs the initializers
+    // while it looks up the target, before SharpFuzz maps its coverage memory (an access violation in every campaign).
+    internal static ShapingLimits Limits => new() { MaxOperationFactor = 1_024, MaxMetricWork = 1_048_576 };
 
     internal static bool IsExpected(Exception error) => FontRun.IsExpected(error);
 
