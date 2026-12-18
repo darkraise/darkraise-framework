@@ -64,7 +64,7 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
                 if (placement.Advance == 0)
                     continue;
                 var run = text.Runs[placement.RunIndex];
-                var geometry = text.Outlines.Of(i, text.DrawBatches[i], placement, run);
+                var geometry = run.Outlines.Of(i, text.DrawBatches[i], placement, run);
                 var local = new D2D1_MATRIX_3X2_F
                 {
                     M11 = placement.ScaleX,

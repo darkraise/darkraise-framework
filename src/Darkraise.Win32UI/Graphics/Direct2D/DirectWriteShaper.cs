@@ -143,11 +143,14 @@ internal sealed class GlyphRunData : IDisposable
     internal required float[] Advances;
     internal required DWRITE_GLYPH_OFFSET[] Offsets;
 
+    internal GlyphOutlines Outlines { get; } = new();
+
     public void Dispose()
     {
         var face = Interlocked.Exchange(ref FontFace, IntPtr.Zero);
         if (face != IntPtr.Zero)
             Marshal.Release(face);
+        Outlines.Dispose();
     }
 }
 

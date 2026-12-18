@@ -3,18 +3,26 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
-// The outlines of a shaped text's draw batches, each made on first use and held for the text's lifetime.
-internal sealed class GlyphOutlines(int batches) : IDisposable
+// The outlines of a glyph run's draw batches, by batch index, each made on first use and held for the run's lifetime.
+internal sealed class GlyphOutlines : IDisposable
 {
-    private readonly ID2D1PathGeometry?[] _geometries = new ID2D1PathGeometry?[batches];
+    private readonly Dictionary<int, ID2D1PathGeometry> _geometries = [];
 
-    internal ID2D1PathGeometry Of(int index, GlyphDrawBatch batch, GlyphPlacement placement, GlyphRunData run) =>
-        _geometries[index] ??= OutlineOf(batch, placement, run);
+    internal ID2D1PathGeometry Of(int index, GlyphDrawBatch batch, GlyphPlacement placement, GlyphRunData run)
+    {
+        if (!_geometries.TryGetValue(index, out var geometry))
+            _geometries[index] = geometry = OutlineOf(batch, placement, run);
+        return geometry;
+    }
 
     public void Dispose()
     {
-        for (int i = 0; i < _geometries.Length; i++)
-            ComHelper.Release(ref _geometries[i]);
+        foreach (var geometry in _geometries.Values)
+        {
+            ID2D1PathGeometry? held = geometry;
+            ComHelper.Release(ref held);
+        }
+        _geometries.Clear();
     }
 
     // A batch's glyph outlines, from the baseline's start.
