@@ -3,6 +3,7 @@
 **Asked:** 1. Timing-dependent tests and test memory 2. Credentials left in buffers 3. Defects 4. Test and tool gaps 5. Every row carried to phase 3 is fixed, or closed with its evidence — phase 3 of `docs/dforge/plans/2026-12-17-data-programme.md`
 **Panel:** requirements, design, feasibility, verification, risk (judge-fable); judge judge-opus; 13 confirmed and fixed (2 of them in part), 0 refuted
 **Approved:** 2026-12-17, decisions 1-6 as recommended
+**Closed:** 2026-12-18 — the owner accepted the report; merged into `master` at 5fd4604e3
 
 ## What reading the code found (2026-12-17, at ba27c5ccb)
 

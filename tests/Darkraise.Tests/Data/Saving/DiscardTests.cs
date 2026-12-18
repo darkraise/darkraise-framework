@@ -77,6 +77,28 @@ public sealed class DiscardTests
         Assert.Equal(["UPDATE \"Order\" SET \"Total\" = $1 WHERE \"Id\" = $2"], source.Sent[0]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_edit_discarded_after_a_refused_save_is_restored(bool throughCollections)
+    {
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+        (Rel.Customer first, Rel.Customer second, Rel.Order order, Rel.Customer refuser) = FixupTests.Seed(context, 3);
+
+        if (throughCollections)
+        {
+            first.Orders.Remove(order);
+            second.Orders.Add(order);
+        }
+        else
+            order.Customer = second;
+        await FixupTests.RefuseAsync(context, refuser);
+        context.Entry(order).State = EntityState.Unchanged;
+
+        FixupTests.AssertOwned(context, order, EntityState.Unchanged, first, second);
+        Assert.Equal(0, await context.SaveChangesAsync());
+    }
+
     [Fact]
     public async Task A_discarded_optional_change_is_restored()
     {

@@ -451,15 +451,25 @@ internal sealed class StateManager
         if (changes.Count == 0 && keyChanges is null)
             return;
 
-        foreach ((InternalEntry entry, RuntimeForeignKey foreignKey) in keyChanges ?? [])
+        bool refused = true;
+        Fixer.BeginDetection();
+        try
         {
-            if (Find(entry.Entity) == entry && claimed?.Contains((entry.Entity, foreignKey)) != true)
-                Fixer.ForeignKeyChanged(entry, foreignKey);
+            foreach ((InternalEntry entry, RuntimeForeignKey foreignKey) in keyChanges ?? [])
+            {
+                if (Find(entry.Entity) == entry && claimed?.Contains((entry.Entity, foreignKey)) != true)
+                    Fixer.ForeignKeyChanged(entry, foreignKey);
+            }
+            foreach (NavigationChange change in changes)
+                Gained(change);
+            foreach (NavigationChange change in changes)
+                Lost(change);
+            refused = false;
         }
-        foreach (NavigationChange change in changes)
-            Gained(change);
-        foreach (NavigationChange change in changes)
-            Lost(change);
+        finally
+        {
+            Fixer.EndDetection(refused);
+        }
         foreach (NavigationChange change in changes)
         {
             if (Find(change.Entry.Entity) == change.Entry && change.Entry.Navigations is { } snapshot)
