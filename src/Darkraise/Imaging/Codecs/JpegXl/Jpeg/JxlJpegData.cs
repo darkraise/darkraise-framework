@@ -230,7 +230,7 @@ internal sealed class JxlJpegData
 
     // JPEGData::VisitFields for a reader: the box's bundle up to its padding bits. Segment contents are left for the
     // Brotli stream that follows.
-    public static JxlJpegData Read(JxlBitReader reader)
+    public static JxlJpegData Read(JxlBitReader reader, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
         var data = new JxlJpegData();
@@ -270,6 +270,11 @@ internal sealed class JxlJpegData
             }
 
             markers.Add(marker);
+            if ((markers.Count & 0xFFF) == 0)
+            {
+                JxlCheckpoints.Check(JxlCheckpoint.JpegMarker, markers.Count, cancellationToken);
+            }
+
             if (markers.Count > MaxMarkers)
             {
                 throw Malformed($"The JPEG XL jbrd box lists more than {MaxMarkers} markers.");
@@ -399,6 +404,11 @@ internal sealed class JxlJpegData
 
         for (int s = 0; s < numScans; s++)
         {
+            if ((s & 0xFFF) == 0xFFF)
+            {
+                JxlCheckpoints.Check(JxlCheckpoint.JpegMarker, s, cancellationToken);
+            }
+
             var scan = new JxlJpegScanInfo();
             uint count = fields.U32(JxlU32.Val(1), JxlU32.Val(2), JxlU32.Val(3), JxlU32.Val(4), 1);
             if (count >= 4)

@@ -30,7 +30,7 @@ internal static class JxlJpegDataReader
     {
         ArgumentNullException.ThrowIfNull(budget);
         var reader = new JxlBitReader(encoded);
-        var data = JxlJpegData.Read(reader);
+        var data = JxlJpegData.Read(reader, cancellationToken);
         reader.JumpToByteBoundary();
 
         // Every array the stream fills, charged before any is allocated.
@@ -49,8 +49,10 @@ internal static class JxlJpegDataReader
 
         using var stream = new SegmentStream(encoded[(int)(reader.Position >> 3)..]);
         int numIcc = 0;
+        long segment = 0;
         for (int i = 0; i < data.AppSizes.Length; i++)
         {
+            JxlCheckpoints.Check(JxlCheckpoint.JpegData, ++segment, cancellationToken);
             var marker = new byte[data.AppSizes[i]];
             data.AppData[i] = marker;
             if (data.AppMarkerTypes[i] != JxlAppMarkerType.Unknown)
@@ -108,6 +110,7 @@ internal static class JxlJpegDataReader
 
         for (int i = 0; i < data.ComSizes.Length; i++)
         {
+            JxlCheckpoints.Check(JxlCheckpoint.JpegData, ++segment, cancellationToken);
             var marker = new byte[data.ComSizes[i]];
             stream.Read(marker);
             CheckSegmentLength(marker);
@@ -117,11 +120,13 @@ internal static class JxlJpegDataReader
         data.InterMarkerData = new byte[data.InterMarkerSizes.Length][];
         for (int i = 0; i < data.InterMarkerSizes.Length; i++)
         {
+            JxlCheckpoints.Check(JxlCheckpoint.JpegData, ++segment, cancellationToken);
             var bytes = new byte[data.InterMarkerSizes[i]];
             stream.Read(bytes);
             data.InterMarkerData[i] = bytes;
         }
 
+        JxlCheckpoints.Check(JxlCheckpoint.JpegData, ++segment, cancellationToken);
         data.TailData = new byte[data.TailSize];
         stream.Read(data.TailData);
         stream.CheckEnd();

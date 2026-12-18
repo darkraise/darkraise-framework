@@ -98,6 +98,39 @@ public sealed class JxlCancellationTests
         );
     }
 
+    // The jbrd box's segments are inflated one by one, each after a JpegData check: a token cancelled at the second
+    // segment's check stops the rebuild before any later check.
+    [Fact]
+    public void A_token_cancelled_between_jbrd_segments_stops_the_rebuild()
+    {
+        var (corpus, row) = JxlCorpus.Find("jbrd-exif");
+        byte[] file = corpus.Read(row, "input.jxl").Data!;
+        var seen = new List<(JxlCheckpoint Checkpoint, long Value)>();
+        Exception? error = null;
+        using var cts = new CancellationTokenSource();
+        JxlCheckpoints.Hook = (checkpoint, value) =>
+        {
+            seen.Add((checkpoint, value));
+            if (checkpoint == JxlCheckpoint.JpegData && value == 2)
+                cts.Cancel();
+        };
+        try
+        {
+            Run(file, "jpeg", cts.Token);
+        }
+        catch (Exception e)
+        {
+            error = e;
+        }
+        finally
+        {
+            JxlCheckpoints.Hook = null;
+        }
+
+        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.Equal((JxlCheckpoint.JpegData, 2L), seen[^1]);
+    }
+
     [Fact]
     public void A_token_cancelled_before_the_call_stops_every_entry()
     {
