@@ -288,6 +288,32 @@ public sealed partial class FixupTests
         Assert.Equal((EntityState.Unchanged, (int?)null, (Crate?)null), (context.Entry(stuck).State, stuck.CrateId, stuck.Crate));
     }
 
+    // The move had copied the new crate's key when the setter refused; a plain detection does not take that back, so the
+    // removal from the old crate must stay recorded for the move back to be seen.
+    [Fact]
+    public async Task A_box_moved_back_after_its_setter_refused_the_move_keeps_its_crate()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using var context = new CrateContext(Scripted.Options<CrateContext>(source));
+        var stuck = new Box { Id = 5, CrateId = 1 };
+        var first = new Crate { Id = 1, Boxes = { stuck } };
+        var second = new Crate { Id = 2 };
+        context.Attach(first);
+        context.Attach(second);
+        stuck.Stick();
+
+        first.Boxes.Remove(stuck);
+        second.Boxes.Add(stuck);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        second.Boxes.Remove(stuck);
+        first.Boxes.Add(stuck);
+
+        Assert.Equal(1, await context.SaveChangesAsync());
+        Assert.Contains((ScalarKind.Int32, (object?)1), source.Parameters[0]);
+        Assert.DoesNotContain((ScalarKind.Int32, (object?)2), source.Parameters[0]);
+        Assert.Equal((EntityState.Unchanged, (int?)1, first), (context.Entry(stuck).State, stuck.CrateId, stuck.Crate));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -708,7 +734,7 @@ public sealed partial class FixupTests
         public ICollection<Box> Boxes { get; set; } = new List<Box>();
     }
 
-    /// <summary>An optional dependent whose reference refuses to be cleared once it is stuck.</summary>
+    /// <summary>An optional dependent whose reference refuses any change once it is stuck.</summary>
     public sealed class Box
     {
         private Crate? crate;
@@ -721,7 +747,11 @@ public sealed partial class FixupTests
         public Crate? Crate
         {
             get => crate;
-            set => crate = value is null && stuck ? throw new InvalidOperationException("A stuck box keeps its crate.") : value;
+            set =>
+                crate =
+                    stuck && !ReferenceEquals(value, crate)
+                        ? throw new InvalidOperationException("A stuck box keeps its crate.")
+                        : value;
         }
 
         public void Stick() => stuck = true;

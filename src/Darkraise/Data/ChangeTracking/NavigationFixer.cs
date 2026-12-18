@@ -501,7 +501,7 @@ internal sealed class NavigationFixer(StateManager manager)
             return;
         var note = new AppliedNote(entity, accessor, member);
         notes.Add(note);
-        // By reference: a severing or move that failed inside the walk may have dropped the note already.
+        // By reference: a severing that failed inside the walk may have dropped the note already.
         undo?.Add(() =>
         {
             int at = notes.FindLastIndex(each => ReferenceEquals(each, note));
@@ -510,8 +510,6 @@ internal sealed class NavigationFixer(StateManager manager)
         });
     }
 
-    // A severing or move that throws did not apply the change the application made, so the notes it took are dropped and
-    // the next detection sees that change again.
     private void DropNotesSince(int count)
     {
         if (applied is { } notes && notes.Count > count)
@@ -529,44 +527,35 @@ internal sealed class NavigationFixer(StateManager manager)
         CompositeKey? before = ForeignKeyOf(dependent, foreignKey);
         RefuseKeyChange(dependent, foreignKey, principal);
 
-        int noted = applied?.Count ?? 0;
-        try
+        Release(dependent, foreignKey, principal);
+        Displace(dependent, foreignKey, principal);
+        StopWaiting(dependent, foreignKey);
+        if (manager.Deletes.IsSevered(dependent, foreignKey))
+            undo?.Add(() => manager.Deletes.MarkSevered(dependent, foreignKey));
+        manager.Deletes.Rejoined(dependent, foreignKey);
+        if (settled && undo is not null)
         {
-            Release(dependent, foreignKey, principal);
-            Displace(dependent, foreignKey, principal);
-            StopWaiting(dependent, foreignKey);
-            if (manager.Deletes.IsSevered(dependent, foreignKey))
-                undo?.Add(() => manager.Deletes.MarkSevered(dependent, foreignKey));
-            manager.Deletes.Rejoined(dependent, foreignKey);
-            if (settled && undo is not null)
+            (EntityState state, ulong[] toWrite) = (dependent.State, [.. dependent.ToWrite]);
+            undo.Add(() =>
             {
-                (EntityState state, ulong[] toWrite) = (dependent.State, [.. dependent.ToWrite]);
-                undo.Add(() =>
-                {
-                    dependent.State = state;
-                    Array.Copy(toWrite, dependent.ToWrite, toWrite.Length);
-                });
-            }
-            if (pending)
-            {
-                SetFiled(dependent, foreignKey, null, null);
-                Wait(dependent, foreignKey, principal);
-                if (settled)
-                    StateManager.MarkForeignKey(dependent, foreignKey);
-            }
-            else
-            {
-                CopyKey(dependent, foreignKey, principal);
-                if (settled && before != KeyOf(principal))
-                    StateManager.MarkForeignKey(dependent, foreignKey);
-            }
-            Connect(dependent, foreignKey, principal);
+                dependent.State = state;
+                Array.Copy(toWrite, dependent.ToWrite, toWrite.Length);
+            });
         }
-        catch (Exception)
+        if (pending)
         {
-            DropNotesSince(noted);
-            throw;
+            SetFiled(dependent, foreignKey, null, null);
+            Wait(dependent, foreignKey, principal);
+            if (settled)
+                StateManager.MarkForeignKey(dependent, foreignKey);
         }
+        else
+        {
+            CopyKey(dependent, foreignKey, principal);
+            if (settled && before != KeyOf(principal))
+                StateManager.MarkForeignKey(dependent, foreignKey);
+        }
+        Connect(dependent, foreignKey, principal);
     }
 
     /// <summary>
@@ -581,19 +570,21 @@ internal sealed class NavigationFixer(StateManager manager)
             Release(dependent, foreignKey, keep: null);
             if (foreignKey.DependentToPrincipal is { } toPrincipal)
                 SetReference(toPrincipal.Accessor, dependent.Entity, null);
-            if (WaitsFor(dependent, foreignKey))
-            {
-                // Unfiled, the key it holds would look changed to the next detection, which would take the severing back.
-                StopWaiting(dependent, foreignKey);
-                SetFiled(dependent, foreignKey, ForeignKeyOf(dependent, foreignKey), null);
-            }
-            manager.Deletes.Severed(dependent, foreignKey);
         }
         catch (Exception)
         {
+            // Until the dependent lets its principal go its key and reference are untouched, so the next detection must see
+            // the removal the application made again. A later throw leaves the severing applied, and its notes with it.
             DropNotesSince(noted);
             throw;
         }
+        if (WaitsFor(dependent, foreignKey))
+        {
+            // Unfiled, the key it holds would look changed to the next detection, which would take the severing back.
+            StopWaiting(dependent, foreignKey);
+            SetFiled(dependent, foreignKey, ForeignKeyOf(dependent, foreignKey), null);
+        }
+        manager.Deletes.Severed(dependent, foreignKey);
     }
 
     /// <summary>
