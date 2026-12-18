@@ -310,7 +310,6 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
                 {
                     Zoom = (float)_zoom,
                     DeviceScale = DeviceScale,
-                    Dark = _page.ColorScheme == CssColorScheme.Dark,
                     Scrollbars = _bars,
                     Now = Host.Now,
                 }

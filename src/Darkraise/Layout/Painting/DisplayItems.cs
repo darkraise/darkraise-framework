@@ -417,6 +417,9 @@ public sealed class FormFieldItem : DisplayItem
     /// </summary>
     public bool HasAccentColor { get; init; }
 
+    /// <summary>Whether the control is drawn in a dark colour scheme: its used <c>color-scheme</c>.</summary>
+    public bool UsesDarkScheme { get; init; }
+
     /// <summary>Whether a checkbox or radio button is checked.</summary>
     public bool IsChecked { get; init; }
 
@@ -495,6 +498,9 @@ public sealed class PushScrollItem : DisplayItem
 
     /// <summary>The scrollable area's height, at least the scrollport's.</summary>
     public float ScrollHeight { get; }
+
+    /// <summary>Whether the container's scrollbars are dark: its used <c>color-scheme</c>.</summary>
+    public bool UsesDarkScheme { get; init; }
 }
 
 /// <summary>

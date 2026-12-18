@@ -12,14 +12,12 @@ using PageCorner = Darkraise.Layout.Painting.CornerRadius;
 namespace Darkraise.Win32UI.Controls.Web;
 
 // How a frame is painted: the zoom the context is scaled by, the device scale under it (gradients and images are
-// rasterized at their product), the page's colour scheme (for drawn controls and scrollbars), and the scrollbars' state.
+// rasterized at their product), and the scrollbars' state.
 internal sealed record WebPaintOptions
 {
     public float Zoom { get; init; } = 1;
 
     public float DeviceScale { get; init; } = 1;
-
-    public bool Dark { get; init; }
 
     public WebScrollbars? Scrollbars { get; init; }
 
@@ -39,6 +37,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
     private readonly Dictionary<FontHandle, FontLineMetrics> _metrics = [];
     private long _frame;
     private float _scale = 1;
+    private bool _darkPage;
     private bool _dark;
     private IShapedTextContext? _shaper;
     private DisplayRect _cull;
@@ -66,7 +65,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         _frame++;
         float zoom = options.Zoom > 0 && float.IsFinite(options.Zoom) ? options.Zoom : 1;
         _scale = zoom * (options.DeviceScale > 0 && float.IsFinite(options.DeviceScale) ? options.DeviceScale : 1);
-        _dark = options.Dark;
+        _darkPage = list.UsesDarkScheme;
         _shaper = context as IShapedTextContext;
         _cull = new DisplayRect(0, 0, list.Width, list.Height);
         _culling = true;
@@ -237,7 +236,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
 
     // Scrollbars.
 
-    private static void PaintBars(
+    private void PaintBars(
         IDrawingContext context,
         WebPaintOptions options,
         float zoom,
@@ -254,7 +253,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         bool hovered = bars.IsHovered(scroll?.Element);
         bool scrollsX = scrollWidth > port.Width + 0.5f;
         bool scrollsY = scrollHeight > port.Height + 0.5f;
-        Color thumb = options.Dark ? new Color(255, 255, 255, 115) : new Color(0, 0, 0, 115);
+        Color thumb = (scroll?.UsesDarkScheme ?? _darkPage) ? new Color(255, 255, 255, 115) : new Color(0, 0, 0, 115);
         if (OverlayScrollbar.Thumb(port, scrollY, scrollHeight, true, scrollsX, zoom, hovered) is { } vertical)
             FillBar(context, vertical, thumb);
         if (OverlayScrollbar.Thumb(port, scrollX, scrollWidth, false, scrollsY, zoom, hovered) is { } horizontal)

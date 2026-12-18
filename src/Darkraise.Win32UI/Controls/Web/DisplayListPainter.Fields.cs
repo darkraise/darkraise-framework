@@ -28,6 +28,7 @@ internal sealed partial class DisplayListPainter
         DisplayRect r = Snap(field.Bounds);
         if (r.IsEmpty)
             return;
+        _dark = field.UsesDarkScheme;
         Color accent =
             field.HasAccentColor ? ToColor(field.Accent)
             : _dark ? DarkAccent

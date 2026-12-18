@@ -63,6 +63,7 @@ internal sealed class DisplayListBuilder
             ScrollY = layout.ScrollY,
             ScrollWidth = layout.ScrollWidth,
             ScrollHeight = layout.ScrollHeight,
+            UsesDarkScheme = layout.Root?.Style.UsesDarkScheme ?? false,
         };
     }
 
@@ -320,6 +321,9 @@ internal sealed class DisplayListBuilder
                     Math.Max(box.ScrollWidth, padding.Width),
                     Math.Max(box.ScrollHeight, padding.Height)
                 )
+                {
+                    UsesDarkScheme = box.Style.UsesDarkScheme,
+                }
             );
             return true;
         }
@@ -615,6 +619,13 @@ internal sealed class DisplayListBuilder
         DisplayColor color = style.Color(PaintStyles.OutlineColor);
         if (color.IsTransparent)
             return;
+        // Chrome draws the UA sheet's near-black focus ring white in a dark scheme.
+        if (
+            style.UsesDarkScheme
+            && style.Keyword(PaintStyles.OutlineStyle) == "auto"
+            && color == new DisplayColor(16 / 255f, 16 / 255f, 16 / 255f, 1)
+        )
+            color = new DisplayColor(1, 1, 1, 1);
         float grow = width + style.Length(PaintStyles.OutlineOffset, 0);
         var side = new BorderSide(width, line, color);
         var item = new BorderItem(element, rect.Inflate(grow, grow, grow, grow), radii.Grow(grow), side, side, side, side)
@@ -1122,6 +1133,7 @@ internal sealed class DisplayListBuilder
                     new FormFieldItem(element, FieldKind(box.Replaced), fieldBounds, accent)
                     {
                         HasAccentColor = accentSet,
+                        UsesDarkScheme = style.UsesDarkScheme,
                         IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
                         IsDisabled = element?.HasAttribute("disabled") == true,
                         Value = field?.Fraction ?? 0,

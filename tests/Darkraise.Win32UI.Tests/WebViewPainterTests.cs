@@ -589,9 +589,10 @@ public sealed class WebViewPainterTests
         Assert.DoesNotContain(page.Paint(new WebPaintOptions { Scrollbars = bars }).Rects, r => r.Op == "FillRoundedRect");
         bars.ForceVisible = true;
         RecordingDrawingContext light = page.Paint(new WebPaintOptions { Scrollbars = bars, Zoom = 2 });
-        page.Web.ScrollBy(0, 1350);
-        page.Web.Update();
-        RecordingDrawingContext dark = page.Paint(new WebPaintOptions { Scrollbars = bars, Dark = true });
+        using var darkPage = new Page("<style>:root { color-scheme: dark }</style><div style='height:3000px'></div>");
+        darkPage.Web.ScrollBy(0, 1350);
+        darkPage.Web.Update();
+        RecordingDrawingContext dark = darkPage.Paint(new WebPaintOptions { Scrollbars = bars });
 
         RecordingDrawingContext.RecordedRect top = Assert.Single(light.Rects, r => r.Op == "FillRoundedRect");
         Assert.Equal(new Color(0, 0, 0, 115), top.Color);

@@ -176,6 +176,23 @@ public sealed class PaintedContentTests
         Assert.Equal(ImageInterpolation.NearestNeighbor, image.Interpolation);
     }
 
+    // Drawn controls, scrollbars and Chrome's near-black focus ring follow the used colour scheme, the element's own.
+    [Fact]
+    public void Controls_scrollbars_and_the_focus_ring_follow_the_colour_scheme()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<style>:root { color-scheme: dark } #light { color-scheme: light } .ring { outline: auto 2px rgb(16, 16, 16) }</style>"
+                + "<input id=a type=checkbox class=ring><div id=light><input id=b type=checkbox class=ring>"
+                + "<div id=s style='overflow:auto;height:20px'><p style='height:90px'>x</p></div></div>"
+        );
+        Assert.True(list.UsesDarkScheme);
+        Assert.True(Paint.Single<FormFieldItem>(list, "a").UsesDarkScheme);
+        Assert.False(Paint.Single<FormFieldItem>(list, "b").UsesDarkScheme);
+        Assert.All(list.Items.OfType<PushScrollItem>(), scroll => Assert.False(scroll.UsesDarkScheme));
+        Assert.Equal(new DisplayColor(1, 1, 1, 1), Paint.Single<BorderItem>(list, "a").Top.Color);
+        Assert.Equal(16 / 255f, Paint.Single<BorderItem>(list, "b").Top.Color.R);
+    }
+
     [Fact]
     public void List_markers_and_fields_paint_their_symbols()
     {

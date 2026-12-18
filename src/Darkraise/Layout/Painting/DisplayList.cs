@@ -43,6 +43,9 @@ public sealed class DisplayList
     /// <summary>The page's scrollable height, at least the viewport's.</summary>
     public float ScrollHeight { get; init; }
 
+    /// <summary>Whether the page's scrollbars are dark: the root element's used <c>color-scheme</c>.</summary>
+    public bool UsesDarkScheme { get; init; }
+
     // The list with some items replaced: map gives an item's replacements, or null to keep it. Hit regions move with
     // the item they were tested before.
     internal DisplayList Rewrite(Func<DisplayItem, IReadOnlyList<DisplayItem>?> map)
@@ -65,6 +68,7 @@ public sealed class DisplayList
             ScrollY = ScrollY,
             ScrollWidth = ScrollWidth,
             ScrollHeight = ScrollHeight,
+            UsesDarkScheme = UsesDarkScheme,
         };
     }
 
