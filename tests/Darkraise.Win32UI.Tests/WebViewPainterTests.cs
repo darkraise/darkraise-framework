@@ -472,6 +472,34 @@ public sealed class WebViewPainterTests
     }
 
     [Fact]
+    public void A_select_insets_its_text_and_draws_its_arrow_in_the_text_colour_at_its_padding_edge()
+    {
+        using var page = new Page(
+            "<select id=s style='position:absolute;left:0;top:0;width:100px;padding:0 8px;border:0;accent-color:rgb(255,0,0);color:rgb(0,0,255)'>"
+                + "<option>ab</select>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        Near(12, Assert.Single(context.ShapedDraws).X);
+        Near(100, page.Item<FormFieldItem>("s").Bounds.Right);
+        Assert.Equal(Blue, Assert.Single(context.Rects, r => r.Op == "StrokePath").Color);
+    }
+
+    [Fact]
+    public void A_text_areas_lines_show_through_its_padding()
+    {
+        using var page = new Page(
+            "<textarea id=t style='position:absolute;left:0;top:0;width:100px;height:10px;padding:5px;border:0;font:10px/10px a'>a\nb\nc</textarea>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal(["a", "b"], context.ShapedDraws.Select(run => run.Text));
+        Assert.Equal(20, page.Item<PushClipItem>("t").Bounds.Height);
+    }
+
+    [Fact]
     public void A_range_puts_its_thumb_at_its_value_and_a_select_draws_its_arrow_at_the_end()
     {
         var range = new DisplayRect(0, 0, 116, 16);

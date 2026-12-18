@@ -1090,11 +1090,14 @@ internal sealed class DisplayListBuilder
             case ReplacedKind.Color:
             case ReplacedKind.Progress:
             case ReplacedKind.Meter:
-                bool accentSet = style.Get(PaintStyles.AccentColor) is CssColorValue;
+                // A select's arrow is drawn in its text colour, at the end of its padding box.
+                bool isSelect = box.Replaced == ReplacedKind.Select;
+                bool accentSet = !isSelect && style.Get(PaintStyles.AccentColor) is CssColorValue;
+                DisplayRect fieldBounds = isSelect ? content with { Width = content.Width + padding.Right } : content;
                 DisplayColor accent = accentSet ? style.Color(PaintStyles.AccentColor) : DisplayColor.Of(style.Color);
                 FieldPaint? field = element is null ? null : _context.Fields?.Invoke(element);
                 _items.Add(
-                    new FormFieldItem(element, FieldKind(box.Replaced), content, accent)
+                    new FormFieldItem(element, FieldKind(box.Replaced), fieldBounds, accent)
                     {
                         HasAccentColor = accentSet,
                         IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
@@ -1110,18 +1113,26 @@ internal sealed class DisplayListBuilder
         }
     }
 
-    // A field's text in its font, clipped to its content box: one line centred in a text field or a select, lines from
-    // the top in a text area, broken at its newlines and wrapped at spaces to its width.
+    // Chrome's inset of a drop-down select's text from its content box.
+    private const float SelectTextInset = 4;
+
+    // A field's text in its font, clipped to its content box: one line centred in a text field or a select. A text area's
+    // lines run from the top, broken at its newlines and wrapped at spaces to its width, and show through its padding.
     private void PaintFieldText(HtmlElement element, LayoutBox box, DisplayRect content, string text, DisplayColor color)
     {
         FontInfo font = _context.FontOf(box.Style);
-        _items.Add(new PushClipItem(element, content, default));
+        BoxEdges padding = box.Padding;
+        DisplayRect clip =
+            box.Replaced == ReplacedKind.TextArea
+                ? content.Inflate(padding.Top, padding.Right, padding.Bottom, padding.Left)
+                : content;
+        _items.Add(new PushClipItem(element, clip, default));
         if (box.Replaced == ReplacedKind.TextArea)
         {
             float top = content.Y + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2);
             foreach (string line in FieldLines(font, text, content.Width))
             {
-                if (top >= content.Bottom)
+                if (top >= clip.Bottom)
                     break;
                 if (line.Length > 0)
                     _items.Add(FieldRun(element, font, line, content.X, top + font.Ascent, color));
@@ -1131,7 +1142,8 @@ internal sealed class DisplayListBuilder
         else
         {
             float baseline = content.Y + MathF.Floor((content.Height - font.Ascent - font.Descent) / 2) + font.Ascent;
-            _items.Add(FieldRun(element, font, text.ReplaceLineEndings(" "), content.X, baseline, color));
+            float x = content.X + (box.Replaced == ReplacedKind.Select ? SelectTextInset : 0);
+            _items.Add(FieldRun(element, font, text.ReplaceLineEndings(" "), x, baseline, color));
         }
         _items.Add(PopItem.Instance);
     }
