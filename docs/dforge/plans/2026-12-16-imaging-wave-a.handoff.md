@@ -1,4 +1,4 @@
-# Imaging wave A handoff 50 — 2026-12-18
+# Imaging wave A handoff 51 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -18,67 +18,61 @@
   the reference's spot channels before comparing.
 - Owner choice 4 (JPEG XL plan Log): the `colour` area's synthetic VarDCT rows take peak 1.3e-3 and RMSE 3e-5 (twice
   the largest measured; the PQ, HLG and DCI curves amplify owner choice 2's difference).
+- Owner choice 6 (JPEG XL plan Log): the two fuzz stores hold copies of their seeds (no LFS include lines in `ci.yml`).
 
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `7d71ee04c` (phase 12, SIMD kernels) and `8ab616f72` (jbrd scan work charged); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-35 done (35 = JPEG XL phase 12). Next is phase 36,
-  JPEG XL phase 13 (untrusted input, fuzz, documentation), the plan's session 35 (sessions 33 and 34 went unused; the
-  run's cap is planned plus three). After it, phase 37 is the JPEG XL Verify.
-- libjxl 0.11.2 source: `~/.cache/darkraise-conformance/ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea.tar.gz`
-  (extract to the session scratchpad); `cjxl`/`djxl`/`jxlinfo` in `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`.
-- What decodes now: every frame, coalesced as libjxl does, modular frames with Gaborish and EPF, the preview, and
-  `JpegXlCodec.TryReconstructJpeg`. D13's kernels are generic over `IJxlLane<T>` (`Codecs/JpegXl/Simd/`), dispatched on
-  `JxlSimd.Width`. Still refused: modular YCbCr frames, XYB images in an encoding the codec cannot output, blending in
-  an XYB image's substitute encoding, and a jbrd file with a preview or more than one frame.
-- The HEIC and AVIF reports stay open until the owner accepts them; HEIC's asked 6 and 10 and A12 wait on the owner's
-  push and dispatches (`docs/dforge/plans/2026-12-16-heic-decode.verify.md`).
+  `5c97445e5` (phase 13 part a: `JxlCheckpoints`, `JxlCancellationTests`, `JxlLimitsTests`, `JxlThreadingTests`);
+  nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-35 done; phase 36 (JPEG XL phase 13) is marked
+  `(building from 25ec430)` in both plans and continues in session 36, the phase's second session. After it, phase 37
+  is the JPEG XL Verify.
+- Part b's work in progress, set aside uncommitted: `/var/tmp/claude/claude-0/s/876248245810/scratchpad/jxl-phase13-fuzz-wip.tar`
+  (extract at the checkout root with `tar -xf`; it also holds `jxl-fuzz-registration.patch`, apply with `git apply`, and
+  `peak/`, the candidate peak inputs, which belong in a scratch folder, not the tree). It holds
+  `tests/Darkraise.Imaging.Testing/Fuzzing/JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` (with `Store`/`Unstore` for the
+  `jbrU` form), `tests/Darkraise.Tests/Imaging/Fuzzing/JxlDecodeTargetTests.cs` and `JxlJbrdTargetTests.cs`, and the
+  stores `tests/assets/verification/fuzz/jxl-decode/` (72 seeds, 16-file corpus, dict, empty ledger, `repros/.gitkeep`)
+  and `fuzz/jxl-jbrd/` (12 seeds, dict, ledger, repros). None of it was built or run. If the tarball is gone, rebuild it
+  from the Next list below; nothing in it is hard to redo.
+- libjxl 0.11.2 source and tools: as handoff 50 (`~/.cache/darkraise-conformance/...`, `cjxl`/`djxl`/`jxlinfo` in
+  `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`). Pillow 12.3 is installed (for a peak JPEG).
+- The HEIC and AVIF reports stay open until the owner accepts them (as handoff 50).
 
 ## Commands
 
 ```bash
 f="tools/test.sh --project core"
-DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlVarDctConformance|FullyQualifiedName~JxlFilterConformance|FullyQualifiedName~SimdGuard|FullyQualifiedName~Aot"   # phase 12's check (plus the NativeAOT publishes the JPEG XL plan names)
-DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlReconstruction"   # phase 11's rows, 20 tests, under a minute
-DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlAnimationConformance|FullyQualifiedName~JxlUninitialised"   # phase 10's rows, about 4 minutes
-DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JpegXl|FullyQualifiedName~Jxl|FullyQualifiedName~CodecRegistry|FullyQualifiedName~Darkraise.Tests.Aot|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~Imaging.Tests.Architecture"   # whole JPEG XL suite and guards, about 853 tests, several minutes (background)
+DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JxlCancellation|FullyQualifiedName~JxlLimits|FullyQualifiedName~JxlThreading"   # part a, under 2 minutes
+DARKRAISE_CONFORMANCE_GATES=commit,nightly $f "FullyQualifiedName~JpegXl|FullyQualifiedName~Jxl|FullyQualifiedName~Fuzz|FullyQualifiedName~ServingTarget|FullyQualifiedName~CodecDocumentation|FullyQualifiedName~PortedFileHeader"   # the phase's check (background, several minutes)
+tools/test.sh --project core -c Release "FullyQualifiedName~JxlDecodeTargetTests|FullyQualifiedName~JxlJbrdTargetTests|FullyQualifiedName~ServingTargetTests"   # peak inputs measured in Release (the Timing rows)
 systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- timeout 900 tools/build.sh src/Darkraise/Darkraise.csproj
-timeout 600 python3 tools/tool-tests.py tools/tests/test_conformance_values.py
-timeout 900 python3 tools/conformance/jxl_generate.py --corpus jpeg-xl --out <scratch dir>   # regenerates the commit corpus byte for byte; diff it against the committed one
+timeout 600 python3 tools/tool-tests.py tools/tests/test_workflows.py
 git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tools/gates/conformance_pending.py; python3 tools/gates/ratchet_held.py
 ```
 
 ## Done and checked
 
-- Phase 12 / wave phase 35: `JxlVarDctConformance|JxlFilterConformance|JxlColourConformance|JxlFeatureConformance|
-  JxlReconstruction` (gates commit,nightly) 84 of 84 at the host's 256-bit width; `Darkraise.Tests.Aot|JpegXlOrigin|
-  PortedFileHeader` 286 of 287, the failure the known `Models/Editing` guard; NativeAOT publishes of `darkraise-aot`
-  (warning-free) pass `--module Imaging/Codecs/JpegXl` 18 of 18 at `--expect v128` and, built at x86-64-v3, at
-  `--expect v128,v256`. Gates 1, 3, 12 pass. The AOT check count is 212 in all five places.
-- `8ab616f72`: `JxlJpegWriter` charges every scan's blocks to the budget before writing (a background security review
-  of phase 11); `JxlReconstructionTests` 21 of 21.
+- Phase 13 part a (`5c97445e5`): `JxlCancellation|JxlLimits|JxlThreading|JpegXlOrigin|JxlReconstruction|
+  JxlVarDctConformance|JxlFilterConformance` (gates commit,nightly) 99 of 99 before formatting; csharpier then changed
+  layout only. The checkpoint edits are output-neutral (each replaces a `ThrowIfCancellationRequested` in place).
 
 ## Not verified
 
-- The JPEG XL corpora, `JpegXlChecks` and the nine `simd Jxl*` checks have not run on CI or on Arm (the branch
-  nightly's `aot=true` legs run osx-arm64 and linux-arm64).
-- The whole JPEG XL suite was not rerun after phase 12; the rows its kernels touch (VarDCT, filters, colour, features,
-  reconstruction) were. The modular and animation rows go through Gaborish, EPF and the output stages too.
-- Noise with a preview frame before it has no row.
-- Everything the HEIC and AVIF reports leave to CI (push run, gates 4, 5, 6, 10, 13, 14).
+- Part b (everything in the tarball) was never compiled or run.
+- The whole JPEG XL suite was not rerun after phase 12 or part a; the rows its kernels and checkpoints touch were.
+- As handoff 50: the JPEG XL corpora, `JpegXlChecks` and the `simd Jxl*` checks have not run on CI or Arm; noise with a
+  preview frame has no row; everything the HEIC and AVIF reports leave to CI.
 
 ## Gaps against the ask
 
-- HEIC: no real-device files (decision 4) and no public-sample nightly set (owner choice 2 of that plan); `hevc-jctvc`
-  excludes seven zips.
-- JPEG XL: the only preview case is the synthetic `synth-preview` (no suite case has one). `JxlIccProfiles.Create`
-  returns null for the XYB colour space (logged). Owner choice 2 loosens D16's synthetic VarDCT peak to 1e-4 (vardct,
-  filters, features) and owner choice 4 the `colour` area's peak and RMSE (`gap` rows for A1 and A5 in the report name
-  them). Modular YCbCr frames and tone mapping are not built (phase 8 Log). The patch dictionary's work is bounded only
-  as libjxl bounds it (phase 9 Log, for phase 13).
+- As handoff 50 (HEIC real-device files and nightly set; JPEG XL preview only synthetic, XYB ICC synthesis, owner
+  choices 2 and 4, modular YCbCr and tone mapping not built, patch work bounded only as libjxl bounds it).
+- Owner choice 6: A8's "LFS include lines" are not added; the seeds are copied into the stores instead.
 
 ## Gotchas
+
 
 - Known failures that predate the JPEG XL work: `CodecRegistryResolutionTests.Detect_IsContentOnlyAndAsksOnlyDecoders`,
   `ModuleGuardTests.Every_module_folder_has_a_check` (`Models/Editing`) and `ServingLayeringTests.Layering`. Wide
@@ -114,9 +108,25 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 - `docs/dforge` is git-ignored: `git add -f`. `register.json` and the corpus JSON are written with
   `generate.write_json`, which round-trips the committed files byte for byte.
 - `csharpier format <files>` by name; it does not rewrap comments, so wrap long comment lines by hand.
+- `tools/fuzz/run.py` reads `--seeds` directories flat (non-recursive): a corpus that keeps cases in folders seeds nothing.
+- `ServingTargetTests` asserts `jxl-header` directly precedes `serving` in `FuzzTargets.All`; D19 anchors the new
+  targets after `JpegDecodeTarget`, and `PngDecodeTargetTests.Ids` pins the whole order.
+- A new `ci.yml` seed line needs its twin in `tools/tests/test_workflows.py` (the `seeds` list near line 980).
+- The cancellation survey of every corpus case's checkpoints is in `JxlCancellationTests`' choice of rows; a JPEG XL
+  test that needs a site per case can reuse it.
 
 ## Next
 
-1. Read JPEG XL plan phase 13 with D10, D11, D17 and A7/A8/A10, and build it: the two fuzz targets with seeds and
-   replay rows, `JxlMalformedTests`, `JxlLimitsTests`, `JxlCancellationTests` (a large baseline jbrd write included),
-   `JxlThreadingTests`, peak-input tests, `ReadmeJpegXlSample`, the imaging README and CLAUDE.md's codec lists.
+1. Restore part b from the tarball, then finish it: register `fuzz.jxl-decode` and `fuzz.jxl-jbrd` in `register.json`
+   (beside `fuzz.jxl-header`, through `generate.write_json`); write the `jbrU` seeds (`JxlJbrdTarget.Store` of each jbrd
+   seed, `<id>-jbrU.jxl`) and `fuzz-jbrd`'s corpus (first 16 seeds of at most 4,096 bytes); make both `fuzz-worst.jxl`
+   peak inputs (decode: candidates in `peak/`, e.g. 1024x1024 VarDCT with EPF 3, Gaborish and photon noise, 892 KB; jbrd:
+   a 1024x1024 progressive JPEG with many scans from Pillow, recompressed with `cjxl --lossless_jpeg=1`), measure them in
+   Release and record the figures in the targets' remarks; add the two seed lines to `ci.yml` after `jpeg-decode`'s and
+   to `test_workflows.py`; the fuzz README section; serving's JPEG XL seed (`seeds/jxl.jxl`, the seed-name list in
+   `ServingTargetTests`) and a JPEG XL peak input test (owner rules if over 20 s; in the run, log an owner choice).
+2. `JxlMalformedTests`: named damages built from corpus files (truncations, box sizes past the end or under 8, jxlp out
+   of order, no codestream box, damaged brob), each with its expected type.
+3. `## JPEG XL` README section after `## JPEG` with `ReadmeJpegXlSample` (`CodecDocumentationTests`, marker
+   `jpeg-xl`), the README's codec count and namespace row, CLAUDE.md's codec lists; then the phase check, gates 1, 3, 12,
+   mark phase 36/13 done in both plans and commit.
