@@ -7,8 +7,8 @@ namespace Darkraise.Css.Cascade;
 internal static class UserAgentStyles
 {
     // Not here, because the page runtime or layout does them: the closed details element's content (Chrome hides it
-    // through a slot, so an author display rule cannot show it), the focus ring and the presentational attributes
-    // (width and height on images and tables, which StyleEngine maps).
+    // through a slot, so an author display rule cannot show it) and the presentational attributes (width and height on
+    // images and tables, which StyleEngine maps). The focus ring is Chrome's outline: auto, drawn as a solid line.
     internal const string Sheet = """
         html, address, blockquote, body, center, dialog, div, figure, figcaption, footer, form, header, hr, legend,
         listing, main, p, plaintext, pre, search, xmp, article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section,
@@ -117,5 +117,7 @@ internal static class UserAgentStyles
           padding: 1em; background-color: canvas; color: canvastext
         }
         dialog::backdrop { position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.1) }
+        :focus-visible { outline: auto 2px rgb(16, 16, 16) }
+        ::placeholder { color: rgb(117, 117, 117) }
         """;
 }

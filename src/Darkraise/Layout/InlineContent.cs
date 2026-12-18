@@ -50,10 +50,12 @@ internal sealed class InlineContent
         float[] advance,
         CharFlags[] flags,
         LineBreakKind[] breaks,
-        int[] itemOf
+        int[] itemOf,
+        int[] source
     )
     {
         Text = text;
+        Source = source;
         Items = items;
         Advance = advance;
         Flags = flags;
@@ -85,6 +87,9 @@ internal sealed class InlineContent
 
     internal int[] ItemOf { get; }
 
+    // Each character's index in its text box's text (its DOM text node's data); -1 for an atomic inline, a block or a br.
+    internal int[] Source { get; }
+
     // The items in order, a text item once per character: what line breaking walks.
     internal (int Item, int Char)[] Events { get; }
 
@@ -101,6 +106,8 @@ internal sealed class InlineContent
         private readonly List<InlineItem> _items = [];
         private readonly List<CharFlags> _flags = [];
         private readonly List<float> _advance = [];
+        private readonly List<int> _source = [];
+        private int _at = -1;
         private bool _afterCollapsibleSpace = true;
 
         internal void Walk(LayoutBox box, ComputedStyle parentStyle)
@@ -141,6 +148,7 @@ internal sealed class InlineContent
             _text.Append(c);
             _flags.Add(flags);
             _advance.Add(0);
+            _source.Add(-1);
             _afterCollapsibleSpace = kind != InlineItemKind.Atomic;
         }
 
@@ -153,8 +161,10 @@ internal sealed class InlineContent
             string source = Transform(box.Text, style.Keyword(BoxStyles.TextTransform));
             int start = _text.Length;
             bool skipSpaces = false;
-            foreach (char raw in source)
+            for (int index = 0; index < source.Length; index++)
             {
+                _at = index;
+                char raw = source[index];
                 char c = raw == '\r' ? '\n' : raw;
                 if (c == '\n' && keepNewlines)
                 {
@@ -184,6 +194,7 @@ internal sealed class InlineContent
                 _afterCollapsibleSpace = false;
                 skipSpaces = false;
             }
+            _at = -1;
             _items.Add(new(InlineItemKind.Text, box, style, start, _text.Length));
             Measure(style, start, _text.Length);
         }
@@ -193,6 +204,7 @@ internal sealed class InlineContent
             _text.Append(c);
             _flags.Add(flags);
             _advance.Add(0);
+            _source.Add(_at);
         }
 
         private void RemoveLast()
@@ -200,6 +212,7 @@ internal sealed class InlineContent
             _text.Length--;
             _flags.RemoveAt(_flags.Count - 1);
             _advance.RemoveAt(_advance.Count - 1);
+            _source.RemoveAt(_source.Count - 1);
         }
 
         private string Transform(string text, string transform) =>
@@ -266,7 +279,7 @@ internal sealed class InlineContent
             for (int c = _items[i].Start; c < _items[i].End; c++)
                 itemOf[c] = i;
             ApplyCss(text, breaks, itemOf);
-            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf);
+            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source]);
         }
 
         // CSS Text 3 §5: white-space, word-break, hyphens and blocks inside inlines adjust the breaker's opportunities.

@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Imaging.Svg;
+using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 
 namespace Darkraise.Web;
@@ -30,6 +31,18 @@ public sealed class WebPageOptions
     /// Defaults to null: SVG is laid out and drawn empty, and reported.
     /// </summary>
     public ISvgRasterizer? SvgRasterizer { get; init; }
+
+    /// <summary>
+    /// Gets the host's editor for the focused text field. Defaults to null: text arrives through
+    /// <see cref="WebPage.DispatchTextInput"/> and the page's own keys.
+    /// </summary>
+    public IFieldEditorHost? FieldEditor { get; init; }
+
+    /// <summary>
+    /// Gets the selection highlight where the page's <c>::selection</c> sets no background (the host's theme token).
+    /// Defaults to a translucent blue.
+    /// </summary>
+    public DisplayColor SelectionColor { get; init; } = new(0.2f, 0.56f, 1f, 0.4f);
 
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;

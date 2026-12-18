@@ -58,7 +58,8 @@ internal sealed class DocumentLayout
         float viewportWidth,
         float viewportHeight,
         Func<HtmlElement, ImageSize?>? imageSizes = null,
-        int maxBoxLayouts = LayoutLimits.MaxBoxLayouts
+        int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
+        Func<HtmlElement, FieldPaint?>? fields = null
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -70,6 +71,7 @@ internal sealed class DocumentLayout
         {
             ImageSizes = imageSizes,
             MaxBoxLayouts = maxBoxLayouts,
+            Fields = fields,
         };
         var builder = new BoxTreeBuilder(styles);
         LayoutBox? root = builder.Build(document);
@@ -152,6 +154,9 @@ internal sealed class DocumentLayout
             top = corners.Min(c => c.Y);
         return new LayoutRect(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
     }
+
+    // The element's box when it is a scroll container, with its scroll offset and scrollable size; null otherwise.
+    internal LayoutBox? ScrollerOf(HtmlElement element) => _scrollers.GetValueOrDefault(element);
 
     // The number of distinct lines the element's own text nodes have fragments on; 0 without such text.
     internal int LineCount(HtmlElement element) => _lineTops.TryGetValue(element, out HashSet<int>? tops) ? tops.Count : 0;

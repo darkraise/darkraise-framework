@@ -43,6 +43,31 @@ public sealed class DisplayList
     /// <summary>The page's scrollable height, at least the viewport's.</summary>
     public float ScrollHeight { get; init; }
 
+    // The list with some items replaced: map gives an item's replacements, or null to keep it. Hit regions move with
+    // the item they were tested before.
+    internal DisplayList Rewrite(Func<DisplayItem, IReadOnlyList<DisplayItem>?> map)
+    {
+        var items = new List<DisplayItem>(_items.Length);
+        int[] moved = new int[_items.Length + 1];
+        for (int i = 0; i < _items.Length; i++)
+        {
+            moved[i] = items.Count;
+            if (map(_items[i]) is { } replacements)
+                items.AddRange(replacements);
+            else
+                items.Add(_items[i]);
+        }
+        moved[_items.Length] = items.Count;
+        HitRegion[] hits = [.. _hits.Select(hit => hit with { Index = moved[hit.Index] })];
+        return new DisplayList([.. items], hits, Width, Height)
+        {
+            ScrollX = ScrollX,
+            ScrollY = ScrollY,
+            ScrollWidth = ScrollWidth,
+            ScrollHeight = ScrollHeight,
+        };
+    }
+
     /// <summary>
     /// Finds the element at a point of the viewport, as <c>document.elementFromPoint</c> does: the topmost box in
     /// painting order whose border box (or line fragment) holds the point inside every clip and transform around it,

@@ -112,6 +112,9 @@ public sealed class StyleEngine : IDisposable
         }
     }
 
+    // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
+    internal bool IsDirty => _sheetsDirty || _allDirty || _dirty.Count > 0;
+
     // The hovered, active, focused and targeted elements the selectors read; change them through the setters below.
     internal SelectorContext Context { get; } = new();
 

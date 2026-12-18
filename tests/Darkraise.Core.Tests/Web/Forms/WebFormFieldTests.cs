@@ -1,0 +1,319 @@
+using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Page;
+using Darkraise.Web;
+using static Darkraise.Tests.Web.Page.WebInteraction;
+
+namespace Darkraise.Tests.Web.Forms;
+
+// D14: field state lives in core and starts from the markup; clicks, keys and text input change it with input and
+// change fired as browsers fire them; the drawn controls paint the state (UX-9).
+[Trait("Category", "Webview")]
+public sealed class WebFormFieldTests
+{
+    private const string Base =
+        "<style>body { margin: 0; font: 16px/20px sans-serif } input, select, textarea { display: block }</style>";
+
+    [Fact]
+    public void Fields_start_from_the_markup()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<input id=t value=hi placeholder=Name><textarea id=a>\none\ntwo</textarea>"
+                + "<select id=s><option>A<option selected>B<option value=c>C</select>"
+                + "<input type=checkbox id=c checked><input type=range id=r min=0 max=10><input id=d disabled>"
+        );
+        using (page)
+        {
+            FormFieldState text = Field(page, "#t");
+            Assert.Equal((FormFieldKind.TextField, "hi", "Name"), (text.Kind, text.Value, text.Placeholder));
+            Assert.Equal((FormFieldKind.TextArea, "one\ntwo"), (Field(page, "#a").Kind, Field(page, "#a").Value));
+            FormFieldState select = Field(page, "#s");
+            Assert.Equal((1, "B"), (select.SelectedIndex, select.Value));
+            Assert.Equal(["A", "B", "C"], select.Options);
+            Assert.True(Field(page, "#c").IsChecked);
+            Assert.Equal("5", Field(page, "#r").Value);
+            Assert.True(Field(page, "#d").IsDisabled);
+            Assert.Null(page.FieldOf(page.Document!.Body!));
+        }
+    }
+
+    [Fact]
+    public void A_click_toggles_a_checkbox_with_input_then_change()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<style>:checked { outline: 3px solid red }</style><input type=checkbox id=c><input type=checkbox id=d disabled>"
+        );
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            Click(page, "#c");
+            Click(page, "#d");
+            Assert.True(Field(page, "#c").IsChecked);
+            Assert.False(Field(page, "#d").IsChecked);
+            Assert.Equal(["input c", "change c"], events);
+            Assert.Equal("solid", Computed(page, "#c", "outline-style"));
+            DisplayList frame = Assert.IsType<DisplayList>(page.Update());
+            Assert.True(FieldItem(frame, page, "#c").IsChecked);
+
+            // Space toggles the focused checkbox back.
+            Assert.True(Key(page, " "));
+            Assert.False(Field(page, "#c").IsChecked);
+        }
+    }
+
+    [Fact]
+    public void A_click_on_a_label_activates_its_control()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<label id=l1 for=c>Agree</label><input type=checkbox id=c>"
+                + "<label id=l2><input type=checkbox id=d> Nested</label>"
+        );
+        using (page)
+        {
+            Click(page, At(page, "Agree", 1));
+            Click(page, At(page, "Nested", 2));
+            Assert.True(Field(page, "#c").IsChecked);
+            Assert.True(Field(page, "#d").IsChecked);
+        }
+    }
+
+    [Fact]
+    public void Radios_check_one_of_their_group_and_arrows_move_within_it()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<input type=radio name=g id=r1 checked><input type=radio name=g id=r2><input type=radio name=g id=r3>"
+                + "<input type=radio name=h id=other checked>"
+        );
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            Click(page, "#r2");
+            Assert.Equal([false, true, false, true], Checked(page, "#r1", "#r2", "#r3", "#other"));
+            Assert.True(Key(page, "ArrowDown"));
+            Assert.Equal([false, false, true, true], Checked(page, "#r1", "#r2", "#r3", "#other"));
+            Assert.Same(Field(page, "#r3"), page.FocusedField);
+            Key(page, "ArrowRight");
+            Assert.Equal([true, false, false, true], Checked(page, "#r1", "#r2", "#r3", "#other"));
+            Key(page, "ArrowUp");
+            Assert.Equal([false, false, true, true], Checked(page, "#r1", "#r2", "#r3", "#other"));
+            Assert.Equal(
+                ["input r2", "change r2", "input r3", "change r3", "input r1", "change r1", "input r3", "change r3"],
+                events
+            );
+        }
+    }
+
+    [Fact]
+    public void A_focused_range_moves_by_its_step_by_a_tenth_and_to_its_ends()
+    {
+        (WebPage page, _) = Open(Base + "<input type=range id=r min=0 max=100 step=5 value=50>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            Key(page, "Tab");
+            var values = new List<string>();
+            foreach (
+                string key in new[] { "ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "PageUp", "PageDown", "End", "Home" }
+            )
+            {
+                Assert.True(Key(page, key));
+                values.Add(Field(page, "#r").Value);
+            }
+            Assert.Equal(["55", "60", "55", "50", "60", "50", "100", "0"], values);
+            Assert.Equal(16, events.Count);
+            Assert.Equal(0, FieldItem(Assert.IsType<DisplayList>(page.Update()), page, "#r").Value);
+        }
+    }
+
+    [Fact]
+    public void A_range_thumb_follows_a_drag_and_changes_once_on_release()
+    {
+        (WebPage page, _) = Open(Base + "<input type=range id=r min=0 max=100 step=10>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            DisplayRect track = FieldItem(page.Frame!, page, "#r").Bounds;
+            float y = track.Y + track.Height / 2;
+            Down(page, (track.X + 0.31f * track.Width, y));
+            Assert.Equal("30", Field(page, "#r").Value);
+            Move(page, (track.X + 0.79f * track.Width, y), WebPointerButton.Primary);
+            Assert.Equal("80", Field(page, "#r").Value);
+            Move(page, (track.X + 2 * track.Width, y), WebPointerButton.Primary);
+            Up(page, (track.X + 2 * track.Width, y));
+            Assert.Equal("100", Field(page, "#r").Value);
+            Assert.Equal(["input r", "input r", "input r", "change r"], events);
+            Assert.Equal(1, FieldItem(Assert.IsType<DisplayList>(page.Update()), page, "#r").Value);
+        }
+    }
+
+    [Fact]
+    public void Typing_edits_a_focused_text_field_and_change_fires_when_it_loses_focus()
+    {
+        (WebPage page, _) = Open(Base + "<input id=t><textarea id=a></textarea>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            Click(page, "#t");
+            FormFieldState field = Assert.IsType<FormFieldState>(page.FocusedField);
+            Assert.True(page.DispatchTextInput("ab"));
+            Assert.Equal(("ab", 2, 2), (field.Value, field.SelectionStart, field.SelectionEnd));
+            Key(page, "Backspace");
+            Key(page, "ArrowLeft");
+            page.DispatchTextInput("x");
+            Assert.Equal("xa", field.Value);
+            page.SetFieldSelection(field, 0, 2);
+            page.DispatchTextInput("z");
+            Assert.Equal("z", field.Value);
+            Key(page, "Home");
+            Key(page, "Delete");
+            Assert.Equal("", field.Value);
+            page.DispatchTextInput("q");
+            // Space and arrows belong to the field, not to page scrolling.
+            Assert.True(Key(page, " "));
+            Key(page, "Tab");
+            Assert.False(field.IsFocused);
+
+            Assert.Same(Field(page, "#a"), page.FocusedField);
+            Key(page, "Enter");
+            page.DispatchTextInput("one");
+            Key(page, "Enter");
+            page.DispatchTextInput("two");
+            Assert.Equal("\none\ntwo", Field(page, "#a").Value);
+            Click(page, (790, 590));
+            Assert.Null(page.FocusedField);
+            Assert.False(page.DispatchTextInput("ignored"));
+
+            Assert.Equal(
+                [
+                    "input t",
+                    "input t",
+                    "input t",
+                    "input t",
+                    "input t",
+                    "input t",
+                    "change t",
+                    "input a",
+                    "input a",
+                    "input a",
+                    "input a",
+                    "change a",
+                ],
+                events
+            );
+        }
+    }
+
+    [Fact]
+    public void Set_field_value_is_a_user_edit_and_selection_is_clamped()
+    {
+        (WebPage page, _) = Open(Base + "<input id=t value=start>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            Click(page, "#t");
+            FormFieldState field = page.FocusedField!;
+            page.SetFieldValue(field, "edited");
+            Assert.Equal(("edited", 6, 6), (field.Value, field.SelectionStart, field.SelectionEnd));
+            page.SetFieldSelection(field, 4, 99);
+            Assert.Equal((4, 6), (field.SelectionStart, field.SelectionEnd));
+            page.SetFieldValue(field, "edited");
+            Key(page, "Enter");
+            Assert.Equal(["input t", "change t"], events);
+        }
+    }
+
+    [Fact]
+    public void A_select_chooses_by_index_or_by_arrows_when_focused()
+    {
+        (WebPage page, _) = Open(Base + "<select id=s><option>A<option>B<option disabled>X<option>C</select>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            FormFieldState select = Field(page, "#s");
+            page.SetSelectedIndex(select, 3);
+            Assert.Equal((3, "C"), (select.SelectedIndex, select.Value));
+            Key(page, "Tab");
+            Key(page, "ArrowUp");
+            Assert.Equal("B", select.Value);
+            Key(page, "ArrowDown");
+            Assert.Equal("C", select.Value);
+            Assert.Equal(["input s", "change s", "input s", "change s", "input s", "change s"], events);
+            Assert.Throws<ArgumentOutOfRangeException>(() => page.SetSelectedIndex(select, 4));
+        }
+    }
+
+    [Fact]
+    public void Fields_paint_their_value_placeholder_or_chosen_option()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<style>::placeholder { color: rgb(0, 128, 0) }</style>"
+                + "<input id=t value='typed'><input id=p placeholder='Your name'><input id=w type=password value=abc>"
+                + "<select id=s><option>Low<option selected>High</select><textarea id=a>one\ntwo</textarea>"
+        );
+        using (page)
+        {
+            DisplayList frame = page.Frame!;
+            Assert.Equal(["typed"], TextIn(frame, page, "#t").Select(run => run.Text));
+            TextRunItem placeholder = Assert.Single(TextIn(frame, page, "#p"));
+            Assert.Equal(("Your name", new DisplayColor(0, 128 / 255f, 0, 1)), (placeholder.Text, placeholder.Color));
+            Assert.True(FieldItem(frame, page, "#p").IsPlaceholder);
+            Assert.Equal(["\u2022\u2022\u2022"], TextIn(frame, page, "#w").Select(run => run.Text));
+            Assert.Equal(["High"], TextIn(frame, page, "#s").Select(run => run.Text));
+            Assert.Equal(["one", "two"], TextIn(frame, page, "#a").Select(run => run.Text));
+            Assert.Equal("High", FieldItem(frame, page, "#s").Text);
+
+            page.SetFieldValue(Field(page, "#t"), "changed");
+            Assert.Equal(["changed"], TextIn(Assert.IsType<DisplayList>(page.Update()), page, "#t").Select(run => run.Text));
+        }
+    }
+
+    [Fact]
+    public void A_summary_click_or_key_toggles_its_details()
+    {
+        (WebPage page, _) = Open(
+            Base + "<details id=d><summary id=s>More</summary><p id=inner>Hidden</p></details><div id=after>x</div>"
+        );
+        using (page)
+        {
+            float closed = Box(page, "#after").Y;
+            Click(page, At(page, "More", 1));
+            Assert.True(Element(page, "#d").HasAttribute("open"));
+            page.Update();
+            Assert.True(Box(page, "#after").Y > closed);
+            Key(page, "Enter");
+            Assert.False(Element(page, "#d").HasAttribute("open"));
+            page.Update();
+            Assert.Equal(closed, Box(page, "#after").Y);
+        }
+    }
+
+    [Fact]
+    public void Submitting_a_form_is_refused_and_reported()
+    {
+        (WebPage page, _) = Open(Base + "<form><input type=submit id=go value=Send></form>");
+        using (page)
+        {
+            Click(page, "#go");
+            Assert.Contains(
+                page.Report.Items,
+                row => row.Kind == PageIssueKind.Html && row.Message == "Form submission is not supported: the form was not sent."
+            );
+        }
+    }
+
+    private static FormFieldState Field(WebPage page, string selector) =>
+        Assert.IsType<FormFieldState>(page.FieldOf(Element(page, selector)));
+
+    private static FormFieldItem FieldItem(DisplayList frame, WebPage page, string selector) =>
+        frame.Items.OfType<FormFieldItem>().Single(item => item.Element == Element(page, selector));
+
+    private static List<TextRunItem> TextIn(DisplayList frame, WebPage page, string selector) =>
+        [.. frame.Items.OfType<TextRunItem>().Where(run => run.Element == Element(page, selector))];
+
+    private static bool[] Checked(WebPage page, params string[] selectors) =>
+        [.. selectors.Select(selector => Field(page, selector).IsChecked)];
+}

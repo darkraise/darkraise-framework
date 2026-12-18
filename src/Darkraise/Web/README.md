@@ -78,6 +78,35 @@ the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreig
 is reported); it is drawn again when its serialization changes. `background-image: url()` is not drawn yet and is
 reported.
 
+## Interaction
+
+The host dispatches input in CSS pixels from the viewport's top left (it divides its own coordinates by the zoom):
+`DispatchPointer` (down, move, up, leave and the wheel), `DispatchKey` (DOM `key` names) and `DispatchTextInput`. The
+page keeps hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each form field's state, and
+asks for a new frame through `Update`.
+
+- **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
+  `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
+  follow, and `SetZoom(zoom, x, y)` keeps the document under a point. A change re-reads linked sheets whose `media`
+  matches only now. Images are decoded for their drawn size times the zoom and the device scale. `ColorScheme`
+  drives `prefers-color-scheme`.
+- **Selection.** Drag, double click (a word), triple click (a block), Shift+click and Ctrl+A select over DOM text
+  positions, so a restyle keeps the selection; `user-select: none` is skipped. `SelectedText` is plain text with
+  rendered white space and a line break between blocks. The display list draws a highlight under selected text in
+  the `::selection` background or `WebPageOptions.SelectionColor`, and the text in the `::selection` colour.
+- **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
+  viewport's top and sets `:target`; any other link raises `NavigationRequested` with the resolved location and
+  whether a new window was asked for (Ctrl or a middle click). Submitting a form is reported, not done.
+- **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
+  toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
+  `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
+  `input` at each edit and `change` when a text field loses focus or Enter commits it. The display list paints each
+  field's value, placeholder (`::placeholder`) or chosen option. Tab and Shift+Tab follow the sequential focus order
+  (positive `tabindex` first, one stop per radio group); `DispatchKey` returns false when the focus leaves the page.
+- **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
+  field once it is painted and on top (`OpenEditor` with its content box, font and colours), and to remove it when the
+  field loses focus, moves or is covered; it opens again on the next click or focus.
+
 ## Report
 
 `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message

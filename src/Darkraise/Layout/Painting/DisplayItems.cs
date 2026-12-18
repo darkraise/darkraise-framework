@@ -271,6 +271,16 @@ public sealed class TextRunItem : DisplayItem
     /// <summary>The run's shadows, in the order <c>text-shadow</c> lists them (the first is on top).</summary>
     public IReadOnlyList<TextShadow> Shadows { get; init; } = [];
 
+    // The DOM text node the run shows and each unit's offset in its data, for selection; null for generated text, a
+    // field's value and a hyphen. LineTop and LineBottom bound the run's line fragment.
+    internal HtmlTextNode? Node { get; init; }
+
+    internal int[]? Offsets { get; init; }
+
+    internal float LineTop { get; init; }
+
+    internal float LineBottom { get; init; }
+
     /// <summary>The run's width: the sum of its advances.</summary>
     public float Width
     {
@@ -392,6 +402,21 @@ public sealed class FormFieldItem : DisplayItem
 
     /// <summary>Whether the control is disabled.</summary>
     public bool IsDisabled { get; init; }
+
+    /// <summary>
+    /// Where a range's thumb, a progress bar's or a meter's fill stands, from 0 at the start to 1 at the end; 0 for other
+    /// controls.
+    /// </summary>
+    public float Value { get; init; }
+
+    /// <summary>
+    /// The text the control shows: a text field's value (masked for a password) or placeholder, a select's chosen
+    /// option; null for none. The text is also drawn as runs after this item, clipped to <see cref="Bounds"/>.
+    /// </summary>
+    public string? Text { get; init; }
+
+    /// <summary>Whether <see cref="Text"/> is the placeholder, shown because the field is empty.</summary>
+    public bool IsPlaceholder { get; init; }
 }
 
 /// <summary>Starts a clip: until the matching <see cref="PopItem"/>, nothing is drawn outside the rounded rectangle.</summary>

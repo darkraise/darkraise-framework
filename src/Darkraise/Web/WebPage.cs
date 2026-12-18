@@ -22,7 +22,7 @@ namespace Darkraise.Web;
 /// DisplayList? frame = page.Update();
 /// </code>
 /// </example>
-public sealed class WebPage : IDisposable
+public sealed partial class WebPage : IDisposable
 {
     private readonly WebPageOptions _options;
     private readonly IWebHost _host;
@@ -44,6 +44,9 @@ public sealed class WebPage : IDisposable
         _options = options;
         _host = host;
         _ownerThread = Environment.CurrentManagedThreadId;
+        _viewWidth = options.Media.ViewportWidth;
+        _viewHeight = options.Media.ViewportHeight;
+        _colorScheme = options.Media.ColorScheme;
     }
 
     // The loaded document and its style engine, for tests and the runtime's later parts.
@@ -145,34 +148,43 @@ public sealed class WebPage : IDisposable
         CheckAccess();
         if (_current is not { } page || _layoutStopped is not null)
             return null;
-        if (_layoutDirty)
+        if (_layoutDirty || page.Styles.IsDirty)
         {
             TimeSpan start = _host.Now;
+            CssMedia media = Media;
             _layout = DocumentLayout.Run(
                 page.Document,
                 page.Styles,
                 _options.TextMeasurer,
                 _options.LineBreaker,
-                (float)_options.Media.ViewportWidth,
-                (float)_options.Media.ViewportHeight,
+                (float)media.ViewportWidth,
+                (float)media.ViewportHeight,
                 page.Images.SizeOf,
-                _options.Limits.MaxBoxLayouts
+                _options.Limits.MaxBoxLayouts,
+                PaintOf
             );
             TimeSpan spent = _host.Now - start;
-            _layout.ScrollTo(null, _scrollX, _scrollY);
-            (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
+            RestoreScrolling();
+            _selection?.Invalidate();
             _layoutDirty = false;
             _paintDirty = true;
             if (spent > _options.Limits.LayoutTimeout)
                 _layoutStopped = spent;
         }
+        if (ApplyPendingScroll())
+            _paintDirty = true;
         if (page.Images.Advance())
             _paintDirty = true;
         if (!_paintDirty || _layout is null)
+        {
+            SyncEditor();
             return null;
+        }
         _paintDirty = false;
-        _frame = _layout.Paint();
-        page.Images.Paint(_frame.Items.OfType<ImageItem>());
+        DisplayList frame = _layout.Paint();
+        page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
+        _frame = _selection is { } selection ? selection.Paint(frame, _options.SelectionColor) : frame;
+        SyncEditor();
         return _frame;
     }
 
@@ -248,6 +260,7 @@ public sealed class WebPage : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        CloseEditor();
         _lifetime.Cancel();
         _loading?.Cancel();
         _loading = null;
@@ -281,7 +294,11 @@ public sealed class WebPage : IDisposable
     // A post of a load goes on only while the page lives, the load is the latest and nobody cancelled it.
     private bool Continue(Load load)
     {
-        if (_disposed || !ReferenceEquals(_loading, load) || load.Token.IsCancellationRequested)
+        if (
+            _disposed
+            || !(ReferenceEquals(_loading, load) || ReferenceEquals(_current, load))
+            || load.Token.IsCancellationRequested
+        )
         {
             load.Cancel();
             return false;
@@ -316,7 +333,7 @@ public sealed class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = document;
-        load.Styles = new StyleEngine(document, _options.Media, load.LoadSheet, observe: true);
+        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true);
         load.Images = new WebImageStore(
             _options,
             _host,
@@ -398,12 +415,14 @@ public sealed class WebPage : IDisposable
     private void Complete(Load load)
     {
         _loading = null;
+        CloseEditor();
         _current?.Close();
         _current = load;
         _layout = null;
         _frame = null;
         _layoutStopped = null;
         _scrollX = _scrollY = 0;
+        ResetInteraction(load);
         _layoutDirty = true;
         load.Finish(WebLoadResult.Loaded);
     }

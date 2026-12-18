@@ -912,6 +912,7 @@ internal sealed class DisplayListBuilder
             float baseline = rect.Y + font.Ascent;
             string text;
             float[] run;
+            int[]? offsets = null;
             if (fragment.Kind == LineFragmentKind.Hyphen)
             {
                 text = "\u2010";
@@ -921,8 +922,16 @@ internal sealed class DisplayListBuilder
             {
                 text = Visible(content.Text, fragment.Start, end);
                 run = advances[fragment.Start..end];
+                offsets = content.Source[fragment.Start..end];
             }
-            var item = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color) { Shadows = shadows };
+            var item = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color)
+            {
+                Shadows = shadows,
+                Node = offsets is null ? null : box.Node as HtmlTextNode,
+                Offsets = offsets,
+                LineTop = rect.Y,
+                LineBottom = rect.Bottom,
+            };
             float width = item.Width;
             AddDecorations(element, box, font, rect.X, baseline, width, over: true);
             _items.Add(item);
@@ -1070,14 +1079,82 @@ internal sealed class DisplayListBuilder
                     style.Get(PaintStyles.AccentColor) is CssColorValue
                         ? style.Color(PaintStyles.AccentColor)
                         : DisplayColor.Of(style.Color);
+                FieldPaint? field = element is null ? null : _context.Fields?.Invoke(element);
                 _items.Add(
                     new FormFieldItem(element, FieldKind(box.Replaced), content, accent)
                     {
-                        IsChecked = element?.HasAttribute("checked") == true,
+                        IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
                         IsDisabled = element?.HasAttribute("disabled") == true,
+                        Value = field?.Fraction ?? 0,
+                        Text = field?.Text,
+                        IsPlaceholder = field?.IsPlaceholder ?? false,
                     }
                 );
+                if (field?.Text is { Length: > 0 } text && box.Replaced is not (ReplacedKind.ListBox or ReplacedKind.Range))
+                    PaintFieldText(element!, box, content, text, field.Value.TextColor ?? DisplayColor.Of(style.Color));
                 break;
+        }
+    }
+
+    // A field's text in its font, clipped to its content box: one line centred in a text field or a select, lines from
+    // the top in a text area, broken at its newlines and wrapped at spaces to its width.
+    private void PaintFieldText(HtmlElement element, LayoutBox box, DisplayRect content, string text, DisplayColor color)
+    {
+        FontInfo font = _context.FontOf(box.Style);
+        _items.Add(new PushClipItem(element, content, default));
+        if (box.Replaced == ReplacedKind.TextArea)
+        {
+            float top = content.Y + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2);
+            foreach (string line in FieldLines(font, text, content.Width))
+            {
+                if (top >= content.Bottom)
+                    break;
+                if (line.Length > 0)
+                    _items.Add(FieldRun(element, font, line, content.X, top + font.Ascent, color));
+                top += font.LineHeight;
+            }
+        }
+        else
+        {
+            float baseline = content.Y + MathF.Floor((content.Height - font.Ascent - font.Descent) / 2) + font.Ascent;
+            _items.Add(FieldRun(element, font, text.ReplaceLineEndings(" "), content.X, baseline, color));
+        }
+        _items.Add(PopItem.Instance);
+    }
+
+    private TextRunItem FieldRun(HtmlElement element, FontInfo font, string text, float x, float baseline, DisplayColor color)
+    {
+        float[] carets = new float[text.Length + 1];
+        _context.Measurer.MeasureRun(font.Handle, text, carets, out _);
+        float[] advances = new float[text.Length];
+        for (int i = 0; i < text.Length; i++)
+            advances[i] = carets[i + 1] - carets[i];
+        return new TextRunItem(element, text, font.Handle, x, baseline, advances, color);
+    }
+
+    // Each paragraph is measured once; a line ends at the last space that fits, or mid-word when none does.
+    private IEnumerable<string> FieldLines(FontInfo font, string text, float width)
+    {
+        foreach (string paragraph in text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (paragraph.Length == 0)
+            {
+                yield return "";
+                continue;
+            }
+            float[] carets = new float[paragraph.Length + 1];
+            _context.Measurer.MeasureRun(font.Handle, paragraph, carets, out _);
+            int start = 0;
+            while (start < paragraph.Length)
+            {
+                int end = start + 1;
+                while (end < paragraph.Length && carets[end + 1] - carets[start] <= width)
+                    end++;
+                if (end < paragraph.Length && paragraph.LastIndexOf(' ', end - 1, end - start) is int space && space > start)
+                    end = space + 1;
+                yield return paragraph[start..end].TrimEnd(' ');
+                start = end;
+            }
         }
     }
 

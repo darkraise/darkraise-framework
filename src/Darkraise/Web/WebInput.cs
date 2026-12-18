@@ -1,0 +1,149 @@
+namespace Darkraise.Web;
+
+/// <summary>What a pointer did.</summary>
+public enum WebPointerAction
+{
+    /// <summary>A button went down.</summary>
+    Down,
+
+    /// <summary>The pointer moved, with or without a button down.</summary>
+    Move,
+
+    /// <summary>A button went up.</summary>
+    Up,
+
+    /// <summary>The pointer left the page's view.</summary>
+    Leave,
+
+    /// <summary>The wheel turned: <see cref="WebPointerEvent.DeltaX"/> and <see cref="WebPointerEvent.DeltaY"/> say how far.</summary>
+    Wheel,
+}
+
+/// <summary>A pointer button.</summary>
+public enum WebPointerButton
+{
+    /// <summary>No button (a move or the wheel).</summary>
+    None,
+
+    /// <summary>The primary (left) button.</summary>
+    Primary,
+
+    /// <summary>The middle button or wheel press.</summary>
+    Middle,
+
+    /// <summary>The secondary (right) button.</summary>
+    Secondary,
+}
+
+/// <summary>The modifier keys held during an event.</summary>
+[Flags]
+public enum WebModifiers
+{
+    /// <summary>No modifier.</summary>
+    None = 0,
+
+    /// <summary>Shift.</summary>
+    Shift = 1,
+
+    /// <summary>Control.</summary>
+    Control = 2,
+
+    /// <summary>Alt.</summary>
+    Alt = 4,
+
+    /// <summary>The Windows or Command key.</summary>
+    Meta = 8,
+}
+
+/// <summary>A pointer event, in CSS pixels from the top left of the page's viewport (the host divides by the zoom).</summary>
+/// <param name="Action">What the pointer did.</param>
+/// <param name="X">The pointer's x.</param>
+/// <param name="Y">The pointer's y.</param>
+/// <param name="Button">The button that went down or up, or the button held during a move.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
+/// <param name="ClickCount">For a press: 1, or 2 and 3 for the second and third press of a double or triple click.</param>
+public readonly record struct WebPointerEvent(
+    WebPointerAction Action,
+    float X,
+    float Y,
+    WebPointerButton Button = WebPointerButton.None,
+    WebModifiers Modifiers = WebModifiers.None,
+    int ClickCount = 1
+)
+{
+    /// <summary>For the wheel: CSS pixels to scroll right (negative: left).</summary>
+    public float DeltaX { get; init; }
+
+    /// <summary>For the wheel: CSS pixels to scroll down (negative: up).</summary>
+    public float DeltaY { get; init; }
+}
+
+/// <summary>A key press.</summary>
+/// <param name="Key">
+/// The key's DOM <c>key</c> value: <c>"Tab"</c>, <c>"Enter"</c>, <c>" "</c>, <c>"Escape"</c>, <c>"ArrowUp"</c>,
+/// <c>"ArrowDown"</c>, <c>"ArrowLeft"</c>, <c>"ArrowRight"</c>, <c>"PageUp"</c>, <c>"PageDown"</c>, <c>"Home"</c>,
+/// <c>"End"</c>, <c>"Backspace"</c>, <c>"Delete"</c>, or the character for a letter key, such as <c>"a"</c>. Typed text
+/// arrives through <see cref="WebPage.DispatchTextInput"/>, not here.
+/// </param>
+/// <param name="Modifiers">The modifier keys held.</param>
+public readonly record struct WebKeyEvent(string Key, WebModifiers Modifiers = WebModifiers.None);
+
+/// <summary>A link the user activated that leaves the page: the host decides whether and where to open it.</summary>
+public sealed class WebNavigationEventArgs : EventArgs
+{
+    internal WebNavigationEventArgs(string href, string location, bool newWindow)
+    {
+        Href = href;
+        Location = location;
+        NewWindow = newWindow;
+    }
+
+    /// <summary>The link's <c>href</c> as the document gives it.</summary>
+    public string Href { get; }
+
+    /// <summary>
+    /// Where it leads: an absolute local path for a relative or <c>file:</c> link, with its <c>#fragment</c> when it has
+    /// one; the reference as written for any other scheme.
+    /// </summary>
+    public string Location { get; }
+
+    /// <summary>Whether the user asked for a new window: Ctrl+click, Ctrl+Enter or a middle click.</summary>
+    public bool NewWindow { get; }
+}
+
+/// <summary>The zoom levels a host steps through (Ctrl+wheel, Ctrl+= and Ctrl+-), as browsers step them.</summary>
+public static class WebZoom
+{
+    /// <summary>The smallest zoom a page takes.</summary>
+    public const double Minimum = 0.25;
+
+    /// <summary>The largest zoom a page takes.</summary>
+    public const double Maximum = 5;
+
+    /// <summary>Gets the zoom levels, from 25 % to 500 %.</summary>
+    public static IReadOnlyList<double> Levels { get; } =
+    [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+
+    /// <summary>The next level above or below a zoom, held at the ends.</summary>
+    /// <param name="zoom">The current zoom, which need not be a level.</param>
+    /// <param name="direction">Positive for the next larger level, negative for the next smaller one.</param>
+    /// <returns>The level.</returns>
+    public static double Step(double zoom, int direction)
+    {
+        if (direction > 0)
+        {
+            foreach (double level in Levels)
+                if (level > zoom + 1e-9)
+                    return level;
+            return Maximum;
+        }
+        if (direction < 0)
+        {
+            for (int i = Levels.Count - 1; i >= 0; i--)
+                if (Levels[i] < zoom - 1e-9)
+                    return Levels[i];
+            return Minimum;
+        }
+        return zoom;
+    }
+}

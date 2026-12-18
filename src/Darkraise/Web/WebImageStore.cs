@@ -79,6 +79,7 @@ public sealed class WebImageStore
     private long _paints;
     private long _held;
     private long _reserved;
+    private double _scale = 1;
     private bool _closed;
 
     internal WebImageStore(
@@ -168,10 +169,12 @@ public sealed class WebImageStore
             : null;
 
     // The images a display list draws: they are marked as used, and those without pixels at the drawn size are queued.
-    internal void Paint(IEnumerable<ImageItem> items)
+    // Scale is device pixels per CSS pixel: the zoom times the display's scale.
+    internal void Paint(IEnumerable<ImageItem> items, double scale = 1)
     {
         if (_closed)
             return;
+        _scale = scale;
         long paint = ++_paints;
         var drawn = new List<Entry>();
         foreach (ImageItem item in items)
@@ -184,7 +187,7 @@ public sealed class WebImageStore
                 entry.Wanted = default;
                 drawn.Add(entry);
             }
-            SizeI size = DrawnSize(item);
+            SizeI size = DeviceSize(item, _scale);
             entry.Wanted = new SizeI(Math.Max(entry.Wanted.Width, size.Width), Math.Max(entry.Wanted.Height, size.Height));
         }
         foreach (Entry entry in drawn)
@@ -474,11 +477,17 @@ public sealed class WebImageStore
             entry.Rows.Add((removal.Network ? PageIssueKind.Network : PageIssueKind.File, $"{what}: {removal.What} removed."));
     }
 
-    // Device pixels the item covers: one per CSS pixel until zoom arrives (phase 19).
-    private static SizeI DrawnSize(ImageItem item) =>
+    // Device pixels an item covers at the scale of the latest paint.
+    internal (int Width, int Height) DrawnSize(ImageItem item)
+    {
+        SizeI size = DeviceSize(item, _scale);
+        return (size.Width, size.Height);
+    }
+
+    private static SizeI DeviceSize(ImageItem item, double scale) =>
         new(
-            Math.Clamp((int)MathF.Ceiling(item.Destination.Width), 1, SvgRasterRequest.MaxSide),
-            Math.Clamp((int)MathF.Ceiling(item.Destination.Height), 1, SvgRasterRequest.MaxSide)
+            (int)Math.Clamp(Math.Ceiling(item.Destination.Width * scale - 1e-6), 1, SvgRasterRequest.MaxSide),
+            (int)Math.Clamp(Math.Ceiling(item.Destination.Height * scale - 1e-6), 1, SvgRasterRequest.MaxSide)
         );
 
     private static bool NeedsDecode(Entry entry)
