@@ -23,6 +23,7 @@ internal static class CheckRegistry
         ColorChecks.Register(checks);
         MetadataChecks.Register(checks);
         FontChecks.Register(checks);
+        UnicodeChecks.Register(checks);
         SettingsChecks.Register(checks);
         ConfigurationsChecks.Register(checks);
         NetChecks.Register(checks);

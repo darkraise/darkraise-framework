@@ -39,6 +39,8 @@ public sealed class PortedFileHeaderTests
 
     private const string FontTools = "https://github.com/fonttools/fonttools/blob/4.69.1/Lib/fontTools/";
 
+    private const string HarfBuzz = "https://github.com/harfbuzz/harfbuzz/blob/11.4.5/src/";
+
     private const string Woff2 = "https://github.com/google/woff2/blob/v1.0.3/src/";
 
     private const string LibAvif = "https://github.com/AOMediaCodec/libavif/blob/v1.4.2/src/";
@@ -275,6 +277,10 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Woff/Woff2File.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
         ("Text/Fonts/Woff/Woff2Glyphs.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
         ("Text/Fonts/Woff/Woff2Metrics.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Unicode/Data/IndicCategories.g.cs", HarfBuzz + "gen-indic-table.py", "HarfBuzz 11.4.5"),
+        ("Text/Unicode/Data/IndicCategoryTable.g.cs", HarfBuzz + "gen-indic-table.py", "HarfBuzz 11.4.5"),
+        ("Text/Unicode/Data/UseCategoryTable.g.cs", HarfBuzz + "gen-use-table.py", "HarfBuzz 11.4.5"),
+        ("Text/Unicode/Data/VowelConstraintTable.g.cs", HarfBuzz + "gen-vowel-constraints.py", "HarfBuzz 11.4.5"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

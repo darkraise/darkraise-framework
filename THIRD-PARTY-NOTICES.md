@@ -1171,6 +1171,99 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
   under the SIL Open Font License, Version 1.1 (`ofl-1.1.txt`), four are dedicated to the public domain under CC0 1.0
   (`cc0-1.0.txt`), and `TTC.ttc` is under fontTools' MIT licence (`fonttools-mit.txt`).
 
+## Unicode character data
+
+The tables of `src/Darkraise/Text/Unicode` (`UnicodeScript.g.cs` and `Data/*.g.cs`, written by
+`tools/unicode/generate.py`) are derived from the files under `tools/unicode`, which `tools/unicode/inputs.json` pins
+by URL and SHA-256.
+
+### Unicode Character Database
+
+Seventeen files of the Unicode Character Database 16.0.0 (https://www.unicode.org/Public/16.0.0/ucd/), committed
+unchanged under `tools/unicode/ucd/`. Copyright © 1991-2024 Unicode, Inc. Licensed under the Unicode License v3
+(`tools/unicode/ucd/license.txt`):
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```
+
+### Microsoft's Universal Shaping Engine data
+
+`IndicSyllabicCategory-Additional.txt`, `IndicPositionalCategory-Additional.txt` and `IndicShapingInvalidCluster.txt`,
+as HarfBuzz 11.4.5 carries them in `src/ms-use/` (https://github.com/harfbuzz/harfbuzz at commit
+`22f77d48abc35c1e053d02f1ada0d8f1ce1b8423`), committed unchanged under `tools/unicode/ms-use/` with their licence
+(`COPYING`):
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE
+```
+
+### HarfBuzz table generators
+
+The USE category, Indic category and vowel constraint tables (`UseCategoryTable.g.cs`, `IndicCategoryTable.g.cs`,
+`IndicCategories.g.cs`, `VowelConstraintTable.g.cs`) are derived as HarfBuzz 11.4.5's `src/gen-use-table.py`,
+`src/gen-indic-table.py` and `src/gen-vowel-constraints.py` derive them (https://github.com/harfbuzz/harfbuzz, tag
+`11.4.5`); those parts of `tools/unicode/generate.py` are ported from them. HarfBuzz is licensed under the "Old MIT"
+license, whose text is given under "HarfBuzz shaping tests" above.
+
 ## Fonts conformance corpus
 
 The fonts corpus `tests/assets/verification/conformance/fonts` (written by `tools/conformance/fonts_generate.py`)
