@@ -93,7 +93,7 @@ public static class TextShaper
         {
             Flags = options.Flags,
             ClusterLevel = options.ClusterLevel,
-            Metrics = budget is null ? new GlyphMetrics(font, cancellationToken) : new GlyphMetrics(font, budget.MetricWork),
+            Metrics = budget is null ? new GlyphMetrics(font, cancellationToken) : budget.MetricsFor(font),
         };
         AddText(buffer, text[..context.End], context.Start, start, length);
 

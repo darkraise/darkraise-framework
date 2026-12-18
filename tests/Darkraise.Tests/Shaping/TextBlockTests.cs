@@ -49,6 +49,57 @@ public sealed class TextBlockTests
         AssertShapedAlone(block, lines);
     }
 
+    // Kerning makes a line wider once reshaped than its items' advances said: one that still does not fit at its first
+    // opportunity is cut between clusters (BreakClusters) or kept and flagged (Overflow).
+    [Fact]
+    public void A_line_wider_than_asked_is_an_emergency_break()
+    {
+        ShapingFont kerned = LineFonts.Create(Ranges, null, ("kern", LineFonts.Kern((1, 3, -100), (2, 2, -40), (3, 1, 30))));
+        TextBlock block = Block("aa ba bb ab a b ba", kerned);
+        for (float width = 0; width <= 80; width += 2.5f)
+        {
+            foreach (LineOverflow overflow in Enum.GetValues<LineOverflow>())
+            {
+                foreach (TextLine line in block.BreakLines(width, overflow))
+                {
+                    if (line.Width <= width + 1e-3)
+                    {
+                        continue;
+                    }
+
+                    Assert.True(line.EndsInEmergencyBreak, $"{overflow} at {width}: a line of width {line.Width} is not flagged");
+                    if (overflow == LineOverflow.BreakClusters)
+                    {
+                        string content = block.Text.Substring(line.Start, line.Length).TrimEnd();
+                        int clusters = 0;
+                        foreach (TextRange _ in Graphemes.Enumerate(content, CancellationToken.None))
+                        {
+                            clusters++;
+                        }
+
+                        Assert.Equal(1, clusters);
+                    }
+                }
+            }
+        }
+
+        TextLine bb = block
+            .BreakLines(10)
+            .Single(line => block.Text.Substring(line.Start, line.Length).StartsWith("bb", StringComparison.Ordinal));
+        Assert.True(bb.Width <= 10 + 1e-3 || bb.EndsInEmergencyBreak);
+    }
+
+    // A block caches each glyph's metrics across its items, so it costs no more metric work than one Shape over its text.
+    [Fact]
+    public void A_block_reads_each_glyph_s_metrics_once()
+    {
+        ShapingFont font = LineFonts.Create(Ranges, new ShapingLimits { MaxMetricWork = 1_000 });
+        string text = string.Concat(Enumerable.Repeat("ab\n", 600));
+
+        Assert.Equal(1_800, TextShaper.Shape(font, text, 0, text.Length, ShapingOptions.Default).Glyphs.Length);
+        Assert.Equal(text.Length, Block(text, font).BreakLines(1_000).Sum(line => line.Length));
+    }
+
     [Fact]
     public void Lines_equal_what_shaping_each_line_alone_gives()
     {

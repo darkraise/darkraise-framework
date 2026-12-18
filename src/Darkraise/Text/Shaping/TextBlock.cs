@@ -582,6 +582,19 @@ public sealed class TextBlock
                     }
 
                     next = best + 1;
+                    if (line.Width > _limit)
+                    {
+                        // Even the first opportunity's line is too wide once reshaped.
+                        int end = opportunities[best].Index;
+                        line =
+                            overflow == LineOverflow.BreakClusters
+                                ? FitClusters(paragraph, start, end)
+                                : Build(paragraph, start, end, emergency: true);
+                        if (line.Start + line.Length < end)
+                        {
+                            next = best;
+                        }
+                    }
                 }
                 else
                 {
@@ -624,6 +637,36 @@ public sealed class TextBlock
             }
 
             return (low, fitting ?? Build(paragraph, start, opportunities[low].Index, emergency: false));
+        }
+
+        // The line of the most grapheme clusters of [start, end) that fits once reshaped, at least the first cluster.
+        private TextLine FitClusters(Paragraph paragraph, int start, int end)
+        {
+            List<int> ends = [];
+            foreach (TextRange cluster in Graphemes.Enumerate(text.AsSpan(start, end - start), cancellationToken))
+            {
+                ends.Add(start + cluster.End);
+            }
+
+            int low = 0;
+            int high = ends.Count - 1;
+            TextLine? fitting = null;
+            while (low < high)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int middle = low + ((high - low + 1) >>> 1);
+                TextLine line = Build(paragraph, start, ends[middle], emergency: true);
+                if (line.Width <= _limit)
+                {
+                    (low, fitting) = (middle, line);
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            return fitting ?? Build(paragraph, start, ends[low], emergency: true);
         }
 
         // The end of the last grapheme cluster of [start, end) that fits on the line, at least the first one's.

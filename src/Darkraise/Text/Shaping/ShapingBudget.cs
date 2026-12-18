@@ -8,6 +8,8 @@ namespace Darkraise.Text.Shaping;
 // than one Shape over all of it would. With fonts of different limits, each cap takes the smallest.
 internal sealed class ShapingBudget
 {
+    private readonly Dictionary<ShapingFont, GlyphMetrics> _metrics = new(ReferenceEqualityComparer.Instance);
+
     private ShapingBudget(long glyphs, long operations, long metricWork, CancellationToken cancellationToken)
     {
         Glyphs = glyphs;
@@ -20,6 +22,18 @@ internal sealed class ShapingBudget
     public long Operations { get; set; }
 
     public MetricWork MetricWork { get; }
+
+    // One font's metrics for every item the budget shapes, so a glyph's metrics are read and charged once a call.
+    public GlyphMetrics MetricsFor(ShapingFont font)
+    {
+        if (!_metrics.TryGetValue(font, out GlyphMetrics? metrics))
+        {
+            metrics = new GlyphMetrics(font, MetricWork);
+            _metrics.Add(font, metrics);
+        }
+
+        return metrics;
+    }
 
     public static ShapingBudget For(IEnumerable<ShapingFont> fonts, ReadOnlySpan<char> text, CancellationToken cancellationToken)
     {
