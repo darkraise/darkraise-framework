@@ -80,6 +80,25 @@ public sealed class WebFormFieldTests
     }
 
     [Fact]
+    public void Labels_that_name_each_other_or_wrap_meters_activate_nothing_and_end()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<label id=a for=b>First</label><label id=b for=a>Second</label>"
+                + "<label for=m2>Outer <label for=m1>Inner <meter id=m2></meter></label><meter id=m1></meter></label>"
+                + "<label for=p>Para</label><p id=p>p</p>"
+        );
+        using (page)
+        {
+            Click(page, At(page, "First", 1));
+            Click(page, At(page, "Inner", 1));
+            Click(page, At(page, "Outer", 1));
+            Click(page, At(page, "Para", 1));
+            Assert.Null(page.FocusedField);
+        }
+    }
+
+    [Fact]
     public void Radios_check_one_of_their_group_and_arrows_move_within_it()
     {
         (WebPage page, _) = Open(

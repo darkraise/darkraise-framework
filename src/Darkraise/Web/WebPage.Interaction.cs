@@ -590,6 +590,12 @@ public sealed partial class WebPage
         };
     }
 
+    // HTML §4.10.2: the elements a label can label.
+    private static bool IsLabelable(HtmlElement element) =>
+        element.LocalName is "button" or "meter" or "output" or "progress" or "select" or "textarea"
+        || element.LocalName == "input"
+            && element.GetAttributeValue("type")?.Equals("hidden", StringComparison.OrdinalIgnoreCase) != true;
+
     private static bool IsSummary(HtmlElement element) =>
         element.LocalName == "summary"
         && element.ParentElement is { LocalName: "details" } details
@@ -801,7 +807,7 @@ public sealed partial class WebPage
 
     // An element's activation behaviour: a link navigates, a checkbox or radio toggles, a summary toggles its details,
     // a label activates its control, a submit button reports that forms are not sent.
-    private bool Activate(HtmlElement element, string? key, bool newWindow)
+    private bool Activate(HtmlElement element, string? key, bool newWindow, bool viaLabel = false)
     {
         if (_current is not { } page)
             return false;
@@ -830,16 +836,19 @@ public sealed partial class WebPage
                     e.ParentElement.SetAttribute("open", "");
                 return true;
             }
+            // A label activates its labelable control once: activation through a label never follows another label.
             if (e.LocalName == "label")
             {
+                if (viaLabel)
+                    return false;
                 HtmlElement? control = e.GetAttributeValue("for") is { } id
                     ? page.Document.GetElementById(id)
-                    : e.DescendantElements().FirstOrDefault(d => FieldOf(d) is not null || d.LocalName == "button");
-                if (control is null || control == element)
+                    : e.DescendantElements().FirstOrDefault(IsLabelable);
+                if (control is null || control == element || !IsLabelable(control))
                     return false;
                 if (IsFocusable(control))
                     Focus(control, visible: false, byKey: false);
-                return Activate(control, key, newWindow);
+                return Activate(control, key, newWindow, viaLabel: true);
             }
             if (e.LocalName == "button" || (e.LocalName == "input" && ReplacedLayout.ButtonLabel(e) is not null))
             {
