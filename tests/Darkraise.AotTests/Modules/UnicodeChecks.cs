@@ -7,7 +7,7 @@ internal static class UnicodeChecks
 {
     internal static void Register(List<Check> checks)
     {
-        checks.Add(new("Text/Unicode", "characters give their scripts, classes and decompositions", Properties));
+        checks.Add(new("Text/Unicode", "characters give their scripts, classes, decompositions and bidi runs", Properties));
         checks.Add(new("Text/Unicode/Data", "every table gives the generator's values at the sampled code points", Tables));
     }
 
@@ -25,6 +25,14 @@ internal static class UnicodeChecks
         context.Require(decomposed && (first, second) == (0x0065, 0x0301), $"U+00E9 decomposes to {first:X4} {second:X4}");
         bool composed = UnicodeProperties.TryCompose(0x1100, 0x1161, out int syllable);
         context.Require(composed && syllable == 0xAC00, $"U+1100 U+1161 compose to {syllable:X4}");
+
+        // "ab sp Alef Bet sp 12": the letters' level 1, the space before the digits R (N1), the digits 2 (I1); L2
+        // shows the digits left of the Hebrew.
+        BidiParagraph paragraph = BidiParagraph.Create("ab \u05D0\u05D1 12", BidiDirection.Auto);
+        BidiRun[] runs = paragraph.GetVisualRuns(0, paragraph.Length);
+        bool ordered =
+            runs is [{ Start: 0, Length: 3, Level: 0 }, { Start: 6, Length: 2, Level: 2 }, { Start: 3, Length: 3, Level: 1 }];
+        context.Require(paragraph.ParagraphLevel == 0 && ordered, $"bidi runs {string.Join(", ", runs)}");
     }
 
     private static void Tables(CheckContext context)

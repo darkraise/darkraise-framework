@@ -223,7 +223,7 @@ Delivers: as `2026-12-16-text-shaping.md` phase 2 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 2 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 40: Shaping phase 3 — Bidi
+### Phase 40: Shaping phase 3 — Bidi (done)
 Delivers: as `2026-12-16-text-shaping.md` phase 3 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 3 as written there (D2).
 - Check: that phase's Check.
@@ -360,3 +360,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 38 · session 41 · done (this commit): shaping phase 1 built, its Check 461 of 461; owner choice 1 (the floor's `kern` formats) and the shapers with no commit-gate case are in the shaping plan's Log.
 - 2026-12-18 · phase 39 · session 42 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 39 · session 42 · done (this commit): shaping phase 2 built, its Check passed (the known `ModuleGuardTests` failure apart); its build decisions are in the shaping plan's Log.
+- 2026-12-18 · phase 40 · session 43 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 40 · session 43 · done (this commit): shaping phase 3 built, its Check 617 of 617; its build decisions are in the shaping plan's Log.
