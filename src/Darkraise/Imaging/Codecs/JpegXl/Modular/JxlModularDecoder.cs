@@ -37,6 +37,8 @@ internal static class JxlModularDecoder
     private const int NumStaticProperties = 2;
     private const int NumNonrefProperties = NumStaticProperties + 13 + 1;
     private const int WpProperty = NumNonrefProperties - 1;
+    private const int GradientProperty = 9;
+    private const int PropRangeFast = 512 << 4;
     private const int ExtraPropsPerChannel = 4;
 
     // Applies the stream's transforms to the image's channel list (MetaApply, recorded in image.Transforms for the caller
@@ -359,7 +361,10 @@ internal static class JxlModularDecoder
                     properties[6] = (int)n;
                     properties[7] = (int)left;
                     properties[8] = (int)(left - properties[9]);
-                    properties[9] = (int)(left + n - nw);
+                    // libjxl's gradient fast track reads the property from a table that clamps the 64-bit value.
+                    properties[9] = flat.GradientOnly
+                        ? (int)Math.Clamp(left + n - nw, -PropRangeFast, PropRangeFast - 1)
+                        : (int)(left + n - nw);
                     properties[10] = (int)(left - nw);
                     properties[11] = (int)(nw - n);
                     properties[12] = (int)(n - ne);
@@ -490,6 +495,10 @@ internal static class JxlModularDecoder
 
         public bool IsSingleLeaf => _nodes.Count == 1 && _nodes[0].Property < 0;
 
+        // FilterTree's gradient_only and TreeToLookupTable: every split on the gradient property, every leaf the plain
+        // gradient predictor, and every split inside the lookup table's range.
+        public bool GradientOnly { get; private set; }
+
         public FlatLeaf Leaf(int node) => _leaves[_nodes[node].Left];
 
         public static FlatTree Filter(JxlMaTree tree, int channel, int streamId)
@@ -542,7 +551,44 @@ internal static class JxlModularDecoder
                         * ExtraPropsPerChannel
                     ) + NumNonrefProperties
                     : NumNonrefProperties;
+            flat.GradientOnly = flat.FitsGradientTable();
             return flat;
+        }
+
+        private bool FitsGradientTable()
+        {
+            // Ranges exclude their begin and include their end, as encoding.h's TreeRange.
+            var ranges = new Stack<(long Begin, long End, int Node)>();
+            ranges.Push((-PropRangeFast - 1, PropRangeFast - 1, 0));
+            while (ranges.TryPop(out var range))
+            {
+                if (range.Begin < -PropRangeFast - 1 || range.Begin >= PropRangeFast - 1 || range.End > PropRangeFast - 1)
+                {
+                    return false;
+                }
+
+                var node = _nodes[range.Node];
+                if (node.Property < 0)
+                {
+                    var leaf = _leaves[node.Left];
+                    if (leaf.Predictor != JxlPredictor.Gradient || leaf.Offset != 0 || leaf.Multiplier != 1)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                if (node.Property != GradientProperty)
+                {
+                    return false;
+                }
+
+                ranges.Push((node.Split, range.End, node.Left));
+                ranges.Push((range.Begin, node.Split, node.Right));
+            }
+
+            return true;
         }
 
         public FlatLeaf Lookup(int[] properties)
