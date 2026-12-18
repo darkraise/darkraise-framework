@@ -23,7 +23,9 @@ internal sealed record ShapingCase(
     string? Shaper,
     IReadOnlyList<string> Lookups,
     IReadOnlyList<string> Uses,
-    string? Group
+    string? Group,
+    IReadOnlyList<int> Before,
+    IReadOnlyList<int> After
 )
 {
     public string Set => Id[..Id.IndexOf('/', StringComparison.Ordinal)];
@@ -36,12 +38,12 @@ internal sealed record ShapingCase(
     public string? Font => HasSystemFont ? null : $"cases/{Set}/{FontPath[(FontPath.LastIndexOf('/') + 1)..]}";
 }
 
-internal sealed record ShapingFont(string Sha256, string Licence, IReadOnlyDictionary<int, IReadOnlySet<string>?> Faces);
+internal sealed record ShapingCorpusFont(string Sha256, string Licence, IReadOnlyDictionary<int, IReadOnlySet<string>?> Faces);
 
 internal sealed record ShapingSet(
     string Corpus,
     IReadOnlyList<ShapingCase> Cases,
-    IReadOnlyDictionary<string, ShapingFont> Fonts
+    IReadOnlyDictionary<string, ShapingCorpusFont> Fonts
 );
 
 internal static class ShapingCorpus
@@ -135,7 +137,7 @@ internal static class ShapingCorpus
         ShapingSet set = Sets.Single(s => s.Corpus == row.Corpus);
         return
             row.Font is { } font
-            && set.Fonts.TryGetValue(font, out ShapingFont? entry)
+            && set.Fonts.TryGetValue(font, out ShapingCorpusFont? entry)
             && entry.Faces.TryGetValue(row.FaceIndex, out IReadOnlySet<string>? tables)
             ? tables
             : null;
@@ -160,14 +162,14 @@ internal static class ShapingCorpus
         JsonElement root = document.RootElement;
         if (root.GetProperty("schemaVersion").GetInt32() != 1)
             throw new InvalidDataException($"{corpus}/cases.json: schemaVersion is not 1");
-        var fonts = new Dictionary<string, ShapingFont>(StringComparer.Ordinal);
+        var fonts = new Dictionary<string, ShapingCorpusFont>(StringComparer.Ordinal);
         foreach (JsonProperty font in root.GetProperty("fonts").EnumerateObject())
         {
             var faces = new Dictionary<int, IReadOnlySet<string>?>();
             foreach (JsonProperty face in font.Value.GetProperty("faces").EnumerateObject())
                 faces[int.Parse(face.Name, System.Globalization.CultureInfo.InvariantCulture)] =
                     face.Value.ValueKind == JsonValueKind.Null ? null : Strings(face.Value).ToHashSet(StringComparer.Ordinal);
-            fonts[font.Name] = new ShapingFont(
+            fonts[font.Name] = new ShapingCorpusFont(
                 font.Value.GetProperty("sha256").GetString()!,
                 font.Value.GetProperty("licence").GetString()!,
                 faces
@@ -192,7 +194,9 @@ internal static class ShapingCorpus
                     Text(row, "shaper"),
                     row.TryGetProperty("lookups", out JsonElement lookups) ? Strings(lookups) : [],
                     row.TryGetProperty("uses", out JsonElement uses) ? Strings(uses) : [],
-                    Text(row, "group")
+                    Text(row, "group"),
+                    Numbers(row, "before"),
+                    Numbers(row, "after")
                 )
             );
         }
@@ -223,6 +227,11 @@ internal static class ShapingCorpus
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static int[] Numbers(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement values)
+            ? [.. values.EnumerateArray().Select(value => value.GetInt32())]
+            : [];
 
     private static string[] Strings(JsonElement values) => [.. values.EnumerateArray().Select(value => value.GetString()!)];
 }

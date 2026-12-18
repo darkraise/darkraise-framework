@@ -233,7 +233,7 @@ Delivers: as `2026-12-16-text-shaping.md` phase 4 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 4 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 42: Shaping phase 5 — Shaping core
+### Phase 42: Shaping phase 5 — Shaping core (done)
 Delivers: as `2026-12-16-text-shaping.md` phase 5 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 5 as written there (D2).
 - Check: that phase's Check.
@@ -364,3 +364,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 40 · session 43 · done (this commit): shaping phase 3 built, its Check 617 of 617; its build decisions are in the shaping plan's Log.
 - 2026-12-18 · phase 41 · session 44 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 41 · session 44 · done (this commit): shaping phase 4 built, its Check 1,008 of 1,009 (the known `ModuleGuardTests` failure); its build decisions are in the shaping plan's Log.
+- 2026-12-18 · phase 42 · session 45 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 42 · session 45 · done (this commit): shaping phase 5 built, group `basic` passes (16 rows, 3,710 cases); its build decisions are in the shaping plan's Log.

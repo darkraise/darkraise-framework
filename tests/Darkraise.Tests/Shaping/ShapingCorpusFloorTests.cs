@@ -53,7 +53,7 @@ public sealed class ShapingCorpusFloorTests
     ];
 
     // Phase 1's running cases per group (2026-12-18).
-    private static readonly Dictionary<string, int[]> PinnedGroups = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, int[]> PinnedGroups = new(StringComparer.Ordinal)
     {
         [ShapingCorpus.Commit] = [3698, 147, 173, 136, 10, 36, 12],
         [ShapingCorpus.Nightly] = [12, 13, 18, 158, 151, 278, 452],

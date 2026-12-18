@@ -95,7 +95,7 @@ public sealed class ShapingExclusionTests
     public void Recorded_tables_match_the_font(string corpus, string font)
     {
         ShapingCorpus.Require(corpus, font);
-        ShapingFont entry = ShapingCorpus.Sets.Single(set => set.Corpus == corpus).Fonts[font];
+        ShapingCorpusFont entry = ShapingCorpus.Sets.Single(set => set.Corpus == corpus).Fonts[font];
         byte[] data = File.ReadAllBytes(ShapingCorpus.Path(corpus, font));
         Assert.Equal(entry.Sha256, Convert.ToHexStringLower(SHA256.HashData(data)));
         foreach ((int face, IReadOnlySet<string>? tables) in entry.Faces)

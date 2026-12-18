@@ -1264,6 +1264,16 @@ The USE category, Indic category and vowel constraint tables (`UseCategoryTable.
 `11.4.5`); those parts of `tools/unicode/generate.py` are ported from them. HarfBuzz is licensed under the "Old MIT"
 license, whose text is given under "HarfBuzz shaping tests" above.
 
+### HarfBuzz shaping engine
+
+The text shaping module (`src/Darkraise/Text/Shaping`) is ported from HarfBuzz 11.4.5's C++ sources
+(https://github.com/harfbuzz/harfbuzz, tag `11.4.5`): the buffer, the shaping pipeline, the normalizer, the feature
+map, the script and language tag tables, the cmap selection, the layout tables and the shapers. Its tables
+`OpenTypeLanguageTags.g.cs` and `ArabicPuaMap.g.cs` are written by `tools/shaping/port_harfbuzz_tables.py` from
+HarfBuzz's generated `hb-ot-tag-table.hh` and `hb-ot-shaper-arabic-pua.hh`. Each ported file names its HarfBuzz
+source in its header. HarfBuzz is licensed under the "Old MIT" license, whose text is given under "HarfBuzz shaping
+tests" above.
+
 ## Fonts conformance corpus
 
 The fonts corpus `tests/assets/verification/conformance/fonts` (written by `tools/conformance/fonts_generate.py`)
