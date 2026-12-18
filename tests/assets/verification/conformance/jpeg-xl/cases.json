@@ -2643,6 +2643,117 @@
       }
     },
     {
+      "id": "synth-vardct-gray-plain",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "grayscale",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --disable_perceptual_optimizations of a PGM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "02910e11a1419a10e6d0e3d27fe0dba45073c90e0f50639991fdf34e8cb751a8",
+          "bytes": 11497
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "9220b312cbaf5fefbe9983dfb71ae77616a377dab1d125e040884d18b452ae9c",
+          "bytes": 196688
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-vardct-gray-alpha-plain",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "grayscale",
+        "alpha",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --disable_perceptual_optimizations of a PAM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "bd487be34b5100091870064e5248156404c6c9c4dc0211df30501094820b7eb4",
+          "bytes": 35495
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5deb3cfe391cd4db81e94aa59d8277e88c08b6cc73985ecfe28357496993799b",
+          "bytes": 393296
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    },
+    {
       "id": "synth-vardct-groups",
       "set": "synthetic",
       "area": "vardct",
@@ -2900,6 +3011,118 @@
         ],
         "exp_bits_per_sample": [
           0
+        ]
+      }
+    },
+    {
+      "id": "synth-lf-frame-alpha",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame",
+        "alpha"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=1 of a PAM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "c8a90af8b7c90063c83bb80b88add4bb781ade82f34cf5695bf2c951a576308e",
+          "bytes": 37991
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "da41ae87865751cbfcef65c85f46aee82a3a5d544fc1a935213d08e851eb0634",
+          "bytes": 786512
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-float32-e2",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "float32",
+        "gradient-table"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -e 2 of a PFM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "073aa7541dcb0c132b80c6af4eeb6afb703579be4efe6b2efbbf80e9ed1d9326",
+          "bytes": 34022
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "ece08cc18d5d7fb0bdbb2cb2679f7e0af4aea9c16cf7e5dd2a0407231e8cdcf9",
+          "bytes": 49230
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          32
+        ],
+        "exp_bits_per_sample": [
+          8
         ]
       }
     },

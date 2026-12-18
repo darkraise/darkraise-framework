@@ -617,6 +617,11 @@ def synthetic_cases():
          ["-d", "4"] + VARDCT_PLAIN[2:], None),
         ("synth-vardct-gray", "vardct", ["vardct-no-filters", "grayscale"], "vardct", "in.pgm",
          pnm(picture(256, 192, 1, 255, 8), 255), VARDCT_PLAIN, None),
+        ("synth-vardct-gray-plain", "vardct", ["grayscale", "no-colour-transform"], "vardct", "in.pgm",
+         pnm(picture(256, 192, 1, 255, 8), 255), ["-d", "1", "--disable_perceptual_optimizations"], None),
+        ("synth-vardct-gray-alpha-plain", "vardct", ["grayscale", "alpha", "no-colour-transform"], "vardct",
+         "in.pam", pam(picture(256, 192, 2, 255, 12), 255, ["GRAYSCALE_ALPHA"]),
+         ["-d", "1", "--disable_perceptual_optimizations"], None),
         ("synth-vardct-groups", "vardct", ["vardct-no-filters", "groups"], "vardct", "in.ppm",
          pnm(picture(300, 280, 3, 255, 9), 255), VARDCT_PLAIN, None),
         ("synth-gaborish", "filters", ["gaborish"], "vardct", "in.ppm", pnm(photo, 255),
@@ -627,6 +632,13 @@ def synthetic_cases():
          ["-d", "1", "--progressive_dc=1"], None),
         ("synth-lf-frame-2", "filters", ["lf-frame"], "vardct", "in.ppm",
          pnm(picture(300, 280, 3, 255, 11), 255), ["-d", "1", "--progressive_dc=2"], None),
+        ("synth-lf-frame-alpha", "filters", ["lf-frame", "alpha"], "vardct", "in.pam",
+         pam(picture(256, 192, 4, 255, 13), 255, ["RGB_ALPHA"]), ["-d", "1", "--progressive_dc=1"], None),
+        # Effort 2's gradient-only trees take libjxl's clamped gradient-property table; samples of 2.5 and 3.0 put
+        # the 32-bit sum of two neighbours' float bits past the int range.
+        ("synth-float32-e2", "modular", ["float32", "gradient-table"], "lossless", "in.pfm",
+         pfm([[tuple((0.0, 0.25, 2.5, 3.0)[v % 4] for v in pixel) for pixel in row]
+              for row in picture(64, 64, 3, 255, 14)]), ["-d", "0", "-e", "2"], None),
     ]
     for factor in (2, 4, 8):
         cases.append((f"synth-upsampling-{factor}", "features", [f"upsampling-{factor}"], "vardct", "in.ppm",
