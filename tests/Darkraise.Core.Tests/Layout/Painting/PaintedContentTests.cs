@@ -54,6 +54,39 @@ public sealed class PaintedContentTests
         Assert.All(lines, line => Assert.Equal(Red, line.Color));
     }
 
+    // Chrome 150's lines for the box font (ascent 0.8 em): a tenth of the font size thick, rounded down, at least 1 px.
+    [Theory]
+    [InlineData(10, 1, 1, 1)]
+    [InlineData(15, 1, 1, 1)]
+    [InlineData(20, 2, 1, 2)]
+    [InlineData(30, 3, 2, 3)]
+    public void Decoration_lines_take_their_thickness_and_place_from_the_font_size(
+        int size,
+        int thickness,
+        int under,
+        int through
+    )
+    {
+        (_, DisplayList list) = Paint.Load(
+            $"<body style='margin:0'><p style='margin:0;font-size:{size}px;text-decoration:underline line-through'>ab</p></body>"
+        );
+        TextRunItem run = Assert.Single(list.Items.OfType<TextRunItem>());
+        DecorationItem[] lines = [.. list.Items.OfType<DecorationItem>()];
+        Assert.Equal((run.Baseline + under, (float)thickness), (lines[0].Bounds.Y, lines[0].Bounds.Height));
+        Assert.Equal(run.Baseline - size * 0.8f / 3 - through / 2f, lines[1].Bounds.Y, 0.3f);
+        Assert.Equal(thickness, lines[1].Bounds.Height);
+    }
+
+    [Fact]
+    public void Native_controls_paint_no_css_background()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<input type=range style='background:red'><input type=checkbox style='background:red'><input type=radio style='background:red'>"
+        );
+        Assert.Equal(3, list.Items.OfType<FormFieldItem>().Count());
+        Assert.DoesNotContain(list.Items.OfType<FillItem>(), fill => fill.Color == Red);
+    }
+
     [Fact]
     public void An_ellipsis_replaces_the_text_that_does_not_fit()
     {

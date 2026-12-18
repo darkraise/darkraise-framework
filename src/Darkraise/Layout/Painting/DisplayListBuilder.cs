@@ -487,7 +487,8 @@ internal sealed class DisplayListBuilder
             box.Padding,
             true,
             true,
-            !ReferenceEquals(box, _canvasSource),
+            !ReferenceEquals(box, _canvasSource)
+                && box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range),
             box.CollapsedEdges
         );
         AddOutline(box.Element, style, rect, radii);
@@ -985,9 +986,9 @@ internal sealed class DisplayListBuilder
                 float thickness = Thickness(decorating, font, through);
                 float top = line switch
                 {
-                    "underline" => baseline + UnderlineOffset(decorating, font),
+                    "underline" => baseline + UnderlineOffset(decorating),
                     "overline" => baseline - font.Ascent,
-                    _ => baseline - font.Metrics.StrikeoutOffset,
+                    _ => baseline - font.Ascent / 3 - AutoThickness(decorating) / 2,
                 };
                 _items.Add(
                     new DecorationItem(
@@ -1015,14 +1016,18 @@ internal sealed class DisplayListBuilder
     {
         if (style.Get(PaintStyles.TextDecorationThickness) is CssNumeric thickness)
             return Math.Max(1, (float)thickness.Resolve(style.Lengths, style.FontSize));
-        float metric = through ? font.Metrics.StrikeoutThickness : font.Metrics.UnderlineThickness;
-        return Math.Max(1, MathF.Round(metric));
+        if (style.Keyword(PaintStyles.TextDecorationThickness) == "from-font")
+            return Math.Max(1, MathF.Round(through ? font.Metrics.StrikeoutThickness : font.Metrics.UnderlineThickness));
+        return MathF.Floor(AutoThickness(style));
     }
 
-    private static float UnderlineOffset(ComputedStyle style, FontInfo font) =>
+    // Chrome's auto thickness, a tenth of the font size, whatever the font's own metrics say.
+    private static float AutoThickness(ComputedStyle style) => Math.Max(1, (float)style.FontSize / 10);
+
+    private static float UnderlineOffset(ComputedStyle style) =>
         style.Get(PaintStyles.TextUnderlineOffset) is CssNumeric offset
-            ? (float)offset.Resolve(style.Lengths, style.FontSize)
-            : Math.Max(1, MathF.Round(font.Metrics.UnderlineOffset));
+            ? MathF.Round((float)offset.Resolve(style.Lengths, style.FontSize))
+            : Math.Max(1, MathF.Ceiling(AutoThickness(style) / 2));
 
     private static DecorationLineStyle DecorationStyle(string keyword) =>
         keyword switch
@@ -1056,11 +1061,14 @@ internal sealed class DisplayListBuilder
                 DisplayRect destination = content;
                 if (_context.ImageSizes?.Invoke(element) is { Width: > 0, Height: > 0 } natural)
                     destination = ObjectFit(style, content, natural);
+                FontInfo altFont = _context.FontOf(style);
                 _items.Add(
                     new ImageItem(element, source, destination, content, style.Interpolation())
                     {
                         AltText = element.GetAttributeValue("alt"),
-                        AltFont = _context.FontOf(style).Handle,
+                        AltFont = altFont.Handle,
+                        AltBaseline =
+                            content.Y + MathF.Floor((altFont.LineHeight - altFont.Ascent - altFont.Descent) / 2) + altFont.Ascent,
                         AltColor = DisplayColor.Of(style.Color),
                     }
                 );

@@ -200,6 +200,34 @@ public sealed class WebViewPainterTests
         Near(run.Baseline, glyphs.Baseline);
     }
 
+    [Theory]
+    [InlineData(1f, 0.4f, 0f, 16f)]
+    [InlineData(1f, 0.6f, 1f, 17f)]
+    [InlineData(1.5f, 0.6f, 1f, 25f)]
+    public void Boxes_and_baselines_are_drawn_on_device_pixels(float zoom, float offset, float top, float baseline)
+    {
+        using var page = new Page(
+            FormattableString.Invariant(
+                $"<p id=a style='position:absolute;left:0;top:{offset}px;margin:0;font-size:20px;line-height:20px;background:rgb(255,0,0)'>a</p>"
+            )
+        );
+
+        RecordingDrawingContext context = page.Paint(new WebPaintOptions { Zoom = zoom });
+
+        Near(top, Assert.Single(context.Rects, r => r.Color == Red).Y);
+        Near(baseline, Assert.Single(context.ShapedDraws).Baseline);
+    }
+
+    [Theory]
+    [InlineData(6, 0.25)]
+    [InlineData(9, 0.375)]
+    [InlineData(14, 0.5563)]
+    [InlineData(22, 0.8063)]
+    [InlineData(36, 1.125)]
+    [InlineData(72, 2.25)]
+    public void Synthetic_bold_strokes_a_glyph_as_wide_as_chrome_does(float size, float width) =>
+        Assert.Equal(width, ShapedText.SyntheticBoldWidth(size), 0.001f);
+
     [Fact]
     public void A_run_past_the_shaping_limit_is_shaped_in_pieces_that_continue_its_advance()
     {
@@ -354,11 +382,11 @@ public sealed class WebViewPainterTests
     }
 
     [Fact]
-    public void A_broken_image_draws_a_silver_frame_its_icon_and_its_alt_text()
+    public void A_broken_image_draws_its_icon_with_its_alt_text_or_in_a_silver_frame_without_one()
     {
         using var page = new Page(
-            "<img id=a src='missing.png' alt='Gone' width=120 height=40 style='display:block;color:rgb(0,0,255)'>"
-                + "<img id=b src='missing.png' alt='' width=120 height=40 style='display:block'>"
+            "<img id=a src='missing.png' alt='Gone' width=120 height=40 style='display:block;color:rgb(0,0,255);font:10px/30px a'>"
+                + "<img id=b src='missing.png' width=120 height=40 style='display:block'>"
         );
         page.Settle();
 
@@ -368,21 +396,16 @@ public sealed class WebViewPainterTests
         Assert.Equal(WebImageState.Broken, page.Web.Images!.StateOf(a));
         RecordingDrawingContext.RecordedRect frame = Assert.Single(context.Rects, r => r.Color == new Color(192, 192, 192));
         Assert.Equal(("DrawRectangle", 1f), (frame.Op, frame.Thickness));
-        NearRect(a.Clip, frame);
-        var icon = new DisplayRect(a.Clip.X + 2, a.Clip.Y + 2, 16, 16);
+        NearRect(page.Item<ImageItem>("b").Clip, frame);
+        var icon = new DisplayRect(a.Clip.X, a.Clip.Y, 16, 16);
         Assert.Contains(
             context.Rects,
-            r =>
-                r.Sequence > frame.Sequence
-                && r.X >= icon.X
-                && r.Right() <= icon.Right
-                && r.Y >= icon.Y
-                && r.Bottom() <= icon.Bottom
+            r => r.Color == Color.White && r.X >= icon.X && r.Right() <= icon.Right && r.Y >= icon.Y && r.Bottom() <= icon.Bottom
         );
         RecordingDrawingContext.RecordedGlyphs alt = Assert.Single(context.ShapedDraws);
         Assert.Equal(("Gone", Blue), (alt.Text, alt.Color));
-        Near(a.Clip.X + 18, alt.X);
-        Assert.InRange(alt.Baseline, a.Clip.Y + 2, a.Clip.Bottom);
+        Near(a.Clip.X + 16, alt.X);
+        Near(a.Clip.Y + 18, alt.Baseline);
     }
 
     [Fact]

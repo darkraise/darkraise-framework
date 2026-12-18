@@ -124,7 +124,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         switch (item)
         {
             case FillItem fill when Visible(fill.Bounds) && !fill.Color.IsTransparent:
-                Fill(context, fill.Bounds, fill.Radii, ToColor(fill.Color));
+                Fill(context, Snap(fill.Bounds), fill.Radii, ToColor(fill.Color));
                 break;
             case BorderItem border when Visible(border.Bounds):
                 PaintBorder(context, border);
@@ -152,13 +152,13 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                 break;
             case PushClipItem clip:
                 groups.Push(new Group(context.SaveState(), null, false, _cull, _culling));
-                ClipTo(context, clip.Bounds, clip.Radii);
+                ClipTo(context, Snap(clip.Bounds), clip.Radii);
                 Narrow(clip.Bounds);
                 break;
             case PushScrollItem scroll:
                 bool last = scroll.Element is null || _lastScrollGroup[scroll.Element] == index;
                 groups.Push(new Group(context.SaveState(), last ? scroll : null, false, _cull, _culling));
-                ClipTo(context, scroll.Viewport, scroll.Radii);
+                ClipTo(context, Snap(scroll.Viewport), scroll.Radii);
                 Narrow(scroll.Viewport);
                 break;
             case PushOpacityItem opacity:
@@ -208,6 +208,16 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
             && rect.Y <= _cull.Bottom
             && rect.Bottom >= _cull.Y
         );
+
+    // A position on the nearest device pixel, as Chrome paints boxes and text baselines; the page's origin is on one.
+    private float Snap(float value) => MathF.Floor(value * _scale + 0.5f) / _scale;
+
+    private DisplayRect Snap(DisplayRect rect)
+    {
+        float x = Snap(rect.X);
+        float y = Snap(rect.Y);
+        return new DisplayRect(x, y, Snap(rect.Right) - x, Snap(rect.Bottom) - y);
+    }
 
     private void Narrow(DisplayRect rect)
     {
@@ -333,9 +343,9 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         );
     }
 
-    private static void PaintBorder(IDrawingContext context, BorderItem border)
+    private void PaintBorder(IDrawingContext context, BorderItem border)
     {
-        DisplayRect r = border.Bounds;
+        DisplayRect r = Snap(border.Bounds);
         BorderSide top = border.Top;
         if (
             top.IsVisible
@@ -463,7 +473,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
     {
         if (shadow.Color.IsTransparent)
             return;
-        DisplayRect r = shadow.Bounds;
+        DisplayRect r = Snap(shadow.Bounds);
         float reach = Math.Abs(shadow.OffsetX) + Math.Abs(shadow.OffsetY) + 2 * shadow.Blur + Math.Max(0, shadow.Spread);
         if (!Visible(new DisplayRect(r.X - reach, r.Y - reach, r.Width + 2 * reach, r.Height + 2 * reach)))
             return;
@@ -479,9 +489,9 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
 
     // Text decorations and list markers.
 
-    private static void PaintDecoration(IDrawingContext context, DecorationItem decoration)
+    private void PaintDecoration(IDrawingContext context, DecorationItem decoration)
     {
-        DisplayRect r = decoration.Bounds;
+        DisplayRect r = decoration.Bounds with { Y = Snap(decoration.Bounds.Y) };
         Color color = ToColor(decoration.Color);
         float middle = r.Y + r.Height / 2;
         switch (decoration.Style)
@@ -517,9 +527,9 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         }
     }
 
-    private static void PaintMarker(IDrawingContext context, MarkerItem marker)
+    private void PaintMarker(IDrawingContext context, MarkerItem marker)
     {
-        DisplayRect r = marker.Bounds;
+        DisplayRect r = Snap(marker.Bounds);
         Color color = ToColor(marker.Color);
         switch (marker.Shape)
         {

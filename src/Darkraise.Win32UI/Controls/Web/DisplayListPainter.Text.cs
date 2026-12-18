@@ -127,12 +127,12 @@ internal sealed partial class DisplayListPainter
                 _shaper.DrawOutlined(
                     chunk.Text,
                     x + chunk.Offset + shadow.OffsetX,
-                    baseline + shadow.OffsetY,
+                    Snap(baseline + shadow.OffsetY),
                     ToColor(shadow.Color)
                 );
         }
         foreach (Chunk chunk in chunks)
-            _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, baseline, color);
+            _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, Snap(baseline), color);
     }
 
     private Chunk[] Shaped(string text, FontHandle handle, WebTextFont font, IReadOnlyList<float> advances)

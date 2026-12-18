@@ -21,11 +21,11 @@ internal sealed partial class DisplayListPainter
 
     private Color TrackFill => _dark ? new Color(59, 59, 59) : new Color(239, 239, 239);
 
-    private Color TrackBorder => _dark ? new Color(133, 133, 133) : new Color(178, 178, 178);
+    private Color TrackBorder => _dark ? new Color(133, 133, 133) : new Color(118, 118, 118, 128);
 
     private void PaintField(IDrawingContext context, FormFieldItem field)
     {
-        DisplayRect r = field.Bounds;
+        DisplayRect r = Snap(field.Bounds);
         if (r.IsEmpty)
             return;
         Color accent =
@@ -100,13 +100,15 @@ internal sealed partial class DisplayListPainter
     private void PaintRange(IDrawingContext context, DisplayRect r, float value, Color accent, bool disabled)
     {
         float thumb = Math.Min(16, r.Height);
-        float track = Math.Min(4, r.Height);
+        float track = Math.Min(8, r.Height);
+        float trackX = r.X + 1;
+        float trackWidth = Math.Max(0, r.Width - 2);
         float trackY = r.Y + (r.Height - track) / 2;
         float centre = r.X + thumb / 2 + Math.Clamp(value, 0, 1) * Math.Max(0, r.Width - thumb);
-        context.FillRoundedRect(r.X, trackY, r.Width, track, track / 2, disabled ? Faded(TrackFill) : TrackFill);
-        context.DrawRoundedRect(r.X, trackY, r.Width, track, track / 2, disabled ? Faded(TrackBorder) : TrackBorder, 1);
-        if (centre > r.X)
-            context.FillRoundedRect(r.X, trackY, centre - r.X, track, track / 2, accent);
+        context.FillRoundedRect(trackX, trackY, trackWidth, track, track / 2, disabled ? Faded(TrackFill) : TrackFill);
+        if (centre > trackX)
+            context.FillRoundedRect(trackX, trackY, centre - trackX, track, track / 2, accent);
+        context.DrawRoundedRect(trackX, trackY, trackWidth, track, track / 2, disabled ? Faded(TrackBorder) : TrackBorder, 1);
         context.FillEllipse(centre - thumb / 2, r.Y + (r.Height - thumb) / 2, thumb, thumb, accent);
     }
 

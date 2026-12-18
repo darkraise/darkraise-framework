@@ -31,9 +31,9 @@ internal sealed partial class DisplayListPainter
             case WebImageState.Shown when images.FrameOf(image) is { } frame && frame.Width > 0 && frame.Height > 0:
                 byte[] pixels = PixelsOf(frame);
                 uint state = context.SaveState();
-                DisplayRect clip = image.Clip;
+                DisplayRect clip = Snap(image.Clip);
                 context.SetClip(clip.X, clip.Y, clip.Width, clip.Height, aliased: false);
-                DisplayRect to = image.Destination;
+                DisplayRect to = Snap(image.Destination);
                 context.DrawImageData(
                     pixels,
                     frame.Width,
@@ -77,20 +77,20 @@ internal sealed partial class DisplayListPainter
         return packed;
     }
 
-    // Chrome's broken image: a 1-px silver frame inside the content box, padded by 1 px, holding the broken-image icon
-    // and the alt text after it. An empty alt draws nothing (a decorative image); no alt draws the frame and icon.
+    // Chrome's broken image: the broken-image icon at the content box's corner with the alt text after it, or, without
+    // alt text, the icon in a 1-px silver frame inside the box, padded by 1 px.
     private void PaintBroken(IDrawingContext context, ImageItem image)
     {
-        if (image.AltText is "")
-            return;
-        DisplayRect box = image.Clip;
+        DisplayRect box = Snap(image.Clip);
         if (box.IsEmpty)
             return;
         uint state = context.SaveState();
         context.SetClip(box.X, box.Y, box.Width, box.Height, aliased: false);
-        context.DrawRectangle(box.X, box.Y, box.Width, box.Height, BrokenFrame, 1);
-        float x = box.X + 2;
-        float y = box.Y + 2;
+        bool framed = string.IsNullOrEmpty(image.AltText);
+        if (framed)
+            context.DrawRectangle(box.X, box.Y, box.Width, box.Height, BrokenFrame, 1);
+        float x = box.X + (framed ? 2 : 0);
+        float y = box.Y + (framed ? 2 : 0);
         context.FillRectangle(x + 1, y + 1, 14, 14, Color.White);
         context.DrawRectangle(x + 1, y + 1, 14, 14, new Color(150, 150, 150), 1);
         context.FillEllipse(x + 9, y + 4, 3, 3, new Color(230, 170, 30));
@@ -111,8 +111,7 @@ internal sealed partial class DisplayListPainter
             float[] advances = new float[alt.Length];
             for (int i = 0; i < alt.Length; i++)
                 advances[i] = offsets[i + 1] - offsets[i];
-            FontLineMetrics metrics = MetricsOf(image.AltFont);
-            DrawGlyphs(context, alt, image.AltFont, x + 16, y + metrics.Ascent, advances, ToColor(image.AltColor), []);
+            DrawGlyphs(context, alt, image.AltFont, x + 16, image.AltBaseline, advances, ToColor(image.AltColor), []);
         }
         context.RestoreState(state);
     }
@@ -131,14 +130,14 @@ internal sealed partial class DisplayListPainter
         float line = MathF.Sqrt(dx * dx + dy * dy);
         if (linear && !(line > 0.001f))
         {
-            Fill(context, item.Bounds, item.Radii, ToColor(gradient.ColorAt(1)));
+            Fill(context, Snap(item.Bounds), item.Radii, ToColor(gradient.ColorAt(1)));
             return;
         }
         int width = linear ? Pixels(line) : Pixels(tile.Width);
         int height = linear ? 1 : Pixels(tile.Height);
         GradientRaster raster = RasterOf(gradient, width, height);
         uint state = context.SaveState();
-        ClipTo(context, item.Bounds, item.Radii);
+        ClipTo(context, Snap(item.Bounds), item.Radii);
         float diagonal = MathF.Sqrt(tile.Width * tile.Width + tile.Height * tile.Height);
         Matrix3x2 along = Matrix3x2.CreateRotation(MathF.Atan2(dy, dx));
         // Only the images that can reach the visible area are enumerated, and the count stops both loops, so a tiny tile

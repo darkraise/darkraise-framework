@@ -222,6 +222,9 @@ public sealed class ImageItem : DisplayItem
     /// <summary>The element's font, for <see cref="AltText"/>.</summary>
     public FontHandle AltFont { get; init; }
 
+    /// <summary>The baseline of <see cref="AltText"/>, on the content box's first line.</summary>
+    public float AltBaseline { get; init; }
+
     /// <summary>The element's text colour, for <see cref="AltText"/>.</summary>
     public DisplayColor AltColor { get; init; }
 }
