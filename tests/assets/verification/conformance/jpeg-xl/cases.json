@@ -3740,6 +3740,60 @@
       }
     },
     {
+      "id": "synth-lf-frame-gray",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame",
+        "grayscale",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=1 --disable_perceptual_optimizations of a PGM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "8cde7c8028fb8d328be3a4580e1bcfb504b43f29e78d739b2c65e4742c0dad44",
+          "bytes": 10953
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c40bcd2c76f70d3cc10503fb0325b88e011387e6f269903d0a659d5b014eb3f4",
+          "bytes": 196688
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
       "id": "jbrd-baseline-420",
       "set": "jbrd",
       "area": "jbrd",

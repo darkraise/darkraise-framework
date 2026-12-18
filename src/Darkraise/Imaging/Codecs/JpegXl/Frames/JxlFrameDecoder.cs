@@ -23,7 +23,8 @@ internal sealed record JxlDecodedFrame(int Width, int Height, float[][] Color, f
 // its VarDCT data before the modular streams of the same section.
 internal static class JxlFrameDecoder
 {
-    // dc_frames: the LF frames of levels 1 to 4 decoded so far, as their three planes before the colour transform.
+    // dc_frames: the LF frames of levels 1 to 4 decoded so far, as three planes before the colour transform; a gray
+    // frame without XYB has one, copied into all three as ModularImageToDecodedRect's rgb_from_gray does.
     public const int DcLevels = 4;
 
     // kMaxNumReferenceFrames: the slots a frame may be saved into for later frames' patches and blending.
@@ -284,8 +285,15 @@ internal static class JxlFrameDecoder
                 }
             }
 
-            saved = color;
+            saved = color.Length == 3 ? color : [color[0], GrayCopy(color[0]), GrayCopy(color[0])];
             return null;
+
+            float[] GrayCopy(float[] plane)
+            {
+                float[] copy = budget.Allocate<float>(plane.Length, "LF frame plane");
+                plane.CopyTo(copy, 0);
+                return copy;
+            }
         }
 
         bool saveReference = header.CanBeReferenced;

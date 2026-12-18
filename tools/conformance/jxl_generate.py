@@ -797,14 +797,18 @@ def synthetic_cases():
                   LOSSLESS_PLAIN, "preview"))
     cases.append(("synth-animation-loops", "animation", ["animation", "loops"], "lossless", "in.png",
                   apng_crop(full, [(8, 6, first)]), ["-d", "0"], "loops"))
-    # 300 copies of one glyph on one line: one reference patch drawn at 300 positions, all on the same rows, so the
-    # patch dictionary's and the patch drawing's every-256 loops run (cjxl finds no screenshot area here unforced).
     cases.append(("synth-preview-large", "features", ["preview", "preview-large"], "lossless", "in.ppm",
                   preview_input(), LOSSLESS_PLAIN, "preview-large"))
     cases.append(("synth-crop-over-canvas", "features", ["crop-over-canvas"], "lossless", "in.ppm",
                   pnm(picture(60, 44, 3, 255, 37), 255), LOSSLESS_PLAIN, "canvas"))
+    # 300 copies of one glyph on one line: one reference patch drawn at 300 positions, all on the same rows, so the
+    # patch dictionary's and the patch drawing's every-256 loops run (cjxl finds no screenshot area here unforced).
     cases.append(("synth-patches-line", "features", ["patches"], "vardct", "in.ppm", glyph_line(300),
                   ["-d", "1", "--patches=1"], None))
+    # A gray image without XYB saves its LF frame's one plane as the three the VarDCT DC reads (rgb_from_gray).
+    cases.append(("synth-lf-frame-gray", "filters", ["lf-frame", "grayscale", "no-colour-transform"], "vardct",
+                  "in.pgm", pnm(picture(256, 192, 1, 255, 38), 255),
+                  ["-d", "1", "--progressive_dc=1", "--disable_perceptual_optimizations"], None))
     return cases
 
 
