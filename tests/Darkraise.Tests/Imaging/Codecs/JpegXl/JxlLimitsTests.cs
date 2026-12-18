@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
+using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -174,6 +175,72 @@ public sealed class JxlLimitsTests
                 JxlSplines
                     .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
                     .Prepare(200_000, ysize, 0f, 0f, budget, CancellationToken.None);
+                return true;
+            }
+            catch (ImageLimitExceededException)
+            {
+                return false;
+            }
+        }
+    }
+
+    // A channel decoded through a tree that splits on a reference property (16, so four reference properties a pixel)
+    // holds 16 bytes a column for them, charged: the smallest budget that decodes a 256x2 channel through it is that of
+    // a tree splitting on the row (property 2, no reference property) plus 256 x 16 bytes. The stream is a group
+    // header naming the global tree, whose leaves' one-symbol codes take no bits.
+    [Fact]
+    public void Reference_properties_are_charged_while_a_channel_decodes()
+    {
+        const int Width = 256;
+        Assert.Equal(16L * Width, Smallest(16) - Smallest(2));
+
+        long Smallest(uint property)
+        {
+            long low = 0;
+            long high = 1 << 24;
+            while (low < high)
+            {
+                long middle = low + ((high - low) / 2);
+                if (Decodes(property, middle))
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            return low;
+        }
+
+        bool Decodes(uint property, long bytes)
+        {
+            var tree = JxlMaTree.Read(
+                new JxlBitReader(JxlHandBuilt.MaTreeSplittingOn(property, 1, 0, 0)),
+                1 << 20,
+                new JxlDecodeBudget(DecodeLimits.Default),
+                CancellationToken.None
+            );
+            var writer = new JxlBitWriter();
+            writer.WriteBool(true);
+            writer.WriteBool(true);
+            writer.WriteBits(0, 2);
+            var image = new JxlModularImage(Width, 2, 8);
+            image.Channels.Add(JxlChannel.Placeholder(Width, 2, 0, 0));
+            var budget = new JxlDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
+            try
+            {
+                JxlModularDecoder.Decode(
+                    new JxlBitReader(writer.ToArray()),
+                    image,
+                    0,
+                    Width,
+                    Width,
+                    tree,
+                    budget,
+                    CancellationToken.None
+                );
                 return true;
             }
             catch (ImageLimitExceededException)
