@@ -206,12 +206,13 @@ record the peak inputs' measurements.
 
 `jxl-decode` reads the whole input as the file, a bare codestream or the box container. A run identifies it, reads its
 JPEG XL description, decodes every frame, decodes the first frame's extra channels and decodes the preview, under D17's
-limits of the JPEG XL plan (1,048,576 pixels, 16 frames counting the frames not displayed, 64 MiB decompressed). It
-fails an input, outside the three expected exceptions, when a sink's protocol is broken or a call disagrees with
-Identify (size, frame count, format) or with the description (extra channel count and size, whether a preview exists
-and its size). Its `seeds/` hold every `conformance/jpeg-xl` case by id, so its campaign fetches no LFS object (that
-corpus keeps each case in a folder, which a seed directory does not read), and `fuzz-worst.jxl`; its `corpus/` holds
-the first 16 cases of at most 4,096 bytes in ordinal order of their ids.
+limits of the JPEG XL plan with four frames (1,048,576 pixels, 4 frames counting the frames not displayed, 64 MiB
+decompressed; sixteen frames timed out a campaign). It fails an input, outside the three expected exceptions, when a
+sink's protocol is broken or a call disagrees with Identify (size, frame count, format) or with the description (extra
+channel count and size, whether a preview exists and its size). Its `seeds/` hold every `conformance/jpeg-xl` case by
+id, so its campaign fetches no LFS object (that corpus keeps each case in a folder, which a seed directory does not
+read), and `fuzz-worst.jxl`; its `corpus/` holds the first 16 cases of at most 4,096 bytes in ordinal order of their
+ids.
 
 `jxl-jbrd` reads the whole input as a container file and rebuilds its original JPEG from the `jbrd` box. A changed byte
 of the box's Brotli part garbles all that follows, so the target also takes a test-only form: a top-level `jbrU` box

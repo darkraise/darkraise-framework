@@ -50,7 +50,7 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
 
         // D17's limits.
         DecodeLimits limits = JxlDecodeTarget.Limits();
-        Assert.Equal((1_048_576L, 16, 67_108_864L), (limits.MaxPixels, limits.MaxFrames, limits.MaxDecompressedBytes));
+        Assert.Equal((1_048_576L, 4, 67_108_864L), (limits.MaxPixels, limits.MaxFrames, limits.MaxDecompressedBytes));
 
         VerificationAssets assets = VerificationAssets.Locate();
         RegisteredAsset asset = assets.Register.ById("fuzz.jxl-decode");
@@ -161,9 +161,7 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
     [Trait("Category", "Timing")]
     public void Worst_seed_runs_within_the_bound()
     {
-        // A fuzzing process decodes many inputs, so its code is already compiled and tiered up; a lone first decode
-        // here would time the JIT as well.
-        RunWorstSeed();
+        // Timed cold, JIT included: a campaign meets the seed first while it loads its corpus.
         var (_, time) = RunWorstSeed();
         Assert.SkipWhen(
             typeof(JpegXlCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
@@ -172,7 +170,7 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
         Assert.True(time < TimeSpan.FromSeconds(4), $"{time.TotalMilliseconds:F0} ms");
     }
 
-    // The peak input's sixteen frames take about 2.6 s in Release and about 65 s in Debug, past TheoryDeadline; the
+    // The peak input's four frames take about 2.5 s in Release and many times that in Debug, past TheoryDeadline; the
     // budgets are measured here and the time by the Release-only test above.
     private static readonly TimeSpan WorstSeedDeadline = TimeSpan.FromMinutes(4);
 

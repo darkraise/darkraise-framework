@@ -14,7 +14,7 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// outside the expected set.
 /// </summary>
 /// <remarks>
-/// The limits are D17's: <see cref="DecodeLimits.MaxPixels"/> 1,048,576, <see cref="DecodeLimits.MaxFrames"/> 16 and
+/// The limits are D17's with four frames: <see cref="DecodeLimits.MaxPixels"/> 1,048,576, <see cref="DecodeLimits.MaxFrames"/> 4 and
 /// <see cref="DecodeLimits.MaxDecompressedBytes"/> 64 MiB, the others at their defaults. Each call charges its planes,
 /// reference slots, trees, histograms, patches and splines to its own budget against the 64 MiB before allocating
 /// them, so:
@@ -23,15 +23,17 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// for a filter's border, or a delivered band.</item>
 /// <item><c>IdentifyBudget</c>, 8 MiB: Identify and ReadInfo read the headers, frame headers, tables of contents and
 /// metadata boxes and decode no group.</item>
-/// <item><c>BufferBudget</c>, 4 GiB: requests are summed over the run, which decodes up to 16 frames and the first frame
+/// <item><c>BufferBudget</c>, 4 GiB: requests are summed over the run, which decodes up to 4 frames and the first frame
 /// again for its extra channels; a frame's charge stays under the 64 MiB, but its stages request and give back planes
 /// band by band, so a 1024x1024 frame with alpha, EPF and noise requests about 140 MB.</item>
 /// <item><c>HeapCeiling</c>, 5 GiB: the requests, plus the decoder's own tables and the delivered buffers.</item>
 /// </list>
-/// Measured in Release on 2026-12-18: <c>fuzz-worst.jxl</c>, sixteen 1024x1024 VarDCT frames with alpha, EPF 3,
-/// Gaborish and photon noise (ISO 6400), patches off, 887,985 bytes, ran in 2.6 s and requested 2.37 GB (2.37 GB on the
-/// heap). One such frame alone runs in 0.25 s; lossy modular frames with the weighted predictor, and 8x upsampling, cost
-/// less. A 17th frame (cjxl's patch frame counts) is refused by <c>MaxFrames</c> before any group is decoded.
+/// Measured in Release on 2026-12-18: <c>fuzz-worst.jxl</c>, four 1024x1024 VarDCT frames with alpha, EPF 3, Gaborish
+/// and photon noise (ISO 6400), patches off, distance 0.7, 880,016 bytes, ran in 2.5 s cold and 1.1 s warm and requested
+/// 649 MB (656 MB on the heap). Sixteen such frames (D17's first limit) took 14 s cold under instrumentation on a hosted
+/// runner, past libFuzzer's 10 s, so the frame limit is 4. One frame alone runs in 0.25 s; lossy modular frames with the
+/// weighted predictor, and 8x upsampling, cost less. A 5th frame (cjxl's patch frame counts) is refused by
+/// <c>MaxFrames</c> before any group is decoded.
 /// </remarks>
 public static class JxlDecodeTarget
 {
@@ -102,7 +104,7 @@ public static class JxlDecodeTarget
         new()
         {
             MaxPixels = 1_048_576,
-            MaxFrames = 16,
+            MaxFrames = 4,
             MaxDecompressedBytes = 67_108_864,
         };
 
