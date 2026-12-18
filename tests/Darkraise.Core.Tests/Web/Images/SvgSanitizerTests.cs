@@ -121,6 +121,9 @@ public sealed class SvgSanitizerTests
     [InlineData("<rect style='mask: u\\72l(\"http://evil.example/m.svg#m\")' width='5' height='5'/>")]
     [InlineData("<rect style='background: image-set(\"http://evil.example/i.png\" 1x)' width='5' height='5'/>")]
     [InlineData("<rect filter='url(http://evil.example/f.svg#f' width='5' height='5'/>")]
+    [InlineData("<style>@im<![CDATA[port 'http://evil.example/a.css';]]> rect { fill: red }</style>")]
+    [InlineData("<style>rect { fill: u<![CDATA[rl(http://evil.example/p.svg#p) }]]></style>")]
+    [InlineData("<style>@im<x/>port 'http://evil.example/a.css'; rect { fill: red }</style>")]
     public void Spellings_the_patterns_miss_are_removed(string markup)
     {
         SvgSanitized result = Sanitize(Open + markup + "</svg>");

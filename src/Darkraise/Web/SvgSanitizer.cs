@@ -117,6 +117,12 @@ internal static partial class SvgSanitizer
                     CopyAttributes(reader, writer, depth, pass);
                     if (empty)
                         writer.WriteEndElement();
+                    else if (reader.LocalName == "style")
+                    {
+                        // A style sheet is the element's whole text, as a rasterizer joins it: cleaned at once.
+                        writer.WriteString(CleanStyle(StyleText(reader, pass), depth, pass));
+                        writer.WriteFullEndElement();
+                    }
                     else
                         open.Push(reader.LocalName);
                     break;
@@ -125,10 +131,10 @@ internal static partial class SvgSanitizer
                     writer.WriteFullEndElement();
                     break;
                 case XmlNodeType.Text:
-                    writer.WriteString(InStyle(open) ? CleanStyle(reader.Value, depth, pass) : reader.Value);
+                    writer.WriteString(reader.Value);
                     break;
                 case XmlNodeType.CDATA:
-                    writer.WriteCData(InStyle(open) ? CleanStyle(reader.Value, depth, pass) : reader.Value);
+                    writer.WriteCData(reader.Value);
                     break;
                 case XmlNodeType.Whitespace:
                 case XmlNodeType.SignificantWhitespace:
@@ -140,7 +146,35 @@ internal static partial class SvgSanitizer
             throw new Refused("The document's root is not an SVG svg element.");
     }
 
-    private static bool InStyle(Stack<string> open) => open.TryPeek(out string? name) && name == "style";
+    // The text and CDATA of a style element up to its end, which is read; elements inside it are removed.
+    private static string StyleText(XmlReader reader, Pass pass)
+    {
+        var text = new StringBuilder();
+        int nested = 0;
+        while (reader.Read())
+        {
+            switch (reader.NodeType)
+            {
+                case XmlNodeType.Element:
+                    pass.Removed.Add(new SvgRemoval(false, $"the element {reader.Name} inside a style element"));
+                    if (!reader.IsEmptyElement)
+                        nested++;
+                    break;
+                case XmlNodeType.EndElement when nested == 0:
+                    return text.ToString();
+                case XmlNodeType.EndElement:
+                    nested--;
+                    break;
+                case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace:
+                    text.Append(reader.Value);
+                    break;
+                case XmlNodeType.ProcessingInstruction:
+                    pass.Removed.Add(new SvgRemoval(false, $"the processing instruction {reader.Name}"));
+                    break;
+            }
+        }
+        return text.ToString();
+    }
 
     private static void CopyAttributes(XmlReader reader, XmlWriter writer, int depth, Pass pass)
     {
