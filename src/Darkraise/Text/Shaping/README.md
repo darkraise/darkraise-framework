@@ -5,11 +5,12 @@ ported from it (THIRD-PARTY-NOTICES.md, "HarfBuzz shaping engine"). It reference
 `Darkraise.Text.Unicode`, `Darkraise.Text.Fonts` and the file-format failures (`ShapingLayeringTests`).
 
 ```csharp
-FontFace face = FontFile.Load(File.ReadAllBytes("font.ttf")).Faces[0];
+FontFace face = FontFile.Load(File.ReadAllBytes(path)).Faces[0];
 ShapingFont font = ShapingFont.Create(face.DefaultInstance);
 GlyphRun run = TextShaper.Shape(font, "office", 0, 6, new ShapingOptions { Features = [FontFeature.Parse("liga=0")] });
+var glyphs = new List<string>();
 foreach (ShapedGlyph glyph in run.Glyphs.Span)
-    Console.WriteLine($"{glyph.GlyphId} at {glyph.Cluster}: +{glyph.XAdvance}");
+    glyphs.Add($"{glyph.GlyphId} at {glyph.Cluster}: +{glyph.XAdvance}");
 ```
 
 - `ShapingFont.Create` reads and checks `GDEF`, `GSUB` and `GPOS` once; a damaged table is left out with a
@@ -38,6 +39,8 @@ Universal Shaping Engine for the other complex scripts, with Arabic joining for 
 decomposition by what the font holds, tone marks). HarfBuzz's Uniscribe-bug-compatible Indic mode (`HB_OPTIONS`, off
 by default) is not ported.
 
+## Lines
+
 Lines are written for this module, not ported. `FontFallback` gives each extended grapheme cluster the first font that
 maps all of it, else the first that maps its base, else the first font (default ignorables need no glyph; U+FE0F
 prefers a colour font, U+FE0E a plain one). `TextBlock.Create` itemizes a text by bidi paragraph, level, script,
@@ -45,6 +48,18 @@ prefers a colour font, U+FE0E a plain one). `TextBlock.Create` itemizes a text b
 `ShapingLimits` counted over the whole text; `BreakLines` breaks at UAX #14's opportunities into `TextLine`s of
 `LineRun`s in visual order, slicing an item's glyphs where the cut is safe and reshaping only a piece cut at an
 `UnsafeToBreak` glyph; `LineOverflow` says what a segment wider than the line does.
+
+```csharp
+var fonts = new FontFallback([font]);
+string text = "Shaping turns text into glyphs, and a block breaks them into lines.";
+TextBlock block = TextBlock.Create(text, [new TextStyleRun(0, text.Length, fonts, 16, [], null)], BidiDirection.Auto);
+var lines = new List<string>();
+foreach (TextLine line in block.BreakLines(width: 160))
+    lines.Add($"{text.Substring(line.Start, line.Length)} ({line.Width:F1} wide)");
+```
+
+The size is that of an em, in the units the width is given in, so the lines above are at most 160 units, ten ems,
+wide.
 
 Fidelity is checked against HarfBuzz's own shaping tests (`ShapingConformanceTests`, conformance/shaping and
 shaping-nightly).

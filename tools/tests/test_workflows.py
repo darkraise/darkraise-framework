@@ -41,6 +41,15 @@ FONT_SEEDS = {
     "font-woff2": ["small", "malformed", "w3c/woff2"],
     "font-charstrings": ["small", "synthetic", "malformed"],
 }
+# text-shaping starts from the commit-gate shaping fonts, text-paragraph from its own store only.
+SHAPING_CASES = "tests/assets/verification/conformance/shaping/cases/"
+SHAPING_FOLDERS = ["aots", "in-house", "text-rendering-tests"]
+TEXT_SEEDS = [
+    'if [ "$FUZZ" = text-shaping ]; then seeds=('
+    + " ".join(f"--seeds {SHAPING_CASES}{folder}" for folder in SHAPING_FOLDERS)
+    + " --seeds tests/assets/verification/fuzz/text-shaping/seeds); fi",
+    'if [ "$FUZZ" = text-paragraph ]; then seeds=(--seeds tests/assets/verification/fuzz/text-paragraph/seeds); fi',
+]
 # The legs of data-jit and data-aot: each leg's provider, its servers and the Category=Database total of the full build
 # on them, which the build with that provider alone must reach too.
 LINUX_DATA_LEGS = {
@@ -1006,7 +1015,7 @@ class FuzzJobTests(unittest.TestCase):
         ] + [ICC_SEEDS] + [
             f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
             for target, folders in FONT_SEEDS.items()
-        ]
+        ] + TEXT_SEEDS
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
@@ -1046,6 +1055,14 @@ class FuzzJobTests(unittest.TestCase):
         for target, folders in FONT_SEEDS.items():
             include = ",".join(f"{FONT_CASES}{folder}/**" for folder in folders)
             self.assertIn(f'if [ "$FUZZ" = {target} ]; then include="{include}"; fi', fetch)
+
+    def test_text_shaping_seeds_and_their_lfs_objects(self):
+        """text-shaping's job fetches exactly the shaping corpus folders it starts from; text-paragraph fetches none."""
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["fuzz"])]
+        fetch = next(text for text in texts if "git lfs pull --include" in text)
+        include = ",".join(f"{SHAPING_CASES}{folder}/**" for folder in SHAPING_FOLDERS)
+        self.assertIn(f'if [ "$FUZZ" = text-shaping ]; then include="{include}"; fi', fetch)
+        self.assertNotIn('"$FUZZ" = text-paragraph ]; then include=', fetch)
 
 
 class DataFilterTests(unittest.TestCase):

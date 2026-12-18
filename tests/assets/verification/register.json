@@ -1439,6 +1439,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.text-shaping",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/text-shaping/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.text-paragraph",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/text-paragraph/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [

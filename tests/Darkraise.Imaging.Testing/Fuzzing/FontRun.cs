@@ -41,7 +41,7 @@ internal static class FontRun
             HeapCeiling: 128L * MaxDecompressedBytes
         );
 
-    private static FontLimits Limits =>
+    internal static FontLimits Limits =>
         new()
         {
             MaxFileBytes = MaxFileBytes,
@@ -312,7 +312,7 @@ internal static class FontRun
     }
 
     // Between the default and one end of each axis, by turns, so that a region applies in part.
-    private static FontVariation[] Settings(FontFace face) =>
+    internal static FontVariation[] Settings(FontFace face) =>
         [
             .. face
                 .Axes.Take(MaxListed)

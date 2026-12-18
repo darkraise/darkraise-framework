@@ -19,6 +19,19 @@ returns an enumerator over a `ReadOnlySpan<char>` that allocates nothing, carrie
 searching back, costs a bounded number of steps per code unit whatever the text (`UnicodeScalingTests`), and checks its
 `CancellationToken` every 4,096 code units. Offsets are UTF-16 code-unit indices, and a surrogate pair is never split.
 
+```csharp
+string text = "Hello, world.\nNext line";
+var breaks = new List<string>();
+foreach (LineBreakOpportunity opportunity in LineBreaks.Enumerate(text))
+    breaks.Add(opportunity.Mandatory ? $"{opportunity.Index}!" : $"{opportunity.Index}");
+
+int clusters = 0;
+foreach (TextRange cluster in Graphemes.Enumerate("e\u0301\U0001F1EB\U0001F1F7"))
+    clusters++;
+```
+
+The breaks are `7`, `14!`, `19` and `23!`, and the two clusters are an accented e and a flag.
+
 - **Graphemes**: the extended grapheme clusters of UAX #29, as `TextRange`s, Indic_Conjunct_Break (rule GB9c)
   included; a lone surrogate is a control. Every line of `GraphemeBreakTest.txt` 16.0.0 passes
   (`GraphemeConformanceTests`).
@@ -44,6 +57,20 @@ names a mirror (rule L4). Offsets are UTF-16 code-unit indices: a surrogate pair
 lone surrogate is a left-to-right character. Resolving costs a bounded number of steps per code unit whatever the
 text (`BidiScalingTests`), and the token is checked every 4,096 code units. Every line of `BidiTest.txt` and
 `BidiCharacterTest.txt` 16.0.0 passes (`BidiConformanceTests`).
+
+```csharp
+string text = "The word \u05E9\u05DC\u05D5\u05DD means peace.";
+var runs = new List<string>();
+foreach (TextRange range in BidiParagraph.Split(text))
+{
+    BidiParagraph paragraph = BidiParagraph.Create(text.AsSpan(range.Start, range.Length), BidiDirection.Auto);
+    foreach (BidiRun run in paragraph.GetVisualRuns(0, paragraph.Length))
+        runs.Add($"{run.Start}+{run.Length} at level {run.Level}");
+}
+```
+
+The three runs, left to right, are `0+9 at level 0`, `9+4 at level 1` and `13+13 at level 0`: the Hebrew word is
+displayed in reverse.
 
 ## Data
 

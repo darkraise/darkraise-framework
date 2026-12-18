@@ -131,6 +131,39 @@ undamaged conformance cases of at most 4,096 bytes in ordinal order of their ids
 other seeds are the corpus's `small`, `malformed` and, for the two that read them, `synthetic` folders, and the W3C's WOFF
 and WOFF2 files.
 
+## The text targets
+
+`text-shaping` takes the whole input as a font, with no selector byte, as HarfBuzz's `hb-shape-fuzzer.cc` does, and
+loads its first face under the font targets' limits (`TextRun.cs`, `TextShapingTarget.cs`). It shapes HarfBuzz's fixed
+string `ABCDEXYZ123@_%&)*$!`, a sample of each shaper by forced script (the code points of a corpus case, named in the
+target) and the input's last 256 bytes as UTF-16, each with the default features, with every feature the font's `GSUB`
+and `GPOS` list (at most 64), and at one variation location; the fixed string once vertically; then it selects a font
+for every cluster through a `FontFallback` of the input font and a font built in code, and lays them all out in a
+`TextBlock`. `text-paragraph` takes the whole input as UTF-16 text, little-endian (an odd last byte is left out), runs
+it through graphemes, bidi paragraphs at two base directions with their visual runs, line breaks and script runs, and
+lays it out in a `TextBlock` over two fonts built in code.
+
+`ShapingLimits` are cut (`MaxOperationFactor` 1,024, `MaxMetricWork` 1,048,576). A step that refuses with one of the
+three types the font module documents ends that step only; any other exception is a finding, an `ArgumentException`
+included, and so is a broken promise: a cluster that leaves its run or breaks its cluster level's order, a glyph placed
+at no number, a bidi level past 126, or a grapheme, bidi paragraph, break, script run or line that leaves the text or
+does not cover it. A glyph id past the font's count is not one: HarfBuzz passes a cmap's or a substitution's glyph
+through unchecked (owner choice 6 of the shaping plan). `text-shaping` keeps the font targets' budgets; `text-paragraph`
+allows 64 MiB in one request, 512 MiB in all and a 4 GiB heap, since a text of 524,288 code units asks the shaping
+buffer for about 114 bytes a code unit at once.
+
+Each store has the layout above: an empty `repros/` and ledger, and a dictionary (`text-shaping`: the font targets' table
+tags and values with the layout tables', script and feature tags; `text-paragraph`: bidi controls, joiners, separators,
+marks and characters of each break class, as UTF-16). `seeds/fuzz-worst.otf` (a variable font of 256 glyphs of 49,990
+points behind a context of 3,000 records) and `seeds/fuzz-worst.txt` (262,144 one-letter paragraphs) are the costliest
+inputs found by measurement, which `ShapingPeakInputs` writes and `TextTargetTests` measures; `text-shaping`'s other
+seeds are synthetic fonts of a context flood, 64 nested lookups, a 64-glyph context, a cursive chain, a multiple
+substitution and eight features sharing one Feature table, and the commit-gate shaping fonts, whose `aots` set has every
+lookup type; `text-paragraph`'s other seed is a short text of every kind of segment. Until the first campaign `corpus/`
+holds the first 16 commit-gate shaping fonts of at most 4,096 bytes in ordinal order of their corpus paths (`text-shaping`,
+named by that path with `--` for `/`) and the first 16 test lines of `BidiCharacterTest.txt` as UTF-16 files
+(`text-paragraph`, named by their line number).
+
 ## The AVIF targets
 
 `avif-decode` reads a selector byte before the file: `selector % 3` picks the native format, a BGRA choice or the

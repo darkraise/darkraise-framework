@@ -747,6 +747,7 @@ jobs:
           if [ "$FUZZ" = font-sfnt ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff1/**"; fi
           if [ "$FUZZ" = font-woff2 ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff2/**"; fi
           if [ "$FUZZ" = font-charstrings ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**"; fi
+          if [ "$FUZZ" = text-shaping ]; then include="tests/assets/verification/conformance/shaping/cases/aots/**,tests/assets/verification/conformance/shaping/cases/in-house/**,tests/assets/verification/conformance/shaping/cases/text-rendering-tests/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -790,6 +791,8 @@ jobs:
           if [ "$FUZZ" = font-sfnt ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff1 --seeds tests/assets/verification/fuzz/font-sfnt/seeds); fi
           if [ "$FUZZ" = font-woff2 ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff2 --seeds tests/assets/verification/fuzz/font-woff2/seeds); fi
           if [ "$FUZZ" = font-charstrings ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/fuzz/font-charstrings/seeds); fi
+          if [ "$FUZZ" = text-shaping ]; then seeds=(--seeds tests/assets/verification/conformance/shaping/cases/aots --seeds tests/assets/verification/conformance/shaping/cases/in-house --seeds tests/assets/verification/conformance/shaping/cases/text-rendering-tests --seeds tests/assets/verification/fuzz/text-shaping/seeds); fi
+          if [ "$FUZZ" = text-paragraph ]; then seeds=(--seeds tests/assets/verification/fuzz/text-paragraph/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"

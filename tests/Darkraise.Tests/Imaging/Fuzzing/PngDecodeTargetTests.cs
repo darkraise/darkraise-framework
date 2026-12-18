@@ -74,6 +74,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "font-sfnt",
         "font-woff2",
         "font-charstrings",
+        "text-shaping",
+        "text-paragraph",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
