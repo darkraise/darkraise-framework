@@ -124,16 +124,14 @@ internal static partial class YuvToRgb
 
     private static void CheckPlanes(YuvPlanes planes)
     {
-        if (
-            planes.Width < 1
-            || planes.Height < 1
-            || planes.LumaDepth is not (8 or 10 or 12)
-            || planes.ChromaDepth is not (8 or 10 or 12)
-        )
+        if (planes.Width < 1 || planes.Height < 1)
+            throw new ArgumentException($"Planes of {planes.Width}x{planes.Height} cannot be converted.", nameof(planes));
+
+        // HEVC Main 10 also allows 9-bit samples, which a valid file can carry.
+        if (planes.LumaDepth is not (8 or 10 or 12) || planes.ChromaDepth is not (8 or 10 or 12))
         {
-            throw new ArgumentException(
-                $"Planes of {planes.Width}x{planes.Height} at depths {planes.LumaDepth} and {planes.ChromaDepth} cannot be converted.",
-                nameof(planes)
+            throw new UnsupportedFormatException(
+                $"Samples of {planes.LumaDepth} bits (luma) and {planes.ChromaDepth} bits (chroma) are not supported; 8, 10 and 12 are."
             );
         }
 
