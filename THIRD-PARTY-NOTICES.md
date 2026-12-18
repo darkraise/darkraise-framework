@@ -1104,6 +1104,11 @@ The corpora `tests/assets/verification/conformance/unicode`, `shaping` and `shap
 SHA-256, and the licence texts ship in each `cases/licences/`. `shaping-nightly` commits no font: its fonts are copied
 from the HarfBuzz archive on the machine that runs the nightly tests.
 
+The stores of the text fuzz targets start from copies of these files: `tests/assets/verification/fuzz/text-shaping/corpus`
+holds sixteen of the `shaping` corpus's fonts (renamed `<suite>--<name>`), and `fuzz/text-paragraph/corpus` sixteen lines
+of `BidiCharacterTest.txt` re-encoded as UTF-16; a campaign adds inputs it derives from these by damaging them. The
+notices below cover those too. Their `seeds` are written by the tests (`ShapingPeakInputs`) and copy nothing.
+
 ### Unicode test files
 
 `BidiTest.txt`, `BidiCharacterTest.txt`, `auxiliary/LineBreakTest.txt` and `auxiliary/GraphemeBreakTest.txt` of the
