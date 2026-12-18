@@ -57,6 +57,32 @@ internal sealed class JxlJpegWriter
 
     private static MalformedFileException Failure(string what) => new($"The JPEG XL jbrd box cannot be serialised: {what}.");
 
+    // The blocks every scan walks, charged before the first byte as one byte each: a scan can write almost nothing per
+    // block (an EOB run), so the output's growth does not bound the up to 16384 scans' work, and libjxl does not
+    // bound it at all.
+    internal static long ScanWork(JxlJpegData jpeg)
+    {
+        long work = 0;
+        foreach (var scan in jpeg.Scans)
+        {
+            var (perRow, rows) = jpeg.McuSize(scan);
+            long blocksPerMcu = 1;
+            if (scan.Components.Length > 1)
+            {
+                blocksPerMcu = 0;
+                foreach (var info in scan.Components)
+                {
+                    var component = jpeg.Components[info.ComponentIndex];
+                    blocksPerMcu += (long)component.HSampFactor * component.VSampFactor;
+                }
+            }
+
+            work += (long)perRow * rows * blocksPerMcu;
+        }
+
+        return work;
+    }
+
     // WriteJpegInternal.
     private void WriteAll()
     {
@@ -65,6 +91,7 @@ internal sealed class JxlJpegWriter
             throw Failure("it lists no marker");
         }
 
+        _budget.Charge(ScanWork(_jpeg), "jbrd scans");
         Emit([0xFF, 0xD8]);
         foreach (byte marker in _jpeg.MarkerOrder)
         {

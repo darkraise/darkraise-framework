@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -72,6 +74,32 @@ public sealed class JxlReconstructionTests
         var failure = Assert.Throws<MalformedFileException>(() => Reconstruct(damaged, output));
         Assert.Contains("jbrd", failure.Message, StringComparison.Ordinal);
         Assert.Equal(0, output.Length);
+    }
+
+    // Every scan's blocks are charged before the first byte, so many near-empty scans over a large image cannot run
+    // past the limit. At 4096x4096 with no subsampling, a scan walks 512x512 blocks of each of its components.
+    [Fact]
+    public void Charges_every_scan_s_blocks_before_writing()
+    {
+        var (corpus, row) = JxlCorpus.Find("jbrd-progressive");
+        byte[] data = corpus.Read(row, "input.jxl").Data!;
+        var (offset, size) = Box(data, "jbrd");
+        var jpeg = JxlJpegDataReader.Decode(
+            data.AsMemory(offset + 8, size - 8),
+            new JxlDecodeBudget(DecodeLimits.Default),
+            TestContext.Current.CancellationToken
+        );
+        jpeg.Width = 4096;
+        jpeg.Height = 4096;
+        long work = JxlJpegWriter.ScanWork(jpeg);
+        Assert.True(jpeg.Scans.Length > 1);
+        Assert.Equal(512L * 512 * jpeg.Scans.Sum(scan => scan.Components.Length), work);
+
+        var tight = new JxlDecodeBudget(new DecodeLimits { MaxDecompressedBytes = work - 1 });
+        var failure = Assert.Throws<ImageLimitExceededException>(() =>
+            JxlJpegWriter.Write(jpeg, tight, TestContext.Current.CancellationToken)
+        );
+        Assert.Contains("jbrd scans", failure.Message, StringComparison.Ordinal);
     }
 
     private static bool Reconstruct(byte[] data, Stream output)
