@@ -58,6 +58,26 @@ public sealed class FieldsetDetailsPaintingTests
                 + "<legend style='padding:0'>L</legend>x</fieldset>"
         );
         Assert.Equal(9, Paint.Single<FillItem>(list, "f").Bounds.Y);
-        Assert.Equal(9, Paint.Single<BorderItem>(list, "f").Bounds.Y);
+        Assert.All(list.Items.OfType<BorderItem>(), border => Assert.Equal(9, border.Bounds.Y));
+    }
+
+    // The legend covers the border's top edge from 12 to 52 and down to 20: the border is drawn left, right and below.
+    [Fact]
+    public void A_fieldsets_border_is_not_drawn_behind_its_legend()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0;font-size:16px;line-height:20px'><fieldset id=f style='margin:0;border:2px solid;padding:10px;width:300px'>"
+                + "<legend style='padding:0;width:40px'>L</legend>x</fieldset>"
+        );
+        DisplayRect[] parts =
+        [
+            .. Enumerable
+                .Range(0, list.Items.Count)
+                .Where(i => list.Items[i] is BorderItem)
+                .Select(i => Assert.IsType<PushClipItem>(list.Items[i - 1]).Bounds),
+        ];
+        Assert.Equal([new DisplayRect(0, 9, 12, 53), new DisplayRect(52, 9, 272, 53), new DisplayRect(12, 20, 40, 42)], parts);
+        Assert.True(list.Items.OfType<BorderItem>().All(border => border.Bounds == new DisplayRect(0, 9, 324, 53)));
+        Paint.AssertBalanced(list);
     }
 }

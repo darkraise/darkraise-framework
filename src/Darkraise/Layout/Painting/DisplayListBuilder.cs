@@ -478,6 +478,7 @@ internal sealed class DisplayListBuilder
                 box.GridArea.Height
             );
         BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
+        int first = _items.Count;
         PaintBox(
             box.Element,
             style,
@@ -491,7 +492,28 @@ internal sealed class DisplayListBuilder
                 && box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range),
             box.CollapsedEdges
         );
+        if (box.Legend is { } legend && _items.Count > first && _items[^1] is BorderItem border)
+            CutBorder(border, new DisplayRect(legend.PaintX, legend.PaintY, legend.Width, legend.Height));
         AddOutline(box.Element, style, rect, radii);
+    }
+
+    // A fieldset's border is not drawn behind its legend (HTML §15.3.13): it is painted beside and below it.
+    private void CutBorder(BorderItem border, DisplayRect legend)
+    {
+        DisplayRect whole = border.Bounds;
+        _items.RemoveAt(_items.Count - 1);
+        Part(whole.X, whole.Y, legend.X, whole.Bottom);
+        Part(legend.Right, whole.Y, whole.Right, whole.Bottom);
+        Part(Math.Max(legend.X, whole.X), legend.Bottom, Math.Min(legend.Right, whole.Right), whole.Bottom);
+
+        void Part(float left, float top, float right, float bottom)
+        {
+            if (right <= left || bottom <= top)
+                return;
+            _items.Add(new PushClipItem(border.Element, new DisplayRect(left, top, right - left, bottom - top), default));
+            _items.Add(border);
+            _items.Add(PopItem.Instance);
+        }
     }
 
     // Shadows, background and border of a border box; an inline box's fragment leaves out the start or end side it
