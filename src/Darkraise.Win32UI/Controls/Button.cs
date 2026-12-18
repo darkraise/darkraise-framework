@@ -526,9 +526,11 @@ public class Button : Control, IFrameTickable
             if (TrimText)
             {
                 // The padding lives only in the measured width, so a button narrower than its label
-                // keeps it here, or the trimmed label would run from edge to edge.
+                // keeps it here, or the trimmed label would run from edge to edge. That padding runs from the
+                // button's edge, so the border, which narrows the content area, lies inside it.
                 float room =
                     contentArea.Width
+                    + (CurrentBoxStyle.BorderWidth * 2)
                     - (padX * 2)
                     - (!stacked && hasIcon ? IconSize + Tokens.SpacingSm : 0f)
                     - (stacked ? 0f : chevronAdvance);
