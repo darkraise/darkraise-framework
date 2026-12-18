@@ -67,7 +67,9 @@ internal static class JxlBlendingStage
         float[][] outExtra = new float[numEc][];
         for (int c = 0; c < colors; c++)
         {
-            outColor[c] = Background(colorBackground, colorBackground?.Color[c], imageWidth, imageHeight, budget);
+            // A one-plane gray slot stands for libjxl's three replicated planes, as JxlPatches reads it.
+            float[]? plane = colorBackground?.Color[Math.Min(c, colorBackground.Color.Length - 1)];
+            outColor[c] = Background(colorBackground, plane, imageWidth, imageHeight, budget);
         }
 
         for (int ec = 0; ec < numEc; ec++)

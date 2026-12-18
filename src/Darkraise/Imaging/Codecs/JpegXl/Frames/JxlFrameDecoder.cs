@@ -310,13 +310,18 @@ internal static class JxlFrameDecoder
         if (header.ColorTransform == JxlColorTransform.YCbCr)
         {
             JxlYCbCrStage.Apply(color, (int)(dimensions.XSizeUpsampled * dimensions.YSizeUpsampled), cancellationToken);
-            if (codec.Image.ColorEncoding.ColorSpace == JxlColorSpace.Gray)
-            {
-                // A gray image's output is the first channel.
-                budget.Release(color[1]);
-                budget.Release(color[2]);
-                color = [color[0]];
-            }
+        }
+        if (
+            header.ColorTransform != JxlColorTransform.Xyb
+            && codec.Image.ColorEncoding.ColorSpace == JxlColorSpace.Gray
+            && color.Length == 3
+        )
+        {
+            // A gray image's output is the first channel (stage_write.cc's num_color_), whether the VarDCT frame was
+            // YCbCr or untransformed.
+            budget.Release(color[1]);
+            budget.Release(color[2]);
+            color = [color[0]];
         }
         // The output encoding while an XYB frame's samples are still linear: FromLinearStage runs before the frame is
         // saved after its colour transform, else after the spot colours.
