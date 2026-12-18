@@ -23,13 +23,13 @@ internal sealed record JxlDecodedFrame(int Width, int Height, float[][] Color, f
 // its VarDCT data before the modular streams of the same section.
 internal static class JxlFrameDecoder
 {
-    // dc_frames: the LF frames of levels 1 to 4 decoded so far, as X, Y and B planes before the colour transform.
+    // dc_frames: the LF frames of levels 1 to 4 decoded so far, as their three planes before the colour transform.
     public const int DcLevels = 4;
 
     // kMaxNumReferenceFrames: the slots a frame may be saved into for later frames' patches and blending.
     public const int ReferenceSlots = 4;
 
-    // The frame's pixels, or null for a frame that is not shown: an LF frame, whose XYB planes are kept in the state's
+    // The frame's pixels, or null for a frame that is not shown: an LF frame, whose planes are kept in the state's
     // DcFrames[level - 1] for the frames that use them, and a reference-only frame, kept in its reference slot. With
     // jpeg, the frame fills its components and quantisation tables instead and is not rendered (null).
     public static JxlDecodedFrame? Decode(
@@ -220,7 +220,9 @@ internal static class JxlFrameDecoder
         }
 
         var planes = modular.Finish(matrices.DcQuant, cancellationToken);
-        float[][] color = vardct is not null ? vardct.Render(cancellationToken) : planes.Color;
+        float[][] color = vardct is not null
+            ? vardct.Render(cancellationToken)
+            : UpsampleChroma(header, planes.Color, dimensions, budget, cancellationToken);
         if (vardct is null && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0))
         {
             color = FilterModular(header.LoopFilter, color, dimensions, budget, cancellationToken);
@@ -606,27 +608,49 @@ internal static class JxlFrameDecoder
             cancellationToken
         );
 
-    // The frames this phase of the port decodes: modular frames without a colour transform or with XYB, with the
-    // restoration filters; VarDCT frames, of any number of passes, their DC their own or an LF frame's, XYB (4:4:4),
-    // YCbCr with any chroma subsampling, or without a colour transform; LF frames of XYB images. An XYB frame's output
-    // encoding (OutputEncoding) is RGB or gray. Reference-only frames of any size, saved before or after the colour
-    // transform, and patches from them; splines, noise and spot colours; any frame may be upsampled, its extra channels
-    // too, cropped, placed and blended.
+    // What the port refuses: an XYB frame whose output encoding (OutputEncoding) is neither RGB nor gray.
     public static void RefuseWhatIsNotBuilt(JxlFrameHeader header, JxlImageMetadata image)
     {
-        var output = image.OutputEncoding;
-        string? missing =
-            header.ColorTransform == JxlColorTransform.YCbCr && header.Encoding != JxlFrameEncoding.VarDct
-                ? "modular YCbCr frames"
-            : header.ColorTransform == JxlColorTransform.Xyb && !JxlOutputEncoding.CanDeliver(output)
-                ? "XYB images in this colour encoding"
-            : header.FrameType == JxlFrameType.Dc && header.ColorTransform != JxlColorTransform.Xyb
-                ? "LF frames of non-XYB images"
-            : null;
-        if (missing is not null)
+        if (header.ColorTransform == JxlColorTransform.Xyb && !JxlOutputEncoding.CanDeliver(image.OutputEncoding))
         {
-            throw new UnsupportedFormatException($"JPEG XL {missing} are not available yet.");
+            throw new UnsupportedFormatException("JPEG XL XYB images in this colour encoding are not available yet.");
         }
+    }
+
+    // The render pipeline's chroma upsampling stages, its first, for a modular YCbCr frame (VarDCT upsamples in Render).
+    private static float[][] UpsampleChroma(
+        JxlFrameHeader header,
+        float[][] color,
+        JxlFrameDimensions dimensions,
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
+    )
+    {
+        if (header.ColorTransform != JxlColorTransform.YCbCr)
+        {
+            return color;
+        }
+
+        int width = (int)dimensions.XSize;
+        int height = (int)dimensions.YSize;
+        for (int c = 0; c < color.Length; c++)
+        {
+            int hshift = header.ChromaSubsampling.HShift(c);
+            int vshift = header.ChromaSubsampling.VShift(c);
+            color[c] = JxlChromaUpsamplingStage.Apply(
+                color[c],
+                (int)JxlFrameDimensions.DivCeil(width, 1 << hshift),
+                (int)JxlFrameDimensions.DivCeil(height, 1 << vshift),
+                hshift,
+                vshift,
+                width,
+                height,
+                budget,
+                cancellationToken
+            );
+        }
+
+        return color;
     }
 
     // Passes::GetDownsamplingBracket: the smaller shifts pass `pass` holds.

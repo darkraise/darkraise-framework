@@ -3127,6 +3127,110 @@
       }
     },
     {
+      "id": "synth-lf-frame-plain",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=1 --disable_perceptual_optimizations of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "6bdbb8f9586218d04429f6cd78493dfaeffaacba277f3fc02a7796466e53e2e4",
+          "bytes": 17762
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "8fdfa5cd7ff8466b71fb481d7b11957853504e45f2b27bcf8e3907d1a742aa67",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-modular-ycbcr",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "modular-ycbcr"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PPM this script draws, its frame header rewritten to modular YCbCr 4:4:4",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "81e8493c5b4012cec48b3770459bb93b630494ad0521b488bbdba27e1401c6b1",
+          "bytes": 43851
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "ac875e886e32bcae6456ae1c1fdfdd4d55704359a92775c1cbd129b14995de8f",
+          "bytes": 360080
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
       "id": "synth-upsampling-2",
       "set": "synthetic",
       "area": "features",

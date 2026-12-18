@@ -393,6 +393,49 @@ def with_preview(codestream, preview):
     return pack_bits(head) + preview[(preview_end + 7) // 8:] + codestream[(header_end + 7) // 8:]
 
 
+def as_modular_ycbcr(codestream, modes):
+    """A plain_header codestream whose one modular frame is rewritten to YCbCr (ISO/IEC 18181-1 C.2, libjxl's
+    FrameHeader): do_YCbCr set and a chroma subsampling of the three channel modes (0 is half size where another
+    channel is full; 1, 2 and 3 are full size in both, in width, in height). Its stored samples then read as Cb, Y and
+    Cr. Only a single-pass frame with no extra channels, no custom size, replace blending, no name, no restoration
+    filters and no extensions is accepted, so the frame header and the TOC's permutation bit end before the TOC's
+    entries, which start on a byte and are copied unchanged."""
+    _, _, header_end = plain_header(codestream)
+    bits = Bits(codestream)
+    bits.pos = ((header_end + 7) // 8) * 8
+
+    def expect(value, what):
+        if value:
+            raise CorpusError(f"{what} in a frame header as_modular_ycbcr rewrites")
+
+    expect(bits.read(1), "all_default")
+    expect(bits.read(2), "a frame type other than regular")
+    if not bits.read(1):
+        raise CorpusError("a VarDCT frame in a frame header as_modular_ycbcr rewrites")
+    expect(bits.u64(), "flags")
+    alternate = bits.pos
+    expect(bits.read(1), "do_YCbCr")
+    rest = bits.pos
+    expect(bits.read(2), "upsampling")
+    bits.read(2)  # group_size_shift
+    expect(bits.read(2), "more than one pass")
+    expect(bits.read(1), "custom_size_or_origin")
+    expect(bits.read(2), "a blend mode other than replace")
+    if not bits.read(1):
+        raise CorpusError("a frame that is not the last in a frame header as_modular_ycbcr rewrites")
+    expect(bits.read(2), "a name")
+    expect(bits.read(1), "all-default restoration filters")
+    expect(bits.read(1), "Gaborish")
+    expect(bits.read(2), "EPF")
+    expect(bits.u64(), "restoration filter extensions")
+    expect(bits.u64(), "frame header extensions")
+    expect(bits.read(1), "a permuted TOC")
+    toc_start = (bits.pos + 7) // 8
+    subsampling = [mode >> i & 1 for mode in modes for i in range(2)]
+    head = bit_slice(codestream, 0, alternate) + [1] + subsampling + bit_slice(codestream, rest, bits.pos)
+    return pack_bits(head) + codestream[toc_start:]
+
+
 def float16_patterns(rows):
     return [[tuple(struct.unpack("<H", struct.pack("<e", v))[0] for v in pixel) for pixel in row] for row in rows]
 
@@ -639,6 +682,12 @@ def synthetic_cases():
         ("synth-float32-e2", "modular", ["float32", "gradient-table"], "lossless", "in.pfm",
          pfm([[tuple((0.0, 0.25, 2.5, 3.0)[v % 4] for v in pixel) for pixel in row]
               for row in picture(64, 64, 3, 255, 14)]), ["-d", "0", "-e", "2"], None),
+        ("synth-lf-frame-plain", "filters", ["lf-frame", "no-colour-transform"], "vardct", "in.ppm", pnm(photo, 255),
+         ["-d", "1", "--progressive_dc=1", "--disable_perceptual_optimizations"], None),
+        # No encoder writes a modular YCbCr frame: a lossless frame's header is rewritten so its samples read as
+        # Cb, Y and Cr at 4:4:4 (djxl refuses the same rewrite with subsampled chroma at efforts 1 to 7).
+        ("synth-modular-ycbcr", "modular", ["modular-ycbcr"], "lossless", "in.ppm",
+         pnm(picture(200, 150, 3, 255, 31), 255), ["-d", "0"], "ycbcr"),
     ]
     for factor in (2, 4, 8):
         cases.append((f"synth-upsampling-{factor}", "features", [f"upsampling-{factor}"], "vardct", "in.ppm",
@@ -707,6 +756,8 @@ def build_commit(tools, out, root, limits):
                 data = split_jxlp(data, 3)
             elif post == "float16":
                 data = in_codestream(data, as_float16)
+            elif post == "ycbcr":
+                data = in_codestream(data, lambda codestream: as_modular_ycbcr(codestream, [1, 1, 1]))
             elif post == "preview":
                 preview_source = os.path.join(work, f"{case_id}-preview.ppm")
                 write(preview_source, preview_input())
@@ -726,6 +777,7 @@ def build_commit(tools, out, root, limits):
                 "origin": f"cjxl 0.11.2 {' '.join(options)} of a {input_name.split('.')[1].upper()} this script draws"
                           + {"jxlp": ", its jxlc box split into three jxlp boxes",
                              "float16": ", its BitDepth rewritten to 16-bit float (half-float sample patterns)",
+                             "ycbcr": ", its frame header rewritten to modular YCbCr 4:4:4",
                              "preview": ", its header rewritten to carry a second drawn image's frame as its preview"}
                           .get(post, ""),
                 "licence": "generated", "boxes": box_kinds(data),

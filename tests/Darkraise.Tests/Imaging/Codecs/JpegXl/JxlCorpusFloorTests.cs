@@ -80,6 +80,7 @@ public sealed class JxlCorpusFloorTests
         "jxlp",
         "brob",
         "lf-frame",
+        "modular-ycbcr",
         "upsampling-2",
         "upsampling-4",
         "upsampling-8",
