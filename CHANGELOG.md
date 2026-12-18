@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Tooltip.ShowWhenDisabled` (default false): the tooltip also shows while its target is disabled, to say why. The target
   still gets no hover, press or click, and the tip goes when the target is enabled, hidden or removed. Such a target also
   starts and ends its hover at once when it is enabled or disabled under a resting pointer.
+- `Banner.Arrangement` (`Centered`, `Spread`): `Spread` puts the icon and the message at the left edge and the action, at
+  its measured width, at the right one. A message too long for the rest ends with an ellipsis and shows whole in a
+  tooltip. Centered is the default.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
   layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;

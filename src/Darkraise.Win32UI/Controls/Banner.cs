@@ -24,6 +24,20 @@ public class Banner : Panel
         Full,
     }
 
+    /// <summary>Where the icon, the message and the <see cref="Action"/> stand in the strip.</summary>
+    public enum BannerArrangement
+    {
+        /// <summary>The three centered together, the action right after the message.</summary>
+        Centered,
+
+        /// <summary>
+        /// Icon and message at the left edge, the action at the right one (left of the close button). The action keeps
+        /// its measured width; the message takes the rest and, when it is too long, ends with an ellipsis and shows
+        /// whole in a tooltip.
+        /// </summary>
+        Spread,
+    }
+
     private const int CloseHit = 26;
     private const int CloseGlyph = 11;
     private const int IconGlyph = 16;
@@ -37,11 +51,17 @@ public class Banner : Panel
 
     private SemanticVariant _variant = SemanticVariant.Default;
     private BannerRounded _rounded = BannerRounded.Lg;
+    private BannerArrangement _arrangement = BannerArrangement.Centered;
     private IconKind? _icon;
     private Control? _action;
     private int _actionWidth;
     private bool _dismissible;
     private bool _closeHover;
+
+    // The strip's part that holds the icon and the message, while the last paint trimmed the message.
+    private Rectangle? _trimmedMessageArea;
+    private Point? _pointer;
+    private MessageTooltip? _messageTooltip;
 
     public Banner()
     {
@@ -79,6 +99,20 @@ public class Banner : Panel
         }
     }
 
+    /// <summary>Where the icon, the message and the <see cref="Action"/> stand. Default <see cref="BannerArrangement.Centered"/>.</summary>
+    public BannerArrangement Arrangement
+    {
+        get => _arrangement;
+        set
+        {
+            if (_arrangement == value)
+                return;
+            _arrangement = value;
+            Invalidate();
+            RequestHostLayout(); // the action moves and changes its width cap
+        }
+    }
+
     private string _text = "";
 
     public string Text
@@ -109,9 +143,10 @@ public class Banner : Panel
     }
 
     /// <summary>
-    /// Optional trailing action control (e.g. a <see cref="Button"/>, or any custom control), rendered at
-    /// the right edge — before the close button when <see cref="Dismissible"/> is also set. Its clicks route
-    /// through the normal input pipeline. Reassigning or clearing this disposes the previous control.
+    /// Optional trailing action control (e.g. a <see cref="Button"/>, or any custom control), placed by
+    /// <see cref="Arrangement"/> and always before the close button when <see cref="Dismissible"/> is also set. Its
+    /// clicks route through the normal input pipeline. Reassigning or clearing this disposes the previous control.
+    /// Several buttons go in one <see cref="LayoutPrimitives.Inline"/> with <see cref="LayoutPrimitives.StackGap.Md"/>.
     /// </summary>
     public Control? Action
     {
@@ -147,6 +182,14 @@ public class Banner : Panel
     }
 
     public event System.Action? Dismissed;
+
+    internal Tooltip? MessageTooltipForTest => _messageTooltip;
+
+    /// <summary>
+    /// Test seam: lets the tooltip of a trimmed message attach, and open, without a window. Without it the tooltip
+    /// attaches only to a banner in a shown window (the <see cref="TreeView.RowTooltipWithoutWindowForTest"/> rule).
+    /// </summary>
+    internal bool MessageTooltipWithoutWindowForTest { get; set; }
 
     protected override BoxStyle ComputeBoxStyle()
     {
@@ -209,59 +252,97 @@ public class Banner : Panel
 
     // Rounded (default) draws a uniform 1px ring, so the CSS content-box the framework hands to
     // OnPaintContent (see ComputeContentArea) is inset by the border on every edge, not just by
-    // Padding. RightBound/PerformLayout recompute their own left/right bounds independently of that
-    // contentArea, so they must add the same per-edge inset or centering drifts by the border width.
+    // Padding. LeftBound/RightBound are computed independently of that contentArea, because PerformLayout
+    // needs them too, so they must add the same per-edge inset or centering drifts by the border width.
     // None's border is bottom-only, so Left/Right ceiling to 0 and this is a no-op for the docked strip.
     private BorderThickness BorderInset => CurrentBoxStyle.EffectiveBorderThickness;
 
-    // The right edge the centered group (and the trailing action) must clear: the close button's left
+    private int LeftBound => Padding.Left + (int)System.MathF.Ceiling(BorderInset.Left);
+
+    // The right edge the icon, the message and the trailing action must clear: the close button's left
     // edge (minus a gap) when Dismissible, else the padded content edge.
     private int RightBound =>
         Dismissible ? Width - CloseHit - 8 - ActionGap : Width - Padding.Right - (int)System.MathF.Ceiling(BorderInset.Right);
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    // MessageRight is where the icon and the message must end.
+    private readonly record struct Placement(
+        float IconX,
+        float TextX,
+        float TextWidth,
+        float MessageRight,
+        float ActionX,
+        bool Trims
+    );
+
+    // The one formula the paint pass and PerformLayout share, so the painted icon and message and the hosted action agree.
+    // It reads _actionWidth, which PerformLayout sets first.
+    private Placement Place()
     {
-        var icon = EffectiveIcon;
+        float left = LeftBound;
+        float right = RightBound;
         float lead = GroupLeadWidth;
         float textW = MeasuredTextWidth();
         float actionTrail = _action is not null && _actionWidth > 0 ? ActionGap + _actionWidth : 0f;
+
+        if (_arrangement == BannerArrangement.Spread)
+        {
+            float messageRight = right - actionTrail;
+            float room = System.Math.Max(0f, messageRight - left - lead);
+            return new Placement(
+                left,
+                left + lead,
+                System.Math.Min(textW, room),
+                messageRight,
+                right - _actionWidth,
+                textW > room
+            );
+        }
+
+        // Icon + message + action centre as one unit within the space left of the close button (when Dismissible) rather
+        // than the full strip, so the group never has to fight the close button for room.
         float groupW = lead + textW + actionTrail;
+        float groupX = left + System.Math.Max(0f, (System.Math.Max(0f, right - left) - groupW) / 2f);
+        float textX = groupX + lead;
+        float drawnW = System.Math.Min(textW, System.Math.Max(0f, right - textX));
+        return new Placement(groupX, textX, drawnW, right, textX + textW + ActionGap, Trims: false);
+    }
 
-        // Icon + message + action centre as one unit within the space left of the close button (when
-        // Dismissible) rather than the full strip — so the group never has to fight the close button
-        // for room, and both this paint pass and PerformLayout's action placement agree on RightBound.
-        float rightBound = RightBound;
-        float safeWidth = System.Math.Max(0f, rightBound - contentArea.X);
-        float groupX = contentArea.X + System.Math.Max(0f, (safeWidth - groupW) / 2f);
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        var place = Place();
+        bool spread = _arrangement == BannerArrangement.Spread;
 
-        if (icon is { } kind)
+        // A Spread action that leaves no room for the icon or the message is the only thing in the row.
+        if (EffectiveIcon is { } kind && (!spread || place.IconX + IconGlyph <= place.MessageRight))
         {
             var iconColor = _variant.Colors(Tokens) is { } set ? ThemeTokens.SubtleForegroundFor(set) : Tokens.ForegroundMuted;
             float iconY = contentArea.Y + (contentArea.Height - IconGlyph) / 2f;
-            IconPainter.Stroke(ctx, kind, groupX, iconY, IconGlyph, iconColor);
+            IconPainter.Stroke(ctx, kind, place.IconX, iconY, IconGlyph, iconColor);
         }
 
-        if (!string.IsNullOrEmpty(Text))
+        if (!string.IsNullOrEmpty(Text) && (!spread || place.TextWidth > 0))
         {
-            float textX = groupX + lead;
-            float drawnW = System.Math.Min(textW, System.Math.Max(0f, rightBound - textX));
             ctx.DrawText(
                 Text,
                 Tokens.FontFamily,
                 Tokens.FontSizeSm,
                 fontStyle: 0,
                 Tokens.Foreground,
-                textX,
+                place.TextX,
                 contentArea.Y,
-                drawnW,
+                place.TextWidth,
                 contentArea.Height,
                 hAlign: 0,
-                vAlign: 1
+                vAlign: 1,
+                trim: place.Trims
             );
         }
 
         if (Dismissible)
             PaintClose(ctx, CloseRect(), Tokens.Foreground);
+
+        _trimmedMessageArea = place.Trims ? new Rectangle(LeftBound, 0, (int)place.MessageRight - LeftBound, Height) : null;
+        SyncMessageTooltip(); // a resize or a new text can trim the message under a resting pointer
     }
 
     private void PaintClose(IDrawingContext ctx, Rectangle r, Color glyph)
@@ -282,6 +363,8 @@ public class Banner : Panel
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        _pointer = Enabled ? new Point(x, y) : null; // a disabled control hears no leave
+        SyncMessageTooltip();
         bool over = Dismissible && Contains(CloseRect(), x, y);
         Cursor = over ? CursorType.Hand : CursorType.Arrow;
         if (over != _closeHover)
@@ -294,11 +377,58 @@ public class Banner : Panel
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        _pointer = null;
+        SyncMessageTooltip();
         if (_closeHover)
         {
             _closeHover = false;
             Invalidate();
         }
+    }
+
+    protected override void OnDisabled()
+    {
+        base.OnDisabled();
+        _pointer = null;
+        SyncMessageTooltip();
+    }
+
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        _messageTooltip?.Dispose();
+        _messageTooltip = null;
+    }
+
+    /// <summary>
+    /// Points the tooltip at the banner while the pointer is on a message the last paint trimmed, and detaches it
+    /// otherwise. A new text attaches it again, since an open popup never reads its text again.
+    /// </summary>
+    private void SyncMessageTooltip()
+    {
+        bool hosted = MessageTooltipWithoutWindowForTest || FindOwnerWindow() is { Handle: not 0 };
+        if (!hosted || _trimmedMessageArea is not { } area || _pointer is not { } p || !Contains(area, p.X, p.Y))
+        {
+            if (_messageTooltip is not null)
+                _messageTooltip.Target = null;
+            return;
+        }
+
+        _messageTooltip ??= new MessageTooltip { HwndFreeOpenForTest = MessageTooltipWithoutWindowForTest };
+        if (ReferenceEquals(_messageTooltip.Target, this) && _messageTooltip.Text == Text)
+            return;
+
+        _messageTooltip.Target = null;
+        _messageTooltip.Text = Text;
+        _messageTooltip.Target = this;
+        _messageTooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+    }
+
+    // Closes without the leave fade: a tooltip opened again while its window fades out would reuse that window, at
+    // the previous place and width.
+    private sealed class MessageTooltip : Tooltip
+    {
+        protected override bool AnimateTransitions => false;
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -312,10 +442,7 @@ public class Banner : Panel
         }
     }
 
-    // Position the trailing action (if any) as the last member of the centered icon+message+action
-    // group (design-system.md Banner anatomy). The self-painted icon/text/close glyph are laid out in
-    // OnPaintContent using the identical RightBound/GroupLeadWidth/MeasuredTextWidth formulas; only the
-    // hosted action control needs arranging here.
+    // Only the hosted action needs arranging here; the icon, the message and the close glyph are painted.
     public override void PerformLayout()
     {
         _actionWidth = 0;
@@ -323,23 +450,19 @@ public class Banner : Panel
             return;
 
         int rightBound = RightBound;
-        int leftBound = Padding.Left + (int)System.MathF.Ceiling(BorderInset.Left);
-        // Cap the width so the action never starves the text (half the row) nor overruns the safe zone
-        // (left padding, or the close button, on a narrow/dismissible banner).
-        int maxWidth = System.Math.Min(Width / 2, System.Math.Max(0, rightBound - leftBound));
+        int leftBound = LeftBound;
+        // The action never overruns the safe zone (left padding, or the close button, on a narrow/dismissible banner).
+        // Centered also caps it at half the row, so it never starves the message; Spread trims the message instead.
+        int maxWidth = System.Math.Max(0, rightBound - leftBound);
+        if (_arrangement == BannerArrangement.Centered)
+            maxWidth = System.Math.Min(Width / 2, maxWidth);
 
         var sz = action.Measure(new Layout.Size(Width, Height));
         int aw = System.Math.Min(sz.Width, maxWidth);
         int ah = System.Math.Min(sz.Height, Height);
         _actionWidth = aw;
 
-        float lead = GroupLeadWidth;
-        float textW = MeasuredTextWidth();
-        float groupW = lead + textW + (aw > 0 ? ActionGap + aw : 0);
-        float safeWidth = System.Math.Max(0f, rightBound - leftBound);
-        float groupX = leftBound + System.Math.Max(0f, (safeWidth - groupW) / 2f);
-
-        int ax = (int)System.MathF.Round(groupX + lead + textW + ActionGap);
+        int ax = (int)System.MathF.Round(Place().ActionX);
         ax = System.Math.Clamp(ax, leftBound, System.Math.Max(leftBound, rightBound - aw));
         int ay = (Height - ah) / 2;
         action.ArrangeOverride(new Rectangle(ax, ay, aw, ah));

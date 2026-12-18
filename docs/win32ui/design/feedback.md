@@ -122,7 +122,11 @@ section-local messages (use `Alert`), for transient confirmations (use `Toast`),
   chrome on the other three edges.
 - Content group, horizontally centered as a unit: 16px variant icon, `SpacingSm` gap, single-line message text (Body
   13px / 400), `SpacingMd` gap, optional inline action.
-- Inline action: either a link-style button (underlined on hover) or a `CellSm` outline button; exactly one.
+- `Arrangement="Spread"` (opt-in, for a message with several actions) splits the group: icon and message at the left
+  content edge, the action at the right one or left of the dismiss button, at least `SpacingMd` between them. The action
+  keeps its width; a message too long for the rest ends with an ellipsis and shows whole in a tooltip.
+- Inline action: either a link-style button (underlined on hover) or a `CellSm` outline button; exactly one. Only a
+  `Spread` banner holds more: one `Inline` of `CellSm` buttons, `SpacingMd` apart.
 - Dismiss button: 24×24 (`CellSm`) icon button pinned to the right edge, inset `SpacingSm`, shown only when
   `Dismissible`.
 - The banner **pushes** the page content down; it never overlays it.
