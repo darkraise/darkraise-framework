@@ -288,9 +288,15 @@ public sealed class SfntTests
     }
 
     [Fact]
-    public void A_font_without_outlines_is_unsupported()
+    public void A_font_without_outlines_loads_with_metrics_and_no_outline()
     {
-        Assert.Throws<UnsupportedFormatException>(() => Load(new SfntBuilder().Remove("glyf")));
+        FontFace face = Load(new SfntBuilder().Remove("glyf"));
+        FontInstance instance = face.DefaultInstance;
+
+        Assert.Equal(FontFormat.NoOutlines, face.Format);
+        Assert.Equal([500f, 500f], [instance.GetAdvanceWidth(0), instance.GetAdvanceWidth(1)]);
+        Assert.Null(instance.GetOutline(0, new OutlineRecorder()));
+        Assert.Null(instance.GetOutline(1, new OutlineRecorder()));
     }
 
     [Fact]

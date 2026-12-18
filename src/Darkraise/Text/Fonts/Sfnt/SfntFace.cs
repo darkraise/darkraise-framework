@@ -109,7 +109,9 @@ internal sealed class SfntFace : FaceData
             description.Format == FontFormat.TrueType
                 ? TrueTypeGlyphs.Load(directory, description.Head, glyphs, horizontal, vertical, variations?.Outlines, context)
                 : null;
-        CffFont? cff = trueType is null ? LoadCff(directory, description.Format, glyphs, context) : null;
+        CffFont? cff = description.Format is FontFormat.Cff or FontFormat.Cff2
+            ? LoadCff(directory, description.Format, glyphs, context)
+            : null;
         VorgTable? origins = SfntDescription.Optional(
             directory,
             SfntTag.Vorg,

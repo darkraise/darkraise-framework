@@ -27,7 +27,8 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 ## What it reads
 
 - TrueType and OpenType fonts (`glyf`, `CFF ` and `CFF2` outlines) and their collections (`.ttc`, `.otc`). A font
-  without one of those outline tables, such as a bitmap-only one, is refused with `UnsupportedFormatException`.
+  without one of those outline tables, such as a bitmap-only one, loads as `FontFormat.NoOutlines`: its glyphs have
+  their metrics, and `GetOutline` returns null for each.
 - `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`, and of a
   variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`. Every other table is handed out as bytes by
   `FontFace.TryGetTable`.

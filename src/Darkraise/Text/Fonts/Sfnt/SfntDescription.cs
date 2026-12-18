@@ -90,5 +90,5 @@ internal sealed record SfntDescription(
         directory.Has(SfntTag.Cff2) ? FontFormat.Cff2
         : directory.Has(SfntTag.Cff) ? FontFormat.Cff
         : directory.Has(SfntTag.Glyf) ? FontFormat.TrueType
-        : throw new UnsupportedFormatException("The font has no glyf, CFF or CFF2 outline table.");
+        : FontFormat.NoOutlines;
 }
