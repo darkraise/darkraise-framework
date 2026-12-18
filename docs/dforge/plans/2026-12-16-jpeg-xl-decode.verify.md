@@ -1,6 +1,6 @@
 # Verification: JPEG XL decode
 
-**Plan:** `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` · **Head:** `9de929375` (reviewed at `94096b38f`; fixes after it: see Review) · **Date:** 2026-12-18
+**Plan:** `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` · **Head:** `1076601fe` (reviewed at `94096b38f`; fixes after it: see Review) · **Date:** 2026-12-18
 
 ## Choices made for the owner
 
@@ -21,7 +21,7 @@ Checked against the code: `AREA_LIMITS` in `tools/conformance/jxl_generate.py` h
 
 | # | Asked | Result | Evidence or what is missing |
 |---|---|---|---|
-| 1 | VarDCT decode | done and checked | Release test line below (commit and nightly corpora): `JxlVarDctConformanceTests`, `JxlFilterConformanceTests`, `JxlColourConformanceTests`, `JxlFeatureConformanceTests` pass, every row within its limits (owner choices 2 and 4). LF frames of non-XYB images and modular YCbCr frames decode (P03-F2); subsampled modular YCbCr is built but has no reference file (owner choice 8) |
+| 1 | VarDCT decode | done and checked | Release test line below (commit and nightly corpora): `JxlVarDctConformanceTests`, `JxlFilterConformanceTests`, `JxlColourConformanceTests`, `JxlFeatureConformanceTests` pass, every row within its limits (owner choices 2 and 4). LF frames of non-XYB images, gray ones included (N1, row `synth-lf-frame-gray`), and modular YCbCr frames decode (P03-F2); subsampled modular YCbCr is built but has no reference file (owner choice 8) |
 | 2 | Modular decode | done and checked | `JxlModularCoreConformanceTests`, `JxlModularConformanceTests` pass: lossless rows exact, the rest within limits; effort 2's gradient table and float32 rows added in Verify (P05-F1) |
 | 3 | Animation | done and checked | `JxlAnimationConformanceTests` (frames, crops, blending, `blendmodes`, `cmyk_layers`), `JxlIdentifyTests` (frame count, delays, and since Verify the loop count: row `synth-animation-loops`, 3 loops; it fails with a wrong recorded count) |
 | 4 | Alpha and extra channels | done and checked | `JxlExtraChannelTests`, the area runner's extra-channel planes, spot colours rendered; since Verify the runner checks every delivered frame's `AlphaMode` (premultiplied on `alpha_premultiplied`, straight on every other alpha row) |
@@ -43,10 +43,11 @@ Checked against the code: `AREA_LIMITS` in `tools/conformance/jxl_generate.py` h
 | 1 Branch contains master | `git merge-base --is-ancestor master HEAD` | pass | 1 s |
 | 3 Conformance pending | `python3 tools/gates/conformance_pending.py` | pass ("no format touched") | 1 s |
 | 12 Ratchet held | `python3 tools/gates/ratchet_held.py` | pass (base `46a89b3`) | 1 s |
-| Test line | `DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core -c Release "…JpegXl\|…Jxl\|…Fuzz\|…ServingTarget\|…CodecDocumentation\|…PortedFileHeader\|…ModuleGuard\|…SimdGuard\|…CheckRegistry\|…CodecRegistry\|…Serving.ServeBudget\|…Notices\|…Imaging.Tests.Metadata"` | 25,799 of 25,804 passed, 2 skipped (two damaged metadata files no codec decodes), framework host 11 of 11; failed: the two known failures below and the Timing test (row 7b) | about 4 min |
+| Test line | `DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core -c Release "…JpegXl\|…Jxl\|…Fuzz\|…ServingTarget\|…CodecDocumentation\|…PortedFileHeader\|…ModuleGuard\|…SimdGuard\|…CheckRegistry\|…CodecRegistry\|…Serving.ServeBudget\|…Notices\|…Imaging.Tests.Metadata"` | on `575cf1211`: 25,805 of 25,811 passed, 2 skipped (two damaged metadata files no codec decodes), framework host 11 of 11; failed: the two known failures below, the Timing test (row 7b) and once `ServeBudgetTests.Resampling_bound_covers_its_rentals` (Lanczos3, "the meter saw nothing"), which passed with its whole class on the rerun | about 4 min |
+| JPEG XL rows on the head | the same line narrowed to `ServeBudgetTests` and the JPEG XL area runners, limits, cancellation, uninitialised and `jxl-decode` target classes, on `1076601fe` | pass: 296 of 296 | about 2 min |
 | Timing test alone | `…"FullyQualifiedName~JxlDecodeTargetTests.Worst_seed_runs_within_the_bound"` | fail: 4,470, 4,485 and 4,639 ms; 4,495 ms at `94096b38f`; passes after the budget test | 8 s |
-| NativeAOT (local) | `dotnet publish tests/Darkraise.AotTests … -r linux-x64`; `darkraise-aot --expect v128` | pass: no warning, 212 passed | about 6 min |
-| Tool tests touched | `python3 tools/tool-tests.py tools/tests/test_conformance_values.py tools/tests/test_workflows.py tools/tests/test_fuzz_floor.py tools/tests/test_conformance_pending.py` | pass: 95 tests | 2 s |
+| NativeAOT (local) | `dotnet publish tests/Darkraise.AotTests … -r linux-x64`; `darkraise-aot --expect v128` | on `1076601fe`: pass, no warning, 212 passed | about 6 min |
+| Tool tests touched | `python3 tools/tool-tests.py tools/tests/test_conformance_values.py tools/tests/test_workflows.py tools/tests/test_fuzz_floor.py tools/tests/test_conformance_pending.py` | on `1076601fe`: pass, 95 tests | 2 s |
 | 7, 8 Untrusted input, documentation | review | 7: fail in review, pass after the fixes; 8: pass | — |
 | 2 No new project, 5 Push run (with 15, 16), 13 Scene budgets | `tools/ci-wait.sh --event push`; `scene_budgets.py` | on CI: the owner pushes | — |
 | 4 Fuzz floor | `tools/fuzz/run.py take`; `fuzz_floor.py` | on CI: `jxl-decode`, `jxl-jbrd` and the voided `jxl-header`, `metadata-read`, `metadata-rewrite`, `xmp`, `serving` campaigns not run | — |
@@ -60,4 +61,61 @@ None: the plan has no `UI` acceptance line.
 
 ## Review
 
-(to write: the review of `aa1269514..94096b38f` in eleven parts plus a gate 7/8 reviewer, the judge's rulings, every fix with its commit and the judge's confirmation, then the 33 open Lows; source: `2026-12-16-jpeg-xl-decode.review.md`)
+**Panel.** The diff `aa1269514..94096b38f` was reviewed in eleven parts (bitstream and container; codec surface,
+colour and SIMD; frames; splines, patches, noise and render; modular; VarDCT decoding; VarDCT transforms; JPEG
+reconstruction; AOT checks, test support and fuzz targets; the codec's tests; tools, workflows and documentation),
+plus one reviewer for gates 7 and 8. The findings with their evidence are in
+`docs/dforge/plans/2026-12-16-jpeg-xl-decode.review.md`.
+
+**Rulings (dforge:judge-opus).** All 61 findings were confirmed and none refuted. After merging duplicates, 56 remain:
+5 High, 14 Medium, 37 Low. The judge raised P04-F2 to High (stock cjxl gray output decoded to wrong pixels) and
+lowered P02-F2, P06-F1, P09-F2 and G-F2 to Low. Gate 7 (untrusted input) failed in review; gate 8 (documentation)
+passed.
+
+**Fixed in Verify.** Every High and every Medium has a fix commit:
+
+| Finding | Severity | Fix | Commit |
+|---|---|---|---|
+| P04-F2 with P03-F4, P04-F1 | High | gray frames cut to one plane; blending reads a one-plane slot | `a44eede3e`, rows `df709f4d2` |
+| P03-F1 | High | LF frames default the extra channels' upsampling | `d7fef9d80` |
+| P05-F1 | High | the gradient-only tree's clamped 64-bit property | `bcc6adf94` |
+| P01-F1 with P06-F4, P05-F2, P01-F2 | High | histograms, coefficient orders, raw quant tables and reference rows charged; prefix codes over 32,768 refused | `de47ca810` |
+| P02-F1 | Medium | `DecodeFrames` starts at `DecodeRequest.Frame` | `7a7edd482` |
+| P03-F2 | Medium | LF frames of non-XYB images and modular YCbCr frames decode (owner choice 8 for subsampled YCbCr) | `bd64c4763` |
+| P06-F2 | Medium | chroma AC contexts read the quant field at the channel's block | `871e28a7f` |
+| P08-F2 | Medium | jbrd ICC segments from an enumerated encoding's profile | `3ab99b614` |
+| P04-F4 | Medium | spline row index by counting sort, charged, with a checkpoint | `32c588111` |
+| P08-F1 (G-F1) | Medium | token checked between jbrd segments and in the bundle's loops | `a9fa385bf` |
+| P09-F1 | Medium | the SIMD guard counts JPEG XL and AV1 lanes at their widths | `6fd6cf21f` |
+| P09-F3 | Medium | `jxl-decode`'s oracle requires whole deliveries | `5c038be25` |
+| P10-F1 | Medium | PQ and HLG profiles compared under D6 in the area runner | `d616b936d` |
+| P10-F3 | Medium | the area runner checks every frame's `AlphaMode` | `7047ae3f1` |
+| P10-F2 | Medium | loop counts recorded and checked | `5173c187e` |
+| P10-F4 | Medium | `GlobalSymbols` checks; rows for every D11 loop | `ac66f6b16` |
+| P10-F5 | Medium | MA tree overflow is a limit; one-past rows for every D10 bound | `9de929375` |
+
+**First confirmation (dforge:judge-opus, `94096b38f..9de929375`).** 15 fixed and 4 partial: P01-F1, P03-F2, P04-F4
+and P05-F2 had no test that fails without their code, and lifting P03-F2's refusal opened a new High, N1 (a gray image
+without XYB that has an LF frame crashed). The judge also found three new Lows: N2, N3 and N4.
+
+**Second round (`0dba4374d..`).**
+- N1 is fixed (`846379300`). Its row `synth-lf-frame-gray` threw IndexOutOfRangeException before the fix and matches
+  djxl after it.
+- P04-F4 and N4 are closed by tests (`027dda4b0`).
+- P05-F2 is closed by a test (`575cf1211`).
+- The two budget tests were checked by mutation: each fails with its charge removed.
+- The second confirmation (dforge:judge-opus) marked all four fixed. It found one new Low, N5: the gray LF plane was
+  copied to three after the frame's noise, splines and Gaborish ran, where libjxl copies before them. N5 is fixed
+  (`1076601fe`), but only by reading, since no encoder writes such a frame.
+
+**Open.**
+- P01-F1: no test fails if a call site drops its `charge:`.
+- New Lows N2 and N3:
+  - N2: histogram charges are never released, so a long valid animation can exceed serving's 64 MiB.
+  - N3: three entropy codes are still uncharged (up to about 6.7 MB for the ICC stream).
+- The 33 Lows still open: P01-F3, P01-F4, P01-F6, P02-F2, P02-F3, P02-F4, P02-F5, P02-F6 (with G-F6), P03-F3 (with
+  G-F8), P04-F3, P04-F5, P04-F6, P05-F4, P05-F5, P06-F1, P06-F3, P06-F5, P08-F3, P08-F4, P09-F2, P09-F4, P09-F5, P09-F6,
+  P10-F6, P10-F7, P11-F1, P11-F2, P11-F3, P11-F4, G-F2, G-F4, G-F5, G-F7. Each is listed with its evidence in the
+  review file.
+- None of them breaks a valid file that cjxl writes. They are mostly missing caps or cancellation checks on hostile
+  input, refusals that differ from libjxl's, and test or documentation gaps. G-F2 waits on the CI campaigns (row 7b).

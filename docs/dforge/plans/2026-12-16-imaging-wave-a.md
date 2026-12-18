@@ -208,7 +208,7 @@ Delivers: as `2026-12-16-jpeg-xl-decode.md` phase 13 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` phase 13 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 37: JPEG XL Verify
+### Phase 37: JPEG XL Verify (done)
 Delivers: asked 2 for `2026-12-16-jpeg-xl-decode.md` · Changes: `docs/dforge/plans/2026-12-16-jpeg-xl-decode.verify.md`
 - dforge:verifying on `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md` (D3).
 - Check: the report exists and gives every asked item of that plan a row.
@@ -354,3 +354,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 37 · session 38 · JPEG XL Verify: eight more findings fixed (`bd64c4763`..`d616b936d`), owner choice 8 logged in the JPEG XL plan; the Verify continues from handoff 54.
 - 2026-12-18 · phase 37 · session 39 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 37 · session 39 · JPEG XL Verify: the last four Mediums fixed (`7047ae3f1`..`9de929375`), the fix diff judged (one new High, N1, to fix), report drafted; the Verify continues from handoff 55 in session 40, phase 38 moving one session later within the run's spare sessions.
+- 2026-12-18 · phase 37 · session 40 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 37 · session 40 · done: `docs/dforge/plans/2026-12-16-jpeg-xl-decode.verify.md`; review fixes `a44eede3e`..`1076601fe` (N1, the gray LF frame, and N5 found by the judge's confirmations, both fixed; P04-F4, P05-F2 and N4 closed by tests); owner choice 8 (subsampled modular YCbCr built, unreferenced) is in the JPEG XL plan's Log; the JPEG XL plan stays open until the owner accepts its report. Phase 38 starts in the next session.
