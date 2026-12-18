@@ -327,3 +327,27 @@ None. Checked and cleared: FitClusters' `ends` cannot be empty (a line's end is 
 ## Gate 7 after the fixes
 
 Pass on the review evidence: every High and Medium unbounded-work finding (P03-F1, P05-F2, P05-F3, P06-F1, P07-F1, P08-F1) is fixed, so each shaping loop the review named is now charged to MaxOperationFactor and reaches a token check, and the conformance theory still passes. The exception-type clause still rests on gate 4's campaigns, which have not run. Open Medium findings outside gate 7's code clauses: P07-F2 (PARTIAL), P09-F4 (NOT FIXED), P09-F5 (PARTIAL), all test gaps.
+
+## Confirmation of the test-gap fix (dforge:judge-opus, `8faecb959`)
+
+Read only, no run (the builder's evidence: the 32 rows of `ShapingWorkTests` and `ShapingLimitsTests` pass; with the
+six charges reverted together, the CFF bounds pair, the cursive walk cut at 1,000 links, `ShapingBuffer.Sort`, the
+Khmer pre-base move, the `stch` copies and the Indic would-substitute query, exactly the six new or reworked rows fail).
+
+P07-F2 FIXED — Myanmar: the sort charges about 4n² (4e8 at n = 10,000) against a cap of 30,001 x 4,096, and at the
+Characters level MergeClusters charges nothing; Khmer: the move charges 1 + (i - start) = 80,002, the text's length,
+and the two syllables otherwise cost the same, so E fails at `least` and passes at `least + 1`; `stch`: after positioning
+the right-to-left buffer is in visual order, the context walk covers the ten BETHs (600,000 units, about 600,000 copies)
+against the 65,536 minimum cap, with the glyph cap lifted; Indic: 'dev2' selects the Indic shaper, each KA charges
+2 x 1,000 would-substitute operations (200,000, the cap) and applying blwf's 1,000 lookups over 100 glyphs pushes it over.
+P09-F4 FIXED — `square` and `steps` differ only in outline length; every other metric read charges a flat unit, so
+without the bounds charge `square`'s least cap also passes `steps`. Only the `SfntFace` path is exercised.
+P09-F5 FIXED — lookup 0 attaches each a to the next at y -1; lookup 1 attaches the first a to b at +10, the reversal walks
+65,534 links and sets each later a to +1 pointing back; the forward pass gives 9 + i, the expected array. A walk cut at
+1,000 links leaves forward chains at -1, so the row fails.
+
+New findings:
+- Low `src/Darkraise/Text/Fonts/Sfnt/SfntInstance.cs:163`: no row covers the variable-instance CFF bounds charge
+  (`DefaultInstance` of a non-variable font is `SfntFace`); a CFF2 instance at a non-default location would cover it.
+- Low `tests/Darkraise.Tests/Shaping/LayoutTables.cs:5`: the edited comment passes the 130-column width (rewrapped in
+  the next commit); `Table(string script, …)` does not check the tag is 4 bytes, so a wrong-length tag shifts every offset.
