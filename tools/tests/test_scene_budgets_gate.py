@@ -64,7 +64,14 @@ def reaching_files(root):
                 members.add(declared.group(1))
                 grown = True
     reaching = {}
-    checked = cs_files(root / "src/Darkraise.Win32UI", ("Imaging",))
+    win32 = root / "src/Darkraise.Win32UI"
+    # The WebView and its builder draw pages whose images the engine decodes; no fixed scene shows one (webview plan,
+    # decision 9).
+    checked = [
+        path
+        for path in cs_files(win32, ("Imaging",))
+        if not path.relative_to(win32).as_posix().startswith(("Controls/Web/", "Builder/WebViewBuilder.cs"))
+    ]
     checked += cs_files(root / "tests/Darkraise.Win32UI.Scenes", ())
     for path in checked:
         names = named_members(path.read_text(encoding="utf-8", errors="replace"), members)
