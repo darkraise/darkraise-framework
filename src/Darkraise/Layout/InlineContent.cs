@@ -165,6 +165,9 @@ internal sealed class InlineContent
             {
                 _at = index;
                 char raw = source[index];
+                // A CRLF pair is one line break: the parser keeps both characters, which HTML reads as a single LF.
+                if (raw == '\r' && index + 1 < source.Length && source[index + 1] == '\n')
+                    continue;
                 char c = raw == '\r' ? '\n' : raw;
                 if (c == '\n' && keepNewlines)
                 {

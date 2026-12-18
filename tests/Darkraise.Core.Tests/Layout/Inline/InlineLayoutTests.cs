@@ -23,6 +23,19 @@ public sealed class InlineLayoutTests
         Assert.Equal(width, layout.BorderBox(document.GetElementById("d")!)!.Value.Width);
     }
 
+    [Theory]
+    [InlineData("pre", 3)]
+    [InlineData("pre-wrap", 3)]
+    [InlineData("pre-line", 3)]
+    [InlineData("normal", 1)]
+    public void A_windows_line_ending_is_one_line_break(string whiteSpace, int lines)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=a style='font-size:10px;line-height:10px;white-space:{whiteSpace}'>a\r\nb\r\nc</div></body>"
+        );
+        Assert.Equal(lines * 10f, layout.BorderBox(document.GetElementById("a")!)!.Value.Height);
+    }
+
     [Fact]
     public void Text_overflow_marks_the_first_character_past_the_ellipsis()
     {

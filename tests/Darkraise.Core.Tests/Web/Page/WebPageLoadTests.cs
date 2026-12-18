@@ -34,9 +34,9 @@ public sealed class WebPageLoadTests
             Assert.Equal(
                 [
                     path,
-                    Path.Combine(folder.Path, "css/main.css"),
+                    Path.Combine(folder.Path, "css", "main.css"),
                     Path.Combine(folder.Path, "extra.css"),
-                    Path.Combine(folder.Path, "css/parts/a.css"),
+                    Path.Combine(folder.Path, "css", "parts", "a.css"),
                 ],
                 loader.Calls.Select(call => call.Location)
             );
