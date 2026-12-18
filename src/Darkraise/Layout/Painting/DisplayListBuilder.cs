@@ -1056,7 +1056,14 @@ internal sealed class DisplayListBuilder
                 DisplayRect destination = content;
                 if (_context.ImageSizes?.Invoke(element) is { Width: > 0, Height: > 0 } natural)
                     destination = ObjectFit(style, content, natural);
-                _items.Add(new ImageItem(element, source, destination, content, style.Interpolation()));
+                _items.Add(
+                    new ImageItem(element, source, destination, content, style.Interpolation())
+                    {
+                        AltText = element.GetAttributeValue("alt"),
+                        AltFont = _context.FontOf(style).Handle,
+                        AltColor = DisplayColor.Of(style.Color),
+                    }
+                );
                 break;
             // An inline svg is drawn by the page's image store from its serialized subtree, over its content box.
             case ReplacedKind.Svg when element is not null:
@@ -1075,14 +1082,13 @@ internal sealed class DisplayListBuilder
             case ReplacedKind.Color:
             case ReplacedKind.Progress:
             case ReplacedKind.Meter:
-                DisplayColor accent =
-                    style.Get(PaintStyles.AccentColor) is CssColorValue
-                        ? style.Color(PaintStyles.AccentColor)
-                        : DisplayColor.Of(style.Color);
+                bool accentSet = style.Get(PaintStyles.AccentColor) is CssColorValue;
+                DisplayColor accent = accentSet ? style.Color(PaintStyles.AccentColor) : DisplayColor.Of(style.Color);
                 FieldPaint? field = element is null ? null : _context.Fields?.Invoke(element);
                 _items.Add(
                     new FormFieldItem(element, FieldKind(box.Replaced), content, accent)
                     {
+                        HasAccentColor = accentSet,
                         IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
                         IsDisabled = element?.HasAttribute("disabled") == true,
                         Value = field?.Fraction ?? 0,

@@ -1,0 +1,144 @@
+using System.Globalization;
+using Darkraise.Layout.Painting;
+using Darkraise.Win32UI.Graphics;
+using Color = Darkraise.Win32UI.Graphics.Color;
+using CornerRadius = Darkraise.Win32UI.Graphics.CornerRadius;
+
+namespace Darkraise.Win32UI.Controls.Web;
+
+// The parts of form controls CSS does not draw, after Chromium's light and dark control themes (D14): check marks,
+// radio dots, range tracks and thumbs, select arrows, progress and meter fills, colour swatches. The value text of
+// fields and selects is drawn as runs after the item.
+internal sealed partial class DisplayListPainter
+{
+    private static readonly Color LightAccent = new(0, 117, 255);
+    private static readonly Color DarkAccent = new(153, 200, 255);
+    private static readonly Color MeterGreen = new(16, 124, 16);
+
+    private Color FieldBackground => _dark ? new Color(59, 59, 59) : Color.White;
+
+    private Color FieldBorder => _dark ? new Color(133, 133, 133) : new Color(118, 118, 118);
+
+    private Color TrackFill => _dark ? new Color(59, 59, 59) : new Color(239, 239, 239);
+
+    private Color TrackBorder => _dark ? new Color(133, 133, 133) : new Color(178, 178, 178);
+
+    private void PaintField(IDrawingContext context, FormFieldItem field)
+    {
+        DisplayRect r = field.Bounds;
+        if (r.IsEmpty)
+            return;
+        Color accent =
+            field.HasAccentColor ? ToColor(field.Accent)
+            : _dark ? DarkAccent
+            : LightAccent;
+        if (field.IsDisabled)
+            accent = Faded(FieldBorder);
+        switch (field.Kind)
+        {
+            case FormFieldKind.CheckBox:
+                PaintCheckBox(context, r, field.IsChecked, accent, field.IsDisabled);
+                break;
+            case FormFieldKind.Radio:
+                PaintRadio(context, r, field.IsChecked, accent, field.IsDisabled);
+                break;
+            case FormFieldKind.Range:
+                PaintRange(context, r, field.Value, accent, field.IsDisabled);
+                break;
+            case FormFieldKind.Select:
+                PaintArrow(context, r, ToColor(field.Accent));
+                break;
+            case FormFieldKind.Progress:
+                PaintBar(context, r, field.Value, accent);
+                break;
+            case FormFieldKind.Meter:
+                PaintBar(context, r, field.Value, field.HasAccentColor ? accent : MeterGreen);
+                break;
+            case FormFieldKind.Color:
+                PaintSwatch(context, r, field.Text);
+                break;
+        }
+    }
+
+    private static Color Faded(Color color) => color with { A = (byte)(color.A * 0.45f) };
+
+    private void PaintCheckBox(IDrawingContext context, DisplayRect r, bool isChecked, Color accent, bool disabled)
+    {
+        var corners = new CornerRadius(2, 2, 2, 2);
+        if (!isChecked)
+        {
+            context.FillRoundedRect(r.X, r.Y, r.Width, r.Height, corners, disabled ? Faded(FieldBackground) : FieldBackground);
+            context.DrawRoundedRect(r.X, r.Y, r.Width, r.Height, corners, disabled ? Faded(FieldBorder) : FieldBorder, 1);
+            return;
+        }
+        context.FillRoundedRect(r.X, r.Y, r.Width, r.Height, corners, accent);
+        using IPathBuilder mark = context.CreatePath();
+        mark.MoveTo(r.X + r.Width * 0.22f, r.Y + r.Height * 0.52f);
+        mark.LineTo(r.X + r.Width * 0.42f, r.Y + r.Height * 0.72f);
+        mark.LineTo(r.X + r.Width * 0.78f, r.Y + r.Height * 0.3f);
+        context.StrokePath(mark, _dark ? new Color(59, 59, 59) : Color.White, Math.Max(1.5f, r.Width / 6.5f), 0, 1);
+    }
+
+    private void PaintRadio(IDrawingContext context, DisplayRect r, bool isChecked, Color accent, bool disabled)
+    {
+        float size = Math.Min(r.Width, r.Height);
+        float x = r.X + (r.Width - size) / 2;
+        float y = r.Y + (r.Height - size) / 2;
+        if (!isChecked)
+        {
+            context.FillEllipse(x, y, size, size, disabled ? Faded(FieldBackground) : FieldBackground);
+            context.DrawEllipse(x + 0.5f, y + 0.5f, size - 1, size - 1, disabled ? Faded(FieldBorder) : FieldBorder, 1);
+            return;
+        }
+        float ring = Math.Max(1, size * 0.15f);
+        float dot = size * 0.3f;
+        context.FillEllipse(x, y, size, size, accent);
+        context.FillEllipse(x + ring, y + ring, size - 2 * ring, size - 2 * ring, FieldBackground);
+        context.FillEllipse(x + dot, y + dot, size - 2 * dot, size - 2 * dot, accent);
+    }
+
+    private void PaintRange(IDrawingContext context, DisplayRect r, float value, Color accent, bool disabled)
+    {
+        float thumb = Math.Min(16, r.Height);
+        float track = Math.Min(4, r.Height);
+        float trackY = r.Y + (r.Height - track) / 2;
+        float centre = r.X + thumb / 2 + Math.Clamp(value, 0, 1) * Math.Max(0, r.Width - thumb);
+        context.FillRoundedRect(r.X, trackY, r.Width, track, track / 2, disabled ? Faded(TrackFill) : TrackFill);
+        context.DrawRoundedRect(r.X, trackY, r.Width, track, track / 2, disabled ? Faded(TrackBorder) : TrackBorder, 1);
+        if (centre > r.X)
+            context.FillRoundedRect(r.X, trackY, centre - r.X, track, track / 2, accent);
+        context.FillEllipse(centre - thumb / 2, r.Y + (r.Height - thumb) / 2, thumb, thumb, accent);
+    }
+
+    private static void PaintArrow(IDrawingContext context, DisplayRect r, Color color)
+    {
+        float middle = r.Y + r.Height / 2;
+        float right = r.Right - 4;
+        using IPathBuilder arrow = context.CreatePath();
+        arrow.MoveTo(right - 8, middle - 2);
+        arrow.LineTo(right - 4, middle + 2);
+        arrow.LineTo(right, middle - 2);
+        context.StrokePath(arrow, color, 1.5f, 0, 1);
+    }
+
+    private void PaintBar(IDrawingContext context, DisplayRect r, float value, Color fill)
+    {
+        float radius = Math.Min(r.Height / 2, 4);
+        context.FillRoundedRect(r.X, r.Y, r.Width, r.Height, radius, TrackFill);
+        float width = r.Width * Math.Clamp(value, 0, 1);
+        if (width > 0)
+            context.FillRoundedRect(r.X, r.Y, width, r.Height, radius, fill);
+    }
+
+    private static void PaintSwatch(IDrawingContext context, DisplayRect r, string? value)
+    {
+        Color color = Color.Black;
+        if (
+            value is { Length: 7 }
+            && value[0] == '#'
+            && int.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb)
+        )
+            color = new Color((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        context.FillRectangle(r.X + 2, r.Y + 2, Math.Max(0, r.Width - 4), Math.Max(0, r.Height - 4), color);
+    }
+}

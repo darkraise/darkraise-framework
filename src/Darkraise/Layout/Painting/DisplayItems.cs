@@ -213,6 +213,17 @@ public sealed class ImageItem : DisplayItem
 
     /// <summary>How the pixels are sampled.</summary>
     public ImageInterpolation Interpolation { get; }
+
+    /// <summary>
+    /// The element's <c>alt</c> attribute, which a broken image shows beside its icon; null when the element has none.
+    /// </summary>
+    public string? AltText { get; init; }
+
+    /// <summary>The element's font, for <see cref="AltText"/>.</summary>
+    public FontHandle AltFont { get; init; }
+
+    /// <summary>The element's text colour, for <see cref="AltText"/>.</summary>
+    public DisplayColor AltColor { get; init; }
 }
 
 /// <summary>One shadow of <c>text-shadow</c>.</summary>
@@ -396,6 +407,12 @@ public sealed class FormFieldItem : DisplayItem
 
     /// <summary>The control's text colour, or its <c>accent-color</c> when one is set.</summary>
     public DisplayColor Accent { get; }
+
+    /// <summary>
+    /// Whether <see cref="Accent"/> comes from <c>accent-color</c>; when false a painter may use its own accent for the
+    /// checked and filled parts, as browsers do for <c>accent-color: auto</c>.
+    /// </summary>
+    public bool HasAccentColor { get; init; }
 
     /// <summary>Whether a checkbox or radio button is checked.</summary>
     public bool IsChecked { get; init; }

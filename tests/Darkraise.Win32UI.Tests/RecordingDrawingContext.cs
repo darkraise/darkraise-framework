@@ -7,8 +7,49 @@ namespace Darkraise.Win32UI.Tests;
 /// renderer transform-composition bugs only reproduce under the real composition order, so a
 /// simpler fake would silently pass broken code.
 /// </summary>
-internal sealed class RecordingDrawingContext : IDrawingContext
+internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextContext
 {
+    internal readonly record struct RecordedShape(
+        string Text,
+        string FontFamily,
+        float EmSize,
+        int FontStyle,
+        TextCluster[] Clusters
+    );
+
+    internal readonly record struct RecordedGlyphs(string Text, float X, float Baseline, Color Color, int Sequence);
+
+    /// <summary>Every <see cref="IShapedTextContext.Shape"/> call, in call order.</summary>
+    public List<RecordedShape> Shapes { get; } = [];
+
+    /// <summary>Every <see cref="IShapedTextContext.Draw"/> call, its origin through the current transform.</summary>
+    public List<RecordedGlyphs> ShapedDraws { get; } = [];
+
+    // Process-wide, because a painter may draw a run shaped on one recorder into another.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShapedText, string> ShapedTexts = new();
+
+    public ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters)
+    {
+        Shapes.Add(new RecordedShape(text, fontFamily, emSize, fontStyle, clusters.ToArray()));
+        float advance = 0;
+        foreach (TextCluster cluster in clusters)
+            advance += cluster.Advance;
+        var shaped = new ShapedText([], [], emSize * 0.8f, emSize * 0.2f, advance);
+        ShapedTexts.AddOrUpdate(shaped, text);
+        return shaped;
+    }
+
+    public void Draw(ShapedText text, float x, float baseline, Color foreground)
+    {
+        ObjectDisposedException.ThrowIf(text.IsDisposed, text);
+        var (tx, ty) = TransformPoint(x, baseline);
+        ShapedTexts.TryGetValue(text, out string? shapedText);
+        ShapedDraws.Add(new RecordedGlyphs(shapedText!, tx, ty, foreground, NextSequence()));
+    }
+
+    /// <summary>Path clips, each recorded as its transformed bounding box; they take part in <see cref="ClipDepth"/>.</summary>
+    public List<RecordedRect> PathClips { get; } = [];
+
     internal readonly record struct RecordedRect(
         string Op,
         float X,
@@ -48,7 +89,9 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float SrcH = 0f,
         BitmapInterpolation Interpolation = BitmapInterpolation.NearestNeighbor,
         float Opacity = 1f,
-        int Sequence = 0
+        int Sequence = 0,
+        byte[]? Pixels = null,
+        (float X, float Y, float W, float H)? ActiveClip = null
     );
 
     internal readonly record struct RecordedText(
@@ -319,6 +362,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
         Record("DrawLine", MathF.Min(x1, x2), MathF.Min(y1, y2), MathF.Abs(x2 - x1), MathF.Abs(y2 - y1), color, thickness);
 
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness, in DashStyle dash)
+    {
+        Dashes.Add(dash);
+        DrawLine(x1, y1, x2, y2, color, thickness);
+    }
+
     public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) =>
         Record("DrawEllipse", x, y, w, h, color, thickness);
 
@@ -503,7 +552,25 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         PopClip();
     }
 
-    public void SetClipPath(IPathBuilder path) { }
+    public void SetClipPath(IPathBuilder path)
+    {
+        if (path is not RecordingPath rp || rp.Points.Count == 0)
+            return;
+        float minX = float.MaxValue,
+            minY = float.MaxValue,
+            maxX = float.MinValue,
+            maxY = float.MinValue;
+        foreach (var (px, py) in rp.Points)
+        {
+            var (tx, ty) = TransformPoint(px, py);
+            minX = MathF.Min(minX, tx);
+            minY = MathF.Min(minY, ty);
+            maxX = MathF.Max(maxX, tx);
+            maxY = MathF.Max(maxY, ty);
+        }
+        PathClips.Add(new RecordedRect("SetClipPath", minX, minY, maxX - minX, maxY - minY, default, Sequence: NextSequence()));
+        PushClip(minX, minY, maxX - minX, maxY - minY);
+    }
 
     public void FillRoundedRectSides(
         float x,
@@ -568,6 +635,38 @@ internal sealed class RecordingDrawingContext : IDrawingContext
                 height,
                 Opacity: opacity,
                 Sequence: NextSequence()
+            )
+        );
+    }
+
+    public void DrawImageData(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    )
+    {
+        var (x0, y0) = TransformPoint(dx, dy);
+        var (x1, y1) = TransformPoint(dx + dw, dy + dh);
+        Images.Add(
+            new RecordedImage(
+                "DrawImageData",
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                width,
+                height,
+                Interpolation: interpolation,
+                Opacity: opacity,
+                Sequence: NextSequence(),
+                Pixels: bgraPremultiplied,
+                ActiveClip: ActiveClip
             )
         );
     }

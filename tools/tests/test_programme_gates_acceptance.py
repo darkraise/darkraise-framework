@@ -959,7 +959,10 @@ class NamespaceGuardAcceptance(unittest.TestCase):
 
         win32 = os.path.join(ROOT, "src", "Darkraise.Win32UI")
         scenes = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes")
-        scanned = list(cs_files(win32, {os.path.join(win32, "Imaging")})) + list(cs_files(scenes))
+        # Controls/Web holds the WebView, which draws pages whose images the engine decodes; no fixed scene shows one
+        # (webview plan, decision 9).
+        excluded = {os.path.join(win32, "Imaging"), os.path.join(win32, "Controls", "Web")}
+        scanned = list(cs_files(win32, excluded)) + list(cs_files(scenes))
         self.assertGreater(len(scanned), 100)
         self.assertTrue(any(p.startswith(scenes) for p in scanned))
         offenders = []
