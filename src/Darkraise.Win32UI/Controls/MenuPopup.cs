@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, IScaleVolatilePopup
+internal partial class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, IScaleVolatilePopup
 {
     /// <summary>
     /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
@@ -367,6 +367,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// </summary>
     public void CloseAll()
     {
+        HideItemTooltip();
         if (_parent is null)
         {
             _scrollbarPress = null;
@@ -410,6 +411,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     private void Teardown()
     {
+        HideItemTooltip();
         StopAnim();
         CancelSubmenuDwell();
         _leaving = false;
@@ -436,6 +438,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     {
         if (_leaving || Handle != IntPtr.Zero || _d2dManager is not null)
             Teardown();
+        _itemTooltip?.Dispose();
+        _itemTooltip = null;
         base.OnDisposing();
     }
 
@@ -1008,6 +1012,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         }
 
         _highlightedIndex = idx;
+        SyncItemTooltip();
         Invalidate();
 
         if (openSubmenu && idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
