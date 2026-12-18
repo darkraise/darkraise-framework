@@ -94,12 +94,28 @@ internal sealed class LocalResourceLoader : IResourceLoader
             FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
             if (info.LinkTarget is { } target)
             {
+                if (OperatingSystem.IsWindows() && MayNameDevice(target))
+                    return @"\\?\" + target;
                 string resolved = Path.GetFullPath(target, prefix);
                 return parts.Length == i + 1 ? resolved : Path.Combine([resolved, .. parts[(i + 1)..]]);
             }
             prefix = next;
         }
         return null;
+    }
+
+    // Whether a Windows link's target may be a device path: .NET drops the \??\ an absolute target starts with, so a link
+    // to \\?\GLOBALROOT\Device reads "GLOBALROOT\Device", as a relative one would, and a crafted link can hold an object
+    // manager path such as \Device\Mup\server\share. Only drive paths, . and .. are surely neither; a target with two
+    // leading separators is left to RefusalOf.
+    internal static bool MayNameDevice(string target)
+    {
+        string normalized = target.Replace('\\', '/');
+        if (normalized.StartsWith("//", StringComparison.Ordinal))
+            return false;
+        if (normalized.Length > 2 && char.IsAsciiLetter(normalized[0]) && normalized[1..3] == ":/")
+            return false;
+        return normalized.Split('/')[0] is not ("." or "..");
     }
 
     private static bool IsNetworkDrive(string path)

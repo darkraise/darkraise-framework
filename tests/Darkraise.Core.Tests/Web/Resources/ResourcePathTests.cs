@@ -132,6 +132,21 @@ public sealed class ResourcePathTests
         }
     }
 
+    [Theory]
+    [InlineData(@"GLOBALROOT\Device", true)]
+    [InlineData(@"Volume{0a1b}\page.html", true)]
+    [InlineData("pipe/x", true)]
+    [InlineData(@"\Device\Mup\server\share", true)]
+    [InlineData(@"\GLOBAL??\UNC\server\share", true)]
+    [InlineData(@"\pages\main.css", true)]
+    [InlineData("main.css", true)]
+    [InlineData(@"..\shared\main.css", false)]
+    [InlineData("./main.css", false)]
+    [InlineData(@"C:\pages\main.css", false)]
+    [InlineData(@"\\server\share", false)]
+    public void A_windows_link_target_that_could_name_a_device_is_told_from_a_path(string target, bool device) =>
+        Assert.Equal(device, LocalResourceLoader.MayNameDevice(target));
+
     [Fact]
     public void A_link_loop_is_refused()
     {
