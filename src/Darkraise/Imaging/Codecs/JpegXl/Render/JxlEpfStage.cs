@@ -173,6 +173,11 @@ internal static class JxlEpfStage
         private Sum<T> Pass0<T>(int center, T invSigma)
             where T : unmanaged, IJxlLane<T>
         {
+            // Read once: a Debug build allocates on every read of a constant-data span property.
+            ReadOnlySpan<int> rows = Pass0Rows,
+                cols = Pass0Cols,
+                plusRows = PlusRows,
+                plusCols = PlusCols;
             Span<T> sads = stackalloc T[12];
             sads.Fill(T.Splat(0));
             for (int c = 0; c < 3; c++)
@@ -181,11 +186,11 @@ internal static class JxlEpfStage
                 T scale = T.Splat(channelScale[c]);
                 for (int i = 0; i < 12; i++)
                 {
-                    int neighbour = center + (Pass0Rows[i] * _stride) + Pass0Cols[i];
+                    int neighbour = center + (rows[i] * _stride) + cols[i];
                     T sad = T.Splat(0);
                     for (int k = 0; k < 5; k++)
                     {
-                        int offset = (PlusRows[k] * _stride) + PlusCols[k];
+                        int offset = (plusRows[k] * _stride) + plusCols[k];
                         sad += T.Abs(Get<T>(p, center + offset) - Get<T>(p, neighbour + offset));
                     }
 
@@ -196,7 +201,7 @@ internal static class JxlEpfStage
             var sum = new Sum<T>(input, center);
             for (int i = 0; i < 12; i++)
             {
-                int neighbour = center + (Pass0Rows[i] * _stride) + Pass0Cols[i];
+                int neighbour = center + (rows[i] * _stride) + cols[i];
                 sum.Add(input, neighbour, Weight(sads[i], invSigma));
             }
 
