@@ -4291,6 +4291,71 @@
       },
       "reconstructedJpeg": true,
       "originalIcc": true
+    },
+    {
+      "id": "jbrd-icc-enumerated",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-icc-enumerated",
+        "jbrd-app"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90.jpg with libjxl's sRGB profile in an APP2 segment after APP0, its codestream header that of the same JPEG without the profile (sRGB, no ICC)",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "dd26ccf0cf53e9494640c57ddb70628af76f2275c0254d03930a69cab361dec5",
+          "bytes": 1369
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "bb1d65cda2f11dc4dc44dbdc4d21a68f90a91ed02cc1b498489e681e25f5afaf",
+          "bytes": 1813
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
     }
   ]
 }

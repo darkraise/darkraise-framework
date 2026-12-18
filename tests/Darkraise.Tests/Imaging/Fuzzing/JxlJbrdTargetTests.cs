@@ -53,7 +53,7 @@ public sealed class JxlJbrdTargetTests(ITestOutputHelper output)
     public void Seeds_hold_both_forms_of_every_jbrd_case()
     {
         string[] ids = JbrdIds();
-        Assert.Equal(12, ids.Length);
+        Assert.Equal(13, ids.Length);
         string[] expected = [.. ids.SelectMany(id => new[] { id + ".jxl", id + "-jbrU.jxl" }).Append("fuzz-worst.jxl")];
         Assert.Equal(expected.Order(StringComparer.Ordinal), JxlDecodeTargetTests.Names("jxl-jbrd", "seeds"));
         foreach (string id in ids)

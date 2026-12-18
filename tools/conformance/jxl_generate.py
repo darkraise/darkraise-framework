@@ -580,13 +580,28 @@ JBRD_DERIVED_TAIL = bytes(range(64))
 JBRD_ICC = os.path.join(ROOT, "tests", "assets", "verification", "icc", "gamma-1.8.icc")
 
 
-def with_icc(jpeg):
-    """The JPEG with an APP2 ICC_PROFILE segment (one chunk) holding JBRD_ICC after its APP0."""
-    with open(JBRD_ICC, "rb") as f:
-        icc = f.read()
+def with_icc(jpeg, icc=None):
+    """The JPEG with an APP2 ICC_PROFILE segment (one chunk) holding icc, or JBRD_ICC, after its APP0."""
+    if icc is None:
+        with open(JBRD_ICC, "rb") as f:
+            icc = f.read()
     app0_end = app0_end_of(jpeg)
     payload = b"ICC_PROFILE\0\x01\x01" + icc
     return jpeg[:app0_end] + b"\xff\xe2" + struct.pack(">H", 2 + len(payload)) + payload + jpeg[app0_end:]
+
+
+def with_enumerated_header(transcoded, plain):
+    """transcoded (cjxl --lossless_jpeg=1 of a JPEG whose ICC profile is the one libjxl makes for sRGB) with its
+    codestream header, which holds that profile, replaced by plain's (the same JPEG without the profile), which
+    names sRGB: cjxl writes the header and the frame as two jxlp boxes around the jbrd box, and the frame is the
+    same in both. The jbrd box keeps its ICC segment, which a decoder fills from the encoding's own profile."""
+    ours, theirs = boxes(transcoded), boxes(plain)
+    kinds = [kind for kind, _ in ours]
+    if kinds != [b"JXL ", b"ftyp", b"jxlp", b"jbrd", b"jxlp"] or [kind for kind, _ in theirs] != kinds:
+        raise CorpusError(f"boxes {kinds} and {[kind for kind, _ in theirs]}, not a header jxlp, jbrd and a frame jxlp")
+    if ours[4] != theirs[4]:
+        raise CorpusError("the two transcodes' frames differ")
+    return b"".join(box(kind, theirs[2][1] if i == 2 else payload) for i, (kind, payload) in enumerate(ours))
 
 
 def app0_end_of(jpeg):
@@ -792,6 +807,7 @@ def build_commit(tools, out, root, limits):
         jbrd = list(JBRD)
         jbrd.append(("jbrd-com-tail", JBRD_DERIVED_SOURCE, ["jbrd-com", "jbrd-tail"], "colour"))
         jbrd.append(("jbrd-icc", JBRD_DERIVED_SOURCE, ["jbrd-icc", "jbrd-app"], "colour"))
+        jbrd.append(("jbrd-icc-enumerated", JBRD_DERIVED_SOURCE, ["jbrd-icc-enumerated", "jbrd-app"], "colour"))
         for case_id, source_id, features, pixel_area in jbrd:
             with open(os.path.join(jpeg_root, f"{source_id}.jpg"), "rb") as f:
                 jpeg = f.read()
@@ -801,12 +817,26 @@ def build_commit(tools, out, root, limits):
                 jpeg = with_comment_and_tail(jpeg)
             elif case_id == "jbrd-icc":
                 jpeg = with_icc(jpeg)
+            plain = None
+            if case_id == "jbrd-icc-enumerated":
+                plain_source = os.path.join(work, f"{case_id}-plain.jpg")
+                write(plain_source, jpeg)
+                plain = os.path.join(work, f"{case_id}-plain.jxl")
+                tools.run("cjxl", plain_source, plain, "--quiet", "--lossless_jpeg=1")
+                srgb = os.path.join(work, f"{case_id}-srgb.icc")
+                tools.run("djxl", plain, os.path.join(work, f"{case_id}-plain.png"), "--quiet", f"--icc_out={srgb}")
+                with open(srgb, "rb") as f:
+                    jpeg = with_icc(jpeg, f.read())
             directory = os.path.join(out, "cases", case_id)
             os.makedirs(directory)
             source = os.path.join(work, f"{case_id}.jpg")
             write(source, jpeg)
             encoded = os.path.join(directory, "input.jxl")
             tools.run("cjxl", source, encoded, "--quiet", "--lossless_jpeg=1")
+            if plain is not None:
+                with open(encoded, "rb") as f, open(plain, "rb") as g:
+                    joined = with_enumerated_header(f.read(), g.read())
+                write(encoded, joined)
             rebuilt = os.path.join(work, f"{case_id}-rebuilt.jpg")
             tools.run("djxl", encoded, rebuilt, "--quiet")
             with open(rebuilt, "rb") as f:
@@ -825,7 +855,10 @@ def build_commit(tools, out, root, limits):
                 "mode": "jpeg",
                 "origin": f"cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/{source_id}.jpg"
                           + {"jbrd-com-tail": " with a COM segment after APP0 and 64 bytes after EOI",
-                             "jbrd-icc": " with icc/gamma-1.8.icc in an APP2 segment after APP0"}.get(case_id, ""),
+                             "jbrd-icc": " with icc/gamma-1.8.icc in an APP2 segment after APP0",
+                             "jbrd-icc-enumerated": " with libjxl's sRGB profile in an APP2 segment after APP0, its "
+                                                    "codestream header that of the same JPEG without the profile "
+                                                    "(sRGB, no ICC)"}.get(case_id, ""),
                 "licence": "conformance/jpeg", "boxes": box_kinds(data),
                 "files": file_entries(directory, names + (["original.icc"] if icc else [])),
                 "frames": [{"name": name, **limits["jpeg"]} for name in frames], "metadata": metadata,

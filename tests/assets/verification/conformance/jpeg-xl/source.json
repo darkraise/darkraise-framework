@@ -65,8 +65,8 @@
     "pins": "tools/conformance/metadata_tools.json libjxl"
   },
   "byteCap": 26214400,
-  "bytes": 12795987,
-  "cases": 78,
+  "bytes": 12822823,
+  "cases": 79,
   "reference": "djxl 0.11.2 <input.jxl> reference_image.npy --icc_out=reference.icc --norender_spotcolors (--orig_icc_out=original.icc where the file embeds a profile), as the suite's conformance.py runs a decoder; metadata keys from djxl's --metadata_out and jxlinfo -v's bit depths; made on an x86-64 host with AVX2",
   "jpeg": "tests/assets/verification/conformance/jpeg/cases (the jbrd-* sources)"
 }

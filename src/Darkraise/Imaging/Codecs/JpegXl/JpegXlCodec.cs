@@ -289,7 +289,8 @@ public sealed class JpegXlCodec : IImageCodec
             throw new MalformedFileException("A JPEG XL file with a jbrd box holds more than one frame.");
         }
 
-        jpeg.SetFromIcc(file.Header.Icc ?? []);
+        // SetJPEGDataFromICC takes color_encoding.ICC(): an enumerated encoding's is the profile CreateICC made.
+        jpeg.SetFromIcc(file.Header.Icc ?? JxlIccProfiles.Create(file.Header.Codec.Image.ColorEncoding) ?? []);
         JxlFrameDecoder.Decode(
             file.Codestream,
             file.Scan.Frames[0],

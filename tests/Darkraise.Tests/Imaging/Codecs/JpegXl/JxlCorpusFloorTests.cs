@@ -96,6 +96,7 @@ public sealed class JxlCorpusFloorTests
         "jbrd-app",
         "jbrd-com",
         "jbrd-icc",
+        "jbrd-icc-enumerated",
         "jbrd-exif",
         "jbrd-tail",
     ];
