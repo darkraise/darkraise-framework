@@ -3,7 +3,7 @@
 **Asked:** 1. After a save refused part way, an edit the application takes back must not be saved (owner, 2026-12-17: yes to "Should the remaining Medium bug be fixed now?"; F1 of `2026-12-17-data-findings-sweep.md`)
 **Panel:** requirements, design, feasibility, verification, risk (judge-fable), then design and risk again after the fix was reshaped; judge judge-opus; 23 confirmed and fixed or stated, 0 refuted; its last five corrections are in, the one to the code checked with its own probe
 **Approved:** 2026-12-18, decisions 1-3 as recommended
-**Closed:**
+**Closed:** 2026-12-18 — the owner accepted the report; merged into `master` (local, not pushed)
 
 ## What reading and measuring found (2026-12-18, at 447b4e0fb)
 
