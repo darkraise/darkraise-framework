@@ -44,7 +44,17 @@ internal static class JxlConformance
         Assert.Equal(frames, collected.Frames.Count);
         byte[] delivered = Assert.IsType<byte[]>(collected.Frames[0].Header!.IccProfile);
         if (JxlProfileComparison.WrittenByLibjxl0112(icc.Data!))
-            Assert.Equal(icc.Data, delivered);
+        {
+            // D6: PQ and HLG curves come from Math.Pow, Log and Exp, whose last bit differs between runtimes' libm, so
+            // their entries may differ by one unit; every other byte, and every other profile, is libjxl's exactly.
+            if (info.ColorEncoding.TransferFunction is JpegXlTransferFunction.Pq or JpegXlTransferFunction.Hlg)
+            {
+                string? difference = JxlProfileComparison.Compare(delivered, icc.Data!);
+                Assert.True(difference is null, $"{id}: {difference}");
+            }
+            else
+                Assert.Equal(icc.Data, delivered);
+        }
         else
         {
             // Owner choice 1: a reference an older libjxl synthesised is compared tag by tag.
