@@ -55,7 +55,7 @@ internal static class JxlUpsamplingStage
         SimdWidth simd = JxlSimd.Width;
         for (int y = 0; y < height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Upsampling, y, cancellationToken);
             int x = 0;
             if (simd == SimdWidth.V256)
             {

@@ -281,7 +281,7 @@ internal sealed class JxlModularFrame
     // bits of the image's depth on).
     private float[] XybToFloat(JxlModularImage image, int c, float factor, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        JxlCheckpoints.Check(JxlCheckpoint.ModularToFloat, c, cancellationToken);
         var channel = image.Channels[c < 2 ? 1 - c : c];
         int count = channel.Width * channel.Height;
         var plane = _budget.Allocate<float>(count, "float plane");
@@ -368,7 +368,7 @@ internal sealed class JxlModularFrame
         {
             if ((x & 0xFFFF) == 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.ModularToFloat, x, cancellationToken);
             }
 
             uint f = unchecked((uint)input[x]);

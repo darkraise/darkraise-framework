@@ -123,7 +123,7 @@ internal static class JxlFromLinearStage
         {
             for (int start = 0; start < count; start += Chunk)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.FromLinear, start, cancellationToken);
                 Encode(plane, start, Math.Min(count, start + Chunk), transfer, toPq, inverseGamma);
             }
         }
@@ -217,7 +217,7 @@ internal static class JxlFromLinearStage
         bool applyOotf = exponent < -0.01f || 0.01f < exponent;
         for (int start = 0; start < count; start += Chunk)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.FromLinear, start, cancellationToken);
             EncodeHlg(
                 planes[0],
                 planes[1],

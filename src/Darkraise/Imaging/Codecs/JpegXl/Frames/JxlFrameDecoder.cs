@@ -133,7 +133,7 @@ internal static class JxlFrameDecoder
         // ProcessDCGroup: each LF group's VarDCT DC (none when an LF frame gives it), modular DC streams and AC metadata.
         for (long group = 0; group < dimensions.NumDcGroups; group++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.LfGroup, group, cancellationToken);
             reader = sections.Reader(1 + group);
             if (vardct is { UsesDcFrame: false })
             {
@@ -188,7 +188,7 @@ internal static class JxlFrameDecoder
         var readers = new JxlBitReader[passes];
         for (long group = 0; group < dimensions.NumGroups; group++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Group, group, cancellationToken);
             for (int pass = 0; pass < passes; pass++)
             {
                 readers[pass] = sections.Reader(2 + dimensions.NumDcGroups + (pass * dimensions.NumGroups) + group);

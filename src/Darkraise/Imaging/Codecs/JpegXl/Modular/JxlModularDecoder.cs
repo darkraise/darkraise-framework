@@ -200,7 +200,7 @@ internal static class JxlModularDecoder
 
                 for (int y = 0; y < height; y++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.ModularRow, y, cancellationToken);
                     int row = y * width;
                     for (int x = 0; x < width; x++)
                     {
@@ -244,7 +244,7 @@ internal static class JxlModularDecoder
         long sv = JxlMaTree.UnpackSigned(runValue);
         for (int y = 0; y < channel.Height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.ModularRow, y, cancellationToken);
             int row = y * width;
             int top = row - width;
             long guess = y != 0 ? p[top] : 0;
@@ -291,7 +291,7 @@ internal static class JxlModularDecoder
         int[] p = channel.Pixels;
         for (int y = 0; y < channel.Height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.ModularRow, y, cancellationToken);
             int row = y * width;
             for (int x = 0; x < width; x++)
             {
@@ -327,7 +327,7 @@ internal static class JxlModularDecoder
         var wp = flat.UsesWeighted ? new JxlWeightedState(wpHeader, width) : null;
         for (int y = 0; y < channel.Height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.ModularRow, y, cancellationToken);
             if (referenceCount > 0)
             {
                 PrecomputeReferences(image, index, y, references, referenceCount);

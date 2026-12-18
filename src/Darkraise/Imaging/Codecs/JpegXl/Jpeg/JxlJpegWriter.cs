@@ -23,6 +23,7 @@ internal sealed class JxlJpegWriter
     private readonly CodingState _coding = new();
     private byte[] _output = [];
     private int _length;
+    private long _nextBytesCheck = JxlCheckpoints.JpegBytesInterval;
     private int _dhtIndex;
     private int _dqtIndex;
     private int _appIndex;
@@ -95,7 +96,7 @@ internal sealed class JxlJpegWriter
         Emit([0xFF, 0xD8]);
         foreach (byte marker in _jpeg.MarkerOrder)
         {
-            _cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.JpegMarker, marker, _cancellationToken);
             SerializeSection(marker);
         }
 
@@ -379,7 +380,7 @@ internal sealed class JxlJpegWriter
         bool wantDc = ss == 0;
         for (int mcuY = 0; mcuY < mcuRows; mcuY++)
         {
-            _cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.JpegMcuRow, mcuY, _cancellationToken);
             for (int mcuX = 0; mcuX < mcusPerRow; mcuX++)
             {
                 if (restartInterval > 0 && restartsToGo == 0)
@@ -949,6 +950,14 @@ internal sealed class JxlJpegWriter
     private Span<byte> Reserve(int count)
     {
         long needed = (long)_length + count;
+
+        // D11: a check per 64 KiB written, so one MCU row of a wide scan or a large segment stops too.
+        if (needed > _nextBytesCheck)
+        {
+            JxlCheckpoints.Check(JxlCheckpoint.JpegBytes, _length, _cancellationToken);
+            _nextBytesCheck = needed + JxlCheckpoints.JpegBytesInterval;
+        }
+
         if (needed > _output.Length)
         {
             long grown = Math.Max(needed, Math.Max(4096L, (long)_output.Length * 2));

@@ -97,7 +97,7 @@ internal static class JxlBlendingStage
             {
                 if (((y - top) & 255) == 0)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.Blending, y, cancellationToken);
                 }
 
                 int frameRow = (int)(y - y0) * width;

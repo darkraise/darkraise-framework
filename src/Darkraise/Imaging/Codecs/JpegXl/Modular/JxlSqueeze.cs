@@ -205,7 +205,7 @@ internal static class JxlSqueeze
             int outWidth = output.Width;
             for (int y = 0; y < input.Height; y++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.Squeeze, y, cancellationToken);
                 int rowR = y * residual.Width;
                 int rowIn = y * inWidth;
                 int rowOut = y * outWidth;
@@ -262,7 +262,7 @@ internal static class JxlSqueeze
             int[] o = output.Pixels;
             for (int y = 0; y < residual.Height; y++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.Squeeze, y, cancellationToken);
                 int rowAvg = y * width;
                 int rowNext = (y + 1 < input.Height ? y + 1 : y) * width;
                 int rowOut = (y << 1) * width;

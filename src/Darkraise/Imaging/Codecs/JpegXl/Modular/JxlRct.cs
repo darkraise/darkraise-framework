@@ -45,7 +45,7 @@ internal static class JxlRct
         int third = custom & 1;
         for (int y = 0; y < inputs.Item1.Height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Rct, y, cancellationToken);
             int end = (y * width) + width;
             for (int i = y * width; i < end; i++)
             {

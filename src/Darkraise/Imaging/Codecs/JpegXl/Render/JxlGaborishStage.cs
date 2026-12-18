@@ -54,7 +54,7 @@ internal static class JxlGaborishStage
         int stride = width + 2;
         for (int y = 0; y < height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Gaborish, y, cancellationToken);
             int m = ((y + 1) * stride) + 1;
             int o = y * width;
             int x = 0;

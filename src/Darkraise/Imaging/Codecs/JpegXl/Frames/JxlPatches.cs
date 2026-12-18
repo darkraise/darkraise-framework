@@ -66,7 +66,7 @@ internal sealed class JxlPatches
         bool chooseAlpha = numExtraChannels > 1;
         for (long id = 0; id < numRefPatch; id++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.PatchReference, id, cancellationToken);
             uint slot = decoder.ReadHybridUint(ReferenceFrameContext);
             var reference = slot < references.Length ? references[slot] : null;
             if (reference is null)
@@ -119,7 +119,7 @@ internal sealed class JxlPatches
             {
                 if ((i & 0xFF) == 0xFF)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.PatchRead, i, cancellationToken);
                 }
 
                 long x;
@@ -213,7 +213,7 @@ internal sealed class JxlPatches
         int nextEnd = 0;
         for (int y = 0; y < height && (active.Count > 0 || nextStart < count); y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.PatchRow, y, cancellationToken);
             while (nextEnd < count && End(byEnd[nextEnd]) <= y)
             {
                 active.Remove(byEnd[nextEnd++]);
@@ -239,7 +239,7 @@ internal sealed class JxlPatches
             {
                 if ((++drawn & 0xFF) == 0)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.PatchDraw, drawn, cancellationToken);
                 }
 
                 var pos = _positions[index];

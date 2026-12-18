@@ -16,7 +16,7 @@ internal static class JxlSpotStage
         float scale = spotColor[3];
         for (int c = 0; c < color.Length; c++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Spot, c, cancellationToken);
             float[] p = color[c];
             float target = spotColor[c];
             for (int x = 0; x < p.Length; x++)

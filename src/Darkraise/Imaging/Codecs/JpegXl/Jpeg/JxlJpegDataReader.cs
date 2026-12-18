@@ -45,7 +45,7 @@ internal static class JxlJpegDataReader
         }
 
         budget.Charge(data.TailSize, "jbrd tail data");
-        cancellationToken.ThrowIfCancellationRequested();
+        JxlCheckpoints.Check(JxlCheckpoint.JpegData, 0, cancellationToken);
 
         using var stream = new SegmentStream(encoded[(int)(reader.Position >> 3)..]);
         int numIcc = 0;

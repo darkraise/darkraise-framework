@@ -33,7 +33,7 @@ internal static class JxlChromaUpsamplingStage
             float[] wide = budget.Allocate<float>((long)across * height, "float plane");
             for (int y = 0; y < height; y++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.ChromaUpsampling, y, cancellationToken);
                 int row = y * width;
                 int target = y * across;
                 for (int x = 0; x < width; x++)
@@ -64,7 +64,7 @@ internal static class JxlChromaUpsamplingStage
             float[] tall = budget.Allocate<float>((long)width * down, "float plane");
             for (int y = 0; y < height; y++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.ChromaUpsampling, y, cancellationToken);
                 int top = JxlStageBorders.Mirror(y - 1, height) * width;
                 int mid = y * width;
                 int bottom = JxlStageBorders.Mirror(y + 1, height) * width;

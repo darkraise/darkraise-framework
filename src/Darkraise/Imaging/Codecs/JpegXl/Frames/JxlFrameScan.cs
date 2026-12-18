@@ -52,7 +52,7 @@ internal sealed record JxlFrameScan(JxlFrame? Preview, IReadOnlyList<JxlFrame> F
         var frames = new List<JxlFrame>();
         while (true)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.FrameHeader, frames.Count, cancellationToken);
             if (frames.Count >= limits.MaxFrames)
             {
                 throw new ImageLimitExceededException(

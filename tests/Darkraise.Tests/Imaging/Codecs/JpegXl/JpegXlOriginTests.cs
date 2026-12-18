@@ -24,6 +24,7 @@ public sealed class JpegXlOriginTests
         ["Imaging/Codecs/JpegXl/JpegXlExtraChannel.cs"] = "the public decoded extra channel",
         ["Imaging/Codecs/JpegXl/JpegXlExtraChannelInfo.cs"] = "the public extra channel record",
         ["Imaging/Codecs/JpegXl/JpegXlInfo.cs"] = "the public ReadInfo record",
+        ["Imaging/Codecs/JpegXl/JxlCheckpoints.cs"] = "the named cancellation checks of D11",
         ["Imaging/Codecs/JpegXl/Simd/JxlLanes.cs"] = "Highway's float operations as .NET vector lanes (D13)",
         ["Imaging/Codecs/JpegXl/Simd/JxlSimd.cs"] = "the kernels' vector width, forcible per thread (D13)",
         ["Imaging/Metadata/Jxl/JxlBitWriter.cs"] = "the bit reader's writing side",

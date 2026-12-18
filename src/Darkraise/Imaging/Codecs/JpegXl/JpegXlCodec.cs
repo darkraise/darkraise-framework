@@ -153,7 +153,7 @@ public sealed class JpegXlCodec : IImageCodec
                 float[] plane = decoded.Extra[ec];
                 for (int y = 0; y < extent.Height; y++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.ExtraChannelRow, y, cancellationToken);
                     plane
                         .AsSpan(((extent.Y + y) * decoded.Width) + extent.X, extent.Width)
                         .CopyTo(MemoryMarshal.Cast<byte, float>(pixels.GetRow(0, y)));
@@ -436,7 +436,7 @@ public sealed class JpegXlCodec : IImageCodec
         int index = 0;
         foreach (var frame in file.Scan.Frames)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Frame, index, cancellationToken);
             if (JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, state, cancellationToken) is not { } decoded)
             {
                 continue;
@@ -475,7 +475,7 @@ public sealed class JpegXlCodec : IImageCodec
         bool jbrd = false;
         foreach (var box in codestream.Boxes)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.MetadataBox, box.Offset, cancellationToken);
             switch (box.Type)
             {
                 case JxlBoxes.Exif when exif is null:

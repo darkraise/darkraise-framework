@@ -90,7 +90,7 @@ internal sealed class JxlSplines
         {
             if ((i & 0xFF) == 0xFF)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.SplineRead, i, cancellationToken);
             }
 
             splines[i] = Quantized.Read(decoder, maxControlPoints, ref numControlPoints, budget);
@@ -140,7 +140,7 @@ internal sealed class JxlSplines
         var toDraw = new List<((float X, float Y) Point, float Multiplier)>();
         foreach (var spline in splines)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.SplineCurve, 0, cancellationToken);
             intermediate.Clear();
             toDraw.Clear();
             // libjxl sizes these lists by the curve's length alone; the budget follows the longest one, which the
@@ -188,7 +188,7 @@ internal sealed class JxlSplines
 
         for (int y = 0; y < height && y + 1 < _segmentYStart.Length; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.SplineRow, y, cancellationToken);
             for (int i = _segmentYStart[y]; i < _segmentYStart[y + 1]; i++)
             {
                 DrawSegment(_segments[_segmentIndices[i]], y, width, color, y * width);
@@ -444,7 +444,7 @@ internal sealed class JxlSplines
         {
             if ((output.Count & 0xFFFF) == 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.SplinePoint, output.Count, cancellationToken);
             }
 
             // A step that float rounding shortens to nothing would add points forever; libjxl has no such stop.

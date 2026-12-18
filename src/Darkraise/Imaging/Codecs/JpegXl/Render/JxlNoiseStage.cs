@@ -40,7 +40,7 @@ internal static class JxlNoiseStage
         {
             if ((i & 0xFFFF) == 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.Noise, i, cancellationToken);
             }
 
             float vx = color[0][i];
@@ -73,7 +73,7 @@ internal static class JxlNoiseStage
         int stride = width + 4;
         for (int y = 0; y < height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.NoiseRow, y, cancellationToken);
             int r0 = (y * stride) + 2;
             int r1 = r0 + stride;
             int r2 = r1 + stride;

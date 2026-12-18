@@ -86,7 +86,7 @@ internal sealed class JxlModularImage(int width, int height, int bitDepth)
     {
         while (Transforms.Count > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Transform, Transforms.Count, cancellationToken);
             Transforms[^1].Inverse(this, wpHeader, budget, cancellationToken);
             Transforms.RemoveAt(Transforms.Count - 1);
         }

@@ -306,7 +306,7 @@ internal static class JxlPalette
 
         for (int i = 1; i < nb; i++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Palette, i, cancellationToken);
             channels.Insert((int)c0 + 1, JxlChannel.Create(w, h, indexChannel.HShift, indexChannel.VShift, budget));
         }
 
@@ -323,7 +323,7 @@ internal static class JxlPalette
                 int[] p = indexChannel.Pixels;
                 for (int y = 0; y < h; y++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.Palette, y, cancellationToken);
                     for (int i = y * w; i < (y + 1) * w; i++)
                     {
                         int index = Clamp1(p[i], 0, paletteSize - 1);
@@ -342,7 +342,7 @@ internal static class JxlPalette
 
                 for (int y = 0; y < h; y++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.Palette, y, cancellationToken);
                     for (int i = y * w; i < (y + 1) * w; i++)
                     {
                         int index = indices[i];
@@ -367,7 +367,7 @@ internal static class JxlPalette
                 var wp = predictor == JxlPredictor.Weighted ? new JxlWeightedState(wpHeader, channel.Width) : null;
                 for (int y = 0; y < channel.Height; y++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    JxlCheckpoints.Check(JxlCheckpoint.Palette, y, cancellationToken);
                     int row = y * channel.Width;
                     for (int x = 0; x < channel.Width; x++)
                     {

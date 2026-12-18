@@ -24,7 +24,7 @@ internal static class JxlYCbCrStage
     {
         for (int start = 0; start < count; start += Chunk)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.YCbCr, start, cancellationToken);
             Convert(planes[0], planes[1], planes[2], start, Math.Min(count, start + Chunk));
         }
     }

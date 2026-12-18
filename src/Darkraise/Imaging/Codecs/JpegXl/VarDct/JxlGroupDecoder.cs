@@ -164,7 +164,7 @@ internal sealed class JxlGroupDecoder
         Span<int> dcOffset = stackalloc int[3];
         for (int by = 0; by < height; by++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.AcBlockRow, by, cancellationToken);
             for (int c = 0; c < 3; c++)
             {
                 sby[c] = by >> vshift[c];

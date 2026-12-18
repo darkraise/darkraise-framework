@@ -232,7 +232,7 @@ internal sealed class JxlVarDctFrame
         uint used = 0;
         for (int iy = 0; iy < height; iy++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.AcMetadataRow, iy, cancellationToken);
             int y = y0 + iy;
             for (int ix = 0; ix < width; ix++)
             {
@@ -341,7 +341,7 @@ internal sealed class JxlVarDctFrame
         _codes = new JxlEntropyCode[passes];
         for (int pass = 0; pass < passes; pass++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Pass, pass, cancellationToken);
             uint usedOrders = reader.ReadU32(Order0, Order1, Order2, Order3);
             _orders[pass] = new int[JxlCoeffOrder.Size(UsedAcs)];
             JxlCoeffOrder.Decode(reader, usedOrders, UsedAcs, _orders[pass]);

@@ -170,7 +170,7 @@ internal static class JxlImageOutput
         {
             for (int bandY = 0; bandY < extent.Height; bandY += BandRows)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                JxlCheckpoints.Check(JxlCheckpoint.OutputBand, bandY, cancellationToken);
                 int count = Math.Min(BandRows, extent.Height - bandY);
                 for (int r = 0; r < count; r++)
                 {

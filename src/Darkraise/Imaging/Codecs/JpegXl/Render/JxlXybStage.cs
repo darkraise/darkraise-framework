@@ -32,7 +32,7 @@ internal sealed class JxlXybStage
     {
         for (int start = 0; start < count; start += Chunk)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Xyb, start, cancellationToken);
             Convert(planes[0], planes[1], planes[2], start, Math.Min(count, start + Chunk), _matrix, _biases, _biasesCbrt);
         }
     }

@@ -79,7 +79,7 @@ internal static class JxlEpfStage
         var row = new Row(pass, input, planes, width, sigma, sm, bsm, channelScale);
         for (int y = 0; y < height; y++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Epf, y, cancellationToken);
             int rowSigma = (y / 8) * xBlocks;
             int x = 0;
             if (simd == SimdWidth.V256)

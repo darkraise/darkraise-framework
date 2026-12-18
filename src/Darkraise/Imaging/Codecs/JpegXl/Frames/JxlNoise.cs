@@ -52,7 +52,7 @@ internal sealed class JxlNoise
         Span<ulong> batch = stackalloc ulong[Xorshift128Plus.N];
         for (int y0 = 0; y0 < height; y0 += groupDim)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Noise, y0, cancellationToken);
             for (int x0 = 0; x0 < width; x0 += groupDim)
             {
                 var rng = new Xorshift128Plus((uint)index.Visible, (uint)index.Nonvisible, (uint)x0, (uint)y0);

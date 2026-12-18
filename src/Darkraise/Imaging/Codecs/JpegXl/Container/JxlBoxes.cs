@@ -48,7 +48,7 @@ internal static class JxlBoxes
         long position = Signature.Length;
         while (position < length)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            JxlCheckpoints.Check(JxlCheckpoint.Box, position, cancellationToken);
             if (boxes.Count >= limits.MaxBoxes)
             {
                 throw new ImageLimitExceededException(
