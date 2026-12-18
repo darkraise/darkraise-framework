@@ -43,6 +43,15 @@ public sealed class ShapedText : IDisposable
     internal static float SyntheticBoldWidth(float emSize) =>
         emSize * float.Lerp(1 / 24f, 1 / 32f, Math.Clamp((emSize - 9) / 27, 0, 1));
 
+    // Browsers put a text's coverage through a gamma table chosen by its luminance, which fills the edges of light text.
+    // Drawing it a second time at opacity k turns a coverage a into a + k·a·(1 − a), close to that table; the table's
+    // slight thinning of dark text is left out, since drawing again cannot take coverage away.
+    internal static float EdgeLift(Color color)
+    {
+        float luminance = (0.2126f * color.R + 0.7152f * color.G + 0.0722f * color.B) / 255;
+        return Math.Clamp(1.65f * (luminance - 0.43f), 0, 1);
+    }
+
     public static long ReservationBytes(int utf16Length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(utf16Length);

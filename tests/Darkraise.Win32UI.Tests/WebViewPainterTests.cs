@@ -238,6 +238,19 @@ public sealed class WebViewPainterTests
     public void Synthetic_bold_strokes_a_glyph_as_wide_as_chrome_does(float size, float width) =>
         Assert.Equal(width, ShapedText.SyntheticBoldWidth(size), 0.001f);
 
+    // Measured in Windows Chrome: the coverage it draws where a glyph's edge covers 0.38 of a pixel, by text colour.
+    [Theory]
+    [InlineData(228, 231, 237, 0.55)]
+    [InlineData(162, 168, 156, 0.5)]
+    [InlineData(102, 112, 133, 0.38)]
+    [InlineData(17, 24, 39, 0.38)]
+    public void Light_text_gets_fuller_edges_as_chromes_gamma_gives_it(byte red, byte green, byte blue, float coverage)
+    {
+        float lift = ShapedText.EdgeLift(new Color(red, green, blue));
+
+        Assert.Equal(coverage, 0.38f + lift * 0.38f * (1 - 0.38f), 0.06f);
+    }
+
     [Fact]
     public void A_run_past_the_shaping_limit_is_shaped_in_pieces_that_continue_its_advance()
     {

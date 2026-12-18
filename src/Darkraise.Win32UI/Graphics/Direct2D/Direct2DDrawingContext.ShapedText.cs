@@ -21,6 +21,31 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
     {
         ArgumentNullException.ThrowIfNull(text);
         ObjectDisposedException.ThrowIf(text.IsDisposed, text);
+        if (!float.IsFinite(x) || !float.IsFinite(baseline))
+            throw new ArgumentOutOfRangeException(nameof(x));
+        float lift = ShapedText.EdgeLift(foreground);
+        // The second pass and the bold stroke cover the fill's edge, so a translucent colour is applied to all at once.
+        bool grouped = foreground.A < 255 && (lift > 0 || text.Regular is not null);
+        if (grouped)
+        {
+            PushOpacity(foreground.A / 255f);
+            foreground = foreground with { A = 255 };
+        }
+        try
+        {
+            DrawOutlines(text, x, baseline, foreground, skipColorGlyphs: false);
+            if (lift > 0)
+                DrawOutlines(text, x, baseline, foreground with { A = (byte)MathF.Round(lift * 255) }, skipColorGlyphs: true);
+        }
+        finally
+        {
+            if (grouped)
+                PopOpacity();
+        }
+    }
+
+    private void DrawOutlines(ShapedText text, float x, float baseline, Color foreground, bool skipColorGlyphs)
+    {
         if (text.Regular is { } regular)
         {
             DrawEmboldened(regular, x, baseline, foreground);
@@ -29,14 +54,14 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
         IntPtr outline = OutlineParams();
         if (outline == IntPtr.Zero)
         {
-            Draw(text, x, baseline, foreground);
+            DrawRuns(text, x, baseline, foreground, skipColorGlyphs);
             return;
         }
         _rt.GetTextRenderingParams(out IntPtr previous);
         _rt.SetTextRenderingParams(outline);
         try
         {
-            Draw(text, x, baseline, foreground);
+            DrawRuns(text, x, baseline, foreground, skipColorGlyphs);
         }
         finally
         {
@@ -49,13 +74,7 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
     // Browsers embolden a family without a bold face by stroking the regular outlines, not with DirectWrite's simulation.
     private void DrawEmboldened(ShapedText text, float x, float baseline, Color foreground)
     {
-        if (!float.IsFinite(x) || !float.IsFinite(baseline))
-            throw new ArgumentOutOfRangeException(nameof(x));
-        // The stroke covers the fill's edge, so a translucent colour is applied to both at once.
-        bool translucent = foreground.A < 255;
-        if (translucent)
-            PushOpacity(foreground.A / 255f);
-        var brush = GetBrush(foreground with { A = 255 });
+        var brush = GetBrush(foreground);
         try
         {
             for (int i = 0; i < text.DrawBatches.Length; i++)
@@ -81,8 +100,6 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
         finally
         {
             _rt.SetTransform(in _currentTransform);
-            if (translucent)
-                PopOpacity();
         }
     }
 
@@ -111,12 +128,17 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
     public ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters) =>
         DirectWriteShaper.Shape(text, fontFamily, emSize, fontStyle, clusters);
 
-    public unsafe void Draw(ShapedText text, float x, float baseline, Color foreground)
+    public void Draw(ShapedText text, float x, float baseline, Color foreground)
     {
         ArgumentNullException.ThrowIfNull(text);
         ObjectDisposedException.ThrowIf(text.IsDisposed, text);
         if (!float.IsFinite(x) || !float.IsFinite(baseline))
             throw new ArgumentOutOfRangeException(nameof(x));
+        DrawRuns(text, x, baseline, foreground, skipColorGlyphs: false);
+    }
+
+    private unsafe void DrawRuns(ShapedText text, float x, float baseline, Color foreground, bool skipColorGlyphs)
+    {
         EnsureColorGlyphContext();
         var brush = GetBrush(foreground);
         void* brushPointer = ComInterfaceMarshaller<ID2D1SolidColorBrush>.ConvertToUnmanaged(brush);
@@ -128,6 +150,8 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
                 if (placement.Advance == 0)
                     continue;
                 var run = text.Runs[placement.RunIndex];
+                if (skipColorGlyphs && run.HasColorGlyphs)
+                    continue;
                 var local = new D2D1_MATRIX_3X2_F
                 {
                     M11 = placement.ScaleX,
