@@ -44,6 +44,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     private (string Html, string BaseDirectory)? _html;
     private double _zoom = 1;
     private bool _ticking;
+    private bool _elementFocused;
 
     /// <summary>Creates a view with no page: it shows the theme's surface until <see cref="Source"/> is set.</summary>
     public WebView()
@@ -283,6 +284,11 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         ArrangeEditor();
     }
 
+    // The control's own ring, inside its edge so that a host's clip keeps it, until an element of the page has the focus.
+    /// <inheritdoc/>
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { FocusRing = IsFocusVisible && !_elementFocused ? FocusRing.Default(Tokens) with { Inset = 2 } : null };
+
     /// <inheritdoc/>
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -360,7 +366,17 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
             Accept(list);
         SyncCursor();
         SyncWatch();
+        SyncFocusRing();
         ScheduleTicks();
+    }
+
+    private void SyncFocusRing()
+    {
+        bool focused = _page?.FocusedElement is not null;
+        if (focused == _elementFocused)
+            return;
+        _elementFocused = focused;
+        InvalidateBoxStyle(animate: false);
     }
 
     private void Accept(DisplayList list)

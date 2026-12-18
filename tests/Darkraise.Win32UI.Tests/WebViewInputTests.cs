@@ -236,6 +236,24 @@ public sealed class WebViewInputTests
     }
 
     [Fact]
+    public void The_control_shows_its_focus_ring_until_an_element_of_the_page_has_the_focus()
+    {
+        using var web = new WebViewHarness().Load("<button id=one>One</button>");
+        Assert.Null(web.View.CurrentBoxStyle.FocusRing);
+
+        web.View.IsFocusVisible = true;
+        Assert.NotNull(web.View.CurrentBoxStyle.FocusRing);
+
+        web.Key(VkTab);
+        Assert.Equal("one", web.Page.FocusedElement?.Id);
+        Assert.Null(web.View.CurrentBoxStyle.FocusRing);
+
+        web.Key(VkTab);
+        Assert.Null(web.Page.FocusedElement);
+        Assert.NotNull(web.View.CurrentBoxStyle.FocusRing);
+    }
+
+    [Fact]
     public void Shift_tab_leaves_backwards_from_the_first_element()
     {
         using var web = new WebViewHarness().Load("<button id=one>One</button>");
