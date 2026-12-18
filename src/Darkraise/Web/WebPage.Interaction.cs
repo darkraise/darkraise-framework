@@ -200,6 +200,52 @@ public sealed partial class WebPage
         return _layout?.BorderBox(element) is { } box ? new DisplayRect(box.X, box.Y, box.Width, box.Height) : null;
     }
 
+    /// <summary>Gets the loaded document's title: its first <c>title</c> element's text, white space collapsed; empty without one.</summary>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public string Title
+    {
+        get
+        {
+            CheckAccess();
+            if (_current?.Document.QuerySelector("title") is not { } title)
+                return "";
+            return string.Join(
+                ' ',
+                title.InnerText.Split((char[])[' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries)
+            );
+        }
+    }
+
+    /// <summary>
+    /// Scrolls the page, or the first scroll container matching a selector, to an offset, as <c>scrollTo</c> does with
+    /// <c>behavior: 'instant'</c>; the next <see cref="Update"/> paints it.
+    /// </summary>
+    /// <param name="selectors">A selector list naming a scroll container, or null for the page.</param>
+    /// <param name="x">CSS pixels from the left of the scrollable area, clamped to it.</param>
+    /// <param name="y">CSS pixels from the top of the scrollable area, clamped to it.</param>
+    /// <returns>Whether it scrolled there: false when no page is laid out, an offset is not finite, nothing matches, or the match does not scroll.</returns>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool ScrollTo(string? selectors, float x, float y)
+    {
+        CheckAccess();
+        if (_layout is null || _current is not { } page || !float.IsFinite(x) || !float.IsFinite(y))
+            return false;
+        if (selectors is null)
+        {
+            _layout.ScrollTo(null, x, y);
+            (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
+            _paintDirty = true;
+            return true;
+        }
+        if (page.Document.QuerySelector(selectors) is not { } element || _layout.ScrollerOf(element) is not { } box)
+            return false;
+        _layout.ScrollTo(element, x, y);
+        _scrolled[element] = (box.ScrollX, box.ScrollY);
+        _paintDirty = true;
+        return true;
+    }
+
     /// <summary>
     /// Moves the focus to the first element matching a selector as the keyboard does: it shows <c>:focus-visible</c>
     /// and the next <see cref="Update"/> scrolls it into view.

@@ -17,12 +17,12 @@ LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
-    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))"
+    " && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))"
 )
 BENCH_IF = "github.event_name != 'push' && inputs.bench"
 BENCH_REFUSAL_IF = (

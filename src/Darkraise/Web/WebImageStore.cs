@@ -114,6 +114,9 @@ public sealed class WebImageStore
         }
     }
 
+    /// <summary>Gets whether a decode or rasterization is running or waiting for its turn: the images drawn are not final yet.</summary>
+    public bool IsDecoding => DecodesInFlight > 0 || _waiting.Count > 0;
+
     // Decodes and rasterizations started and not yet back.
     internal int DecodesInFlight { get; private set; }
 

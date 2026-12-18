@@ -3,7 +3,8 @@ name: CI
 # Pushes to feat/** and auto/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
 # windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
 # workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
-# dispatch renders named demo pages on windows-latest. Pushes to master and v* tags are built,
+# dispatch renders named demo pages on windows-latest, as a webview dispatch compares the web
+# renderer's pixels with Chrome's there. Pushes to master and v* tags are built,
 # tested and published by publish.yml instead, which gates on Linux and macOS. The Linux run is
 # the gate for every change.
 on:
@@ -65,6 +66,10 @@ on:
         description: Capture options (--preset, --density, --state, --size); empty for the defaults.
         type: string
         default: ''
+      webview:
+        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        type: boolean
+        default: false
 
   # nightly.yml calls this workflow with the same inputs.
   workflow_call:
@@ -121,6 +126,10 @@ on:
         description: Capture options (--preset, --density, --state, --size); empty for the defaults.
         type: string
         default: ''
+      webview:
+        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        type: boolean
+        default: false
       sweep:
         description: Set by nightly.yml; a corpus or aot call runs only that leg's jobs, not the rest of the push suite.
         type: boolean
@@ -133,10 +142,10 @@ permissions:
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
 # generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
-# so a second campaign never cancels a running one. A scenes or captures dispatch names its input and its arguments, so
-# it has a group of its own.
+# so a second campaign never cancels a running one. A scenes, captures or webview dispatch names its input and its
+# arguments, so it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -1190,8 +1199,87 @@ jobs:
         shell: bash
         run: dotnet build-server shutdown || true
 
+  webview-pixels:
+    if: github.event_name != 'push' && inputs.webview
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # The Windows, macOS and NativeAOT suites and the captures may run beside it; every other dispatch runs alone.
+      - name: Refuse combined inputs
+        if: ${{ inputs.references != '' || inputs.corpus || inputs.bench || inputs.fuzz != '' || inputs.scenes }}
+        shell: bash
+        run: |
+          echo "::error::webview runs only beside windows, macos, aot and captures: unset references, corpus, bench, fuzz and scenes"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # reference.mjs speaks the DevTools protocol through Node's built-in WebSocket (Node 22 and later).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publish the viewer
+        id: viewer
+        shell: bash
+        run: dotnet publish samples/Darkraise.WebViewer/Darkraise.WebViewer.csproj -c Release -r win-x64 -o "$RUNNER_TEMP/webviewer"
+
+      # The box font for the user, so DirectWrite draws the family the viewer's --font-override lays out with.
+      - name: Install the box font
+        shell: pwsh
+        run: |
+          $fonts = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+          New-Item -ItemType Directory -Force -Path $fonts | Out-Null
+          Copy-Item tests/assets/verification/webview/WebBox.ttf $fonts
+          New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts' -Name 'WebBox (TrueType)' -Value (Join-Path $fonts 'WebBox.ttf') -PropertyType String -Force | Out-Null
+
+      # Chrome's captures and regions of the compared pages; the committed .boxes.json files are neither written nor
+      # checked (the runner's Chrome may be another version).
+      - name: Chrome captures
+        id: chrome
+        shell: bash
+        run: |
+          pages=()
+          while read -r page; do pages+=(--page "$page"); done < <(python tools/webview/pixel_compare.py pages)
+          node tools/webview/reference.mjs --chrome "C:/Program Files/Google/Chrome/Application/chrome.exe" \
+            --screenshots "$RUNNER_TEMP/webview/chrome" --no-references "${pages[@]}"
+
+      - name: WebView pixel comparison
+        if: ${{ !cancelled() && steps.viewer.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        shell: bash
+        run: |
+          python tools/webview/pixel_compare.py run --viewer "$RUNNER_TEMP/webviewer/darkraise-webview.exe" \
+            --chrome "$RUNNER_TEMP/webview/chrome" --out "$RUNNER_TEMP/webview"
+
+      # D17: the system-font captures are looked at by eye (gate 18), not compared.
+      - name: WebView real-font captures
+        if: ${{ !cancelled() && steps.viewer.outcome == 'success' }}
+        shell: bash
+        run: |
+          python tools/webview/pixel_compare.py run --viewer "$RUNNER_TEMP/webviewer/darkraise-webview.exe" \
+            --chrome "$RUNNER_TEMP/webview/chrome" --out "$RUNNER_TEMP/webview" --real-fonts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webview-pixels
+          path: ${{ runner.temp }}/webview
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
   portable:
-    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))
+    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name != 'push' && inputs.macos }}

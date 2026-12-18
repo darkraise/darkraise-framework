@@ -3,10 +3,13 @@
 // page in headless Chrome with the box font forced, applies the variant's steps, and writes
 // <page>.<variant>.boxes.json beside the page (format: tests/assets/verification/webview/README.md, "References").
 //
-//   node tools/webview/reference.mjs [--check] [--page NAME.html]... [--chrome PATH] [--screenshots DIR]
+//   node tools/webview/reference.mjs [--check] [--page NAME.html]... [--chrome PATH] [--screenshots DIR] [--no-references]
 //
 // --check regenerates in memory and compares with the committed files (exit 1 on a difference); --screenshots also
-// writes Chrome's viewport as DIR/<page>.<variant>.png. No package is used:
+// writes Chrome's viewport as DIR/<page>.<variant>.png and, beside it, <page>.<variant>.regions.json: the viewport
+// boxes of the data-check regions and the probes inside the viewport with Chrome's value there, which
+// tools/webview/pixel_compare.py reads; --no-references writes and checks no .boxes.json (the Windows pixel job's
+// Chrome may be another version). No package is used:
 // Node's built-in WebSocket speaks the DevTools protocol.
 
 import { spawn } from "node:child_process";
@@ -26,18 +29,19 @@ const STEP_TIMEOUT_MS = 30_000;
 
 function usage(message) {
   if (message) console.error(`reference.mjs: ${message}`);
-  console.error("usage: node tools/webview/reference.mjs [--check] [--page NAME.html]... [--chrome PATH] [--screenshots DIR]");
+  console.error("usage: node tools/webview/reference.mjs [--check] [--page NAME.html]... [--chrome PATH] [--screenshots DIR] [--no-references]");
   process.exit(2);
 }
 
 function parseArgs(argv) {
-  const args = { check: false, pages: [], chrome: process.env.CHROME || "/usr/bin/google-chrome", screenshots: null };
+  const args = { check: false, pages: [], chrome: process.env.CHROME || "/usr/bin/google-chrome", screenshots: null, references: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--check") args.check = true;
     else if (a === "--page") args.pages.push(argv[++i] ?? usage("--page needs a value"));
     else if (a === "--chrome") args.chrome = argv[++i] ?? usage("--chrome needs a value");
     else if (a === "--screenshots") args.screenshots = argv[++i] ?? usage("--screenshots needs a value");
+    else if (a === "--no-references") args.references = false;
     else usage(`unknown argument ${a}`);
   }
   return args;
@@ -226,7 +230,7 @@ const SETTLE = `(async () => {
 const COLLECT = `(() => {
   const NO_LINES = new Set(['TEXTAREA', 'SELECT', 'OPTION', 'OPTGROUP', 'SCRIPT', 'STYLE']);
   const round = (v) => Math.round(v * 100) / 100;
-  const elements = [], probes = [], text = [];
+  const elements = [], probes = [], checks = [], text = [];
   const visit = (el, path) => {
     const rects = el.getClientRects();
     let box = null;
@@ -252,6 +256,7 @@ const COLLECT = `(() => {
       const r = el.getBoundingClientRect();
       probes.push({ path, x: r.left + r.width / 2, y: r.top + r.height / 2 });
     }
+    if (box && el.hasAttribute('data-check')) checks.push({ path, mode: el.getAttribute('data-check'), box });
     if (box) {
       for (const pseudo of ['::before', '::after']) {
         const c = getComputedStyle(el, pseudo).content;
@@ -272,7 +277,7 @@ const COLLECT = `(() => {
     }
   };
   visit(document.documentElement, '/html[1]');
-  return { elements, probes, text: text.join('\\n'), scroll: [round(scrollX), round(scrollY)], title: document.title };
+  return { elements, probes, checks, text: text.join('\\n'), scroll: [round(scrollX), round(scrollY)], title: document.title };
 })()`;
 
 const KEYS = {
@@ -435,7 +440,11 @@ async function capture(cdp, page, variant, fontSheet, covered, version, screensh
       });
     }
 
-    if (screenshot) writeFileSync(screenshot, Buffer.from((await tab.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    if (screenshot) {
+      const data = Buffer.from((await tab.send("Page.captureScreenshot", { format: "png" })).data, "base64");
+      writeFileSync(screenshot, data);
+      writeFileSync(screenshot.replace(/\.png$/, ".regions.json"), regionsOf(state, decodePng(data)));
+    }
 
     return {
       page: `${page.folder}/${page.name}`,
@@ -451,6 +460,16 @@ async function capture(cdp, page, variant, fontSheet, covered, version, screensh
   } finally {
     await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
   }
+}
+
+// The viewport's data-check regions and the probes it shows, with Chrome's value at each probe's centre pixel.
+export function regionsOf(state, png) {
+  const probes = [];
+  for (const p of state.probes) {
+    const x = Math.floor(p.x), y = Math.floor(p.y);
+    if (x >= 0 && y >= 0 && x < png.width && y < png.height) probes.push({ path: p.path, x: p.x, y: p.y, rgb: png.pixel(x, y) });
+  }
+  return JSON.stringify({ checks: state.checks, probes }, null, 1) + "\n";
 }
 
 // One element or probe per line, so a change shows as a short diff.
@@ -512,7 +531,9 @@ async function main() {
           failed++;
           continue;
         }
-        if (!args.check) {
+        if (!args.references) {
+          console.log(`${where}: captured`);
+        } else if (!args.check) {
           writeFileSync(out, text);
           console.log(`${where}: wrote ${out.slice(ROOT.length + 1)}`);
         } else if (!existsSync(out)) {

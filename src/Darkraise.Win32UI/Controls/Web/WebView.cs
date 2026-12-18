@@ -135,6 +135,15 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     /// <summary>Gets what the loaded page could not show: unsupported CSS and elements, blocked and missing files.</summary>
     public PageReport Report => _page?.Report ?? PageReport.Empty;
 
+    /// <summary>
+    /// Gets whether the page is still loading or decoding images: what is shown is not final yet. A host that captures
+    /// the view waits for it to turn false.
+    /// </summary>
+    public bool IsBusy => _loading is not null || (_page?.Images?.IsDecoding ?? false);
+
+    /// <summary>Gets the loaded page's title, white space collapsed; empty without a page or a <c>title</c> element.</summary>
+    public string Title => _page?.Title ?? "";
+
     /// <summary>Gets the selected text, with a line break between blocks; empty when nothing is selected.</summary>
     public string SelectedText => _page?.SelectedText ?? "";
 
@@ -205,6 +214,20 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     public bool ScrollBy(float deltaX, float deltaY)
     {
         if (_page is null || !_page.ScrollBy(deltaX, deltaY))
+            return false;
+        Pump();
+        return true;
+    }
+
+    /// <summary>Scrolls the page, or the first scroll container matching a selector, to an offset in CSS pixels.</summary>
+    /// <param name="selectors">A CSS selector list naming a scroll container, or null for the page.</param>
+    /// <param name="x">CSS pixels from the left of the scrollable area, clamped to it.</param>
+    /// <param name="y">CSS pixels from the top of the scrollable area, clamped to it.</param>
+    /// <returns>Whether it scrolled there: false with no page, no match, or a match that does not scroll.</returns>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    public bool ScrollTo(string? selectors, float x, float y)
+    {
+        if (_page is null || !_page.ScrollTo(selectors, x, y))
             return false;
         Pump();
         return true;

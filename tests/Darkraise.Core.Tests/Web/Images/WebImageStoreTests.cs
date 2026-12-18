@@ -217,6 +217,24 @@ public sealed class WebImageStoreTests
     }
 
     [Fact]
+    public void IsDecoding_holds_while_a_decode_runs_or_waits()
+    {
+        var host = new SteppedHost();
+        WebPage page = WebPage.Create(WebPages.Options(new SpyLoader(LocalResourceLoader.Instance)), host);
+        using (page)
+        {
+            page.LoadAsync(ColourPage);
+            host.RunUntilIdle();
+            Assert.False(page.Images!.IsDecoding);
+
+            page.Update();
+            Assert.True(page.Images.IsDecoding);
+            while (host.RunOne()) { }
+            Assert.False(page.Images.IsDecoding);
+        }
+    }
+
+    [Fact]
     public void Images_past_the_memory_budget_wait_and_undrawn_ones_are_evicted_first()
     {
         // Each swatch image is 400x300 BGRA: 480,000 bytes. The budget fits two.

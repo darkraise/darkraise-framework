@@ -81,5 +81,10 @@ the ECMAScript built-ins, `console.log` and `structuredClone` alone.
   variants and marks with the standard library alone, and runs both `--check`s where their tools are installed.
 - `node tools/webview/reference.mjs [--page NAME.html]...` writes the references (needs Chrome: `--chrome PATH` or
   `CHROME`, default `/usr/bin/google-chrome`); `--check` compares a fresh run with the committed files; `--screenshots
-  DIR` also saves Chrome's viewport per variant.
+  DIR` also saves Chrome's viewport per variant, with `<page>.<variant>.regions.json` beside it (the viewport boxes of
+  the `data-check` regions and the probes in view with Chrome's values); `--no-references` writes and checks no
+  `.boxes.json`.
+- `python3 tools/webview/pixel_compare.py run --viewer darkraise-webview.exe --chrome DIR --out DIR` captures every
+  static variant of the corpus and blind pages with the viewer and applies D15's pixel rules against those captures
+  (Windows, the `webview=true` dispatch); `compare A.png B.png [--regions FILE]` compares one pair.
 - `node tools/webview/js_expected.mjs` writes the scripts' expected output; `--check` compares.

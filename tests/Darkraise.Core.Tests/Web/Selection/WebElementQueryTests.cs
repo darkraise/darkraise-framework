@@ -52,6 +52,48 @@ public sealed class WebElementQueryTests
     }
 
     [Fact]
+    public void ScrollTo_moves_the_page_or_a_scroll_container_to_an_offset_clamped_to_its_area()
+    {
+        (WebPage page, _) = Open(
+            Page + "<div id=s style='height: 100px; overflow: auto'><div style='height: 400px'></div></div>"
+        );
+        using (page)
+        {
+            Assert.True(page.ScrollTo(null, 0, 50));
+            page.Update();
+            Assert.Equal(new DisplayRect(20, -40, 50, 30), page.BoxOf("#a"));
+
+            float before = page.BoxOf("#s > div")!.Value.Y;
+            Assert.True(page.ScrollTo("#s", 0, 1000));
+            page.Update();
+            Assert.Equal(before - 300, page.BoxOf("#s > div")!.Value.Y);
+        }
+    }
+
+    [Fact]
+    public void Title_is_the_first_title_text_with_white_space_collapsed()
+    {
+        (WebPage titled, _) = Open("<title>  Render\n  review\t3 </title><title>Second</title><p>x</p>");
+        using (titled)
+            Assert.Equal("Render review 3", titled.Title);
+        (WebPage untitled, _) = Open(Page);
+        using (untitled)
+            Assert.Equal("", untitled.Title);
+    }
+
+    [Fact]
+    public void ScrollTo_is_false_for_no_match_or_an_element_that_does_not_scroll()
+    {
+        (WebPage page, _) = Open(Page);
+        using (page)
+        {
+            Assert.False(page.ScrollTo("#missing", 0, 10));
+            Assert.False(page.ScrollTo("#a", 0, 10));
+            Assert.False(page.ScrollTo(null, float.NaN, 0));
+        }
+    }
+
+    [Fact]
     public void FocusElement_leaves_the_focus_when_nothing_focusable_matches()
     {
         (WebPage page, _) = Open(Page);
