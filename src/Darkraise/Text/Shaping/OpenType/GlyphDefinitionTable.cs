@@ -18,11 +18,13 @@ internal sealed class GlyphDefinitionTable
     private readonly ClassDefinition _glyphClasses;
     private readonly ClassDefinition _markAttachClasses;
     private readonly SetDigest[] _markGlyphSets;
+    private readonly Coverage[] _markGlyphSetCoverages;
 
     private GlyphDefinitionTable(
         ClassDefinition glyphClasses,
         ClassDefinition markAttachClasses,
         SetDigest[] markGlyphSets,
+        Coverage[] markGlyphSetCoverages,
         int length,
         int variationStore
     )
@@ -30,11 +32,12 @@ internal sealed class GlyphDefinitionTable
         _glyphClasses = glyphClasses;
         _markAttachClasses = markAttachClasses;
         _markGlyphSets = markGlyphSets;
+        _markGlyphSetCoverages = markGlyphSetCoverages;
         Length = length;
         VariationStoreOffset = variationStore;
     }
 
-    public static GlyphDefinitionTable Empty { get; } = new(default, default, [], 0, 0);
+    public static GlyphDefinitionTable Empty { get; } = new(default, default, [], [], 0, 0);
 
     public bool HasGlyphClasses => !_glyphClasses.IsNull;
 
@@ -56,20 +59,30 @@ internal sealed class GlyphDefinitionTable
         var glyphClasses = new ClassDefinition(table, table.UInt16(4));
         var markAttachClasses = new ClassDefinition(table, table.UInt16(10));
         SetDigest[] markGlyphSets = [];
+        Coverage[] markGlyphSetCoverages = [];
         int markGlyphSetsOffset = version >= 0x00010002 ? table.UInt16(12) : 0;
         if (markGlyphSetsOffset != 0 && table.UInt16(markGlyphSetsOffset) == 1)
         {
             int count = table.UInt16(markGlyphSetsOffset + 2);
             markGlyphSets = new SetDigest[count];
+            markGlyphSetCoverages = new Coverage[count];
             for (int i = 0; i < count; i++)
             {
                 int coverage = (int)table.UInt32(markGlyphSetsOffset + 4 + (4 * i));
-                _ = new Coverage(table, coverage == 0 ? 0 : markGlyphSetsOffset + coverage).Collect(ref markGlyphSets[i]);
+                markGlyphSetCoverages[i] = new Coverage(table, coverage == 0 ? 0 : markGlyphSetsOffset + coverage);
+                _ = markGlyphSetCoverages[i].Collect(ref markGlyphSets[i]);
             }
         }
 
         int variationStore = version >= 0x00010003 ? (int)table.UInt32(14) : 0;
-        return new GlyphDefinitionTable(glyphClasses, markAttachClasses, markGlyphSets, table.Length, variationStore);
+        return new GlyphDefinitionTable(
+            glyphClasses,
+            markAttachClasses,
+            markGlyphSets,
+            markGlyphSetCoverages,
+            table.Length,
+            variationStore
+        );
     }
 
     // get_glyph_props: the class as a LookupFlag-compatible bit, a mark's attachment class in the high byte.
@@ -82,9 +95,12 @@ internal sealed class GlyphDefinitionTable
             _ => 0,
         };
 
-    // mark_set_covers through the accelerator's digests (HB_NO_GDEF_CACHE unset): a set past the list covers nothing.
+    // mark_set_covers: HarfBuzz's accelerator holds each set exactly (hb_bit_set_t); the digest only rules glyphs out
+    // before the coverage lookup. A set past the list covers nothing.
     public bool MarkSetCovers(int setIndex, int glyph) =>
-        (uint)setIndex < (uint)_markGlyphSets.Length && _markGlyphSets[setIndex].MayHave((uint)glyph);
+        (uint)setIndex < (uint)_markGlyphSets.Length
+        && _markGlyphSets[setIndex].MayHave((uint)glyph)
+        && _markGlyphSetCoverages[setIndex].GetIndex(glyph) != Coverage.NotCovered;
 
     // GDEF::sanitize: a version other than 1 is accepted and reads as no table.
     public static bool Sanitize(Sanitizer s, int position)
