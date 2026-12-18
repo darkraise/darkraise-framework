@@ -94,6 +94,13 @@ internal sealed class WebViewerView : LPC.DockPanel
         center.Add(missing);
         _missing = center;
 
+        _split.Left = Page;
+        _split.Right = _panel;
+        _split.SetPanelCollapsed(1, true);
+        _missing.Visible = false;
+        _content.Add(_split);
+        _content.Add(_missing);
+
         Add(stripHost);
         SetDock(stripHost, DockPosition.Bottom);
         Add(_content);
@@ -312,7 +319,7 @@ internal sealed class WebViewerView : LPC.DockPanel
         Arrange();
     }
 
-    private Control Row(PageReportItem item)
+    private LPC.DockPanel Row(PageReportItem item)
     {
         var row = new LPC.DockPanel { LastChildFill = true };
         var badge = new Badge { Text = KindName(item.Kind), Variant = Badge.BadgeVariant.Secondary };
@@ -348,47 +355,18 @@ internal sealed class WebViewerView : LPC.DockPanel
         _copy.Text = "Copy issues";
     }
 
-    // Puts the page, the split with the panel, or the missing-file state into the content, and shows the strip.
+    // Shows the page (with the issue panel beside it while it is open) or the missing-file state, and the strip. The
+    // parts stay attached for the view's life: removing a control from its parent disposes it.
     private void Arrange()
     {
-        Control shown;
         bool issues = !_pageOnly && !_failed && Issues.Count > 0;
-        if (_failed)
-        {
-            shown = _missing;
-        }
-        else if (issues && _panelOpen)
-        {
-            if (_split.Left != Page)
-            {
-                DetachPage();
-                _split.Left = Page;
-                _split.Right = _panel;
-            }
-            shown = _split;
-        }
-        else
-        {
-            DetachPage();
-            shown = Page;
-        }
-        if (_content.Children.Count != 1 || _content.Children[0] != shown)
-        {
-            _content.ReplaceChildren([shown]);
-        }
+        bool panel = issues && _panelOpen;
+        if (_split.IsPanelCollapsed(1) == panel)
+            _split.SetPanelCollapsed(1, !panel);
+        _split.Visible = !_failed;
+        _missing.Visible = _failed;
         Children[0].Visible = issues;
         RequestHostLayout();
         Invalidate();
-    }
-
-    private void DetachPage()
-    {
-        if (_split.Left == Page)
-        {
-            _split.Left = null;
-            _split.Right = null;
-        }
-        if (Page.Parent == _content)
-            _content.Remove(Page);
     }
 }
