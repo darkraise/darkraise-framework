@@ -5,10 +5,13 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 
-// GaborishStage: each of the three planes through a symmetric 3x3 kernel, its weights normalised to sum to one.
+// GaborishStage: each of the three planes through a symmetric 3x3 kernel, its weights normalised to sum to one; each row
+// 8, 4 or 1 samples at a time (JxlSimd.Width).
 internal static class JxlGaborishStage
 {
     public static void Apply(
@@ -30,24 +33,77 @@ internal static class JxlGaborishStage
             w1 *= mul;
             w2 *= mul;
             float[] input = JxlStageBorders.Padded(planes[c], width, height, 1, budget);
-            float[] output = planes[c];
-            int stride = width + 2;
-            for (int y = 0; y < height; y++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                int m = ((y + 1) * stride) + 1;
-                int t = m - stride;
-                int b = m + stride;
-                for (int x = 0; x < width; x++)
-                {
-                    float sum0 = input[m + x];
-                    float sum1 = (input[m + x - 1] + input[m + x + 1]) + (input[t + x] + input[b + x]);
-                    float sum2 = (input[t + x - 1] + input[t + x + 1]) + (input[b + x - 1] + input[b + x + 1]);
-                    output[(y * width) + x] = MathF.FusedMultiplyAdd(sum2, w2, MathF.FusedMultiplyAdd(sum1, w1, sum0 * w0));
-                }
-            }
-
+            Filter(input, planes[c], width, height, w0, w1, w2, cancellationToken);
             budget.Release(input);
         }
     }
+
+    // One plane: input is width x height with a one-sample border, output width x height.
+    public static void Filter(
+        float[] input,
+        float[] output,
+        int width,
+        int height,
+        float w0,
+        float w1,
+        float w2,
+        CancellationToken cancellationToken
+    )
+    {
+        SimdWidth simd = JxlSimd.Width;
+        int stride = width + 2;
+        for (int y = 0; y < height; y++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int m = ((y + 1) * stride) + 1;
+            int o = y * width;
+            int x = 0;
+            if (simd == SimdWidth.V256)
+            {
+                x = Row<JxlLane256>(input, m, stride, output, o, x, width, w0, w1, w2);
+            }
+
+            if (simd != SimdWidth.Scalar)
+            {
+                x = Row<JxlLane128>(input, m, stride, output, o, x, width, w0, w1, w2);
+            }
+
+            Row<JxlScalarLane>(input, m, stride, output, o, x, width, w0, w1, w2);
+        }
+    }
+
+    // The row's samples from x while a whole lane fits; returns where it stopped.
+    private static int Row<T>(
+        float[] input,
+        int m,
+        int stride,
+        float[] output,
+        int o,
+        int x,
+        int width,
+        float w0,
+        float w1,
+        float w2
+    )
+        where T : unmanaged, IJxlLane<T>
+    {
+        T weight0 = T.Splat(w0);
+        T weight1 = T.Splat(w1);
+        T weight2 = T.Splat(w2);
+        int t = m - stride;
+        int b = m + stride;
+        for (; x + T.Count <= width; x += T.Count)
+        {
+            T sum0 = Get<T>(input, m + x);
+            T sum1 = (Get<T>(input, m + x - 1) + Get<T>(input, m + x + 1)) + (Get<T>(input, t + x) + Get<T>(input, b + x));
+            T sum2 =
+                (Get<T>(input, t + x - 1) + Get<T>(input, t + x + 1)) + (Get<T>(input, b + x - 1) + Get<T>(input, b + x + 1));
+            T.Store(T.MulAdd(sum2, weight2, T.MulAdd(sum1, weight1, sum0 * weight0)), output.AsSpan(o + x));
+        }
+
+        return x;
+    }
+
+    private static T Get<T>(float[] array, int offset)
+        where T : unmanaged, IJxlLane<T> => T.Load(array.AsSpan(offset));
 }

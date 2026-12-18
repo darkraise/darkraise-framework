@@ -4,12 +4,16 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 
 // kYCbCrStage: full-range BT.601 as JFIF defines it (Clause 7), from the planes Cb, Y and Cr to R, G and B in place, Y
-// offset by 128/255.
+// offset by 128/255; 8, 4 or 1 samples at a time (JxlSimd.Width).
 internal static class JxlYCbCrStage
 {
+    private const int Chunk = 0x10000;
     private const float C128 = 128.0f / 255;
     private const float CrCr = 1.402f;
     private const float CgCb = -0.114f * 1.772f / 0.587f;
@@ -18,22 +22,49 @@ internal static class JxlYCbCrStage
 
     public static void Apply(float[][] planes, int count, CancellationToken cancellationToken)
     {
-        float[] p0 = planes[0];
-        float[] p1 = planes[1];
-        float[] p2 = planes[2];
-        for (int i = 0; i < count; i++)
+        for (int start = 0; start < count; start += Chunk)
         {
-            if ((i & 0xFFFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            float y = p1[i] + C128;
-            float cb = p0[i];
-            float cr = p2[i];
-            p0[i] = MathF.FusedMultiplyAdd(CrCr, cr, y);
-            p1[i] = MathF.FusedMultiplyAdd(CgCr, cr, MathF.FusedMultiplyAdd(CgCb, cb, y));
-            p2[i] = MathF.FusedMultiplyAdd(CbCb, cb, y);
+            cancellationToken.ThrowIfCancellationRequested();
+            Convert(planes[0], planes[1], planes[2], start, Math.Min(count, start + Chunk));
         }
+    }
+
+    // Samples start to end of the planes.
+    public static void Convert(float[] p0, float[] p1, float[] p2, int start, int end)
+    {
+        SimdWidth simd = JxlSimd.Width;
+        int i = start;
+        if (simd == SimdWidth.V256)
+        {
+            i = Run<JxlLane256>(p0, p1, p2, i, end);
+        }
+
+        if (simd != SimdWidth.Scalar)
+        {
+            i = Run<JxlLane128>(p0, p1, p2, i, end);
+        }
+
+        Run<JxlScalarLane>(p0, p1, p2, i, end);
+    }
+
+    private static int Run<T>(float[] p0, float[] p1, float[] p2, int i, int end)
+        where T : unmanaged, IJxlLane<T>
+    {
+        T c128 = T.Splat(C128);
+        T crCr = T.Splat(CrCr);
+        T cgCb = T.Splat(CgCb);
+        T cgCr = T.Splat(CgCr);
+        T cbCb = T.Splat(CbCb);
+        for (; i + T.Count <= end; i += T.Count)
+        {
+            T y = T.Load(p1.AsSpan(i)) + c128;
+            T cb = T.Load(p0.AsSpan(i));
+            T cr = T.Load(p2.AsSpan(i));
+            T.Store(T.MulAdd(crCr, cr, y), p0.AsSpan(i));
+            T.Store(T.MulAdd(cgCr, cr, T.MulAdd(cgCb, cb, y)), p1.AsSpan(i));
+            T.Store(T.MulAdd(cbCb, cb, y), p2.AsSpan(i));
+        }
+
+        return i;
     }
 }

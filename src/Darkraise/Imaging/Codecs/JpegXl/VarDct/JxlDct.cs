@@ -4,15 +4,20 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
-// The scaled DCT and IDCT of any power-of-two size up to 256 (dct-inl.h, with transpose-inl.h's plain transpose),
-// one column at a time: libjxl's vector lanes are independent columns, so the operations and their order per sample
-// are libjxl's. Highway's MulAdd and NegMulAdd are fused here, as on the x86 and Arm targets libjxl's SIMD builds run.
+// The scaled DCT and IDCT of any power-of-two size up to 256 (dct-inl.h, with transpose-inl.h's plain transpose):
+// libjxl's vector lanes are independent columns, so the 1-D stages run 8, 4 or 1 columns at a time (JxlSimd.Width) with
+// the operations and their order per sample libjxl's. Highway's MulAdd and NegMulAdd are fused here, as on the x86 and
+// Arm targets libjxl's SIMD builds run.
 internal static class JxlDct
 {
-    // Scratch a ComputeScaledIDCT or ComputeScaledDCT of rows x cols needs: the block, then the recursion's temporary.
-    public static int ScratchSize(int rows, int cols) => (rows * cols) + (4 * Math.Max(rows, cols));
+    // Scratch a ComputeScaledIDCT or ComputeScaledDCT of rows x cols needs: the block, then the recursion's temporary,
+    // three columns of the widest lane.
+    public static int ScratchSize(int rows, int cols) => (rows * cols) + (3 * JxlSimd.MaxLanes * Math.Max(rows, cols));
 
     // ComputeScaledIDCT<rows, cols>: coefficients in from (a rows x cols block stored as min x max, overwritten) to
     // rows x cols pixels at to[toOffset], toStride apart.
@@ -110,9 +115,27 @@ internal static class JxlDct
         int tmpOffset
     )
     {
-        for (int i = 0; i < columns; i++)
+        SimdWidth width = JxlSimd.Width;
+        int i = 0;
+        if (width == SimdWidth.V256)
         {
-            Idct(n, from, fromOffset + i, fromStride, to, toOffset + i, toStride, tmp, tmpOffset);
+            for (; i + 8 <= columns; i += 8)
+            {
+                Idct<JxlLane256>(n, from, fromOffset + i, fromStride, to, toOffset + i, toStride, tmp, tmpOffset);
+            }
+        }
+
+        if (width != SimdWidth.Scalar)
+        {
+            for (; i + 4 <= columns; i += 4)
+            {
+                Idct<JxlLane128>(n, from, fromOffset + i, fromStride, to, toOffset + i, toStride, tmp, tmpOffset);
+            }
+        }
+
+        for (; i < columns; i++)
+        {
+            Idct<JxlScalarLane>(n, from, fromOffset + i, fromStride, to, toOffset + i, toStride, tmp, tmpOffset);
         }
     }
 
@@ -130,124 +153,170 @@ internal static class JxlDct
         int tmpOffset
     )
     {
-        float mul = 1.0f / n;
-        int column = tmpOffset;
-        int work = tmpOffset + n;
-        for (int i = 0; i < columns; i++)
+        SimdWidth width = JxlSimd.Width;
+        int i = 0;
+        if (width == SimdWidth.V256)
         {
-            for (int k = 0; k < n; k++)
+            for (; i + 8 <= columns; i += 8)
             {
-                tmp[column + k] = from[fromOffset + (k * fromStride) + i];
+                DctColumns<JxlLane256>(n, from, fromOffset + i, fromStride, to, toOffset + i, toStride, tmp, tmpOffset);
             }
+        }
 
-            Dct(n, tmp, column, tmp, work);
-            for (int k = 0; k < n; k++)
+        if (width != SimdWidth.Scalar)
+        {
+            for (; i + 4 <= columns; i += 4)
             {
-                to[toOffset + (k * toStride) + i] = mul * tmp[column + k];
+                DctColumns<JxlLane128>(n, from, fromOffset + i, fromStride, to, toOffset + i, toStride, tmp, tmpOffset);
             }
+        }
+
+        for (; i < columns; i++)
+        {
+            DctColumns<JxlScalarLane>(n, from, fromOffset + i, fromStride, to, toOffset + i, toStride, tmp, tmpOffset);
         }
     }
 
-    // IDCT1DImpl<n>: one column, from and to with their strides; tmp holds at least 2n.
-    private static void Idct(int n, float[] from, int f, int fromStride, float[] to, int t, int toStride, float[] tmp, int w)
+    // One lane of columns of DCT1DWrapper: copied into tmp, transformed in place and scaled out.
+    private static void DctColumns<T>(
+        int n,
+        float[] from,
+        int fromOffset,
+        int fromStride,
+        float[] to,
+        int toOffset,
+        int toStride,
+        float[] tmp,
+        int tmpOffset
+    )
+        where T : unmanaged, IJxlLane<T>
+    {
+        int lanes = T.Count;
+        T mul = T.Splat(1.0f / n);
+        int column = tmpOffset;
+        int work = tmpOffset + (n * lanes);
+        for (int k = 0; k < n; k++)
+        {
+            Put(Get<T>(from, fromOffset + (k * fromStride)), tmp, column + (k * lanes));
+        }
+
+        Dct<T>(n, tmp, column, tmp, work);
+        for (int k = 0; k < n; k++)
+        {
+            Put(mul * Get<T>(tmp, column + (k * lanes)), to, toOffset + (k * toStride));
+        }
+    }
+
+    // IDCT1DImpl<n>: one lane of columns, from and to with their strides; tmp holds at least 2n lanes.
+    private static void Idct<T>(int n, float[] from, int f, int fromStride, float[] to, int t, int toStride, float[] tmp, int w)
+        where T : unmanaged, IJxlLane<T>
     {
         if (n == 1)
         {
-            to[t] = from[f];
+            Put(Get<T>(from, f), to, t);
             return;
         }
 
         if (n == 2)
         {
-            float in1 = from[f];
-            float in2 = from[f + fromStride];
-            to[t] = in1 + in2;
-            to[t + toStride] = in1 - in2;
+            T in1 = Get<T>(from, f);
+            T in2 = Get<T>(from, f + fromStride);
+            Put(in1 + in2, to, t);
+            Put(in1 - in2, to, t + toStride);
             return;
         }
 
+        int lanes = T.Count;
         int half = n / 2;
         for (int i = 0; i < half; i++)
         {
-            tmp[w + i] = from[f + (2 * i * fromStride)];
+            Put(Get<T>(from, f + (2 * i * fromStride)), tmp, w + (i * lanes));
         }
 
         for (int i = half; i < n; i++)
         {
-            tmp[w + i] = from[f + (((2 * (i - half)) + 1) * fromStride)];
+            Put(Get<T>(from, f + (((2 * (i - half)) + 1) * fromStride)), tmp, w + (i * lanes));
         }
 
-        Idct(half, tmp, w, 1, tmp, w, 1, tmp, w + n);
-        int odd = w + half;
+        Idct<T>(half, tmp, w, lanes, tmp, w, lanes, tmp, w + (n * lanes));
+        int odd = w + (half * lanes);
         for (int i = half - 1; i > 0; i--)
         {
-            tmp[odd + i] += tmp[odd + i - 1];
+            Put(Get<T>(tmp, odd + (i * lanes)) + Get<T>(tmp, odd + ((i - 1) * lanes)), tmp, odd + (i * lanes));
         }
 
-        tmp[odd] *= JxlDctScales.Sqrt2;
-        Idct(half, tmp, odd, 1, tmp, odd, 1, tmp, w + n);
+        Put(Get<T>(tmp, odd) * T.Splat(JxlDctScales.Sqrt2), tmp, odd);
+        Idct<T>(half, tmp, odd, lanes, tmp, odd, lanes, tmp, w + (n * lanes));
         float[] multipliers = JxlDctScales.Wc(n);
         for (int i = 0; i < half; i++)
         {
             float mul = multipliers[i];
-            float in1 = tmp[w + i];
-            float in2 = tmp[odd + i];
-            to[t + (i * toStride)] = MathF.FusedMultiplyAdd(mul, in2, in1);
-            to[t + ((n - i - 1) * toStride)] = MathF.FusedMultiplyAdd(-mul, in2, in1);
+            T in1 = Get<T>(tmp, w + (i * lanes));
+            T in2 = Get<T>(tmp, odd + (i * lanes));
+            Put(T.MulAdd(T.Splat(mul), in2, in1), to, t + (i * toStride));
+            Put(T.MulAdd(T.Splat(-mul), in2, in1), to, t + ((n - i - 1) * toStride));
         }
     }
 
-    // DCT1DImpl<n>: one column in place at mem[m]; tmp holds at least 2n.
-    private static void Dct(int n, float[] mem, int m, float[] tmp, int w)
+    // DCT1DImpl<n>: one lane of columns in place at mem[m], lanes apart; tmp holds at least 2n lanes.
+    private static void Dct<T>(int n, float[] mem, int m, float[] tmp, int w)
+        where T : unmanaged, IJxlLane<T>
     {
         if (n == 1)
         {
             return;
         }
 
+        int lanes = T.Count;
         if (n == 2)
         {
-            float in1 = mem[m];
-            float in2 = mem[m + 1];
-            mem[m] = in1 + in2;
-            mem[m + 1] = in1 - in2;
+            T in1 = Get<T>(mem, m);
+            T in2 = Get<T>(mem, m + lanes);
+            Put(in1 + in2, mem, m);
+            Put(in1 - in2, mem, m + lanes);
             return;
         }
 
         int half = n / 2;
         for (int i = 0; i < half; i++)
         {
-            tmp[w + i] = mem[m + i] + mem[m + n - 1 - i];
+            Put(Get<T>(mem, m + (i * lanes)) + Get<T>(mem, m + ((n - 1 - i) * lanes)), tmp, w + (i * lanes));
         }
 
-        Dct(half, tmp, w, tmp, w + n);
-        int odd = w + half;
+        Dct<T>(half, tmp, w, tmp, w + (n * lanes));
+        int odd = w + (half * lanes);
         for (int i = 0; i < half; i++)
         {
-            tmp[odd + i] = mem[m + i] - mem[m + n - 1 - i];
+            Put(Get<T>(mem, m + (i * lanes)) - Get<T>(mem, m + ((n - 1 - i) * lanes)), tmp, odd + (i * lanes));
         }
 
         float[] multipliers = JxlDctScales.Wc(n);
         for (int i = 0; i < half; i++)
         {
-            tmp[odd + i] *= multipliers[i];
+            Put(Get<T>(tmp, odd + (i * lanes)) * T.Splat(multipliers[i]), tmp, odd + (i * lanes));
         }
 
-        Dct(half, tmp, odd, tmp, w + n);
-        tmp[odd] = MathF.FusedMultiplyAdd(tmp[odd], JxlDctScales.Sqrt2, tmp[odd + 1]);
+        Dct<T>(half, tmp, odd, tmp, w + (n * lanes));
+        Put(T.MulAdd(Get<T>(tmp, odd), T.Splat(JxlDctScales.Sqrt2), Get<T>(tmp, odd + lanes)), tmp, odd);
         for (int i = 1; i + 1 < half; i++)
         {
-            tmp[odd + i] += tmp[odd + i + 1];
+            Put(Get<T>(tmp, odd + (i * lanes)) + Get<T>(tmp, odd + ((i + 1) * lanes)), tmp, odd + (i * lanes));
         }
 
         for (int i = 0; i < half; i++)
         {
-            mem[m + (2 * i)] = tmp[w + i];
+            Put(Get<T>(tmp, w + (i * lanes)), mem, m + (2 * i * lanes));
         }
 
         for (int i = half; i < n; i++)
         {
-            mem[m + (2 * (i - half)) + 1] = tmp[w + i];
+            Put(Get<T>(tmp, w + (i * lanes)), mem, m + (((2 * (i - half)) + 1) * lanes));
         }
     }
+
+    private static T Get<T>(float[] array, int offset)
+        where T : unmanaged, IJxlLane<T> => T.Load(array.AsSpan(offset));
+
+    private static void Put<T>(T value, float[] array, int offset)
+        where T : unmanaged, IJxlLane<T> => T.Store(value, array.AsSpan(offset));
 }

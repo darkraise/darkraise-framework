@@ -6,11 +6,14 @@
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 
 // UpsamplingStage: a plane enlarged 2, 4 or 8 times, each output sample a 5x5 kernel over the input around its source
-// sample (border 2, mirrored), clamped to that neighbourhood's range. Highway's MulAdd is fused, as in JxlDct.
+// sample (border 2, mirrored), clamped to that neighbourhood's range; 8, 4 or 1 source samples of a row at a time
+// (JxlSimd.Width). Highway's MulAdd is fused, as in JxlDct.
 internal static class JxlUpsamplingStage
 {
     // The plane, width x height, upsampled by 1 << shift and cut to outWidth x outHeight (the next stage's size); the
@@ -28,69 +31,118 @@ internal static class JxlUpsamplingStage
     )
     {
         float[] kernel = Kernel(weights, shift);
-        int n = 1 << shift;
         float[] input = JxlStageBorders.Padded(plane, width, height, 2, budget);
         budget.Release(plane);
         float[] output = budget.Allocate<float>((long)outWidth * outHeight, "upsampled plane");
-        int stride = width + 4;
-        Span<float> window = stackalloc float[25];
+        Upsample(input, width, height, 1 << shift, kernel, output, outWidth, outHeight, cancellationToken);
+        budget.Release(input);
+        return output;
+    }
+
+    // input is width x height with a two-sample border; kernel is Kernel's for the factor n.
+    public static void Upsample(
+        float[] input,
+        int width,
+        int height,
+        int n,
+        float[] kernel,
+        float[] output,
+        int outWidth,
+        int outHeight,
+        CancellationToken cancellationToken
+    )
+    {
+        SimdWidth simd = JxlSimd.Width;
         for (int y = 0; y < height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            for (int x = 0; x < width; x++)
+            int x = 0;
+            if (simd == SimdWidth.V256)
             {
-                float min = input[((y + 2) * stride) + x + 2];
-                float max = min;
-                for (int iy = 0; iy < 5; iy++)
+                x = Row<JxlLane256>(input, width, y, x, n, kernel, output, outWidth, outHeight);
+            }
+
+            if (simd != SimdWidth.Scalar)
+            {
+                x = Row<JxlLane128>(input, width, y, x, n, kernel, output, outWidth, outHeight);
+            }
+
+            Row<JxlScalarLane>(input, width, y, x, n, kernel, output, outWidth, outHeight);
+        }
+    }
+
+    // The row's source samples from x while a whole lane fits; returns where it stopped.
+    private static int Row<T>(
+        float[] input,
+        int width,
+        int y,
+        int x,
+        int n,
+        float[] kernel,
+        float[] output,
+        int outWidth,
+        int outHeight
+    )
+        where T : unmanaged, IJxlLane<T>
+    {
+        int stride = width + 4;
+        Span<T> window = stackalloc T[25];
+        Span<float> results = stackalloc float[JxlSimd.MaxLanes];
+        for (; x + T.Count <= width; x += T.Count)
+        {
+            T min = T.Load(input.AsSpan(((y + 2) * stride) + x + 2));
+            T max = min;
+            for (int iy = 0; iy < 5; iy++)
+            {
+                int row = ((y + iy) * stride) + x;
+                for (int ix = 0; ix < 5; ix++)
                 {
-                    int row = ((y + iy) * stride) + x;
-                    for (int ix = 0; ix < 5; ix++)
-                    {
-                        float v = input[row + ix];
-                        window[(iy * 5) + ix] = v;
-                        min = MathF.Min(v, min);
-                        max = MathF.Max(v, max);
-                    }
+                    T v = T.Load(input.AsSpan(row + ix));
+                    window[(iy * 5) + ix] = v;
+                    min = T.Min(v, min);
+                    max = T.Max(v, max);
+                }
+            }
+
+            for (int oy = 0; oy < n; oy++)
+            {
+                int ty = (y * n) + oy;
+                if (ty >= outHeight)
+                {
+                    break;
                 }
 
-                for (int oy = 0; oy < n; oy++)
+                for (int ox = 0; ox < n; ox++)
                 {
-                    int ty = (y * n) + oy;
-                    if (ty >= outHeight)
+                    if ((x * n) + ox >= outWidth)
                     {
                         break;
                     }
 
-                    for (int ox = 0; ox < n; ox++)
+                    T result = T.Splat(0);
+                    for (int iy = 0; iy < 5; iy++)
                     {
-                        int tx = (x * n) + ox;
-                        if (tx >= outWidth)
+                        for (int ix = 0; ix < 5; ix++)
                         {
-                            break;
+                            result = T.MulAdd(T.Splat(kernel[KernelIndex(n, ox, oy, ix, iy)]), window[(iy * 5) + ix], result);
                         }
+                    }
 
-                        float result = 0;
-                        for (int iy = 0; iy < 5; iy++)
+                    // Avoid overshooting: Math.Clamp's order, value < min, then value > max.
+                    T.Store(T.IfLess(result, min, min, T.IfLess(max, result, max, result)), results);
+                    for (int lane = 0; lane < T.Count; lane++)
+                    {
+                        int tx = ((x + lane) * n) + ox;
+                        if (tx < outWidth)
                         {
-                            for (int ix = 0; ix < 5; ix++)
-                            {
-                                result = MathF.FusedMultiplyAdd(
-                                    kernel[KernelIndex(n, ox, oy, ix, iy)],
-                                    window[(iy * 5) + ix],
-                                    result
-                                );
-                            }
+                            output[((long)ty * outWidth) + tx] = results[lane];
                         }
-
-                        // Avoid overshooting.
-                        output[((long)ty * outWidth) + tx] = Math.Clamp(result, min, max);
                     }
                 }
             }
         }
 
-        budget.Release(input);
-        return output;
+        return x;
     }
 
     // kernel_[4][4][5][5], filled from the triangle of weights the transform data holds for this factor.

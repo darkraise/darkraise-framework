@@ -27,6 +27,29 @@ public sealed class SimdGuardTests
         "op_UnaryNegation",
     ];
 
+    // The JPEG XL kernels' lanes, reached the same way.
+    private static readonly string[] JxlLaneMembers =
+    [
+        "Abs",
+        "CopySign",
+        "Floor",
+        "IfLess",
+        "IfLessOrEqual",
+        "Load",
+        "Mantissa",
+        "Max",
+        "Min",
+        "MulAdd",
+        "PowerOfTwo",
+        "Splat",
+        "Sqrt",
+        "Store",
+        "op_Addition",
+        "op_Division",
+        "op_Multiply",
+        "op_Subtraction",
+    ];
+
     private static readonly Dictionary<string, string> Allowlist = new Dictionary<string, string>
     {
         ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
@@ -38,6 +61,16 @@ public sealed class SimdGuardTests
                     KeyValuePair.Create(
                         key,
                         "an AV1 transform lane; simd ForwardTransform.Apply and InverseTransform.AddTo run it at every width"
+                    )
+                )
+        )
+        .Concat(
+            JxlLaneMembers
+                .SelectMany(m => new[] { $"JxlLane128.{m}", $"JxlLane256.{m}" })
+                .Select(key =>
+                    KeyValuePair.Create(
+                        key,
+                        "a JPEG XL lane; the simd checks of SimdChecks.JpegXl run every kernel at every width"
                     )
                 )
         )
@@ -59,6 +92,7 @@ public sealed class SimdGuardTests
         ["YCbCrMatrix.Vector256Path"] = "YCbCrMatrix.Vector128Path",
     }
         .Concat(AvifLaneMembers.Select(m => KeyValuePair.Create($"Vector256Lane.{m}", $"Vector128Lane.{m}")))
+        .Concat(JxlLaneMembers.Select(m => KeyValuePair.Create($"JxlLane256.{m}", $"JxlLane128.{m}")))
         .ToDictionary();
 
     private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins.ToDictionary(

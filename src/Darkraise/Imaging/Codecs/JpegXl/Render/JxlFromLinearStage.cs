@@ -5,16 +5,20 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Color;
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
 using Darkraise.Imaging.Codecs.JpegXl.VarDct;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 
 // FromLinearStage: linear samples to the output encoding's transfer function (GetFromLinearStage), with
 // transfer_functions-inl.h's vector forms (JXL_HIGH_PRECISION for sRGB): OpLinear, OpRgb, OpPq at the original
 // intensity target, OpHlg (the inverse OOTF to scene light at the desired target, then TF_HLG), Op709 and OpGamma for a
-// gamma or DCI transfer.
+// gamma or DCI transfer; 8, 4 or 1 samples at a time (JxlSimd.Width). A branch is a select between both sides, each a
+// pure function of the sample, so every lane gets the side its scalar form takes.
 internal static class JxlFromLinearStage
 {
+    private const int Chunk = 0x10000;
     private const float ThreshLinearToSrgb = 0.0031308f;
     private const float LowDiv = 12.92f;
 
@@ -51,86 +55,157 @@ internal static class JxlFromLinearStage
                 break;
         }
 
-        var transfer = output.Color.Transfer;
         float toPq = output.IntensityTarget * (1.0f / 10000.0f);
-        float inverseGamma = output.InverseGamma;
+        Encode(output.Color.Transfer, toPq, output.InverseGamma, planes, count, cancellationToken);
+    }
+
+    public static void ApplySrgb(float[][] planes, int count, CancellationToken cancellationToken) =>
+        Encode(JxlTransfer.Srgb, 0, 0, planes, count, cancellationToken);
+
+    // TF_SRGB::EncodedFromDisplay of one sample.
+    public static float SrgbEncodedFromDisplay(float x) => Srgb(new JxlScalarLane(x)).Value;
+
+    // Samples start to end of the plane through a transfer other than linear and HLG.
+    public static void Encode(float[] plane, int start, int end, JxlTransfer transfer, float toPq, float inverseGamma)
+    {
+        SimdWidth simd = JxlSimd.Width;
+        int i = start;
+        if (simd == SimdWidth.V256)
+        {
+            i = Run<JxlLane256>(plane, i, end, transfer, toPq, inverseGamma);
+        }
+
+        if (simd != SimdWidth.Scalar)
+        {
+            i = Run<JxlLane128>(plane, i, end, transfer, toPq, inverseGamma);
+        }
+
+        Run<JxlScalarLane>(plane, i, end, transfer, toPq, inverseGamma);
+    }
+
+    // Samples start to end of the three planes through OpHlg; the OOTF scales them only when applyOotf is set.
+    public static void EncodeHlg(
+        float[] r,
+        float[] g,
+        float[] b,
+        int start,
+        int end,
+        bool applyOotf,
+        float exponent,
+        ReadOnlySpan<float> luminances
+    )
+    {
+        SimdWidth simd = JxlSimd.Width;
+        int i = start;
+        if (simd == SimdWidth.V256)
+        {
+            i = RunHlg<JxlLane256>(r, g, b, i, end, applyOotf, exponent, luminances);
+        }
+
+        if (simd != SimdWidth.Scalar)
+        {
+            i = RunHlg<JxlLane128>(r, g, b, i, end, applyOotf, exponent, luminances);
+        }
+
+        RunHlg<JxlScalarLane>(r, g, b, i, end, applyOotf, exponent, luminances);
+    }
+
+    private static void Encode(
+        JxlTransfer transfer,
+        float toPq,
+        float inverseGamma,
+        float[][] planes,
+        int count,
+        CancellationToken cancellationToken
+    )
+    {
         foreach (float[] plane in planes)
         {
-            for (int i = 0; i < count; i++)
+            for (int start = 0; start < count; start += Chunk)
             {
-                if ((i & 0xFFFF) == 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                float x = plane[i];
-                plane[i] = transfer switch
-                {
-                    JxlTransfer.Srgb => SrgbEncodedFromDisplay(x),
-                    JxlTransfer.Pq => PqEncodedFromDisplay(x, toPq),
-                    JxlTransfer.Bt709 => Bt709EncodedFromDisplay(x),
-                    _ => x <= 1e-5f ? 0 : JxlFastMath.FastPowf(x, inverseGamma),
-                };
+                cancellationToken.ThrowIfCancellationRequested();
+                Encode(plane, start, Math.Min(count, start + Chunk), transfer, toPq, inverseGamma);
             }
         }
     }
 
-    public static void ApplySrgb(float[][] planes, int count, CancellationToken cancellationToken)
+    private static int Run<T>(float[] plane, int i, int end, JxlTransfer transfer, float toPq, float inverseGamma)
+        where T : unmanaged, IJxlLane<T>
     {
-        foreach (float[] plane in planes)
+        T pq = T.Splat(toPq);
+        T gamma = T.Splat(inverseGamma);
+        for (; i + T.Count <= end; i += T.Count)
         {
-            for (int i = 0; i < count; i++)
+            T x = T.Load(plane.AsSpan(i));
+            T encoded = transfer switch
             {
-                if ((i & 0xFFFF) == 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                plane[i] = SrgbEncodedFromDisplay(plane[i]);
-            }
+                JxlTransfer.Srgb => Srgb(x),
+                JxlTransfer.Pq => Pq(x, pq),
+                JxlTransfer.Bt709 => Bt709(x),
+                _ => T.IfLessOrEqual(x, T.Splat(1e-5f), T.Splat(0), JxlFastMath.FastPowf(x, gamma)),
+            };
+            T.Store(encoded, plane.AsSpan(i));
         }
+
+        return i;
     }
 
     // TF_SRGB::EncodedFromDisplay: a rational polynomial of the square root above the linear segment; the sign is kept.
-    public static float SrgbEncodedFromDisplay(float x)
+    private static T Srgb<T>(T x)
+        where T : unmanaged, IJxlLane<T>
     {
-        float abs = MathF.Abs(x);
-        float magnitude = abs > ThreshLinearToSrgb ? JxlFastMath.EvalRationalPolynomial(MathF.Sqrt(abs), P, Q) : abs * LowDiv;
-        return MathF.CopySign(magnitude, x);
+        T abs = T.Abs(x);
+        T magnitude = T.IfLess(
+            T.Splat(ThreshLinearToSrgb),
+            abs,
+            JxlFastMath.EvalRationalPolynomial(T.Sqrt(abs), P, Q),
+            abs * T.Splat(LowDiv)
+        );
+        return T.CopySign(magnitude, x);
     }
 
     // TF_PQ::EncodedFromDisplay: rational polynomials of the fourth root, one below 1e-4 and one above; the sign is
     // kept.
-    private static float PqEncodedFromDisplay(float x, float toPq)
+    private static T Pq<T>(T x, T toPq)
+        where T : unmanaged, IJxlLane<T>
     {
-        float abs = MathF.Abs(x);
-        float xto025 = MathF.Sqrt(MathF.Sqrt(abs * toPq));
-        float magnitude =
-            abs < 1e-4f
-                ? JxlFastMath.EvalRationalPolynomial(xto025, PqPLow, PqQLow)
-                : JxlFastMath.EvalRationalPolynomial(xto025, PqP, PqQ);
-        return MathF.CopySign(magnitude, x);
+        T abs = T.Abs(x);
+        T xto025 = T.Sqrt(T.Sqrt(abs * toPq));
+        T magnitude = T.IfLess(
+            abs,
+            T.Splat(1e-4f),
+            JxlFastMath.EvalRationalPolynomial(xto025, PqPLow, PqQLow),
+            JxlFastMath.EvalRationalPolynomial(xto025, PqP, PqQ)
+        );
+        return T.CopySign(magnitude, x);
     }
 
     // TF_709::EncodedFromDisplay, unmirrored as libjxl's is.
-    private static float Bt709EncodedFromDisplay(float x) =>
-        x <= (float)0.018
-            ? (float)4.5 * x
-            : MathF.FusedMultiplyAdd((float)1.099, JxlFastMath.FastPowf(x, (float)0.45), (float)-0.099);
+    private static T Bt709<T>(T x)
+        where T : unmanaged, IJxlLane<T> =>
+        T.IfLessOrEqual(
+            x,
+            T.Splat((float)0.018),
+            T.Splat((float)4.5) * x,
+            T.MulAdd(T.Splat((float)1.099), JxlFastMath.FastPowf(x, T.Splat((float)0.45)), T.Splat((float)-0.099))
+        );
 
     // TF_HLG::EncodedFromDisplay; the sign is kept.
-    private static float HlgEncodedFromDisplay(float x)
+    private static T Hlg<T>(T x)
+        where T : unmanaged, IJxlLane<T>
     {
-        float abs = MathF.Abs(x);
-        float magnitude =
-            abs <= (float)HlgDiv12
-                ? MathF.Sqrt(3.0f * abs)
-                : MathF.FusedMultiplyAdd(
-                    (float)(HlgA * 0.693147181f),
-                    JxlFastMath.FastLog2f(MathF.FusedMultiplyAdd(12, abs, (float)-HlgB)),
-                    (float)HlgC
-                );
-        return MathF.CopySign(magnitude, x);
+        T abs = T.Abs(x);
+        T magnitude = T.IfLessOrEqual(
+            abs,
+            T.Splat((float)HlgDiv12),
+            T.Sqrt(T.Splat(3.0f) * abs),
+            T.MulAdd(
+                T.Splat((float)(HlgA * 0.693147181f)),
+                JxlFastMath.FastLog2f(T.MulAdd(T.Splat(12), abs, T.Splat((float)-HlgB))),
+                T.Splat((float)HlgC)
+            )
+        );
+        return T.CopySign(magnitude, x);
     }
 
     // OpHlg: HlgOOTF::ToSceneLight at the desired intensity target over the primaries' luminances, then TF_HLG per
@@ -140,36 +215,60 @@ internal static class JxlFromLinearStage
         float gamma = (1 / 1.2f) * MathF.Pow(1.111f, -MathF.Log2(output.IntensityTarget / 1000.0f));
         float exponent = gamma - 1;
         bool applyOotf = exponent < -0.01f || 0.01f < exponent;
-        float redY = output.Luminances[0];
-        float greenY = output.Luminances[1];
-        float blueY = output.Luminances[2];
-        float[] r = planes[0];
-        float[] g = planes[1];
-        float[] b = planes[2];
-        for (int i = 0; i < count; i++)
+        for (int start = 0; start < count; start += Chunk)
         {
-            if ((i & 0xFFFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            EncodeHlg(
+                planes[0],
+                planes[1],
+                planes[2],
+                start,
+                Math.Min(count, start + Chunk),
+                applyOotf,
+                exponent,
+                output.Luminances
+            );
+        }
+    }
 
-            float red = r[i];
-            float green = g[i];
-            float blue = b[i];
+    private static int RunHlg<T>(
+        float[] r,
+        float[] g,
+        float[] b,
+        int i,
+        int end,
+        bool applyOotf,
+        float exponent,
+        ReadOnlySpan<float> luminances
+    )
+        where T : unmanaged, IJxlLane<T>
+    {
+        T redY = T.Splat(luminances[0]);
+        T greenY = T.Splat(luminances[1]);
+        T blueY = T.Splat(luminances[2]);
+        T power = T.Splat(exponent);
+        T most = T.Splat(1e9f);
+        for (; i + T.Count <= end; i += T.Count)
+        {
+            T red = T.Load(r.AsSpan(i));
+            T green = T.Load(g.AsSpan(i));
+            T blue = T.Load(b.AsSpan(i));
             if (applyOotf)
             {
-                float luminance = MathF.FusedMultiplyAdd(redY, red, MathF.FusedMultiplyAdd(greenY, green, blueY * blue));
+                T luminance = T.MulAdd(redY, red, T.MulAdd(greenY, green, blueY * blue));
                 // Highway's Min is x86's minps, which gives the second operand for a NaN.
-                float power = JxlFastMath.FastPowf(luminance, exponent);
-                float ratio = power < 1e9f ? power : 1e9f;
+                T scaled = JxlFastMath.FastPowf(luminance, power);
+                T ratio = T.IfLess(scaled, most, scaled, most);
                 red *= ratio;
                 green *= ratio;
                 blue *= ratio;
             }
 
-            r[i] = HlgEncodedFromDisplay(red);
-            g[i] = HlgEncodedFromDisplay(green);
-            b[i] = HlgEncodedFromDisplay(blue);
+            T.Store(Hlg(red), r.AsSpan(i));
+            T.Store(Hlg(green), g.AsSpan(i));
+            T.Store(Hlg(blue), b.AsSpan(i));
         }
+
+        return i;
     }
 }

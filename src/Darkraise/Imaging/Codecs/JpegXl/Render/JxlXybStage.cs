@@ -5,13 +5,17 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Render;
 
 // XYBStage: XYB samples to linear samples of the output encoding (dec_xyb-inl.h's XybToRgb), with the opsin parameters
-// OutputEncodingInfo builds (JxlOutputEncoding).
+// OutputEncodingInfo builds (JxlOutputEncoding); 8, 4 or 1 samples at a time (JxlSimd.Width).
 internal sealed class JxlXybStage
 {
+    private const int Chunk = 0x10000;
+
     private readonly float[] _matrix;
     private readonly float[] _biases;
     private readonly float[] _biasesCbrt;
@@ -26,35 +30,80 @@ internal sealed class JxlXybStage
     // The three planes, X, Y and B, to linear R, G and B in place.
     public void Apply(float[][] planes, int count, CancellationToken cancellationToken)
     {
-        float[] p0 = planes[0];
-        float[] p1 = planes[1];
-        float[] p2 = planes[2];
-        float[] m = _matrix;
-        for (int i = 0; i < count; i++)
+        for (int start = 0; start < count; start += Chunk)
         {
-            if ((i & 0xFFFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            float x = p0[i];
-            float y = p1[i];
-            float b = p2[i];
-            float gammaR = y + x - _biasesCbrt[0];
-            float gammaG = y - x - _biasesCbrt[1];
-            float gammaB = b - _biasesCbrt[2];
-            float mixedR = MathF.FusedMultiplyAdd(gammaR * gammaR, gammaR, _biases[0]);
-            float mixedG = MathF.FusedMultiplyAdd(gammaG * gammaG, gammaG, _biases[1]);
-            float mixedB = MathF.FusedMultiplyAdd(gammaB * gammaB, gammaB, _biases[2]);
-            float r = m[0] * mixedR;
-            float g = m[3] * mixedR;
-            float bl = m[6] * mixedR;
-            r = MathF.FusedMultiplyAdd(m[1], mixedG, r);
-            g = MathF.FusedMultiplyAdd(m[4], mixedG, g);
-            bl = MathF.FusedMultiplyAdd(m[7], mixedG, bl);
-            p0[i] = MathF.FusedMultiplyAdd(m[2], mixedB, r);
-            p1[i] = MathF.FusedMultiplyAdd(m[5], mixedB, g);
-            p2[i] = MathF.FusedMultiplyAdd(m[8], mixedB, bl);
+            cancellationToken.ThrowIfCancellationRequested();
+            Convert(planes[0], planes[1], planes[2], start, Math.Min(count, start + Chunk), _matrix, _biases, _biasesCbrt);
         }
+    }
+
+    // Samples start to end of the planes; matrix is the 3x3 inverse opsin matrix by rows.
+    public static void Convert(
+        float[] p0,
+        float[] p1,
+        float[] p2,
+        int start,
+        int end,
+        float[] matrix,
+        float[] biases,
+        float[] biasesCbrt
+    )
+    {
+        SimdWidth simd = JxlSimd.Width;
+        int i = start;
+        if (simd == SimdWidth.V256)
+        {
+            i = Run<JxlLane256>(p0, p1, p2, i, end, matrix, biases, biasesCbrt);
+        }
+
+        if (simd != SimdWidth.Scalar)
+        {
+            i = Run<JxlLane128>(p0, p1, p2, i, end, matrix, biases, biasesCbrt);
+        }
+
+        Run<JxlScalarLane>(p0, p1, p2, i, end, matrix, biases, biasesCbrt);
+    }
+
+    private static int Run<T>(float[] p0, float[] p1, float[] p2, int i, int end, float[] m, float[] biases, float[] biasesCbrt)
+        where T : unmanaged, IJxlLane<T>
+    {
+        T cbrt0 = T.Splat(biasesCbrt[0]);
+        T cbrt1 = T.Splat(biasesCbrt[1]);
+        T cbrt2 = T.Splat(biasesCbrt[2]);
+        T bias0 = T.Splat(biases[0]);
+        T bias1 = T.Splat(biases[1]);
+        T bias2 = T.Splat(biases[2]);
+        T m0 = T.Splat(m[0]);
+        T m1 = T.Splat(m[1]);
+        T m2 = T.Splat(m[2]);
+        T m3 = T.Splat(m[3]);
+        T m4 = T.Splat(m[4]);
+        T m5 = T.Splat(m[5]);
+        T m6 = T.Splat(m[6]);
+        T m7 = T.Splat(m[7]);
+        T m8 = T.Splat(m[8]);
+        for (; i + T.Count <= end; i += T.Count)
+        {
+            T x = T.Load(p0.AsSpan(i));
+            T y = T.Load(p1.AsSpan(i));
+            T b = T.Load(p2.AsSpan(i));
+            T gammaR = y + x - cbrt0;
+            T gammaG = y - x - cbrt1;
+            T gammaB = b - cbrt2;
+            T mixedR = T.MulAdd(gammaR * gammaR, gammaR, bias0);
+            T mixedG = T.MulAdd(gammaG * gammaG, gammaG, bias1);
+            T mixedB = T.MulAdd(gammaB * gammaB, gammaB, bias2);
+            T r = m0 * mixedR;
+            T g = m3 * mixedR;
+            T bl = m6 * mixedR;
+            r = T.MulAdd(m1, mixedG, r);
+            g = T.MulAdd(m4, mixedG, g);
+            bl = T.MulAdd(m7, mixedG, bl);
+            T.Store(T.MulAdd(m2, mixedB, r), p0.AsSpan(i));
+            T.Store(T.MulAdd(m5, mixedB, g), p1.AsSpan(i));
+            T.Store(T.MulAdd(m8, mixedB, bl), p2.AsSpan(i));
+        }
+
+        return i;
     }
 }
