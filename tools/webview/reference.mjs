@@ -135,11 +135,13 @@ export function decodePng(buf) {
 
 // --- Chrome and the DevTools protocol -------------------------------------------------------------------------------
 
+// LCD text is off: its colour fringes depend on the machine's display settings (Windows Chrome has them, Linux Chrome does
+// not), and alone they differ from grayscale text by up to 2.4 % of a frame.
 async function launchChrome(chromePath, profile) {
   const flags = [
     "--headless=new", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--host-resolver-rules=MAP * ~NOTFOUND", "--force-color-profile=srgb", "--no-first-run",
-    "--no-default-browser-check", "--disable-background-networking", "--disable-extensions", "--mute-audio",
+    "--no-default-browser-check", "--disable-lcd-text", "--disable-background-networking", "--disable-extensions", "--mute-audio",
     "--disable-features=Translate,MediaRouter,OptimizationHints", "--lang=en-US",
   ];
   if (process.getuid?.() === 0) flags.push("--no-sandbox");
