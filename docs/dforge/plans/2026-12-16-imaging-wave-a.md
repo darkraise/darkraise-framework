@@ -238,7 +238,7 @@ Delivers: as `2026-12-16-text-shaping.md` phase 5 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 5 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 43: Shaping phase 6 — GDEF and GSUB
+### Phase 43: Shaping phase 6 — GDEF and GSUB (done)
 Delivers: as `2026-12-16-text-shaping.md` phase 6 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 6 as written there (D2).
 - Check: that phase's Check.
@@ -368,3 +368,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 42 · session 45 · done (this commit): shaping phase 5 built, group `basic` passes (16 rows, 3,710 cases); its build decisions are in the shaping plan's Log.
 - 2026-12-18 · phase 43 · session 46 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 43 · session 46 · in progress: shaping phase 6's engine committed (sanitizer, GDEF, context engine, every GSUB type, applied in the pipeline); `test "FullyQualifiedName~Shaping"` 541 of 541 with group `basic`; handed off mid-phase past the context budget, as the shaping plan foresaw.
+- 2026-12-18 · phase 43 · session 47 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 43 · session 47 · done (this commit): shaping phase 6 built, groups `basic` and `gsub` pass (18 rows); Owner choices 2 (a `*` case may hit a cap) and 3 (fonts without outline tables load) are in the shaping plan's Log.

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Darkraise.Imaging;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
@@ -30,6 +31,12 @@ public sealed partial class ShapingConformanceTests
     [Theory]
     [MemberData(nameof(BasicRows))]
     public void Basic(string corpus, int row) => Run(corpus, "basic", row);
+
+    public static IEnumerable<TheoryDataRow<string, int>> GsubRows() => Rows("gsub");
+
+    [Theory]
+    [MemberData(nameof(GsubRows))]
+    public void Gsub(string corpus, int row) => Run(corpus, "gsub", row);
 
     private static IEnumerable<TheoryDataRow<string, int>> Rows(string group)
     {
@@ -102,9 +109,19 @@ public sealed partial class ShapingConformanceTests
         foreach (int cp in c.After)
             text.Append(char.ConvertFromUtf32(cp));
 
-        GlyphRun run = TextShaper.Shape(font, text.ToString(), start, length, ShapingOptionsFor(options, indexToUnit));
+        ShapingOptions shaping = ShapingOptionsFor(options, indexToUnit);
         if (c.Expected == "*")
+        {
+            // HarfBuzz reaches a buffer cap on such a font and marks the buffer unsuccessful; this port throws (D11).
+            try
+            {
+                TextShaper.Shape(font, text.ToString(), start, length, shaping);
+            }
+            catch (ImageLimitExceededException) { }
             return null;
+        }
+
+        GlyphRun run = TextShaper.Shape(font, text.ToString(), start, length, shaping);
 
         Show show = Show.From(options);
         string[] expected = Entries(c.Glyphs ?? c.Expected);
@@ -115,6 +132,8 @@ public sealed partial class ShapingConformanceTests
 
         bool exactPositions = options.Value("--font-size") is null && options.Value("--variations") is null;
         float scale = Scale(options, font);
+        float penX = 0,
+            penY = 0;
         for (int i = 0; i < expected.Length; i++)
         {
             Match m = EntryPattern().Match(expected[i]);
@@ -132,14 +151,20 @@ public sealed partial class ShapingConformanceTests
             if (show.Positions)
             {
                 same &=
-                    Near(g.XOffset, Number(m, "x"), scale, exactPositions)
-                    && Near(g.YOffset, Number(m, "y"), scale, exactPositions)
+                    Near(penX + g.XOffset, Number(m, "x"), scale, exactPositions)
+                    && Near(penY + g.YOffset, Number(m, "y"), scale, exactPositions)
                     && (!show.Advances || Near(g.XAdvance, Number(m, "a"), scale, exactPositions))
                     && (!show.Advances || Near(g.YAdvance, Number(m, "b"), scale, exactPositions));
             }
 
             if (!same)
                 return $"glyph {i} differs: got {ours}, expected {c.Glyphs ?? c.Expected}";
+            if (!show.Advances)
+            {
+                // hb_buffer_serialize prints the pen position plus the offset when it leaves the advances out.
+                penX += g.XAdvance;
+                penY += g.YAdvance;
+            }
         }
 
         return null;
@@ -264,6 +289,8 @@ public sealed partial class ShapingConformanceTests
     )
     {
         float scale = Scale(options, font);
+        float penX = 0,
+            penY = 0;
         var parts = new List<string>();
         foreach (ShapedGlyph g in glyphs)
         {
@@ -274,14 +301,21 @@ public sealed partial class ShapingConformanceTests
                 part.Append('=').Append(unitToIndex.TryGetValue(g.Cluster - start, out int index) ? index : -1);
             if (show.Positions)
             {
-                if (g.XOffset != 0 || g.YOffset != 0)
-                    part.Append(CultureInfo.InvariantCulture, $"@{g.XOffset * scale},{g.YOffset * scale}");
+                float x = penX + g.XOffset,
+                    y = penY + g.YOffset;
+                if (x != 0 || y != 0)
+                    part.Append(CultureInfo.InvariantCulture, $"@{x * scale},{y * scale}");
                 if (show.Advances)
                 {
                     part.Append(CultureInfo.InvariantCulture, $"+{g.XAdvance * scale}");
                     if (g.YAdvance != 0)
                         part.Append(CultureInfo.InvariantCulture, $",{g.YAdvance * scale}");
                 }
+            }
+            if (!show.Advances)
+            {
+                penX += g.XAdvance;
+                penY += g.YAdvance;
             }
             if (show.Flags && g.Flags != 0)
                 part.Append('#').Append(((int)g.Flags).ToString("X", CultureInfo.InvariantCulture));
