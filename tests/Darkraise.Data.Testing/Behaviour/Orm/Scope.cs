@@ -1,5 +1,10 @@
 #if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Text.RegularExpressions;
+#if DATA_DRIVER_SQLSERVER
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.SqlServer;
+using Darkraise.Data.Testing.Behaviour.SqlServer;
+#endif
 
 namespace Darkraise.Data.Testing.Behaviour.Orm;
 
@@ -41,11 +46,13 @@ public static partial class Scope
 
         if (scope.By(postgres: true, mysql: false, sqlserver: false))
             return;
+#if DATA_DRIVER_SQLSERVER
         if (scope.By(postgres: false, mysql: false, sqlserver: true))
         {
             await LeavesNothingAsync(server, scope, cancellationToken).ConfigureAwait(false);
             return;
         }
+#endif
 
         string database = scope.DatabaseName;
         Check.True(DatabaseNamePattern().IsMatch(database), $"the scope's database is drt_ and 16 hex digits: {database}");
@@ -63,6 +70,7 @@ public static partial class Scope
         Check.Equal(0, left.Count, "databases named after the disposed scope");
     }
 
+#if DATA_DRIVER_SQLSERVER
     private static async Task LeavesNothingAsync(DatabaseServer server, ServerScope scope, CancellationToken cancellationToken)
     {
         string home = scope.Home;
@@ -80,16 +88,37 @@ public static partial class Scope
             "the login's default schema, the database's collation and its READ_COMMITTED_SNAPSHOT"
         );
 
+        // The server hides another login's principals from a scope's own, so the administrator counts them.
+        string database = scope.DatabaseName;
+        Check.Equal(2, await NamedAsync().ConfigureAwait(false), "schemas and logins named after the open scope");
         await scope.DisposeAsync().ConfigureAwait(false);
-        await using ServerScope other = await ServerScope.OpenAsync(server, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<object?[]> left = await other
-            .ReadAsync(
-                $"SELECT schema_id FROM sys.schemas WHERE name = '{home}' UNION ALL SELECT principal_id FROM sys.server_principals WHERE name = '{home}'",
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-        Check.Equal(0, left.Count, "schemas and logins named after the disposed scope");
+        Check.Equal(0, await NamedAsync().ConfigureAwait(false), "schemas and logins named after the disposed scope");
+
+        async Task<int> NamedAsync()
+        {
+            SqlServerSourceOptions options = SqlServerServers.Options(server, "admin");
+            options.InitialCatalog = database;
+            options.Pooling = false;
+            await using var source = new SqlServerSource(options);
+            DatabaseConnection admin = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await using (admin.ConfigureAwait(false))
+            {
+                RowReader reader = await admin
+                    .CreateCommand(
+                        $"SELECT (SELECT count(*) FROM sys.schemas WHERE name = '{home}') "
+                            + $"+ (SELECT count(*) FROM sys.server_principals WHERE name = '{home}')"
+                    )
+                    .ExecuteReaderAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    Check.True(await reader.ReadAsync(cancellationToken).ConfigureAwait(false), "the count returns a row");
+                    return reader.GetInt32(0);
+                }
+            }
+        }
     }
+#endif
 
     [GeneratedRegex("^drt_[0-9a-f]{16}$")]
     private static partial Regex DatabaseNamePattern();

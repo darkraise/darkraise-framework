@@ -15,7 +15,8 @@ public abstract class EntityEntry
     /// <summary>
     /// The entity's state. Reading it detects the entity's changes first; setting it changes the state as EF Core's
     /// <c>EntityEntry.State</c> does, and starts tracking a detached entity unless the state set is
-    /// <see cref="EntityState.Detached"/>.
+    /// <see cref="EntityState.Detached"/>. Setting <see cref="EntityState.Unchanged"/> on an Unchanged or Modified entity
+    /// discards its edits: its properties and its references to its principals go back to their original values.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The key is generated on add and not assigned and the state is not Added or Detached, another instance with the
@@ -116,7 +117,7 @@ public abstract class EntityEntry
         if (values is not null)
             Manager.Reload(entry, values);
         else if (entry.State != EntityState.Added)
-            Manager.Detach(entry);
+            Manager.Forget(entry);
     }
 
     private InternalEntry TrackedEntry(string operation)

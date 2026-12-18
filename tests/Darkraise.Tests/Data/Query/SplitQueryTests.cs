@@ -129,6 +129,34 @@ public sealed class SplitQueryTests
         );
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Raw_root_is_a_derived_table(bool byOption)
+    {
+        using Rel.ShopContext shop = Shop(split: byOption);
+        IQueryable<Rel.Order> raw = shop.Set<Rel.Order>()
+            .FromSqlRaw("SELECT * FROM \"Order\" WHERE \"Id\" > {0}", 3)
+            .Include(o => o.Lines);
+        AssertStatements(
+            shop,
+            byOption ? raw : raw.AsSplitQuery(),
+            TerminalOperator.ToList,
+            (
+                "SELECT \"t0\".\"Id\", \"t0\".\"CustomerId\", \"t0\".\"PlacedOn\", \"t0\".\"Total\""
+                    + " FROM (SELECT * FROM \"Order\" WHERE \"Id\" > $1) AS \"t0\" ORDER BY \"t0\".\"Id\"",
+                [3]
+            ),
+            (
+                "SELECT \"t0\".\"Id\", \"t1\".\"OrderId\", \"t1\".\"LineNo\", \"t1\".\"Item\""
+                    + " FROM (SELECT * FROM \"Order\" WHERE \"Id\" > $1) AS \"t0\""
+                    + " INNER JOIN \"Line\" AS \"t1\" ON \"t0\".\"Id\" = \"t1\".\"OrderId\""
+                    + " ORDER BY \"t0\".\"Id\", \"t1\".\"OrderId\", \"t1\".\"LineNo\"",
+                [3]
+            )
+        );
+    }
+
     [Fact]
     public void Option_and_override()
     {

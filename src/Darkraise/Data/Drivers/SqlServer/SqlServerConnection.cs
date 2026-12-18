@@ -43,6 +43,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private SqlServerTransaction? _transaction;
     private readonly long _openedAt;
     private readonly SessionReset _reset = new();
+    private int _lease;
 
     private SqlServerConnection(Socket socket, SqlServerSourceOptions options)
         : this(socket, new NetworkStream(socket, ownsSocket: true), options) { }
@@ -78,6 +79,8 @@ internal sealed class SqlServerConnection : DatabaseConnection
     internal SqlServerSourceOptions Options => _options;
 
     internal Attention Attention => _attention;
+
+    internal int Lease => _lease;
 
     // The Kind a datetime2 column reads as: Unspecified for every rent, Utc while the ORM's SQL Server provider holds the
     // connection, whose datetime2 columns hold UTC. A datetime, smalldatetime or date column keeps Unspecified.
@@ -382,8 +385,13 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     // A caller's script as one SQL batch at session scope (spec §3.4 Scripts). Outside any transaction it runs in the
     // wrap whatever its statement count, so its DML is all-or-nothing; a statement SQL Server refuses inside a
-    // transaction (CREATE DATABASE, BACKUP, RECONFIGURE) therefore fails with 226. Rows are read and dropped.
-    internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    // transaction (CREATE DATABASE, BACKUP, RECONFIGURE) therefore fails with 226. Rows are read and dropped. The wrap
+    // sees every commit inside the script, so mayCommitUnseen adds nothing.
+    internal override async ValueTask<long> ExecuteScriptAsync(
+        string sql,
+        bool mayCommitUnseen,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(sql);
         CheckReady();
@@ -424,7 +432,23 @@ internal sealed class SqlServerConnection : DatabaseConnection
     internal bool IsIdle => !IsBroken && _reader is null && !InTransaction;
 
     // A lease's return: a session that ran a request since its last reset owes the next rent's first request the reset.
-    internal void Returned() => _reset.Returned();
+    internal void Returned()
+    {
+        _lease++;
+        _reset.Returned();
+    }
+
+    // A command or batch runs only on the rent it was created in.
+    internal void CheckLease(int lease)
+    {
+        if (lease != _lease)
+        {
+            throw new ObjectDisposedException(
+                nameof(DatabaseConnection),
+                "The connection this command was created on went back to the pool; create the command on an open connection."
+            );
+        }
+    }
 
     // The idle rule on a return to the pool (spec §3.5): an open reader is drained within MaxDrainBytes and Cancellation
     // Timeout, past either ATTENTION goes out (the reader's DisposeAsync); then a transaction still open, the driver's
@@ -917,7 +941,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         ReadOnlyMemory<byte> firstToken = authenticator is null ? default : NextToken(authenticator, []);
         _writer.Begin(PacketType.Login7);
         Login7.Write(_writer, LoginRequest(address), firstToken.Span);
-        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        await SendCredentialAsync(cancellationToken).ConfigureAwait(false);
         if (loginOnly)
         {
             // TDS login-only encryption: the rest of the session runs in plaintext on the socket.
@@ -1068,8 +1092,9 @@ internal sealed class SqlServerConnection : DatabaseConnection
                     if (!answer.IsEmpty)
                     {
                         _writer.Begin(PacketType.Sspi);
+                        _writer.Reserve(answer.Length);
                         _writer.Write(answer.Span);
-                        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+                        await SendCredentialAsync(cancellationToken).ConfigureAwait(false);
                     }
 
                     _tokens.StartMessage(PacketType.TabularResult);
@@ -1459,6 +1484,19 @@ internal sealed class SqlServerConnection : DatabaseConnection
         if (!send.IsCompletedSuccessfully)
         {
             Abort();
+        }
+    }
+
+    // Sends the begun message, which carries a credential, and erases it: the buffer goes back to a shared pool.
+    private async ValueTask SendCredentialAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writer.Erase();
         }
     }
 

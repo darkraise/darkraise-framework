@@ -10,7 +10,9 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// runs the startup first (the authentication exchange, then ParameterStatus, BackendKeyData, notices and errors up to
 /// ReadyForQuery); then every further message is read and parsed by its type: row descriptions, data rows, command
 /// tags, errors and notices, ParameterStatus, NotificationResponse, NegotiateProtocolVersion, the copy responses and
-/// the rest, until the input ends.
+/// the rest, until the input ends. A selector of 0xF0 or above runs the read-ahead walk instead (the
+/// <c>ReadyForQuery</c> messages counted while a long write is in flight, as <c>BoundedSend</c> drives it), then reads
+/// what it buffered as messages.
 /// </summary>
 public static class PostgresMessagesTarget
 {
@@ -26,6 +28,9 @@ public static class PostgresMessagesTarget
     internal const long MessageMaxRequest = Limit + 5;
 
     private const int Limit = 1_048_576;
+
+    // At or above it the selector picks the read-ahead walk.
+    private const byte ReadAheadSelector = 0xF0;
 
     internal static readonly string[] SharedSources =
     [
@@ -48,6 +53,7 @@ public static class PostgresMessagesTarget
             [Prefix],
             [
                 "tests/Darkraise.Imaging.Testing/Fuzzing/PostgresMessagesTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/MySqlPacketsTarget.cs",
                 "src/Darkraise/Data/Drivers/Postgres/Protocol",
                 "src/Darkraise/Data/Drivers/Postgres/Authentication",
                 "src/Darkraise/Data/Drivers/Postgres/ServerErrors.cs",
@@ -88,7 +94,36 @@ public static class PostgresMessagesTarget
         if (input.IsEmpty || input.Length - 1 > MaxInputBytes)
             return;
         // The stream completes every read at once, so the awaits below finish on the oracle's thread.
-        RunAsync(input.Span[0], input[1..], context).GetAwaiter().GetResult();
+        Task run =
+            input.Span[0] >= ReadAheadSelector
+                ? ReadAheadAsync(input[1..], context)
+                : RunAsync(input.Span[0], input[1..], context);
+        run.GetAwaiter().GetResult();
+    }
+
+    // Two bytes give the ReadyForQuery messages the pipeline expects (1 to 4) and the most bytes one stream read returns
+    // (0 for no limit), so headers and messages arrive split across reads; then the server's bytes.
+    private static async Task ReadAheadAsync(ReadOnlyMemory<byte> input, FuzzContext context)
+    {
+        if (input.Length < 2)
+            return;
+        int expected = 1 + input.Span[0] % 4;
+        int chunk = input.Span[1] == 0 ? int.MaxValue : input.Span[1];
+        CancellationToken cancellation = context.CancellationToken;
+        PostgresSourceOptions options = Options();
+        using var stream = new SplitReadStream(new FuzzServerStream(input[2..]), chunk);
+        using var reader = new MessageReader(stream, options.Limits);
+        context.MarkIdentifyDone();
+        reader.BeginReadAhead();
+        while (reader.ReadyAhead < expected && reader.CanReadAhead)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (await reader.ReadAheadAsync() == 0)
+                break;
+        }
+
+        while (reader.HasBufferedMessage)
+            Parse(await reader.ReadAsync(cancellation), reader, options);
     }
 
     private static async Task RunAsync(byte selector, ReadOnlyMemory<byte> server, FuzzContext context)

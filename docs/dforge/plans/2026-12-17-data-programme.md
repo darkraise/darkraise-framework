@@ -48,8 +48,9 @@ Delivers: asked 1 · Changes: `Data/Providers/SqlServer`, `Data/Sql`, saving, sc
 - Plan: `docs/dforge/plans/2026-12-17-data-sqlserver-provider.md`, written from "Inputs for phase 2".
 - Check: the provider behaviour suite and the job storage contract pass on SQL Server 2022 and 2025, JIT and NativeAOT.
 
-### Phase 3: Findings sweep
+### Phase 3: Findings sweep (done)
 Delivers: asked 5 · Changes: tests first, then the data module
+- Plan: `docs/dforge/plans/2026-12-17-data-findings-sweep.md`, with every carried row's verdict in `2026-12-17-data-findings-sweep.rows.md`.
 - Timing-dependent tests and test memory, then defects and credential hygiene, then test gaps.
 - Check: every row under "Carried findings" assigned to this phase is fixed, or closed with its evidence.
 
@@ -106,19 +107,14 @@ Each name is a frozen register under `docs/dforge/registers/`: programme = 2026-
 Open rows:
 
 - Closed by phase 2: mysql-provider 17, 30; sqlserver 20; the SQL Server half of benchmark 10
-- From phase 2's report (`docs/dforge/plans/2026-12-17-data-sqlserver-provider.verify.md`), to sort when phase 3 is planned: its "Low, listed and not fixed" list, "Not checked", and the data entries of "Not in scope, noticed", MySQL's double write of a raw text first
+- Phase 3: every row it carried, phase 2's report included, is fixed or closed with its evidence in `docs/dforge/plans/2026-12-17-data-findings-sweep.rows.md`
 - Closed by decision 3: sqlserver 46 (the README documents the limitation)
-- Phase 3, timing-dependent tests and test memory: programme 32; model 23, 27, 36; linq 15; raw-sql 14; relations 37; grouping 17, 18; mysql-driver 17; mysql-provider 25, 29, 31, 33; sqlserver 40, 44
-- Phase 3, credentials left in buffers: mysql-driver 11; sqlserver 19, 26
-- Phase 3, defects: saving 16, 17; model 24, 32; linq 13; raw-sql 8, 9, 12, 15-17; relations 27, 29, 30, 33, 34, 38-41, 48, 52; grouping 15, 20; jobs 18, 19; mysql-driver 12-15; mysql-provider 18, 20, 21, 28; sqlserver 13, 14, 16-18, 22-24, 27, 28, 31, 32, 36-38, 42
-- Phase 3, test and tool gaps: saving 15; model 16-21, 25, 28-31, 33; linq 14; raw-sql 6, 7, 10, 11, 13, 18; base-exit 13-15, 20; relations 32, 35, 36, 43, 50, 51, 53, 56, 59, 66; grouping 14, 16; mysql-driver 16; mysql-provider 16, 19, 22, 24, 26, 27; sqlserver 15, 21, 25, 29, 30, 33-35, 39, 41, 43
 - Fixed on `master`, closed: grouping 13 (A18 now compares fixed commits); bulk 12, mysql-provider 34, sqlserver 45 (a27 no longer wraps `tools/test.sh`); jobs 15 (the Windows floor is now 705 and ran green)
-- Other programmes, not worked here: model 35, 37-41; base-exit 9-12; relations 75; grouping 19; mysql-driver 18, 19; mysql-provider 32
+- Other programmes, not worked here: the Git pipe tests of pg-driver 80; model 35, 37-41; base-exit 9-12; relations 75; grouping 19; mysql-driver 18, 19; mysql-provider 32
 
 Deferred rows that come back (the other deferred rows are process records or accepted):
 
 - Phase 6: benchmark 10 (only the `data.sqlite.*` rows remain)
-- Phase 3: pg-driver 80-86; relations 14-17, 21, 22; bulk 7-9, 11
 - Phase 8: benchmark 11, 12
 - Phase 9: pg-driver 16 (the pooled reset fails open), 75-79
 
@@ -139,7 +135,6 @@ Session 1: phase 1 · then each epic runs its own plan's sessions, the first of 
 - Per epic: the gates of `docs/dforge/gates.md` its files call for; gates 7-9 (untrusted input, documentation, data review) always.
 - On CI: the push run (gates 5, 13, 15, 16) and the nightly sweep (4, 6, 10, 14). While `master`'s nightly is red for another programme, prove gate 14 with a nightly dispatched on the branch.
 - On the dev host: filtered checks under the memory cap only. The core suite with MySQL announced peaks at 8.3 GB, over the cap, so it runs on CI.
-- Known: the timing-dependent tests listed for phase 3.
 
 ## Log
 

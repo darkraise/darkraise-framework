@@ -389,7 +389,11 @@ internal sealed record SqlProjection(SqlExpression Expression, string? Alias);
 /// <param name="Value">The value written, over the target's alias and, in the keyed form, the derived table's.</param>
 /// <param name="Property">The property written, as <c>Type.Property</c>, which a refusal of the setter names.</param>
 [Experimental("DRDATA001")]
-internal sealed record SqlSetter(SqlColumn Column, SqlExpression Value, string Property);
+internal sealed record SqlSetter(SqlColumn Column, SqlExpression Value, string Property)
+{
+    /// <summary>Whether it bumps the row version, which every update does.</summary>
+    public bool IsBump { get; init; }
+}
 
 /// <summary>One key column of a keyed bulk statement: the target's column and the derived table's column it equals.</summary>
 /// <param name="Target">The target's key column.</param>

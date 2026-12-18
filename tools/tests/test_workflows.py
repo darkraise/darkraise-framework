@@ -1015,11 +1015,13 @@ class FuzzJobTests(unittest.TestCase):
         ] + [ICC_SEEDS] + [
             f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
             for target, folders in FONT_SEEDS.items()
-        ] + TEXT_SEEDS
+        ] + TEXT_SEEDS + [
+            'if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
+        ]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
-        # No other target's campaign is seeded.
+        # Every other target's campaign runs without seeds.
         self.assertEqual(seeds, [line.strip() for line in campaign.splitlines() if "--seeds" in line])
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]
@@ -1864,6 +1866,7 @@ class WindowsMySqlTests(unittest.TestCase):
             self.assertIn(text, download)
         # MySQL's download servers answer PowerShell's default User-Agent with 403 (hosted runner, 2026-12-11).
         self.assertIn("curl.exe --fail", download)
+        self.assertEqual(download.count("curl.exe"), download.count("--retry-all-errors"))
         self.assertNotIn("Invoke-WebRequest -Uri", download)
         start = self.text(windows, "Start MySQL server")
         self.assertIn("        id: data-mysql", start)
@@ -1920,7 +1923,7 @@ class WindowsDispatchTests(unittest.TestCase):
         self.assertIn("path: ${{ runner.temp }}/sqlserver-media", cache)
         download = self.text(windows, "Download the SQL Server Express media")
         self.assertIn("steps.sqlserver-media.outputs.cache-hit != 'true'", download)
-        for text in ("tools/data/sqlserver/windows-2022-express.json", "$pin.url", self.INSTALLER, "curl.exe --fail"):
+        for text in ("tools/data/sqlserver/windows-2022-express.json", "$pin.url", self.INSTALLER, "curl.exe --fail", "--retry-all-errors"):
             self.assertIn(text, download)
         start = self.text(windows, "Start SQL Server Express")
         self.assertIn("        id: data-sqlserver", start)

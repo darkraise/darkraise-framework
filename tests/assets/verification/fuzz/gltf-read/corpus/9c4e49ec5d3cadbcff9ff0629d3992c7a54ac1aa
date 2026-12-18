@@ -1,0 +1,31 @@
+{
+  "asset": {
+    "version": "2.0",
+    "r": "d/fixtures0py"
+  },
+  "scenes": [
+    {
+    "namesh": 0
+    }
+  ],
+  "meshes": [
+    {    "primitives": [
+        {
+          "attributes": {
+    "POSITION": 1,
+            "COLOR_0": 2
+          },
+       "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+       },
+    {
+        "byteengNength": 80,
+     "ur i": "data:application/AAA8="
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+Server=h;User=u;MaxAutoPrepare=9;MinPoolSize=1;MaxPoolSize=5;ConnectionReset=false

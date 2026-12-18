@@ -34,6 +34,9 @@ internal sealed class BatchWrap(bool rollbackOnTimeout)
     internal bool MayHaveCommitted =>
         CommittedImplicitly || _state.State is TransactionState.Lost.EndedByCaller or TransactionState.Lost.EndedUnknown;
 
+    // A statement failed and no answer has yet shown whether the transaction survived it.
+    internal bool Unsettled => _state.Unsettled is not null;
+
     // Appends the prefix to the pending write, ahead of the batch's statements.
     internal static void WritePrefix(MySqlConnection connection)
     {
@@ -104,6 +107,12 @@ internal sealed class BatchWrap(bool rollbackOnTimeout)
                     cancellationToken
                 ),
                 OperationCanceledException => new DatabaseTimeoutException(Lost, isTransient: false, outcomeUnknown: true, e),
+                DatabaseTimeoutException => new DatabaseTimeoutException(
+                    "The COMMIT did not finish within the command timeout, so whether the work committed is unknown; the connection is closed.",
+                    isTransient: false,
+                    outcomeUnknown: true,
+                    e
+                ),
                 _ => new DatabaseConnectionException(Lost, isTransient: false, outcomeUnknown: true, e),
             };
         }

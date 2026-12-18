@@ -19,6 +19,10 @@ internal sealed class MySqlSqlDialect : SqlDialect
     public static MySqlSqlDialect Instance { get; } = new();
 
     /// <inheritdoc/>
+    // A statement is atomic; only a procedure runs several, or commits by itself.
+    public override bool RawTextMayCommitInParts(string sql) => ProcedureCall.Leads(sql, mySql: true);
+
+    /// <inheritdoc/>
     public override string ProductName => "MySQL";
 
     /// <inheritdoc/>

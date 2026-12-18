@@ -66,7 +66,9 @@ internal static class ColumnMappingRules
                     type.ClrType,
                     property.Name,
                     isKey ? rules.GeneratedKey : rules.GeneratedWithoutDefault,
-                    "use an integer key generated on add, generate the value in the application, or remove the generation."
+                    isKey
+                        ? "use an integer key generated on add, generate the value in the application, or remove the generation."
+                        : "configure HasDefaultValueSql, generate the value in the application, or remove the generation."
                 );
         }
     }

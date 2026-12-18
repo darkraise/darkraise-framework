@@ -148,6 +148,68 @@ public sealed class PoolDriverTests
         );
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Command_of_an_earlier_rent_is_refused(bool batch)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.AcceptLoginAsync(cancellationToken: cancellation);
+                while (await session.ReadPacketAsync(cancellation) is not null)
+                {
+                    await session.SendOkAsync(ServerStatus.Autocommit, cancellationToken: cancellation);
+                }
+            }
+        );
+        var writes = new ConcurrentQueue<byte[]>();
+        MySqlSourceOptions options = Options(server.Port, new RecordingLogger());
+        options.MaximumPoolSize = 1;
+        options.ForceTextProtocolForTest = true;
+        options.WriteObserver = bytes => writes.Enqueue(bytes.ToArray());
+        await using var source = new MySqlSource(options);
+
+        Func<Task>[] stale;
+        await using (DatabaseConnection first = await source.OpenConnectionAsync(timeout.Token))
+        {
+            stale = Executions(first, batch, timeout.Token);
+        }
+
+        await using DatabaseConnection second = await source.OpenConnectionAsync(timeout.Token);
+        writes.Clear();
+        foreach (Func<Task> execute in stale)
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(execute);
+        }
+
+        Assert.Empty(writes);
+        await second.CreateCommand("DO 1").ExecuteAsync(timeout.Token);
+        Assert.Single(server.Sessions);
+    }
+
+    private static Func<Task>[] Executions(DatabaseConnection connection, bool batch, CancellationToken cancellationToken)
+    {
+        if (batch)
+        {
+            DatabaseBatch statements = connection.CreateBatch();
+            statements.Add("DO 1");
+            return
+            [
+                () => statements.ExecuteAsync(cancellationToken).AsTask(),
+                () => statements.ExecuteReaderAsync(cancellationToken).AsTask(),
+            ];
+        }
+
+        DatabaseCommand command = connection.CreateCommand("DO 1");
+        return
+        [
+            () => command.ExecuteAsync(cancellationToken).AsTask(),
+            () => command.ExecuteReaderAsync(cancellationToken).AsTask(),
+        ];
+    }
+
     // C-11: the reset counter is an instrument of the pool's own meter.
     private static async Task AnswerAsync(
         MySqlScriptedSession session,

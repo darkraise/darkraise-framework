@@ -156,8 +156,15 @@ public static class SchemaCreation
                     await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
                 }
             }
-            Check.True(await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false), "the create once released");
-            Check.True(await context.Database.EnsureDeletedAsync(cancellation).ConfigureAwait(false), "its delete");
+        }
+        // Without the short command timeout, which a loaded server can pass on a create that waits for nothing.
+        await using (var released = new PairContext(scope.Options<PairContext>(), scope.Home))
+        {
+            Check.True(
+                await released.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false),
+                "the create once released"
+            );
+            Check.True(await released.Database.EnsureDeletedAsync(cancellation).ConfigureAwait(false), "its delete");
         }
 
         async Task NothingLeftAsync(string what)

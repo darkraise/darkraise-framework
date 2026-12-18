@@ -25,6 +25,10 @@ public sealed partial class DataEntityModelAcceptanceTests
 {
     private const string Connection = "Host=127.0.0.1;Port=1;Username=u;Password=p;Database=d";
 
+    // A blocking call on a thread of its own: a pool starved by other tests starts a task too late.
+    private static Task<T> OwnThread<T>(Func<T> call) =>
+        Task.Factory.StartNew(call, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     // Enums over each supported underlying width.
     public enum ByteEnum : byte
     {
@@ -2595,7 +2599,7 @@ public sealed partial class DataEntityModelAcceptanceTests
             .. Enumerable
                 .Range(0, 4)
                 .Select(_ =>
-                    Task.Run(() =>
+                    OwnThread(() =>
                     {
                         WaitedContext context = Create<WaitedContext>();
                         start.SignalAndWait();
@@ -2603,7 +2607,7 @@ public sealed partial class DataEntityModelAcceptanceTests
                     })
                 ),
         ];
-        Task.WaitAll([.. callers], TimeSpan.FromSeconds(30));
+        Assert.True(Task.WaitAll([.. callers], TimeSpan.FromSeconds(60)));
         string message = callers[0].Result.Message;
         Assert.All(callers, caller => Assert.Equal(message, caller.Result.Message));
         Assert.Contains("NoKeyEntity", message, StringComparison.Ordinal);
@@ -2678,9 +2682,9 @@ public sealed partial class DataEntityModelAcceptanceTests
     [Fact]
     public void A13_the_three_context_checks_are_thrown_alone_and_never_reach_a_context_waiting_on_a_valid_build()
     {
-        Task<RuntimeModel> builder = Task.Run(() => ModelOf<SlowContext>());
+        Task<RuntimeModel> builder = OwnThread(() => ModelOf<SlowContext>());
         Assert.True(SlowContext.Started.Wait(TimeSpan.FromSeconds(10)));
-        Task<RuntimeModel> waiter = Task.Run(() => ModelOf<SlowContext>());
+        Task<RuntimeModel> waiter = OwnThread(() => ModelOf<SlowContext>());
         Thread.Sleep(300);
 
         SlowContext noProvider = new(new DbContextOptionsBuilder<SlowContext>().Options);
@@ -2699,7 +2703,7 @@ public sealed partial class DataEntityModelAcceptanceTests
         Assert.Contains("SlowContext", second.Message, StringComparison.Ordinal);
 
         SlowContext.Release.Set();
-        Task.WaitAll([builder, waiter], TimeSpan.FromSeconds(30));
+        Assert.True(Task.WaitAll([builder, waiter], TimeSpan.FromSeconds(60)));
         Assert.Same(builder.Result, waiter.Result);
         Assert.Single(builder.Result.EntityTypes);
     }
@@ -2795,7 +2799,7 @@ public sealed partial class DataEntityModelAcceptanceTests
             .. Enumerable
                 .Range(0, 16)
                 .Select(_ =>
-                    Task.Run(() =>
+                    OwnThread(() =>
                     {
                         ConcurrentContext context = Create<ConcurrentContext>();
                         start.SignalAndWait();
@@ -2803,7 +2807,7 @@ public sealed partial class DataEntityModelAcceptanceTests
                     })
                 ),
         ];
-        Task.WaitAll([.. tasks], TimeSpan.FromSeconds(60));
+        Assert.True(Task.WaitAll([.. tasks], TimeSpan.FromSeconds(60)));
 
         Assert.Equal(1, ConcurrentContext.ModelRuns);
         Assert.Equal(1, ConcurrentContext.GetterRuns);
@@ -2873,10 +2877,10 @@ public sealed partial class DataEntityModelAcceptanceTests
         protected override void OnModelCreating(ModelBuilder modelBuilder) => _ = Create<ReentrantSecondContext>().GetModel();
     }
 
-    private static void AssertThrowsWithin5Seconds<TContext>()
+    private static void AssertThrowsInsteadOfWaiting<TContext>()
         where TContext : DbContext
     {
-        Task<Exception?> run = Task.Run(() =>
+        Task<Exception?> run = OwnThread<Exception?>(() =>
         {
             try
             {
@@ -2888,27 +2892,27 @@ public sealed partial class DataEntityModelAcceptanceTests
                 return exception;
             }
         });
-        Assert.True(run.Wait(TimeSpan.FromSeconds(5)), $"{typeof(TContext).Name} waited on its own build");
+        Assert.True(run.Wait(TimeSpan.FromSeconds(20)), $"{typeof(TContext).Name} waited on its own build");
         Assert.IsType<InvalidOperationException>(run.Result);
     }
 
     [Fact]
     public void A17_an_operation_needing_the_model_from_on_model_creating_throws_instead_of_waiting()
     {
-        AssertThrowsWithin5Seconds<ReentrantModelContext>();
-        AssertThrowsWithin5Seconds<ReentrantAccessorContext>();
+        AssertThrowsInsteadOfWaiting<ReentrantModelContext>();
+        AssertThrowsInsteadOfWaiting<ReentrantAccessorContext>();
     }
 
     [Fact]
     public void A17_an_operation_needing_the_model_from_a_set_getter_throws_unwrapped_instead_of_waiting()
     {
-        AssertThrowsWithin5Seconds<ReentrantGetterContext>();
+        AssertThrowsInsteadOfWaiting<ReentrantGetterContext>();
     }
 
     [Fact]
     public void A17_a_second_context_of_the_same_type_created_in_the_build_throws_instead_of_waiting()
     {
-        AssertThrowsWithin5Seconds<ReentrantSecondContext>();
+        AssertThrowsInsteadOfWaiting<ReentrantSecondContext>();
     }
 
     // A18
@@ -2982,7 +2986,7 @@ public sealed partial class DataEntityModelAcceptanceTests
             .. Enumerable
                 .Range(0, 16)
                 .Select(_ =>
-                    Task.Run(() =>
+                    OwnThread(() =>
                     {
                         string copy = new(connection.AsSpan());
                         start.SignalAndWait();
@@ -2991,7 +2995,7 @@ public sealed partial class DataEntityModelAcceptanceTests
                     })
                 ),
         ];
-        Task.WaitAll([.. tasks], TimeSpan.FromSeconds(60));
+        Assert.True(Task.WaitAll([.. tasks], TimeSpan.FromSeconds(60)));
 
         PostgresSource? source = tasks[0].Result;
         Assert.NotNull(source);

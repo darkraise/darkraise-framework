@@ -674,8 +674,12 @@ public static class ResetProbe
             {
                 await RunAsync(other, "DROP TABLE probe_backup", cancellationToken).ConfigureAwait(false);
             }
+            else
+            {
+                Check.Equal(1205, error.Value, "another session's DDL fails only on the lock wait");
+            }
 
-            return error == 1205;
+            return error is not null;
         }
     }
 

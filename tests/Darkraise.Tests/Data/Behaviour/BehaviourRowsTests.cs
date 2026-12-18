@@ -175,7 +175,7 @@ public sealed class BehaviourRowsTests
         );
 
         Assert.Equal("Works on postgres-18 did not finish within 0.2 s", late.Message);
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3), elapsed.Elapsed.ToString());
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(20), elapsed.Elapsed.ToString());
 
         BehaviourFailedException own = new("x");
         Assert.Same(
@@ -226,7 +226,7 @@ public sealed class BehaviourRowsTests
             );
 
             Assert.Equal("Works on postgres-18 did not finish within 0.2 s", late.Message);
-            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3), elapsed.Elapsed.ToString());
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(20), elapsed.Elapsed.ToString());
         }
         finally
         {

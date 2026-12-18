@@ -1600,6 +1600,8 @@ public sealed class DataPostgresSweepAcceptance
             SslMode = PostgresSslMode.Disable,
             MaxAutoPrepare = 0,
             Pooling = false,
+            // It bounds the cancel's connect too, which the default 2 s can miss on a loaded host.
+            CancellationTimeout = TimeSpan.FromSeconds(30),
         };
 
     private static PostgresSourceOptions StreamOptions(List<byte[]> writes) =>

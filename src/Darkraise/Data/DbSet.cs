@@ -76,7 +76,7 @@ public sealed class DbSet<
     /// <summary>
     /// Tracks <paramref name="entity"/> as Modified with every written property marked, or Added when its key is generated
     /// on add and not assigned; EF Core's <c>Update</c>. An untracked entity's graph is tracked with it by the same rule, as
-    /// <see cref="Add"/> describes; a many-to-many pair gets an Unchanged join row.
+    /// <see cref="Add"/> describes; a many-to-many pair gets an Added join row, so a link that already exists fails the save.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <returns>The entity's entry.</returns>

@@ -3038,6 +3038,14 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                         || (
                             l.Contains("= font-", StringComparison.Ordinal)
                             && l.Contains("conformance/fonts/cases", StringComparison.Ordinal)
+                        )
+                        // The data drivers' targets are seeded from their own stores, where they have one.
+                        || (
+                            l.Contains("\"$FUZZ\" == data-*", StringComparison.Ordinal)
+                            && l.Contains(
+                                "seeds=(--seeds \"tests/assets/verification/fuzz/$FUZZ/seeds\")",
+                                StringComparison.Ordinal
+                            )
                         ),
                     l
                 )

@@ -125,6 +125,53 @@ public sealed class PreparedStatementTests
         Assert.Equal(5, writes.Count);
     }
 
+    // A procedure raises either error itself after a part of it committed, so the driver leaves the call to the caller.
+    [Theory]
+    [InlineData(1243)]
+    [InlineData(1615)]
+    public async Task A_statement_that_may_commit_unseen_never_reruns(int error)
+    {
+        var writes = new List<byte[]>();
+        byte[] script = Join(PrepareAnswer(1), OkAnswer(), Err(error), PrepareAnswer(2), OkAnswer(), Err(1213), Err(1213));
+        await using MySqlConnection connection = Connection(script, writes);
+        await connection.CreateCommand("CALL p()").ExecuteAsync();
+
+        DatabaseServerException surfaced = await Failure(connection, mark: true);
+        Assert.Equal((error, true, false), (surfaced.ErrorNumber, surfaced.OutcomeUnknown, surfaced.IsTransient));
+        Assert.Equal(3, writes.Count);
+
+        // The statement left the cache, and the mark is the command's own.
+        await connection.CreateCommand("CALL p()").ExecuteAsync();
+        DatabaseServerException marked = await Failure(connection, mark: true);
+        Assert.Equal((1213, true, false), (marked.ErrorNumber, marked.OutcomeUnknown, marked.IsTransient));
+        DatabaseServerException plain = await Failure(connection, mark: false);
+        Assert.Equal((1213, false, true), (plain.ErrorNumber, plain.OutcomeUnknown, plain.IsTransient));
+        Assert.False(connection.IsBroken);
+
+        static Task<DatabaseServerException> Failure(MySqlConnection connection, bool mark)
+        {
+            DatabaseCommand command = connection.CreateCommand("CALL p()");
+            if (mark)
+                command.MayCommitUnseen();
+            return Assert.ThrowsAsync<DatabaseServerException>(() => command.ExecuteAsync().AsTask());
+        }
+    }
+
+    // A refused COM_STMT_PREPARE ran nothing.
+    [Fact]
+    public async Task A_refused_prepare_keeps_its_outcome()
+    {
+        await using MySqlConnection connection = Connection(Err(1305), []);
+        DatabaseCommand command = connection.CreateCommand("CALL missing()");
+        command.MayCommitUnseen();
+
+        DatabaseServerException refused = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+            command.ExecuteAsync().AsTask()
+        );
+
+        Assert.Equal((1305, false), (refused.ErrorNumber, refused.OutcomeUnknown));
+    }
+
     [Fact]
     public async Task Prepared_count_cap_halves_the_cache()
     {

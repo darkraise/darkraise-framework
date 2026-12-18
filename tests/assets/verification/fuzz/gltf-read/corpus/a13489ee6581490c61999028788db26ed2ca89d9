@@ -1,0 +1,38 @@
+{
+  "asset": {
+ "version": "2.0",
+   "genr": "darkei"
+  },
+  "meshes": [
+    
+ {     "primitives":[ {
+     "attributes": { "POSITION": 1 },
+       "ind": 0    }
+      ]
+  }
+  ],
+  "accessors": [{
+   },
+    {
+      "bufferView": 1,
+     "componentType": 5122,
+ "count": 1,
+    "type": "VEC3",
+  "min": [
+   ],
+      "mape": "VE"
+    }
+  ],
+  "bufferViews": [
+    {
+   },
+    {
+      "buffer": 0,
+         "byteLength": 36,      "gez":4  }
+  ],
+  "buffers": [
+    {
+    "byteLength": 80,"uri": "data:;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAA1AAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD9="
+    }
+  ]
+}

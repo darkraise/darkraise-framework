@@ -18,7 +18,8 @@ internal static class ServerErrors
 
     // An error on a command that was written. A deadlock or a lock wait timeout applied nothing and can clear by
     // itself; 1053 and 4031 are the server ending the session, so the command may have run. committedBefore says a
-    // statement of the same wrapped batch committed implicitly, so part of the work may stand (spec §3.4).
+    // statement of the same wrapped batch committed implicitly, or that the statement may have committed by itself, so
+    // part of the work may stand (spec §3.4).
     internal static DatabaseServerException ToException(
         ErrPacket error,
         MySqlSourceOptions options,

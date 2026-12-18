@@ -12,6 +12,7 @@ public sealed class ScriptedSource : DatabaseSource
     private readonly Queue<ScriptStep> script = new();
     private readonly List<IReadOnlyList<string>> sent = [];
     private readonly List<IReadOnlyList<(ScalarKind Kind, object? Value)>> parameters = [];
+    private readonly List<string> unseen = [];
     private int rented;
     private int returned;
     private int reads;
@@ -46,6 +47,22 @@ public sealed class ScriptedSource : DatabaseSource
             lock (gate)
                 return [.. parameters];
         }
+    }
+
+    /// <summary>The texts the context marked as ones that may commit a part unseen, in order.</summary>
+    public IReadOnlyList<string> Unseen
+    {
+        get
+        {
+            lock (gate)
+                return [.. unseen];
+        }
+    }
+
+    internal void RecordUnseen(string sql)
+    {
+        lock (gate)
+            unseen.Add(sql);
     }
 
     public int Rented => Volatile.Read(ref rented);

@@ -1,0 +1,18 @@
+{ "asset": {
+ "version": "2./a" },
+"meshes": [{ "primitives": [
+   {  "attributes": {"POSITION": 1,
+"COL":"VEC3"     }}  ]  } ], "accessors":[ {
+
+ },
+    {"bufferView": 1, "componentType": 5122,"count": 2,
+"type": "VEC3" }
+ ],  "bufferViews": [{
+   }, {
+ "buffer": 0,
+ "byteLength":36
+}],
+"buffers": [
+   {
+   "byteLength": 40, "uri": "data:aa;base64,AACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAgD8="  } ]
+}

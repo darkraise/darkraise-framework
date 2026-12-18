@@ -187,7 +187,48 @@ internal sealed class StateManager
         if (!Enum.IsDefined(state))
             throw new ArgumentOutOfRangeException(nameof(state), state, "Not an EntityState member.");
         type.ThrowIfKeyless();
-        Transition(type, entity, Cell(state, Find(entity)?.State ?? EntityState.Detached), shadow);
+        InternalEntry? entry = Find(entity);
+        if (state == EntityState.Unchanged && entry is { State: EntityState.Unchanged or EntityState.Modified })
+            RestoreOriginals(entry);
+        Transition(type, entity, Cell(state, entry?.State ?? EntityState.Detached), shadow);
+    }
+
+    // Takes back the entity's own edits: its values, and with its foreign keys its reference navigations to its
+    // principals, detected or not, and the other side of such an edit in the principal it left and the one it named. A
+    // change of a navigation to its dependents is theirs and stays for the next detection.
+    private void RestoreOriginals(InternalEntry entry)
+    {
+        RuntimeEntityType type = entry.EntityType;
+        EntityTracker tracker = TrackerOf(type);
+        foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
+            Fixer.RestorePrincipals(entry, foreignKey);
+        for (int slot = 0; slot < type.Navigations.Count; slot++)
+        {
+            RuntimeNavigation navigation = type.Navigations[slot];
+            if (navigation.ForeignKey?.DependentToPrincipal != navigation || entry.Navigations is not { } navigations)
+                continue;
+            object? recorded = navigations.Reference(slot);
+            if (!ReferenceEquals(navigation.Accessor.Get(entry.Entity), recorded))
+                navigation.Accessor.Set(entry.Entity, recorded);
+        }
+
+        ulong[] changed = new ulong[entry.ToWrite.Length];
+        tracker.Compare(entry, changed);
+        bool any = false;
+        for (int property = 0; property < type.Properties.Count; property++)
+        {
+            if ((changed[property >> 6] & (1UL << (property & 63))) == 0)
+                continue;
+            tracker.Set(entry, property, entry.Snapshot![property]);
+            any = true;
+        }
+        // The entity now holds the snapshot's own arrays, and an edit inside one must still be seen.
+        if (any)
+            entry.Snapshot = tracker.Snapshot(entry);
+        foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
+            Fixer.ForeignKeyRestored(entry, foreignKey);
+        Array.Clear(entry.ToWrite);
+        entry.State = EntityState.Unchanged;
     }
 
     public InternalEntry? Find(object entity) => byEntity.GetValueOrDefault(entity);
@@ -315,6 +356,7 @@ internal sealed class StateManager
         }
         if (related is not null)
             DetectRelationshipChanges(related);
+        Fixer.FollowKeys(byEntity.Values);
         foreach (InternalEntry entry in byEntity.Values)
             DetectScalarChanges(entry);
     }
@@ -621,8 +663,9 @@ internal sealed class StateManager
     }
 
     /// <summary>
-    /// Reads every Added entry's key again and re-keys the identity map (spec §3.3): an entry outside the key index whose
-    /// key was assigned enters it, and one whose generated key holds its CLR default again leaves it.
+    /// Gives every entry the foreign keys it waits for whose principal's key is known by now, then reads every Added entry's
+    /// key again and re-keys the identity map (spec §3.3): an entry outside the key index whose key was assigned enters it,
+    /// and one whose generated key holds its CLR default again leaves it.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// A key equals another tracked instance's, or a key property holds null; the map is left as it was.
@@ -632,51 +675,57 @@ internal sealed class StateManager
         List<(InternalEntry Entry, bool Indexed, ScalarValue Key, CompositeKey Composite)> added = [];
         HashSet<(RuntimeEntityType, ScalarValue)> singles = [];
         HashSet<(RuntimeEntityType, CompositeKey)> composites = [];
-        foreach (InternalEntry entry in byEntity.Values)
+        // A refused key must leave no dependent holding it.
+        Fixer.InWalk(() =>
         {
-            if (entry.State != EntityState.Added)
-                continue;
-            RuntimeEntityType type = entry.EntityType;
-            EntityTracker tracker = TrackerOf(type);
-            IdentityMap map = MapOf(type);
-            InternalEntry? other;
-            Fixer.ResolvePending(entry);
-            if (Fixer.HasPendingKey(entry))
+            foreach (InternalEntry entry in byEntity.Values)
             {
-                added.Add((entry, false, default, default));
-            }
-            else if (type.RequiredKey.Properties.Count > 1)
-            {
-                CompositeKey key = tracker.GetCompositeKey(entry);
-                for (int i = 0; i < key.Count; i++)
+                // A settled entry too can wait for a principal whose key the application assigned after the move.
+                Fixer.ResolvePending(entry);
+                if (entry.State != EntityState.Added)
+                    continue;
+                RuntimeEntityType type = entry.EntityType;
+                EntityTracker tracker = TrackerOf(type);
+                IdentityMap map = MapOf(type);
+                InternalEntry? other;
+                if (Fixer.HasPendingKey(entry))
                 {
-                    if (key[i].IsNull)
-                        throw NullKey(type);
+                    added.Add((entry, false, default, default));
                 }
-                // Another Added entry's slot is free: that entry is re-keyed too, and the set catches two equal new keys.
-                if (!composites.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
-                    throw Conflict(type, key.ToInvariantText());
-                added.Add((entry, true, default, key));
+                else if (type.RequiredKey.Properties.Count > 1)
+                {
+                    CompositeKey key = tracker.GetCompositeKey(entry);
+                    for (int i = 0; i < key.Count; i++)
+                    {
+                        if (key[i].IsNull)
+                            throw NullKey(type);
+                    }
+                    // Another Added entry's slot is free: that entry is re-keyed too, and the set catches two equal new keys.
+                    if (!composites.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                        throw Conflict(type, key.ToInvariantText());
+                    added.Add((entry, true, default, key));
+                }
+                else if (tracker.IsUnassigned(entry))
+                {
+                    added.Add((entry, false, default, default));
+                }
+                else
+                {
+                    ScalarValue key = tracker.GetKey(entry);
+                    if (key.IsNull)
+                        throw NullKey(type);
+                    if (!singles.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
+                        throw Conflict(type, key.ToInvariantText());
+                    added.Add((entry, true, key, default));
+                }
             }
-            else if (tracker.IsUnassigned(entry))
-            {
-                added.Add((entry, false, default, default));
-            }
-            else
-            {
-                ScalarValue key = tracker.GetKey(entry);
-                if (key.IsNull)
-                    throw NullKey(type);
-                if (!singles.Add((type, key)) || (map.TryGet(key, out other) && other.State != EntityState.Added))
-                    throw Conflict(type, key.ToInvariantText());
-                added.Add((entry, true, key, default));
-            }
-        }
+        });
 
         List<InternalEntry>? entered = null;
-        foreach ((InternalEntry entry, bool indexed, _, _) in added)
+        foreach ((InternalEntry entry, bool indexed, ScalarValue key, CompositeKey composite) in added)
         {
-            if (indexed && !entry.InKeyIndex)
+            bool many = entry.EntityType.RequiredKey.Properties.Count > 1;
+            if (indexed && (!entry.InKeyIndex || (many ? entry.IndexedCompositeKey != composite : entry.IndexedKey != key)))
                 (entered ??= []).Add(entry);
             MapOf(entry.EntityType).Remove(entry);
         }
@@ -706,10 +755,42 @@ internal sealed class StateManager
         entry.State = EntityState.Detached;
     }
 
+    /// <summary>
+    /// Stops tracking an entry whose row is gone or will never be written, after the navigations of the entities that stay
+    /// let its entity go.
+    /// </summary>
+    public void Forget(InternalEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        entry.IsLeaving = true;
+        Fixer.Disconnect(entry);
+        Detach(entry);
+        entry.IsLeaving = false;
+    }
+
+    // An Added entry is removed or detached: its dependents take the delete behaviours first, after a graph walk when one
+    // is running, so a walk that fails leaves them as they were.
+    private void Withdraw(InternalEntry entry)
+    {
+        if (Deletes.Defer(() => Withdraw(entry)) || Find(entry.Entity) != entry)
+            return;
+        entry.IsLeaving = true;
+        try
+        {
+            Deletes.PrincipalRemoved(entry);
+        }
+        finally
+        {
+            entry.IsLeaving = false;
+        }
+        if (Find(entry.Entity) == entry)
+            Forget(entry);
+    }
+
     // A cell of the table: the state reached, whether every property written on update is marked, and whether a key
     // generated on add that still holds its CLR default gives Added instead (Attach and Update from Detached).
-    // Discovery's cell also gives Added to a key that is not generated (AddedUnlessGenerated). Removing an Added entry
-    // detaches it as a deletion (Deleting), so its dependents take the delete behaviours first.
+    // Discovery's cell also gives Added to a key that is not generated (AddedUnlessGenerated). Removing or detaching an
+    // Added entry is a deletion (Deleting): its dependents take the delete behaviours first.
     private readonly record struct Target(
         EntityState State,
         bool All = false,
@@ -744,12 +825,17 @@ internal sealed class StateManager
         state switch
         {
             EntityState.Modified => new(EntityState.Modified, All: true),
-            EntityState.Deleted when start == EntityState.Added => new(EntityState.Detached, Deleting: true),
+            EntityState.Deleted or EntityState.Detached when start == EntityState.Added => new(
+                EntityState.Detached,
+                Deleting: true
+            ),
             _ => new(state),
         };
 
     // Every check runs before anything changes, so a refused transition leaves the entry and the map as they were: the
-    // foreign-key values copied from navigation-named principals before the checks are restored when one fails.
+    // foreign-key values copied from navigation-named principals before the checks are restored when one fails. Only an entry
+    // that is new, or that enters the key index under a new key, is connected: a navigation or foreign key a tracked entity's
+    // owner changed stays as it is for the next change detection, which applies it.
     private void Transition<
         [DynamicallyAccessedMembers(
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
@@ -768,25 +854,43 @@ internal sealed class StateManager
         EntityState start = entry?.State ?? EntityState.Detached;
         EntityState state = target.State;
         bool all = target.All;
+        if (state == EntityState.Detached)
+        {
+            if (entry is not null && target.Deleting)
+                Withdraw(entry);
+            else if (entry is not null)
+                Detach(entry);
+            return;
+        }
 
         // A tracked entry keeps its own shadow values; a new one takes those the caller read, else the defaults.
         ScalarValue[] values = entry?.Shadow ?? shadow ?? type.CreateShadow();
         List<(RuntimeForeignKey Key, InternalEntry Principal)>? found = null;
         List<(int Property, ScalarValue Value)>? restore = null;
         RuntimeForeignKey? pending = null;
-        if (state is not (EntityState.Detached or EntityState.Deleted))
+        if (entry is null && state != EntityState.Deleted)
         {
             // A row a query or a find read is a new object: no collection can hold it yet.
-            found = Fixer.FindPrincipals(type, entity, scanCollections: entry is null && shadow is null, named);
+            found = Fixer.FindPrincipals(type, entity, scanCollections: shadow is null, named);
         }
 
         IdentityMap map = MapOf(type);
         bool indexed;
         ScalarValue key = default;
         CompositeKey compositeKey = default;
+        ScalarValue[]? snapshot = entry?.Snapshot;
         try
         {
-            pending = CopyForeignKeys(type, entity, values, entry, found, ref restore);
+            if (entry is null)
+            {
+                pending = CopyForeignKeys(type, entity, values, found, ref restore);
+            }
+            else
+            {
+                // A principal it waits for may have been given its key since.
+                Fixer.ResolvePending(entry);
+                pending = Fixer.PendingKey(entry);
+            }
             bool unassigned = IsUnassigned(type, entity);
             if (
                 ((unassigned || pending is not null) && target.AddedWhenUnassigned)
@@ -806,18 +910,6 @@ internal sealed class StateManager
             }
             if (pending is not null && state is EntityState.Unchanged or EntityState.Modified or EntityState.Deleted)
                 throw PendingKey(type, pending);
-
-            if (state == EntityState.Detached)
-            {
-                if (entry is not null)
-                {
-                    if (target.Deleting)
-                        Deletes.PrincipalRemoved(entry);
-                    if (Find(entity) == entry)
-                        Detach(entry);
-                }
-                return;
-            }
 
             if (state == EntityState.Added && AssignGuidKey(type, entity))
             {
@@ -847,24 +939,32 @@ internal sealed class StateManager
                     map.TryGet(key, out other);
                 }
 
+                if (other is not null && !ReferenceEquals(other, entry) && Vacates(other))
+                {
+                    // Entries exchanging keys may have put another one there.
+                    _ = type.HasCompositeKey ? map.TryGet(compositeKey, out other) : map.TryGet(key, out other);
+                }
                 if (other is not null && !ReferenceEquals(other, entry))
                     throw Conflict(type, type.HasCompositeKey ? compositeKey.ToInvariantText() : key.ToInvariantText());
             }
+
+            if (state == EntityState.Added)
+                snapshot = null;
+            else if (state == EntityState.Unchanged ? start != EntityState.Unchanged : snapshot is null)
+                snapshot = SnapshotOf(type, entity, values);
         }
         catch
         {
-            foreach ((int property, ScalarValue value) in restore ?? [])
-                SetValue(type, entity, values, property, value);
+            PutBack(type, entity, values, restore);
             throw;
         }
 
-        ScalarValue[]? snapshot = entry?.Snapshot;
-        if (state == EntityState.Added)
-            snapshot = null;
-        else if (state == EntityState.Unchanged ? start != EntityState.Unchanged : snapshot is null)
-            snapshot = type.Snapshot(entity, values);
-
-        bool isNew = entry is null;
+        bool entersIndex =
+            indexed
+            && (
+                entry is not { InKeyIndex: true }
+                || (type.HasCompositeKey ? entry.IndexedCompositeKey != compositeKey : entry.IndexedKey != key)
+            );
         Prior? prior = entry is null
             ? null
             : new(entry.State, entry.Snapshot, [.. entry.ToWrite], entry.InKeyIndex, entry.IndexedKey, entry.IndexedCompositeKey);
@@ -891,14 +991,16 @@ internal sealed class StateManager
             Array.Clear(entry.ToWrite);
         try
         {
-            Fixer.Tracked(entry, found, isNew);
+            if (prior is null)
+                Fixer.Tracked(entry, found);
+            else if (entersIndex)
+                Fixer.KeyEntered(entry);
         }
         catch
         {
             // A navigation setter or a read-only collection refused the fix-up, which took its own changes back: the
             // transition is taken back too, so the entity is tracked as it was before, or not at all.
-            foreach ((int property, ScalarValue value) in restore ?? [])
-                SetValue(type, entity, values, property, value);
+            PutBack(type, entity, values, restore);
             if (prior is null)
             {
                 Detach(entry);
@@ -913,23 +1015,91 @@ internal sealed class StateManager
                     map.Add(entry, prior.CompositeKey);
                 else if (prior.InKeyIndex)
                     map.Add(entry, prior.Key);
-                Fixer.File(entry, Fixer.FindPrincipals(type, entity, scanCollections: false), isNew: false);
             }
             throw;
         }
 
-        if (isNew)
+        if (prior is null)
             entry.Navigations = NavigationSnapshot.Take(type, entity);
+        else if (prior is { InKeyIndex: true, State: not EntityState.Added } && (entersIndex || state == EntityState.Added))
+            Fixer.Unsettled(entry, type.HasCompositeKey ? prior.CompositeKey : new CompositeKey([prior.Key]));
         if (state == EntityState.Deleted && start != EntityState.Deleted)
             Deletes.PrincipalRemoved(entry);
 
         if (WalkLog is not null && restore is not null)
+            WalkLog.Add(() => PutBack(type, entity, values, restore));
+    }
+
+    // Whether an Added entry gives up the key it is indexed under, because a principal whose key is part of it has another
+    // one by now: it takes the slot of its new key, which its holder may have to give up in turn.
+    private bool Vacates(InternalEntry entry)
+    {
+        if (entry.State != EntityState.Added || !Fixer.TakeKeys(entry))
+            return false;
+        RuntimeEntityType type = entry.EntityType;
+        IdentityMap map = MapOf(type);
+        (ScalarValue single, CompositeKey composite) = (entry.IndexedKey, entry.IndexedCompositeKey);
+        bool many = type.RequiredKey.Properties.Count > 1;
+        // Out of the map first, so that entries exchanging their keys find each other's slot free.
+        map.Remove(entry);
+        if (Fixer.KeyPending(entry))
+            return true;
+        EntityTracker tracker = TrackerOf(type);
+        ScalarValue newSingle = many ? default : tracker.GetKey(entry);
+        CompositeKey newComposite = many ? tracker.GetCompositeKey(entry) : default;
+        if (many ? newComposite == composite : newSingle == single)
         {
-            WalkLog.Add(() =>
-            {
-                foreach ((int property, ScalarValue value) in restore)
-                    SetValue(type, entity, values, property, value);
-            });
+            Index(many, newSingle, newComposite);
+            return false;
+        }
+        bool held = many ? map.TryGet(newComposite, out InternalEntry? other) : map.TryGet(newSingle, out other);
+        if (held && Vacates(other!))
+            held = many ? map.TryGet(newComposite, out _) : map.TryGet(newSingle, out _);
+        if (held)
+        {
+            Index(many, single, composite);
+            return false;
+        }
+        Index(many, newSingle, newComposite);
+        return true;
+
+        void Index(bool composed, in ScalarValue one, in CompositeKey several)
+        {
+            if (composed)
+                map.Add(entry, several);
+            else
+                map.Add(entry, one);
+        }
+    }
+
+    // Two foreign keys that share a property may both have set it, so the last value taken goes back first.
+    private static void PutBack<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity, ScalarValue[] shadow, List<(int Property, ScalarValue Value)>? restore)
+        where TEntity : class
+    {
+        for (int i = (restore?.Count ?? 0) - 1; i >= 0; i--)
+            SetValue(type, entity, shadow, restore![i].Property, restore[i].Value);
+    }
+
+    private ScalarValue[] SnapshotOf<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >(RuntimeEntityType<TEntity> type, TEntity entity, ScalarValue[] shadow)
+        where TEntity : class
+    {
+        try
+        {
+            return type.Snapshot(entity, shadow);
+        }
+        catch (InvalidOperationException error) when (SensitiveDataLogging && RefusedValues.TryGet(error, out string? refused))
+        {
+            throw new InvalidOperationException($"{error.Message} ({refused})", error);
         }
     }
 
@@ -945,7 +1115,7 @@ internal sealed class StateManager
 
     // Before an entity is indexed, its foreign-key properties take the key of each principal its navigations name whose
     // key is assigned (spec §3.4, R3). Returns a foreign key whose principal's key is pending and that is part of the
-    // entity's key, which keeps it out of the key index. A tracked non-Added entry's key never changes this way.
+    // entity's key, which keeps it out of the key index.
     private RuntimeForeignKey? CopyForeignKeys<
         [DynamicallyAccessedMembers(
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
@@ -955,24 +1125,18 @@ internal sealed class StateManager
         RuntimeEntityType<TEntity> type,
         TEntity entity,
         ScalarValue[] shadow,
-        InternalEntry? entry,
         List<(RuntimeForeignKey Key, InternalEntry Principal)>? found,
         ref List<(int Property, ScalarValue Value)>? restore
     )
         where TEntity : class
     {
         RuntimeForeignKey? pending = null;
-        int keys = type.RequiredKey.Properties.Count;
-        bool settled = entry is not null && entry.State != EntityState.Added;
         foreach ((RuntimeForeignKey foreignKey, InternalEntry principal) in found ?? [])
         {
             if (Fixer.KeyPending(principal))
             {
-                if (!NavigationFixer.TouchesKey(type, foreignKey))
-                    continue;
-                if (settled)
-                    throw KeyChanged(type, foreignKey.Properties.First(property => property.Index < keys));
-                pending ??= foreignKey;
+                if (NavigationFixer.TouchesKey(type, foreignKey))
+                    pending ??= foreignKey;
                 continue;
             }
             CompositeKey principalKey = Fixer.KeyOf(principal);
@@ -982,12 +1146,6 @@ internal sealed class StateManager
                 ScalarValue current = GetValue(type, entity, shadow, property.Index);
                 if (current == principalKey[i])
                     continue;
-                if (settled)
-                {
-                    if (property.Index < keys)
-                        throw KeyChanged(type, property);
-                    continue;
-                }
                 (restore ??= []).Add((property.Index, current));
                 SetValue(type, entity, shadow, property.Index, principalKey[i]);
             }
@@ -1035,7 +1193,7 @@ internal sealed class StateManager
 
     /// <summary>
     /// Accepts a saved entry: an Added or Modified one becomes Unchanged with a snapshot of its current values and enters
-    /// the key index if it was outside it; a Deleted one is detached.
+    /// the key index if it was outside it; a Deleted one is forgotten.
     /// </summary>
     /// <exception cref="InvalidOperationException">The entry's key equals another tracked instance's; the entry is unchanged.</exception>
     public void AcceptSaved(InternalEntry entry)
@@ -1043,7 +1201,7 @@ internal sealed class StateManager
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.State == EntityState.Deleted)
         {
-            Detach(entry);
+            Forget(entry);
             return;
         }
         Accept(entry);

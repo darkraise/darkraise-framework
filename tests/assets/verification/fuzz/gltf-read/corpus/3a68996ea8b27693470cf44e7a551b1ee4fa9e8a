@@ -1,0 +1,39 @@
+{
+  "asset": {
+    "version": "2.0/fires.py"
+  },"meshes": [
+    {
+   "primitives": [
+       {
+    "attributes":{
+          "POSITION": 1,
+   "COOR_0":"V"       }     }
+      ]
+  }
+  ], "accessors": [
+    { },
+    {
+    "bufferView": 1,
+      "componentType": 5121,
+ "count": 4,
+  "type": "VEC3",
+      "mape": "VEC"
+    }
+],
+  "bufferViews": [
+    {
+   
+ },
+    {
+      "buffer": 0,
+     "byteLength": 36,
+        "byt0eOffegset": 3
+    }
+  ],
+  "buffers": [
+    {
+  "byteLength": 80,
+    "uri": "data:ppleam;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/aAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAeD4="
+  }
+  ]
+}

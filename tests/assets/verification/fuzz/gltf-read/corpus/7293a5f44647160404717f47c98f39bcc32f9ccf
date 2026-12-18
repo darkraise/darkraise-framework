@@ -1,0 +1,44 @@
+{
+ "asset"
+: {   "version": "2.sres.py"
+  }, "scene": 0,
+   "meshes": [{
+      "primitives"	: [
+        {
+         "attributes": {
+            "POSITION": 1,
+    "COLOR_0": 2
+         },
+         "indices": 0
+        }
+      ]
+   }
+  ],
+  "accessors": [
+    {
+ "componentType": 5123,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {     "bufferView": 1,
+    "componentType": 5126,
+ "count": 1,
+      "type": "VEC3",
+    "cype": "VEC3"
+    }
+  ],
+  "bufferViews": [
+    {   "byteOfget": 34963
+    },
+ {
+      "buffer": 0,  "byteLength": 36,
+      "teL$ngth": 99,
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+  "byteLength": 80,
+      "uri": "data:apption/octet-stream;base64,AAABAAIAAAAAAAAAAAAAAAAAAANAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8="
+    }  ]
+}

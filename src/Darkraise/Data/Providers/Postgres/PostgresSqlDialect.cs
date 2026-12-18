@@ -15,6 +15,10 @@ internal sealed class PostgresSqlDialect : SqlDialect
     public static PostgresSqlDialect Instance { get; } = new();
 
     /// <inheritdoc/>
+    // A statement is atomic; only a procedure runs several, or commits by itself.
+    public override bool RawTextMayCommitInParts(string sql) => ProcedureCall.Leads(sql, mySql: false);
+
+    /// <inheritdoc/>
     public override string ProductName => "PostgreSQL";
 
     /// <inheritdoc/>

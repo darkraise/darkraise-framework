@@ -8,9 +8,10 @@ public abstract class DatabaseCommand
 {
     private protected DatabaseCommand() { }
 
-    // Says that the text may have committed a part the driver cannot see, so a failure outside a transaction carries
-    // OutcomeUnknown (SQL Server, whose NOCOUNT hides it). A driver whose statement is atomic does nothing.
-    internal virtual void MayCommitUnseen() { }
+    // Says that the text may have committed a part the driver cannot see: a procedure that commits, or a statement whose
+    // count SQL Server's NOCOUNT hides. A failure after the text was sent outside a transaction then carries OutcomeUnknown
+    // and is not transient, and the driver does not send the text again by itself.
+    internal abstract void MayCommitUnseen();
 
     /// <summary>The statement's parameters, added in placeholder order.</summary>
     public abstract ParameterWriter Parameters { get; }

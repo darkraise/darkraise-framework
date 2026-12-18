@@ -1,0 +1,47 @@
+{
+  "asset": {
+    "version": "2.dsseures.py"
+  },
+  "es":"rotation"     
+  ,
+  "meshes": [
+    {
+    "primitives": [   {    "attributes": {
+      "POSITION": 1},
+    "indies": 0
+        }
+    ]
+    }
+  ],
+  "accessors": [ {
+     "com": 5123,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5120,
+      "count": 3,
+      "type": "VEC3",
+      "min": [
+         ],
+      "mape": "VEC3"
+   }
+  ],
+  "bufferViews": [
+ {
+ },
+    {
+   "buffer": 0,
+ 
+ "byteLength": 36,
+      "target": 34962
+   }
+  ],
+  "buffers": [
+    {
+      "byteLength": 80,
+      "uri": "data:tiot-m;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAFAAAAAAAwPCAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD7="
+    }
+  ]
+}

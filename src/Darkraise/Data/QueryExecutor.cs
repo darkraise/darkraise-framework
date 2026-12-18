@@ -57,8 +57,8 @@ internal sealed class QueryExecutor(DbContext context)
 
     /// <summary>
     /// The text of <paramref name="tree"/>, found or translated, with its slot values: every value is checked and the
-    /// paging Warning logged once per text, by the first context with a logger that runs it, before any connection is
-    /// rented. The text is shared by every context of the model, so what differs between contexts (sensitive data
+    /// paging Warning logged once per text, by the first context that runs it with a logger that takes Warnings, before any
+    /// connection is rented. The text is shared by every context of the model, so what differs between contexts (sensitive data
     /// logging, the logger) is read from this one, never from the text. The tree's captured queries are spliced first, and
     /// the text is the final tree's (spec §3.7).
     /// </summary>
@@ -122,7 +122,7 @@ internal sealed class QueryExecutor(DbContext context)
             foreach (ParameterPlan plan in parameters)
                 plan.Check(slots, context.Options.SensitiveDataLogging);
         }
-        if (context.Options.Logger is { } logger)
+        if (context.Options.Logger is { } logger && logger.IsEnabled(LogLevel.Warning))
         {
             if (text.ClaimPagingWarning())
                 logger.Warning(text.PagingWarning!);
@@ -176,11 +176,20 @@ internal sealed class QueryExecutor(DbContext context)
     internal DatabaseCommand CommandOf(DatabaseConnection connection, QueryText text, object?[] slots)
     {
         DatabaseCommand command = connection.CreateCommand(text.Sql);
-        if (text.UncomposedRaw)
+        if (text.UncomposedRaw && context.Options.Provider!.Dialect.RawTextMayCommitInParts(text.Sql))
             command.MayCommitUnseen();
         foreach (ParameterPlan plan in text.Parameters)
             plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
         return command;
+    }
+
+    /// <summary>
+    /// Reads the results after the first of an uncomposed raw text and drops their rows, so that the error of a statement
+    /// behind the first result set is thrown: the reader's disposal drops it.
+    /// </summary>
+    internal static async Task ReadLaterResultsAsync(RowReader reader, CancellationToken cancellationToken)
+    {
+        while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
     }
 
     // One attempt: it builds its own result, so a retried attempt never returns rows of a failed one twice.
@@ -216,7 +225,7 @@ internal sealed class QueryExecutor(DbContext context)
                 await using (reader.ConfigureAwait(false))
                 {
                     var shaping = (CachedShaper)text.Shaper;
-                    return await ReadAsync<TElement, TResult>(
+                    TResult result = await ReadAsync<TElement, TResult>(
                             reader,
                             terminal,
                             text.Binder?.ShaperFor(reader) ?? shaping.Shaper,
@@ -224,6 +233,9 @@ internal sealed class QueryExecutor(DbContext context)
                             cancellationToken
                         )
                         .ConfigureAwait(false);
+                    if (text.UncomposedRaw)
+                        await ReadLaterResultsAsync(reader, cancellationToken).ConfigureAwait(false);
+                    return result;
                 }
             }
             finally

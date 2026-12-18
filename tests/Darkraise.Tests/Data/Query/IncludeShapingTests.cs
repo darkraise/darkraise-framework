@@ -97,6 +97,29 @@ public sealed class IncludeShapingTests
     }
 
     [Fact]
+    public async Task An_unreadable_join_row_names_its_join_entity()
+    {
+        var source = new ScriptedSource();
+        await using var blog = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(source));
+        source.Enqueue(
+            ScriptStep.Rows(
+                new StatementResult(
+                    -1,
+                    [
+                        [1, "a", 5, "x", "one", 5],
+                    ]
+                )
+            )
+        );
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            blog.Set<Rel.Post>().Include(p => p.Tags).ToListAsync(Token)
+        );
+
+        Assert.StartsWith("PostTag.PostsId (column PostsId, integer): ", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Skip_include_tracks_join_rows()
     {
         var source = new ScriptedSource();

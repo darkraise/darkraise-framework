@@ -252,8 +252,24 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
             );
     }
 
-    // The driver's disposal rolls an open transaction back, or forgets one its broken connection already ended.
+    // A failed rollback is logged and not thrown: in an await using it would replace the exception that ended the body.
     public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await DisposeOrThrowAsync().ConfigureAwait(false);
+        }
+        catch (DatabaseException error)
+        {
+            LogFailedRollback("Disposing the transaction rolled it back", error);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="DisposeAsync"/> for an owner that handles a failed rollback itself. The driver's disposal rolls an open
+    /// transaction back, or forgets one its broken connection already ended.
+    /// </summary>
+    internal async ValueTask DisposeOrThrowAsync()
     {
         if (Ended || DeferDisposal())
             return;
@@ -290,14 +306,16 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
         }
         catch (DatabaseException error)
         {
-            owner.Context.Options.Logger?.Warning(
-                $"Disposing the transaction after the stream that held its connection ended rolled it back, and the rollback "
-                    + $"failed ({error.GetType().Name}); the connection was returned, and the database rolls back a transaction "
-                    + "whose connection ends.",
-                error
-            );
+            LogFailedRollback("Disposing the transaction after the stream that held its connection ended rolled it back", error);
         }
     }
+
+    private void LogFailedRollback(string what, DatabaseException error) =>
+        owner.Context.Options.Logger?.Warning(
+            $"{what}, and the rollback failed ({error.GetType().Name}); the connection was returned, and the database rolls "
+                + "back a transaction whose connection ends.",
+            error
+        );
 
     private async ValueTask DisposeCoreAsync()
     {
