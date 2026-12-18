@@ -39,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Banner.Arrangement` (`Centered`, `Spread`): `Spread` puts the icon and the message at the left edge and the action, at
   its measured width, at the right one. A message too long for the rest ends with an ellipsis and shows whole in a
   tooltip. Centered is the default.
+- `ScrollViewer.WheelScrollsSideways` (default false): the plain wheel scrolls a viewer that only scrolls horizontally, as
+  Shift and the wheel already did; at either end it goes on to the page around it.
 - `ListBox.RowTooltipFor` (null by default): called with the hovered row and the pointer's x, in the coordinates of the
   row's `Bounds`, it returns the text of that row's tooltip, or null for none.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
