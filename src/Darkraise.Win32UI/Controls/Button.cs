@@ -835,7 +835,9 @@ public class Button : Control, IFrameTickable
             int stackedH = (int)MathF.Ceiling(IconSize + Tokens.SpacingSm + stackedText.Height) + (Tokens.SpacingSm * 2);
             return new Size(HasExplicitWidth ? AuthoredWidth : stackedW, HasExplicitHeight ? AuthoredHeight : stackedH);
         }
-        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)ThemeRenderer.MeasureText(Text, labelFontSize, LabelWeight).Width;
+        float labelW = string.IsNullOrEmpty(Text) ? 0f : ThemeRenderer.MeasureText(Text, labelFontSize, LabelWeight).Width;
+        // A label that trims must not miss the fraction of a pixel another one may draw past its measure.
+        int textW = (int)(TrimText ? MathF.Ceiling(labelW) : labelW);
         int iconW = HasIcon ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = HasIcon && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
         int contentW = textW + iconW + gap + (int)MathF.Ceiling(chevron) + padX * 2;

@@ -57,6 +57,22 @@ public sealed class ButtonTrimTests
         Assert.True(text.X + text.W <= content.X + content.Width - padX + 1, $"text ends at {text.X + text.W}, padding {padX}");
     }
 
+    // A trimming label has no pixel to spare: the fraction of its width is rounded up, not dropped.
+    [Fact]
+    public void A_trimming_button_is_wide_enough_for_its_whole_caption_and_padding()
+    {
+        foreach (var caption in new[] { "Commit merge", "Commit 1 file", "Amend last commit" })
+        {
+            var button = new Button { Text = caption, TrimText = true };
+            var tokens = ThemeManager.Current;
+            float text = Graphics.ThemeRenderer.MeasureText(caption, tokens.FontSizeBody, tokens.FontWeightBold).Width;
+
+            int width = button.Measure(new Size(1000, 100)).Width;
+
+            Assert.True(width >= text + (tokens.ButtonPaddingX * 2), $"{width} px for '{caption}' of {text} px");
+        }
+    }
+
     // A border narrows the content area but is no part of the measured width, so it must not cost the label room: the
     // neutral disabled look gives a Primary button a border it has at no other time.
     [Theory]

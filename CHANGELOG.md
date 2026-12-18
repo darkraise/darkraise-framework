@@ -1145,7 +1145,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - `Button.TrimText`: a button with a border (Secondary, Outline, a neutral disabled Primary) no longer trims a label it was
-  measured for.
+  measured for, and a trimming button measures its label rounded up, so its padding is whole.
 - `MergePanes`: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo in the result from any focus inside the panes (a header
   tick, a conflict button, a side pane), not only from the result. The focus stays where it is.
 - `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
