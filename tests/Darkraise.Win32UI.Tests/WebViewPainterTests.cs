@@ -389,6 +389,19 @@ public sealed class WebViewPainterTests
     }
 
     [Fact]
+    public void A_small_repeating_gradient_over_a_huge_box_draws_only_the_tiles_on_screen()
+    {
+        using var page = new Page(
+            "<div style='width:100000px;height:100000px;background:radial-gradient(rgb(255,0,0), rgb(0,0,255)) 2px 2px / 4px 4px'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint(new WebPaintOptions());
+
+        // Columns at -2, 2, 6, ... 398 and rows at -2, 2, ... 298 reach the 400x300 view; the rest of the box is skipped.
+        Assert.Equal(101 * 76, context.Images.Count);
+    }
+
+    [Fact]
     public void A_checked_checkbox_fills_the_browser_accent_with_a_white_mark_unless_accent_color_is_set()
     {
         var box = new DisplayRect(10, 10, 13, 13);

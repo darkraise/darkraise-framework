@@ -141,15 +141,29 @@ internal sealed partial class DisplayListPainter
         ClipTo(context, item.Bounds, item.Radii);
         float diagonal = MathF.Sqrt(tile.Width * tile.Width + tile.Height * tile.Height);
         Matrix3x2 along = Matrix3x2.CreateRotation(MathF.Atan2(dy, dx));
-        int drawn = 0;
-        foreach (float tx in Steps(tile.X, tile.Width, item.SpacingX, item.RepeatX, item.Bounds.X, item.Bounds.Right))
-        foreach (float ty in Steps(tile.Y, tile.Height, item.SpacingY, item.RepeatY, item.Bounds.Y, item.Bounds.Bottom))
+        // Only the images that can reach the visible area are enumerated, and the count stops both loops, so a tiny tile
+        // over a huge box costs at most MaxTiles draws and checks.
+        DisplayRect area = item.Bounds;
+        if (_culling)
         {
+            float left = Math.Max(area.X, _cull.X);
+            float top = Math.Max(area.Y, _cull.Y);
+            area = new DisplayRect(
+                left,
+                top,
+                Math.Max(0, Math.Min(area.Right, _cull.Right) - left),
+                Math.Max(0, Math.Min(area.Bottom, _cull.Bottom) - top)
+            );
+        }
+        int visited = 0;
+        foreach (float tx in Steps(tile.X, tile.Width, item.SpacingX, item.RepeatX, area.X, area.Right))
+        foreach (float ty in Steps(tile.Y, tile.Height, item.SpacingY, item.RepeatY, area.Y, area.Bottom))
+        {
+            if (++visited > MaxTiles)
+                goto Done;
             var at = new DisplayRect(tx, ty, tile.Width, tile.Height);
             if (!Visible(at))
                 continue;
-            if (++drawn > MaxTiles)
-                break;
             if (!linear)
             {
                 context.DrawImageData(
@@ -170,6 +184,7 @@ internal sealed partial class DisplayListPainter
             context.DrawImageData(raster.Pixels, raster.Width, 1, 0, -diagonal, line, 2 * diagonal, BitmapInterpolation.Linear);
             context.RestoreState(tileState);
         }
+        Done:
         context.RestoreState(state);
     }
 
