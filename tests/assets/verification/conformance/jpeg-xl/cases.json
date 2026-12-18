@@ -3576,6 +3576,118 @@
       "loops": 3
     },
     {
+      "id": "synth-preview-large",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "preview",
+        "preview-large"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws, its header rewritten to carry a larger drawn image's frame as its preview",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b8590226e470c6c0ea293cdeb1ec395534af3d7f841a8823e7ec23bd09cfbf1b",
+          "bytes": 4815
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "fcf9f936cbc2775f31b95036e561d8f04a1ae6df9e7997014704635f22805745",
+          "bytes": 3354
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reference_preview.npy",
+          "sha256": "2eeae62fc3dfa736c702e753fafc84c1b35b297b01f1184fcc9b25f6f9c4a99b",
+          "bytes": 31758
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "preview": {
+        "rms_error": 0.0,
+        "peak_error": 0.0
+      }
+    },
+    {
+      "id": "synth-crop-over-canvas",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "crop-over-canvas"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws, its image rewritten to 40x30 with its frame kept as a crop past it",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "36ceef7a67b94fbd856c17b0696fec7be99986d1db3dc53636cafd4266a62e65",
+          "bytes": 4230
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "93f097fa554a84157dd3ee53fc0e253af4e38b53518d652be553a4cf9e7c3db3",
+          "bytes": 14478
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
       "id": "synth-patches-line",
       "set": "synthetic",
       "area": "features",

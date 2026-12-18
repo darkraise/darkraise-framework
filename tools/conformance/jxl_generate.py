@@ -445,36 +445,35 @@ def with_loops(codestream, loops):
     return pack_bits(head) + codestream[(header_end + 7) // 8:]
 
 
-def as_modular_ycbcr(codestream, modes):
-    """A plain_header codestream whose one modular frame is rewritten to YCbCr (ISO/IEC 18181-1 C.2, libjxl's
-    FrameHeader): do_YCbCr set and a chroma subsampling of the three channel modes (0 is half size where another
-    channel is full; 1, 2 and 3 are full size in both, in width, in height). Its stored samples then read as Cb, Y and
-    Cr. Only a single-pass frame with no extra channels, no custom size, replace blending, no name, no restoration
-    filters and no extensions is accepted, so the frame header and the TOC's permutation bit end before the TOC's
-    entries, which start on a byte and are copied unchanged."""
+def plain_frame(codestream, what):
+    """(do_YCbCr bit, custom_size_or_origin bit, end of the TOC's permutation bit, first byte of the TOC's entries) of a
+    plain_header codestream's one modular frame (ISO/IEC 18181-1 C.2, libjxl's FrameHeader). Only a single-pass frame
+    with no extra channels, no custom size, replace blending, no name, no restoration filters and no extensions is
+    accepted, so the frame header and the TOC's permutation bit end before the TOC's entries, which start on a byte and
+    are copied unchanged."""
     _, _, header_end = plain_header(codestream)
     bits = Bits(codestream)
     bits.pos = ((header_end + 7) // 8) * 8
 
-    def expect(value, what):
+    def expect(value, field):
         if value:
-            raise CorpusError(f"{what} in a frame header as_modular_ycbcr rewrites")
+            raise CorpusError(f"{field} in a frame header {what} rewrites")
 
     expect(bits.read(1), "all_default")
     expect(bits.read(2), "a frame type other than regular")
     if not bits.read(1):
-        raise CorpusError("a VarDCT frame in a frame header as_modular_ycbcr rewrites")
+        raise CorpusError(f"a VarDCT frame in a frame header {what} rewrites")
     expect(bits.u64(), "flags")
     alternate = bits.pos
     expect(bits.read(1), "do_YCbCr")
-    rest = bits.pos
     expect(bits.read(2), "upsampling")
     bits.read(2)  # group_size_shift
     expect(bits.read(2), "more than one pass")
+    custom = bits.pos
     expect(bits.read(1), "custom_size_or_origin")
     expect(bits.read(2), "a blend mode other than replace")
     if not bits.read(1):
-        raise CorpusError("a frame that is not the last in a frame header as_modular_ycbcr rewrites")
+        raise CorpusError(f"a frame that is not the last in a frame header {what} rewrites")
     expect(bits.read(2), "a name")
     expect(bits.read(1), "all-default restoration filters")
     expect(bits.read(1), "Gaborish")
@@ -482,9 +481,39 @@ def as_modular_ycbcr(codestream, modes):
     expect(bits.u64(), "restoration filter extensions")
     expect(bits.u64(), "frame header extensions")
     expect(bits.read(1), "a permuted TOC")
-    toc_start = (bits.pos + 7) // 8
+    return alternate, custom, bits.pos, (bits.pos + 7) // 8
+
+
+def as_modular_ycbcr(codestream, modes):
+    """A plain_frame codestream whose frame is rewritten to YCbCr: do_YCbCr set and a chroma subsampling of the three
+    channel modes (0 is half size where another channel is full; 1, 2 and 3 are full size in both, in width, in
+    height). Its stored samples then read as Cb, Y and Cr."""
+    alternate, _, end, toc_start = plain_frame(codestream, "as_modular_ycbcr")
     subsampling = [mode >> i & 1 for mode in modes for i in range(2)]
-    head = bit_slice(codestream, 0, alternate) + [1] + subsampling + bit_slice(codestream, rest, bits.pos)
+    head = bit_slice(codestream, 0, alternate) + [1] + subsampling + bit_slice(codestream, alternate + 1, end)
+    return pack_bits(head) + codestream[toc_start:]
+
+
+def with_canvas(codestream, width, height):
+    """A plain_frame codestream whose image is rewritten to width x height (at most 512 each), smaller than its frame,
+    which keeps its size as a crop at (0, 0) (custom_size_or_origin, x0 and y0 0, its old size, each up to 255): a
+    frame over the whole canvas and past it, so not a partial frame and with no blending source."""
+    extra_fields, _, _ = plain_header(codestream)
+    sizes = Bits(codestream)
+    sizes.pos = 16
+    if sizes.read(1):
+        raise CorpusError("an image whose SizeHeader is small: write its size out")
+    old_height = sizes.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+    if sizes.read(3) != 0:
+        raise CorpusError("an image whose width is given by a ratio")
+    old_width = sizes.u32(("bits", 9, 1), ("bits", 13, 1), ("bits", 18, 1), ("bits", 30, 1))
+    if sizes.pos != extra_fields - 1 or not (width < old_width <= 255 and height < old_height <= 255):
+        raise CorpusError(f"a {old_width}x{old_height} image cannot hold a crop past a {width}x{height} canvas")
+    _, custom, end, toc_start = plain_frame(codestream, "with_canvas")
+    size = [0] + u32_bits(0, height - 1, 9) + [0, 0, 0] + u32_bits(0, width - 1, 9)
+    crop = [1] + u32_bits(0, 0, 8) + u32_bits(0, 0, 8) + u32_bits(0, old_width, 8) + u32_bits(0, old_height, 8)
+    head = (bit_slice(codestream, 0, 16) + size + bit_slice(codestream, sizes.pos, custom) + crop
+            + bit_slice(codestream, custom + 1, end))
     return pack_bits(head) + codestream[toc_start:]
 
 
@@ -770,6 +799,10 @@ def synthetic_cases():
                   apng_crop(full, [(8, 6, first)]), ["-d", "0"], "loops"))
     # 300 copies of one glyph on one line: one reference patch drawn at 300 positions, all on the same rows, so the
     # patch dictionary's and the patch drawing's every-256 loops run (cjxl finds no screenshot area here unforced).
+    cases.append(("synth-preview-large", "features", ["preview", "preview-large"], "lossless", "in.ppm",
+                  preview_input(), LOSSLESS_PLAIN, "preview-large"))
+    cases.append(("synth-crop-over-canvas", "features", ["crop-over-canvas"], "lossless", "in.ppm",
+                  pnm(picture(60, 44, 3, 255, 37), 255), LOSSLESS_PLAIN, "canvas"))
     cases.append(("synth-patches-line", "features", ["patches"], "vardct", "in.ppm", glyph_line(300),
                   ["-d", "1", "--patches=1"], None))
     return cases
@@ -846,9 +879,11 @@ def build_commit(tools, out, root, limits):
                 data = in_codestream(data, lambda codestream: as_modular_ycbcr(codestream, [1, 1, 1]))
             elif post == "loops":
                 data = in_codestream(data, lambda codestream: with_loops(codestream, 3))
-            elif post == "preview":
+            elif post == "canvas":
+                data = in_codestream(data, lambda codestream: with_canvas(codestream, 40, 30))
+            elif post in ("preview", "preview-large"):
                 preview_source = os.path.join(work, f"{case_id}-preview.ppm")
-                write(preview_source, preview_input())
+                write(preview_source, preview_input() if post == "preview" else pnm(picture(60, 44, 3, 255, 23), 255))
                 preview_jxl = os.path.join(work, f"{case_id}-preview.jxl")
                 tools.run("cjxl", preview_source, preview_jxl, "--quiet", *options)
                 with open(preview_jxl, "rb") as f:
@@ -867,14 +902,17 @@ def build_commit(tools, out, root, limits):
                              "float16": ", its BitDepth rewritten to 16-bit float (half-float sample patterns)",
                              "ycbcr": ", its frame header rewritten to modular YCbCr 4:4:4",
                              "loops": ", its AnimationHeader's num_loops rewritten to 3",
-                             "preview": ", its header rewritten to carry a second drawn image's frame as its preview"}
+                             "preview": ", its header rewritten to carry a second drawn image's frame as its preview",
+                             "preview-large": ", its header rewritten to carry a larger drawn image's frame as its "
+                                              "preview",
+                             "canvas": ", its image rewritten to 40x30 with its frame kept as a crop past it"}
                           .get(post, ""),
                 "licence": "generated", "boxes": box_kinds(data),
                 "files": file_entries(directory, ["input.jxl", "reference_image.npy", "reference.icc"]
-                                      + (["reference_preview.npy"] if post == "preview" else [])),
+                                      + (["reference_preview.npy"] if "preview" in features else [])),
                 "frames": [{"name": name, **limit} for name in frames], "metadata": metadata,
             }
-            if post == "preview":
+            if "preview" in features:
                 row["preview"] = dict(limit)
             loops = animation_loops(tools, os.path.join(directory, "input.jxl"))
             if loops is not None:
@@ -996,8 +1034,14 @@ def check_case(tools, case_id, directory, data, features, input_data, metadata, 
         info = tools.run("jxlinfo", "-v", os.path.join(directory, "input.jxl"))
         with open(os.path.join(directory, "reference_preview.npy"), "rb") as f:
             preview_shape = npy_shape(f.read())
-        if "Preview image: 21x13" not in info.splitlines() or preview_shape != [1, 13, 21, 3]:
+        width, height = (60, 44) if "preview-large" in features else (21, 13)
+        if f"Preview image: {width}x{height}" not in info.splitlines() or preview_shape != [1, height, width, 3]:
             raise CorpusError(f"{case_id}: preview {preview_shape}, jxlinfo {info.splitlines()}")
+    if "crop-over-canvas" in features:
+        info = tools.run("jxlinfo", "-v", os.path.join(directory, "input.jxl"))
+        placed = [line for line in info.splitlines() if line.startswith("frame:")]
+        if "Intrinsic dimensions: 40x30" not in info.splitlines() or shape[1:3] != [30, 40] or len(placed) > 1:
+            raise CorpusError(f"{case_id}: reference shape {shape}, jxlinfo {info.splitlines()}")
     if "crop-empty-canvas" in features:
         info = tools.run("jxlinfo", "-v", os.path.join(directory, "input.jxl"))
         placed = [line for line in info.splitlines() if line.startswith("frame:")]

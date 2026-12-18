@@ -1,5 +1,8 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Modular;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -59,6 +62,98 @@ public sealed class JxlLimitsTests
         }
         if (cap == nameof(DecodeLimits.MaxDecompressedBytes))
             Assert.True(largest <= smallest - 1, $"{cap}: a {largest}-byte request under a cap of {smallest - 1}");
+    }
+
+    // A preview, or a frame cropped past the canvas, larger than the image decides the size caps: the smallest cap the
+    // file goes through is the preview's or the frame's, past the image's own, and one less is refused.
+    [Theory]
+    [InlineData(nameof(DecodeLimits.MaxWidth), "synth-preview-large")]
+    [InlineData(nameof(DecodeLimits.MaxHeight), "synth-preview-large")]
+    [InlineData(nameof(DecodeLimits.MaxPixels), "synth-preview-large")]
+    [InlineData(nameof(DecodeLimits.MaxWidth), "synth-crop-over-canvas")]
+    [InlineData(nameof(DecodeLimits.MaxHeight), "synth-crop-over-canvas")]
+    [InlineData(nameof(DecodeLimits.MaxPixels), "synth-crop-over-canvas")]
+    public void A_preview_or_crop_larger_than_the_image_decides_the_size_caps(string cap, string caseId)
+    {
+        byte[] file = File(caseId);
+        ImageInfo info = new JpegXlCodec().Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
+        long image = cap switch
+        {
+            nameof(DecodeLimits.MaxWidth) => info.Width,
+            nameof(DecodeLimits.MaxHeight) => info.Height,
+            _ => (long)info.Width * info.Height,
+        };
+        long smallest = SmallestDecoding(file, cap);
+        Assert.True(smallest > image, $"{cap}: {smallest} decodes, the image's own {image}");
+        Assert.IsType<ImageLimitExceededException>(Decode(file, With(cap, smallest - 1)).Error);
+    }
+
+    // D10: the work libjxl bounds by the frame's area is refused one past its bound with ImageLimitExceededException.
+    // No encoder reaches these bounds, so each runs on a hand-built section: an MA tree of three nodes, admitted where
+    // the bound is two (DecodeTree allows the bound plus one) and refused where it is one.
+    [Fact]
+    public void An_MA_tree_one_node_past_its_bound_is_refused()
+    {
+        byte[] tree = JxlHandBuilt.MaTree(1, 0, 0);
+        Read(2);
+        Assert.Throws<ImageLimitExceededException>(() => Read(1));
+
+        void Read(long bound) =>
+            JxlMaTree.Read(new JxlBitReader(tree), bound, new JxlDecodeBudget(DecodeLimits.Default), CancellationToken.None);
+    }
+
+    // One spline of three control points, four points in all: a frame admits half its pixels, so eight but not seven.
+    [Fact]
+    public void Spline_control_points_one_past_half_the_frame_are_refused()
+    {
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 3, deltaToken: 2);
+        Read(8);
+        Assert.Throws<ImageLimitExceededException>(() => Read(7));
+
+        void Read(long pixels) =>
+            JxlSplines.Read(new JxlBitReader(section), pixels, new JxlDecodeBudget(DecodeLimits.Default), CancellationToken.None);
+    }
+
+    // One spline from (0, 0) to (16, 16), every colour and sigma coefficient 1,000: a Manhattan distance of 32, a colour
+    // sum of 32,000 (15 bits) and 32 weights of 1,000, so an estimated area of 32 x 1,000^2 x 15 x 32 = 15,360,000,000,
+    // the bound (1,024 a pixel plus 2^32) of an image of 10,805,696 pixels and one past that of 10,805,695.
+    [Fact]
+    public void Splines_one_past_the_estimated_area_bound_are_refused()
+    {
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 1, deltaToken: 2 * 16, dctToken: 2 * 1000);
+        Prepare(168_839, 64);
+        Assert.Throws<ImageLimitExceededException>(() => Prepare(2_161_139, 5));
+
+        void Prepare(long xsize, long ysize)
+        {
+            var budget = new JxlDecodeBudget(DecodeLimits.Default);
+            JxlSplines
+                .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
+                .Prepare(xsize, ysize, 0f, 0f, budget, CancellationToken.None);
+        }
+    }
+
+    // 1,025 reference patches: a frame admits 1,024 and a quarter of its pixels, so four pixels take them (the first
+    // then names a slot nothing saved) and three refuse them.
+    [Fact]
+    public void Patch_references_one_past_the_frame_bound_are_refused()
+    {
+        byte[] section = JxlHandBuilt.Section(1025, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var error = Record.Exception(() => Read(2, 2));
+        Assert.IsType<MalformedFileException>(error);
+        Assert.Contains("unsaved reference frame", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ImageLimitExceededException>(() => Read(3, 1));
+
+        void Read(long xsize, long ysize) =>
+            JxlPatches.Read(
+                new JxlBitReader(section),
+                xsize,
+                ysize,
+                0,
+                new JxlReferenceFrame?[4],
+                new JxlDecodeBudget(DecodeLimits.Default),
+                CancellationToken.None
+            );
     }
 
     // Identify and ReadInfo hold the file to the size, frame, box and metadata caps without decoding a group.

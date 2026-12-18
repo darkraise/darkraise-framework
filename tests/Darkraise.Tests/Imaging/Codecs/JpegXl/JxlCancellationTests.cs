@@ -142,7 +142,7 @@ public sealed class JxlCancellationTests
     [Fact]
     public void A_token_cancelled_while_splines_are_read_stops_there()
     {
-        byte[] section = SplineSection(numSplinesMinusOne: 599, controlPoints: 0, deltaToken: 0);
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 599, controlPoints: 0, deltaToken: 0);
         var seen = Cancelled(
             JxlCheckpoint.SplineRead,
             token => JxlSplines.Read(new JxlBitReader(section), 1 << 20, new JxlDecodeBudget(DecodeLimits.Default), token)
@@ -155,7 +155,7 @@ public sealed class JxlCancellationTests
     [Fact]
     public void A_token_cancelled_while_spline_points_are_placed_stops_there()
     {
-        byte[] section = SplineSection(numSplinesMinusOne: 0, controlPoints: 3, deltaToken: 2 * 16_000);
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 3, deltaToken: 2 * 16_000);
         var budget = new JxlDecodeBudget(DecodeLimits.Default);
         var splines = JxlSplines.Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None);
         var seen = Cancelled(JxlCheckpoint.SplinePoint, token => splines.Prepare(1024, 1024, 0f, 0f, budget, token));
@@ -213,43 +213,6 @@ public sealed class JxlCancellationTests
         }
 
         return seen;
-    }
-
-    // A spline section (ISO/IEC 18181-1 C.4.4) whose every read of a context gives one value: no LZ77, a simple context
-    // map sending the quantization adjustment, starting position and DCT contexts to cluster 0 (value 0), the spline
-    // count to cluster 1, the control point count to cluster 2 and the control point deltas to cluster 3, and prefix
-    // codes of one symbol each, which take no bits, with every token below 2^15 its own value. Every spline starts at
-    // (0, 0) with all DCT coefficients 0.
-    private static byte[] SplineSection(uint numSplinesMinusOne, uint controlPoints, uint deltaToken)
-    {
-        var writer = new Darkraise.Imaging.Metadata.Jxl.JxlBitWriter();
-        writer.WriteBool(false);
-        writer.WriteBool(true);
-        writer.WriteBits(2, 2);
-        foreach (uint cluster in new uint[] { 0, 0, 1, 2, 3, 0 })
-            writer.WriteBits(cluster, 2);
-        writer.WriteBool(true);
-        uint[] values = [0, numSplinesMinusOne, controlPoints, deltaToken];
-        foreach (uint _ in values)
-            writer.WriteBits(15, 4);
-        foreach (uint value in values)
-        {
-            writer.WriteBool(value != 0);
-            if (value == 0)
-                continue;
-            int bits = 31 - System.Numerics.BitOperations.LeadingZeroCount(value);
-            writer.WriteBits((uint)bits, 4);
-            writer.WriteBits(value - (1u << bits), bits);
-        }
-
-        foreach (uint value in values.Where(value => value != 0))
-        {
-            writer.WriteBits(1, 2);
-            writer.WriteBits(0, 2);
-            writer.WriteBits(value, JxlBitReader.CeilLog2Nonzero(value + 1));
-        }
-
-        return writer.ToArray();
     }
 
     private static void Run(byte[] file, string entry, CancellationToken cancellationToken)

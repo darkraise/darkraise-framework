@@ -101,7 +101,7 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
         {
             if (count > sizeLimit)
             {
-                throw new MalformedFileException($"A JPEG XL MA tree has more than {sizeLimit} nodes.");
+                throw new ImageLimitExceededException($"A JPEG XL MA tree has more than {sizeLimit} nodes.");
             }
 
             if (count > 0 && (count & 0xFFFF) == 0)
