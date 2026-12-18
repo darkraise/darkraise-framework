@@ -77,11 +77,11 @@ public sealed class CodecRegistryResolutionTests
         Assert.Equal("bmp", registry.Detect(ByteSource.FromMemory(BmpFixture.Build(40, 1, 1, 24, 0, new byte[4])))?.Id);
         Assert.Equal("gif", registry.Detect(ByteSource.FromMemory("GIF89a\x01\x00\x01\x00"u8.ToArray()), ".png")?.Id);
 
-        // The icon sniff (the directory header and its first entry) is the longest decoder sniff, so one 22-byte read
-        // serves them all.
+        // The AVIF and HEIC sniffs (the ftyp box with its compatible brands) are the longest decoder sniffs, so one
+        // 32-byte read serves them all.
         using var counting = new CountingSource(Png());
         registry.Detect(counting);
-        Assert.Equal<int>([22], counting.Reads);
+        Assert.Equal<int>([32], counting.Reads);
     }
 
     [Fact]
