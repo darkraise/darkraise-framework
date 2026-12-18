@@ -321,7 +321,7 @@ internal sealed class JxlEntropyCode
     private readonly byte[] _contextMap;
     private readonly int[] _degenerate;
 
-    private JxlEntropyCode(JxlBitReader reader, int contexts, long maxSymbols, bool disallowLz77)
+    private JxlEntropyCode(JxlBitReader reader, int contexts, long maxSymbols, bool disallowLz77, Action<long>? charge)
     {
         Lz77 = reader.ReadBool();
         if (Lz77)
@@ -337,6 +337,7 @@ internal sealed class JxlEntropyCode
             contexts++;
         }
 
+        charge?.Invoke(contexts);
         _contextMap = new byte[contexts];
         int clusters = contexts > 1 ? ReadContextMap(reader, _contextMap, maxSymbols) : 1;
         Lz77Cluster = _contextMap[^1];
@@ -358,6 +359,13 @@ internal sealed class JxlEntropyCode
             for (int i = 0; i < clusters; i++)
             {
                 sizes[i] = ReadVarLenUint16(reader) + 1;
+                if (sizes[i] > 1 << PrefixMaxBits)
+                {
+                    throw new MalformedFileException($"A JPEG XL prefix code has {sizes[i]} symbols, more than 32,768.");
+                }
+
+                // The code's lengths and its sorted symbols.
+                charge?.Invoke(sizes[i] * 5L);
             }
 
             PrefixCodes = new PrefixCode[clusters];
@@ -369,6 +377,8 @@ internal sealed class JxlEntropyCode
         else
         {
             LogEntrySize = LogTabSize - logAlphaSize;
+            // Each cluster's alias table and the counts it is built from.
+            charge?.Invoke((long)clusters << (logAlphaSize + 5));
             AliasTables = new AliasEntry[clusters][];
             for (int i = 0; i < clusters; i++)
             {
@@ -405,13 +415,20 @@ internal sealed class JxlEntropyCode
     internal int LogEntrySize { get; }
 
     // DecodeHistograms: LZ77 parameters, the context map, and one histogram per cluster. maxSymbols caps the values the
-    // context map's own stream gives.
-    public static JxlEntropyCode Read(JxlBitReader reader, int contexts, long maxSymbols, bool disallowLz77 = false)
+    // context map's own stream gives; charge, when given, is told the bytes the context map and the histograms take
+    // before each is allocated.
+    public static JxlEntropyCode Read(
+        JxlBitReader reader,
+        int contexts,
+        long maxSymbols,
+        bool disallowLz77 = false,
+        Action<long>? charge = null
+    )
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentOutOfRangeException.ThrowIfLessThan(contexts, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(maxSymbols);
-        return new JxlEntropyCode(reader, contexts, maxSymbols, disallowLz77);
+        return new JxlEntropyCode(reader, contexts, maxSymbols, disallowLz77, charge);
     }
 
     public int Cluster(int context) => _contextMap[context];
@@ -1250,9 +1267,9 @@ internal sealed class JxlEntropyDecoder
     public bool UsesLz77 => _code.Lz77;
 
     // A code read from reader, then its reader (the context map's stream, the ICC stream, the permutations).
-    public static JxlEntropyDecoder Read(JxlBitReader reader, int contexts, long maxSymbols)
+    public static JxlEntropyDecoder Read(JxlBitReader reader, int contexts, long maxSymbols, Action<long>? charge = null)
     {
-        var code = JxlEntropyCode.Read(reader, contexts, maxSymbols);
+        var code = JxlEntropyCode.Read(reader, contexts, maxSymbols, charge: charge);
         return Create(code, reader, maxSymbols);
     }
 

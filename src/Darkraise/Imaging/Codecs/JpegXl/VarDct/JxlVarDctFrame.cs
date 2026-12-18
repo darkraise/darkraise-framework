@@ -343,9 +343,14 @@ internal sealed class JxlVarDctFrame
         {
             JxlCheckpoints.Check(JxlCheckpoint.Pass, pass, cancellationToken);
             uint usedOrders = reader.ReadU32(Order0, Order1, Order2, Order3);
-            _orders[pass] = new int[JxlCoeffOrder.Size(UsedAcs)];
+            _orders[pass] = _budget.Allocate<int>(JxlCoeffOrder.Size(UsedAcs), "coefficient orders");
             JxlCoeffOrder.Decode(reader, usedOrders, UsedAcs, _orders[pass]);
-            _codes[pass] = JxlEntropyCode.Read(reader, _numHistograms * BlockContext.NumAcContexts, long.MaxValue);
+            _codes[pass] = JxlEntropyCode.Read(
+                reader,
+                _numHistograms * BlockContext.NumAcContexts,
+                long.MaxValue,
+                charge: bytes => _budget.Charge(bytes, "AC histograms")
+            );
         }
     }
 
@@ -431,7 +436,7 @@ internal sealed class JxlVarDctFrame
 
         _modular.DecodeStream(reader, image, JxlModularFrame.QuantTableStream(_dimensions, index), cancellationToken);
         int plane = width * height;
-        int[] table = new int[3 * plane];
+        int[] table = _budget.Allocate<int>(3L * plane, "raw quantisation table");
         for (int c = 0; c < 3; c++)
         {
             image.Channels[c].Pixels.AsSpan(0, plane).CopyTo(table.AsSpan(c * plane));

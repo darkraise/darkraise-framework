@@ -27,8 +27,9 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <item><c>BufferBudget</c>, 64 MiB: every request of the run summed. The peak input of
 /// <c>ServingTargetTests</c> (64 frames of 256 a side, the most the budget admits) requests under 5 MiB, and the seeds
 /// under 1 MiB. A JPEG XL frame requests and gives back its planes band by band, about 110 bytes a pixel, and the
-/// serve's budget admits frames up to about 416 a side, so a JPEG XL source is held to 3 frames: its peak input
-/// (<c>seeds/jxl-peak.jxl</c>, three such frames) requests 56 MB; four frames of 384 a side requested 64.8 MB.</item>
+/// serve's budget, its histograms charged, admits frames up to about 408 a side, so a JPEG XL source is held to 3
+/// frames: its peak input (<c>seeds/jxl-peak.jxl</c>, three such frames) requests 55 MB; four frames of 384 a side
+/// requested 64.8 MB.</item>
 /// <item><c>HeapCeiling</c>, 512 MiB: the requests, plus what the decoders, resamplers and encoders allocate on the heap
 /// across the frames; the measured runs peak near 66 MiB.</item>
 /// </list>

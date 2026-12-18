@@ -132,7 +132,7 @@ internal static class JxlModularDecoder
                 break;
             }
 
-            DecodeChannel(decoder, tree, header.WpHeader, image, i, streamId, ref runValue, ref run, cancellationToken);
+            DecodeChannel(decoder, tree, header.WpHeader, image, i, streamId, ref runValue, ref run, budget, cancellationToken);
         }
 
         decoder.CheckFinalState();
@@ -181,6 +181,7 @@ internal static class JxlModularDecoder
         int streamId,
         ref uint runValue,
         ref uint run,
+        JxlDecodeBudget budget,
         CancellationToken cancellationToken
     )
     {
@@ -228,7 +229,7 @@ internal static class JxlModularDecoder
             }
         }
 
-        DecodeWithTree(decoder, flat, wpHeader, image, index, streamId, cancellationToken);
+        DecodeWithTree(decoder, flat, wpHeader, image, index, streamId, budget, cancellationToken);
     }
 
     // The "Gradient RLE (fjxl)" track: runs repeat the last value read, the run carried across channels.
@@ -317,6 +318,7 @@ internal static class JxlModularDecoder
         JxlModularImage image,
         int index,
         int streamId,
+        JxlDecodeBudget budget,
         CancellationToken cancellationToken
     )
     {
@@ -325,7 +327,7 @@ internal static class JxlModularDecoder
         int[] p = channel.Pixels;
         int[] properties = new int[flat.NumProperties];
         int referenceCount = flat.NumProperties - NumNonrefProperties;
-        int[] references = new int[referenceCount * width];
+        int[] references = budget.Allocate<int>((long)referenceCount * width, "reference properties");
         var wp = flat.UsesWeighted ? new JxlWeightedState(wpHeader, width) : null;
         for (int y = 0; y < channel.Height; y++)
         {
@@ -385,6 +387,8 @@ internal static class JxlModularDecoder
                 wp?.UpdateErrors(value, x, y, width);
             }
         }
+
+        budget.Release(references);
     }
 
     // PrecomputeReferences: for up to referenceCount / 4 earlier channels of this one's size and shifts, nearest first,

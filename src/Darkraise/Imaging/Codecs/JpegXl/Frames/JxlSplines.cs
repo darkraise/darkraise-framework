@@ -52,7 +52,12 @@ internal sealed class JxlSplines
         CancellationToken cancellationToken
     )
     {
-        var decoder = JxlEntropyDecoder.Read(reader, NumContexts, long.MaxValue);
+        var decoder = JxlEntropyDecoder.Read(
+            reader,
+            NumContexts,
+            long.MaxValue,
+            bytes => budget.Charge(bytes, "spline histograms")
+        );
         long numSplines = decoder.ReadHybridUint(NumSplinesContext);
         long maxControlPoints = Math.Min(MaxNumControlPoints, numPixels / MaxNumControlPointsPerPixelRatio);
         if (numSplines > maxControlPoints || numSplines + 1 > maxControlPoints)

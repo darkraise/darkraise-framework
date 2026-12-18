@@ -64,14 +64,23 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
     {
         var nodes = DecodeTree(reader, Math.Min(sizeLimit, MaxTreeSize), budget);
         int leaves = (nodes.Length + 1) / 2;
-        budget.Charge(leaves, "MA tree context map");
-        var code = JxlEntropyCode.Read(reader, leaves, long.MaxValue);
+        var code = JxlEntropyCode.Read(
+            reader,
+            leaves,
+            long.MaxValue,
+            charge: bytes => budget.Charge(bytes, "MA tree histograms")
+        );
         return new JxlMaTree(nodes, code);
     }
 
     private static JxlTreeNode[] DecodeTree(JxlBitReader reader, long sizeLimit, JxlDecodeBudget budget)
     {
-        var code = JxlEntropyCode.Read(reader, NumTreeContexts, long.MaxValue);
+        var code = JxlEntropyCode.Read(
+            reader,
+            NumTreeContexts,
+            long.MaxValue,
+            charge: bytes => budget.Charge(bytes, "MA tree histograms")
+        );
         if (code.DegenerateSymbol(code.Cluster(PropertyContext)) > 0)
         {
             throw new MalformedFileException("A JPEG XL MA tree never ends: its property histogram gives one split.");

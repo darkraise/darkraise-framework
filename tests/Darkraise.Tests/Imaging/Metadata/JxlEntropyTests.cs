@@ -38,6 +38,40 @@ public sealed class JxlEntropyTests
         Assert.Equal(stream.Reads.Select(r => r.Value), values);
     }
 
+    // One cluster with a prefix code of the given size: the code is charged before it is read, and libjxl's 32,768 is
+    // the most a prefix code may have (dec_ans.cc's max_alphabet_size).
+    [Theory]
+    [InlineData(32_768, true)]
+    [InlineData(32_769, false)]
+    public void Prefix_codes_are_charged_before_they_are_read(int symbols, bool accepted)
+    {
+        var writer = new Darkraise.Imaging.Metadata.Jxl.JxlBitWriter();
+        writer.WriteBool(false);
+        writer.WriteBool(true);
+        writer.WriteBits(15, 4);
+        int value = symbols - 1;
+        int bits = 31 - System.Numerics.BitOperations.LeadingZeroCount((uint)value);
+        writer.WriteBool(true);
+        writer.WriteBits((uint)bits, 4);
+        writer.WriteBits((uint)(value - (1 << bits)), bits);
+        long charged = 0;
+
+        var error = Record.Exception(() =>
+            JxlEntropyCode.Read(new JxlBitReader(writer.ToArray()), 1, long.MaxValue, charge: bytes => charged += bytes)
+        );
+
+        Assert.IsAssignableFrom<MalformedFileException>(error);
+        if (accepted)
+        {
+            Assert.True(charged >= symbols * 5L, $"{charged} bytes charged");
+        }
+        else
+        {
+            Assert.Contains("more than 32,768", error!.Message);
+            Assert.True(charged < 32_768L * 5, $"{charged} bytes charged");
+        }
+    }
+
     [Theory]
     [InlineData("truncated", "ends at bit")]
     [InlineData("ans-state", "ANS state")]

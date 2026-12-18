@@ -49,7 +49,12 @@ internal sealed class JxlPatches
     )
     {
         var patches = new JxlPatches(numExtraChannels);
-        var decoder = JxlEntropyDecoder.Read(reader, NumContexts, long.MaxValue);
+        var decoder = JxlEntropyDecoder.Read(
+            reader,
+            NumContexts,
+            long.MaxValue,
+            bytes => budget.Charge(bytes, "patch histograms")
+        );
         long numRefPatch = decoder.ReadHybridUint(NumRefPatchContext);
         // Limit max memory usage of patches to about 66 bytes per pixel.
         long numPixels = xsize * ysize;

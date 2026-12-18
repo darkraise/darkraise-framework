@@ -101,7 +101,7 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
         Assert.Equal(typeof(ImageLimitExceededException).FullName, refused.ExceptionType);
     }
 
-    // D17: the costliest JPEG XL source the serve admits, three 416x416 VarDCT frames with EPF, Gaborish and photon
+    // D17: the costliest JPEG XL source the serve admits, three 408x408 VarDCT frames with EPF, Gaborish and photon
     // noise; a larger frame exceeds the decoder's share of the budget, and a fourth frame exceeds the limits.
     [Fact]
     public void Jpeg_xl_peak_input_passes_within_budget()
@@ -112,7 +112,7 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
         using (IByteSource source = ByteSource.FromMemory(peak))
         {
             ImageInfo info = new JpegXlCodec().Identify(source, limits, CancellationToken.None);
-            Assert.Equal((416, 416, 3), (info.Width, info.Height, info.FrameCount));
+            Assert.Equal((408, 408, 3), (info.Width, info.Height, info.FrameCount));
         }
 
         FuzzVerdict served = Evaluate(ServingTarget.Target, peak);
