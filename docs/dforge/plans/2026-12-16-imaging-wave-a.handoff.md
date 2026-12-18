@@ -1,4 +1,4 @@
-# Imaging wave A handoff 70 — 2026-12-18
+# Imaging wave A handoff 71 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -10,30 +10,18 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `feat(shaping): bound uncharged work, test limits` (50a); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-49 done; phase 50 (shaping phase 13) split, 50a
-  committed; next 50b (session 63), then phase 51 (shaping Verify).
+  `test(shaping): add text fuzz targets and samples` (`c4df0ef9f`, phase 13b); nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-50 done; next phase 51, the shaping Verify
+  (session 64), then the wave Verify (session 65).
   AVIF, HEIC and JPEG XL each have a verify report and stay open until the owner accepts it.
-- Shaping plan `docs/dforge/plans/2026-12-16-text-shaping.md`: phases 1-12 done, 13a done (its Log: split, owner choice
-  5, bounding decisions, the sanitizer fix, the TextBlock fixes). Next 13b: the fuzz targets `fuzz.text-shaping` and
-  `fuzz.text-paragraph` (D17) in `tests/Darkraise.Imaging.Testing/Fuzzing/` with `FuzzTargets.All` after the font
-  targets, `fuzz/text-*` stores (seeds incl. `seeds/fuzz-worst.<otf|txt>`, a 16-entry `corpus/`, dictionary if any,
-  `campaigns.jsonl`, `repros/`), `register.json` after `fuzz.font-charstrings`, `ci.yml` seed and LFS lines after the
-  `font-charstrings` lines of both blocks (and `tools/tests/test_workflows.py` if it pins them), the target id lists in
-  `tests/Darkraise.Tests/Imaging/Fuzzing/PngDecodeTargetTests.cs` and
-  `tests/Darkraise.Acceptance.Tests/Imaging/Fuzzing/fuzz-harness.acceptance.cs`, peak-input tests (as
-  `tests/Darkraise.Tests/Fonts/FontTargetTests.cs` with `FontPeakInputs`), `ReadmeUnicodeTests` and
-  `ReadmeShapingTests` with samples tagged `bidi`, `line-breaks`, `shaping`, `lines` in the two READMEs (pattern:
-  `tests/Darkraise.Tests/Fonts/ReadmeFontTests.cs`), CLAUDE.md's `Text` lines, then the phase Check and `darkraise-aot`
-  published with NativeAOT, `--module Text/Unicode --module Text/Shaping`.
-- 13a's test support: `tests/Darkraise.Tests/Shaping/LayoutTables.cs` writes GSUB/GPOS tables (`Table`, `Coverage`,
-  `Single`, `Multiple`, `Context`, `Cursive`); `ShapingLimitsTests.Shape`, `.Font`, `.Gsub`, `.Gdef` and
-  `.VariableFont` are internal helpers; `ShapingConformanceTests.Check(c, fonts)` and `.AddFont` shape one corpus case
-  against a font dictionary of one's own.
-- Owner choices taken in this run (shaping plan Log): 1, 2, 3, 4 and 5.
+- Shaping plan `docs/dforge/plans/2026-12-16-text-shaping.md`: phases 1-13 done (its Log: owner choices 1-6, build
+  decisions, fixes). Its Verify runs dforge:verifying: review of the epic's diff against the plan, the long gates once,
+  and the report `docs/dforge/plans/2026-12-16-text-shaping.verify.md`.
+- 13b's test support: `tests/Darkraise.Tests/Shaping/ShapingPeakInputs.cs` writes the text targets' seeds and peak
+  inputs (measurements in its remarks); `TextTargetTests` measures them; `tests/Darkraise.Imaging.Testing/Fuzzing/TextRun.cs`
+  holds the targets' limits, fonts built in code and checks.
 - HarfBuzz 11.4.5 sources: archive
-  `~/.cache/darkraise-conformance/0f052eb4ab01d8bae98ba971c954becb32be57d7250f18af343b1d27892e03fa-harfbuzz-11.4.5.tar.xz`;
-  `hb-shape-fuzzer.cc` (D17's model) is under `test/fuzzing/`.
+  `~/.cache/darkraise-conformance/0f052eb4ab01d8bae98ba971c954becb32be57d7250f18af343b1d27892e03fa-harfbuzz-11.4.5.tar.xz`.
 - Nightly shaping fonts are materialized in `tests/assets/verification/conformance/shaping-nightly/cases/`
   (git-ignored); the corpus loader is `tests/Darkraise.Tests/Shaping/ShapingCorpus.cs`.
 
@@ -51,20 +39,21 @@ csharpier format <files>
 
 ## Done and checked
 
-- Shaping phase 13a: the four new classes 31 of 31 (Release, both gates); `Shaping`, `Unicode`, `Darkraise.Tests.Aot`,
-  `PortedFileHeader` and `Darkraise.Tests.Fonts` 3,435 of 3,436 plus 3 of 3 on the framework host, the one failure the
-  known `ModuleGuardTests` one. A7's rows are tested but for owner choice 5 (the 65-glyph context is skipped, as HarfBuzz).
-- The two medium findings of the security review of phase 12's commit (`TextBlock.BreakLines`) are fixed and logged.
-- Shaping phases 1-12: as the shaping plan's Log records with their checks.
+- Shaping phase 13b: `test "FullyQualifiedName~Shaping|FullyQualifiedName~Unicode|FullyQualifiedName~Fuzz|FullyQualifiedName~Aot|FullyQualifiedName~PortedFileHeader"`
+  (Release, both gates) 26,136 of 26,138 plus 14 of 14 on the framework host, the two failures the known ones above;
+  `FuzzHarnessAcceptanceTests` 54 of 54; `darkraise-aot` published with NativeAOT passes `--expect v128 --module
+  Text/Unicode --module Text/Shaping` (5 of 5); tool tests of the fuzz harness, fuzz floor, LFS, register, gates
+  manifest and workflows 274 of 274.
+- The text targets' costliest inputs, measured in Release: 480 ms (`text-shaping`) and 1,334 ms (`text-paragraph`),
+  against the campaign's 20 s.
+- Shaping phases 1-13a: as the shaping plan's Log records with their checks.
 
 ## Not verified
 
+- No fuzz campaign ran: `text-shaping`, `text-paragraph`, and `font-sfnt`, `font-woff2`, `font-charstrings` (void since
+  phase 5) need their 61-minute campaigns at the branch head (gate 4, A8): the owner's push and nightly.
+- The push run (gate 5): A9's `Test (4/4)` time and A10's AOT checks on CI.
 - `ConditionValue` and the and, or and not FeatureVariations conditions have no corpus case.
-- No test of its own for: the Arabic `stch` path past the glyph cap, the 16-bit attachment-chain guards, long mark runs,
-  the GDEF blocklist, and the charges of the Indic consonant positions, the Myanmar sort, Thai NIKHAHIT and the USE
-  reordering (bounded through the operation budget; 13b's peak-input tests and fuzzing should reach them).
-- The bisecting step-back of `BreakLines` is exercised only by the existing reshaping tests (one step).
-- `darkraise-aot` was not published with NativeAOT here (13b does).
 - A face without `hhea`/`hmtx` gives TrueType phantom points advance 0 where HarfBuzz uses upem / 2 (variable fonts only).
 - USE shaping is exercised only through the corpus; no hand-written `UseShaper` test.
 
@@ -73,17 +62,19 @@ csharpier format <files>
 - JPEG XL, HEIC and AVIF reports' open items as their reports list them (owner).
 - Shaping: hebrew, khmer, myanmar, thai and hangul shapers have only nightly cases; OpenType `kern` format 2 and Apple
   format 3 are covered by `KernTableTests` only (owner choice 1). A7's 65-glyph-context row is met as skipped, not
-  failed (owner choice 5).
-- The `font-sfnt`, `font-woff2` and `font-charstrings` fuzz campaigns are void since phase 5; the retake after phase 13
-  covers them (the owner's push and nightly).
+  failed (owner choice 5). D17's glyph-count check is replaced by a finite-position check (owner choice 6).
 
 ## Gotchas
 
 - `tools/test.sh` prints only the names of failed tests; details are in the newest `.superpowers/run/test-core-*.log`.
   To iterate, build `tests/Darkraise.Tests` and run its executable with `--filter-class` (several allowed) or
   `--filter-method "*Name*"` under the cap: seconds instead of minutes.
-- Known failures: `CodecRegistryResolutionTests.Detect_IsContentOnlyAndAsksOnlyDecoders` and
-  `ModuleGuardTests.Every_module_folder_has_a_check` (`Models/Editing`).
+- Known failures: `CodecRegistryResolutionTests.Detect_IsContentOnlyAndAsksOnlyDecoders`,
+  `ModuleGuardTests.Every_module_folder_has_a_check` (`Models/Editing`) and the Timing test
+  `JxlDecodeTargetTests.Worst_seed_runs_within_the_bound` (4.4-5.5 s against 4 s; the JPEG XL verify report has it).
+- `tools/test.sh` runs `Darkraise.Acceptance.Tests` only when an alternative of the filter contains `acceptance`: add
+  `|FullyQualifiedName~Acceptance` (or run `"FullyQualifiedName~FuzzHarnessAcceptance"`) when a change touches what an
+  acceptance test pins.
 - A `cd` inside a Bash call persists to later calls; use absolute paths or `cd` back to the repository root.
 - A new file under `src/Darkraise/Text/Fonts` must be named in `tests/Darkraise.Imaging.Testing/Fuzzing/FontRun.cs`
   (`FontTargetTests`); a new ported file needs a `PortedFileHeaderTests` row.
@@ -102,12 +93,7 @@ csharpier format <files>
 
 ## Next
 
-1. Shaping phase 13b: read `tests/assets/verification/fuzz/README.md`, `docs/dforge/gates.md` gate 4,
-   `FontSfntTarget.cs`/`FontRun.cs`, `FontTargetTests.cs` with `FontPeakInputs.cs`, and `ReadmeFontTests.cs`; then
-   write the two targets, their stores and registrations, the peak-input tests, the README samples and tests, and the
-   CLAUDE.md lines.
-2. Run the phase Check (`test "FullyQualifiedName~Shaping|FullyQualifiedName~Unicode|FullyQualifiedName~Fuzz|
-   FullyQualifiedName~Aot|FullyQualifiedName~PortedFileHeader"`, Release, both gates) and publish `darkraise-aot` with
-   NativeAOT under the cap (`--module Text/Unicode --module Text/Shaping`).
-3. Mark phase 13 (wave phase 50) done in both plans with its Log line and commit; the campaigns of gate 4 and the push
-   run are the owner's (the run never pushes), so Verify reports them as not run.
+1. Wave phase 51: run dforge:verifying on the shaping plan (`docs/dforge/plans/2026-12-16-text-shaping.md`): review its
+   diff from the epic's first commit, the gates the plan names, and write `2026-12-16-text-shaping.verify.md`; mark
+   phase 51 in the wave plan.
+2. Then session 65: the wave Verify (D6).
