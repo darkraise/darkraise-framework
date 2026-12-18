@@ -25,11 +25,25 @@ public sealed class ShapingFont
         Limits = limits;
         _nominal = new NominalGlyphs(instance.Face);
         var warnings = new List<ShapingWarning>();
+        TableReader gsub = Sanitize(
+            "GSUB",
+            warnings,
+            static (s, p) => LayoutTable.Sanitize(s, p, SubstitutionLookups.Sanitize, SubstitutionLookups.Extension),
+            cancellationToken
+        );
+        // GPOS's subtables are checked from phase 7 of the shaping plan; until then only its lists are.
+        TableReader gpos = Sanitize(
+            "GPOS",
+            warnings,
+            static (s, p) => LayoutTable.Sanitize(s, p, static (_, _, _) => true, 9),
+            cancellationToken
+        );
+        TableReader gdef = Sanitize("GDEF", warnings, GlyphDefinitionTable.Sanitize, cancellationToken);
+        Gsub = Build("GSUB", warnings, () => LayoutTable.Create(gsub)) ?? LayoutTable.Empty;
+        Gpos = Build("GPOS", warnings, () => LayoutTable.Create(gpos)) ?? LayoutTable.Empty;
         Gdef =
-            ReadTable("GDEF", warnings, (table, _) => GlyphDefinitionTable.Read(table), cancellationToken)
+            Build("GDEF", warnings, () => GlyphDefinitionTable.Create(gdef, gsub.Length, gpos.Length))
             ?? GlyphDefinitionTable.Empty;
-        Gsub = ReadTable("GSUB", warnings, LayoutTable.Read, cancellationToken) ?? LayoutTable.Empty;
-        Gpos = ReadTable("GPOS", warnings, LayoutTable.Read, cancellationToken) ?? LayoutTable.Empty;
         Warnings = warnings;
     }
 
@@ -152,48 +166,52 @@ public sealed class ShapingFont
         return plan;
     }
 
-    private T? ReadTable<T>(
+    // The accelerator's reference_table: the sanitized table, or an empty one when it is absent or dropped.
+    private TableReader Sanitize(
         string tag,
         List<ShapingWarning> warnings,
-        Func<TableReader, ShapingFontBudget, T> read,
+        SanitizeFunc root,
         CancellationToken cancellationToken
     )
-        where T : class
     {
         if (!Face.TryGetTable(tag, out ReadOnlyMemory<byte> data) || data.IsEmpty)
         {
-            return null;
+            return new TableReader(ReadOnlyMemory<byte>.Empty, tag);
         }
 
-        var budget = new ShapingFontBudget(Limits.SanitizeCap(data.Length), tag, cancellationToken);
+        ReadOnlyMemory<byte>? sane = Sanitizer.Run(
+            data,
+            tag,
+            Limits.SanitizeCap(data.Length),
+            root,
+            out int repairs,
+            cancellationToken
+        );
+        if (sane is null)
+        {
+            warnings.Add(new ShapingWarning(tag, $"The {tag.TrimEnd()} table is damaged and was left out."));
+            return new TableReader(ReadOnlyMemory<byte>.Empty, tag);
+        }
+
+        if (repairs != 0)
+        {
+            warnings.Add(new ShapingWarning(tag, $"{repairs} damaged offsets of the {tag.TrimEnd()} table were set to Null."));
+        }
+
+        return new TableReader(sane.Value, tag);
+    }
+
+    private static T? Build<T>(string tag, List<ShapingWarning> warnings, Func<T> build)
+        where T : class
+    {
         try
         {
-            return read(new TableReader(data, tag), budget);
+            return build();
         }
         catch (MalformedFileException exception)
         {
             warnings.Add(new ShapingWarning(tag, exception.Message));
             return null;
-        }
-    }
-}
-
-// The steps checking one table may take (HarfBuzz's sanitizer max_ops), with the token checked every 4,096.
-internal sealed class ShapingFontBudget(long maxSteps, string table, CancellationToken cancellationToken)
-{
-    private long _steps;
-
-    public void Step()
-    {
-        _steps++;
-        if ((_steps & 4095) == 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-        }
-
-        if (_steps > maxSteps)
-        {
-            throw new MalformedFileException($"Checking the {table.TrimEnd()} table took more steps than its budget.");
         }
     }
 }

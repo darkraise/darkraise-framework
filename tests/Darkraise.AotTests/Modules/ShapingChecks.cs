@@ -117,27 +117,27 @@ internal static class ShapingChecks
 
     private static void Tables(CheckContext context)
     {
-        var budget = new ShapingFontBudget(1_000, "GSUB", CancellationToken.None);
-        LayoutTable gsub = LayoutTable.Read(new TableReader(Gsub, "GSUB"), budget);
+        SanitizeFunc gsubRoot = static (s, p) =>
+            LayoutTable.Sanitize(s, p, SubstitutionLookups.Sanitize, SubstitutionLookups.Extension);
+        ReadOnlyMemory<byte>? sane = Sanitizer.Run(Gsub, "GSUB", 16_384, gsubRoot, out _, CancellationToken.None);
+        context.Require(sane is not null, "GSUB was dropped");
+        LayoutTable gsub = LayoutTable.Create(new TableReader(sane!.Value, "GSUB"));
         context.Require(gsub.FindScriptIndex(0x6C61746E, out int script) && script == 0, "no latn script");
         int langSys = gsub.LangSysOffset(script, LayoutTable.NotFound);
         int feature = gsub.GetLangSysFeatureIndex(langSys, 0);
         context.Require(gsub.GetFeatureTag(feature) == 0x6C696761, "feature 0 is not liga");
         context.Require(gsub.GetFeatureLookupCount(gsub.FeatureOffset(feature)) == 1 && gsub.LookupCount == 1, "liga's lookups");
+        ReadOnlyMemory<byte>? truncated = Sanitizer.Run(
+            Gsub.AsMemory(0, 40),
+            "GSUB",
+            16_384,
+            gsubRoot,
+            out int repairs,
+            CancellationToken.None
+        );
+        context.Require(truncated is null || repairs != 0, "a truncated GSUB was taken whole");
 
-        bool refused = false;
-        try
-        {
-            LayoutTable.Read(new TableReader(Gsub.AsMemory(0, 40), "GSUB"), budget);
-        }
-        catch (MalformedFileException)
-        {
-            refused = true;
-        }
-
-        context.Require(refused, "a truncated GSUB was read");
-
-        GlyphDefinitionTable gdef = GlyphDefinitionTable.Read(new TableReader(Gdef, "GDEF"));
+        GlyphDefinitionTable gdef = GlyphDefinitionTable.Create(new TableReader(Gdef, "GDEF"), Gsub.Length, 0);
         context.Require(gdef.HasGlyphClasses && gdef.GetGlyphProps(6) == 0x08 && gdef.GetGlyphProps(4) == 0, "GDEF classes");
     }
 }

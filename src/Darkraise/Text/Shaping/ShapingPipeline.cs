@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Text.Shaping.OpenType;
 using Darkraise.Text.Shaping.Shapers;
 using Darkraise.Text.Unicode;
 
@@ -352,6 +353,8 @@ internal static class ShapingPipeline
         {
             SynthesizeGlyphClasses(buffer);
         }
+
+        LookupApplier.Substitute(plan, font, buffer);
     }
 
     // Glyph classes from Unicode for a font without GDEF classes. Default ignorables are never marks: Uniscribe treats

@@ -6,27 +6,42 @@
 
 namespace Darkraise.Text.Shaping.OpenType;
 
-// The script, language system, feature and lookup lists of GSUB or GPOS (GSUBGPOS version 1). Indices follow
-// HarfBuzz: NotFound (0xFFFF) names the Null script or the default language system, and a Null offset reads as an
-// empty structure.
+// The script, language system, feature and lookup lists of GSUB or GPOS (GSUBGPOS version 1), read after HarfBuzz's
+// sanitizer. Indices follow HarfBuzz: NotFound (0xFFFF) names the Null script or the default language system, and a
+// Null offset reads as an empty structure. Version 2 (24-bit offsets) needs HarfBuzz's experimental API and reads as
+// no table, as there.
 internal sealed class LayoutTable
 {
     public const int NotFound = 0xFFFF;
+
+    // LookupFlag.
+    public const int RightToLeft = 0x0001;
+    public const int IgnoreFlags = 0x000E;
+    public const int UseMarkFilteringSet = 0x0010;
+    public const int MarkAttachmentType = 0xFF00;
+
+    // The deepest chain of FeatureVariations conditions checked; HarfBuzz's recursion has no bound, and a deeper chain
+    // fails as a bad offset here instead of reaching the stack's end.
+    private const int MaxConditionDepth = 256;
 
     private readonly TableReader _table;
     private readonly int _scriptList;
     private readonly int _featureList;
     private readonly int _lookupList;
 
-    private LayoutTable(TableReader table, int scriptList, int featureList, int lookupList)
+    private LayoutTable(TableReader table, int scriptList, int featureList, int lookupList, int featureVariations)
     {
         _table = table;
         _scriptList = scriptList;
         _featureList = featureList;
         _lookupList = lookupList;
+        FeatureVariationsOffset = featureVariations;
     }
 
-    public static LayoutTable Empty { get; } = new(default, 0, 0, 0);
+    public static LayoutTable Empty { get; } = new(default, 0, 0, 0, 0);
+
+    // GSUBGPOS 1.1's FeatureVariations, sanitized here and applied by phase 8 of the shaping plan; 0 when there is none.
+    public int FeatureVariationsOffset { get; }
 
     public bool HasData => _table.Length != 0;
 
@@ -40,18 +55,16 @@ internal sealed class LayoutTable
 
     public int LookupListOffset => _lookupList;
 
-    // Reads the header and checks every list, script, language system and feature it names lies in the table; a
-    // damaged one throws MalformedFileException, which ShapingFont turns into the table's drop warning.
-    public static LayoutTable Read(TableReader table, ShapingFontBudget budget)
+    // A sanitized table's lists.
+    public static LayoutTable Create(TableReader table)
     {
-        if (table.UInt16(0) != 1)
+        if (table.Length == 0 || table.UInt16(0) != 1)
         {
             return Empty;
         }
 
-        var layout = new LayoutTable(table, table.UInt16(4), table.UInt16(6), table.UInt16(8));
-        layout.Check(budget);
-        return layout;
+        int featureVariations = table.UInt32(0) >= 0x00010001 ? (int)table.UInt32(10) : 0;
+        return new LayoutTable(table, table.UInt16(4), table.UInt16(6), table.UInt16(8), featureVariations);
     }
 
     public uint GetScriptTag(int index) => _table.UInt32(_scriptList + 2 + (6 * index));
@@ -154,55 +167,363 @@ internal sealed class LayoutTable
         return false;
     }
 
-    private void Check(ShapingFontBudget budget)
+    // Lookup::get_props and the lookup list: the lookup's offset in the table, 0 for an index past the list or a Null
+    // lookup (no subtables).
+    public int LookupOffset(int index)
     {
-        if (_scriptList != 0)
+        if (_lookupList == 0 || (uint)index >= (uint)LookupCount)
         {
-            _table.Require(_scriptList + 2, ScriptCount, 6);
-            for (int script = 0; script < ScriptCount; script++)
-            {
-                budget.Step();
-                int offset = ScriptOffset(script);
-                if (offset == 0)
-                {
-                    continue;
-                }
+            return 0;
+        }
 
-                _table.Require(offset + 4, _table.UInt16(offset + 2), 6);
-                CheckLangSys(LangSysOffset(script, NotFound));
-                for (int language = 0; language < GetLangSysCount(script); language++)
-                {
-                    budget.Step();
-                    CheckLangSys(LangSysOffset(script, language));
-                }
+        int offset = _table.UInt16(_lookupList + 2 + (2 * index));
+        return offset == 0 ? 0 : _lookupList + offset;
+    }
+
+    public int GetLookupType(int lookup) => lookup == 0 ? 0 : _table.UInt16(lookup);
+
+    // The LookupFlag in the low 16 bits and, with UseMarkFilteringSet, the set's index in the high 16.
+    public int GetLookupProps(int lookup)
+    {
+        if (lookup == 0)
+        {
+            return 0;
+        }
+
+        int flag = _table.UInt16(lookup + 2);
+        if ((flag & UseMarkFilteringSet) != 0)
+        {
+            flag += _table.UInt16(lookup + 6 + (2 * GetSubtableCount(lookup))) << 16;
+        }
+
+        return flag;
+    }
+
+    public int GetSubtableCount(int lookup) => lookup == 0 ? 0 : _table.UInt16(lookup + 4);
+
+    // The subtable's offset in the table, 0 for a Null one.
+    public int GetSubtableOffset(int lookup, int index)
+    {
+        int offset = _table.UInt16(lookup + 6 + (2 * index));
+        return offset == 0 ? 0 : lookup + offset;
+    }
+
+    // GSUBGPOS::sanitize with the lookup subtables' own checks; another major version is accepted and reads as no table.
+    public static bool Sanitize(Sanitizer s, int position, SanitizeFunc<int> subtable, int extensionType)
+    {
+        if (!s.CheckStruct(position, 4))
+        {
+            return false;
+        }
+
+        if (s.UInt16(position) != 1)
+        {
+            return true;
+        }
+
+        var lookups = new LookupSanitizer(subtable, extensionType);
+        return s.Offset16(position + 4, position, static (s, list) => SanitizeRecordList(s, list, SanitizeScript))
+            && s.Offset16(position + 6, position, static (s, list) => SanitizeRecordList(s, list, SanitizeFeature))
+            && s.Offset16(
+                position + 8,
+                position,
+                static (s, list, lookups) => s.Offset16Array(list, list, lookups.Sanitize, 0),
+                lookups
+            )
+            && (s.UInt32(position) < 0x00010001 || s.Offset32(position + 10, position, SanitizeFeatureVariations));
+    }
+
+    // Feature::sanitize; the tag picks the FeatureParams check, and a 'size' feature whose params fail is tried again
+    // with the offset from the feature list, as early Adobe tools wrote it.
+    public static bool SanitizeFeature(Sanitizer s, int position, uint tag, int listBase)
+    {
+        if (!s.CheckStruct(position, 4) || !s.CheckArray16(position + 2, 2))
+        {
+            return false;
+        }
+
+        int original = s.UInt16(position);
+        if (original == 0)
+        {
+            return true;
+        }
+
+        if (!s.Offset16(position, position, SanitizeFeatureParams, tag))
+        {
+            return false;
+        }
+
+        if (s.UInt16(position) == 0 && tag == SizeTag && listBase != 0 && listBase < position)
+        {
+            uint corrected = unchecked((uint)original - (uint)(position - listBase));
+            if (
+                corrected <= ushort.MaxValue
+                && s.TrySet16(position, (int)corrected)
+                && !s.Offset16(position, position, SanitizeFeatureParams, tag)
+            )
+            {
+                return false;
             }
         }
 
-        if (_featureList != 0)
+        return true;
+    }
+
+    private const uint SizeTag = 0x73697A65;
+
+    private static bool SanitizeFeatureParams(Sanitizer s, int position, uint tag)
+    {
+        if (tag == SizeTag)
         {
-            _table.Require(_featureList + 2, FeatureCount, 6);
-            for (int feature = 0; feature < FeatureCount; feature++)
+            if (!s.CheckStruct(position, 10))
             {
-                budget.Step();
-                int offset = FeatureOffset(feature);
-                if (offset != 0)
-                {
-                    _table.Require(offset + 4, _table.UInt16(offset + 2), 2);
-                }
+                return false;
+            }
+
+            int designSize = s.UInt16(position);
+            int subfamilyId = s.UInt16(position + 2);
+            int subfamilyNameId = s.UInt16(position + 4);
+            int rangeStart = s.UInt16(position + 6);
+            int rangeEnd = s.UInt16(position + 8);
+            if (designSize == 0)
+            {
+                return false;
+            }
+
+            if (subfamilyId == 0 && subfamilyNameId == 0 && rangeStart == 0 && rangeEnd == 0)
+            {
+                return true;
+            }
+
+            return !(designSize < rangeStart || designSize > rangeEnd || subfamilyNameId < 256 || subfamilyNameId > 32767);
+        }
+
+        if ((tag & 0xFFFF0000u) == 0x73730000u)
+        {
+            return s.CheckStruct(position, 4);
+        }
+
+        if ((tag & 0xFFFF0000u) == 0x63760000u)
+        {
+            return s.CheckStruct(position, 14) && s.CheckArray16(position + 12, 3);
+        }
+
+        return true;
+    }
+
+    // RecordListOf<T>::sanitize: the records, each a tag and an offset from the list.
+    private static bool SanitizeRecordList(Sanitizer s, int list, SanitizeFunc<(uint Tag, int Base)> target)
+    {
+        if (!s.CheckArray16(list, 6))
+        {
+            return false;
+        }
+
+        int count = s.UInt16(list);
+        for (int i = 0; i < count; i++)
+        {
+            int record = list + 2 + (6 * i);
+            if (!s.CheckStruct(record, 6) || !s.Offset16(record + 4, list, target, (s.UInt32(record), list)))
+            {
+                return false;
             }
         }
 
-        if (_lookupList != 0)
+        return true;
+    }
+
+    private static bool SanitizeScript(Sanitizer s, int position, (uint Tag, int Base) record)
+    {
+        if (!s.Offset16(position, position, SanitizeLangSys) || !s.CheckArray16(position + 2, 6))
         {
-            _table.Require(_lookupList + 2, LookupCount, 2);
+            return false;
+        }
+
+        int count = s.UInt16(position + 2);
+        for (int i = 0; i < count; i++)
+        {
+            int langSys = position + 4 + (6 * i);
+            if (!s.CheckStruct(langSys, 6) || !s.Offset16(langSys + 4, position, SanitizeLangSys))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SanitizeLangSys(Sanitizer s, int position) =>
+        s.CheckStruct(position, 6) && s.CheckArray16(position + 4, 2);
+
+    private static bool SanitizeFeature(Sanitizer s, int position, (uint Tag, int Base) record) =>
+        SanitizeFeature(s, position, record.Tag, record.Base);
+
+    private static bool SanitizeFeatureVariations(Sanitizer s, int position)
+    {
+        if (!s.CheckStruct(position, 4) || s.UInt16(position) != 1)
+        {
+            return false;
+        }
+
+        if (!s.CheckStruct(position + 4, 4))
+        {
+            return false;
+        }
+
+        uint count = s.UInt32(position + 4);
+        if (!s.CheckArray(position + 8, count, 8))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            int record = position + 8 + (8 * i);
+            if (
+                !s.Offset32(record, position, static (s, set) => SanitizeConditionSet(s, set))
+                || !s.Offset32(record + 4, position, SanitizeFeatureSubstitution)
+            )
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SanitizeConditionSet(Sanitizer s, int position)
+    {
+        if (!s.CheckArray16(position, 4))
+        {
+            return false;
+        }
+
+        int count = s.UInt16(position);
+        for (int i = 0; i < count; i++)
+        {
+            if (!s.Offset32(position + 2 + (4 * i), position, static (s, condition) => SanitizeCondition(s, condition, 1)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SanitizeCondition(Sanitizer s, int position, int depth)
+    {
+        if (!s.CheckStruct(position, 2) || depth > MaxConditionDepth)
+        {
+            return false;
+        }
+
+        switch (s.UInt16(position))
+        {
+            case 1:
+            case 2:
+                return s.CheckStruct(position, 8);
+            case 3:
+            case 4:
+            {
+                if (!s.CheckStruct(position + 2, 1))
+                {
+                    return false;
+                }
+
+                int count = s.UInt8(position + 2);
+                if (!s.CheckArray(position + 3, count, 3))
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < count; i++)
+                {
+                    if (!s.Offset24(position + 3 + (3 * i), position, (s, child) => SanitizeCondition(s, child, depth + 1)))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            case 5:
+                return s.Offset24(position + 2, position, (s, child) => SanitizeCondition(s, child, depth + 1));
+            default:
+                return true;
         }
     }
 
-    private void CheckLangSys(int offset)
+    private static bool SanitizeFeatureSubstitution(Sanitizer s, int position)
     {
-        if (offset != 0)
+        if (!s.CheckStruct(position, 4) || s.UInt16(position) != 1 || !s.CheckArray16(position + 4, 6))
         {
-            _table.Require(offset + 6, _table.UInt16(offset + 4), 2);
+            return false;
+        }
+
+        int count = s.UInt16(position + 4);
+        for (int i = 0; i < count; i++)
+        {
+            int record = position + 6 + (6 * i);
+            if (
+                !s.CheckStruct(record, 6)
+                || !s.Offset32(record + 2, position, static (s, feature) => SanitizeFeature(s, feature, 0, 0))
+            )
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Lookup::sanitize: the subtable count goes toward HB_SANITIZE_MAX_SUBTABLES, and when nothing was edited, every
+    // subtable of an Extension lookup must extend to the same type.
+    private sealed class LookupSanitizer(SanitizeFunc<int> subtable, int extensionType)
+    {
+        public bool Sanitize(Sanitizer s, int lookup, int unused)
+        {
+            if (!s.CheckStruct(lookup, 6) || !s.CheckArray16(lookup + 4, 2))
+            {
+                return false;
+            }
+
+            int count = s.UInt16(lookup + 4);
+            if (!s.VisitSubtables(count))
+            {
+                return false;
+            }
+
+            int flag = s.UInt16(lookup + 2);
+            if ((flag & UseMarkFilteringSet) != 0 && !s.CheckStruct(lookup + 6 + (2 * count), 2))
+            {
+                return false;
+            }
+
+            int type = s.UInt16(lookup);
+            if (!s.Offset16Array(lookup + 4, lookup, subtable, type))
+            {
+                return false;
+            }
+
+            if (type == extensionType && s.EditCount == 0 && count > 1)
+            {
+                int first = ExtensionType(s, lookup, 0);
+                for (int i = 1; i < count; i++)
+                {
+                    if (ExtensionType(s, lookup, i) != first)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private static int ExtensionType(Sanitizer s, int lookup, int index)
+        {
+            int offset = s.UInt16(lookup + 6 + (2 * index));
+            return offset != 0 && s.UInt16(lookup + offset) == 1 ? s.UInt16(lookup + offset + 2) : 0;
         }
     }
 }

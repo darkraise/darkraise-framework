@@ -245,7 +245,24 @@ internal sealed class ShapingBuffer
         OutLen += numOut;
     }
 
-    public void ReplaceGlyph(int glyph) => ReplaceGlyphs(1, 1, [glyph]);
+    // replace_glyph: one glyph for one, its info carried over, no cluster merge.
+    public void ReplaceGlyph(int glyph)
+    {
+        if (_separateOut || OutLen != Idx)
+        {
+            MakeRoomFor(1, 1);
+            OutInfo[OutLen] = Info[Idx];
+        }
+
+        OutInfo[OutLen].Codepoint = glyph;
+        Idx++;
+        OutLen++;
+    }
+
+    // backtrack_len and lookahead_len: the glyphs before and from the current position.
+    public int BacktrackLen => HaveOutput ? OutLen : Idx;
+
+    public int LookaheadLen => Len - Idx;
 
     public void OutputGlyph(int glyph) => ReplaceGlyphs(0, 1, [glyph]);
 

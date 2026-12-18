@@ -206,5 +206,9 @@ internal static class UnicodeProps
 
     public static bool IsMarkGlyph(in GlyphInfo info) => (info.GlyphProps & GlyphProps.Mark) != 0;
 
+    public static bool IsBaseGlyph(in GlyphInfo info) => (info.GlyphProps & GlyphProps.BaseGlyph) != 0;
+
+    public static bool IsLigatureGlyph(in GlyphInfo info) => (info.GlyphProps & GlyphProps.Ligature) != 0;
+
     public static bool IsSubstituted(in GlyphInfo info) => (info.GlyphProps & GlyphProps.Substituted) != 0;
 }

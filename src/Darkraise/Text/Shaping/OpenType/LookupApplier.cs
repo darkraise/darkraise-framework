@@ -1,0 +1,121 @@
+// Origin: https://github.com/harfbuzz/harfbuzz/blob/11.4.5/src/hb-ot-layout.cc
+// Version: HarfBuzz 11.4.5, ported to C#.
+// Licence: Old MIT (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+namespace Darkraise.Text.Shaping.OpenType;
+
+// hb_ot_map_t::apply for GSUB: each stage's lookups over the whole buffer, then the stage's pause. HarfBuzz's buffer
+// and lookup digests only skip lookups that could not apply, and are not ported.
+internal static class LookupApplier
+{
+    // hb_ot_map_t::substitute.
+    public static void Substitute(ShapePlan plan, ShapingFont font, ShapingBuffer buffer)
+    {
+        LayoutTable gsub = font.Gsub;
+        var c = new ApplyContext(0, font, buffer, gsub, SubstitutionLookups.Recurse);
+        List<FeatureMap.LookupMap> lookups = plan.Map.Lookups[0];
+        int i = 0;
+        foreach (FeatureMap.StageMap stage in plan.Map.Stages[0])
+        {
+            for (; i < stage.LastLookup; i++)
+            {
+                FeatureMap.LookupMap lookup = lookups[i];
+                if ((uint)lookup.Index >= (uint)gsub.LookupCount)
+                {
+                    continue;
+                }
+
+                buffer.CancellationToken.ThrowIfCancellationRequested();
+                c.LookupIndex = lookup.Index;
+                c.SetLookupMask(lookup.Mask);
+                c.AutoZwj = lookup.AutoZwj;
+                c.AutoZwnj = lookup.AutoZwnj;
+                c.Random = lookup.Random;
+                c.PerSyllable = lookup.PerSyllable;
+                ApplyString(c, gsub.LookupOffset(lookup.Index));
+            }
+
+            stage.Pause?.Invoke(plan, font, buffer);
+        }
+    }
+
+    // apply_string: a forward lookup writes to the out-buffer; a reverse one rewrites in place from the end.
+    private static bool ApplyString(ApplyContext c, int lookup)
+    {
+        ShapingBuffer buffer = c.Buffer;
+        if (buffer.Len == 0 || c.LookupMask == 0)
+        {
+            return false;
+        }
+
+        c.SetLookupProps(c.Layout.GetLookupProps(lookup));
+        if (!SubstitutionLookups.IsReverse(c.Layout, lookup))
+        {
+            buffer.ClearOutput();
+            buffer.Idx = 0;
+            bool applied = ApplyForward(c, lookup);
+            buffer.Sync();
+            return applied;
+        }
+
+        buffer.Idx = buffer.Len - 1;
+        return ApplyBackward(c, lookup);
+    }
+
+    private static bool ApplyForward(ApplyContext c, int lookup)
+    {
+        bool applied = false;
+        ShapingBuffer buffer = c.Buffer;
+        int steps = 0;
+        while (buffer.Idx < buffer.Len)
+        {
+            if ((++steps & 1023) == 0)
+            {
+                buffer.CancellationToken.ThrowIfCancellationRequested();
+            }
+
+            ref GlyphInfo cur = ref buffer.Cur();
+            if (
+                (cur.Mask & c.LookupMask) != 0
+                && c.CheckGlyphProperty(cur, c.LookupProps)
+                && SubstitutionLookups.ApplyLookup(c, lookup)
+            )
+            {
+                applied = true;
+            }
+            else
+            {
+                buffer.NextGlyph();
+            }
+        }
+
+        return applied;
+    }
+
+    private static bool ApplyBackward(ApplyContext c, int lookup)
+    {
+        bool applied = false;
+        ShapingBuffer buffer = c.Buffer;
+        int steps = 0;
+        do
+        {
+            if ((++steps & 1023) == 0)
+            {
+                buffer.CancellationToken.ThrowIfCancellationRequested();
+            }
+
+            ref GlyphInfo cur = ref buffer.Cur();
+            if ((cur.Mask & c.LookupMask) != 0 && c.CheckGlyphProperty(cur, c.LookupProps))
+            {
+                applied |= SubstitutionLookups.ApplyLookup(c, lookup);
+            }
+
+            // The reverse lookup does not advance the cursor.
+            buffer.Idx--;
+        } while (buffer.Idx >= 0);
+
+        return applied;
+    }
+}

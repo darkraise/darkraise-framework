@@ -60,22 +60,19 @@ internal readonly struct ClassDefinition(TableReader table, int offset)
         }
     }
 
-    // ClassDef's sanitize: the header and the arrays it declares lie in the table.
-    public void Check()
+    // ClassDef::sanitize: the format, then its header and array; an unknown format is accepted and gives class 0.
+    public static bool Sanitize(Sanitizer sanitizer, int position)
     {
-        if (offset == 0)
+        if (!sanitizer.CheckStruct(position, 2))
         {
-            return;
+            return false;
         }
 
-        switch (table.UInt16(offset))
+        return sanitizer.UInt16(position) switch
         {
-            case 1:
-                table.Require(offset + 6, table.UInt16(offset + 4), 2);
-                break;
-            case 2:
-                table.Require(offset + 4, table.UInt16(offset + 2), 6);
-                break;
-        }
+            1 => sanitizer.CheckStruct(position, 6) && sanitizer.CheckArray16(position + 4, 2),
+            2 => sanitizer.CheckArray16(position + 2, 6),
+            _ => true,
+        };
     }
 }
