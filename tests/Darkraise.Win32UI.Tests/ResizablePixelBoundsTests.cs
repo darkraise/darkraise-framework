@@ -35,6 +35,22 @@ public class ResizablePixelBoundsTests
     }
 
     [Fact]
+    public void SetMinPixels_RaisesAndLowersAPanesFloor_KeepingTheDeclaredSplit()
+    {
+        var r = Split(600, 0, 0);
+
+        r.SetMinPixels(1, 380);
+        Arrange(r, 600, 120);
+        var raised = Widths(r);
+        r.SetMinPixels(1, 0);
+        Arrange(r, 600, 120);
+
+        Assert.Equal((220, 380), raised);
+        Assert.Equal((300, 300), Widths(r));
+        Assert.Throws<ArgumentOutOfRangeException>(() => r.SetMinPixels(2, 10));
+    }
+
+    [Fact]
     public void TighterExtent_StillSatisfiesBothFloors()
     {
         Assert.Equal((560, 140), Widths(Split(700, 560, 180)));

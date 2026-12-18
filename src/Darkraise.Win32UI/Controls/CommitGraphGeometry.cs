@@ -196,11 +196,13 @@ internal static class CommitGraphGeometry
         return index < count ? index : -1;
     }
 
-    // The smallest scroll change that brings the row fully into view.
-    public static int RevealOffset(int index, int offset, int viewportHeight, float rowHeight)
+    // The smallest scroll change that brings the row fully into view with `margin` rows beyond it, or as many as a short
+    // viewport holds on both sides. The caller clamps the result, so a row near an end of the list gets what is there.
+    public static int RevealOffset(int index, int offset, int viewportHeight, float rowHeight, int margin = 0)
     {
-        var top = index * rowHeight;
-        var bottom = top + rowHeight;
+        var beyond = Math.Clamp((int)((viewportHeight / rowHeight - 1f) / 2f), 0, margin) * rowHeight;
+        var top = index * rowHeight - beyond;
+        var bottom = (index + 1) * rowHeight + beyond;
         if (top < offset)
             return (int)MathF.Floor(top);
         if (bottom > offset + viewportHeight)

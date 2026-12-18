@@ -232,6 +232,23 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         });
     }
 
+    /// <summary>Changes the pixel floor of the pane at <paramref name="index"/> (0 = unset; see
+    /// <see cref="AddPanel"/>). The declared or dragged split is kept, so a lower floor gives back the share the
+    /// higher one took.</summary>
+    public void SetMinPixels(int index, int minPixels)
+    {
+        System.ArgumentOutOfRangeException.ThrowIfNegative(index);
+        System.ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _panels.Count);
+        var panel = _panels[index];
+        minPixels = System.Math.Max(minPixels, 0);
+        if (panel.MinPixels == minPixels)
+            return;
+        panel.MinPixels = minPixels;
+        Normalize();
+        RequestHostLayout();
+        Invalidate();
+    }
+
     /// <summary>Whether the pane at <paramref name="index"/> is collapsed by
     /// <see cref="SetPanelCollapsed"/>.</summary>
     public bool IsPanelCollapsed(int index)

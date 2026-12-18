@@ -15,6 +15,8 @@ public enum RefBadgeKind
 
 public sealed record RefBadge(string Text, RefBadgeKind Kind, int Color);
 
+/// <summary>One row of a <see cref="CommitGraph"/>. A stash row (<see cref="IsStash"/>) has a hollow square node and a
+/// muted subject.</summary>
 public sealed record CommitGraphRow(
     string Sha,
     string ShortSha,
@@ -24,7 +26,8 @@ public sealed record CommitGraphRow(
     GraphRow Graph,
     IReadOnlyList<RefBadge> Refs,
     bool IsHead,
-    bool HasBody = false
+    bool HasBody = false,
+    bool IsStash = false
 );
 
 public sealed class CommitGraphRowEventArgs(int index) : EventArgs

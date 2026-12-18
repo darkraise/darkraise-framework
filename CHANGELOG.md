@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `CommitGraphRow.IsStash`: a stash row, drawn with a hollow square node and a muted subject.
+- `CommitGraph.RevealMargin`: the rows kept visible beyond a row revealed by code or a navigation key; a row selected with
+  the pointer is revealed without them. Default 0.
+- `Resizable.SetMinPixels`: changes one pane's pixel floor after `AddPanel`, keeping the declared or dragged split.
+- `StashInfo.Commit` (`Darkraise.Git.Listing`): the stash's own commit as the history reads it, its parents included.
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
@@ -434,6 +439,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `CommitGraph` reveals the selected row again when its viewport shrinks (a pane docked below it, for instance), while the
+  row was revealed by code or a key and neither a scroll nor another selection came since.
+- `StashInfo` takes a fifth positional argument, `Commit`.
 - **Breaking:** `ResampleFilter` moved from `Darkraise.Imaging.Transforms` to `Darkraise.Imaging.Resampling` and
   gained `Box` and `Mitchell`; the existing members keep their values. Replace the `using` of
   `Darkraise.Imaging.Transforms` with `Darkraise.Imaging.Resampling` where only the filter is used.

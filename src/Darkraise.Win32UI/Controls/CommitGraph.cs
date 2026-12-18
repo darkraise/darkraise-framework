@@ -23,6 +23,9 @@ public sealed partial class CommitGraph : Control
     private int _selected = -1;
     private int _hovered = -1;
     private int _pendingReveal = -1;
+    private int _revealed = -1;
+    private int _revealMargin;
+    private int _arrangedViewport;
     private bool _arranged;
     private (int X, int Y)? _pointer;
     private float? _rowHeight;
@@ -62,6 +65,7 @@ public sealed partial class CommitGraph : Control
             _hovered = -1;
             _offset = 0;
             _pendingReveal = -1;
+            _revealed = -1;
             PendingTopSha = null;
             var hadSelection = _selected != -1;
             _selected = -1;
@@ -84,14 +88,17 @@ public sealed partial class CommitGraph : Control
     // user, or new rows, clear it.
     public string? PendingTopSha { get; set; }
 
-    public void Select(int index, bool reveal)
+    public void Select(int index, bool reveal) => Select(index, reveal, _revealMargin);
+
+    private void Select(int index, bool reveal, int margin)
     {
         index = _rows.Count == 0 ? -1 : Math.Clamp(index, -1, _rows.Count - 1);
         if (index == _selected)
             return;
         _selected = index;
+        _revealed = -1;
         if (index >= 0 && reveal)
-            ScrollToIndex(index);
+            Reveal(index, margin);
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }
@@ -103,6 +110,7 @@ public sealed partial class CommitGraph : Control
     {
         ArgumentNullException.ThrowIfNull(rows);
         var copy = rows.ToArray();
+        var revealedSha = _revealed >= 0 && _revealed < _rows.Count ? _rows[_revealed].Sha : null;
         string? topSha = null;
         var within = 0f;
         if (_offset > 0 && _rows.Count > 0)
@@ -126,6 +134,7 @@ public sealed partial class CommitGraph : Control
         }
         _offset = ClampOffset(offset, ContentHeight, ViewportHeight);
         _selected = _rows.Count == 0 ? -1 : Math.Clamp(selectedIndex, -1, _rows.Count - 1);
+        _revealed = _selected >= 0 && _rows[_selected].Sha == revealedSha ? _selected : -1;
         _hovered =
             _pointer is not { } pointer || _scrollbar.IsHovered || _scrollbar.IsDragging ? -1 : RowAtPoint(pointer.X, pointer.Y);
         Invalidate();
@@ -198,6 +207,21 @@ public sealed partial class CommitGraph : Control
                 return;
             _minSubjectEms = value;
             Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// How many rows stay visible beyond a row revealed by code or a navigation key (<see cref="SelectedIndex"/>,
+    /// <see cref="Select(int, bool)"/>, <see cref="ScrollToIndex"/>), fewer in a viewport too short for them. A row
+    /// selected with the pointer is revealed without them. Defaults to 0.
+    /// </summary>
+    public int RevealMargin
+    {
+        get => _revealMargin;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _revealMargin = value;
         }
     }
 
@@ -298,7 +322,9 @@ public sealed partial class CommitGraph : Control
         Invalidate();
     }
 
-    public void ScrollToIndex(int index)
+    public void ScrollToIndex(int index) => Reveal(index, _revealMargin);
+
+    private void Reveal(int index, int margin)
     {
         if (index < 0 || index >= _rows.Count)
             return;
@@ -312,15 +338,25 @@ public sealed partial class CommitGraph : Control
             return;
         }
         _pendingReveal = -1;
-        ScrollTo(RevealOffset(index, _offset, ViewportHeight, RowHeight));
+        ScrollTo(RevealOffset(index, _offset, ViewportHeight, RowHeight, margin));
+        _revealed = index == _selected ? index : -1;
     }
 
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
         _arranged = true;
-        if (_pendingReveal >= 0 && ViewportHeight > 0)
+        var viewport = ViewportHeight;
+        if (viewport <= 0)
+            return;
+        var shrank = viewport < _arrangedViewport;
+        _arrangedViewport = viewport;
+        if (_pendingReveal >= 0)
             ScrollToIndex(_pendingReveal);
+        // A pane that opens beside the graph after the reveal would cover the row; a scroll or another selection by the
+        // user has cleared _revealed by then, and the list stays where they put it.
+        else if (shrank && _revealed >= 0)
+            ScrollToIndex(_revealed);
     }
 
     public override Size MeasureOverride(Size available) =>
@@ -501,6 +537,17 @@ public sealed partial class CommitGraph : Control
         var x = left + LaneX(row.Graph.Lane, _laneWidth) - DotRadius;
         var y = top + RowHeight / 2f - DotRadius;
         var size = DotRadius * 2f;
+        if (row.IsStash)
+        {
+            // Hollow like a merge, but square, so the two do not read as one kind.
+            ctx.FillRectangle(x, y, size, size, background);
+            if (index == _selected)
+                ctx.FillRectangle(x, y, size, size, tokens.SelectionFill);
+            else if (index == _hovered)
+                ctx.FillRectangle(x, y, size, size, tokens.SubtleHoverFill);
+            ctx.DrawRectangle(x, y, size, size, color, LineThickness);
+            return;
+        }
         if (!IsMerge(row.Graph))
         {
             ctx.FillEllipse(x, y, size, size, color);
@@ -584,6 +631,7 @@ public sealed partial class CommitGraph : Control
         if (right - x <= 0f)
             return;
 
+        var color = row.IsStash ? tokens.ForegroundMuted : tokens.Foreground;
         var weight = row.IsHead ? tokens.FontWeightBold : tokens.FontWeightNormal;
         var prefixLength = ConventionalPrefixLength(row.Subject);
         if (prefixLength > 0)
@@ -593,7 +641,7 @@ public sealed partial class CommitGraph : Control
             ThemeRenderer.DrawText(
                 ctx,
                 prefix,
-                tokens.Foreground,
+                color,
                 x,
                 top,
                 Math.Min(prefixWidth + 1f, right - x),
@@ -613,19 +661,7 @@ public sealed partial class CommitGraph : Control
         if (row.HasBody)
             PaintHasBodyIcon(ctx, tokens, x + ThemeRenderer.MeasureText(ctx, rest, fontSize, weight).Width, right, top, fontSize);
 
-        ThemeRenderer.DrawText(
-            ctx,
-            rest,
-            tokens.Foreground,
-            x,
-            top,
-            right - x,
-            RowHeight,
-            fontSize,
-            weight,
-            vAlign: 1,
-            trim: true
-        );
+        ThemeRenderer.DrawText(ctx, rest, color, x, top, right - x, RowHeight, fontSize, weight, vAlign: 1, trim: true);
     }
 
     // Only a subject drawn whole shows the icon: a trimmed one already says there is more.
@@ -711,7 +747,8 @@ public sealed partial class CommitGraph : Control
             return;
         // Before the selection: it can scroll the row into view, and the chips are found at the offset the press landed on.
         var (badgeRow, badge) = RefBadgeAt(x, y);
-        SelectedIndex = row;
+        Select(row, reveal: true, margin: 0);
+        _revealed = -1;
         if (button == MouseButton.Left)
             ArmDrag(row, badgeRow == row ? badge : -1, x, y);
         if (button == MouseButton.Right)
@@ -880,6 +917,7 @@ public sealed partial class CommitGraph : Control
         if (clamped == _offset)
             return false;
         _offset = clamped;
+        _revealed = -1;
         // The tip is anchored to where the badge was; the next pointer move reopens it if one is still underneath.
         CloseBadgeTooltip();
         // The rows moved under a pointer that stood still.

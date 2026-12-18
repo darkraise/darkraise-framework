@@ -56,23 +56,29 @@ internal static class CommitGraphDemos
         };
         """;
 
+    private const string StashCode = """
+        // A stash row goes above its base; its lane parent is the next stash on that base, so they share one lane.
+        var rows = LaneLayoutBuilder.Compute([("s0", ["s1"]), ("s1", ["c9"]), .. commits]);
+        new CommitGraphRow(stash.Sha, ..., [new RefBadge("stash@{0}", RefBadgeKind.Stash, -1)], IsHead: false, IsStash: true);
+
+        graph.RevealMargin = 2;   // a row selected by code or the keyboard keeps two rows beyond it
+        """;
+
     private sealed record SampleCommit(string Sha, string Subject, string Author, string[] Parents, RefBadge[] Badges);
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry(
-            "CommitGraph",
-            IconKind.GitCommitVertical,
-            () =>
-                Page(
-                    "CommitGraph",
-                    "Virtualized commit list with graph lanes, ref badges, author, SHA and date columns. "
-                        + "Click to select, double-click or Enter to activate, right-click or the Menu key for a context menu.",
-                    BuildDefault(),
-                    BuildPalette(),
-                    BuildDecorations(),
-                    BuildFlat()
-                )
+        yield return new Entry("CommitGraph", IconKind.GitCommitVertical, () =>
+            Page(
+                "CommitGraph",
+                "Virtualized commit list with graph lanes, ref badges, author, SHA and date columns. "
+                    + "Click to select, double-click or Enter to activate, right-click or the Menu key for a context menu.",
+                BuildDefault(),
+                BuildPalette(),
+                BuildDecorations(),
+                BuildStashes(),
+                BuildFlat()
+            )
         );
     }
 
@@ -133,9 +139,29 @@ internal static class CommitGraphDemos
         return commits.ToArray();
     }
 
-    private static CommitGraphRow[] Rows()
+    private static Control BuildStashes()
     {
-        var commits = Commits();
+        SampleCommit[] stashes =
+        [
+            new("s0", "half-done rename", "Ada Lovelace", ["s1"], [new RefBadge("stash@{0}", RefBadgeKind.Stash, -1)]),
+            new("s1", "fix: sidebar width", "Ada Lovelace", ["c9"], [new RefBadge("stash@{1}", RefBadgeKind.Stash, -1)]),
+        ];
+        var rows = Rows([.. stashes, .. Commits()]);
+        for (var i = 0; i < stashes.Length; i++)
+            rows[i] = rows[i] with { IsStash = true, IsHead = false };
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            RevealMargin = 2,
+            Rows = rows,
+        };
+        return Section("Stash rows (IsStash) and RevealMargin", StashCode, graph);
+    }
+
+    private static CommitGraphRow[] Rows() => Rows(Commits());
+
+    private static CommitGraphRow[] Rows(SampleCommit[] commits)
+    {
         var layout = LaneLayoutBuilder.Compute(commits.Select(commit => (commit.Sha, (IReadOnlyList<string>)commit.Parents)));
         var start = new DateTimeOffset(2026, 10, 5, 18, 0, 0, TimeSpan.FromHours(7));
         return commits
