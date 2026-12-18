@@ -19,6 +19,13 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
 
     public void DrawOutlined(ShapedText text, float x, float baseline, Color foreground)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        ObjectDisposedException.ThrowIf(text.IsDisposed, text);
+        if (text.Regular is { } regular)
+        {
+            DrawEmboldened(regular, x, baseline, foreground);
+            return;
+        }
         IntPtr outline = OutlineParams();
         if (outline == IntPtr.Zero)
         {
@@ -36,6 +43,46 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
             _rt.SetTextRenderingParams(previous);
             if (previous != IntPtr.Zero)
                 Marshal.Release(previous);
+        }
+    }
+
+    // Browsers embolden a family without a bold face by stroking the regular outlines, not with DirectWrite's simulation.
+    private void DrawEmboldened(ShapedText text, float x, float baseline, Color foreground)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(baseline))
+            throw new ArgumentOutOfRangeException(nameof(x));
+        // The stroke covers the fill's edge, so a translucent colour is applied to both at once.
+        bool translucent = foreground.A < 255;
+        if (translucent)
+            PushOpacity(foreground.A / 255f);
+        var brush = GetBrush(foreground with { A = 255 });
+        try
+        {
+            for (int i = 0; i < text.DrawBatches.Length; i++)
+            {
+                var placement = text.Placements[text.DrawBatches[i].PlacementIndex];
+                if (placement.Advance == 0)
+                    continue;
+                var run = text.Runs[placement.RunIndex];
+                var geometry = text.Outlines.Of(i, text.DrawBatches[i], placement, run);
+                var local = new D2D1_MATRIX_3X2_F
+                {
+                    M11 = placement.ScaleX,
+                    M22 = 1,
+                    M31 = x + placement.DestinationX + (placement.BaselineX - placement.NaturalLeft) * placement.ScaleX,
+                    M32 = baseline - text.Ascent + run.Y,
+                };
+                var transform = D2D1_MATRIX_3X2_F.Multiply(local, _currentTransform);
+                _rt.SetTransform(in transform);
+                _rt.FillGeometry(geometry, brush, null);
+                _rt.DrawGeometry(geometry, brush, ShapedText.SyntheticBoldWidth(run.EmSize), null);
+            }
+        }
+        finally
+        {
+            _rt.SetTransform(in _currentTransform);
+            if (translucent)
+                PopOpacity();
         }
     }
 
