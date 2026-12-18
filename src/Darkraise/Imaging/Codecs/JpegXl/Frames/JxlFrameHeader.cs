@@ -244,7 +244,8 @@ internal sealed record JxlFrameHeader(
         int extraChannels = metadata.ExtraChannels.Count;
         var sizes = usesDcFrame ? JxlFields.Defaults : fields;
         int upsampling = (int)sizes.U32(JxlU32.Val(1), JxlU32.Val(2), JxlU32.Val(4), JxlU32.Val(8), 1);
-        int[] extraUpsampling = new int[usesDcFrame ? 0 : extraChannels];
+        // A frame that skips the field keeps FrameHeader's Init values: 1 << dim_shift for each extra channel.
+        int[] extraUpsampling = new int[extraChannels];
         for (int i = 0; i < extraUpsampling.Length; i++)
         {
             int dimShift = metadata.ExtraChannels[i].DimShift;
