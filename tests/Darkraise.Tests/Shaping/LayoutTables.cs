@@ -2,9 +2,9 @@ using static Darkraise.Tests.Fonts.SfntBuilder;
 
 namespace Darkraise.Tests.Shaping;
 
-// GSUB and GPOS tables written by hand: version 1.0, one script, DFLT unless another is named, whose default language system lists every feature
-// in order. The lookup list comes before the feature list, and features given the same lookup array share one Feature
-// table placed last, so a feature of 65,535 lookups needs no offset past 16 bits.
+// GSUB and GPOS tables written by hand: version 1.0, one script, DFLT unless another is named, whose default language
+// system lists every feature in order. The lookup list comes before the feature list, and features given the same lookup
+// array share one Feature table placed last, so a feature of 65,535 lookups needs no offset past 16 bits.
 internal static class LayoutTables
 {
     public sealed record Lookup(int Type, int Flag, params byte[][] Subtables);
