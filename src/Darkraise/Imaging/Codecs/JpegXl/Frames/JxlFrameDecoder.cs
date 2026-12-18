@@ -24,7 +24,8 @@ internal sealed record JxlDecodedFrame(int Width, int Height, float[][] Color, f
 internal static class JxlFrameDecoder
 {
     // dc_frames: the LF frames of levels 1 to 4 decoded so far, as three planes before the colour transform; a gray
-    // frame without XYB has one, copied into all three as ModularImageToDecodedRect's rgb_from_gray does.
+    // frame without XYB decodes one, copied into all three before its first stage as ModularImageToDecodedRect's
+    // rgb_from_gray does.
     public const int DcLevels = 4;
 
     // kMaxNumReferenceFrames: the slots a frame may be saved into for later frames' patches and blending.
@@ -224,6 +225,13 @@ internal static class JxlFrameDecoder
         float[][] color = vardct is not null
             ? vardct.Render(cancellationToken)
             : UpsampleChroma(header, planes.Color, dimensions, budget, cancellationToken);
+        if (header.FrameType == JxlFrameType.Dc && color.Length == 1)
+        {
+            // rgb_from_gray: the pipeline of a gray LF frame carries its plane as three channels from the start, so
+            // each stage (noise, splines, custom Gaborish weights) acts on each channel as libjxl's does.
+            color = [color[0], GrayCopy(color[0], budget), GrayCopy(color[0], budget)];
+        }
+
         if (vardct is null && (header.LoopFilter.Gaborish || header.LoopFilter.EpfIterations > 0))
         {
             color = FilterModular(header.LoopFilter, color, dimensions, budget, cancellationToken);
@@ -285,15 +293,8 @@ internal static class JxlFrameDecoder
                 }
             }
 
-            saved = color.Length == 3 ? color : [color[0], GrayCopy(color[0]), GrayCopy(color[0])];
+            saved = color;
             return null;
-
-            float[] GrayCopy(float[] plane)
-            {
-                float[] copy = budget.Allocate<float>(plane.Length, "LF frame plane");
-                plane.CopyTo(copy, 0);
-                return copy;
-            }
         }
 
         bool saveReference = header.CanBeReferenced;
@@ -410,6 +411,13 @@ internal static class JxlFrameDecoder
         FromLinear(ref linear, ref color, count, budget, cancellationToken);
 
         return new JxlDecodedFrame(width, height, color, extra);
+    }
+
+    private static float[] GrayCopy(float[] plane, JxlDecodeBudget budget)
+    {
+        float[] copy = budget.Allocate<float>(plane.Length, "LF frame plane");
+        plane.CopyTo(copy, 0);
+        return copy;
     }
 
     // The Gaborish and EPF stages over a modular frame, EPF with ProcessDCGroup's constant sigma. A gray frame's
