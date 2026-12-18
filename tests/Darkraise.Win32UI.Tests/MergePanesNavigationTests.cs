@@ -1,5 +1,6 @@
 using Darkraise.Git.Conflicts;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UI.Tests.MergeResolutionTests;
 
@@ -181,5 +182,190 @@ public class MergePanesNavigationTests
         var panes = MergePanesTests.Panes(new ConflictDocument("n.txt", [Common("a"), Conflict(["x"], [], ["y"])], "\n"));
 
         Assert.DoesNotContain(panes.ConflictMenu(0), i => i.Text == "Base");
+    }
+}
+
+/// <summary>
+/// Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z reach the result from any focus inside the panes. The keys go through the window's
+/// router from the focused control, with the modifiers held through <see cref="InputState.KeyDownOverrideForTest"/>,
+/// which is process-wide, hence the collection.
+/// </summary>
+[Collection("LiveInputState")]
+public class MergePanesUndoKeysTests
+{
+    private const int VkShift = 0x10,
+        VkControl = 0x11,
+        VkAlt = 0x12,
+        VkSpace = 0x20,
+        VkY = 0x59,
+        VkZ = 0x5A;
+
+    private const string Unresolved = "a\n--- Merge Conflict ---\nc\n--- Merge Conflict ---\ne";
+    private const string AllTheirs = "a\nb2\nb3\nc\nd2\ne";
+
+    public MergePanesUndoKeysTests() => ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+
+    private static (InputRouter Router, MergePanes Panes) Wire(bool document = true)
+    {
+        var window = new Window { Width = 1200, Height = 700 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var panes = new MergePanes { Palette = () => MergeViewTests.Colors, Document = document ? Sample() : null };
+        window.Add(panes);
+        window.SimulateHandleCreatedForTest();
+        return (router, panes);
+    }
+
+    private static bool Press(InputRouter router, int key, params int[] held)
+    {
+        InputState.KeyDownOverrideForTest = held.Contains;
+        try
+        {
+            return router.HandleKeyDown(key);
+        }
+        finally
+        {
+            InputState.KeyDownOverrideForTest = _ => false;
+        }
+    }
+
+    // Focuses the theirs header tick and ticks it with Space, as a user does.
+    private static void TickAllTheirs(InputRouter router, MergePanes panes)
+    {
+        router.SetFocus(panes.TheirsHeaderTick, focusVisible: true);
+        Press(router, VkSpace);
+        router.HandleKeyUp(VkSpace);
+        AssertAllTheirs(panes);
+    }
+
+    private static void AssertAllTheirs(MergePanes panes)
+    {
+        Assert.Equal(AllTheirs, panes.ResultPane.Code);
+        Assert.Equal([ConflictChoice.Theirs, ConflictChoice.Theirs], panes.Choices);
+        Assert.Equal((true, false), (panes.TheirsHeaderTick.IsChecked, panes.TheirsHeaderTick.IsIndeterminate));
+        Assert.All(panes.TheirsLines, l => Assert.Equal(GutterMarker.Ticked, panes.TheirsPane.GutterMarkers!(l.Start)));
+        Assert.Equal("2/2", panes.CounterLabel.Text);
+    }
+
+    private static void AssertUnresolved(MergePanes panes)
+    {
+        Assert.Equal(Unresolved, panes.ResultPane.Code);
+        Assert.Equal([null, null], panes.Choices);
+        Assert.Equal((false, false), (panes.TheirsHeaderTick.IsChecked, panes.TheirsHeaderTick.IsIndeterminate));
+        Assert.All(panes.TheirsLines, l => Assert.Equal(GutterMarker.Unticked, panes.TheirsPane.GutterMarkers!(l.Start)));
+        Assert.Equal("0/2", panes.CounterLabel.Text);
+    }
+
+    [Theory]
+    [InlineData(VkY, false)]
+    [InlineData(VkZ, true)]
+    public void FromAHeaderTick_CtrlZUndoesTickAll_AndBothRedoKeysRedoIt(int redoKey, bool redoShift)
+    {
+        var (router, panes) = Wire();
+        TickAllTheirs(router, panes);
+
+        Assert.True(Press(router, VkZ, VkControl));
+        AssertUnresolved(panes);
+        Assert.Same(panes.TheirsHeaderTick, router.FocusedControl);
+
+        Assert.True(redoShift ? Press(router, redoKey, VkControl, VkShift) : Press(router, redoKey, VkControl));
+        AssertAllTheirs(panes);
+        Assert.Same(panes.TheirsHeaderTick, router.FocusedControl);
+    }
+
+    [Fact]
+    public void FromAReadOnlySidePaneAndACounterButton_CtrlZUndoesAndCtrlYRedoes()
+    {
+        var (router, panes) = Wire();
+        foreach (var focused in (Control[])[panes.TheirsPane, panes.OursPane, panes.NextButton])
+        {
+            TickAllTheirs(router, panes);
+            router.SetFocus(focused);
+
+            Assert.True(Press(router, VkZ, VkControl));
+            AssertUnresolved(panes);
+            Assert.True(Press(router, VkY, VkControl));
+            AssertAllTheirs(panes);
+            Assert.True(Press(router, VkZ, VkControl));
+            Assert.Same(focused, router.FocusedControl);
+        }
+    }
+
+    [Fact]
+    public void InTheResult_OnePressUndoesOneStep()
+    {
+        var (router, panes) = Wire();
+        panes.Choose(0, ConflictChoice.Ours);
+        panes.Choose(1, ConflictChoice.Theirs);
+        router.SetFocus(panes.ResultPane);
+
+        Assert.True(Press(router, VkZ, VkControl));
+        ConflictChoice?[] afterUndo = [.. panes.Choices];
+        Assert.True(Press(router, VkZ, VkControl));
+        ConflictChoice?[] afterSecondUndo = [.. panes.Choices];
+        Assert.True(Press(router, VkY, VkControl));
+
+        Assert.Equal([ConflictChoice.Ours, null], afterUndo);
+        Assert.Equal([null, null], afterSecondUndo);
+        Assert.Equal([ConflictChoice.Ours, null], panes.Choices);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WithNothingToUndoOrWithoutADocument_TheKeysAreClaimedAndChangeNothing(bool document)
+    {
+        var (router, panes) = Wire(document);
+        router.SetFocus(panes.TheirsHeaderTick);
+        var before = panes.ResultPane.Code;
+
+        Assert.True(Press(router, VkZ, VkControl));
+        Assert.True(Press(router, VkY, VkControl));
+        Assert.True(Press(router, VkZ, VkControl, VkShift));
+
+        Assert.Equal(before, panes.ResultPane.Code);
+        Assert.False(panes.ResultPane.CanUndo || panes.ResultPane.CanRedo);
+    }
+
+    [Theory]
+    [InlineData(VkZ, new int[0])]
+    [InlineData(VkY, new int[0])]
+    [InlineData(VkZ, new[] { VkShift })]
+    [InlineData(VkZ, new[] { VkControl, VkAlt })]
+    [InlineData(VkY, new[] { VkControl, VkAlt })]
+    [InlineData(VkZ, new[] { VkControl, VkShift, VkAlt })]
+    public void WithoutCtrl_OrWithAlt_TheKeysPassOn(int key, int[] held)
+    {
+        var (router, panes) = Wire();
+        TickAllTheirs(router, panes);
+
+        Assert.False(Press(router, key, held));
+
+        AssertAllTheirs(panes);
+    }
+
+    [Fact]
+    public void WhileTheResultIsReadOnly_TheKeysPassOn()
+    {
+        var (router, panes) = Wire();
+        TickAllTheirs(router, panes);
+        panes.ResultPane.ReadOnly = true;
+
+        Assert.False(Press(router, VkZ, VkControl));
+
+        AssertAllTheirs(panes);
+    }
+
+    [Fact]
+    public void TheFindBarsField_KeepsItsOwnCtrlZ()
+    {
+        var (router, panes) = Wire();
+        TickAllTheirs(router, panes);
+        panes.ResultPane.ShowFindBar();
+        router.SetFocus(panes.ResultPane.FindBarForTest!.FindInput);
+
+        Press(router, VkZ, VkControl);
+
+        AssertAllTheirs(panes);
     }
 }

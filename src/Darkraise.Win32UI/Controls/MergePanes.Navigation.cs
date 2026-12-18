@@ -12,7 +12,9 @@ public sealed partial class MergePanes
         VkShift = 0x10,
         VkF6 = 0x75,
         VkN = 0x4E,
-        VkP = 0x50;
+        VkP = 0x50,
+        VkY = 0x59,
+        VkZ = 0x5A;
 
     private readonly Label _counter = new() { Wrap = false };
     private readonly Button _previous = new()
@@ -70,6 +72,24 @@ public sealed partial class MergePanes
         _counter.TextColor = UnresolvedCount == 0 ? ThemeColor.Success : ThemeColor.Destructive;
         _previous.Enabled = CurrentConflict > 0;
         _next.Enabled = CurrentConflict >= 0 && CurrentConflict < ConflictCount - 1;
+    }
+
+    /// <summary>Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes in the result from any focus inside the panes; the focus
+    /// stays where it is.</summary>
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        // Only keys the focused control left unhandled arrive, so the result's own undo never runs twice. As in the
+        // result, the key is claimed with nothing to undo, and passes on while the result is read-only.
+        bool ctrl = InputState.IsKeyDown(VkControl);
+        bool shift = InputState.IsKeyDown(VkShift);
+        bool alt = InputState.IsKeyDown(VirtualKeys.Alt);
+        CodeEditorCommand? command = (keyCode, ctrl, shift, alt) switch
+        {
+            (VkZ, true, false, false) => CodeEditorCommand.Undo,
+            (VkZ, true, true, false) or (VkY, true, false, false) => CodeEditorCommand.Redo,
+            _ => null,
+        };
+        return command is { } known && _result.ExecuteCommand(known) || base.OnKeyDown(keyCode);
     }
 
     // The keys the panes claim; every other key is the editor's own (preflight-121).
