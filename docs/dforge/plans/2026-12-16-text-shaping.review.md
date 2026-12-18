@@ -291,3 +291,39 @@ Fail. Confirmed gate-7 findings of High or Medium stand: P03-F1, P06-F1, P07-F1 
 neither MaxOperationFactor nor the token bounds, two of them shown by timed runs on plain text), and P05-F2 and P05-F3
 (Medium: per-lookup and per-kern-subtable buffer walks past the operation cap). P07-F2 is the missing test coverage
 for these paths. Gate 4's campaigns have not run, so the exception-type clause also stays unproven.
+
+## Confirmation of the fixes (dforge:judge-opus, `4948bc828..8c1c45cd2`)
+
+# Confirmation: shaping review fixes (4948bc828..8c1c45cd2)
+
+Judge runs (Release build of HEAD, under the memory cap): ShapingWorkTests 10/10, MarkFilteringSetTests 1/1,
+KernTableTests 7/7, TextBlockTests 16/16, ShapingLimitsTests 18/18, ShapingConformanceTests 30/30 (gates commit,nightly).
+Headroom of the new charges on valid long text (scratch probe, public API, one 20,000-character run, least passing
+MaxOperationFactor against the default 4,096): NotoNastaliqUrdu + fa-thelittleprince 230, NotoNastaliqUrdu + fa-words
+285, Amiri + fa-thelittleprince 306, Roboto + en-thelittleprince 64; per-line shaping of the same texts at the defaults:
+0 of 12,714 lines over the cap. The charges leave about 13x headroom on HarfBuzz's own heaviest benchmark pairs.
+
+## Findings
+
+P03-F1 FIXED — DeleteGlyph (ShapingBuffer.cs:451) and DeleteGlyphsInplace (:490) now charge 1 + the cluster walked; ShapingWorkTests' Hebrew flood fails at the cap and passes at n = 100.
+P05-F1 FIXED — MarkSetCovers keeps the digest as a pre-filter and then asks the set's Coverage (GlyphDefinitionTable.cs:100-103), as GDEF::mark_set_covers; MarkFilteringSetTests pins two digest collisions.
+P05-F2 FIXED — ApplyString charges buffer.Len per lookup that has a mask (LookupApplier.cs:115); mask-0 lookups return before any walk.
+P05-F3 FIXED — KernTable charges 1 per subtable and buffer.Len per applied one (KernTable.cs:76, :84), before the walk.
+P06-F1 FIXED (with G-F1, G-F2) — SkippingIterator Next/Prev charge per step (ApplyContext.cs:165, :187), rule and chain-rule sets charge numRules (ContextLookups.cs:606, :783), ligature sets numLigatures, subtable scans count - 1 (the first paid by the walk or Recurse); ConsumeOperations checks the token every 4,096, so every one of these loops is now capped and cancellable.
+P07-F1 FIXED — each Array.Copy move in USE (UseShaper.cs:452, :479), Indic, Khmer, Thai, Hangul and Arabic charges 1 + the span moved, independent of MergeClusters; the USE theory fails at the cap at all four cluster levels and a cancelled uncapped flood stops.
+P07-F2 PARTIAL (with P08-F2) — rows added for in-place deletes, the Indic sort, USE at every level, Thai SARA AM and a rule-set flood, with cancellation for Indic and USE; still no row for the Myanmar sort, the Khmer moves, stch or the Indic would-substitute charge (rg over tests/Darkraise.Tests/Shaping finds none).
+P08-F1 FIXED — StableSortByPosition charges 1 + 2(i - j) per insertion (IndicShaper.cs:824), as ShapingBuffer.Sort; ShapingWorkTests' KA + (AA I) x 40,000 fails at the cap.
+P09-F1 FIXED — after Build/StepBack a line still wider than the limit takes the overflow path (TextBlock.cs:585-597): FitClusters cuts between clusters under BreakClusters, Overflow rebuilds it with emergency true; this covers both the best == next case and StepBack's no-fit fallback; the kerned sweep test checks every over-wide line.
+P09-F2 FIXED — ShapingBudget.MetricsFor keeps one GlyphMetrics per font per budget (ShapingBudget.cs:27), used by TextShaper for every item of a TextBlock.Create or BreakLines call; the cache is keyed per glyph with separate horizontal and vertical maps, so sharing it across items is sound.
+P09-F4 NOT FIXED — the reworked row takes `least` from the VORG font, but without VORG GetVerticalOrigin also charges GetPhantomTop (FontInstance.cs:110 `work.Charge(1)`) and TryGetExtentBox (:116 `work.Charge(1)`) before any CFF outline work, so `Assert.False(Shapes(instance, least))` holds with the CFF bounds charge removed; the baseline must include those two units (a TrueType or outline-less glyph without VORG), as the finding asked.
+P09-F5 PARTIAL — `Assert.Empty(font.Warnings)` and `YOffset != 0` prove the cursive lookups ran, but the attach itself writes `pos[child].YOffset = yOffset` (PositioningLookups.cs:384, entry 0 vs exit 10), so the assert holds whether or not the chains were reversed or propagated; no offset is compared against a short run's.
+P09-F7 FIXED (with P05-F5) — KernTableTests adds the cross-stream warning row, the morx/kerx-only row and GPOS kern over kern; the last matches hb-ot-shape.cc:173 (kern only without a GPOS kern feature).
+P10-F2 FIXED — THIRD-PARTY-NOTICES.md:1107-1110 covers both fuzz stores; the counts match the trees (16 fonts in fuzz/text-shaping/corpus, 16 files in fuzz/text-paragraph/corpus).
+
+## New findings
+
+None. Checked and cleared: FitClusters' `ends` cannot be empty (a line's end is always past its start: opportunities after a normal line start past it, and a cluster cut keeps `next = best` with start before that opportunity); the shared metrics cache is per budget, so concurrent BreakLines calls do not share it; the new charges do not trip valid long text (headroom above).
+
+## Gate 7 after the fixes
+
+Pass on the review evidence: every High and Medium unbounded-work finding (P03-F1, P05-F2, P05-F3, P06-F1, P07-F1, P08-F1) is fixed, so each shaping loop the review named is now charged to MaxOperationFactor and reaches a token check, and the conformance theory still passes. The exception-type clause still rests on gate 4's campaigns, which have not run. Open Medium findings outside gate 7's code clauses: P07-F2 (PARTIAL), P09-F4 (NOT FIXED), P09-F5 (PARTIAL), all test gaps.
