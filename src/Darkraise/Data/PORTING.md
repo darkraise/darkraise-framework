@@ -172,7 +172,8 @@ members from a runtime `Type` under NativeAOT ([`EntityTypeBuilder<TEntity>`](#m
 
 **Delete behaviours.** `DeleteBehavior` is `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's seven values in
 EF Core's order, its defaults, its table for tracked entities and Npgsql's referential actions; `CascadeDeleteTiming`
-and `DeleteOrphansTiming` are always `Immediate`, and `DeleteBehavior` cannot be set by an attribute
+and `DeleteOrphansTiming` are always `Immediate`, and `DeleteBehavior` cannot be set by an attribute; an orphan
+deleted by severing stays `Deleted` when a navigation takes it in again, where EF Core mostly brings it back
 ([`ChangeTracker`](#microsoftentityframeworkcorechangetrackingchangetracker)).
 
 **Keys and keyless types.** The principal key is always the primary key: there is no `HasPrincipalKey` and no

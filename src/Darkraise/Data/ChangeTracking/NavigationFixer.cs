@@ -30,6 +30,9 @@ internal sealed class NavigationFixer(StateManager manager)
     // filings and waiting lists.
     private List<Action>? undo;
 
+    // What the running change detection applied where the navigation already held it, for a refusal to record.
+    private List<(object Entity, NavigationAccessor Accessor, object? Member)>? applied;
+
     /// <summary>The dependents of every foreign key by value.</summary>
     public RelationshipIndex Index => index;
 
@@ -379,10 +382,13 @@ internal sealed class NavigationFixer(StateManager manager)
                 MoveTo(entry, foreignKey, principal);
             return;
         }
+        if (newValue is not null && manager.Find(newValue) is { } taken)
+            RefuseKeyChange(taken, foreignKey, entry);
         if (oldValue is not null && manager.Find(oldValue) is { } previous && Names(previous, foreignKey, entry))
             Sever(previous, foreignKey);
         if (newValue is not null && manager.Find(newValue) is { } dependent)
             MoveTo(dependent, foreignKey, entry);
+        Note(entry.Entity, navigation.Accessor, null);
     }
 
     /// <summary>
@@ -434,6 +440,7 @@ internal sealed class NavigationFixer(StateManager manager)
                 manager.Walker.Join(skip, entry, other, TrackOperation.Add);
             else if (row.State == EntityState.Deleted)
                 manager.Track(row.EntityType, row.Entity, TrackOperation.Attach);
+            Note(entry.Entity, skip.Accessor, member);
             if (skip.Inverse is { } inverse)
                 AddMember(inverse.Accessor, member, entry.Entity);
         }
@@ -443,9 +450,57 @@ internal sealed class NavigationFixer(StateManager manager)
                 continue;
             if (FindJoinRow(skip, entry, other) is { State: not EntityState.Deleted } row)
                 manager.Track(row.EntityType, row.Entity, TrackOperation.Remove);
+            Note(entry.Entity, skip.Accessor, member);
             if (skip.Inverse is { } inverse)
                 RemoveMember(inverse.Accessor, member, entry.Entity);
         }
+    }
+
+    // A settled dependent whose key holds the foreign key cannot take another principal. A one-to-one principal asks
+    // before it severs the dependent it displaces, so a refusal leaves both as they were.
+    private void RefuseKeyChange(InternalEntry dependent, RuntimeForeignKey foreignKey, InternalEntry principal)
+    {
+        if (
+            dependent.State != EntityState.Added
+            && TouchesKey(dependent.EntityType, foreignKey)
+            && (KeyPending(principal) || ForeignKeyOf(dependent, foreignKey) != KeyOf(principal))
+        )
+            throw StateManager.KeyChanged(dependent.EntityType, FirstKeyProperty(dependent.EntityType, foreignKey));
+    }
+
+    /// <summary>Starts noting what a change detection applies where the application had already made the change.</summary>
+    public void BeginDetection() => applied = [];
+
+    /// <summary>
+    /// Ends the change detection. A refused one records each noted navigation in its snapshot as it holds now, so that the
+    /// application setting the old value back is seen as a change; one that succeeded records nothing more.
+    /// </summary>
+    public void EndDetection(bool refused)
+    {
+        List<(object Entity, NavigationAccessor Accessor, object? Member)> notes = applied!;
+        applied = null;
+        if (!refused)
+            return;
+        foreach ((object entity, NavigationAccessor accessor, object? member) in notes)
+        {
+            (NavigationSnapshot? snapshot, int slot) = SnapshotOf(entity, accessor);
+            if (snapshot is null)
+                continue;
+            if (accessor is not CollectionAccessor collection)
+                snapshot.SetReference(slot, accessor.Get(entity));
+            else if (collection.Members(entity).Contains(member!, ReferenceEqualityComparer.Instance))
+                snapshot.Add(slot, member!);
+            else
+                snapshot.Remove(slot, member!);
+        }
+    }
+
+    private void Note(object entity, NavigationAccessor accessor, object? member)
+    {
+        if (applied is not { } notes)
+            return;
+        notes.Add((entity, accessor, member));
+        undo?.Add(() => notes.RemoveAt(notes.Count - 1));
     }
 
     // The dependent takes the principal: its foreign key holds the principal's key (or waits for it), its navigations
@@ -456,8 +511,7 @@ internal sealed class NavigationFixer(StateManager manager)
         bool settled = dependent.State != EntityState.Added;
         bool pending = KeyPending(principal);
         CompositeKey? before = ForeignKeyOf(dependent, foreignKey);
-        if (settled && TouchesKey(type, foreignKey) && (pending || before != KeyOf(principal)))
-            throw StateManager.KeyChanged(type, FirstKeyProperty(type, foreignKey));
+        RefuseKeyChange(dependent, foreignKey, principal);
 
         Release(dependent, foreignKey, principal);
         Displace(dependent, foreignKey, principal);
@@ -1164,7 +1218,12 @@ internal sealed class NavigationFixer(StateManager manager)
     {
         object? old = accessor.Get(entity);
         if (ReferenceEquals(old, target))
+        {
+            // A one-to-one principal's old value is what still names the dependent it displaces.
+            if (applied is not null && !NamesDependent(entity, accessor))
+                Note(entity, accessor, null);
             return;
+        }
         accessor.Set(entity, target);
         (NavigationSnapshot? snapshot, int slot) = SnapshotOf(entity, accessor);
         object? recorded = snapshot?.SetReference(slot, target);
@@ -1175,10 +1234,18 @@ internal sealed class NavigationFixer(StateManager manager)
         });
     }
 
+    private bool NamesDependent(object entity, NavigationAccessor accessor) =>
+        manager.Find(entity) is { } entry
+        && entry.EntityType.Navigations.FirstOrDefault(n => n.Accessor == accessor) is { ForeignKey: { } key } navigation
+        && key.DependentToPrincipal != navigation;
+
     private void AddMember(CollectionAccessor collection, object entity, object member)
     {
         if (!collection.Add(entity, member))
+        {
+            Note(entity, collection, member);
             return;
+        }
         (NavigationSnapshot? snapshot, int slot) = SnapshotOf(entity, collection);
         bool noted = snapshot?.Add(slot, member) ?? false;
         undo?.Add(() =>
@@ -1192,7 +1259,10 @@ internal sealed class NavigationFixer(StateManager manager)
     private void RemoveMember(CollectionAccessor collection, object entity, object member)
     {
         if (!collection.Remove(entity, member))
+        {
+            Note(entity, collection, member);
             return;
+        }
         (NavigationSnapshot? snapshot, int slot) = SnapshotOf(entity, collection);
         bool noted = snapshot?.Remove(slot, member) ?? false;
         undo?.Add(() =>

@@ -108,6 +108,7 @@ public static class Relationships
             Check.True(loose.All(o => o.Customer is null), "a no-tracking query connects no order to a tracked customer");
         }
         await RequiredStateChangesAsync(scope, cancellation).ConfigureAwait(false);
+        await RefusedEditsTakenBackAsync(scope, cancellation).ConfigureAwait(false);
         await using ServerScope trees = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await OptionalStateChangesAsync(trees, cancellation).ConfigureAwait(false);
     }
@@ -178,6 +179,76 @@ public static class Relationships
             await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
             Check.True(!customer.Orders.Contains(order), "a saved delete leaves its principal's collection");
         }
+    }
+
+    // Edits a refused save applied in part, taken back before the next save: the rows keep their keys and none is lost.
+    private static async Task RefusedEditsTakenBackAsync(ServerScope scope, CancellationToken cancellation)
+    {
+        await using (var seed = Shop(scope, true))
+        {
+            foreach (Rel.Customer customer in await seed.Set<Rel.Customer>().ToListAsync(cancellation).ConfigureAwait(false))
+                customer.Profile = new Rel.Profile { Bio = customer.Name };
+            await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        }
+        const string Orders = "SELECT \"Id\", \"CustomerId\" FROM \"Order\" ORDER BY \"Id\"";
+        const string Profiles = "SELECT \"CustomerId\", \"Bio\" FROM \"Profile\" ORDER BY \"CustomerId\"";
+        string orders = await ListAsync(scope, Orders, cancellation).ConfigureAwait(false);
+        string profiles = await ListAsync(scope, Profiles, cancellation).ConfigureAwait(false);
+
+        await using var context = Shop(scope, true);
+        List<Rel.Customer> customers = await context
+            .Set<Rel.Customer>()
+            .Include(c => c.Orders)
+            .Include(c => c.Profile)
+            .OrderBy(c => c.Id)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Rel.Customer from = customers.OrderByDescending(c => c.Orders.Count).First();
+        Rel.Customer to = customers.First(c => c != from);
+        Check.True(from.Orders.Count >= 2, "a customer with two orders to move");
+        (Rel.Order byReference, Rel.Order byCollections) = (from.Orders.ElementAt(0), from.Orders.ElementAt(1));
+        // Tracked after the edited entries, so the detection applies their edits before this one's refusal.
+        var refuser = new Rel.Customer { Id = -1, Name = "refuser" };
+        context.Attach(refuser);
+
+        byReference.Customer = to;
+        from.Orders.Remove(byCollections);
+        to.Orders.Add(byCollections);
+        var duplicate = new Rel.Order { Id = byReference.Id };
+        refuser.Orders.Add(duplicate);
+        await Check
+            .ThrowsAsync<InvalidOperationException>(
+                () => context.SaveChangesAsync(cancellation),
+                "a duplicate key refuses the save"
+            )
+            .ConfigureAwait(false);
+        refuser.Orders.Remove(duplicate);
+        context.Entry(refuser).State = EntityState.Detached;
+        byReference.Customer = from;
+        to.Orders.Remove(byCollections);
+        from.Orders.Add(byCollections);
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            orders,
+            await ListAsync(scope, Orders, cancellation).ConfigureAwait(false),
+            "orders moved back after a refused save"
+        );
+
+        Rel.Profile kept = from.Profile!;
+        from.Profile = to.Profile;
+        await Check
+            .ThrowsAsync<InvalidOperationException>(
+                () => context.SaveChangesAsync(cancellation),
+                "a profile cannot change its key"
+            )
+            .ConfigureAwait(false);
+        from.Profile = kept;
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            profiles,
+            await ListAsync(scope, Profiles, cancellation).ConfigureAwait(false),
+            "profiles after a refused move"
+        );
     }
 
     private static async Task OptionalStateChangesAsync(ServerScope scope, CancellationToken cancellation)

@@ -69,7 +69,7 @@ Measured on the change trackers alone, without a database: EF Core 10.0.15, this
 
 ## Phases
 
-### Phase 1: record what was applied
+### Phase 1: record what was applied (done)
 Delivers: asked 1 · Changes: `src/Darkraise/Data/ChangeTracking/StateManager.cs`, `NavigationFixer.cs`, `tests/Darkraise.Tests/Data/Saving/FixupTests.cs`, `DiscardTests.cs`, `tests/Darkraise.Data.Testing/Behaviour/Orm` (an existing relationship row), `src/Darkraise/Data/README.md`, `PORTING.md`
 - The tests of A1 to A3 first, each seen to fail or named as a guard; then D1 to D4; then A4's check.
 - README §Saving and §Relationships: what stays after a refused detection, how to take an edit back, and the open cases. `PORTING.md`: that a severed dependent does not come back.
@@ -97,3 +97,14 @@ Session 1: phase 1 and Verify
 - Known: `master`'s red jobs, by name in the findings sweep's report
 
 ## Log
+
+- 2026-12-18, phase 1: the tests are in a new partial file, `FixupTests.RefusedDetection.cs`, so that `FixupTests.cs` (1,641 lines) does not grow by 560; `DiscardTests` holds 2i.
+- 2026-12-18, phase 1: before D1 to D4, 20 of the new rows failed, each as the column "Today" says; the guards (2d, 2f, 2i, A3's duplicate in one collection, A5) and every refused-first variant passed.
+- 2026-12-18, phase 1: 3b with `b` attached first ends with passport 12 Modified with key 2, written to 1 and back; the table says only that 11 is deleted, and the test now pins that.
+- 2026-12-18, phase 1: `MoveTo` calls D4's `RefuseKeyChange` instead of repeating its check; the prototype's methods sit before `MoveTo`'s comment, which moved back above it.
+- 2026-12-18, A2: each break made once, the named test failing: the `AddMember` note, 2e (and 2c, 2c', 2e'); `RemoveMember`, 2b (and 2k); `SetReference`, 2h with the refusal at 2 (and at 3, 2a, 3f); `NavigationChanged`, 3c (and 3a, 3d, 3e); the skip collection's two notes, 4a and 4b; D4, 2j; D3, the failed walk's test.
+- 2026-12-18, A3: the first failed-walk test passed without D3, because a walk moves the tracked dependents only after it has tracked every new entity, so the duplicate order failed it before any note; it now fails on a profile whose key the walk would change, and fails without D3 alone.
+- 2026-12-18, README: the advice to put the order into its old collection in the same step has its own test, `An_order_put_into_its_old_collection_in_the_same_step_keeps_its_row` (Modified with customer 1).
+- 2026-12-18, A4: in `Save_graph_Fixup`, through `RefusedEditsTakenBackAsync`. On `postgres-18` the row fails without D1 to D4 ("orders moved back after a refused save: expected 2:2,3:2,4:2, actual 2:1,3:1,4:2") and passes with them; 356 results, none failed.
+- 2026-12-18, phase 1 check: the server-less data tests in Debug, 3,541, none failed.
+- 2026-12-18, phase 1: the notes are one field, not a stack: a detection cannot run inside another, because every public entry to one (a save, `Entry`, `DetectChanges`) enters the context's concurrency detector, which refuses a navigation setter's nested call.

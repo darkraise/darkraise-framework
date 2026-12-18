@@ -8,7 +8,7 @@ using Rel = Darkraise.Data.Testing.Model.Relationships;
 
 namespace Darkraise.Tests.Data.Saving;
 
-public sealed class FixupTests
+public sealed partial class FixupTests
 {
     private static readonly DateTimeOffset Placed = new(2026, 12, 6, 1, 2, 3, TimeSpan.Zero);
 
