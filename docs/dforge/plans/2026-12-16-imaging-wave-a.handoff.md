@@ -1,4 +1,4 @@
-# Imaging wave A handoff 49 — 2026-12-18
+# Imaging wave A handoff 50 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -22,15 +22,16 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `414ed8c42` (phase 11, JPEG reconstruction); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-34 done (34 = JPEG XL phase 11). Next is phase 35,
-  JPEG XL phase 12 (SIMD kernels, D13), session 32 of the plan's list (the run's cap is planned plus three).
+  `7d71ee04c` (phase 12, SIMD kernels) and `8ab616f72` (jbrd scan work charged); nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-35 done (35 = JPEG XL phase 12). Next is phase 36,
+  JPEG XL phase 13 (untrusted input, fuzz, documentation), the plan's session 35 (sessions 33 and 34 went unused; the
+  run's cap is planned plus three). After it, phase 37 is the JPEG XL Verify.
 - libjxl 0.11.2 source: `~/.cache/darkraise-conformance/ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea.tar.gz`
   (extract to the session scratchpad); `cjxl`/`djxl`/`jxlinfo` in `~/.cache/darkraise-conformance/metadata-libjxl-b3d424a8b6f790d2/bin`.
 - What decodes now: every frame, coalesced as libjxl does, modular frames with Gaborish and EPF, the preview, and
-  `JpegXlCodec.TryReconstructJpeg` (phase 11: `Codecs/JpegXl/Jpeg/`, the JPEG branch of `JxlGroupDecoder`, a JPEG mode
-  of `JxlFrameDecoder.Decode`). Still refused: modular YCbCr frames, XYB images in an encoding the codec cannot output,
-  blending in an XYB image's substitute encoding, and a jbrd file with a preview or more than one frame.
+  `JpegXlCodec.TryReconstructJpeg`. D13's kernels are generic over `IJxlLane<T>` (`Codecs/JpegXl/Simd/`), dispatched on
+  `JxlSimd.Width`. Still refused: modular YCbCr frames, XYB images in an encoding the codec cannot output, blending in
+  an XYB image's substitute encoding, and a jbrd file with a preview or more than one frame.
 - The HEIC and AVIF reports stay open until the owner accepts them; HEIC's asked 6 and 10 and A12 wait on the owner's
   push and dispatches (`docs/dforge/plans/2026-12-16-heic-decode.verify.md`).
 
@@ -50,18 +51,21 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Done and checked
 
-- Phase 11 / wave phase 34: `JxlReconstruction|Aot|ModuleGuard|PortedFileHeader|JpegXlOrigin|Imaging.Tests.Architecture|
-  JxlVarDctConformance|JxlColourConformance|JxlFilterConformance` (gates commit,nightly): 444 tests, 442 pass, the two
-  failures the known `Models/Editing` guard and `ServingLayeringTests`. All 15 `jbrd` rows (12 commit, bench_oriented_brg,
-  cafe, grayscale_jpeg) rebuild byte for byte; four damaged boxes throw and write nothing. Gates 1, 3, 12 pass. The AOT
-  check count is 203 in all five places.
+- Phase 12 / wave phase 35: `JxlVarDctConformance|JxlFilterConformance|JxlColourConformance|JxlFeatureConformance|
+  JxlReconstruction` (gates commit,nightly) 84 of 84 at the host's 256-bit width; `Darkraise.Tests.Aot|JpegXlOrigin|
+  PortedFileHeader` 286 of 287, the failure the known `Models/Editing` guard; NativeAOT publishes of `darkraise-aot`
+  (warning-free) pass `--module Imaging/Codecs/JpegXl` 18 of 18 at `--expect v128` and, built at x86-64-v3, at
+  `--expect v128,v256`. Gates 1, 3, 12 pass. The AOT check count is 212 in all five places.
+- `8ab616f72`: `JxlJpegWriter` charges every scan's blocks to the budget before writing (a background security review
+  of phase 11); `JxlReconstructionTests` 21 of 21.
 
 ## Not verified
 
-- The JPEG XL corpora and `JpegXlChecks` (203 checks; phase 11 added the jbrd rebuild) have not run on CI or under
-  NativeAOT, and the rebuild has not been published with NativeAOT (phase 12's publish runs it).
-- The whole JPEG XL suite was not rerun after phase 11; the rows its change touches (VarDCT, filters, colour) were.
-- Noise with a preview frame before it (the preview's header counts as a nonvisible frame) has no row.
+- The JPEG XL corpora, `JpegXlChecks` and the nine `simd Jxl*` checks have not run on CI or on Arm (the branch
+  nightly's `aot=true` legs run osx-arm64 and linux-arm64).
+- The whole JPEG XL suite was not rerun after phase 12; the rows its kernels touch (VarDCT, filters, colour, features,
+  reconstruction) were. The modular and animation rows go through Gaborish, EPF and the output stages too.
+- Noise with a preview frame before it has no row.
 - Everything the HEIC and AVIF reports leave to CI (push run, gates 4, 5, 6, 10, 13, 14).
 
 ## Gaps against the ask
@@ -95,7 +99,11 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
   run the theory, and restore the file.
 - No numpy on this host: parse npy with `struct` and `array`. `dotnet-dump` is in `~/.dotnet/tools`.
 - The AOT check count is pinned in five places: four `--minimum-expected-checks` lines in
-  `.github/workflows/portable-tests.yml` and `ci.yml`, and `CheckRegistryTests` (`Assert.Equal(203, …)`).
+  `.github/workflows/portable-tests.yml` and `ci.yml`, and `CheckRegistryTests` (`Assert.Equal(212, …)`).
+- A new JPEG XL lane member that touches a vector goes into `SimdGuardTests.JxlLaneMembers`; a new kernel is a generic
+  body over `IJxlLane<T>` with a `simd` check in `SimdChecks.JpegXl.cs`.
+- A NativeAOT publish: `TMPDIR` on the root disk (the session scratchpad), under the memory cap, one at a time;
+  `darkraise-aot --module Imaging/Codecs/JpegXl` runs the 18 JPEG XL checks in seconds.
 - Phase 13 (A7) needs a cancellation test of a large baseline jbrd write: `JxlJpegWriter` checks the token per marker
   and per MCU row; the Brotli part and the coefficients are charged to `JxlDecodeBudget`.
 - Every new C# file needs a `PortedFileHeaderTests.Ported` row or a `JpegXlOriginTests.Written` entry; a new folder
@@ -109,5 +117,6 @@ git merge-base --is-ancestor master HEAD && echo "contains master"; python3 tool
 
 ## Next
 
-1. Read JPEG XL plan phase 12 and D13, list the kernels D13 names with their libjxl Highway sources, and port each with
-   scalar, 128-bit and 256-bit paths into `SimdChecks.JpegXl.cs`, moving the pinned AOT counts with each new check.
+1. Read JPEG XL plan phase 13 with D10, D11, D17 and A7/A8/A10, and build it: the two fuzz targets with seeds and
+   replay rows, `JxlMalformedTests`, `JxlLimitsTests`, `JxlCancellationTests` (a large baseline jbrd write included),
+   `JxlThreadingTests`, peak-input tests, `ReadmeJpegXlSample`, the imaging README and CLAUDE.md's codec lists.
