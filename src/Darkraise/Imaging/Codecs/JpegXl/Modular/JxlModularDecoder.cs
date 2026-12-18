@@ -107,7 +107,7 @@ internal static class JxlModularDecoder
         JxlMaTree tree;
         if (!header.UseGlobalTree)
         {
-            tree = JxlMaTree.Read(reader, Math.Min(1 << 20, treeLimit), budget);
+            tree = JxlMaTree.Read(reader, Math.Min(1 << 20, treeLimit), budget, cancellationToken);
         }
         else
         {

@@ -76,7 +76,7 @@ internal sealed class JxlModularFrame
         if (reader.ReadBool())
         {
             long limit = Math.Min(JxlMaTree.MaxTreeSize, 1024 + (xsize * ysize * (colors + extra.Count) / 16));
-            _tree = JxlMaTree.Read(reader, limit, _budget);
+            _tree = JxlMaTree.Read(reader, limit, _budget, cancellationToken);
         }
 
         if (!_decodeColor)

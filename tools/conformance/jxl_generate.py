@@ -768,7 +768,24 @@ def synthetic_cases():
                   LOSSLESS_PLAIN, "preview"))
     cases.append(("synth-animation-loops", "animation", ["animation", "loops"], "lossless", "in.png",
                   apng_crop(full, [(8, 6, first)]), ["-d", "0"], "loops"))
+    # 300 copies of one glyph on one line: one reference patch drawn at 300 positions, all on the same rows, so the
+    # patch dictionary's and the patch drawing's every-256 loops run (cjxl finds no screenshot area here unforced).
+    cases.append(("synth-patches-line", "features", ["patches"], "vardct", "in.ppm", glyph_line(300),
+                  ["-d", "1", "--patches=1"], None))
     return cases
+
+
+def glyph_line(count):
+    """A 12-pixel-pitch line of count identical 4x5 glyphs on a flat background, 32 rows high."""
+    glyph = ["0110", "1001", "1111", "1001", "1001"]
+    width = 12 * count
+    rows = [[(235, 240, 230)] * width for _ in range(32)]
+    for k in range(count):
+        for gy, line in enumerate(glyph):
+            for gx, bit in enumerate(line):
+                if bit == "1":
+                    rows[13 + gy][6 + (12 * k) + gx] = (20, 30, 90)
+    return pnm(rows, 255)
 
 
 def preview_input():

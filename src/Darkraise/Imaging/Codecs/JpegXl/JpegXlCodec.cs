@@ -469,7 +469,7 @@ public sealed class JpegXlCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(limits);
         var readLimits = new JxlReadLimits(limits.MaxMetadataBytes, limits.MaxItems);
         var codestream = JxlCodestream.Open(source, readLimits, cancellationToken);
-        var header = JxlHeader.Read(codestream.Length, codestream.Fetch, readLimits);
+        var header = JxlHeader.Read(codestream.Length, codestream.Fetch, readLimits, cancellationToken);
         var codec = header.Codec;
         JxlFrameScan.CheckSize(limits, codec.Width, codec.Height);
         if (codec.Image.PreviewSize is { } preview)

@@ -3576,6 +3576,58 @@
       "loops": 3
     },
     {
+      "id": "synth-patches-line",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "patches"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --patches=1 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "be007de8486630e34ad61b992451158f6065e51399909c4a78b5f870054e09b0",
+          "bytes": 373
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "469279107b3d4bf00d4d2c8043594ec4c69826de40242c76ac3a183ccf8001fd",
+          "bytes": 1382480
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
       "id": "jbrd-baseline-420",
       "set": "jbrd",
       "area": "jbrd",

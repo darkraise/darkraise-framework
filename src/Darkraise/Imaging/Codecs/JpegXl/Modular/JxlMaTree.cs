@@ -60,9 +60,9 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
 
     // DecodeTree then DecodeHistograms over its leaves: a tree of at most min(sizeLimit, 2^22) + 1 nodes, checked by
     // ValidateTree.
-    public static JxlMaTree Read(JxlBitReader reader, long sizeLimit, JxlDecodeBudget budget)
+    public static JxlMaTree Read(JxlBitReader reader, long sizeLimit, JxlDecodeBudget budget, CancellationToken cancellationToken)
     {
-        var nodes = DecodeTree(reader, Math.Min(sizeLimit, MaxTreeSize), budget);
+        var nodes = DecodeTree(reader, Math.Min(sizeLimit, MaxTreeSize), budget, cancellationToken);
         int leaves = (nodes.Length + 1) / 2;
         var code = JxlEntropyCode.Read(
             reader,
@@ -73,7 +73,12 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
         return new JxlMaTree(nodes, code);
     }
 
-    private static JxlTreeNode[] DecodeTree(JxlBitReader reader, long sizeLimit, JxlDecodeBudget budget)
+    private static JxlTreeNode[] DecodeTree(
+        JxlBitReader reader,
+        long sizeLimit,
+        JxlDecodeBudget budget,
+        CancellationToken cancellationToken
+    )
     {
         var code = JxlEntropyCode.Read(
             reader,
@@ -97,6 +102,11 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
             if (count > sizeLimit)
             {
                 throw new MalformedFileException($"A JPEG XL MA tree has more than {sizeLimit} nodes.");
+            }
+
+            if (count > 0 && (count & 0xFFFF) == 0)
+            {
+                JxlCheckpoints.Check(JxlCheckpoint.GlobalSymbols, count, cancellationToken);
             }
 
             toDecode--;

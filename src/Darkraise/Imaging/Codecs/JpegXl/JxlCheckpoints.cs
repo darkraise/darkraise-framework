@@ -7,6 +7,7 @@ internal enum JxlCheckpoint
 {
     Box,
     MetadataBox,
+    GlobalSymbols,
     FrameHeader,
     Frame,
     LfGroup,

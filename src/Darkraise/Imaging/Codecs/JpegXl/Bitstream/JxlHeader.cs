@@ -49,8 +49,12 @@ internal static class JxlHeader
         Read(new JxlBitReader(codestream), limits);
 
     // The header of a codestream of `length` bytes, read through fetch no further than the header's end.
-    public static JxlHeaderInfo Read(long length, JxlFetch fetch, JxlReadLimits limits) =>
-        Read(new JxlBitReader(length, fetch), limits);
+    public static JxlHeaderInfo Read(
+        long length,
+        JxlFetch fetch,
+        JxlReadLimits limits,
+        CancellationToken cancellationToken = default
+    ) => Read(new JxlBitReader(length, fetch), limits, cancellationToken);
 
     // The headers up to the ICC stream, which is not read.
     public static JxlHeaderLayout ReadLayout(ReadOnlyMemory<byte> codestream)
@@ -60,12 +64,12 @@ internal static class JxlHeader
         return ReadLayout(reader);
     }
 
-    private static JxlHeaderInfo Read(JxlBitReader reader, JxlReadLimits limits)
+    private static JxlHeaderInfo Read(JxlBitReader reader, JxlReadLimits limits, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(limits);
         ReadSignature(reader);
         var layout = ReadLayout(reader, out var codec);
-        byte[]? icc = layout.WantIcc ? ReadIccStream(reader, limits) : null;
+        byte[]? icc = layout.WantIcc ? ReadIccStream(reader, limits, cancellationToken) : null;
         reader.JumpToByteBoundary();
         return new JxlHeaderInfo(layout.Orientation, layout.WantIcc, icc, reader.Position >> 3, layout.ImageMetadata, codec);
     }
@@ -100,7 +104,7 @@ internal static class JxlHeader
     }
 
     // The ICC stream (§E.4): its encoded size, 41-context entropy-coded bytes, then the predictor.
-    private static byte[] ReadIccStream(JxlBitReader reader, JxlReadLimits limits)
+    private static byte[] ReadIccStream(JxlBitReader reader, JxlReadLimits limits, CancellationToken cancellationToken)
     {
         long start = reader.Position;
         ulong encodedSize = reader.ReadU64();
@@ -119,6 +123,11 @@ internal static class JxlHeader
             if (i == encoded.Length)
             {
                 Array.Resize(ref encoded, (int)Math.Min(size, (long)encoded.Length * 2));
+            }
+
+            if (i > 0 && (i & 0xFFFF) == 0)
+            {
+                JxlCheckpoints.Check(JxlCheckpoint.GlobalSymbols, i, cancellationToken);
             }
 
             if (i % CorruptionCheckInterval == 0 && i > 0 && i > (reader.Position - start) / 8.0 * 256)
