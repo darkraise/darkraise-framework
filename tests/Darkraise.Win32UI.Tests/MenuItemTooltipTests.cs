@@ -77,4 +77,30 @@ public class MenuItemTooltipTests
         Assert.Null(tip.Target);
         Assert.False(tip.IsOpen);
     }
+
+    [Fact]
+    public void A_move_message_without_a_move_leaves_the_highlight_alone()
+    {
+        // Windows sends one when the tip's window goes; it would take the highlight back from the keys.
+        var at = (X: 40, Y: 50);
+        var before = Window.DrivenCursorPosition;
+        Window.DrivenCursorPosition = () => at;
+        try
+        {
+            var popup = Popup();
+            popup.HandleMessage(NativeConstants.WM_MOUSEMOVE, 0, IntPtr.Zero);
+            popup.SetMouseHighlightForTest(1);
+
+            popup.HandleMessage(NativeConstants.WM_MOUSEMOVE, 0, IntPtr.Zero);
+            Assert.Equal(1, popup.HighlightedIndexForTest);
+
+            at.X++;
+            popup.HandleMessage(NativeConstants.WM_MOUSEMOVE, 0, IntPtr.Zero);
+            Assert.Equal(-1, popup.HighlightedIndexForTest);
+        }
+        finally
+        {
+            Window.DrivenCursorPosition = before;
+        }
+    }
 }

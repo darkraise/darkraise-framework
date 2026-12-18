@@ -412,6 +412,7 @@ internal partial class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayH
     private void Teardown()
     {
         HideItemTooltip();
+        _lastMove = null;
         StopAnim();
         CancelSubmenuDwell();
         _leaving = false;
@@ -630,7 +631,7 @@ internal partial class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayH
             case NativeConstants.WM_MOUSEMOVE:
                 if (_parent is null)
                 {
-                    if (!RootDragScrollbar())
+                    if (PointerMoved() && !RootDragScrollbar())
                         RouteMove();
                     return IntPtr.Zero;
                 }
@@ -785,6 +786,19 @@ internal partial class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayH
                 result = (p, DpiUtil.ToLogical(screenX - r.Left, p._dpiScale), DpiUtil.ToLogical(screenY - r.Top, p._dpiScale));
         }
         return result;
+    }
+
+    private POINT? _lastMove;
+
+    /// <summary>False for a WM_MOUSEMOVE at the place the last one came from: Windows sends one whenever a window over
+    /// the pointer opens or goes, such as an item's tooltip, and it must not take the highlight back from the keys.</summary>
+    private bool PointerMoved()
+    {
+        InputState.GetCursorPos(out var pt);
+        if (_lastMove is { } last && last.X == pt.X && last.Y == pt.Y)
+            return false;
+        _lastMove = pt;
+        return true;
     }
 
     private void RouteMove()
