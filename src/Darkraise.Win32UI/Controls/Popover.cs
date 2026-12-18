@@ -1447,7 +1447,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                     _hoveredChild.OnMouseLeave();
                     _hoveredChild = null;
                 }
-                int cursorId = CursorIdFor(_hoveredChild?.Cursor);
+                int cursorId = CursorIdFor(_hoveredChild?.HoverCursor);
                 NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
                 Invalidate();
                 return IntPtr.Zero;

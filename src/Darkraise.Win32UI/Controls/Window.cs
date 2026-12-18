@@ -1857,7 +1857,7 @@ public partial class Window : ContainerControl
             var resolution = ResolveCursorTarget(
                 LowWord(lParam),
                 _titleBar is not null,
-                hovered?.Cursor ?? CursorType.Arrow,
+                hovered?.HoverCursor ?? CursorType.Arrow,
                 hovered?.CustomCursor?.Handle
             );
             if (resolution.CustomHandle is { } customHandle)

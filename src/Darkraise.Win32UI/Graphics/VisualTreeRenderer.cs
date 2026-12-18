@@ -192,14 +192,14 @@ internal static class VisualTreeRenderer
     /// The alpha the node's own paint bracket runs under: its <see cref="Control.Opacity"/> times the
     /// style's, dimmed once for disabled or read-only. Read-only dims through the SAME single opacity
     /// layer, one step lighter than disabled — else-if, not a second multiply, so disabled wins and the
-    /// two dims can never stack. The overlay layer re-applies this when it paints a hoisted decoration
+    /// two dims can never stack. A disabled control that paints its own disabled look takes neither. The overlay layer re-applies this when it paints a hoisted decoration
     /// outside that bracket, so both call sites must derive it here and nowhere else.
     /// </summary>
     private static float EffectiveOpacity(Control node, BoxStyle style)
     {
         float opacity = node.Opacity * style.Opacity;
         if (!node.Enabled)
-            opacity *= ThemeTokens.DisabledOpacity;
+            opacity *= node.PaintsOwnDisabledLook ? 1f : ThemeTokens.DisabledOpacity;
         else if (node.IsReadOnlyVisual)
             opacity *= ThemeTokens.ReadOnlyOpacity;
         return opacity;

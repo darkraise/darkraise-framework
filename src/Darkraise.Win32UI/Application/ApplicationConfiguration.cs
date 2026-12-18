@@ -31,6 +31,9 @@ public class ApplicationConfiguration
     /// <summary>Initial selection tint — the hue of the selected row's fill (accent or neutral grey).</summary>
     public SelectionTint SelectionTint { get; set; } = SelectionTint.Accent;
 
+    /// <summary>Initial look of a disabled Primary button — dimmed like every other control, or neutral grey.</summary>
+    public DisabledPrimaryLook DisabledPrimaryLook { get; set; } = DisabledPrimaryLook.Dimmed;
+
     /// <summary>Initial visual preset. A saved theme, when <see cref="PersistTheme"/> is on, wins over it.</summary>
     public ThemePreset Preset { get; set; } = ThemePreset.Default;
 

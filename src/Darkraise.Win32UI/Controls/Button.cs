@@ -394,6 +394,14 @@ public class Button : Control, IFrameTickable
 
     private bool PaintsPressed => IsPressed || _holdsPressed;
 
+    /// <summary>A disabled Primary button under <see cref="DisabledPrimaryLook.Neutral"/>. Custom colours are the
+    /// caller's own fill, not the accent, so they keep the dim.</summary>
+    internal override bool PaintsOwnDisabledLook =>
+        !Enabled
+        && Variant == ButtonVariant.Primary
+        && CustomColors is null
+        && Tokens.DisabledPrimaryLook == DisabledPrimaryLook.Neutral;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         var (bg, _, border) = GetColors();
@@ -430,7 +438,7 @@ public class Button : Control, IFrameTickable
     // A Primary, Destructive or Warning fill is its own ring colour, so the flush ring would vanish into it and leave
     // only the faint halo; these take the on-colour inner ring instead.
     private ColorSet? RingFill =>
-        CustomColors is not null
+        CustomColors is not null || PaintsOwnDisabledLook
             ? null
             : Variant switch
             {
@@ -566,7 +574,9 @@ public class Button : Control, IFrameTickable
 
         // The label keeps the button's own foreground; only the glyph (and the ▾ beside it) takes the
         // override, so a coloured icon never drags the text off the variant's contrast ladder with it.
-        var iconFg = _iconColor ?? fg;
+        // The neutral disabled look has no dim to mute an override with, so it takes none.
+        bool ownDisabledLook = PaintsOwnDisabledLook;
+        var iconFg = ownDisabledLook ? fg : _iconColor ?? fg;
         if (hasIcon)
         {
             if (_customIcon is { } custom)
@@ -578,7 +588,7 @@ public class Button : Control, IFrameTickable
             PaintChevron(ctx, chevronX, chevronY, iconFg);
         if (hasText)
         {
-            var textFg = _textColor is { } textColor ? ResolveColor(textColor) : fg;
+            var textFg = _textColor is { } textColor && !ownDisabledLook ? ResolveColor(textColor) : fg;
             ThemeRenderer.DrawText(ctx, Text, textFg, textX, textY, tw + 1, th + 1, fontSize, weight, trim: TrimText);
         }
     }
@@ -596,6 +606,10 @@ public class Button : Control, IFrameTickable
                 (Color?)Tokens.Border
             );
         }
+
+        // Ahead of the hover and pressed fills: a button disabled mid-press keeps IsPressed until the release.
+        if (PaintsOwnDisabledLook)
+            return (Tokens.Surface2, Tokens.ForegroundMuted, Tokens.BorderHover);
 
         var (bg, fg, border) = Variant switch
         {
@@ -690,13 +704,14 @@ public class Button : Control, IFrameTickable
     /// <see cref="RestBorder"/> already hands Outline/Secondary a real border for the -1px overlap to
     /// collapse into the shared divider, Ghost has no fill for a hairline to sit on, and a
     /// <see cref="CustomColors"/> segment borrows <c>Tokens.Border</c> in <see cref="GetColors"/> for
-    /// the same reason Outline does. Derived from the variant's own on-color
+    /// the same reason Outline does. A neutral disabled Primary (<see cref="PaintsOwnDisabledLook"/>) has a
+    /// border too, which is its divider at full strength. Derived from the variant's own on-color
     /// (<see cref="Theming.ColorSet.Foreground"/>), which the palette resolves to the maximum-contrast
     /// pole for that fill — near-white over dark fills, near-black over light ones — so the seam reads
     /// on all three variants under every theme and accent preset without its own token.
     /// </summary>
     internal Color? GroupSeamColor =>
-        CustomColors is not null
+        CustomColors is not null || PaintsOwnDisabledLook
             ? null
             : Variant switch
             {

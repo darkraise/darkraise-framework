@@ -51,6 +51,34 @@ public class Tooltip : Popover
     public bool FollowCursor { get; set; }
 
     /// <summary>
+    /// When true, the tooltip also shows while <see cref="Popover.Target"/> is disabled, to say why it is. The target
+    /// itself still gets no hover, press or click. The tip goes when the target is enabled under the pointer, and
+    /// always waits the full <see cref="OpenDelay"/>. Default false.
+    /// </summary>
+    public bool ShowWhenDisabled
+    {
+        get => _showWhenDisabled;
+        set
+        {
+            if (_showWhenDisabled == value)
+                return;
+            _showWhenDisabled = value;
+            if (Target is not { } target)
+                return;
+            if (value)
+            {
+                ListenWhileDisabled(target);
+                return;
+            }
+            StopListeningWhileDisabled(target);
+            if (!target.Enabled)
+                CancelHover(); // nothing would tell the tip that the pointer left
+        }
+    }
+
+    private bool _showWhenDisabled;
+
+    /// <summary>
     /// Grace period (ms) after the pointer leaves the trigger during which the popup stays open,
     /// crossable by moving the pointer into the popup content itself before it elapses (the
     /// <c>SpacingSm</c> gap between trigger and card). 0 (the default) short-circuits straight to the
@@ -115,6 +143,8 @@ public class Tooltip : Popover
         // Override the click-toggle behaviour from Popover with hover wiring.
         target.MouseEntered += OnTargetEntered;
         target.MouseExited += OnTargetExited;
+        if (ShowWhenDisabled)
+            ListenWhileDisabled(target);
         // A click is a real action (e.g. opening a popover on the same trigger),
         // so cancel any pending dwell and hide an open tip — otherwise the
         // deferred hover-open fires later and would sit on top of whatever the
@@ -126,6 +156,8 @@ public class Tooltip : Popover
     {
         target.MouseEntered -= OnTargetEntered;
         target.MouseExited -= OnTargetExited;
+        if (ShowWhenDisabled)
+            StopListeningWhileDisabled(target);
         target.Click -= OnTargetClicked;
         // Without this, detaching mid-hover leaves the dwell shim ticking with
         // no MouseExited handler left to stop it — the tip would open later,
@@ -142,7 +174,39 @@ public class Tooltip : Popover
     /// </summary>
     internal void BeginHover() => OnTargetEntered();
 
-    private void OnTargetEntered()
+    private void OnTargetEntered() => EnterTarget(warm: true);
+
+    private void ListenWhileDisabled(Control target)
+    {
+        target.DisabledMouseEntered += OnDisabledTargetEntered;
+        target.DisabledMouseExited += OnDisabledTargetExited;
+    }
+
+    private void StopListeningWhileDisabled(Control target)
+    {
+        target.DisabledMouseEntered -= OnDisabledTargetEntered;
+        target.DisabledMouseExited -= OnDisabledTargetExited;
+    }
+
+    // Never warm: a click that disables its own button closed the tip a moment ago, and would re-open it at once.
+    private void OnDisabledTargetEntered() => EnterTarget(warm: false);
+
+    private void OnDisabledTargetExited()
+    {
+        if (Target is not { Enabled: true })
+        {
+            OnTargetExited();
+            return;
+        }
+        // Enabled under the pointer: what the tip says no longer holds, so it goes without a grace period, and the
+        // hover that starts now must not find the chain warm and bring it straight back.
+        bool wasOpen = IsOpen;
+        CancelHover();
+        if (wasOpen)
+            Volatile.Write(ref _lastWarmCloseTick, long.MinValue);
+    }
+
+    private void EnterTarget(bool warm)
     {
         if (_closeGracePending)
         {
@@ -154,7 +218,7 @@ public class Tooltip : Popover
         if (IsOpen)
             return;
 
-        StartDwell();
+        StartDwell(warm);
     }
 
     private void OnTargetExited()
@@ -171,9 +235,9 @@ public class Tooltip : Popover
 
     private void OnTargetClicked() => CancelHover();
 
-    private void StartDwell()
+    private void StartDwell(bool warm)
     {
-        if (ParticipatesInWarmChain && IsWithinWarmChainWindow())
+        if (warm && ParticipatesInWarmChain && IsWithinWarmChainWindow())
         {
             // Warm state (decision 3): an adjacent sibling opens with no dwell.
             OpenInstantly();

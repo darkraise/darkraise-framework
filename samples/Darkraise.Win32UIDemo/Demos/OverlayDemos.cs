@@ -271,6 +271,56 @@ internal static class OverlayDemos
 
         stack.Add(
             Section(
+                "On a disabled control",
+                """
+                var button = new Button
+                {
+                    Text = "Continue",
+                    Variant = ButtonVariant.Primary,
+                    Enabled = false,
+                };
+                new Tooltip
+                {
+                    Target = button,
+                    Text = "Resolve 2 conflicts first",
+                    Placement = PopoverPlacement.Bottom,
+                    ShowWhenDisabled = true,
+                };
+                """,
+                WrapRow(
+                    AttachTooltip(
+                        new Button
+                        {
+                            Text = "Continue",
+                            Variant = ButtonVariant.Primary,
+                            Enabled = false,
+                        },
+                        "Resolve 2 conflicts first",
+                        PopoverPlacement.Bottom,
+                        showWhenDisabled: true
+                    ),
+                    AttachTooltip(
+                        new Button
+                        {
+                            Text = "No tip while disabled",
+                            Variant = ButtonVariant.Secondary,
+                            Enabled = false,
+                        },
+                        "Only shows once the button is enabled",
+                        PopoverPlacement.Bottom
+                    )
+                ),
+                new Label
+                {
+                    Text = "ShowWhenDisabled says why a control is disabled. The control still takes no hover, press or click.",
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Rich tooltip",
                 """
                 var brush = new Button { Icon = IconKind.Brush, Variant = ButtonVariant.Ghost };
@@ -319,7 +369,8 @@ internal static class OverlayDemos
         PopoverPlacement placement,
         System.TimeSpan? delay = null,
         bool anchorToCursor = true,
-        bool followCursor = false
+        bool followCursor = false,
+        bool showWhenDisabled = false
     )
     {
         var tip = new Tooltip
@@ -329,6 +380,7 @@ internal static class OverlayDemos
             Placement = placement,
             AnchorToCursor = anchorToCursor,
             FollowCursor = followCursor,
+            ShowWhenDisabled = showWhenDisabled,
         };
         if (delay is { } d)
             tip.OpenDelay = d;

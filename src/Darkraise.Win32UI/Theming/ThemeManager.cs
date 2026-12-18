@@ -50,6 +50,10 @@ public static class ThemeManager
     /// Persisted through <see cref="ThemeState.SelectionTint"/>.</summary>
     public static SelectionTint SelectionTint { get; private set; } = SelectionTint.Accent;
 
+    /// <summary>How a disabled Primary button looks: dimmed like every other control (the default) or neutral grey.
+    /// Persisted through <see cref="ThemeState.DisabledPrimaryLook"/>.</summary>
+    public static DisabledPrimaryLook DisabledPrimaryLook { get; private set; } = DisabledPrimaryLook.Dimmed;
+
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
     private static SurfaceTokens? _customSurface;
@@ -79,7 +83,8 @@ public static class ThemeManager
         int windowBorderIntensity = 2,
         bool accentTitleBar = false,
         Density density = Density.Comfortable,
-        SelectionTint selectionTint = SelectionTint.Accent
+        SelectionTint selectionTint = SelectionTint.Accent,
+        DisabledPrimaryLook disabledPrimaryLook = DisabledPrimaryLook.Dimmed
     )
     {
         Theme = theme;
@@ -94,6 +99,7 @@ public static class ThemeManager
         WindowBorderIntensity = Math.Clamp(windowBorderIntensity, 1, 4);
         AccentTitleBar = accentTitleBar;
         SelectionTint = selectionTint;
+        DisabledPrimaryLook = disabledPrimaryLook;
         FontFamilyOverride = null;
         _customAccentBase = null;
         _customAccentForeground = null;
@@ -101,8 +107,8 @@ public static class ThemeManager
         RebuildTokens();
     }
 
-    /// <summary>Read the eight persistable axes, the selection tint and the font family override into a fresh
-    /// <see cref="ThemeState"/>. Clamps a Custom surface to Neutral (custom surface tokens are not
+    /// <summary>Read the eight persistable axes, the selection tint, the disabled Primary look and the font family
+    /// override into a fresh <see cref="ThemeState"/>. Clamps a Custom surface to Neutral (custom surface tokens are not
     /// persistable).</summary>
     public static ThemeState CaptureState() =>
         new()
@@ -118,10 +124,11 @@ public static class ThemeManager
             Density = Density,
             FontFamily = FontFamilyOverride,
             SelectionTint = SelectionTint,
+            DisabledPrimaryLook = DisabledPrimaryLook,
         };
 
-    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes, the selection tint and the font family override
-    /// in one shot. Mirrors
+    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes, the selection tint, the disabled Primary
+    /// look and the font family override in one shot. Mirrors
     /// <see cref="Initialize"/> (sets Style from the preset, clears custom overrides, clamps intensity),
     /// resolves <see cref="ThemeMode.System"/> to the OS theme, and rebuilds tokens. Raises
     /// <see cref="TokensChanged"/> unless <paramref name="notify"/> is explicitly false — a runtime
@@ -148,6 +155,7 @@ public static class ThemeManager
         AccentTitleBar = state.AccentTitleBar;
         Density = state.Density;
         SelectionTint = state.SelectionTint;
+        DisabledPrimaryLook = state.DisabledPrimaryLook;
         // Persisted, unlike the custom accent and surface nulled below: clearing it here would drop the
         // user's font on every restart.
         FontFamilyOverride = string.IsNullOrWhiteSpace(state.FontFamily) ? null : state.FontFamily.Trim();
@@ -347,6 +355,15 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
+    /// <summary>Set how a disabled Primary button looks. Mirrors <see cref="SetRadius"/>: assign, rebuild,
+    /// notify.</summary>
+    public static void SetDisabledPrimaryLook(DisabledPrimaryLook look)
+    {
+        DisabledPrimaryLook = look;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
     /// <summary>Maps the 1–4 intensity level to an accent-blend ratio: 0, 1/3, 2/3, 1 (0/33/66/100%).</summary>
     private static float IntensityRatio(int level) => (level - 1) / 3f;
 
@@ -418,6 +435,7 @@ public static class ThemeManager
         {
             RadiusAxis = RadiusAxis,
             BackgroundStyle = effectiveBackground,
+            DisabledPrimaryLook = DisabledPrimaryLook,
             WindowBorderIntensity = WindowBorderIntensity,
             WindowBorderColor = windowBorderColor,
             AccentTitleBar = AccentTitleBar,

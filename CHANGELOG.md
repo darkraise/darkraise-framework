@@ -27,6 +27,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ThemeManager.Initialize`: `Neutral` makes `SelectionFill` the surface foreground at alpha 48 (a step above the hover
   fill) instead of the accent at alpha 36. No other token changes, `SelectionFillFor` included. Accent is the default and
   older saved themes load as Accent.
+- `DisabledPrimaryLook` (`Dimmed`, `Neutral`), with `ThemeManager.DisabledPrimaryLook`,
+  `ThemeManager.SetDisabledPrimaryLook`, `ThemeState.DisabledPrimaryLook`, `ApplicationConfiguration.DisabledPrimaryLook`,
+  `ThemeTokens.DisabledPrimaryLook` and an optional `disabledPrimaryLook` argument of `ThemeManager.Initialize`: `Neutral`
+  paints a disabled Primary button as `Surface2` with a `BorderHover` outline and a `ForegroundMuted` label and icon at
+  full opacity, instead of the accent at 45%, with the arrow cursor. No other variant or control changes. Dimmed is the
+  default and older saved themes load as Dimmed.
+- `Tooltip.ShowWhenDisabled` (default false): the tooltip also shows while its target is disabled, to say why. The target
+  still gets no hover, press or click, and the tip goes when the target is enabled, hidden or removed.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
   layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;
@@ -444,6 +452,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A control enabled while the pointer rests on it starts its hover at once, and one disabled there ends it (`IsHovered`,
+  `MouseEntered`, `MouseExited`), so its tooltip goes too; both waited for the pointer to leave and come back.
 - `CommitGraph` reveals the selected row again when its viewport shrinks (a pane docked below it, for instance), while the
   row was revealed by code or a key and neither a scroll nor another selection came since.
 - `StashInfo` takes a fifth positional argument, `Commit`.

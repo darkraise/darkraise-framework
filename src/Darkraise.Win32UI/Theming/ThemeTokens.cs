@@ -8,6 +8,10 @@ public record ThemeTokens
     public Radius RadiusAxis { get; init; } = Radius.Rounded;
     public BackgroundStyle BackgroundStyle { get; init; } = BackgroundStyle.Solid;
 
+    /// <summary>How a disabled Primary button looks; <see cref="DisabledOpacity"/> does not apply to one that is
+    /// <see cref="DisabledPrimaryLook.Neutral"/>.</summary>
+    public DisabledPrimaryLook DisabledPrimaryLook { get; init; } = DisabledPrimaryLook.Dimmed;
+
     // ── Window chrome axis values ──
     /// <summary>Raw window-border intensity level (1–4), for introspection.</summary>
     public int WindowBorderIntensity { get; init; } = 2;

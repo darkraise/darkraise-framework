@@ -124,7 +124,10 @@ public abstract partial class Control : IDisposable
                 RegisterTickIfRequested(value);
             }
             else if (previous is not null)
+            {
                 ReleaseTickRegistration();
+                previous.InputRouter?.DisabledHoverMayBeLost();
+            }
         }
     }
 
@@ -473,7 +476,10 @@ public abstract partial class Control : IDisposable
         _visible = value;
         (Parent as ContainerControl)?.InvalidatePaintSummary();
         if (!value)
+        {
             OwnerWindow?.InputRouter?.FocusMayBeLost();
+            OwnerWindow?.InputRouter?.DisabledHoverMayBeLost();
+        }
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
@@ -507,6 +513,7 @@ public abstract partial class Control : IDisposable
             if (!value)
                 OnDisabled();
             OnEnabledChanged();
+            OwnerWindow?.InputRouter?.HoveredEnabledChanged(this);
         }
     }
 
@@ -533,6 +540,13 @@ public abstract partial class Control : IDisposable
     /// never stack). Defaults to false, so every existing control is unchanged; each control opts in for itself.
     /// </summary>
     protected internal virtual bool IsReadOnlyVisual => false;
+
+    /// <summary>
+    /// Whether this control, disabled, paints colours of its own for that state, so the renderer leaves out the
+    /// <see cref="ThemeTokens.DisabledOpacity"/> dim. A dimmed disabled ancestor still dims it with the rest of
+    /// its subtree.
+    /// </summary>
+    internal virtual bool PaintsOwnDisabledLook => false;
 
     /// <summary>
     /// Alpha multiplier applied when this control (and its descendants) are painted.
@@ -858,6 +872,10 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public CursorType Cursor { get; set; } = CursorType.Arrow;
 
+    /// <summary>The cursor a host shows over this control: <see cref="Cursor"/>, but the arrow while it paints its own
+    /// disabled look, since a hand would promise a click.</summary>
+    internal CursorType HoverCursor => PaintsOwnDisabledLook ? CursorType.Arrow : Cursor;
+
     /// <summary>Custom cursor for this control; wins over <see cref="Cursor"/> when non-null. FX-08.</summary>
     public CustomCursor? CustomCursor { get; set; }
 
@@ -876,6 +894,43 @@ public abstract partial class Control : IDisposable
 
     /// <summary>Fired when the cursor leaves the control's hit area.</summary>
     public event Action? MouseExited;
+
+    // Beside the controls rather than in fields of each: only a target of a tooltip with ShowWhenDisabled has an entry.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, DisabledHover> DisabledHovers = [];
+
+    private sealed class DisabledHover
+    {
+        public Action? Entered;
+        public Action? Exited;
+    }
+
+    /// <summary>Raised when the pointer comes onto this control while it is disabled. A disabled control gets no
+    /// <see cref="MouseEntered"/>; this is for a <see cref="Tooltip"/> that says why it is disabled.</summary>
+    internal event Action DisabledMouseEntered
+    {
+        add => DisabledHovers.GetOrCreateValue(this).Entered += value;
+        remove => DisabledHovers.GetOrCreateValue(this).Entered -= value;
+    }
+
+    /// <summary>Counterpart of <see cref="DisabledMouseEntered"/>: the pointer left, or the control was enabled, hidden
+    /// or taken out of the tree under it. May be raised again after it was already left.</summary>
+    internal event Action DisabledMouseExited
+    {
+        add => DisabledHovers.GetOrCreateValue(this).Exited += value;
+        remove => DisabledHovers.GetOrCreateValue(this).Exited -= value;
+    }
+
+    internal void RaiseDisabledMouseEntered()
+    {
+        if (DisabledHovers.TryGetValue(this, out var hover))
+            hover.Entered?.Invoke();
+    }
+
+    internal void RaiseDisabledMouseExited()
+    {
+        if (DisabledHovers.TryGetValue(this, out var hover))
+            hover.Exited?.Invoke();
+    }
 
     // ── Box Model ──
 

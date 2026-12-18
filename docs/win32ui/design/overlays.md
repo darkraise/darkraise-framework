@@ -42,8 +42,9 @@ must read to proceed (put it in the layout), or for actions (use Popover). Every
 The tooltip surface itself is inert — it has no hover, pressed, focus, selected, invalid, or busy states and must be
 hit-test transparent so it never steals the pointer. The states that matter belong to the *trigger*:
 - Trigger rest → no tooltip. Dwell 500ms → open.
-- Trigger disabled → tooltip still shows (this is the sanctioned way to explain a disabled control); text stays full
-  `Foreground`, never dimmed to 45%.
+- Trigger disabled → no tooltip, unless it sets `Tooltip.ShowWhenDisabled` (the sanctioned way to explain a disabled
+  control): then the full dwell opens it, text stays full `Foreground`, never dimmed to 45%, and it goes when the trigger
+  is enabled. The trigger itself still gets no hover, press or click.
 - Trigger clicked → tooltip hides instantly (0ms) and the dwell resets, so it never sits on top of what the click opened.
 - Warm state: after one tooltip has shown, moving to an adjacent tooltipped sibling within 300ms opens the next tip
   with no dwell — scrubbing along a toolbar reads each label without 500ms per button.
@@ -72,7 +73,7 @@ visible label verbatim on the same control — add information or omit the toolt
 
 ### Do / Don't
 - **Do** keep one tooltip visible at a time, system-wide. **Don't** let a submenu, popover, and tooltip stack tips.
-- **Do** show tooltips on disabled controls explaining why. **Don't** dim tooltip text because the trigger is disabled.
+- **Do** show tooltips on disabled controls explaining why (`ShowWhenDisabled`). **Don't** dim tooltip text because the trigger is disabled.
 - **Do** include the shortcut for every command with one. **Don't** render the shortcut as a `Kbd` cap inside a tooltip.
 - **Do** hide instantly on pointer-leave or click. **Don't** fade out slowly and trail the cursor across other controls.
 

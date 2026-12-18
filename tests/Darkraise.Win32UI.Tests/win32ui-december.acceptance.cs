@@ -138,6 +138,7 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
                     "accentTitleBar",
                     "backgroundStyle",
                     "density",
+                    "disabledPrimaryLook", // EP-12: the disabled Primary button's look, Dimmed unless set
                     "fontFamily",
                     "mode",
                     "preset",
