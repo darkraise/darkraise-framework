@@ -1,4 +1,4 @@
-# Imaging wave A handoff 58 — 2026-12-18
+# Imaging wave A handoff 59 — 2026-12-18
 
 - Build the four epic plans in order on `feat/imaging-wave-a` in this worktree; never push, never merge (wave plan D4).
 - Mark each phase in both the wave plan and the epic plan; build decisions go in the epic plan's Log (D2).
@@ -10,20 +10,24 @@
 ## Where things are
 
 - `/root/repositories/darkraise-framework-imaging`, branch `feat/imaging-wave-a`, head: this note's commit, after
-  `30cc73410` (shaping phase 2); nothing pushed.
-- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-39 done. AVIF, HEIC and JPEG XL each have a
+  `e984c5b3c` (shaping phase 3); nothing pushed.
+- Wave plan `docs/dforge/plans/2026-12-16-imaging-wave-a.md`: phases 1-40 done. AVIF, HEIC and JPEG XL each have a
   verify report and stay open until the owner accepts it.
-- Shaping plan `docs/dforge/plans/2026-12-16-text-shaping.md`: phases 1 (Corpora) and 2 (Unicode data) done.
-- Next: wave phase 40 = shaping phase 3 (Bidi): UAX #9 written from the specification in `Text/Unicode/`
-  (`BidiParagraph.Split`, `BidiParagraph.Create`, `GetVisualRuns`, D3), `BidiConformanceTests` over
-  `conformance/unicode` (`BidiTest.txt`, `BidiCharacterTest.txt`, rows of 1,000 lines), `BidiScalingTests`,
-  `BidiSplitTests`, `BidiHandWrittenTests`.
-- Unicode data: `UnicodeProperties` (internal, `src/Darkraise/Text/Unicode/UnicodeProperties.cs`) gives every property
-  the bidi algorithm needs: `GetBidiClass`, `GetBracketType`, `TryGetPairedBracket`, `TryGetMirror`, `IsBidiMirrored`,
-  and `TryDecompose` for BD16's canonical equivalents (U+2329/U+232A decompose to U+3008/U+3009). Enums with UCD short
-  names in `UnicodePropertyValues.cs`.
-- Tables come from `python3 tools/unicode/generate.py` (inputs under `tools/unicode`, pinned in `inputs.json`); never
-  edit `*.g.cs` by hand.
+- Shaping plan `docs/dforge/plans/2026-12-16-text-shaping.md`: phases 1 (Corpora), 2 (Unicode data) and 3 (Bidi) done.
+- Next: wave phase 41 = shaping phase 4 (Graphemes, line breaks, script runs): D4, written from UAX #29, #14 and #24 in
+  `Text/Unicode/` (`Graphemes.Enumerate`, `LineBreaks.Enumerate` giving `LineBreakOpportunity(int Index, bool
+  Mandatory)`, `ScriptRuns.Enumerate`), each an allocation-free enumerator with a `CancellationToken` checked every
+  4,096 code units; `GraphemeConformanceTests` and `LineBreakConformanceTests` over `conformance/unicode`
+  (`GraphemeBreakTest.txt`, `LineBreakTest.txt`, rows of 1,000 lines), `ScriptRunTests`, `UnicodeScalingTests`.
+- Unicode data: `UnicodeProperties` (internal) gives `GetLineBreakClass`, `IsEastAsianWide`, `IsUnassignedPictographic`,
+  `GetGraphemeClusterBreak`, `GetIndicConjunctBreak`, `IsExtendedPictographic`, `GetScript`, `GetScriptExtensions`,
+  `GetGeneralCategory`; enums with UCD short names in `UnicodePropertyValues.cs`. Tables come from
+  `python3 tools/unicode/generate.py`; never edit `*.g.cs` by hand.
+- Bidi (phase 3): `BidiParagraph` (`Split`, `Create`, `Levels`, `GetVisualRuns`, `TryGetMirror`), `BidiRun`,
+  `BidiDirection`, `TextRange(Start, Length)` (public, meant for the later enumerators too); the algorithm is the
+  internal `BidiResolver` on code points, L2 is `BidiReordering`. `BidiConformanceTests` holds the conformance-row
+  pattern phase 4 can copy: pinned data-line counts, `TheoryDataRow<int>` rows of 1,000, `MetadataCorpus.SourceAvailability`
+  for the skip or fail, first 20 failures reported.
 - Caches: HarfBuzz 11.4.5's release archive is
   `~/.cache/darkraise-conformance/0f052eb4ab01d8bae98ba971c954becb32be57d7250f18af343b1d27892e03fa-harfbuzz-11.4.5.tar.xz`;
   later shaper phases read its sources with `tar -xJf … --wildcards 'harfbuzz-11.4.5/src/hb-ot-*'` into the scratchpad.
@@ -32,36 +36,38 @@
 ## Commands
 
 ```bash
-DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core -c Release "FullyQualifiedName~Unicode.Bidi"   # phase 3's Check
-DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core -c Release "FullyQualifiedName~Unicode"
+DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core -c Release "FullyQualifiedName~Unicode"   # phase 4's Check
+DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core -c Release "FullyQualifiedName~Unicode.Bidi"
 python3 tools/unicode/generate.py            # rewrite the tables; --out DIR to compare
 timeout 900 python3 tools/tool-tests.py --jobs 4 tools/tests/test_unicode_generate.py
 git lfs pull --include "tests/assets/verification/conformance/unicode/**,tests/assets/verification/conformance/shaping/**"
+csharpier format <files>
 ```
 
 ## Done and checked
 
-- Shaping phase 2 (`30cc73410`): `tools/unicode/generate.py`, `inputs.json`, seventeen UCD files and three `ms-use`
-  files with their licences; `Text/Unicode/` (`.editorconfig`, README, `UnicodeScript.g.cs`, `UnicodeProperties`,
-  `ScriptExtensions`, the enums, `Data/*.g.cs`, 138,219 bytes); `UnicodePropertyTests` (every code point against the
-  files), `UnicodeDataSizeTests`, `UnicodeLayeringTests`; two AOT checks (212 → 214 in the four workflow lines and
-  `CheckRegistryTests`); `PortedFileHeaderTests` rows; notices. Checked: tool test 9 of 9; Release run of
-  `Unicode|Darkraise.Tests.Aot|PortedFileHeader` 316 of 317 (the known `ModuleGuardTests` failure), the Unicode
-  namespace alone 25 of 25, the new checks under the JIT included.
-- USE and Indic tables equal HarfBuzz 11.4.5's at all 1,114,112 code points; HarfBuzz's vowel generator reproduces its
-  file from the committed inputs; the derived Full_Composition_Exclusion equals `DerivedNormalizationProps.txt`
-  (each checked once in the scratchpad; the shaping plan's Log).
+- Shaping phase 3 (`e984c5b3c`): UAX #9 in `Text/Unicode/` (P1-P3, X1-X10, W1-W7, N0-N2, I1-I2, L1-L2, L4 through
+  `TryGetMirror`); `BidiConformanceTests` (every line of both files, 492 rows), `BidiSplitTests` (P1, and exactly the
+  seven Bidi_Class B characters split, checked against `DerivedBidiClass.txt`), `BidiHandWrittenTests` (Adlam and
+  Hanifi Rohingya, lone surrogates, several lines, L1 with BN and isolates, arguments, cancellation),
+  `BidiScalingTests` (constant 96, worst measured 80); README section; the `Text/Unicode` AOT check also reorders one
+  paragraph. Checked: Release `Unicode.Bidi` 617 of 617 after formatting; `Unicode|Darkraise.Tests.Aot|PortedFileHeader`
+  933 of 934 (the known `ModuleGuardTests` failure).
+- Shaping phase 2 (`30cc73410`): Unicode 16.0 tables and properties, checked as handoff 58 recorded (tool test 9 of
+  9, every code point against the files).
 
 ## Not verified
 
-- `darkraise-aot` was not published with NativeAOT here: the two Unicode checks ran under the JIT only. The push run's
-  `aot-app` job, or phase 13's local publish, runs them natively.
+- `darkraise-aot` was not published with NativeAOT here: the `Text/Unicode` checks (bidi included) ran under the JIT
+  only. The push run's `aot-app` job, or phase 13's local publish, runs them natively.
 - `shaping_generate.py` still has no tool test of its own: add `tools/tests/test_shaping_generate.py` (option, feature
   and expectation parsing, `derive_exclusion`, `categorize`, `script_tags`, the committed corpus against the pins) in a
   later phase.
 - Two runs of `generate.py shaping` giving the same bytes was not run; the counts were the same over four runs.
 - The shaping case `group`s rest on reachable lookups, a superset of those HarfBuzz applies; a later phase whose
   group's theory fails on a case that needs later work fixes the generator and the pinned counts with a Log line.
+- Shard time: the bidi rows add to the push run's `Test (4/4)` step (each BidiTest row takes a few ms; the whole
+  Unicode namespace ran in seconds here); measured only in Verify against the 281 s bound.
 
 ## Gaps against the ask
 
@@ -77,11 +83,15 @@ git lfs pull --include "tests/assets/verification/conformance/unicode/**,tests/a
 - Known failures: `CodecRegistryResolutionTests.Detect_IsContentOnlyAndAsksOnlyDecoders` and
   `ModuleGuardTests.Every_module_folder_has_a_check` (`Models/Editing`).
 - A new AOT check raises five counts: four `--minimum-expected-checks` lines and `CheckRegistryTests` line 202.
-- The test project runs CA1859 as an error: a private method returning a `Dictionary` must say so.
+- The test project runs CA1859 as an error: a private method or `Lazy` returning a `List` must say `List`.
+- In `src/Darkraise`, CS0419 is an error: an internal overload with the public method's name makes its `<see cref>`
+  ambiguous, so give internal variants their own names (`CreateCounting`, `GetVisualRunsCounting`).
+- Count a Unicode test file's data lines in the test itself, not with a shell grep: a grep pattern undercounted
+  `BidiTest.txt` by one.
 - `docs/dforge` needs `git add -f`; commit with explicit paths and check `git show --stat HEAD`.
 - `fd` is not installed. Use `rg --files` or `find`.
 - `tools/lfs-pointers.py --gate commit` lists the vorbis references as pointers in this checkout; that predates the run.
 
 ## Next
 
-1. Read the shaping plan's D3 and phase 3, then build phase 3 (Bidi) and run its Check.
+1. Read the shaping plan's D4 and phase 4, then build phase 4 (graphemes, line breaks, script runs) and run its Check.
