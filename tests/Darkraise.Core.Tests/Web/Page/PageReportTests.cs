@@ -25,6 +25,70 @@ public sealed class PageReportTests
         new(PageIssueSeverity.NotShown, kind, message, location, count);
 
     [Fact]
+    public void An_inline_style_issue_counts_once_per_element_and_not_again_on_a_restyle()
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write(
+            "page.html",
+            "<style>p:hover { color: red }</style>"
+                + string.Concat(Enumerable.Repeat("<p style='float: left'>A</p>", 3))
+                + "<p style='color: blue; float: left'>B</p>"
+        );
+        (WebPage page, WebLoadResult result) = WebPages.Load(new ManualWebHost(), path);
+        using (page)
+        {
+            Assert.True(result.IsLoaded);
+            page.Update();
+            page.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, 5, 5));
+            page.Update();
+            PageReportItem item = Assert.Single(page.Report.Items, i => i.Message == "Unsupported property float.");
+            Assert.Equal(4, item.Count);
+            Assert.Equal("page.html:1:38", item.Location);
+        }
+    }
+
+    // report-worst.html lists the forty issues it was written to cause in its opening comment (the viewer's
+    // issues-worst state): the engine's report holds those forty and no other.
+    [Fact]
+    public void The_worst_case_page_reports_the_forty_issues_its_comment_lists()
+    {
+        string path = RepositoryFiles.Path("tests/assets/verification/webview/pages/report-worst.html");
+        string comment = File.ReadAllText(path).Split("<!--", 2)[1].Split("-->", 2)[0];
+        Dictionary<string, int> listed = comment
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0 && char.IsAsciiDigit(line[0]))
+            .GroupBy(line => line.Split(' ', 3)[1])
+            .ToDictionary(group => group.Key, group => group.Count());
+        Assert.Equal(40, listed.Values.Sum());
+
+        (WebPage page, WebLoadResult result) = WebPages.Load(new ManualWebHost(), path);
+        using (page)
+        {
+            Assert.True(result.IsLoaded);
+            page.Update();
+            PageReportItem[] shown = [.. page.Report.Items.Where(item => item.Severity == PageIssueSeverity.NotShown)];
+            string all = string.Join("\n", shown.Select(item => $"{item.Kind} {item.Message} x{item.Count}"));
+            Assert.True(shown.Length == 40, all);
+            // The comment's SVG line is the HTML kind: SVG text is an element the renderer does not draw.
+            Dictionary<string, int> reported = shown
+                .GroupBy(item =>
+                    item.Kind switch
+                    {
+                        PageIssueKind.Css => "CSS",
+                        PageIssueKind.Html => "HTML",
+                        _ => item.Kind.ToString(),
+                    }
+                )
+                .ToDictionary(group => group.Key, group => group.Count());
+            listed["HTML"] += listed.Remove("SVG", out int svg) ? svg : 0;
+            Assert.Equal(listed.OrderBy(pair => pair.Key), reported.OrderBy(pair => pair.Key));
+            Assert.Contains(shown, item => item.Count > 999);
+            Assert.Contains(shown, item => item.Kind == PageIssueKind.File && item.Message.Length > 200);
+        }
+    }
+
+    [Fact]
     public void Css_issues_carry_their_kind_severity_and_location()
     {
         using var folder = new TempFolder();

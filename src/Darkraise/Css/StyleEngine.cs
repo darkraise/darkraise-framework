@@ -61,6 +61,11 @@ public sealed class StyleEngine : IDisposable
         ReferenceEqualityComparer.Instance
     );
     private readonly Dictionary<string, DeclarationBlock> _attributeBlocks = new(StringComparer.Ordinal);
+
+    // The issues each cached style attribute's declarations raise, and the elements whose style attribute has been
+    // counted: an issue counts once per element carrying it, however often a restyle reads the cached block.
+    private readonly Dictionary<string, List<(CssIssueKind Kind, string Subject)>> _attributeIssues = new(StringComparer.Ordinal);
+    private readonly HashSet<HtmlElement> _countedStyles = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ShareKey, ComputedStyle> _shared = [];
     private readonly HashSet<HtmlElement> _dirty = new(ReferenceEqualityComparer.Instance);
     private readonly List<CascadeRule> _candidates = [];
@@ -482,11 +487,19 @@ public sealed class StyleEngine : IDisposable
         if (element.GetAttributeValue("style") is not { Length: > 0 } text)
             return null;
         HtmlSourcePosition at = element.SourcePosition;
-        return AttributeBlock(
-            "s:" + text,
+        string key = "s:" + text;
+        var location = new CssIssueLocation(null, at.Line, at.Column);
+        DeclarationBlock block = AttributeBlock(
+            key,
             () => CssParser.ParseDeclarationList(text, CssLimits.Default, CancellationToken.None),
-            new CssIssueLocation(null, at.Line, at.Column)
+            location
         );
+        if (_countedStyles.Add(element) && _attributeIssues.TryGetValue(key, out var issues))
+        {
+            foreach ((CssIssueKind kind, string subject) in issues)
+                _issues.Add(kind, subject, location);
+        }
+        return block;
     }
 
     // HTML §15.4.3: width and height on images, media, tables and cells map to the dimension properties, and an
@@ -591,13 +604,19 @@ public sealed class StyleEngine : IDisposable
         if (_attributeBlocks.TryGetValue(key, out DeclarationBlock? block))
             return block;
         if (_attributeBlocks.Count >= 4096)
+        {
             _attributeBlocks.Clear();
+            _attributeIssues.Clear();
+        }
+        List<(CssIssueKind, string)>? issues = key.StartsWith('s') ? [] : null;
         block = DeclarationReader.Read(
             parse(),
             keyframe: false,
-            key.StartsWith('s') ? (kind, subject, _) => _issues.Add(kind, subject, location) : null,
+            issues is null ? null : (kind, subject, _) => issues.Add((kind, subject)),
             _ => location
         );
+        if (issues is { Count: > 0 })
+            _attributeIssues[key] = issues;
         _attributeBlocks[key] = block;
         return block;
     }
@@ -606,6 +625,8 @@ public sealed class StyleEngine : IDisposable
     {
         _issues.Clear();
         _attributeBlocks.Clear();
+        _attributeIssues.Clear();
+        _countedStyles.Clear();
         var sheets = new List<CssSheetInput> { new(UserAgentSheet.Value, CssOrigin.UserAgent, MediaQueryList.All, null, 0, 0) };
         var seen = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
         if (_document.DocumentElement is { } root)
