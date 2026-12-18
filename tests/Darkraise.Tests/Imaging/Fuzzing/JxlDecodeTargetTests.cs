@@ -161,6 +161,9 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
     [Trait("Category", "Timing")]
     public void Worst_seed_runs_within_the_bound()
     {
+        // A fuzzing process decodes many inputs, so its code is already compiled and tiered up; a lone first decode
+        // here would time the JIT as well.
+        RunWorstSeed();
         var (_, time) = RunWorstSeed();
         Assert.SkipWhen(
             typeof(JpegXlCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
