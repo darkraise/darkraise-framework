@@ -1,3 +1,4 @@
+using System.Numerics;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -72,7 +73,8 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         uint outer = context.SaveState();
         try
         {
-            context.Scale(zoom, zoom);
+            // Inside the transform in force: IDrawingContext.Scale applies outside it and would scale the control's position.
+            context.MultiplyTransform(Matrix3x2.CreateScale(zoom));
             var groups = new Stack<Group>();
             FindLastScrollGroups(list);
             for (int i = 0; i < list.Items.Count; i++)

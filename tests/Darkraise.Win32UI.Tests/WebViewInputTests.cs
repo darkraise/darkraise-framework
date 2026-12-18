@@ -254,6 +254,24 @@ public sealed class WebViewInputTests
     }
 
     [Fact]
+    public void A_zoomed_page_is_painted_at_the_controls_place_in_its_window()
+    {
+        using var web = new WebViewHarness().Load("<div style='background:rgb(255,0,0);width:40px;height:20px'></div>");
+        web.View.Zoom = 1.5;
+        web.Settle();
+
+        var context = new RecordingDrawingContext();
+        context.Translate(100, 50);
+        web.View.OnPaintContent(context, new Rectangle(10, 20, 400, 300));
+
+        RecordingDrawingContext.RecordedRect box = Assert.Single(
+            context.Rects,
+            r => r.Color == new Darkraise.Win32UI.Graphics.Color(255, 0, 0)
+        );
+        Assert.Equal((110f, 70f), (box.X, box.Y));
+    }
+
+    [Fact]
     public void Shift_tab_leaves_backwards_from_the_first_element()
     {
         using var web = new WebViewHarness().Load("<button id=one>One</button>");
@@ -402,7 +420,7 @@ public sealed class WebViewInputTests
 
         web.View.OnPaintContent(context, web.View.LocalContentBox());
 
-        Assert.Contains(context.Rects, r => r.Color == new Color(255, 0, 0));
+        Assert.Contains(context.Rects, r => r.Color == new Darkraise.Win32UI.Graphics.Color(255, 0, 0));
     }
 
     [Fact]
