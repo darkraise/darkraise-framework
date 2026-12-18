@@ -23,6 +23,9 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
     private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan SettleStep = TimeSpan.FromMilliseconds(100);
 
+    // The view shows a scrollbar for a second after its box scrolls; Chrome's captures hide scrollbars.
+    private static readonly TimeSpan ScrollbarsHide = TimeSpan.FromMilliseconds(1200);
+
     private ViewerScreen? _screen;
 
     protected override void ConfigureServices(IServiceRegistry services) { }
@@ -85,6 +88,7 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
                         throw new InvalidOperationException($"{scenario}: {problem}");
                     await Task.Delay(SettleStep);
                 }
+                await Task.Delay(ScrollbarsHide);
             }
             await SettleAsync(page);
 
