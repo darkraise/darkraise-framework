@@ -340,6 +340,8 @@ def main(argv):
         return 2
     args = parser.parse_args(argv)
     if args.command == "pages":
+        # Git Bash's `read` keeps a carriage return, so the list ends its lines with LF on Windows too.
+        sys.stdout.reconfigure(newline="\n")
         for name in dict.fromkeys(f"{v.page}.html" for v in static_variants()):
             print(name)
         return 0
