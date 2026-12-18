@@ -690,6 +690,48 @@
       "passCriteriaRef": "conformance/fonts"
     },
     {
+      "id": "conformance.unicode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R37"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/unicode/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "shaping_generate.py --unicode: BidiTest.txt, BidiCharacterTest.txt, LineBreakTest.txt and GraphemeBreakTest.txt of Unicode 16.0.0 (Unicode License v3), unchanged, pinned by URL and SHA-256 in source.json",
+      "passCriteriaRef": "conformance/unicode"
+    },
+    {
+      "id": "conformance.shaping",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R37"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/shaping/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "shaping_generate.py: one case per line of HarfBuzz 11.4.5's shaping tests (in-house, aots, text-rendering-tests) whose font has a confirmed licence (the aots and text-rendering-tests Apache-2.0 files, or OFL, CC0 or MIT in name records 13 and 14), and the system-font cases; expectations are HarfBuzz's, glyph names turned into ids and each case's shaper, lookup types and group computed with fontTools 4.69.1; exclusions.json lists the cases a portable API cannot run",
+      "passCriteriaRef": "conformance/shaping"
+    },
+    {
+      "id": "conformance.shaping-nightly",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R37"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/shaping-nightly/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "shaping_generate.py --nightly: the cases of HarfBuzz 11.4.5's in-house shaping tests whose fonts carry no licence the generator confirms; only source.json and cases.json are committed, and generate.py shaping-nightly --materialize copies each font from the pinned HarfBuzz release archive, checked by SHA-256",
+      "passCriteriaRef": "conformance/shaping"
+    },
+    {
       "id": "conformance.serving",
       "kind": "corpus",
       "requirementIds": [

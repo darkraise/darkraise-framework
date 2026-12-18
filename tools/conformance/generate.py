@@ -15,9 +15,9 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample, metadata, serving, fonts, the AVIF, HEVC, HEIC and JPEG XL corpora; kind "values") is
-written whole by its own generator script, which builds its pinned reference itself: no tool option applies, nothing
-is carried, and --verify compares the two directories byte for byte.
+A values corpus (icc, resample, metadata, serving, fonts, the AVIF, HEVC, HEIC, JPEG XL, shaping and unicode corpora;
+kind "values") is written whole by its own generator script, which builds its pinned reference itself: no tool option
+applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
@@ -162,6 +162,12 @@ FORMATS = {
     "metadata-rewrite": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--rewrite"]},
     "metadata-raw": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--raw"],
                      "materialize": ["--materialize-raw"]},
+    # The shaping corpora (the text shaping plan's D14): HarfBuzz 11.4.5's shaping tests and the Unicode 16.0.0 test
+    # files. The nightly set commits only source.json and cases.json; its fonts are copied from the pinned archive.
+    "shaping-nightly": {"kind": "values", "generator": "shaping_generate.py", "arguments": ["--nightly"],
+                        "materialize": ["--materialize-nightly"]},
+    "shaping": {"kind": "values", "generator": "shaping_generate.py"},
+    "unicode": {"kind": "values", "generator": "shaping_generate.py", "arguments": ["--unicode"]},
     # The serving corpus's references are written by ServingConformanceTests, not by its generator, so --verify
     # compares everything else.
     "serving": {"kind": "values", "generator": "serving_generate.py", "test_written": ["references/"]},
@@ -450,6 +456,9 @@ def main(argv):
                 paths = []
             # The suite's files are fetched by their pins; the commit set recompresses conformance/jpeg's JPEGs.
             if args.format == "jpeg-xl-full":
+                paths = []
+            # Its fonts come from the pinned HarfBuzz archive.
+            if args.format == "shaping-nightly":
                 paths = []
             if args.format == "jpeg-xl":
                 paths = [f"{corpus}/cases/**"] + run(

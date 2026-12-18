@@ -675,6 +675,81 @@ Conventions the readings follow:
 To regenerate, run `python3 tools/conformance/generate.py fonts --out <new dir>` (or dispatch `references=fonts`)
 and replace the directory's files with the result; `references=fonts:verify` compares byte for byte.
 
+## Unicode and shaping corpora
+
+The text shaping plan (`docs/dforge/plans/2026-12-16-text-shaping.md`, D14) checks its Unicode algorithms and its
+shaper against three values corpora in `generate.py`'s `FORMATS`, all written by `tools/conformance/shaping_generate.py`.
+
+```
+conformance/unicode/            (gate commit)
+  source.json                   Unicode 16.0.0, each file's URL and SHA-256 (git)
+  cases/*.txt                   BidiTest, BidiCharacterTest, LineBreakTest and GraphemeBreakTest, unchanged (LFS)
+  cases/licences/               the Unicode License v3 (LFS)
+conformance/shaping/            (gate commit)
+  source.json                   the HarfBuzz 11.4.5 release archive's URL, SHA-256 and commit, fontTools, the UCD files
+                                the generator reads, the licence texts, HarfBuzz's disabled test files, the running
+                                cases per group, the byte count and its 25 MB budget (git)
+  cases.json                    the fonts and the cases (git)
+  exclusions.json               the cases a portable API cannot run, each with its reason (git)
+  cases/<set>/<font>            the fonts with a confirmed licence (LFS)
+  cases/licences/               OFL 1.1, CC0 1.0, Apache 2.0 and fontTools' MIT texts, HarfBuzz's COPYING and the
+                                aots and text-rendering-tests licence files (LFS)
+conformance/shaping-nightly/    (gate nightly, storage generated)
+  source.json, cases.json       as above (git)
+  cases/<set>/<font>            copied from the pinned archive by --materialize, never committed
+```
+
+The generator reads `test/shape/data/{in-house,aots,text-rendering-tests}` from HarfBuzz's release archive and writes
+one case per `.tests` line (`@` lines are directives, `#` lines comments). A case goes into `shaping` when its font's
+licence is confirmed (`aots` and `text-rendering-tests` by their licence files, an in-house font by OFL, CC0, Apache or
+fontTools' MIT in name records 13 and 14) or when it names a system font; every other case goes into
+`shaping-nightly` (decision 1). Both are written from one pass over the archive, so their split agrees.
+
+`cases.json` holds `tolerances`, `groups`, `fonts` (each font's SHA-256, licence, archive member and, per face index,
+its table tags as fontTools lists them) and `cases`, one compact line each:
+
+- `id` is `<set>/<file stem>/<line>`, so the set, the `.tests` file and its line are the id's parts; the font is
+  `cases/<set>/<file name of fontPath>`, `fontPath` being the line's own path (absolute for a system font).
+- `options` is the line's hb-shape options as written; `args` holds those a shaper takes, parsed: `direction`,
+  `script`, `language`, `features` (`{tag, value, start, end}`, code-point indices, `end` exclusive, null for
+  unbounded), `variations` (`{tag, value}`, user coordinates), `fontSize`, `fontPtem`, `clusterLevel`, `bot`, `eot`,
+  `removeDefaultIgnorables`, `preserveDefaultIgnorables`. What the expectation shows follows from `options`:
+  `--no-glyph-names` (ids), `--ned` (neither clusters nor advances), `--no-clusters`, `--no-positions`,
+  `--no-advances`, `--show-flags`.
+- `text`, `before` and `after` are code points (`--unicodes`, `--unicodes-before`, `--unicodes-after`).
+- `expected` is HarfBuzz's expectation, `*` when it asserts only that shaping completes. `glyphs`, where it differs,
+  is the same text with each glyph name that a single glyph of the face bears turned into its id (`post` 1 or 2, else
+  a non-CID CFF charset, as HarfBuzz names glyphs; `gidN` is glyph N); a name two glyphs share stays a name.
+  Clusters are hb-shape's code-point indices. Offsets HarfBuzz leaves out are 0, and so is a missing y advance.
+- `script` (ISO 15924, guessed from the text as `hb_buffer_guess_segment_properties` does), `direction`, `shaper`
+  (a port of `hb_ot_shaper_categorize` over the GSUB script `hb_ot_layout_table_select_script` picks: `default`,
+  `arabic`, `hebrew`, `indic`, `khmer`, `myanmar`, `myanmar-zawgyi`, `use`, `thai`, `hangul`), `gsubScript`,
+  `lookups` (the `GSUB-<type>` and `GPOS-<type>` the enabled features reach, nested and extension lookups included,
+  so a superset of those applied), `uses` (`kern` and `kern-<version>-<format>`, `fallback-positioning`,
+  `fallback-spaces` and `kern` only where positions are asserted, `vertical`, `variations`, `feature-variations`,
+  `variation-index`, `arabic-fallback`, `vowel-constraints`) and `group`: the latest shaping phase whose work the case
+  needs, in the order `basic`, `gsub`, `gpos`, `extended`, `arabic`, `indic`, `use`. A case with no readable face
+  has no shaper or group.
+
+`tolerances`: glyphs, clusters and flags exactly; `positions` 0 font units for a static font at its units per em,
+`scaledPositions` 1 at another `--font-size` or under variations (HarfBuzz rounds each value at its scale).
+
+`exclusions.json` lists each case a portable API cannot run with one reason, tried in this order:
+`disabled-upstream` (a file of HarfBuzz's `meson.build` disabled list, or a file whose `@shapers` directive leaves out
+the `ot` shaper: `directwrite.tests` and `kbts.tests` hold other shapers' output), `system-font` (an absolute font
+path), `dfont`, `option-not-offered` (`--shaper=fallback`, `--not-found-variation-selector-glyph`), `hinted-funcs`
+(`--font-funcs=ft`), `extents` (`--show-extents`) and `aat` (HarfBuzz 11.4.5 applies `morx` or `mort` there, horizontal
+or with no `GSUB`, `kerx` unless the face has both `GSUB` and `GPOS`, or `trak` with `STAT`). `deviation` marks a case
+that runs and differs, each with a Log line in the plan: at most 20, two in one file, none in `emoji-clusters.tests`.
+`ShapingExclusionTests` derives every reason again from the case and its face's recorded tables, and checks those
+tables against the font files present; `ShapingCorpusFloorTests` requires each shaper, lookup type, `kern` format and
+fallback the plan names to have a running case over both sets and pins each group's running cases.
+
+To regenerate, run `python3 tools/conformance/generate.py <unicode|shaping|shaping-nightly> --out <new dir>` and
+replace the directory's files; the shaping sets need the pinned fontTools environment `fonts_generate.py` builds.
+`python3 tools/conformance/generate.py shaping-nightly --materialize tests/assets/verification/conformance/shaping-nightly`
+copies the nightly fonts.
+
 ## Serving corpus
 
 `serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance

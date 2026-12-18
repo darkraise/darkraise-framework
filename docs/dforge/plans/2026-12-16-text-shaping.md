@@ -306,7 +306,7 @@ Before each check, the corpora are fetched and the nightly set materialized:
 and `python3 tools/conformance/generate.py shaping-nightly --materialize tests/assets/verification/conformance/shaping-nightly`.
 `test "<filter>"` abbreviates `DARKRAISE_CONFORMANCE_GATES=commit,nightly tools/test.sh --project core "<filter>"`.
 
-### Phase 1: Corpora
+### Phase 1: Corpora (done)
 Delivers: asked 7 (R5) and the evidence for 1-6 · Changes: `tools/conformance/shaping_generate.py`,
 `tools/conformance/generate.py` (`shaping-nightly` entry), `.gitignore`, `tests/assets/verification/conformance/
 {unicode,shaping,shaping-nightly}/`, `register.json`, the conformance README, `THIRD-PARTY-NOTICES.md`,
@@ -465,3 +465,9 @@ the wave branch for the push run) · Session 14: Verify — each ends with a han
 - 2026-12-16, panel round 3 (risk): 13 confirmed and fixed: cursive reversal as a loop; a `TextBlock` budget; argument
   checks before font reads and a bounds-checked reader; HarfBuzz's 32-edit repair; budgeted plan building; enumerator
   scaling and hand-written bidi tests; wider fuzzing; `GetScales` token; limit ranges; bounded parsing; decision 6.
+- 2026-12-18 · phase 1 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 1 · Owner choice 1 (floor names the corpus's kern formats): D14's floor asks for a running case of every `kern` format D10 names, but HarfBuzz 11.4.5's suites hold no OpenType version 0 format 2, no Apple version 1 format 3 and no format 1 subtable — because no reference case exists and no native binary runs; not synthetic cases with self-computed expectations now; affects asked 6 (A6), phase 8 (`KernTableTests` covers OpenType format 2 and Apple format 3 with synthetic fonts whose expectations are worked out from the table), `ShapingCorpusFloorTests`.
+- 2026-12-18 · phase 1 · 665 by-design exclusions, not the panel's 651: the extra 14 are `directwrite.tests` and `kbts.tests`, whose `@shapers` directives leave out HarfBuzz's `ot` shaper (their expectations are DirectWrite's and kb_text_shape's), counted as `disabled-upstream`. Pinned: disabled-upstream 330, system-font 145 (any absolute path, `/Library/Fonts` included), dfont 1, option-not-offered 2, hinted-funcs 3, extents 2, aat 182; 5,294 cases run.
+- 2026-12-18 · phase 1 · Running cases per group, commit: basic 3,698, gsub 147, gpos 173, extended 136, arabic 10, indic 36, use 12; nightly: basic 12, gsub 13, gpos 18, extended 158, arabic 151, indic 278, use 452. The commit set holds 275 fonts (262 aots and text-rendering-tests, 13 in-house with OFL, CC0 or fontTools' MIT), 4.96 MB of its 25 MB budget; 181 in-house fonts go to the nightly set.
+- 2026-12-18 · phase 1 · Shapers with no commit-gate case (reported to the owner): hebrew, khmer, myanmar and thai; each has nightly cases (33, 119, 7 and 56).
+- 2026-12-18 · phase 1 · Build decisions: `lookups` are the lookup types the enabled features reach (a superset of those applied, so a case may sit in a later group than it needs, never an earlier one); `kern`, fallback positioning and fallback spaces count only where a case asserts positions (`emoji-clusters.tests` asserts none); `cases.json` keeps one compact line per case without fields the id and options give (1.6 MB commit, 0.66 MB nightly); the nightly fonts are copied from HarfBuzz's release archive (`harfbuzz-11.4.5.tar.xz`, SHA-256 pinned, commit `22f77d48a`); `generate.py` also lists `shaping` and `unicode` as values corpora.
