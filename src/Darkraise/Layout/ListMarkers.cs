@@ -90,9 +90,9 @@ internal static class ListMarkers
                 };
             case CssCustomIdent { Name: var custom }:
                 if (custom == "disclosure-open")
-                    return ("\u25BE", true);
+                    return (DisclosureOpen, true);
                 if (custom == "disclosure-closed")
-                    return ("\u25B8", true);
+                    return (DisclosureClosed, true);
                 unsupported(custom);
                 return (Format(ordinal, "decimal") + ". ", false);
             default:
@@ -153,11 +153,22 @@ internal static class ListMarkers
         return text.ToString();
     }
 
-    // Chrome's symbol box: a third of the ascent's two thirds, rounded down, and 2 px.
-    internal static float SymbolWidth(FontInfo font) => ((int)font.Ascent * 2 / 3 + 1) / 2 + 2;
+    // The characters that stand for a disclosure triangle, open and closed, in a symbol marker's box.
+    internal const string DisclosureOpen = "\u25BE";
+    internal const string DisclosureClosed = "\u25B8";
 
-    // An inside symbol's margins: -1 px before it and one em of the item's font after it.
-    internal static BoxEdges InsideSymbolMargins(float itemFontSize) => new(0, BoxStyles.Snap(itemFontSize), 0, -1);
+    internal static bool IsDisclosure(LayoutBox marker) => marker.Text is DisclosureOpen or DisclosureClosed;
+
+    // Chrome's symbol box: a third of the ascent's two thirds, rounded down, and 2 px; a disclosure triangle's is 0.66 em.
+    internal static float SymbolWidth(LayoutBox marker, FontInfo font) =>
+        IsDisclosure(marker) ? BoxStyles.Snap(0.66 * marker.Style.FontSize) : ((int)font.Ascent * 2 / 3 + 1) / 2 + 2;
+
+    // An inside symbol's margins: -1 px before it and one em of the item's font after it; 0.4 em after a disclosure
+    // triangle and none before it.
+    internal static BoxEdges InsideSymbolMargins(LayoutBox marker) =>
+        IsDisclosure(marker)
+            ? new(0, BoxStyles.Snap(0.4 * marker.Style.FontSize), 0, 0)
+            : new(0, BoxStyles.Snap(marker.Style.FontSize), 0, -1);
 
     // Whether a list item has a line an outside marker can sit on.
     internal static bool HasLine(LayoutBox box)
@@ -177,7 +188,9 @@ internal static class ListMarkers
             return;
         BlockLayout.LayoutAtomic(marker, item.ContentWidth, context);
         float baseline = BlockLayout.FirstBaseline(item) ?? item.ContentTop + Above(context.FontOf(item.Style));
-        if (marker.Replaced == ReplacedKind.MarkerSymbol)
+        if (IsDisclosure(marker))
+            marker.X = item.ContentLeft - (marker.Width + MarkerPadding + 1);
+        else if (marker.Replaced == ReplacedKind.MarkerSymbol)
         {
             int offset = (int)context.FontOf(marker.Style).Ascent * 2 / 3;
             marker.X = item.ContentLeft - (offset + MarkerPadding + 1);

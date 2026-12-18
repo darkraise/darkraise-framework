@@ -1229,8 +1229,8 @@ internal sealed class DisplayListBuilder
         return new DisplayRect(x, y, width, height);
     }
 
-    // A disc, circle, square or disclosure triangle: Chrome draws its symbol a little above the baseline, centred on
-    // half the x-height.
+    // A disc, circle or square: Chrome draws its symbol a little above the baseline, centred on half the x-height. A
+    // disclosure triangle's square box stands on the baseline.
     private void PaintSymbol(LayoutBox box)
     {
         MarkerShape? shape = box.Text switch
@@ -1238,23 +1238,23 @@ internal sealed class DisplayListBuilder
             "\u2022" => MarkerShape.Disc,
             "\u25E6" => MarkerShape.Circle,
             "\u25AA" => MarkerShape.Square,
-            "\u25BE" => MarkerShape.DisclosureOpen,
-            "\u25B8" => MarkerShape.DisclosureClosed,
+            ListMarkers.DisclosureOpen => MarkerShape.DisclosureOpen,
+            ListMarkers.DisclosureClosed => MarkerShape.DisclosureClosed,
             _ => null,
         };
         if (shape is not { } s)
             return;
         FontInfo font = _context.FontOf(box.Style);
-        float size = Math.Max(1, box.Width - 2);
         float baseline = box.PaintY + (box.Baseline ?? box.Height);
-        float centre = baseline - font.Metrics.XHeight / 2;
-        _items.Add(
-            new MarkerItem(
-                box.Element,
-                new DisplayRect(box.PaintX + 1, centre - size / 2, size, size),
-                s,
-                DisplayColor.Of(box.Style.Color)
-            )
-        );
+        DisplayRect bounds;
+        if (ListMarkers.IsDisclosure(box))
+            bounds = new DisplayRect(box.PaintX, baseline - box.Width, box.Width, box.Width);
+        else
+        {
+            float size = Math.Max(1, box.Width - 2);
+            float centre = baseline - font.Metrics.XHeight / 2;
+            bounds = new DisplayRect(box.PaintX + 1, centre - size / 2, size, size);
+        }
+        _items.Add(new MarkerItem(box.Element, bounds, s, DisplayColor.Of(box.Style.Color)));
     }
 }

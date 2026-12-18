@@ -544,19 +544,21 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                 context.FillRectangle(r.X, r.Y, r.Width, r.Height, color);
                 break;
             default:
+                // Chrome's triangles, at fractional pixels.
+                DisplayRect box = marker.Bounds;
                 using (IPathBuilder path = context.CreatePath())
                 {
                     if (marker.Shape == MarkerShape.DisclosureOpen)
                     {
-                        path.MoveTo(r.X, r.Y + r.Height * 0.2f);
-                        path.LineTo(r.Right, r.Y + r.Height * 0.2f);
-                        path.LineTo(r.X + r.Width / 2, r.Y + r.Height * 0.9f);
+                        path.MoveTo(box.X, box.Y + box.Height * 0.07f);
+                        path.LineTo(box.Right, box.Y + box.Height * 0.07f);
+                        path.LineTo(box.X + box.Width / 2, box.Y + box.Height * 0.93f);
                     }
                     else
                     {
-                        path.MoveTo(r.X + r.Width * 0.2f, r.Y);
-                        path.LineTo(r.X + r.Width * 0.9f, r.Y + r.Height / 2);
-                        path.LineTo(r.X + r.Width * 0.2f, r.Bottom);
+                        path.MoveTo(box.X, box.Y);
+                        path.LineTo(box.X + box.Width * 0.86f, box.Y + box.Height / 2);
+                        path.LineTo(box.X, box.Bottom);
                     }
                     path.CloseFigure();
                     context.FillPath(path, color);

@@ -123,7 +123,7 @@ internal static class ReplacedLayout
     {
         ComputedStyle style = box.Style;
         if (box.Replaced == ReplacedKind.MarkerSymbol)
-            return (ListMarkers.SymbolWidth(context.FontOf(style)), 0, null);
+            return (ListMarkers.SymbolWidth(box, context.FontOf(style)), 0, null);
         HtmlElement element = box.Element!;
         switch (box.Replaced)
         {

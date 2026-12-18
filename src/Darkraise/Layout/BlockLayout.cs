@@ -425,7 +425,7 @@ internal static class BlockLayout
     {
         Layout(box, cbWidth, null, context, shrinkToFit: true);
         if (box.Replaced == ReplacedKind.MarkerSymbol)
-            box.Margin = ListMarkers.InsideSymbolMargins((float)box.Style.FontSize);
+            box.Margin = ListMarkers.InsideSymbolMargins(box);
         box.Baseline =
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
             // A scroll container's baseline is its bottom margin edge for a block container alone (CSS 2.1 §10.8.1);

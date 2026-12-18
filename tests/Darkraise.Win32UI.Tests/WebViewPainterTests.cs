@@ -532,6 +532,10 @@ public sealed class WebViewPainterTests
         );
 
         Assert.Equal(["FillEllipse", "FillRectangle", "FillPath"], context.Rects.Where(r => r.Color == Red).Select(r => r.Op));
+        RecordingDrawingContext.RecordedRect triangle = context.Rects.Single(r => r.Op == "FillPath");
+        Near(50, triangle.X);
+        Near(0.86f * 8, triangle.W);
+        Near(8, triangle.H);
         RecordingDrawingContext.RecordedRect[] lines = [.. context.Rects.Where(r => r.Color == Blue)];
         Assert.Equal(["FillRectangle", "FillRectangle", "FillRectangle", "StrokePath"], lines.Select(r => r.Op));
         NearRect(new DisplayRect(10, 40, 100, 2), lines[0]);
