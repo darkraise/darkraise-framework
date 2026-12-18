@@ -202,7 +202,7 @@ public sealed class ImageItem : DisplayItem
         Interpolation = interpolation;
     }
 
-    /// <summary>The source as the document gives it (an <c>src</c> attribute).</summary>
+    /// <summary>The source as the document gives it (an <c>src</c> attribute); empty for an inline <c>svg</c> element.</summary>
     public string Source { get; }
 
     /// <summary>Where the whole image is drawn, after <c>object-fit</c> and <c>object-position</c>.</summary>

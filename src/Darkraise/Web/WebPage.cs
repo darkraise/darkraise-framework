@@ -53,6 +53,8 @@ public sealed class WebPage : IDisposable
 
     internal DocumentLayout? Layout => _layout;
 
+    internal DisplayList? Frame => _frame;
+
     /// <summary>Creates a page owned by the calling thread.</summary>
     /// <param name="options">How the page measures text, reads files and what it is shown in.</param>
     /// <param name="host">The host's clock, posting and background work.</param>
@@ -153,7 +155,7 @@ public sealed class WebPage : IDisposable
                 _options.LineBreaker,
                 (float)_options.Media.ViewportWidth,
                 (float)_options.Media.ViewportHeight,
-                imageSizes: null,
+                page.Images.SizeOf,
                 _options.Limits.MaxBoxLayouts
             );
             TimeSpan spent = _host.Now - start;
@@ -164,10 +166,28 @@ public sealed class WebPage : IDisposable
             if (spent > _options.Limits.LayoutTimeout)
                 _layoutStopped = spent;
         }
+        if (page.Images.Advance())
+            _paintDirty = true;
         if (!_paintDirty || _layout is null)
             return null;
         _paintDirty = false;
-        return _frame = _layout.Paint();
+        _frame = _layout.Paint();
+        page.Images.Paint(_frame.Items.OfType<ImageItem>());
+        return _frame;
+    }
+
+    /// <summary>
+    /// Gets the loaded page's images: where each image of the latest display list stands, and its pixels.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public WebImageStore? Images
+    {
+        get
+        {
+            CheckAccess();
+            return _current?.Images;
+        }
     }
 
     /// <summary>Scrolls the page by an offset, clamped to its scrollable area; the next <see cref="Update"/> paints it.</summary>
@@ -297,8 +317,47 @@ public sealed class WebPage : IDisposable
     {
         load.Document = document;
         load.Styles = new StyleEngine(document, _options.Media, load.LoadSheet, observe: true);
+        load.Images = new WebImageStore(
+            _options,
+            _host,
+            load.BaseDirectory,
+            load.Styles,
+            () => Owns(load),
+            layout =>
+            {
+                if (!ReferenceEquals(_current, load))
+                    return;
+                if (layout)
+                    _layoutDirty = true;
+                else
+                    _paintDirty = true;
+            },
+            load.Token
+        );
         Scan(load);
+        load.Images.ReadHeaders(
+            document,
+            () =>
+            {
+                load.HeadersRead = true;
+                TryComplete(load);
+            }
+        );
         LoadSheets(load);
+    }
+
+    // Whether a post of the load's images may go on: the page lives, the load is shown or loading, on the owner thread.
+    private bool Owns(Load load) =>
+        !_disposed
+        && (ReferenceEquals(_current, load) || ReferenceEquals(_loading, load))
+        && !load.Token.IsCancellationRequested
+        && Environment.CurrentManagedThreadId == _ownerThread;
+
+    // A load completes once its sheets are read and its images' headers.
+    private void TryComplete(Load load)
+    {
+        if (load.SheetsRead && load.HeadersRead && ReferenceEquals(_loading, load))
+            Complete(load);
     }
 
     // Builds the rules; the sheets they missed are read in the background, then the rules are built again, until a
@@ -309,7 +368,8 @@ public sealed class WebPage : IDisposable
         List<SheetKey> missing = load.TakeMissing();
         if (missing.Count == 0)
         {
-            Complete(load);
+            load.SheetsRead = true;
+            TryComplete(load);
             return;
         }
         IResourceLoader loader = _options.ResourceLoader;
@@ -402,6 +462,8 @@ public sealed class WebPage : IDisposable
             log.Add(PageIssueSeverity.NotShown, PageIssueKind.Limit, message, page.FileName);
         // What the document's elements refer to comes first, in document order: links, scripts, elements.
         var located = new List<Located>(page.Items);
+        foreach ((HtmlSourcePosition at, PageIssueKind kind, string message) in page.Images.Issues())
+            located.Add(new Located(at, PageIssueSeverity.NotShown, kind, message, 1));
         var styles = new List<(CssIssue Issue, PageIssueKind Kind, string Message)>();
         foreach (CssIssue issue in page.Styles.Issues)
         {
@@ -543,6 +605,12 @@ public sealed class WebPage : IDisposable
 
         internal StyleEngine Styles { get; set; } = null!;
 
+        internal WebImageStore Images { get; set; } = null!;
+
+        internal bool SheetsRead { get; set; }
+
+        internal bool HeadersRead { get; set; }
+
         internal Dictionary<SheetKey, SheetResult> Sheets { get; } = [];
 
         // What the scan found, with each element's position in the document.
@@ -606,10 +674,10 @@ public sealed class WebPage : IDisposable
             return relative.StartsWith("..", StringComparison.Ordinal) ? source : relative;
         }
 
-        // No read or post of the load remains when it finishes, so its token's registrations can go.
+        // A failed load has nothing left to cancel; a loaded one keeps its token for its image decodes until Close.
         internal void Finish(WebLoadResult result)
         {
-            if (_completion.TrySetResult(result))
+            if (_completion.TrySetResult(result) && !result.IsLoaded)
                 cancellation.Dispose();
         }
 
@@ -622,10 +690,19 @@ public sealed class WebPage : IDisposable
             if (!cancellation.IsCancellationRequested)
                 cancellation.Cancel();
             _completion.TrySetCanceled();
+            Images?.Close();
             Styles?.Dispose();
         }
 
-        internal void Close() => Styles.Dispose();
+        // The load's image decodes outlive its completion: they stop when it is replaced or the page disposed.
+        internal void Close()
+        {
+            if (!cancellation.IsCancellationRequested)
+                cancellation.Cancel();
+            cancellation.Dispose();
+            Images.Close();
+            Styles.Dispose();
+        }
     }
 
     // Items deduplicated by kind and message, in the order first seen, with the first location.

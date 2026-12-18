@@ -5,7 +5,8 @@ using Xunit;
 namespace Darkraise.Tests.Web.Architecture;
 
 // D1: Darkraise.Web references only the BCL, the renderer's modules (Css, Layout, Scripting), Darkraise.Text.Html, the
-// image modules it decodes with (Codecs, Color, Resampling, Svg) and Darkraise.IO.
+// image modules it decodes with (Codecs with its Pixels, Primitives and exceptions, Color, Resampling, Svg) and
+// Darkraise.IO.
 public sealed class WebLayeringTests
 {
     private const string Web = "Darkraise.Web";
@@ -21,10 +22,21 @@ public sealed class WebLayeringTests
         "Darkraise.Imaging.Color",
         "Darkraise.Imaging.Resampling",
         "Darkraise.Imaging.Svg",
+        "Darkraise.Imaging.Pixels",
+        "Darkraise.Imaging.Primitives",
         "Darkraise.IO",
         "System",
         "Microsoft",
         "<",
+    ];
+
+    // The codec module's documented failures, which live in the imaging root namespace.
+    private static readonly HashSet<string?> CodecExceptions =
+    [
+        "Darkraise.Imaging.ImagingException",
+        "Darkraise.Imaging.FileFormatException",
+        "Darkraise.Imaging.UnsupportedFormatException",
+        "Darkraise.Imaging.CodecUnavailableException",
     ];
 
     [Fact]
@@ -39,7 +51,7 @@ public sealed class WebLayeringTests
         {
             if (referenced.Assembly != typeof(WebPage).Assembly)
                 continue;
-            if (!Allowed.Any(ns => In(referenced.Namespace ?? "<", ns)))
+            if (!Allowed.Any(ns => In(referenced.Namespace ?? "<", ns)) && !CodecExceptions.Contains(referenced.FullName))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");
         }
 

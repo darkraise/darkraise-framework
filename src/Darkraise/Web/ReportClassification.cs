@@ -96,6 +96,10 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 "A table's spanning cells overlap too much: the rest span one row and column."
             ),
+            LayoutIssueKind.BackgroundImage => (
+                PageIssueKind.Css,
+                $"Background image url({WebReference.Shown(subject)}) is not shown: background images are not supported yet."
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

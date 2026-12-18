@@ -43,7 +43,15 @@ public sealed class StyleEngine : IDisposable
         "multiple",
         "size",
         "label",
+        "fill",
+        "stroke",
+        "stroke-width",
+        "opacity",
+        "color",
     };
+
+    // SVG 2 §6.6: the presentation attributes of SVG elements that inline svg's serialization reads (D13).
+    private static readonly string[] SvgPaintAttributes = ["fill", "stroke", "stroke-width", "opacity", "color"];
 
     private readonly HtmlDocument _document;
     private readonly Observer? _observer;
@@ -482,10 +490,22 @@ public sealed class StyleEngine : IDisposable
     // image's pair to its aspect ratio.
     private DeclarationBlock? PresentationalHints(HtmlElement element)
     {
+        string css = DimensionHints(element) + SvgPaintHints(element);
+        if (css.Length == 0)
+            return null;
+        return AttributeBlock(
+            "h:" + css,
+            () => CssParser.ParseDeclarationList(css, CssLimits.Default, CancellationToken.None),
+            default
+        );
+    }
+
+    private static string DimensionHints(HtmlElement element)
+    {
         string name = element.LocalName;
         bool replaced = name is "img" or "video" or "canvas" or "svg" || (name == "input" && IsImageInput(element));
         if (!replaced && name is not ("table" or "td" or "th" or "col" or "tr"))
-            return null;
+            return "";
         string? width = Dimension(element.GetAttributeValue("width"), allowZero: replaced);
         string? height =
             name is "td" or "th" or "tr" or "table" || replaced
@@ -494,7 +514,7 @@ public sealed class StyleEngine : IDisposable
         if (name == "tr")
             width = null;
         if (width is null && height is null)
-            return null;
+            return "";
         string css = "";
         if (width is not null)
             css += $"width: {width};";
@@ -508,11 +528,30 @@ public sealed class StyleEngine : IDisposable
             && !height.EndsWith('%')
         )
             css += $"aspect-ratio: auto {width[..^2]} / {height[..^2]};";
-        return AttributeBlock(
-            "h:" + css,
-            () => CssParser.ParseDeclarationList(css, CssLimits.Default, CancellationToken.None),
-            default
-        );
+        return css;
+    }
+
+    // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.
+    private static string SvgLength(string attribute, string value) =>
+        attribute == "stroke-width"
+        && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+        && double.IsFinite(number)
+            ? number.ToString("R", CultureInfo.InvariantCulture) + "px"
+            : value;
+
+    // A value that could close its declaration or block is dropped, so an attribute sets its own property only.
+    private static string SvgPaintHints(HtmlElement element)
+    {
+        string css = "";
+        foreach (string attribute in SvgPaintAttributes)
+            if (element.GetAttributeValue(attribute) is { } value && value.AsSpan().IndexOfAny(";{}!\\") < 0)
+                css += $"{attribute}: {SvgLength(attribute, value)};";
+        if (css.Length == 0)
+            return "";
+        for (HtmlElement? at = element; at is not null; at = at.ParentElement)
+            if (at.LocalName == "svg")
+                return css;
+        return "";
     }
 
     private static bool IsImageInput(HtmlElement element) =>

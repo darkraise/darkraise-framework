@@ -370,6 +370,10 @@ internal static class CssProperties
             G.Keywords("auto none visiblepainted visiblefill visiblestroke visible painted fill stroke all bounding-box")
         );
         L("accent-color", true, "auto", G.Or(G.Keywords("auto"), G.Color));
+        // SVG paint, read when inline svg is serialized for the host's rasterizer (D13).
+        L("fill", true, "black", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
+        L("stroke", true, "none", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
+        L("stroke-width", true, "1px", G.NonNegativeLengthPercentage);
         L(
             "appearance",
             false,

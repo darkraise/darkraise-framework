@@ -1,7 +1,9 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
+using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
@@ -42,6 +44,14 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
             }
         }
         _issues.Add(new LayoutIssue(kind, subject));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReportBackgroundImages(ComputedStyle style)
+    {
+        foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
+            if (layer is CssUrl url)
+                Report(LayoutIssueKind.BackgroundImage, url.Address);
     }
 
     // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).
@@ -117,6 +127,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         int depth
     )
     {
+        ReportBackgroundImages(style);
         string name = element.LocalName;
         if (name == "br")
         {

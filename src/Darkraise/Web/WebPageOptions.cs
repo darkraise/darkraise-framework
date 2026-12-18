@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Imaging.Svg;
 using Darkraise.Layout.Text;
 
 namespace Darkraise.Web;
@@ -23,6 +24,12 @@ public sealed class WebPageOptions
     /// hover. Defaults to <see cref="CssMedia.Default"/>.
     /// </summary>
     public CssMedia Media { get; init; } = CssMedia.Default;
+
+    /// <summary>
+    /// Gets what draws SVG images and inline <c>svg</c> elements, after the page removes their external references.
+    /// Defaults to null: SVG is laid out and drawn empty, and reported.
+    /// </summary>
+    public ISvgRasterizer? SvgRasterizer { get; init; }
 
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;

@@ -1,0 +1,180 @@
+using System.Collections.Concurrent;
+using System.Text;
+using Darkraise.Css;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Svg;
+using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Page;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Images;
+
+// D13: inline svg is serialized with each element's computed fill, stroke, stroke-width, opacity and color, sanitized,
+// and drawn through the host's rasterizer at its drawn size; SVG files are sanitized before the rasterizer reads them;
+// SVG text is reported.
+[Trait("Category", "Webview")]
+public sealed class InlineSvgTests
+{
+    [Fact]
+    public void Inline_svg_is_serialized_with_computed_presentation_values_and_svg_names()
+    {
+        string html = """
+            <style>.warn { fill: orange; stroke: currentColor } svg { color: rgb(0, 0, 255) }</style>
+            <svg viewBox="0 0 20 10" width="40" height="20" fill="green" alt="icon">
+              <defs><linearGradient id="g" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="red"/></linearGradient></defs>
+              <rect class="warn" width="10" height="10" stroke-width="2" opacity="0.5"/>
+              <circle cx="15" cy="5" r="4" style="fill: url(#g)"/>
+              <text x="1" y="9">label</text>
+            </svg>
+            """;
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(html, rasterizer);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+
+            ImageItem item = Assert.Single(page.Frame!.Items.OfType<ImageItem>());
+            Assert.Equal("", item.Source);
+            Assert.Equal(WebImageState.Shown, page.Images!.StateOf(item));
+            (string document, SvgRasterRequest request) = Assert.Single(rasterizer.Calls);
+            Assert.Equal((40, 20), (request.Width, request.Height));
+            Assert.StartsWith("<svg xmlns=\"http://www.w3.org/2000/svg\"", document, StringComparison.Ordinal);
+            Assert.Contains("viewBox=\"0 0 20 10\"", document, StringComparison.Ordinal);
+            Assert.Contains("<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\"", document, StringComparison.Ordinal);
+            Assert.Contains(
+                "fill=\"rgb(255, 165, 0)\" stroke=\"rgb(0, 0, 255)\" stroke-width=\"2px\" opacity=\"0.5\"",
+                document,
+                StringComparison.Ordinal
+            );
+            Assert.Contains("<circle cx=\"15\" cy=\"5\" r=\"4\" fill=\"url(#g)\"", document, StringComparison.Ordinal);
+            Assert.DoesNotContain("<text", document, StringComparison.Ordinal);
+            Assert.Contains(
+                page.Report.Items,
+                row => row is { Severity: PageIssueSeverity.NotShown, Message: "SVG text is not shown." }
+            );
+        }
+    }
+
+    [Fact]
+    public void A_restyle_that_changes_the_serialization_draws_it_again_and_one_that_does_not_reuses_the_pixels()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load("<svg width='10' height='10'><rect width='10' height='10'/></svg>", rasterizer);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            ImageItem item = page.Frame!.Items.OfType<ImageItem>().Single();
+            long version = page.Images!.FrameOf(item)!.Version;
+
+            page.Images.Paint([item]);
+            host.RunUntilIdle();
+            Assert.Single(rasterizer.Calls);
+            Assert.Equal(version, page.Images.FrameOf(item)!.Version);
+
+            page.Document!.QuerySelector("rect")!.SetAttribute("fill", "red");
+            page.Images.Paint([item]);
+            host.RunUntilIdle();
+            Assert.Equal(2, rasterizer.Calls.Count);
+            Assert.Contains("fill=\"rgb(255, 0, 0)\"", rasterizer.Calls.Last().Document, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Svg_files_are_sanitized_before_the_rasterizer_reads_them()
+    {
+        using var folder = new TempFolder();
+        folder.Write(
+            "icon.svg",
+            "<!DOCTYPE svg><svg xmlns='http://www.w3.org/2000/svg' width='30' height='15'><image href='https://evil.example/x.png' width='1' height='1'/></svg>"
+        );
+        string path = folder.Write("page.html", "<img src='icon.svg' alt='icon' style='width: 60px'>");
+        var rasterizer = new RecordingRasterizer();
+        var host = new ManualWebHost();
+        WebPage page = WebPage.Create(Options(rasterizer), host);
+        using (page)
+        {
+            Task<WebLoadResult> load = page.LoadAsync(path);
+            host.RunUntilIdle();
+            Assert.True(load.IsCompletedSuccessfully);
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+
+            ImageItem item = page.Frame!.Items.OfType<ImageItem>().Single();
+            Assert.Equal(60, item.Destination.Width);
+            Assert.Equal(30, item.Destination.Height);
+            (string document, SvgRasterRequest request) = Assert.Single(rasterizer.Calls);
+            Assert.Equal((60, 30), (request.Width, request.Height));
+            Assert.DoesNotContain("evil", document, StringComparison.Ordinal);
+            Assert.DoesNotContain("DOCTYPE", document, StringComparison.Ordinal);
+            Assert.Contains(
+                page.Report.Items,
+                row =>
+                    row
+                        is {
+                            Kind: PageIssueKind.Network,
+                            Message: "SVG image icon.svg: the reference https://evil.example/x.png removed."
+                        }
+            );
+        }
+    }
+
+    [Fact]
+    public void Without_a_rasterizer_svg_is_laid_out_and_reported()
+    {
+        using var folder = new TempFolder();
+        folder.Write("icon.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='15'/>");
+        string path = folder.Write("page.html", "<img src='icon.svg' alt='icon'><svg width='5' height='5'></svg>");
+        var host = new ManualWebHost();
+        (WebPage page, _) = WebPages.Load(host, path);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            Assert.All(
+                page.Frame!.Items.OfType<ImageItem>(),
+                item => Assert.Equal(WebImageState.NotShown, page.Images!.StateOf(item))
+            );
+            Assert.Equal(30, page.Frame.Items.OfType<ImageItem>().First().Destination.Width);
+            Assert.Contains(page.Report.Items, row => row.Message == "SVG is not shown: the host draws no SVG.");
+        }
+    }
+
+    private static WebPageOptions Options(ISvgRasterizer rasterizer) =>
+        new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = rasterizer };
+
+    private static (WebPage Page, ManualWebHost Host) Load(string html, ISvgRasterizer rasterizer)
+    {
+        var host = new ManualWebHost();
+        WebPage page = WebPage.Create(Options(rasterizer), host);
+        Task<WebLoadResult> load = page.LoadHtml(html, Path.GetTempPath());
+        host.RunUntilIdle();
+        Assert.True(load.IsCompletedSuccessfully);
+        return (page, host);
+    }
+
+    // Records each document and request, and draws a transparent buffer of the requested size.
+    private sealed class RecordingRasterizer : ISvgRasterizer
+    {
+        internal ConcurrentQueue<(string Document, SvgRasterRequest Request)> Calls { get; } = new();
+
+        public IReadOnlySet<string> SupportedElements { get; } = new HashSet<string> { "svg", "rect", "circle", "image" };
+
+        public PixelBuffer Rasterize(
+            ReadOnlyMemory<byte> document,
+            SvgDocumentInfo info,
+            SvgRasterRequest request,
+            CancellationToken cancellationToken = default
+        )
+        {
+            request.Validate();
+            Calls.Enqueue((Encoding.UTF8.GetString(document.Span), request));
+            return PixelBuffer.Allocate(request.Width, request.Height, SvgDocument.PixelFormat);
+        }
+    }
+}

@@ -17,6 +17,9 @@ internal enum LayoutIssueKind : byte
 
     // Spanning cells past LayoutLimits.MaxTableSpanArea slots in one table (overlapping spans): the rest span one slot.
     TableSpans,
+
+    // A background layer naming an image file (url()): it is not drawn; the subject is the address.
+    BackgroundImage,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>

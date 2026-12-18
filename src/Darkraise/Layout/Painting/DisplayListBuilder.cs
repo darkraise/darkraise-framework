@@ -1049,6 +1049,10 @@ internal sealed class DisplayListBuilder
                     destination = ObjectFit(style, content, natural);
                 _items.Add(new ImageItem(element, source, destination, content, style.Interpolation()));
                 break;
+            // An inline svg is drawn by the page's image store from its serialized subtree, over its content box.
+            case ReplacedKind.Svg when element is not null:
+                _items.Add(new ImageItem(element, "", content, content, style.Interpolation()));
+                break;
             case ReplacedKind.MarkerSymbol:
                 PaintSymbol(box);
                 break;
