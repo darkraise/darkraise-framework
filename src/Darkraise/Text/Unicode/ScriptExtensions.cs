@@ -35,6 +35,9 @@ internal readonly struct ScriptExtensions
         }
     }
 
+    /// <summary>The index into ScriptData.ScriptTags of the script at <paramref name="index"/>.</summary>
+    internal byte GetPaletteIndex(int index) => isSingle ? single : ScriptData.ExtensionScripts[start + index];
+
     internal bool Contains(UnicodeScript script)
     {
         for (int i = 0; i < Count; i++)

@@ -1,8 +1,8 @@
 # Darkraise.Text.Unicode
 
-Unicode 16.0 text algorithms that need no font: character properties, scripts and bidi (UAX #9) now; grapheme
-clusters (UAX #29), line breaking (UAX #14) and script runs (UAX #24) as the text shaping plan
-(`docs/dforge/plans/2026-12-16-text-shaping.md`) builds them. The module references only the BCL, and it never reads
+Unicode 16.0 text algorithms that need no font: character properties, scripts, bidi (UAX #9), grapheme clusters
+(UAX #29), line breaking (UAX #14) and script runs (UAX #24), for the text shaping plan
+(`docs/dforge/plans/2026-12-16-text-shaping.md`) and any reader that needs them without a font. The module references only the BCL, and it never reads
 the runtime's own Unicode data (`CharUnicodeInfo`, `char.GetUnicodeCategory` and the like), whose version follows the
 runtime's; `UnicodeLayeringTests` holds it to both.
 
@@ -11,6 +11,25 @@ runtime's; `UnicodeLayeringTests` holds it to both.
 `UnicodeScript` lists the values of the Unicode 16.0 Script property. Each value is the script's ISO 15924 code as four
 ASCII bytes, the first in the highest byte (`UnicodeScript.Latin` is `0x4C61746E`, `Latn`), as OpenType and HarfBuzz
 write script tags; `UnicodeScript.Unknown` (`Zzzz`) is the script of an unassigned code point.
+
+## Segmentation
+
+`Graphemes.Enumerate`, `LineBreaks.Enumerate` and `ScriptRuns.Enumerate` are written from the specifications. Each
+returns an enumerator over a `ReadOnlySpan<char>` that allocates nothing, carries its rules' context forward instead of
+searching back, costs a bounded number of steps per code unit whatever the text (`UnicodeScalingTests`), and checks its
+`CancellationToken` every 4,096 code units. Offsets are UTF-16 code-unit indices, and a surrogate pair is never split.
+
+- **Graphemes**: the extended grapheme clusters of UAX #29, as `TextRange`s, Indic_Conjunct_Break (rule GB9c)
+  included; a lone surrogate is a control. Every line of `GraphemeBreakTest.txt` 16.0.0 passes
+  (`GraphemeConformanceTests`).
+- **Line breaks**: `LineBreakOpportunity(Index, Mandatory)` under UAX #14's default rules LB1 to LB31, untailored; the
+  break index is the first code unit after it, and the text's end is the last, mandatory one. LB1 resolves AI, SG and
+  XX to AL, CJ to NS, and SA to CM or AL, so Thai, Lao, Khmer and Myanmar text has no opportunity inside a word: there
+  is no dictionary breaking. Every line of `LineBreakTest.txt` 16.0.0 passes (`LineBreakConformanceTests`).
+- **Script runs**: `ScriptRun(Start, Length, Script)` by section 5 of UAX #24. Common, Inherited and unassigned
+  characters join the run around them (a run of them alone is Common), Script_Extensions narrow a run and end it when
+  no script is shared (a run left with several takes the first in ISO 15924 code order), combining marks never end a
+  run, and a closing bracket takes the script of the opening bracket it pairs with, up to 63 deep (`ScriptRunTests`).
 
 ## Bidi
 

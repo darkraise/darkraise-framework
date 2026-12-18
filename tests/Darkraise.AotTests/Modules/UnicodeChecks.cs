@@ -7,7 +7,13 @@ internal static class UnicodeChecks
 {
     internal static void Register(List<Check> checks)
     {
-        checks.Add(new("Text/Unicode", "characters give their scripts, classes, decompositions and bidi runs", Properties));
+        checks.Add(
+            new(
+                "Text/Unicode",
+                "characters give their scripts, classes, decompositions, bidi runs, clusters, line breaks and script runs",
+                Properties
+            )
+        );
         checks.Add(new("Text/Unicode/Data", "every table gives the generator's values at the sampled code points", Tables));
     }
 
@@ -33,6 +39,31 @@ internal static class UnicodeChecks
         bool ordered =
             runs is [{ Start: 0, Length: 3, Level: 0 }, { Start: 6, Length: 2, Level: 2 }, { Start: 3, Length: 3, Level: 1 }];
         context.Require(paragraph.ParagraphLevel == 0 && ordered, $"bidi runs {string.Join(", ", runs)}");
+
+        // "e + U+0301, a flag, a space": three clusters; the space gives the only optional break; "gamma (γ) is"
+        // keeps its parentheses in the Latin text.
+        int clusters = 0;
+        foreach (TextRange _ in Graphemes.Enumerate("e\u0301\U0001F1EB\U0001F1F7 "))
+            clusters++;
+        context.Require(clusters == 3, $"{clusters} grapheme clusters");
+        var breaks = new List<LineBreakOpportunity>();
+        foreach (LineBreakOpportunity opportunity in LineBreaks.Enumerate("ab cd\n"))
+            breaks.Add(opportunity);
+        context.Require(
+            breaks is [{ Index: 3, Mandatory: false }, { Index: 6, Mandatory: true }],
+            $"line breaks {string.Join(", ", breaks)}"
+        );
+        var scripts = new List<ScriptRun>();
+        foreach (ScriptRun run in ScriptRuns.Enumerate("gamma (\u03B3) is"))
+            scripts.Add(run);
+        bool latinBrackets =
+            scripts
+            is [
+                { Start: 0, Length: 7, Script: UnicodeScript.Latin },
+                { Length: 1, Script: UnicodeScript.Greek },
+                { Start: 8, Script: UnicodeScript.Latin },
+            ];
+        context.Require(latinBrackets, $"script runs {string.Join(", ", scripts)}");
     }
 
     private static void Tables(CheckContext context)
