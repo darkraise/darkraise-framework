@@ -103,7 +103,7 @@ internal sealed class JxlNoise
     }
 
     // BitsToFloat: 1.0 and 23 random mantissa bits, from the batch read as little-endian 32-bit words.
-    private static float BitsToFloat(Span<ulong> batch, int i)
+    private static float BitsToFloat(ReadOnlySpan<ulong> batch, int i)
     {
         uint bits = (uint)(batch[i >> 1] >> (32 * (i & 1)));
         return BitConverter.UInt32BitsToSingle((bits >> 9) | 0x3F800000u);
