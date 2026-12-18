@@ -190,12 +190,19 @@ public sealed class JpegXlCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         var file = Read(source, request.Limits, cancellationToken);
         var info = file.ToImageInfo();
+        CheckFrame(request, info);
         var extent = Extent(request, info);
         DecodeDisplayed(
             file,
             request.Limits,
             (index, decoded) =>
             {
+                // The frames before the first asked for are decoded, since later ones blend over them, and not shown.
+                if (index < request.Frame)
+                {
+                    return true;
+                }
+
                 var delay = info.Animation is { } animation ? animation.FrameDelays[index] : TimeSpan.Zero;
                 if (sink.BeginFrame(index, delay) is not { } pixels)
                 {
