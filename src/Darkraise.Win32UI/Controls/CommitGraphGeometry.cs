@@ -116,6 +116,13 @@ internal static class CommitGraphGeometry
         return new ColumnLayout(authorX - ColumnGap, authorX, shaX, dateX, dateRight);
     }
 
+    // A row drops the columns that would start left of its text; the subject ends at the first one it keeps.
+    public static float SubjectRight(ColumnLayout columns, float textLeft) =>
+        columns.AuthorX >= textLeft ? columns.SubjectRight
+        : columns.ShaX >= textLeft ? columns.ShaX - ColumnGap
+        : columns.DateX >= textLeft ? columns.DateX - ColumnGap
+        : columns.DateRight;
+
     public static bool HasIcon(RefBadgeKind kind) =>
         kind
             is RefBadgeKind.CurrentBranch

@@ -148,6 +148,11 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     }
     private int? _leftPreferredWidth;
 
+    /// <summary>Sets <see cref="LeftPreferredWidth"/> without asking the host for a layout, for a subclass whose
+    /// preferred width follows from its own extent and is resolved inside <see cref="PerformLayout"/>, before the base
+    /// pass that applies it. A null <see cref="LeftPreferredWidth"/> there says a resize ended the preference.</summary>
+    protected void SeedLeftPreferredWidth(int width) => _leftPreferredWidth = width;
+
     /// <summary>The largest share of the extent after the handle, 0..1, that
     /// <see cref="LeftPreferredWidth"/> may take (default 1).</summary>
     public float LeftPreferredMaxFraction

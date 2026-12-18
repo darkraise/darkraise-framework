@@ -595,6 +595,28 @@ public class BadgeTests
     }
 
     [Fact]
+    public void A_pill_narrower_than_its_content_trims_the_text_inside_itself()
+    {
+        var badge = new Badge { Text = "feature/a-long-branch-name", Icon = IconKind.GitBranch };
+        var natural = badge.MeasureOverride(new Size(500, 500));
+        badge.IsVisualNode = true;
+        RecordingDrawingContext.RecordedText Painted(int width)
+        {
+            badge.ArrangeOverride(new Rectangle(0, 0, width, natural.Height));
+            var ctx = new RecordingDrawingContext();
+            VisualTreeRenderer.Render(badge, ctx, width, natural.Height);
+            return Assert.Single(ctx.Texts);
+        }
+
+        Assert.False(Painted(400).Trim);
+        var text = Painted(100);
+
+        Assert.True(text.Trim);
+        Assert.InRange(text.X, 0, 100);
+        Assert.InRange(text.X + text.W, 0, 100);
+    }
+
+    [Fact]
     public void ViewBadge_StandaloneOverload_SetsIcon()
     {
         var badge = View.Badge("Online", Badge.BadgeVariant.Green, Badge.BadgeSize.Md, IconKind.Check);

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `CommitGraph.Focus()`: gives the graph the keyboard, as `ListBox.Focus()` does.
+- `Resizable.SeedLeftPreferredWidth` (protected): a subclass resolves its preferred width from its own extent inside
+  `PerformLayout`, without asking the host for another layout.
+- `CommitGraph`: in a list too narrow for the author column the subject takes the width the column leaves.
+- `Badge`: a pill arranged narrower than its content ends its text with an ellipsis instead of painting past itself.
 - `CommitGraphRow.IsStash`: a stash row, drawn with a hollow square node and a muted subject.
 - `CommitGraph.RevealMargin`: the rows kept visible beyond a row revealed by code or a navigation key; a row selected with
   the pointer is revealed without them. Default 0.

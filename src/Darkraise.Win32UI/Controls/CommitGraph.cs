@@ -452,7 +452,7 @@ public sealed partial class CommitGraph : Control
             index,
             left,
             textLeft,
-            left + columns.SubjectRight,
+            left + SubjectRight(columns, textLeft - left),
             top,
             fontSize
         );
