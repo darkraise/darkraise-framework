@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
+using Darkraise.Css;
+using Darkraise.Css.Syntax;
 using Darkraise.Imaging.Svg;
 
 namespace Darkraise.Web;
@@ -17,7 +19,9 @@ internal sealed record SvgSanitized(byte[]? Document, IReadOnlyList<SvgRemoval> 
 /// D12: what an SVG keeps before it reaches a rasterizer. The DOCTYPE (its internal subset and entities), processing
 /// instructions, comments, <c>@import</c> in <c>style</c> elements, and every <c>href</c>, <c>xlink:href</c> and
 /// <c>url()</c> that is neither a <c>#fragment</c> nor a <c>data:</c> URI are removed; a <c>data:</c> URI holding SVG is
-/// decoded and sanitized the same way, to a nesting depth of 4, the document itself counting 1.
+/// decoded and sanitized the same way, to a nesting depth of 4, the document itself counting 1, and any other
+/// <c>data:</c> URI is kept only as a PNG, JPEG, GIF, WebP or BMP image whose bytes start as its type says. Style text
+/// that still holds an <c>@import</c> or a reference after that, in any spelling the CSS tokenizer reads, is removed.
 /// </summary>
 internal static partial class SvgSanitizer
 {
@@ -27,18 +31,18 @@ internal static partial class SvgSanitizer
 
     internal static SvgSanitized Sanitize(ReadOnlySpan<byte> document)
     {
-        var removed = new List<SvgRemoval>();
+        var pass = new Pass();
         try
         {
-            return new SvgSanitized(Run(document, 1, removed), removed, null);
+            return new SvgSanitized(Run(document, 1, pass), pass.Removed, null);
         }
         catch (Refused e)
         {
-            return new SvgSanitized(null, removed, e.Message);
+            return new SvgSanitized(null, pass.Removed, e.Message);
         }
     }
 
-    private static byte[] Run(ReadOnlySpan<byte> document, int depth, List<SvgRemoval> removed)
+    private static byte[] Run(ReadOnlySpan<byte> document, int depth, Pass pass)
     {
         if (document.Length > SvgDocument.MaxBytes)
             throw new Refused($"The SVG is {document.Length:N0} bytes; at most {SvgDocument.MaxBytes:N0} are read.");
@@ -70,7 +74,7 @@ internal static partial class SvgSanitizer
                 text = decoder.ReadToEnd();
             using var reader = XmlReader.Create(new StringReader(text), settings);
             using (var writer = XmlWriter.Create(output, writerSettings))
-                Copy(reader, writer, HasDoctype(text), depth, removed);
+                Copy(reader, writer, HasDoctype(text), depth, pass);
         }
         catch (XmlException e)
         {
@@ -91,7 +95,7 @@ internal static partial class SvgSanitizer
         return true;
     }
 
-    private static void Copy(XmlReader reader, XmlWriter writer, bool doctype, int depth, List<SvgRemoval> removed)
+    private static void Copy(XmlReader reader, XmlWriter writer, bool doctype, int depth, Pass pass)
     {
         var open = new Stack<string>();
         bool root = true;
@@ -100,17 +104,17 @@ internal static partial class SvgSanitizer
             switch (reader.NodeType)
             {
                 case XmlNodeType.ProcessingInstruction:
-                    removed.Add(new SvgRemoval(false, $"the processing instruction {reader.Name}"));
+                    pass.Removed.Add(new SvgRemoval(false, $"the processing instruction {reader.Name}"));
                     break;
                 case XmlNodeType.Element:
                     if (root && (reader.LocalName != "svg" || reader.NamespaceURI is not ("" or SvgDocument.Namespace)))
                         throw new Refused("The document's root is not an SVG svg element.");
                     if (root && doctype)
-                        removed.Add(new SvgRemoval(false, "the document type declaration"));
+                        pass.Removed.Add(new SvgRemoval(false, "the document type declaration"));
                     root = false;
                     bool empty = reader.IsEmptyElement;
                     writer.WriteStartElement(reader.Prefix, reader.LocalName, reader.NamespaceURI);
-                    CopyAttributes(reader, writer, depth, removed);
+                    CopyAttributes(reader, writer, depth, pass);
                     if (empty)
                         writer.WriteEndElement();
                     else
@@ -121,10 +125,10 @@ internal static partial class SvgSanitizer
                     writer.WriteFullEndElement();
                     break;
                 case XmlNodeType.Text:
-                    writer.WriteString(InStyle(open) ? CleanStyle(reader.Value, depth, removed) : reader.Value);
+                    writer.WriteString(InStyle(open) ? CleanStyle(reader.Value, depth, pass) : reader.Value);
                     break;
                 case XmlNodeType.CDATA:
-                    writer.WriteCData(InStyle(open) ? CleanStyle(reader.Value, depth, removed) : reader.Value);
+                    writer.WriteCData(InStyle(open) ? CleanStyle(reader.Value, depth, pass) : reader.Value);
                     break;
                 case XmlNodeType.Whitespace:
                 case XmlNodeType.SignificantWhitespace:
@@ -138,7 +142,7 @@ internal static partial class SvgSanitizer
 
     private static bool InStyle(Stack<string> open) => open.TryPeek(out string? name) && name == "style";
 
-    private static void CopyAttributes(XmlReader reader, XmlWriter writer, int depth, List<SvgRemoval> removed)
+    private static void CopyAttributes(XmlReader reader, XmlWriter writer, int depth, Pass pass)
     {
         if (!reader.MoveToFirstAttribute())
             return;
@@ -147,13 +151,13 @@ internal static partial class SvgSanitizer
             string value = reader.Value;
             if (reader.LocalName == "href" && reader.Prefix != "xmlns")
             {
-                if (CleanReference(value, depth, removed) is not { } kept)
+                if (CleanReference(value, depth, pass) is not { } kept)
                     continue;
                 value = kept;
             }
             else if (reader.Prefix != "xmlns" && reader.Name != "xmlns")
             {
-                value = CleanUrls(value, depth, removed);
+                value = CleanUrls(value, depth, pass);
             }
             writer.WriteAttributeString(reader.Prefix, reader.LocalName, reader.NamespaceURI, value);
         } while (reader.MoveToNextAttribute());
@@ -161,66 +165,181 @@ internal static partial class SvgSanitizer
     }
 
     // A reference kept as it is (a fragment, a data: URI that is not SVG), a data: SVG sanitized, or null: removed.
-    private static string? CleanReference(string reference, int depth, List<SvgRemoval> removed)
+    private static string? CleanReference(string reference, int depth, Pass pass)
     {
         string trimmed = reference.Trim(' ', '\t', '\n', '\r', '\f');
         if (trimmed.StartsWith('#'))
             return reference;
         if (trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-            return CleanData(trimmed, depth, removed);
+            return CleanData(trimmed, depth, pass);
         bool network = WebReference.Resolve(trimmed, "/").Kind == WebReferenceKind.Network;
-        removed.Add(new SvgRemoval(network, $"the reference {WebReference.Shown(trimmed)}"));
+        pass.Removed.Add(new SvgRemoval(network, $"the reference {WebReference.Shown(trimmed)}"));
         return null;
     }
 
-    private static string? CleanData(string uri, int depth, List<SvgRemoval> removed)
+    private static string? CleanData(string uri, int depth, Pass pass)
     {
         int comma = uri.IndexOf(',');
         string mediaType = (comma < 0 ? uri[5..] : uri[5..comma]).Split(';')[0].Trim();
         if (!mediaType.Equals(SvgMediaType, StringComparison.OrdinalIgnoreCase))
-            return uri;
+        {
+            if (IsCheckedRaster(uri, mediaType))
+                return uri;
+            pass.Removed.Add(new SvgRemoval(false, "a data: URI that is not a PNG, JPEG, GIF, WebP, BMP or SVG image"));
+            return null;
+        }
         if (depth + 1 > MaxDepth)
         {
-            removed.Add(new SvgRemoval(false, $"an SVG data: URI nested more than {MaxDepth} deep"));
+            pass.Removed.Add(new SvgRemoval(false, $"an SVG data: URI nested more than {MaxDepth} deep"));
             return null;
         }
         ResourceLoadResult decoded = DataUri.Decode(uri, SvgDocument.MaxBytes);
         if (!decoded.IsLoaded)
         {
-            removed.Add(new SvgRemoval(false, "an SVG data: URI that could not be read"));
+            pass.Removed.Add(new SvgRemoval(false, "an SVG data: URI that could not be read"));
             return null;
         }
         try
         {
-            byte[] inner = Run(decoded.Content.Span, depth + 1, removed);
-            return "data:" + SvgMediaType + ";base64," + Convert.ToBase64String(inner);
+            byte[] inner = Run(decoded.Content.Span, depth + 1, pass);
+            string sanitized = "data:" + SvgMediaType + ";base64," + Convert.ToBase64String(inner);
+            pass.Produced.Add(sanitized);
+            return sanitized;
         }
         catch (Refused)
         {
-            removed.Add(new SvgRemoval(false, "an SVG data: URI that is not well-formed"));
+            pass.Removed.Add(new SvgRemoval(false, "an SVG data: URI that is not well-formed"));
             return null;
         }
     }
 
-    // Every url() that is not kept becomes none, which every property taking a url() accepts.
-    private static string CleanUrls(string text, int depth, List<SvgRemoval> removed)
+    // A raster data: URI is kept only when its media type is one the codecs read and its bytes start as that format
+    // does, so a rasterizer that sniffs content never meets SVG or XML under another name.
+    private static bool IsCheckedRaster(string uri, string mediaType)
     {
-        if (text.IndexOf("url(", StringComparison.OrdinalIgnoreCase) < 0)
-            return text;
-        return UrlPattern()
-            .Replace(
-                text,
-                match =>
-                {
-                    string address = Address(match);
-                    return CleanReference(address, depth, removed) is { } kept
-                        ? (ReferenceEquals(kept, address) ? match.Value : $"url(\"{kept}\")")
-                        : "none";
-                }
-            );
+        byte[][]? signatures = mediaType.ToLowerInvariant() switch
+        {
+            "image/png" =>
+            [
+                [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+            ],
+            "image/jpeg" =>
+            [
+                [0xFF, 0xD8, 0xFF],
+            ],
+            "image/gif" =>
+            [
+                [.. "GIF87a"u8],
+                [.. "GIF89a"u8],
+            ],
+            "image/webp" =>
+            [
+                [.. "RIFF"u8],
+            ],
+            "image/bmp" =>
+            [
+                [.. "BM"u8],
+            ],
+            _ => null,
+        };
+        if (signatures is null)
+            return false;
+        ResourceLoadResult decoded = DataUri.Decode(uri, SvgDocument.MaxBytes);
+        if (!decoded.IsLoaded)
+            return false;
+        ReadOnlySpan<byte> bytes = decoded.Content.Span;
+        if (
+            mediaType.Equals("image/webp", StringComparison.OrdinalIgnoreCase)
+            && (bytes.Length < 12 || !bytes[8..12].SequenceEqual("WEBP"u8))
+        )
+            return false;
+        foreach (byte[] signature in signatures)
+            if (bytes.StartsWith(signature))
+                return true;
+        return false;
     }
 
-    private static string CleanStyle(string text, int depth, List<SvgRemoval> removed)
+    // Every url() that is not kept becomes none, which every property taking a url() accepts.
+    private static string CleanUrls(string text, int depth, Pass pass)
+    {
+        if (text.Contains("url(", StringComparison.OrdinalIgnoreCase))
+            text = UrlPattern()
+                .Replace(
+                    text,
+                    match =>
+                    {
+                        string address = Address(match);
+                        return CleanReference(address, depth, pass) is { } kept
+                            ? (ReferenceEquals(kept, address) ? match.Value : $"url(\"{kept}\")")
+                            : "none";
+                    }
+                );
+        return Verified(text, pass);
+    }
+
+    // After the patterns, the CSS tokenizer (which decodes escapes and drops comments) must find no @import and no
+    // reference but kept ones, whatever their spelling; otherwise the whole text is removed.
+    private static string Verified(string text, Pass pass)
+    {
+        if (text.AsSpan().IndexOfAny('(', '@') < 0)
+            return text;
+        List<CssToken> tokens = CssTokenizer.Tokenize(text, CancellationToken.None).Tokens;
+        int inReference = 0;
+        foreach (CssToken token in tokens)
+        {
+            string? offending = token.Kind switch
+            {
+                CssTokenKind.AtKeyword when token.Value.Equals("import", StringComparison.OrdinalIgnoreCase) => "@import",
+                CssTokenKind.Url when !Kept(token.Value, pass) => token.Value,
+                CssTokenKind.BadUrl => "url(",
+                CssTokenKind.String when inReference > 0 && !Kept(token.Value, pass) => token.Value,
+                _ => null,
+            };
+            if (offending is not null)
+            {
+                bool network = WebReference.Resolve(offending.Trim(), "/").Kind == WebReferenceKind.Network;
+                pass.Removed.Add(new SvgRemoval(network, "a style holding a reference in a spelling it could not clean"));
+                return "";
+            }
+            if (token.Kind == CssTokenKind.Function)
+            {
+                if (inReference > 0 || ReferenceFunctions.Contains(token.Value))
+                    inReference++;
+            }
+            else if (token.Kind == CssTokenKind.OpenParenthesis && inReference > 0)
+                inReference++;
+            else if (token.Kind == CssTokenKind.CloseParenthesis && inReference > 0)
+                inReference--;
+        }
+        return text;
+    }
+
+    private static bool Kept(string address, Pass pass)
+    {
+        string trimmed = address.Trim(' ', '\t', '\n', '\r', '\f');
+        if (trimmed.StartsWith('#'))
+            return true;
+        if (!trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (pass.Produced.Contains(trimmed))
+            return true;
+        int comma = trimmed.IndexOf(',');
+        string mediaType = (comma < 0 ? trimmed[5..] : trimmed[5..comma]).Split(';')[0].Trim();
+        return !mediaType.Equals(SvgMediaType, StringComparison.OrdinalIgnoreCase) && IsCheckedRaster(trimmed, mediaType);
+    }
+
+    // The functions whose string arguments are URLs (CSS Values 4 §4.5, CSS Images 4 §2).
+    private static readonly HashSet<string> ReferenceFunctions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "url",
+        "src",
+        "image",
+        "image-set",
+        "-webkit-image-set",
+        "cross-fade",
+    };
+
+    private static string CleanStyle(string text, int depth, Pass pass)
     {
         if (text.Contains("@import", StringComparison.OrdinalIgnoreCase))
             text = ImportPattern()
@@ -230,11 +349,11 @@ internal static partial class SvgSanitizer
                     {
                         string address = Address(match);
                         bool network = WebReference.Resolve(address, "/").Kind == WebReferenceKind.Network;
-                        removed.Add(new SvgRemoval(network, $"the @import of {WebReference.Shown(address)}"));
+                        pass.Removed.Add(new SvgRemoval(network, $"the @import of {WebReference.Shown(address)}"));
                         return "";
                     }
                 );
-        return CleanUrls(text, depth, removed);
+        return CleanUrls(text, depth, pass);
     }
 
     private static string Address(Match match)
@@ -258,4 +377,12 @@ internal static partial class SvgSanitizer
     private static partial Regex ImportPattern();
 
     private sealed class Refused(string message) : Exception(message);
+
+    // What one sanitization removed, and the SVG data: URIs it wrote, which are clean.
+    private sealed class Pass
+    {
+        internal List<SvgRemoval> Removed { get; } = [];
+
+        internal HashSet<string> Produced { get; } = new(StringComparer.Ordinal);
+    }
 }

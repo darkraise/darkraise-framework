@@ -113,6 +113,37 @@ public sealed class SvgSanitizerTests
         Assert.Equal([(false, "an SVG data: URI nested more than 4 deep")], tooDeep.Removed.Select(r => (r.Network, r.What)));
     }
 
+    // CSS escapes, comments and URL-taking functions that a pattern does not spell: the tokenizer reads them.
+    [Theory]
+    [InlineData("<style>@\\69mport \"http://evil.example/a.css\"; rect { fill: red }</style>")]
+    [InlineData("<style>@import/**/'http://evil.example/a.css'; rect { fill: red }</style>")]
+    [InlineData("<style>rect { fill: u\\72l(http://evil.example/p.svg#p) }</style>")]
+    [InlineData("<rect style='mask: u\\72l(\"http://evil.example/m.svg#m\")' width='5' height='5'/>")]
+    [InlineData("<rect style='background: image-set(\"http://evil.example/i.png\" 1x)' width='5' height='5'/>")]
+    [InlineData("<rect filter='url(http://evil.example/f.svg#f' width='5' height='5'/>")]
+    public void Spellings_the_patterns_miss_are_removed(string markup)
+    {
+        SvgSanitized result = Sanitize(Open + markup + "</svg>");
+
+        Assert.DoesNotContain("evil", Text(result), StringComparison.Ordinal);
+        Assert.NotEmpty(result.Removed);
+    }
+
+    [Theory]
+    [InlineData("data:text/xml,<svg xmlns='http://www.w3.org/2000/svg'/>")]
+    [InlineData("data:image%2Fsvg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>")]
+    [InlineData("data:,<svg xmlns='http://www.w3.org/2000/svg'/>")]
+    [InlineData("data:image/png;base64,PHN2Zz4=")]
+    public void Data_uris_that_are_not_a_checked_raster_or_svg_are_removed(string uri)
+    {
+        SvgSanitized result = Sanitize(
+            Open + $"<image href=\"{uri.Replace("<", "&lt;").Replace("'", "&apos;")}\" width='5' height='5'/></svg>"
+        );
+
+        Assert.DoesNotContain("data:", Text(result), StringComparison.Ordinal);
+        Assert.Single(result.Removed);
+    }
+
     [Fact]
     public void Text_that_is_not_svg_is_refused()
     {

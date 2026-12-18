@@ -256,6 +256,39 @@ public sealed class WebImageStoreTests
     }
 
     [Fact]
+    public void An_animation_holds_no_more_frames_than_the_budget_has_room_for()
+    {
+        // spinner.gif is 96x96, four frames of 36,864 bytes; the budget holds three.
+        using var folder = new TempFolder();
+        File.Copy(
+            RepositoryFiles.Path("tests/assets/verification/webview/assets/colour/spinner.gif"),
+            Path.Combine(folder.Path, "spinner.gif")
+        );
+        string path = folder.Write("page.html", "<img src='spinner.gif' alt='a'>");
+        var host = new ManualWebHost();
+        WebPage page = WebPage.Create(WebPages.Options(limits: new WebLimits { ImageMemoryBudget = 3 * 36_864 }), host);
+        using (page)
+        {
+            Task<WebLoadResult> load = page.LoadAsync(path);
+            host.RunUntilIdle();
+            Assert.True(load.IsCompletedSuccessfully);
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            WebImageStore images = page.Images!;
+            Assert.Equal(WebImageState.Shown, images.StateOf(Item(page, "a")));
+            Assert.Equal(36_864, images.HeldBytes);
+            Assert.Null(images.NextFrameAt);
+            Assert.Contains(
+                page.Report.Items,
+                row =>
+                    row.Message
+                    == "Animation spinner.gif shows its first frame: its frames need more than the page's image budget has room for."
+            );
+        }
+    }
+
+    [Fact]
     public void Missing_refused_and_undecodable_images_are_broken_and_reported()
     {
         using var folder = new TempFolder();

@@ -339,14 +339,7 @@ public sealed class WebImageStore
             try
             {
                 SvgDocumentInfo info = SvgDocument.Read(sanitized.Document, token);
-                return new Header(
-                    new ImageSize((float)info.Width, (float)info.Height),
-                    null,
-                    info,
-                    1,
-                    null,
-                    sanitized,
-                    null);
+                return new Header(new ImageSize((float)info.Width, (float)info.Height), null, info, 1, null, sanitized, null);
             }
             catch (FileFormatException e)
             {
@@ -509,11 +502,15 @@ public sealed class WebImageStore
         return entry.Wanted;
     }
 
+    // An animation reserves two frames at least: the frames it holds and the one being decoded.
     private static long Reservation(Entry entry)
     {
         SizeI size = entry.IsSvg ? entry.Wanted : new SizeI((int)entry.Size!.Value.Width, (int)entry.Size.Value.Height);
-        return 4L * size.Width * size.Height;
+        long frame = 4L * size.Width * size.Height;
+        return Animates(entry) ? 2 * frame : frame;
     }
+
+    private static bool Animates(Entry entry) => entry.Animated && !entry.IsSvg;
 
     private void Pump()
     {
@@ -528,10 +525,23 @@ public sealed class WebImageStore
                 entry.OverBudget = true;
                 continue;
             }
-            _reserved += need;
+            // An animation's frames take up to MaxAnimationBytes more, as far as the budget has room: the decode keeps
+            // the first frame alone past what it was granted, so the frames held never exceed the reservation.
+            long frames = need / 2;
+            long grant = Animates(entry)
+                ? need
+                    + Math.Max(
+                        0,
+                        Math.Min(
+                            _options.Limits.MaxAnimationBytes - frames,
+                            _options.Limits.ImageMemoryBudget - _held - _reserved - need
+                        )
+                    )
+                : need;
+            _reserved += grant;
             entry.Decoding = true;
             DecodesInFlight++;
-            Start(entry, need);
+            Start(entry, grant, Animates(entry) ? grant - frames : 0);
         }
     }
 
@@ -574,11 +584,11 @@ public sealed class WebImageStore
         _animated.Remove(entry);
     }
 
-    private void Start(Entry entry, long reserved)
+    private void Start(Entry entry, long reserved, long maxFrameBytes)
     {
         Job job = entry.IsSvg
-            ? new Job(entry.Location, entry.Orientation, false, entry.Wanted, entry.SvgDocument, entry.SvgInfo)
-            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry), null, null);
+            ? new Job(entry.Location, entry.Orientation, false, entry.Wanted, entry.SvgDocument, entry.SvgInfo, 0)
+            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry), null, null, maxFrameBytes);
         IResourceLoader loader = _options.ResourceLoader;
         ISvgRasterizer? rasterizer = _options.SvgRasterizer;
         WebLimits limits = _options.Limits;
@@ -617,7 +627,9 @@ public sealed class WebImageStore
                 entry.Rows.Add(
                     (
                         PageIssueKind.Limit,
-                        $"Animation {entry.Shown} shows its first frame: its frames need more than {_options.Limits.MaxAnimationBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes."
+                        job.MaxFrameBytes < _options.Limits.MaxAnimationBytes
+                            ? $"Animation {entry.Shown} shows its first frame: its frames need more than the page's image budget has room for."
+                            : $"Animation {entry.Shown} shows its first frame: its frames need more than {_options.Limits.MaxAnimationBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes."
                     )
                 );
             if (frames.Length > 1)
@@ -671,7 +683,7 @@ public sealed class WebImageStore
             IByteSource source = ByteSource.FromMemory(read.Content);
             var decodeLimits = new DecodeLimits { MaxPixels = limits.MaxImagePixels };
             if (job.Animated)
-                return DecodeAnimation(job, source, decodeLimits, limits.MaxAnimationBytes, token);
+                return DecodeAnimation(job, source, decodeLimits, job.MaxFrameBytes, token);
             SizeI stored = job.Orientation >= 5 ? new SizeI(job.Target.Height, job.Target.Width) : job.Target;
             var request = new DecodeRequest { TargetSize = stored, Limits = decodeLimits };
             PixelBuffer decoded = Codecs.DecodeToProfile(
@@ -867,7 +879,8 @@ public sealed class WebImageStore
         bool Animated,
         SizeI Target,
         byte[]? SvgDocument,
-        SvgDocumentInfo? SvgInfo
+        SvgDocumentInfo? SvgInfo,
+        long MaxFrameBytes
     );
 
     private sealed record Held(PixelBuffer Buffer, WebImageFrame Frame, TimeSpan Delay);
