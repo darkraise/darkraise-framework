@@ -34,7 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   full opacity, instead of the accent at 45%, with the arrow cursor. No other variant or control changes. Dimmed is the
   default and older saved themes load as Dimmed.
 - `Tooltip.ShowWhenDisabled` (default false): the tooltip also shows while its target is disabled, to say why. The target
-  still gets no hover, press or click, and the tip goes when the target is enabled, hidden or removed.
+  still gets no hover, press or click, and the tip goes when the target is enabled, hidden or removed. Such a target also
+  starts and ends its hover at once when it is enabled or disabled under a resting pointer.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
   layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;
@@ -452,8 +453,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- A control enabled while the pointer rests on it starts its hover at once, and one disabled there ends it (`IsHovered`,
-  `MouseEntered`, `MouseExited`), so its tooltip goes too; both waited for the pointer to leave and come back.
 - `CommitGraph` reveals the selected row again when its viewport shrinks (a pane docked below it, for instance), while the
   row was revealed by code or a key and neither a scroll nor another selection came since.
 - `StashInfo` takes a fifth positional argument, `Commit`.

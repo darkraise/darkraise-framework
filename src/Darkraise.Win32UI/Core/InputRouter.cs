@@ -386,11 +386,12 @@ internal sealed partial class InputRouter
 
     /// <summary>
     /// <paramref name="control"/> was enabled or disabled. Under a resting pointer that ends the hover it had and
-    /// starts the other one, which the next move would not do: the hovered control has not changed.
+    /// starts the other one, which the next move would not do: the hovered control has not changed. Only for a control
+    /// whose tooltip shows while it is disabled; any other keeps the hover it had until the pointer leaves.
     /// </summary>
     internal void HoveredEnabledChanged(Control control)
     {
-        if (!ReferenceEquals(control, _hoveredControl))
+        if (!ReferenceEquals(control, _hoveredControl) || !control.HearsDisabledHover)
             return;
         LeaveHovered(null);
         if (control.IsVisibleInTree) // a hidden control stays the hovered one until the pointer moves

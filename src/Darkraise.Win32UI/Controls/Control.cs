@@ -920,6 +920,9 @@ public abstract partial class Control : IDisposable
         remove => DisabledHovers.GetOrCreateValue(this).Exited -= value;
     }
 
+    /// <summary>Whether a tooltip with <see cref="Tooltip.ShowWhenDisabled"/> listens to this control.</summary>
+    internal bool HearsDisabledHover => DisabledHovers.TryGetValue(this, out var hover) && hover.Entered is not null;
+
     internal void RaiseDisabledMouseEntered()
     {
         if (DisabledHovers.TryGetValue(this, out var hover))

@@ -179,13 +179,11 @@ public sealed class TooltipShowWhenDisabledTests : IDisposable
         Assert.False(tip.IsOpen);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DisablingTheTarget_UnderThePointer_EndsTheHover_AndOnlyTheFlagStartsAnotherDwell(bool showWhenDisabled)
+    [Fact]
+    public void DisablingTheTarget_UnderThePointer_EndsTheHoverAndStartsAnotherDwell()
     {
         _button.Enabled = true;
-        var tip = Tip(showWhenDisabled);
+        var tip = Tip();
         PointAtButton();
         tip.AdvanceHoverClockForTest(Dwell);
         Assert.True(tip.IsOpen);
@@ -195,7 +193,24 @@ public sealed class TooltipShowWhenDisabledTests : IDisposable
         Assert.False(_button.IsHovered);
         Assert.False(tip.IsOpen);
         tip.AdvanceHoverClockForTest(Dwell);
-        Assert.Equal(showWhenDisabled, tip.IsOpen);
+        Assert.True(tip.IsOpen);
+    }
+
+    // Opt-in: every app that never sets the flag keeps the hover it had, until the pointer leaves.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithoutTheFlag_ChangingTheTargetUnderThePointer_ChangesNoHover(bool enabled)
+    {
+        _button.Enabled = enabled;
+        var tip = Tip(showWhenDisabled: false);
+        PointAtButton();
+        Assert.Equal(enabled, _button.IsHovered);
+
+        _button.Enabled = !enabled;
+
+        Assert.Equal(enabled, _button.IsHovered);
+        Assert.Equal(enabled, tip.IsHoverPendingForTest);
     }
 
     [Fact]
