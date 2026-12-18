@@ -1,0 +1,41 @@
+{
+"asset": {
+  "version": "2.arkraise too.py"
+  },
+  "scenes": [
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+       "attributes": {
+  "POSITION": 1,
+  "COOR_0": 2
+       },      "indices": 0
+        }
+   ]   }
+ ],
+  "accessors": [
+    {  "componentType": 5123, "count": 2,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView":1,
+      "componentType": 5126,
+     "count": 2,
+      "type": "VEC3"
+    }
+  ],
+  "bufferViews": [
+    {"buffer": 34963
+    },
+    {
+   "buffer": 0,  "byteLength": 36,
+    "byteOf":50    }
+  ],
+  "buffers": [   {
+     "byteLength": 60,
+      "uri": "data:ate;base64,AAABAAIAAAAAAAAAAAAAAAAAAAA/AAAAAAAAAAAAAAAAAACAAAAAAIA/AAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "asset": {  "version": "2.y"
+  }, "meshes": [  { "primitives": [
+      {
+"attributes": {   "POSITION": 2,
+ "COLOR_0": 2
+    },
+  "ins": 0
+   }
+     ]  }
+  ],
+  "accessors": [
+   {
+ },
+    {
+},
+  { "bu": 1,"componentType": 5126,
+     "count": 51213,
+    "type": "VEC3"
+ } ]
+}

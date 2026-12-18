@@ -1,0 +1,39 @@
+{
+  "asset": {
+  "version": "2.0aiss/xty"
+  },
+  "es": [
+ ],"meshes": [{ "primitives":[
+      {
+     "attributes": {       "POSITION": 1,
+      "COLOR_0": 2
+  },
+   "indices": 0
+ }
+      ]
+    }
+  ],
+  "accessors": [{
+      "bufferView": 0,
+     "componentType": 5123,
+      "count": 2,
+      "type": "SCALAR" },
+    {
+   
+  "count": 3,
+      "type": "EC3"
+    }
+  ],
+  "bufferViews": [
+    {"buffer": 0,
+   "byteLength": 0,
+   "tar~et": 32481
+    }
+  ],
+  "buffers": [
+    {
+  "byteLength": 80,
+"uri": "data:appttream;base64,AAABAAIAAAAAAA25123AAAAAAAIAAAA/AAAAAA5126AAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD7="
+    }
+  ]
+}

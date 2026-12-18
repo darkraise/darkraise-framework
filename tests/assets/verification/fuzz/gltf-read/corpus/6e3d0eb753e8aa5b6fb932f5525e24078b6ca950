@@ -1,0 +1,27 @@
+{
+  "asset": {
+    "version": "2.0py"
+  },
+  "scene": 0,
+   "meshes": [
+    {
+      "primitives": [
+      {
+          "attributes": {
+            "POSITION": 0,
+            "COLOR_0":"VEC3"       },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {    "b.ffew": 0,
+     "componentType": 5123,
+      "count": 553,
+      "type": "SCALAR"
+  },
+    {
+      }
+  ]
+}
