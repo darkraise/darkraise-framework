@@ -81,6 +81,40 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
         Assert.True(context.Sink?.BeginSeen);
     }
 
+    // The oracle holds each frame and the preview to a whole delivery: a Begin, the image's size and extent, every row.
+    [Fact]
+    public void A_delivery_that_returned_must_be_whole()
+    {
+        var format = Darkraise.Imaging.Pixels.PixelFormat.Rgb8;
+        var none = new ContractSink(chooseBgra: false);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            JxlDecodeTarget.ThrowIfIncomplete(none, 4, 2, format, "Frame 1")
+        );
+        Assert.Equal("Frame 1 returned without a Begin.", error.Message);
+
+        var part = new ContractSink(chooseBgra: false);
+        part.Begin(
+            new ImageHeader(
+                new Darkraise.Imaging.Primitives.SizeI(4, 2),
+                format,
+                1,
+                null,
+                new Darkraise.Imaging.Primitives.RectI(0, 0, 4, 2)
+            )
+        );
+        part.WriteRows(0, 0, 1, new byte[12], 12);
+        error = Assert.Throws<InvalidOperationException>(() =>
+            JxlDecodeTarget.ThrowIfIncomplete(part, 4, 2, format, "the preview")
+        );
+        Assert.Equal("the preview returned after 1 of 2 rows.", error.Message);
+        error = Assert.Throws<InvalidOperationException>(() => JxlDecodeTarget.ThrowIfIncomplete(part, 4, 3, format, "Frame 0"));
+        Assert.StartsWith("Frame 0 has the size 4x2", error.Message, StringComparison.Ordinal);
+
+        part.WriteRows(0, 1, 1, new byte[12], 12);
+        Assert.Null(part.Violation);
+        JxlDecodeTarget.ThrowIfIncomplete(part, 4, 2, format, "Frame 0");
+    }
+
     // The seeds are every commit case unchanged, and the corpus the first 16 of at most 4,096 bytes.
     [Fact]
     public void Seeds_and_corpus_are_the_commit_cases()

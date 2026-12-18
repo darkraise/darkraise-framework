@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
+using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
@@ -143,6 +144,7 @@ public static class JxlDecodeTarget
         }
         frames.ThrowIfCountDiffers(frameCount);
         Agree("DecodeFrames", info, decoded);
+        frames.ThrowIfIncomplete(info);
 
         RunHook?.Invoke("extra");
         IReadOnlyList<JpegXlExtraChannel> channels = codec.DecodeExtraChannels(
@@ -185,16 +187,36 @@ public static class JxlDecodeTarget
                 $"DecodePreview returned {previewed} where ReadInfo gives preview size {described.PreviewSize}."
             );
         }
-        if (
-            previewed
-            && previewSink.Header is { } header
-            && (header.Extent.Width, header.Extent.Height)
-                != (described.PreviewSize!.Value.Width, described.PreviewSize.Value.Height)
-        )
+        if (previewed)
+            ThrowIfIncomplete(
+                previewSink,
+                described.PreviewSize!.Value.Width,
+                described.PreviewSize.Value.Height,
+                null,
+                "the preview"
+            );
+    }
+
+    // A delivery that returned: Begin seen, the whole image as its size and extent, every row of every plane written.
+    internal static void ThrowIfIncomplete(ContractSink sink, int width, int height, PixelFormat? format, string what)
+    {
+        if (sink.Header is not { } header)
+            throw new InvalidOperationException($"{what} returned without a Begin.");
+        var whole = new Primitives.RectI(0, 0, width, height);
+        if (header.Size != new Primitives.SizeI(width, height) || header.Extent != whole)
         {
             throw new InvalidOperationException(
-                $"The preview delivered {header.Extent.Width}x{header.Extent.Height} where ReadInfo gives {described.PreviewSize}."
+                $"{what} has the size {header.Size.Width}x{header.Size.Height} and the extent {header.Extent} where "
+                    + $"{width}x{height} was due."
             );
+        }
+        if (format is { } expected && header.Format != expected)
+            throw new InvalidOperationException($"{what} has the format {header.Format} where {expected} was due.");
+        for (int plane = 0; plane < header.Format.PlaneCount; plane++)
+        {
+            int rows = header.Format.PlaneSize(plane, width, height).Height;
+            if (sink.RowsSeen[plane] != rows)
+                throw new InvalidOperationException($"{what} returned after {sink.RowsSeen[plane]} of {rows} rows.");
         }
     }
 
@@ -247,6 +269,13 @@ public static class JxlDecodeTarget
                 throw new InvalidOperationException(
                     $"DecodeFrames delivered {_begun} frames where Identify reported {frameCount}."
                 );
+        }
+
+        public void ThrowIfIncomplete(ImageInfo info)
+        {
+            JxlDecodeTarget.ThrowIfIncomplete(first, info.Width, info.Height, info.PixelFormat, "Frame 0");
+            foreach (var (index, sink) in _later)
+                JxlDecodeTarget.ThrowIfIncomplete(sink, info.Width, info.Height, info.PixelFormat, $"Frame {index}");
         }
 
         public void ThrowIfViolated()
