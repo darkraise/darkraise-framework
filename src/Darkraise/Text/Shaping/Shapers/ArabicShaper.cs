@@ -345,8 +345,10 @@ internal sealed class ArabicShaper : ComplexShaper
                 SetAction(ref info[prev], prevAction);
                 buffer.SafeToInsertTatweel(prev, buffer.Len);
             }
-            else if (state is >= 2 and <= 5)
+            else if (prev != -1 && state is >= 2 and <= 5)
             {
+                // A run of transparent characters after a joining pre-context has no prev; HarfBuzz's unsigned loop
+                // from UINT_MAX does nothing there.
                 buffer.UnsafeToConcat(prev, buffer.Len);
             }
 
