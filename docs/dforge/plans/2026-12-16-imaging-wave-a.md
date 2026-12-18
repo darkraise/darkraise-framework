@@ -268,7 +268,7 @@ Delivers: as `2026-12-16-text-shaping.md` phase 11 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 11 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 49: Shaping phase 12 — Font fallback and lines
+### Phase 49: Shaping phase 12 — Font fallback and lines (done)
 Delivers: as `2026-12-16-text-shaping.md` phase 12 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-text-shaping.md` phase 12 as written there (D2).
 - Check: that phase's Check.
@@ -380,3 +380,5 @@ Session 1: 1-18 · Session 2: 19 · Session 3: 19 · Session 4: 20 · Session 5:
 - 2026-12-18 · phase 47 · session 51 · done (this commit): shaping phase 10 built, groups up to `indic` pass (27 rows); its build decisions, owner choice 4 and a fix of phase 9's Arabic shaper found by a security review are in the shaping plan's Log.
 - 2026-12-18 · phase 48 · session 52 · Owner's files: `.superpowers/` (tool run logs, untracked).
 - 2026-12-18 · phase 48 · session 52 · done (this commit): shaping phase 11 built, every group passes (30 rows); its build decisions and two phase 10 findings for phase 13 are in the shaping plan's Log.
+- 2026-12-18 · phase 49 · session 60 · Owner's files: `.superpowers/` (tool run logs, untracked).
+- 2026-12-18 · phase 49 · session 60 · done (this commit): shaping phase 12 built, `FontFallbackTests` and `TextBlockTests` pass (22 tests); its build decisions and a security review's two findings for phase 13 are in the shaping plan's Log.

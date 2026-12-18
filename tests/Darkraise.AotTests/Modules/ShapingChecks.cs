@@ -68,7 +68,11 @@ internal static class ShapingChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(
-            new("Text/Shaping", "text shapes to the font's glyphs, clusters merging marks, right to left reversed", Shape)
+            new(
+                "Text/Shaping",
+                "text shapes to the font's glyphs, clusters merging marks, right to left reversed, and lays out into lines",
+                Shape
+            )
         );
         checks.Add(
             new("Text/Shaping/Shapers", "scripts and font script tags choose HarfBuzz's shapers, and Arabic text shapes", Shapers)
@@ -99,6 +103,22 @@ internal static class ShapingChecks
         int[] reversed = [.. rtl.Glyphs.ToArray().Select(g => g.Cluster)];
         context.Require(reversed.SequenceEqual([1, 0]), $"right-to-left clusters {string.Join(' ', reversed)}");
         context.Require(FontFeature.Parse("aalt[1:3]=2") == new FontFeature("aalt", 2, 1, 3), "aalt[1:3]=2");
+
+        // Two paragraphs laid out: one line each when nothing wraps, every line at least one cluster when nothing fits.
+        const string text = "AB\u0301 x\u2029A";
+        var fallback = new FontFallback([font]);
+        context.Require(fallback.SelectFont("A") == 0 && fallback.SelectFont("\u200B") == -1, "fallback font choice");
+        TextBlock block = TextBlock.Create(text, [new TextStyleRun(0, text.Length, fallback, 12, [], null)], BidiDirection.Auto);
+        IReadOnlyList<TextLine> lines = block.BreakLines(float.PositiveInfinity);
+        context.Require(
+            lines.Count == 2 && lines[0].Length == 6 && lines[0].Runs.Sum(r => r.Run.Glyphs.Length) == 5,
+            $"{lines.Count} unwrapped lines"
+        );
+        IReadOnlyList<TextLine> narrow = block.BreakLines(0);
+        context.Require(
+            narrow.All(line => line.Length > 0) && narrow.Sum(line => line.Length) == text.Length && narrow.Count > 2,
+            $"{narrow.Count} lines at width 0"
+        );
     }
 
     private static void Shapers(CheckContext context)

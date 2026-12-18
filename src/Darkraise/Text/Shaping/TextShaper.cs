@@ -60,7 +60,23 @@ public static class TextShaper
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        return ShapeWithin(font, text, new TextRange(0, text.Length), start, length, options, features, null, cancellationToken);
+    }
 
+    // Shapes a run whose arguments are checked, with the text of the context range around it as context, under its own
+    // caps or, given a budget, under what is left of the budget, which it then charges.
+    internal static GlyphRun ShapeWithin(
+        ShapingFont font,
+        ReadOnlySpan<char> text,
+        TextRange context,
+        int start,
+        int length,
+        ShapingOptions options,
+        IReadOnlyList<FontFeature> features,
+        ShapingBudget? budget,
+        CancellationToken cancellationToken
+    )
+    {
         int characters = 0;
         for (int i = start; i < start + length; i += Utf16Width(text, i))
         {
@@ -70,16 +86,16 @@ public static class TextShaper
         ShapingLimits limits = font.Limits;
         var buffer = new ShapingBuffer(
             characters,
-            limits.GlyphCap(characters),
-            limits.OperationCap(characters),
+            budget?.Glyphs ?? limits.GlyphCap(characters),
+            budget?.Operations ?? limits.OperationCap(characters),
             cancellationToken
         )
         {
             Flags = options.Flags,
             ClusterLevel = options.ClusterLevel,
-            Metrics = new GlyphMetrics(font, cancellationToken),
+            Metrics = budget is null ? new GlyphMetrics(font, cancellationToken) : new GlyphMetrics(font, budget.MetricWork),
         };
-        AddText(buffer, text, start, length);
+        AddText(buffer, text[..context.End], context.Start, start, length);
 
         // hb_buffer_guess_segment_properties: the first script that is not Common, Inherited or Unknown, and its
         // horizontal direction.
@@ -114,6 +130,11 @@ public static class TextShaper
 
         ShapePlan plan = font.GetPlan(direction, script, buffer.Language, features, buffer);
         ShapingPipeline.Shape(plan, font, buffer, features);
+        if (budget is not null)
+        {
+            budget.SpendGlyphs(buffer.Len);
+            budget.Operations = buffer.MaxOperations;
+        }
 
         var glyphs = new ShapedGlyph[buffer.Len];
         for (int i = 0; i < glyphs.Length; i++)
@@ -136,12 +157,12 @@ public static class TextShaper
 
     // hb_buffer_add_utf16: up to five code points of context each side, ordered outward, and a lone surrogate read as
     // U+FFFD, HarfBuzz's replacement character.
-    private static void AddText(ShapingBuffer buffer, ReadOnlySpan<char> text, int start, int length)
+    private static void AddText(ShapingBuffer buffer, ReadOnlySpan<char> text, int contextStart, int start, int length)
     {
-        for (int at = start; at > 0 && buffer.ContextLen[0] < ShapingBuffer.ContextLength; )
+        for (int at = start; at > contextStart && buffer.ContextLen[0] < ShapingBuffer.ContextLength; )
         {
             int width = 1;
-            if (at >= 2 && char.IsLowSurrogate(text[at - 1]) && char.IsHighSurrogate(text[at - 2]))
+            if (at >= contextStart + 2 && char.IsLowSurrogate(text[at - 1]) && char.IsHighSurrogate(text[at - 2]))
             {
                 width = 2;
             }

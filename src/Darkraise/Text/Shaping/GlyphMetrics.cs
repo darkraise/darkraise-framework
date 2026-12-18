@@ -13,9 +13,12 @@ namespace Darkraise.Text.Shaping;
 // glyph extents through the font module's budgeted reads, all charged to one MetricWork of MaxMetricWork, and each
 // glyph's values kept for the call. The vertical metrics follow HarfBuzz's OpenType font functions: values at its
 // integer scale, here font units, rounded as roundf rounds.
-internal sealed class GlyphMetrics(ShapingFont font, CancellationToken cancellationToken)
+internal sealed class GlyphMetrics(ShapingFont font, MetricWork work)
 {
-    private readonly MetricWork _work = new(font.Limits.MaxMetricWork, cancellationToken);
+    public GlyphMetrics(ShapingFont font, CancellationToken cancellationToken)
+        : this(font, new MetricWork(font.Limits.MaxMetricWork, cancellationToken)) { }
+
+    private readonly MetricWork _work = work;
     private readonly Dictionary<int, float> _advances = [];
     private readonly Dictionary<int, float> _verticalAdvances = [];
     private readonly Dictionary<int, (float X, float Y)> _verticalOrigins = [];

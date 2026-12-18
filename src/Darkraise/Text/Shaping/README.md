@@ -38,5 +38,13 @@ Universal Shaping Engine for the other complex scripts, with Arabic joining for 
 decomposition by what the font holds, tone marks). HarfBuzz's Uniscribe-bug-compatible Indic mode (`HB_OPTIONS`, off
 by default) is not ported.
 
+Lines are written for this module, not ported. `FontFallback` gives each extended grapheme cluster the first font that
+maps all of it, else the first that maps its base, else the first font (default ignorables need no glyph; U+FE0F
+prefers a colour font, U+FE0E a plain one). `TextBlock.Create` itemizes a text by bidi paragraph, level, script,
+`TextStyleRun` and fallback font and shapes each item with its paragraph as context, all items under one budget of
+`ShapingLimits` counted over the whole text; `BreakLines` breaks at UAX #14's opportunities into `TextLine`s of
+`LineRun`s in visual order, slicing an item's glyphs where the cut is safe and reshaping only a piece cut at an
+`UnsafeToBreak` glyph; `LineOverflow` says what a segment wider than the line does.
+
 Fidelity is checked against HarfBuzz's own shaping tests (`ShapingConformanceTests`, conformance/shaping and
 shaping-nightly).
