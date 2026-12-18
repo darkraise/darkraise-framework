@@ -18,6 +18,7 @@ namespace Darkraise.Samples.WebViewer;
 // page or a step failed): what the Windows pixel job compares with Chrome (plan D15).
 internal sealed partial class ViewerApp(WebViewerArguments arguments) : DarkraiseApplication
 {
+    private const int CaptureFrameRoom = 128;
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan SettleStep = TimeSpan.FromMilliseconds(100);
@@ -37,7 +38,13 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
         config.WindowWidth = arguments.Width;
         config.WindowHeight = arguments.Height;
         if (arguments.CapturePath is not null)
-            config.RootWindowShowMode = WindowShowMode.Inactive;
+        {
+            // A hidden window may pass the desktop (the hosted runner's is 1024x768) up to the size it asked for at
+            // creation, so it asks for room for the frame too; CaptureAsync then sets the client area exactly.
+            config.RootWindowShowMode = WindowShowMode.Hidden;
+            config.WindowWidth = arguments.Width + CaptureFrameRoom;
+            config.WindowHeight = arguments.Height + CaptureFrameRoom;
+        }
         config.RootViewModelFactory = _ => _screen = new ViewerScreen();
         DataTemplateBinder.RegisterAot<ViewerScreen, ViewerRootView>();
     }
