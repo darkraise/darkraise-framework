@@ -85,7 +85,12 @@ internal sealed class WebViewerView : LPC.DockPanel
                 _split.LeftFraction = MinPageShare;
         };
 
-        var missing = new LPC.StackPanel { Gap = LPC.StackGap.Md, MaxWidth = 560 };
+        var missing = new LPC.StackPanel
+        {
+            Gap = LPC.StackGap.Md,
+            MaxWidth = 560,
+            Align = StackAlign.Center,
+        };
         missing.Add(View.Label("This file could not be opened").Bold().FontSize(FontSize.Lg).Center().Build());
         missing.Add(_missingPath);
         missing.Add(_missingReason);
