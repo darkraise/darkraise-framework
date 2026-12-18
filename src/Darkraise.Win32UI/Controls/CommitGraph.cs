@@ -88,6 +88,9 @@ public sealed partial class CommitGraph : Control
     // user, or new rows, clear it.
     public string? PendingTopSha { get; set; }
 
+    // Gives the graph the keyboard.
+    public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
+
     public void Select(int index, bool reveal) => Select(index, reveal, _revealMargin);
 
     private void Select(int index, bool reveal, int margin)

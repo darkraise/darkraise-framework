@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `CommitGraph.Focus()`: gives the graph the keyboard, as `ListBox.Focus()` does.
 - `CommitGraphRow.IsStash`: a stash row, drawn with a hollow square node and a muted subject.
 - `CommitGraph.RevealMargin`: the rows kept visible beyond a row revealed by code or a navigation key; a row selected with
   the pointer is revealed without them. Default 0.
