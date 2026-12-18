@@ -54,27 +54,40 @@ internal static class WebTextMeasurers
     )]
     private sealed class QueryFonts(ITextMeasurer inner) : IWebTextMeasurer
     {
-        private readonly Dictionary<FontHandle, WebTextFont> _fonts = [];
+        // Its own handles: a measurer may give one handle to fonts that measure alike, such as two weights of a face.
+        private readonly List<(FontHandle Inner, WebTextFont Font)> _fonts = [];
+        private readonly Dictionary<(FontHandle Inner, WebTextFont Font), FontHandle> _handles = [];
         private readonly Lock _lock = new();
 
         public FontHandle ResolveFont(FontQuery query)
         {
-            FontHandle handle = inner.ResolveFont(query);
             string family = query.Families.Count > 0 ? WindowsFamily(query.Families[0]) : DefaultFamily;
+            var font = new WebTextFont(family, query.Size, (int)query.Weight, query.Slant != FontSlant.Normal);
+            (FontHandle, WebTextFont) key = (inner.ResolveFont(query), font);
             lock (_lock)
-                _fonts[handle] = new WebTextFont(family, query.Size, (int)query.Weight, query.Slant != FontSlant.Normal);
-            return handle;
+            {
+                if (!_handles.TryGetValue(key, out FontHandle handle))
+                {
+                    _handles[key] = handle = new FontHandle(_fonts.Count);
+                    _fonts.Add(key);
+                }
+                return handle;
+            }
         }
 
-        public FontLineMetrics GetMetrics(FontHandle font) => inner.GetMetrics(font);
+        public FontLineMetrics GetMetrics(FontHandle font) => inner.GetMetrics(Entry(font).Inner);
 
         public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
-            inner.MeasureRun(font, text, caretOffsets, out metrics);
+            inner.MeasureRun(Entry(font).Inner, text, caretOffsets, out metrics);
 
-        public WebTextFont FontOf(FontHandle font)
+        public WebTextFont FontOf(FontHandle font) => Entry(font).Font;
+
+        private (FontHandle Inner, WebTextFont Font) Entry(FontHandle font)
         {
             lock (_lock)
-                return _fonts.TryGetValue(font, out WebTextFont found) ? found : new WebTextFont(DefaultFamily, 16, 400, false);
+                return font.Value >= 0 && font.Value < _fonts.Count
+                    ? _fonts[font.Value]
+                    : throw new ArgumentException("The handle is not one this measurer returned.", nameof(font));
         }
     }
 }

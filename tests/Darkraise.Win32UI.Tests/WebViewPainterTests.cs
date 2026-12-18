@@ -200,6 +200,16 @@ public sealed class WebViewPainterTests
         Near(run.Baseline, glyphs.Baseline);
     }
 
+    [Fact]
+    public void Two_weights_of_one_size_are_each_shaped_in_their_own()
+    {
+        using var page = new Page("<p style='margin:0;font-size:14px'><b>bold</b> plain</p>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal([700 << 16, 400 << 16], context.Shapes.Select(shape => shape.FontStyle));
+    }
+
     [Theory]
     [InlineData(1f, 0.4f, 0f, 16f)]
     [InlineData(1f, 0.6f, 1f, 17f)]
