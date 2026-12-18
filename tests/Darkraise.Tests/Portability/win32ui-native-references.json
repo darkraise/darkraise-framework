@@ -269,6 +269,13 @@
       "constant": 6,
       "pinvoke": 1
     },
+    "Controls/Web/DirectWriteRunMeasurer.cs": {
+      "direct2d": 45
+    },
+    "Controls/Web/WebView.Input.cs": {
+      "pinvoke": 1,
+      "type": 1
+    },
     "Controls/Window.NativeInput.cs": {
       "pinvoke": 3,
       "type": 1
