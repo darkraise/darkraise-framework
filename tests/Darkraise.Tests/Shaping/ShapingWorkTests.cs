@@ -114,6 +114,98 @@ public sealed class ShapingWorkTests
         }
     }
 
+    // KA, n stacked KAs and n pre-base vowel signs E: one syllable, whose sort moves each E past every stacked KA. At the
+    // Characters level the moves merge no cluster, so only the sort itself is charged.
+    [Fact]
+    public void Sorting_a_long_Myanmar_syllable_is_charged()
+    {
+        ShapingFont font = LineFonts.Create((0x1000, 0x1000, 500), (0x1031, 0x1031, 200), (0x1039, 0x1039, 0));
+        var options = new ShapingOptions { ClusterLevel = ShapingClusterLevel.Characters };
+
+        Assert.Throws<ImageLimitExceededException>(() => Shape(font, Text(10_000), options));
+        Assert.Equal(301, Shape(font, Text(100), options).Glyphs.Length);
+
+        static string Text(int n) => "\u1000" + string.Concat(Enumerable.Repeat("\u1039\u1000", n)) + new string('\u1031', n);
+    }
+
+    // KA and 40,000 stacked KAs, then a vowel sign: the pre-base E moves to the syllable's start past every stacked KA,
+    // the post-base AA stays. The move costs the text's length, so it alone never passes a cap; one lookup that matches
+    // nothing walks the text once more, so the syllable with AA needs a factor of at least 2 and leaves less than the
+    // text's length to spare at its least factor, which the syllable with E then passes.
+    [Fact]
+    public void Moving_a_Khmer_pre_base_vowel_is_charged()
+    {
+        byte[] gsub = Table([("ccmp", [0])], new Lookup(1, 0, Single((5, 5))));
+
+        int least = Enumerable.Range(1, 64).First(factor => Shapes(Text('\u17B6'), factor));
+        Assert.False(Shapes(Text('\u17C1'), least));
+        Assert.True(Shapes(Text('\u17C1'), least + 1));
+
+        static string Text(char vowel) => "\u1780" + string.Concat(Enumerable.Repeat("\u17D2\u1780", 40_000)) + vowel;
+
+        bool Shapes(string text, int factor)
+        {
+            ShapingFont font = LineFonts.Create(
+                [(0x1780, 0x1780, 500), (0x17B6, 0x17B6, 300), (0x17C1, 0x17C1, 300), (0x17D2, 0x17D2, 0), (0x61, 0x61, 500)],
+                new ShapingLimits { MaxOperationFactor = factor },
+                ("GSUB", gsub)
+            );
+            try
+            {
+                Shape(font, text, new ShapingOptions { ClusterLevel = ShapingClusterLevel.Characters });
+                return true;
+            }
+            catch (ImageLimitExceededException)
+            {
+                return false;
+            }
+        }
+    }
+
+    // stch turns SAM into a fixed tile, a repeating tile and a fixed tile, one unit wide each, and repeats the middle one
+    // across the Syriac word it marks. Ten BETHs 60,000 units wide ask for about 600,000 copies, past the call's
+    // operation cap though inside its glyph cap.
+    [Fact]
+    public void Stretching_a_long_stch_run_is_charged()
+    {
+        byte[] gsub = Table("syrc", [("stch", [0])], new Lookup(2, 0, Multiple((1, [3, 4, 3]))));
+        var limits = new ShapingLimits { MaxGlyphFactor = int.MaxValue };
+
+        Assert.Throws<ImageLimitExceededException>(() => Shape(Font(60_000), SyriacWord));
+        Assert.InRange(Shape(Font(500), SyriacWord).Glyphs.Length, 4_000, 6_000);
+
+        ShapingFont Font(int width) =>
+            LineFonts.Create([(0x70F, 0x70F, 0), (0x712, 0x712, width), (0x41, 0x42, 1)], limits, ("GSUB", gsub));
+    }
+
+    private const string SyriacWord = "\u070F\u0712\u0712\u0712\u0712\u0712\u0712\u0712\u0712\u0712\u0712";
+
+    // Each KA asks whether blwf would substitute it after or before a virama, trying every lookup of the feature: 1,000
+    // lookups that cover nothing in the text cost each KA 2,000 operations, as many as the factor of 2,000 allows, on top
+    // of the 1,000 applying them costs.
+    [Fact]
+    public void Asking_whether_an_Indic_feature_would_substitute_is_charged()
+    {
+        string text = new('\u0915', 100);
+
+        Assert.Throws<ImageLimitExceededException>(() => Shape(Font(1_000), text));
+        Assert.Equal(100, Shape(Font(100), text).Glyphs.Length);
+
+        static ShapingFont Font(int lookups)
+        {
+            byte[] gsub = Table(
+                "dev2",
+                [("blwf", [.. Enumerable.Range(0, lookups)])],
+                [.. Enumerable.Repeat(new Lookup(1, 0, Single((1, 1))), lookups)]
+            );
+            return LineFonts.Create(
+                [(0x61, 0x61, 500), (0x915, 0x915, 500), (0x94D, 0x94D, 0)],
+                new ShapingLimits { MaxOperationFactor = 2_000 },
+                ("GSUB", gsub)
+            );
+        }
+    }
+
     private static GlyphRun Shape(ShapingFont font, string text, ShapingOptions? options = null) =>
         TextShaper.Shape(font, text, 0, text.Length, options ?? ShapingOptions.Default, Token);
 }

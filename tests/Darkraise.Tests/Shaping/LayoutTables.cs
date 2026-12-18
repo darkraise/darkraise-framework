@@ -2,19 +2,23 @@ using static Darkraise.Tests.Fonts.SfntBuilder;
 
 namespace Darkraise.Tests.Shaping;
 
-// GSUB and GPOS tables written by hand: version 1.0, one script, DFLT, whose default language system lists every feature
+// GSUB and GPOS tables written by hand: version 1.0, one script, DFLT unless another is named, whose default language system lists every feature
 // in order. The lookup list comes before the feature list, and features given the same lookup array share one Feature
 // table placed last, so a feature of 65,535 lookups needs no offset past 16 bits.
 internal static class LayoutTables
 {
     public sealed record Lookup(int Type, int Flag, params byte[][] Subtables);
 
-    public static byte[] Table((string Tag, int[] Lookups)[] features, params Lookup[] lookups)
+    public static byte[] Table((string Tag, int[] Lookups)[] features, params Lookup[] lookups) =>
+        Table("DFLT", features, lookups);
+
+    // The same table under another script tag, which picks the script's shaper where DFLT would pick the default one.
+    public static byte[] Table(string script, (string Tag, int[] Lookups)[] features, params Lookup[] lookups)
     {
         byte[] scripts =
         [
             .. Words(1),
-            .. "DFLT"u8,
+            .. System.Text.Encoding.ASCII.GetBytes(script),
             .. Words(8, 4, 0, 0, 0xFFFF, features.Length),
             .. Words([.. Enumerable.Range(0, features.Length)]),
         ];
@@ -131,6 +135,34 @@ internal static class LayoutTables
     // GPOS CursivePos format 1: the glyph's entry anchor at (0, 0) and its exit anchor at (exitX, exitY).
     public static byte[] Cursive(int glyph, int exitX, int exitY) =>
         [.. Words(1, 22, 1, 10, 16), .. Words(1, 0, 0), .. Words(1, exitX, exitY), .. Coverage(glyph)];
+
+    // GPOS CursivePosFormat1 of the glyphs, each with its entry and exit anchors; a missing anchor is a Null offset.
+    public static byte[] Cursive(params (int Glyph, (int X, int Y)? Entry, (int X, int Y)? Exit)[] records)
+    {
+        var sorted = records.OrderBy(record => record.Glyph).ToArray();
+        int anchors = 6 + (4 * sorted.Length);
+        var offsets = new List<int>();
+        var data = new List<byte>();
+        foreach ((_, (int X, int Y)? entry, (int X, int Y)? exit) in sorted)
+        {
+            foreach ((int X, int Y)? anchor in new[] { entry, exit })
+            {
+                offsets.Add(anchor is null ? 0 : anchors + data.Count);
+                if (anchor is { } point)
+                {
+                    data.AddRange(Words(1, point.X, point.Y));
+                }
+            }
+        }
+
+        return
+        [
+            .. Words(1, anchors + data.Count, sorted.Length),
+            .. Words([.. offsets]),
+            .. data,
+            .. Coverage([.. sorted.Select(record => record.Glyph)]),
+        ];
+    }
 
     private static byte[] Even(byte[] data) => data.Length % 2 == 0 ? data : [.. data, 0];
 }

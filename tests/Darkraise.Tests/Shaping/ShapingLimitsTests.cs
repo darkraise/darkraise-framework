@@ -159,25 +159,27 @@ public sealed class ShapingLimitsTests
         );
     }
 
-    // Without VORG a CFF glyph's vertical origin centres its outline's extents in the line.
+    // Without VORG a CFF glyph's vertical origin centres its outline's extents in the line, and reading the extents
+    // charges the outline's work: two fonts alike but for the length of that outline need different caps.
     [Fact]
     public void A_vertical_run_over_a_CFF_font_without_VORG_stops_at_the_metric_work_cap()
     {
-        var cff = new CffBuilder { Glyphs = [Code("endchar"), Code("0 700 rmoveto 5 hlineto 5 vlineto -5 hlineto endchar")] };
-        byte[] font = cff.Wrap().Set("cmap", Cmap((3, 10, Groups(12, (0x61, 0x61, 1))))).Build();
-        FontInstance instance = FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance;
+        FontInstance square = Instance("0 700 rmoveto 5 hlineto 5 vlineto -5 hlineto endchar");
+        FontInstance steps = Instance(
+            "0 700 rmoveto " + string.Concat(Enumerable.Repeat("5 hlineto 5 vlineto ", 50)) + "endchar"
+        );
         var vertical = new ShapingOptions { Direction = ShapingDirection.TopToBottom };
 
-        byte[] withVorg = cff.Wrap()
-            .Set("cmap", Cmap((3, 10, Groups(12, (0x61, 0x61, 1)))))
-            .Set("VORG", Words(1, 0, 880, 0))
-            .Build();
-        FontInstance origins = FontFile.Load(withVorg, cancellationToken: Token).Faces[0].DefaultInstance;
+        Assert.Single(Shape(ShapingFont.Create(steps, cancellationToken: Token), "a", vertical).Glyphs.ToArray());
+        int least = Enumerable.Range(1, 1_000).First(work => Shapes(square, work));
+        Assert.False(Shapes(steps, least));
 
-        Assert.Single(Shape(ShapingFont.Create(instance, cancellationToken: Token), "a", vertical).Glyphs.ToArray());
-        // The least work the run takes when VORG gives the origin: without VORG the outline's bounds cost more.
-        int least = Enumerable.Range(1, 64).First(work => Shapes(origins, work));
-        Assert.False(Shapes(instance, least));
+        FontInstance Instance(string outline)
+        {
+            var cff = new CffBuilder { Glyphs = [Code("endchar"), Code(outline)] };
+            byte[] font = cff.Wrap().Set("cmap", Cmap((3, 10, Groups(12, (0x61, 0x61, 1))))).Build();
+            return FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance;
+        }
 
         bool Shapes(FontInstance face, int work)
         {
@@ -213,19 +215,24 @@ public sealed class ShapingLimitsTests
         );
     }
 
-    // Two cursive lookups of opposite directions chain every glyph to its neighbours; resolving the chains is a loop.
+    // A right-to-left cursive lookup chains each a to the next; then a left-to-right one attaches the first a to the b
+    // before it, which turns that whole chain of 65,535 glyphs around: a loop here, where HarfBuzz recurses once a glyph.
     [Fact]
     public void Cursive_chains_over_65_536_glyphs_finish_on_a_small_stack()
     {
-        byte[] gpos = Table([("curs", [0, 1])], new Lookup(3, 0, Cursive(1, 500, 10)), new Lookup(3, 1, Cursive(1, 500, 10)));
+        byte[] gpos = Table(
+            [("curs", [0, 1])],
+            new Lookup(3, 1, Cursive((1, (0, 0), (500, 1)))),
+            new Lookup(3, 0, Cursive((1, (0, 0), null), (2, null, (500, 10))))
+        );
         ShapingFont font = LineFonts.Create(Ranges, null, ("GPOS", gpos));
 
-        GlyphRun run = OnSmallStack(() => Shape(font, new string('a', 65_536)));
+        GlyphRun run = OnSmallStack(() => Shape(font, "b" + new string('a', 65_535)));
 
         Assert.Empty(font.Warnings);
-        Assert.Equal(65_536, run.Glyphs.Length);
-        // The chains were resolved: the exit anchors' heights moved the glyphs.
-        Assert.Contains(run.Glyphs.ToArray(), glyph => glyph.YOffset != 0);
+        // The first a hangs from the b's exit anchor, 10 units up, and each later a one unit above the a before it.
+        float[] expected = [0, .. Enumerable.Range(1, 65_535).Select(i => 9f + i)];
+        Assert.Equal(expected, run.Glyphs.ToArray().Select(glyph => glyph.YOffset));
     }
 
     [Fact]
