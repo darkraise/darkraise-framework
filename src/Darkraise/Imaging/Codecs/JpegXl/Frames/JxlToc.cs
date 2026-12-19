@@ -24,7 +24,8 @@ internal sealed record JxlToc(uint[] Sizes, int[] Ids, long Total)
     public static long Entries(JxlFrameDimensions dimensions, int passes) =>
         dimensions.NumGroups == 1 && passes == 1 ? 1 : 2 + dimensions.NumDcGroups + (dimensions.NumGroups * passes);
 
-    public static JxlToc Read(JxlBitReader reader, long entries)
+    // The permutation's histograms are charged to budget.
+    public static JxlToc Read(JxlBitReader reader, long entries, JxlDecodeBudget budget)
     {
         ArgumentNullException.ThrowIfNull(reader);
         if (entries > MaxEntries)
@@ -42,7 +43,7 @@ internal sealed record JxlToc(uint[] Sizes, int[] Ids, long Total)
         if (reader.ReadBool())
         {
             CheckBudget(reader, count);
-            permutation = JxlPermutation.Decode(reader, 0, count);
+            permutation = JxlPermutation.Decode(reader, 0, count, bytes => budget.Charge(bytes, "TOC permutation histograms"));
         }
 
         reader.JumpToByteBoundary();

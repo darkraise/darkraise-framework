@@ -12,10 +12,11 @@ internal static class JxlPermutation
 {
     public const int Contexts = 8;
 
-    // A stream of its own: histograms, the permutation, and the ANS final state.
-    public static int[] Decode(JxlBitReader reader, int skip, int size)
+    // A stream of its own: histograms, the permutation, and the ANS final state; charge is told the bytes the
+    // histograms take before each is allocated.
+    public static int[] Decode(JxlBitReader reader, int skip, int size, Action<long> charge)
     {
-        var decoder = JxlEntropyDecoder.Read(reader, Contexts, size + 64L);
+        var decoder = JxlEntropyDecoder.Read(reader, Contexts, size + 64L, charge);
         int[] order = Read(decoder, skip, size);
         decoder.CheckFinalState();
         return order;

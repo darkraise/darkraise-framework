@@ -115,7 +115,23 @@ internal static class JxlHeader
             );
         }
 
-        var decoder = JxlEntropyDecoder.Read(reader, JxlIccPredictor.Contexts, limits.MaxMetadataBytes);
+        long codeBytes = 0;
+        var decoder = JxlEntropyDecoder.Read(
+            reader,
+            JxlIccPredictor.Contexts,
+            limits.MaxMetadataBytes,
+            bytes =>
+            {
+                if (bytes > limits.MaxMetadataBytes - codeBytes)
+                {
+                    throw new ImageLimitExceededException(
+                        $"The JPEG XL ICC stream's histograms need {codeBytes + bytes} bytes, more than the {limits.MaxMetadataBytes}-byte block limit."
+                    );
+                }
+
+                codeBytes += bytes;
+            }
+        );
         long size = (long)encodedSize;
         byte[] encoded = new byte[Math.Min(size, 4096)];
         for (long i = 0; i < size; i++)

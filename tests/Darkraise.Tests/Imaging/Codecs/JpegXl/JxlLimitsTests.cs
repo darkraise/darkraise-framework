@@ -1,8 +1,10 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Container;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
+using Darkraise.Imaging.Codecs.JpegXl.VarDct;
 using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
@@ -271,6 +273,92 @@ public sealed class JxlLimitsTests
                 new JxlDecodeBudget(DecodeLimits.Default),
                 CancellationToken.None
             );
+    }
+
+    // The three entropy codes read outside a frame's groups charge their histograms: a TOC permutation and the
+    // coefficient orders against MaxDecompressedBytes, the ICC stream against MaxMetadataBytes. Each is read once with
+    // exactly what its histograms take, then refused one byte short.
+    [Fact]
+    public void A_TOC_permutation_charges_its_histograms()
+    {
+        var writer = new JxlBitWriter();
+        writer.WriteBool(true);
+        JxlHandBuilt.WriteEntropyHeader(writer, new uint[JxlPermutation.Contexts]);
+        for (int i = 0; i < 8; i++)
+            writer.WriteBits(0, 32);
+        byte[] toc = writer.ToArray();
+        long histograms = Histograms(JxlPermutation.Contexts);
+
+        Assert.Equal([0, 1, 2, 3], JxlToc.Read(new JxlBitReader(toc), 4, Budget(histograms)).Ids);
+        var error = Assert.Throws<ImageLimitExceededException>(() =>
+            JxlToc.Read(new JxlBitReader(toc), 4, Budget(histograms - 1))
+        );
+        Assert.Contains("TOC permutation histograms", error.Message);
+    }
+
+    [Fact]
+    public void Coefficient_orders_charge_their_histograms()
+    {
+        byte[] section = JxlHandBuilt.Section(new uint[JxlPermutation.Contexts]);
+        long histograms = Histograms(JxlPermutation.Contexts);
+
+        Decode(histograms);
+        var error = Assert.Throws<ImageLimitExceededException>(() => Decode(histograms - 1));
+        Assert.Contains("coefficient order histograms", error.Message);
+
+        void Decode(long bytes) =>
+            JxlCoeffOrder.Decode(new JxlBitReader(section), 1, 1, new int[JxlCoeffOrder.Size(1)], Budget(bytes));
+    }
+
+    [Fact]
+    public void The_ICC_stream_charges_its_histograms_to_the_metadata_cap()
+    {
+        byte[] file = File("jbrd-icc");
+        long smallest = 1;
+        long high = DecodeLimits.Default.MaxMetadataBytes;
+        while (smallest < high)
+        {
+            long middle = smallest + ((high - smallest) / 2);
+            if (Reads(middle) is null)
+                high = middle;
+            else
+                smallest = middle + 1;
+        }
+
+        Assert.Null(Reads(smallest));
+        Assert.Contains("ICC stream's histograms", Reads(smallest - 1)?.Message);
+
+        ImageLimitExceededException? Reads(long cap)
+        {
+            using IByteSource source = ByteSource.FromMemory(file);
+            var limits = new JxlReadLimits(cap, DecodeLimits.Default.MaxItems);
+            var codestream = JxlCodestream.Open(source, limits, CancellationToken.None);
+            try
+            {
+                var header = JxlHeader.Read(codestream.Length, codestream.Fetch, limits, CancellationToken.None);
+                Assert.NotNull(header.Icc);
+                return null;
+            }
+            catch (ImageLimitExceededException error)
+            {
+                return error;
+            }
+        }
+    }
+
+    private static JxlDecodeBudget Budget(long bytes) => new(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
+
+    // What reading the hand-built section of that many contexts, each one value 0, charges.
+    private static long Histograms(int contexts)
+    {
+        long bytes = 0;
+        JxlEntropyCode.Read(
+            new JxlBitReader(JxlHandBuilt.Section(new uint[contexts])),
+            contexts,
+            long.MaxValue,
+            charge: charged => bytes += charged
+        );
+        return bytes;
     }
 
     // Identify and ReadInfo hold the file to the size, frame, box and metadata caps without decoding a group.
