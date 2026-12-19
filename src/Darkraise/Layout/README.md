@@ -56,22 +56,23 @@ upper-alpha lower-roman upper-roman none`, strings and `::marker` `content` (any
 and is reported), puts an inside marker first in the item's line and an outside one before its first line, where an
 item with no line gets one. `Positioning` runs after the flow: relative offsets, then absolutely positioned and fixed
 boxes in their containing blocks (the padding box of the nearest positioned or transformed ancestor, for fixed boxes
-that of the nearest transformed one or the viewport) from the static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one
-starts the next line, as in Chrome. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root
-included, the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's
-recursion keeps a small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
+that of the nearest transformed one or the viewport) from the static position the flow noted; a box that was
+inline-level keeps its place on its line and a block-level one starts the next line, as in Chrome. Content nested
+deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included, the parser's own cap) gets no box and is
+reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a small frame, so a tree at the limit lays
+out on a 512 KiB stack in Debug.
 
 ## Scroll containers and sticky positioning
 
-A box whose `overflow` is neither `visible` nor `clip` on either axis is a scroll container (`LayoutBox.IsScrollContainer`),
-except the root, whose overflow belongs to the viewport, the body when the root's is visible on both axes (CSS Overflow
-3 §3.3), and replaced elements. Once boxes are positioned, `ScrollableOverflow` measures each scroll container's
-scrollable area as Chrome 150 does: its padding box, its in-flow children's margin boxes (an over-constrained child's
-end margin as specified) or its lines extended by its end padding, and the border boxes and overflow of its
-descendants, where an absolutely positioned box counts for its containing block and not for a scroll container
-between them, and a fixed box held by the viewport and the content of a closed `details` for nothing; `overflow: clip` keeps its content's overflow on its axis. The document's
-area is the viewport, the root's margin box and overflow, and the absolute boxes whose containing block is the initial
-one.
+A box whose `overflow` is neither `visible` nor `clip` on either axis is a scroll container
+(`LayoutBox.IsScrollContainer`), except the root, whose overflow belongs to the viewport, the body when the root's is
+visible on both axes (CSS Overflow 3 §3.3), and replaced elements. Once boxes are positioned, `ScrollableOverflow`
+measures each scroll container's scrollable area as Chrome 150 does: its padding box, its in-flow children's margin
+boxes (an over-constrained child's end margin as specified) or its lines extended by its end padding, and the border
+boxes and overflow of its descendants, where an absolutely positioned box counts for its containing block and not for
+a scroll container between them, and a fixed box held by the viewport and the content of a closed `details` for
+nothing; `overflow: clip` keeps its content's overflow on its axis. The document's area is the viewport, the root's
+margin box and overflow, and the absolute boxes whose containing block is the initial one.
 
 `DocumentLayout.ScrollTo(element, x, y)` scrolls a scroll container, or the page for null or the root element, to an
 offset clamped to its area, as `scrollTo` does, and moves the boxes without laying them out again. Boxes in a scroll
@@ -158,13 +159,13 @@ neither painted nor hit.
 `Darkraise.Layout.Painting` holds what a frame draws: a `DisplayList` of `DisplayItem`s in CSS 2.1 Appendix E's
 painting order, at the current scroll offsets. Each stacking context paints its background and border, its negative
 z-index layers, its in-flow blocks' backgrounds and borders, its inline content (text runs, inline boxes, inline blocks,
-replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree order, its positive
-z-index layers, and last its outlines. A stacking context comes from the root, a positioned box with a z-index, a fixed
-or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`), `clip-path`, or a z-index on a
-flex or grid item. Groups (`PushClipItem`, `PushScrollItem`, `PushOpacityItem`, `PushTransformItem`) open around what
-they apply to and close with a `PopItem`; a layer painted out of tree order gets the overflow clips of the ancestors
-its containing block chain passes through, so an absolutely positioned box escapes a clipping box that does not
-contain it, and a fixed box escapes all.
+replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree
+order, its positive z-index layers, and last its outlines. A stacking context comes from the root, a positioned box
+with a z-index, a fixed or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`),
+`clip-path`, or a z-index on a flex or grid item. Groups (`PushClipItem`, `PushScrollItem`, `PushOpacityItem`,
+`PushTransformItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
+the overflow clips of the ancestors its containing block chain passes through, so an absolutely positioned box escapes
+a clipping box that does not contain it, and a fixed box held by the viewport escapes all.
 
 The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
 `FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),
@@ -172,8 +173,9 @@ The items: the canvas (the `Canvas` colour, then the root's background, or the b
 `TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
 `DecorationItem` (underlines and overlines under the text, line-throughs over it), `MarkerItem` and `FormFieldItem`.
 A `background-clip: text` layer is not drawn, since no item clips to letters: the text inside it is drawn in its own
-colour over the layer's average colour, and `DocumentLayout.Issues` reports it. `DisplayList.HitTest` answers the element at a point as `elementFromPoint` does, through the same clips and
-transforms, leaving out `visibility: hidden` and `pointer-events: none`.
+colour over the layer's average colour, and `DocumentLayout.Issues` reports it. `DisplayList.HitTest` answers the
+element at a point as `elementFromPoint` does, through the same clips and transforms, leaving out `visibility: hidden`
+and `pointer-events: none`.
 
 Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or centre, stops fixed up and colour
 hints expanded, premultiplied sRGB interpolation; stops past `LayoutLimits.MaxGradientStops`, 1,000, are left out and
