@@ -312,17 +312,18 @@ internal static class FlexLayout
         private static float Clamp(float value, float min, float max) => Math.Max(min, Math.Min(value, max));
 
         // A replaced item's main size, or with its own main size left out what its automatic minimum size takes: its
-        // natural size, or the one its ratio gives the cross size.
+        // natural size, or the one its ratio gives the cross size, which a single-line column stretches.
         private float ReplacedMain(Item item, CssProperty? leftOut = null)
         {
             float available = width - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp;
+            float? stretched = !_row && !_wrap && item.Stretch ? Math.Max(0, available) : null;
             (float w, float h) = BlockLayout.ReplacedSize(
                 item.Box,
                 width,
                 definiteHeight,
                 available,
                 context,
-                null,
+                stretched,
                 leftOut
             );
             return _row ? w : h;

@@ -159,4 +159,21 @@ public sealed class FlexLayoutTests
         LayoutBox first = flex.Children[0];
         Assert.Equal(first.Y + first.Lines![0].Baseline, flex.ContainerBaseline);
     }
+
+    // A 128x128 image in a 300 px column.
+    [Theory]
+    [InlineData("", "", 300, 300)]
+    [InlineData("", "max-width:200px;margin:0 10px", 200, 200)]
+    [InlineData("", "height:50px", 300, 50)]
+    [InlineData("align-items:start", "", 128, 128)]
+    [InlineData("flex-wrap:wrap", "", 300, 128)]
+    public void A_stretched_column_image_keeps_its_ratio(string container, string image, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;flex-direction:column;width:300px;{container}'><img id=x style='{image}'><div>y</div></div>",
+            images: _ => new ImageSize(128, 128)
+        );
+        LayoutRect rect = Rect(document, layout, "x");
+        Assert.Equal((width, height), (rect.Width, rect.Height));
+    }
 }
