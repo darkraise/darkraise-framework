@@ -391,7 +391,7 @@ server's constraint decides (a violation is a `DbUpdateException`, §3.11). Seve
 nulls the foreign key; a required one leaves the
 orphan for the save, which deletes it under `Cascade` or `ClientCascade` (amended 2026-12-19) and fails under the other
 four, `ClientNoAction` included. A save makes every refusal it can before it deletes an orphan; one that fails after
-the deletion leaves the orphans and what their deletion cascaded to `Deleted` (amended 2026-12-19). The failure: at the save, a tracked, non-deleted
+the deletion leaves the orphans and what their deletion cascaded to `Deleted`, an `Added` orphan detached (amended 2026-12-19). The failure: at the save, a tracked, non-deleted
 dependent of a required relationship that is severed, or whose principal is `Deleted`, throws
 `InvalidOperationException` before any I/O, naming the two entity types and the navigation or foreign key, and leaves
 every entry as it was (EF Core's "association has been severed"); under `ClientNoAction` a dependent whose principal is
@@ -813,4 +813,4 @@ Amended 2026-12-19 (owner, decision 1 of `docs/dforge/work/2026-12-19-0011-data-
 §3.4's severing rule and delete behaviours, and A10 now delete a required relationship's orphan at the save, as EF
 Core's `DeleteOrphansTiming = OnSaveChanges`, not at the change detection; a principal's cascade stays immediate, and
 neither timing is configurable. Decisions 2 and 3 of that plan: a save that fails after deleting its orphans leaves
-them `Deleted`, and an orphan reads in the state it had and is not brought back once `Deleted`.
+them `Deleted` (an `Added` one detached), and an orphan reads in the state it had and is not brought back once `Deleted`.
