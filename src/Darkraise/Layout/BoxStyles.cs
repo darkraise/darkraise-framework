@@ -100,6 +100,10 @@ internal static class BoxStyles
             ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))
             : null;
 
+    // A size that asks for the box's content size (CSS Sizing 3 §3.1), which LengthOrNull leaves out.
+    internal static bool IsSizingKeyword(this ComputedStyle style, CssProperty property) =>
+        style.Keyword(property) is "min-content" or "max-content" or "fit-content";
+
     internal static bool IsAuto(this ComputedStyle style, CssProperty property) => style.Get(property) is CssKeyword;
 
     internal static BoxEdges BorderWidths(this ComputedStyle style) =>

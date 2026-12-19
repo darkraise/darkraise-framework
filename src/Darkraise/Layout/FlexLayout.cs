@@ -262,32 +262,36 @@ internal static class FlexLayout
             float? crossBasis = _row ? definiteHeight : width;
             item.Stretch =
                 item.Align == "stretch"
-                && (anonymous || style.LengthOrNull(crossSize, crossBasis) is null)
+                && (anonymous || style.LengthOrNull(crossSize, crossBasis) is null && !style.IsSizingKeyword(crossSize))
                 && item.CrossStart is not null
                 && item.CrossEnd is not null;
 
             CssProperty mainSize = _row ? BoxStyles.Width : BoxStyles.Height;
             CssProperty minSize = _row ? BoxStyles.MinWidth : BoxStyles.MinHeight;
             CssProperty maxSize = _row ? BoxStyles.MaxWidth : BoxStyles.MaxHeight;
-            float? specified = anonymous ? null : Adjust(style.LengthOrNull(mainSize, MainBasis), item.BorderBox, item.MainBp);
+            float? specified = anonymous ? null : MainSize(item, mainSize);
             if (child.Replaced != ReplacedKind.None && specified is null)
                 specified = ReplacedMain(item);
-            item.Max = anonymous
-                ? float.PositiveInfinity
-                : Adjust(style.LengthOrNull(maxSize, MainBasis), item.BorderBox, item.MainBp) ?? float.PositiveInfinity;
-            item.Min = anonymous
-                ? 0
-                : Math.Max(0, Adjust(style.LengthOrNull(minSize, MainBasis), item.BorderBox, item.MainBp) ?? 0);
+            item.Max = anonymous ? float.PositiveInfinity : MainSize(item, maxSize) ?? float.PositiveInfinity;
+            item.Min = anonymous ? 0 : Math.Max(0, MainSize(item, minSize) ?? 0);
 
             item.Specified = specified;
             item.Basis = specified;
-            if (!anonymous && style.Get(BoxStyles.FlexBasis) is CssNumeric)
-                item.Basis = Adjust(style.LengthOrNull(BoxStyles.FlexBasis, MainBasis), item.BorderBox, item.MainBp) is { } b
-                    ? Math.Max(0, b)
-                    : null;
+            if (!anonymous && (style.Get(BoxStyles.FlexBasis) is CssNumeric || style.IsSizingKeyword(BoxStyles.FlexBasis)))
+                item.Basis = MainSize(item, BoxStyles.FlexBasis) is { } b ? Math.Max(0, b) : null;
             else if (!anonymous && style.Get(BoxStyles.FlexBasis) is CssKeyword { Name: "content" })
                 item.Basis = null;
             item.AutoMin = (anonymous || style.Get(minSize) is CssKeyword { Name: "auto" }) && !child.IsScrollContainer;
+        }
+
+        // A main size property's content size; null for auto, none, and on a column a sizing keyword, which is the content
+        // height.
+        private float? MainSize(Item item, CssProperty property)
+        {
+            if (!_row)
+                return Adjust(item.Box.Style.LengthOrNull(property, definiteHeight), item.BorderBox, item.MainBp);
+            float available = width - (item.MainStart ?? 0) - (item.MainEnd ?? 0) - item.MainBp;
+            return BlockLayout.ContentWidth(item.Box, property, width, available, item.MainBp, item.BorderBox, context);
         }
 
         // The flex base size and the hypothetical main size, from the content where the basis or the automatic
@@ -349,16 +353,15 @@ internal static class FlexLayout
         private float CrossContent(Item item, float? lineCross)
         {
             LayoutBox child = item.Box;
-            ComputedStyle style = child.Style;
             bool anonymous = child.IsAnonymous;
             float available = (lineCross ?? width) - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp;
-            float min = anonymous
-                ? 0
-                : Math.Max(0, Adjust(style.LengthOrNull(BoxStyles.MinWidth, width), item.BorderBox, item.CrossBp) ?? 0);
-            float max = anonymous
-                ? float.PositiveInfinity
-                : Adjust(style.LengthOrNull(BoxStyles.MaxWidth, width), item.BorderBox, item.CrossBp) ?? float.PositiveInfinity;
-            if (!anonymous && Adjust(style.LengthOrNull(BoxStyles.Width, width), item.BorderBox, item.CrossBp) is { } given)
+            float? Specified(CssProperty property) =>
+                anonymous
+                    ? null
+                    : BlockLayout.ContentWidth(child, property, width, available, item.CrossBp, item.BorderBox, context);
+            float min = Math.Max(0, Specified(BoxStyles.MinWidth) ?? 0);
+            float max = Specified(BoxStyles.MaxWidth) ?? float.PositiveInfinity;
+            if (Specified(BoxStyles.Width) is { } given)
                 return Clamp(given, min, max);
             if (child.Replaced != ReplacedKind.None && !(item.Stretch && (lineCross is not null || !_wrap)))
                 return BlockLayout.ReplacedSize(child, width, definiteHeight, available, context).Width;

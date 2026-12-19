@@ -730,7 +730,12 @@ internal static class GridLayout
             if (child.IsAnonymous)
                 return ContentBased(item, Columns) ? minContent : 0;
             ComputedStyle style = child.Style;
-            if (style.LengthOrNull(BoxStyles.Width, width) is not null || child.Replaced != ReplacedKind.None)
+            if (
+                style.LengthOrNull(BoxStyles.Width, width) is not null
+                || style.IsSizingKeyword(BoxStyles.Width)
+                || style.IsSizingKeyword(BoxStyles.MinWidth)
+                || child.Replaced != ReplacedKind.None
+            )
                 return minContent;
             BoxEdges border = style.BorderWidths();
             BoxEdges padding = style.PaddingEdges(width);
@@ -858,9 +863,11 @@ internal static class GridLayout
             float? left = style.Margin(3, area);
             float? right = style.Margin(1, area);
             float available = area - (left ?? 0) - (right ?? 0) - bp;
-            float min = Math.Max(0, ContentSize(style.LengthOrNull(BoxStyles.MinWidth, area), borderBox, bp) ?? 0);
-            float max = ContentSize(style.LengthOrNull(BoxStyles.MaxWidth, area), borderBox, bp) ?? float.PositiveInfinity;
-            if (ContentSize(style.LengthOrNull(BoxStyles.Width, area), borderBox, bp) is { } given)
+            float? Specified(CssProperty property) =>
+                BlockLayout.ContentWidth(child, property, area, available, bp, borderBox, context);
+            float min = Math.Max(0, Specified(BoxStyles.MinWidth) ?? 0);
+            float max = Specified(BoxStyles.MaxWidth) ?? float.PositiveInfinity;
+            if (Specified(BoxStyles.Width) is { } given)
                 return Math.Max(min, Math.Min(given, max));
             string align = SelfAlignment(child, inline: true);
             bool stretch =
@@ -1413,7 +1420,11 @@ internal static class GridLayout
             string align = SelfAlignment(child, inline: false);
             if (!(align == "stretch" || (align == "normal" && child.Replaced == ReplacedKind.None)))
                 return null;
-            if (child.Replaced != ReplacedKind.None || style.LengthOrNull(BoxStyles.Height, areaHeight) is not null)
+            if (
+                child.Replaced != ReplacedKind.None
+                || style.LengthOrNull(BoxStyles.Height, areaHeight) is not null
+                || style.IsSizingKeyword(BoxStyles.Height)
+            )
                 return null;
             float? top = style.Margin(0, areaWidth);
             float? bottom = style.Margin(2, areaWidth);
