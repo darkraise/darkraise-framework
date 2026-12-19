@@ -154,4 +154,20 @@ public sealed class GridLayoutTests
         LayoutBox first = BoxOf(layout, document.GetElementById("a")!);
         Assert.Equal(first.Y + first.Lines![0].Baseline, grid.ContainerBaseline);
     }
+
+    // Where Chrome starts the second of two 1fr columns in 300 px: 150 unless the first item's minimum widens its own.
+    [Theory]
+    [InlineData("<pre style='margin:0;width:100%;overflow:auto'>abcdefghijklmnopqrst</pre>", 150)]
+    [InlineData("<div style='width:100%;min-width:0'>abcdefghijklmnopqrst</div>", 150)]
+    [InlineData("<div style='width:100%;min-width:200px'>a</div>", 200)]
+    [InlineData("<img style='min-width:0'>", 150)]
+    [InlineData("<img style='width:100%;min-width:200px'>", 200)]
+    public void A_percentage_width_keeps_the_min_width_and_scroll_container_rules(string item, float second)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:grid;width:300px;grid-template-columns:1fr 1fr'>{item}<div id=y>y</div></div>",
+            images: _ => new ImageSize(960, 640)
+        );
+        Assert.Equal(second, layout.BorderBox(document.GetElementById("y")!)!.Value.X);
+    }
 }

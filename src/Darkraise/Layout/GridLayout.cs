@@ -721,9 +721,9 @@ internal static class GridLayout
             }
         }
 
-        // §6.6: an auto width's minimum contribution is its min-width, else the content-based minimum where the item
-        // spans an auto minimum (and no flexible track when it spans more than one), else zero; a set width's is its
-        // min-content contribution.
+        // §6.6: an auto or percentage width's minimum contribution is its min-width, else the content-based minimum where
+        // the item spans an auto minimum (and no flexible track when it spans more than one), else zero; a set width's is
+        // its min-content contribution.
         private float MinimumWidth(Item item, float minContent)
         {
             LayoutBox child = item.Box;
@@ -731,10 +731,9 @@ internal static class GridLayout
                 return ContentBased(item, Columns) ? minContent : 0;
             ComputedStyle style = child.Style;
             if (
-                style.LengthOrNull(BoxStyles.Width, width) is not null
+                style.Get(BoxStyles.Width) is CssNumeric { HasPercent: false }
                 || style.IsSizingKeyword(BoxStyles.Width)
                 || style.IsSizingKeyword(BoxStyles.MinWidth)
-                || child.Replaced != ReplacedKind.None
             )
                 return minContent;
             BoxEdges border = style.BorderWidths();
