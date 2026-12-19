@@ -2061,8 +2061,8 @@ internal sealed class HtmlTreeBuilder
                 return;
             }
 
-            // Step 4.6: Formatting element must be in scope.
-            if (!HasOpenElementInScope(formattingElement.LocalName))
+            // Step 4.6: Formatting element must be in scope, itself and not another element of its name.
+            if (!IsInScope(formattingElement))
             {
                 return; // Parse error — ignore.
             }
@@ -2436,6 +2436,24 @@ internal sealed class HtmlTreeBuilder
             }
 
             if (IsStandardScopeBoundary(name))
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsInScope(HtmlElement element)
+    {
+        for (var i = _openElements.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(_openElements[i], element))
+            {
+                return true;
+            }
+
+            if (IsStandardScopeBoundary(_openElements[i].LocalName))
             {
                 return false;
             }

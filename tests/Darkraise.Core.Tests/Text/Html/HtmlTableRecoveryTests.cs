@@ -65,6 +65,23 @@ public sealed class HtmlTableRecoveryTests
         Assert.Equal("x", document.Body!.InnerText);
     }
 
+    // At the cap the inner template's cells take outer markers with them, so </i> finds the outer <i>, which the table puts
+    // out of scope although the inner one is open. Moving the table before itself then failed.
+    [Fact]
+    public void A_formatting_end_tag_leaves_an_outer_element_the_table_puts_out_of_scope()
+    {
+        var options = new HtmlParserOptions { MaxDepth = 12, RethrowInternalErrors = true };
+        HtmlElement row = HtmlDocument.Parse("<table><tr id=r></table>").GetElementById("r")!;
+
+        HtmlNode result = HtmlParser.ParseFragmentInto(
+            "<i><template><u>1<tr><td>2<table>3<i><template><u>4<td>5<td>6</template><t></i>",
+            row,
+            options
+        );
+
+        Assert.NotNull(result);
+    }
+
     [Fact]
     public void Every_table_tag_after_every_other_ends_at_the_depth_cap_too()
     {
