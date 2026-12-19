@@ -442,11 +442,14 @@ internal sealed class LogicalSelector(LogicalKind kind, ComplexSelector[] select
 /// </summary>
 internal sealed class NestingSelector(ComplexSelector[]? parent) : SimpleSelector
 {
+    internal static readonly NestingSelector TopLevel = new(null);
+
     internal ComplexSelector[]? Parent => parent;
 
-    internal override CssSpecificity Specificity => parent is null ? default : CssSpecificity.Max(parent);
+    // Computed once: every rule nested in the parent's reads them, and its list has no cap.
+    internal override CssSpecificity Specificity { get; } = parent is null ? default : CssSpecificity.Max(parent);
 
-    internal override int Size => 1 + (parent?.Sum(s => s.Size) ?? 0);
+    internal override int Size { get; } = 1 + (parent?.Sum(s => s.Size) ?? 0);
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
         parent is null

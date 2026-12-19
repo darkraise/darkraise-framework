@@ -13,12 +13,16 @@ namespace Darkraise.Css;
 public sealed class CssSelector
 {
     private readonly ComplexSelector[] _elementSelectors;
+    private NestingSelector? _nesting;
 
     private CssSelector(ComplexSelector[] selectors)
     {
         Selectors = selectors;
         _elementSelectors = [.. selectors.Where(s => s.PseudoElement == CssPseudoElement.None)];
     }
+
+    // `&` in the rules nested in this one, shared by all of them. It cannot represent pseudo-elements (CSS Nesting §3).
+    private NestingSelector Nesting => _nesting ??= new NestingSelector(_elementSelectors);
 
     internal ComplexSelector[] Selectors { get; }
 
@@ -49,7 +53,7 @@ public sealed class CssSelector
     // A style rule's prelude, with the enclosing style rule's selector for a nested rule; null when it is not valid,
     // which drops the rule.
     internal static CssSelector? ParseRule(IReadOnlyList<CssComponentValue> prelude, CssSelector? parent) =>
-        SelectorParser.Parse(prelude, parent?.Selectors) is { } list ? new CssSelector(list) : null;
+        SelectorParser.Parse(prelude, parent?.Nesting) is { } list ? new CssSelector(list) : null;
 
     /// <summary>
     /// Gets whether the element matches one of the selectors. No element is hovered, focused or targeted, and

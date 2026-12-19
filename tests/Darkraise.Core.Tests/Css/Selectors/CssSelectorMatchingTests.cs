@@ -191,6 +191,18 @@ public sealed class CssSelectorMatchingTests
     }
 
     [Fact]
+    public void A_nested_rule_shares_its_parents_selector_list()
+    {
+        CssSelector parent = Rule(string.Join(",", Enumerable.Repeat("a", 20_000)), parent: null);
+        IReadOnlyList<CssComponentValue> prelude = StyleRulePrelude("b");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+            Assert.Null(CssSelector.ParseRule(prelude, parent));
+        // A copy of the list per nested rule is 160 MB.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+    }
+
+    [Fact]
     public void Lists_nested_in_lists_are_evaluated_once_per_element()
     {
         // Ten :is() levels, each joined to the next by a descendant combinator, over 60 nested divs: tried chain by
