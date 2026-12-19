@@ -1083,8 +1083,8 @@ public partial class TextBox : Control, IFrameTickable
         var borderColor =
             HasError ? Tokens.Destructive.Base
             : IsFocused ? Tokens.Primary.Base
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         // §6/TI-6: any-focus feedback is the BorderFocus border above (text-input intro rule 1);
         // the outside halo is KEYBOARD-only, destructive-tinted while invalid.
         FocusRing? ring = null;

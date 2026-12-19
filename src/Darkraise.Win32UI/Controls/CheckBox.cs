@@ -317,7 +317,7 @@ public class CheckBox : Control, IFrameTickable
 
         // Hover/pressed washes are host-relative (§3.1/§6), resolved via HostSurface; the box rests
         // at Surface1, so the step must clear its own rest fill as well as the host. The border
-        // emphasizes to BorderHover on hover AND pressed — BorderFocus is reserved for focus-visible.
+        // emphasizes to ControlBorderHover on hover AND pressed — BorderFocus is reserved for focus-visible.
         // Read-only freezes the whole ladder at rest: the pointer still hovers a read-only box (unlike
         // disabled, InputRouter doesn't withhold IsHovered/IsPressed for it), so the freeze has to
         // happen here rather than falling out of an already-false flag.
@@ -330,9 +330,9 @@ public class CheckBox : Control, IFrameTickable
         // stays visible in the fill.
         var border =
             _hasError ? Tokens.Destructive.Base
-            : _isReadOnly ? Tokens.Border
-            : IsPressed || IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : _isReadOnly ? Tokens.ControlBorder
+            : IsPressed || IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         float t = (float)_checkT;
 
         if (t <= 0.001f)

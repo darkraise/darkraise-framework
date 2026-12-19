@@ -4,9 +4,9 @@ using Darkraise.Win32UI.Application;
 namespace Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// The persisted theme state — the eight enum/scalar axes plus the selection tint, the disabled Primary look and the font
-/// family override. Stores <see cref="Mode"/> (not the derived <c>Theme</c>) so a "follow system" choice survives.
-/// Custom accent/surface and the surface recipe are deferred (see spec §12).
+/// The persisted theme state — the eight enum/scalar axes plus the selection tint, the disabled Primary look, the
+/// control border contrast and the font family override. Stores <see cref="Mode"/> (not the derived <c>Theme</c>) so a
+/// "follow system" choice survives. Custom accent/surface and the surface recipe are deferred (see spec §12).
 /// </summary>
 public sealed class ThemeState
 {
@@ -34,6 +34,9 @@ public sealed class ThemeState
     /// <summary>How a disabled Primary button looks. Absent in older saves ⇒ deserializes to Dimmed.</summary>
     public DisabledPrimaryLook DisabledPrimaryLook { get; set; } = DisabledPrimaryLook.Dimmed;
 
+    /// <summary>The contrast of the input controls' outlines. Absent in older saves ⇒ deserializes to Standard.</summary>
+    public ControlBorderContrast ControlBorderContrast { get; set; } = ControlBorderContrast.Standard;
+
     /// <summary>Copy the persisted axes from <paramref name="other"/> into this instance (in place).</summary>
     public void CopyFrom(ThemeState other)
     {
@@ -50,6 +53,7 @@ public sealed class ThemeState
         FontFamily = other.FontFamily;
         SelectionTint = other.SelectionTint;
         DisabledPrimaryLook = other.DisabledPrimaryLook;
+        ControlBorderContrast = other.ControlBorderContrast;
     }
 
     /// <summary>Project an <see cref="ApplicationConfiguration"/> onto a ThemeState (first run / no saved file).</summary>
@@ -70,6 +74,7 @@ public sealed class ThemeState
             FontFamily = null,
             SelectionTint = config.SelectionTint,
             DisabledPrimaryLook = config.DisabledPrimaryLook,
+            ControlBorderContrast = config.ControlBorderContrast,
         };
     }
 }

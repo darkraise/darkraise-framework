@@ -303,8 +303,8 @@ public class ComboBox : Control, IFrameTickable
             _hasError ? Tokens.Destructive.Base
             : IsOpen ? Tokens.BorderFocus
             : IsFocused ? Tokens.BorderFocus
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         return new BoxStyle
         {
             Background = Tokens.Surface1,

@@ -125,6 +125,8 @@ internal static class TokenGalleryDemos
             new TokenRow("BorderSubtle", t => t.BorderSubtle, Specimen.Border, "Row dividers, chrome lines"),
             new TokenRow("Border", t => t.Border, Specimen.Border, "Inputs, cards, popovers"),
             new TokenRow("BorderHover", t => t.BorderHover, Specimen.Border, "Hovered bordered interactives"),
+            new TokenRow("ControlBorder", t => t.ControlBorder, Specimen.Border, "An input's own outline"),
+            new TokenRow("ControlBorderHover", t => t.ControlBorderHover, Specimen.Border, "An input's outline, hovered"),
             new TokenRow("BorderFocus", t => t.BorderFocus, Specimen.Border, "Focused outline — accent"),
             Note(
                 "All structural borders are 1px. The only thicker strokes are the 2px active-tab underline and the 3px focus halo."

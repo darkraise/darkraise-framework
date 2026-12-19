@@ -54,6 +54,11 @@ public static class ThemeManager
     /// Persisted through <see cref="ThemeState.DisabledPrimaryLook"/>.</summary>
     public static DisabledPrimaryLook DisabledPrimaryLook { get; private set; } = DisabledPrimaryLook.Dimmed;
 
+    /// <summary>The contrast of <see cref="ThemeTokens.ControlBorder"/> and <see cref="ThemeTokens.ControlBorderHover"/>,
+    /// the input controls' outlines: the structural borders (the default), or 3:1 and 4:1 at least. Persisted through
+    /// <see cref="ThemeState.ControlBorderContrast"/>.</summary>
+    public static ControlBorderContrast ControlBorderContrast { get; private set; } = ControlBorderContrast.Standard;
+
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
     private static SurfaceTokens? _customSurface;
@@ -84,7 +89,8 @@ public static class ThemeManager
         bool accentTitleBar = false,
         Density density = Density.Comfortable,
         SelectionTint selectionTint = SelectionTint.Accent,
-        DisabledPrimaryLook disabledPrimaryLook = DisabledPrimaryLook.Dimmed
+        DisabledPrimaryLook disabledPrimaryLook = DisabledPrimaryLook.Dimmed,
+        ControlBorderContrast controlBorderContrast = ControlBorderContrast.Standard
     )
     {
         Theme = theme;
@@ -100,6 +106,7 @@ public static class ThemeManager
         AccentTitleBar = accentTitleBar;
         SelectionTint = selectionTint;
         DisabledPrimaryLook = disabledPrimaryLook;
+        ControlBorderContrast = controlBorderContrast;
         FontFamilyOverride = null;
         _customAccentBase = null;
         _customAccentForeground = null;
@@ -107,9 +114,9 @@ public static class ThemeManager
         RebuildTokens();
     }
 
-    /// <summary>Read the eight persistable axes, the selection tint, the disabled Primary look and the font family
-    /// override into a fresh <see cref="ThemeState"/>. Clamps a Custom surface to Neutral (custom surface tokens are not
-    /// persistable).</summary>
+    /// <summary>Read the eight persistable axes, the selection tint, the disabled Primary look, the control border
+    /// contrast and the font family override into a fresh <see cref="ThemeState"/>. Clamps a Custom surface to Neutral
+    /// (custom surface tokens are not persistable).</summary>
     public static ThemeState CaptureState() =>
         new()
         {
@@ -125,10 +132,11 @@ public static class ThemeManager
             FontFamily = FontFamilyOverride,
             SelectionTint = SelectionTint,
             DisabledPrimaryLook = DisabledPrimaryLook,
+            ControlBorderContrast = ControlBorderContrast,
         };
 
     /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes, the selection tint, the disabled Primary
-    /// look and the font family override in one shot. Mirrors
+    /// look, the control border contrast and the font family override in one shot. Mirrors
     /// <see cref="Initialize"/> (sets Style from the preset, clears custom overrides, clamps intensity),
     /// resolves <see cref="ThemeMode.System"/> to the OS theme, and rebuilds tokens. Raises
     /// <see cref="TokensChanged"/> unless <paramref name="notify"/> is explicitly false — a runtime
@@ -156,6 +164,7 @@ public static class ThemeManager
         Density = state.Density;
         SelectionTint = state.SelectionTint;
         DisabledPrimaryLook = state.DisabledPrimaryLook;
+        ControlBorderContrast = state.ControlBorderContrast;
         // Persisted, unlike the custom accent and surface nulled below: clearing it here would drop the
         // user's font on every restart.
         FontFamilyOverride = string.IsNullOrWhiteSpace(state.FontFamily) ? null : state.FontFamily.Trim();
@@ -364,6 +373,15 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
+    /// <summary>Set the contrast of the input controls' outlines. Mirrors <see cref="SetRadius"/>: assign, rebuild,
+    /// notify.</summary>
+    public static void SetControlBorderContrast(ControlBorderContrast contrast)
+    {
+        ControlBorderContrast = contrast;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
     /// <summary>Maps the 1–4 intensity level to an accent-blend ratio: 0, 1/3, 2/3, 1 (0/33/66/100%).</summary>
     private static float IntensityRatio(int level) => (level - 1) / 3f;
 
@@ -541,6 +559,14 @@ public static class ThemeManager
         if (def.PostProcess is { } postProcess)
             Current = postProcess(Current, Theme);
 
+        // Last, because the ratios hold against the surfaces the recipe and the preset ended on. Unset, the two tokens
+        // are the structural borders.
+        if (ControlBorderContrast == ControlBorderContrast.High)
+        {
+            var (rest, hover) = SurfaceStyles.HighContrastControlBorders(surface, Current);
+            Current = Current with { ControlBorder = rest, ControlBorderHover = hover };
+        }
+
         Generation++;
     }
 
@@ -565,6 +591,7 @@ public static class ThemeManager
                 ForegroundSubtle = new(0x6B, 0x72, 0x80),
                 Border = new(0x2E, 0x31, 0x38),
                 BorderHover = new(0x3D, 0x41, 0x49),
+                ControlBorder = new(0x6B, 0x72, 0x80), // 3.22:1 on SurfaceOverlay to 3.97:1 on SurfaceSunken
                 SurfaceSunken = new(0x0E, 0x0F, 0x11),
                 SurfaceSidebar = new(0x10, 0x11, 0x14),
                 SurfaceHeader = new(0x17, 0x18, 0x1C),
@@ -669,6 +696,7 @@ public static class ThemeManager
                 ForegroundSubtle = new(0x8B, 0x93, 0xA0),
                 Border = new(0xD8, 0xDC, 0xE2),
                 BorderHover = new(0xC2, 0xC8, 0xD1),
+                ControlBorder = new(0x7D, 0x85, 0x93), // 3.20:1 on Surface1 to 3.72:1 on white
                 SurfaceSunken = new(0xEE, 0xF0, 0xF3),
                 SurfaceSidebar = new(0xF2, 0xF3, 0xF6),
                 SurfaceHeader = new(0xFA, 0xFB, 0xFC),

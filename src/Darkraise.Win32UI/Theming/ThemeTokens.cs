@@ -58,6 +58,27 @@ public record ThemeTokens
     public Color BorderHover { get; init; }
     public Color BorderFocus { get; init; }
 
+    /// <summary>The outline an input control paints around its own field or box at rest. Equals <see cref="Border"/>
+    /// unless it is set; <see cref="ControlBorderContrast.High"/> sets it to a colour at least 3:1 against
+    /// <see cref="Background"/>, <see cref="Surface1"/>, <see cref="SurfaceSunken"/>, <see cref="SurfaceRaised"/> and
+    /// <see cref="SurfaceOverlay"/>. Lines inside a control, popups and cards stay on <see cref="Border"/>.</summary>
+    public Color ControlBorder
+    {
+        get => _controlBorder ?? Border;
+        init => _controlBorder = value;
+    }
+
+    /// <summary><see cref="ControlBorder"/> under the pointer. Equals <see cref="BorderHover"/> unless it is set;
+    /// <see cref="ControlBorderContrast.High"/> sets it to at least 4:1 against the same surfaces.</summary>
+    public Color ControlBorderHover
+    {
+        get => _controlBorderHover ?? BorderHover;
+        init => _controlBorderHover = value;
+    }
+
+    private readonly Color? _controlBorder;
+    private readonly Color? _controlBorderHover;
+
     // Semantic color sets
     public ColorSet Primary { get; init; } = null!;
     public ColorSet Destructive { get; init; } = null!;

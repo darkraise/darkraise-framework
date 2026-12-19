@@ -462,8 +462,8 @@ public sealed class HotkeyInput : Control, IFrameTickable
             BorderColor =
                 invalid ? Tokens.Destructive.Base
                 : IsRecording ? Tokens.BorderFocus
-                : IsHovered ? Tokens.BorderHover
-                : Tokens.Border,
+                : IsHovered ? Tokens.ControlBorderHover
+                : Tokens.ControlBorder,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,

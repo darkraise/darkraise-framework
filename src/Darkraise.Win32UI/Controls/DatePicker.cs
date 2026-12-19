@@ -405,8 +405,8 @@ public class DatePicker : Panel
             error ? Tokens.Destructive.Base
             : IsOpen ? Tokens.BorderFocus // "Open: Field border holds BorderFocus; trigger icon Foreground"
             : _field.IsFocusVisible ? Tokens.BorderFocus
-            : _field.IsHovered || _trigger.IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : _field.IsHovered || _trigger.IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
 
         FocusRing? ring = null;
         if (_field.IsFocusVisible)

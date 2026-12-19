@@ -137,6 +137,7 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
                     "accent",
                     "accentTitleBar",
                     "backgroundStyle",
+                    "controlBorderContrast", // EP-13: the input outlines' contrast, Standard unless set
                     "density",
                     "disabledPrimaryLook", // EP-12: the disabled Primary button's look, Dimmed unless set
                     "fontFamily",

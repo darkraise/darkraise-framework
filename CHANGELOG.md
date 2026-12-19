@@ -33,6 +33,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   paints a disabled Primary button as `Surface2` with a `BorderHover` outline and a `ForegroundMuted` label and icon at
   full opacity, instead of the accent at 45%, with the arrow cursor. No other variant or control changes. Dimmed is the
   default and older saved themes load as Dimmed.
+- `ControlBorderContrast` (`Standard`, `High`), with `ThemeManager.ControlBorderContrast`,
+  `ThemeManager.SetControlBorderContrast`, `ThemeState.ControlBorderContrast`,
+  `ApplicationConfiguration.ControlBorderContrast` and an optional `controlBorderContrast` argument of
+  `ThemeManager.Initialize`, and the tokens `ThemeTokens.ControlBorder` and `ControlBorderHover` (nullable in
+  `SurfaceTokens`, for a surface that authors them). Under `High` the outline of an input control is at least 3:1, and
+  at least 4:1 under the pointer, against the page, card, well and overlay surfaces: `TextBox` (`Textarea` with it),
+  `AdornedInput`, `InputGroup`, `PasswordInput`, `NumberInput`, `ScrubField`, `HotkeyInput`, `TagsInput`, `DateInput`,
+  `DatePicker`, `DateRangePicker`, `TimePicker`, `ComboBox`, `MultiSelect`, `CascadeSelect`, and an unchecked `CheckBox` or
+  `RadioButton`. Under `Standard`, the default, the tokens equal `Border` and `BorderHover` and nothing looks different;
+  older saved themes load as Standard.
 - `Tooltip.ShowWhenDisabled` (default false): the tooltip also shows while its target is disabled, to say why. The target
   still gets no hover, press or click, and the tip goes when the target is enabled, hidden or removed. Such a target also
   starts and ends its hover at once when it is enabled or disabled under a resting pointer.

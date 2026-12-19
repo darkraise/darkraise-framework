@@ -118,8 +118,8 @@ public class InputGroup : ContainerControl
         var borderColor =
             HasError ? Tokens.Destructive.Base
             : _focusWithin ? Tokens.Primary.Base
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         // §6/TI-6: the halo is keyboard-only, keyed off the inner field's ring state;
         // destructive-tinted while invalid.
         FocusRing? ring = _input.IsFocusVisible ? FocusRing.Halo(Tokens, HasError ? Tokens.Destructive : null) : null;

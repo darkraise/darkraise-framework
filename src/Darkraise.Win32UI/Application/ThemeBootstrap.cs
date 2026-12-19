@@ -43,7 +43,8 @@ public static class ThemeBootstrap
             accentTitleBar: config.AccentTitleBar,
             density: config.Density,
             selectionTint: config.SelectionTint,
-            disabledPrimaryLook: config.DisabledPrimaryLook
+            disabledPrimaryLook: config.DisabledPrimaryLook,
+            controlBorderContrast: config.ControlBorderContrast
         );
     }
 

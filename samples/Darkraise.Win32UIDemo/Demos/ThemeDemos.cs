@@ -84,6 +84,22 @@ internal static class ThemeDemos
 
         stack.Add(
             Section(
+                "Control border contrast",
+                """
+                // Standard (the default) outlines inputs with Border; High holds the outline at 3:1, and 4:1 under the pointer.
+                ThemeManager.SetControlBorderContrast(ControlBorderContrast.High);
+                // From the start of an app: new ApplicationConfiguration { ControlBorderContrast = ControlBorderContrast.High }
+                """,
+                new ControlBorderContrastSample(),
+                Muted(
+                    "High strengthens the outline an input paints around itself. Cards, popups, switches and the lines inside "
+                        + "a control keep Border, and focus and error keep their own colours."
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Axes",
                 AxisLine("Mode", "Light / Dark / System — System follows the OS Apps-use-light-theme preference."),
                 AxisLine("Background", "Solid / Gradient — paints the page canvas."),
@@ -106,7 +122,8 @@ internal static class ThemeDemos
                 StateRow("Radius", ThemeManager.RadiusAxis.ToString()),
                 StateRow("Border intensity", ThemeManager.WindowBorderIntensity.ToString()),
                 StateRow("Accent title bar", ThemeManager.AccentTitleBar.ToString()),
-                StateRow("Selection tint", ThemeManager.SelectionTint.ToString())
+                StateRow("Selection tint", ThemeManager.SelectionTint.ToString()),
+                StateRow("Control border contrast", ThemeManager.ControlBorderContrast.ToString())
             )
         );
 
@@ -417,6 +434,52 @@ internal static class ThemeDemos
         list.Items.AddRange(["main", "feature/selection-tint", "release/1.4", "hotfix/crash"]);
         list.SelectedIndex = 1;
         return Row(new Label { Text = "Neutral selection" }, neutral, list);
+    }
+
+    /// <summary>The inputs whose outline <see cref="ControlBorderContrast"/> changes, with a switch for the axis.
+    /// <c>tools/capture.sh --state high Theme</c> captures them under High.</summary>
+    private sealed class ControlBorderContrastSample : LPC.StackPanel, ICaptureStates
+    {
+        private readonly ToggleSwitch _high = new() { IsOn = ThemeManager.ControlBorderContrast == ControlBorderContrast.High };
+        private readonly ControlBorderContrast _before = ThemeManager.ControlBorderContrast;
+
+        public ControlBorderContrastSample()
+        {
+            _high.IsOnChanged += Apply;
+            var combo = new ComboBox { Width = 180 };
+            combo.Items.AddRange(["main", "release/1.4"]);
+            combo.SelectedIndex = 0;
+
+            Gap = LPC.StackGap.Sm;
+            Add(Row(new Label { Text = "High contrast" }, _high));
+            Add(
+                Row(
+                    new CheckBox { Text = "Unchecked" },
+                    new RadioButton { Text = "Unselected" },
+                    new TextBox { Width = 180, Placeholder = "Text field" },
+                    combo
+                )
+            );
+        }
+
+        public IReadOnlyList<string> States { get; } = ["standard", "high"];
+
+        public Task EnterAsync(string state)
+        {
+            _high.IsOn = state == "high";
+            Apply(_high.IsOn); // the switch may already be there while the axis is not: see LeaveAsync
+            return Task.CompletedTask;
+        }
+
+        // The axis alone: the page is about to leave the window, which would stop the switch halfway through its slide.
+        public Task LeaveAsync()
+        {
+            ThemeManager.SetControlBorderContrast(_before);
+            return Task.CompletedTask;
+        }
+
+        private static void Apply(bool high) =>
+            ThemeManager.SetControlBorderContrast(high ? ControlBorderContrast.High : ControlBorderContrast.Standard);
     }
 
     private static Card CardBox(string title, string description, params Control[] body)
