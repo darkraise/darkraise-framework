@@ -136,6 +136,11 @@ internal static class JxlModularDecoder
         }
 
         decoder.CheckFinalState();
+        if (!header.UseGlobalTree)
+        {
+            budget.Release(tree.ChargedBytes);
+        }
+
         return header;
     }
 

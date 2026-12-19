@@ -10,6 +10,8 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
 
     public DecodeLimits Limits { get; } = limits ?? throw new ArgumentNullException(nameof(limits));
 
+    public long Charged => _charged;
+
     public void Charge(long bytes, string what)
     {
         if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _charged)
@@ -27,9 +29,14 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
     public void Release<T>(T[] buffer)
         where T : unmanaged
     {
-        long bytes = (long)buffer.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>();
-        _charged -= Math.Min(bytes, _charged);
+        Release((long)buffer.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
     }
+
+    public void Release(long bytes) => _charged -= Math.Clamp(bytes, 0, _charged);
+
+    // Replaces the running total with what the decode still holds, counted by the caller: at a frame's end, so what
+    // the frame charged and did not give back one by one does not pile up across an animation's frames.
+    public void Settle(long bytes) => _charged = Math.Max(0, bytes);
 
     // A zeroed array of count elements, charged first.
     public T[] Allocate<T>(long count, string what)
