@@ -126,14 +126,16 @@ string size = style.GetPropertyValue("font-size");
   `initial`, `unset` and `revert` (to the user agent's value) work on every property.
 - `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text, built
   through more than 32 nested references, or nested over 64 blocks and functions (the parser's own cap). Once an
-  element's substitutions have built 1 MiB of text, or one restyle's 64 MiB, the next ones are invalid too; a custom
+  element's substitutions have built 1 MiB of text, or one restyle's 64 MiB (each rebuilt block counted as up to 12
+  characters more, for its memory), the next ones are invalid too; a custom
   property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
   property's inherited or initial value, as in Chrome.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
   the page runtime; here they are reported. A restyle follows at most 256 `@import` rules, 16 deep, and the rest are
-  reported, as is an import into a `layer`.
+  reported, as is an import into a `layer`. A restyle keeps at most 1,000,000 rules, one per selector of a block's
+  rule; the rest are left out and reported.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
 - Computed values: font sizes with Chrome's keyword tables (13 px medium for `font-family: monospace` alone), weights

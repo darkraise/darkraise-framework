@@ -100,6 +100,10 @@ internal sealed class CascadeRuleSet
     // times multiply at every level.
     internal const int MaxImports = 256;
 
+    // Rules kept in one build. A block is kept once per selector of its rule, and each run of nested declarations once
+    // per selector of the parent, so one sheet within the parser's caps could still ask for billions.
+    internal const int MaxRules = 1_000_000;
+
     private readonly Dictionary<string, List<CascadeRule>> _byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<CascadeRule>> _byClass = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<CascadeRule>>.AlternateLookup<ReadOnlySpan<char>> _byClassLookup;
@@ -109,6 +113,7 @@ internal sealed class CascadeRuleSet
     private readonly Dictionary<string, CssKeyframes> _keyframes = new(StringComparer.Ordinal);
     private readonly List<CssFontFace> _fontFaces = [];
     private int _order;
+    private bool _full;
 
     private CascadeRuleSet() => _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
 
@@ -335,11 +340,20 @@ internal sealed class CascadeRuleSet
         private void AddBlock(CssSelector selector, DeclarationBlock block)
         {
             int order = set._order++;
-            if (block.Items.Count == 0)
+            if (block.Items.Count == 0 || set._full)
                 return;
             foreach (ComplexSelector complex in selector.Selectors)
-                if (complex.PseudoElement != CssPseudoElement.Unsupported)
-                    set.Add(complex, input.Origin, block, order);
+            {
+                if (complex.PseudoElement == CssPseudoElement.Unsupported)
+                    continue;
+                if (set.RuleCount >= MaxRules)
+                {
+                    set._full = true;
+                    issues.Add(CssIssueKind.SheetLimit, "MaxRules", Location(new CssSourcePosition(1, 1)));
+                    return;
+                }
+                set.Add(complex, input.Origin, block, order);
+            }
         }
 
         private void AtRule(CssAtRule rule, CssSelector? parent)

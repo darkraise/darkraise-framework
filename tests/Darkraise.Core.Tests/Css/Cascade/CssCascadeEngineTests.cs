@@ -94,6 +94,21 @@ public sealed class CssCascadeEngineTests
         Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.InvalidVariable);
     }
 
+    // A rebuilt block is two characters of text and about 96 bytes of objects.
+    [Fact]
+    public void Rebuilt_blocks_count_for_more_than_their_text()
+    {
+        string group = new string('[', 60) + "var(--x)" + new string(']', 60);
+        string nested = string.Concat(Enumerable.Repeat(group, 400));
+        string copies = string.Concat(Enumerable.Range(0, 10).Select(i => $"--a{i}: {nested};"));
+        (HtmlDocument document, StyleEngine engine) = Load($"<style>#a {{ --x: 1; {copies} }}</style><div id=a></div>");
+        int built = engine
+            .GetComputedStyle(document.GetElementById("a")!)
+            .CustomProperties.Keys.Count(name => name.StartsWith("--a", StringComparison.Ordinal));
+        Assert.InRange(built, 1, 5);
+        Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.InvalidVariable);
+    }
+
     [Fact]
     public void A_property_that_is_one_var_shares_the_value_it_names()
     {
@@ -351,6 +366,25 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("0px", Value(engine, document, "x", "margin-top"));
         Assert.InRange(loads, CascadeRuleSet.MaxImports, CascadeRuleSet.MaxImports + 1);
         Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.SheetNotLoaded);
+    }
+
+    [Fact]
+    public void Nested_declarations_stop_multiplying_at_a_total()
+    {
+        string parents = string.Join(",", Enumerable.Repeat("a", 2_000));
+        string runs = string.Concat(Enumerable.Repeat("b{}order:1;", 1_000));
+        var issues = new CssIssueLog();
+        var input = new CssSheetInput(
+            StyleSheet.Parse($"{parents} {{ {runs} }} p {{ order: 1 }}"),
+            CssOrigin.Author,
+            MediaQueryList.All,
+            null,
+            0,
+            0
+        );
+        CascadeRuleSet rules = CascadeRuleSet.Build([input], CssMedia.Default, null, issues);
+        Assert.Equal(CascadeRuleSet.MaxRules, rules.RuleCount);
+        Assert.Equal(1, Assert.Single(issues.Items, i => i.Kind == CssIssueKind.SheetLimit).Count);
     }
 
     [Theory]

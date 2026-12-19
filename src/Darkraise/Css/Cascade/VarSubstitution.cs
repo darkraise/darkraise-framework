@@ -60,6 +60,8 @@ internal sealed class VarResolver(
     // A dictionary entry and a value object, counted as the characters whose tokens would take their memory.
     private const int EntryLength = 4;
     private const int ValueLength = 6;
+    private const int BlockLength = 4;
+    private const int ListLength = 8;
 
     private enum State : byte
     {
@@ -73,6 +75,9 @@ internal sealed class VarResolver(
         internal int Length;
         internal int Depth;
         internal int Nesting;
+
+        // What its new blocks and lists weigh beside its text.
+        internal int Objects;
 
         // It has tokens of its own: they are not just a declaration's or another property's.
         internal bool Built;
@@ -117,7 +122,7 @@ internal sealed class VarResolver(
         if (!Build(ref extent))
             return null;
         IReadOnlyList<CssComponentValue>? result = Substitute(values, 0, 0, ref extent);
-        Spend(extent.Length);
+        Spend(extent.Length + extent.Objects);
         return result;
     }
 
@@ -157,7 +162,7 @@ internal sealed class VarResolver(
         var extent = new Extent();
         IReadOnlyList<CssComponentValue>? values = Substitute(raw, depth, 0, ref extent);
         if (extent.Built)
-            Spend(extent.Length);
+            Spend(extent.Length + extent.Objects);
         return values is null ? null : new CustomValue(values, extent.Length, extent.Depth, extent.Nesting);
     }
 
@@ -201,14 +206,20 @@ internal sealed class VarResolver(
                     if ((inner = Inside(function.Arguments, depth, level, ref extent)) is null)
                         return null;
                     if (!ReferenceEquals(inner, function.Arguments))
+                    {
                         value = new CssFunction(function.Name, inner);
+                        extent.Objects += BlockLength;
+                    }
                     break;
                 case CssSimpleBlock block:
                     extent.Length += 2;
                     if ((inner = Inside(block.Contents, depth, level, ref extent)) is null)
                         return null;
                     if (!ReferenceEquals(inner, block.Contents))
+                    {
                         value = new CssSimpleBlock(block.Opening, inner);
+                        extent.Objects += BlockLength;
+                    }
                     break;
                 default:
                     extent.Length += CssComponentWriter.Length(value);
@@ -255,6 +266,7 @@ internal sealed class VarResolver(
     {
         if (!Build(ref extent))
             return null;
+        extent.Objects += ListLength;
         var copy = new List<CssComponentValue>(values.Count);
         for (int i = 0; i < count; i++)
             copy.Add(values[i]);
@@ -306,6 +318,7 @@ internal sealed class VarResolver(
             end--;
         if (!Build(ref extent))
             return null;
+        extent.Objects += ListLength;
         var fallback = new List<CssComponentValue>(end - start);
         for (int j = start; j < end; j++)
             fallback.Add(arguments[j]);
