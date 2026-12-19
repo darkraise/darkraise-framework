@@ -174,7 +174,7 @@ members from a runtime `Type` under NativeAOT ([`EntityTypeBuilder<TEntity>`](#m
 EF Core's order, its defaults, its table for tracked entities and Npgsql's referential actions; `CascadeDeleteTiming`
 is always `Immediate` and `DeleteOrphansTiming` always `OnSaveChanges`, and `DeleteBehavior` cannot be set by an
 attribute. An orphan waits for the save in the state it had, where EF Core reads it `Modified`; one the application
-then removes, or a save deletes before it fails, stays `Deleted` when a navigation takes it in again, where EF Core
+then removes, or a save deletes before it fails, stays `Deleted` (an `Added` one is detached) when a navigation takes it in again, where EF Core
 brings it back ([`ChangeTracker`](#microsoftentityframeworkcorechangetrackingchangetracker)).
 
 **Keys and keyless types.** The principal key is always the primary key: there is no `HasPrincipalKey` and no
