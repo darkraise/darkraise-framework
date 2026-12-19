@@ -1,0 +1,1 @@
+ulb {}:has( a, + li.a, ~ p):not(:where(:sk) d){q
