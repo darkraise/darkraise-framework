@@ -603,7 +603,7 @@ internal static class FlexLayout
             : (keyword, false);
 
         // Stretches the items that stretch and lays every item out at its used sizes, unless its last layout already
-        // was at them and no child's height depends on its height.
+        // was at them and no content's height depends on its height.
         private void FinalLayout(Item item)
         {
             LayoutBox child = item.Box;
@@ -615,7 +615,7 @@ internal static class FlexLayout
                     item,
                     item.Line!.Cross - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp
                 );
-                if ((child.Height == crossContent + item.CrossBp && !PercentHeights(child)) || Skip())
+                if ((child.Height == crossContent + item.CrossBp && !BlockLayout.HoldsPercentHeight(child)) || Skip())
                     return;
                 BlockLayout.Layout(
                     child,
@@ -634,7 +634,7 @@ internal static class FlexLayout
                 item.LaidOut
                 && child.Width == contentWidth + item.CrossBp
                 && child.Height == item.Target + item.MainBp
-                && !PercentHeights(child);
+                && !BlockLayout.HoldsPercentHeight(child);
             if (!same)
                 BlockLayout.Layout(
                     child,
@@ -654,24 +654,6 @@ internal static class FlexLayout
                 return false;
             context.BudgetSpent = true;
             return true;
-        }
-
-        // Whether an in-flow child's height, min-height or max-height is a percentage: what a definite height changes.
-        private static bool PercentHeights(LayoutBox box)
-        {
-            foreach (LayoutBox child in box.Children)
-            {
-                if (child.IsAnonymous || child.Kind != BoxKind.Block)
-                    continue;
-                ComputedStyle style = child.Style;
-                if (
-                    style.Get(BoxStyles.Height) is CssNumeric { HasPercent: true }
-                    || style.Get(BoxStyles.MinHeight) is CssNumeric { HasPercent: true }
-                    || style.Get(BoxStyles.MaxHeight) is CssNumeric { HasPercent: true }
-                )
-                    return true;
-            }
-            return false;
         }
 
         // Main-axis alignment (auto margins, then justify-content) and cross-axis alignment within the line.

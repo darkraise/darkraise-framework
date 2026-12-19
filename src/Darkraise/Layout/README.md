@@ -98,7 +98,8 @@ largest cross size or, with `align-items: baseline` on a row, their largest asce
 container's line takes the container's definite cross size. `align-content`, `justify-content` (`safe` and `unsafe`,
 `left` and `right`, `start` and `end` against the writing mode, `flex-start` and `flex-end` against the main axis),
 `align-self`, auto margins and `row-gap` and `column-gap` follow Box Alignment 3; a stretched item is laid out again at
-its stretched size when it changes or a child's height is a percentage, which then resolves against it. A column whose
+its stretched size when it changes or it holds a percentage height (its children's, and those inside its inline content),
+which then resolves against it. A column whose
 height is auto sizes itself from its items' hypothetical sizes and its min and max heights, and its items grow into
 that height. A container's baseline is its first line's first baseline-aligned item's, else its first item's,
 synthesized from the item's bottom border edge when it has none; an inline flex container sits on it. Its intrinsic

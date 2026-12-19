@@ -1477,22 +1477,10 @@ internal static class GridLayout
             return true;
         }
 
-        // Whether a definite area height changes the item's layout: its own height, min-height or max-height, or an
-        // in-flow child's, is a percentage.
-        private static bool DependsOnHeight(LayoutBox box)
-        {
-            if (!box.IsAnonymous && HasPercentHeight(box.Style))
-                return true;
-            foreach (LayoutBox child in box.Children)
-                if (!child.IsAnonymous && child.Kind == BoxKind.Block && HasPercentHeight(child.Style))
-                    return true;
-            return false;
-        }
-
-        private static bool HasPercentHeight(ComputedStyle style) =>
-            style.Get(BoxStyles.Height) is CssNumeric { HasPercent: true }
-            || style.Get(BoxStyles.MinHeight) is CssNumeric { HasPercent: true }
-            || style.Get(BoxStyles.MaxHeight) is CssNumeric { HasPercent: true };
+        // Whether a definite area height changes the item's layout: its own height, min-height or max-height, or one of
+        // its content's, is a percentage.
+        private static bool DependsOnHeight(LayoutBox box) =>
+            !box.IsAnonymous && box.Style.HasPercentHeight() || BlockLayout.HoldsPercentHeight(box);
 
         // The container's first baseline: that of the first item in grid order (row, then column) of the first row
         // that holds one, synthesized from its border-box bottom when it has none.

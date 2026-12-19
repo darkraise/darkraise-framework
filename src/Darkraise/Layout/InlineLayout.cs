@@ -24,9 +24,9 @@ internal static class InlineLayout
         return container.Inline;
     }
 
-    // Lays out the container's lines in a content box this wide; returns the content height.
-    internal static float Layout(LayoutBox container, float width, LayoutContext context) =>
-        new Formatter(container, ContentOf(container, context), width, context).Run();
+    // Lays out the container's lines in a content box this wide, and this high when definite; returns the content height.
+    internal static float Layout(LayoutBox container, float width, float? height, LayoutContext context) =>
+        new Formatter(container, ContentOf(container, context), width, height, context).Run();
 
     internal static (float Min, float Max) Intrinsic(LayoutBox container, LayoutContext context)
     {
@@ -188,7 +188,7 @@ internal static class InlineLayout
         internal FontInfo Font;
     }
 
-    private sealed class Formatter(LayoutBox container, InlineContent content, float width, LayoutContext context)
+    private sealed class Formatter(LayoutBox container, InlineContent content, float width, float? height, LayoutContext context)
     {
         private readonly float[] _advance = (float[])content.Advance.Clone();
 
@@ -231,11 +231,11 @@ internal static class InlineLayout
                         item.Box.Fragments = [];
                         break;
                     case InlineItemKind.Atomic:
-                        BlockLayout.LayoutAtomic(item.Box, width, context);
+                        BlockLayout.LayoutAtomic(item.Box, width, height, context);
                         _advance[item.Start] = item.Box.Width + item.Box.Margin.Horizontal;
                         break;
                     case InlineItemKind.BlockInInline:
-                        BlockLayout.Layout(item.Box, width, null, context);
+                        BlockLayout.Layout(item.Box, width, height, context);
                         _advance[item.Start] = width;
                         break;
                 }
@@ -579,14 +579,14 @@ internal static class InlineLayout
             if (blockInInline is not null)
             {
                 SetStaticPositions(outOfFlow, lineTop, blockInInline.Height + blockInInline.Margin.Vertical);
-                float height = blockInInline.Height + blockInInline.Margin.Vertical;
+                float outer = blockInInline.Height + blockInInline.Margin.Vertical;
                 blockInInline.X = container.ContentLeft + blockInInline.Margin.Left;
                 blockInInline.Y = lineTop + blockInInline.Margin.Top;
                 line.Top = lineTop;
-                line.Height = height;
-                line.Baseline = lineTop + height;
+                line.Height = outer;
+                line.Baseline = lineTop + outer;
                 for (int i = 1; i < _entries.Count; i++)
-                    _entries[i].Box.Fragments!.Add(new LayoutRect(container.ContentLeft, lineTop, width, height));
+                    _entries[i].Box.Fragments!.Add(new LayoutRect(container.ContentLeft, lineTop, width, outer));
                 return line;
             }
 

@@ -104,6 +104,12 @@ internal static class BoxStyles
     internal static bool IsSizingKeyword(this ComputedStyle style, CssProperty property) =>
         style.Keyword(property) is "min-content" or "max-content" or "fit-content";
 
+    internal static bool HasPercent(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssNumeric { HasPercent: true };
+
+    internal static bool HasPercentHeight(this ComputedStyle style) =>
+        style.HasPercent(Height) || style.HasPercent(MinHeight) || style.HasPercent(MaxHeight);
+
     internal static bool IsAuto(this ComputedStyle style, CssProperty property) => style.Get(property) is CssKeyword;
 
     internal static BoxEdges BorderWidths(this ComputedStyle style) =>

@@ -82,7 +82,7 @@ internal static class BlockLayout
         bool through;
         if (box.ChildrenInline)
         {
-            content = InlineLayout.Layout(box, sizing.Used, context);
+            content = InlineLayout.Layout(box, sizing.Used, sizing.Definite ?? (box.IsAnonymous ? cbHeight : null), context);
             through = LinesCollapseThrough(box);
         }
         else if (box.Part == TablePart.Table && box.Table is not null)
@@ -454,10 +454,27 @@ internal static class BlockLayout
             || style.Keyword(BoxStyles.Position) is "absolute" or "fixed";
     }
 
-    // An atomic inline: shrink-to-fit width, its own formatting context, and its baseline.
-    internal static void LayoutAtomic(LayoutBox box, float cbWidth, LayoutContext context)
+    // Whether a box this one is the containing block of has a percentage height, min-height or max-height, which a
+    // definite height changes: a child, or one inside its inline boxes and anonymous blocks.
+    internal static bool HoldsPercentHeight(LayoutBox box)
     {
-        Layout(box, cbWidth, null, context, shrinkToFit: true);
+        foreach (LayoutBox child in box.Children)
+        {
+            if (child.IsAnonymous || child.Kind == BoxKind.Inline)
+            {
+                if (HoldsPercentHeight(child))
+                    return true;
+            }
+            else if (child.Kind is BoxKind.Block or BoxKind.Atomic && child.Style.HasPercentHeight())
+                return true;
+        }
+        return false;
+    }
+
+    // An atomic inline: shrink-to-fit width, its own formatting context, and its baseline.
+    internal static void LayoutAtomic(LayoutBox box, float cbWidth, float? cbHeight, LayoutContext context)
+    {
+        Layout(box, cbWidth, cbHeight, context, shrinkToFit: true);
         if (box.Replaced == ReplacedKind.MarkerSymbol)
             box.Margin = ListMarkers.InsideSymbolMargins(box);
         box.Baseline =
