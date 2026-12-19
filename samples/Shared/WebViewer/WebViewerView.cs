@@ -156,13 +156,12 @@ internal sealed class WebViewerView : LPC.DockPanel
     public IReadOnlyList<PageReportItem> Issues =>
         [.. Page.Report.Items.Where(item => item.Severity == PageIssueSeverity.NotShown), .. _viewerIssues];
 
-    /// <summary>Shows a file, with the scroll position at the top.</summary>
-    public void Open(string path)
+    /// <summary>Shows the file at a path, taken as it is, at the top or at a fragment's target.</summary>
+    public void Open(string path, string? fragment = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        int hash = path.IndexOf('#', StringComparison.Ordinal);
-        _fragment = hash >= 0 ? path[(hash + 1)..] : null;
-        _path = hash >= 0 ? path[..hash] : path;
+        _fragment = fragment;
+        _path = path;
         _viewerIssues.Clear();
         Page.Source = _path;
     }
@@ -238,10 +237,12 @@ internal sealed class WebViewerView : LPC.DockPanel
             _restoreScroll = null;
             Page.ScrollTo(null, 0, y);
         }
-        else if (_fragment is { Length: > 0 } fragment && Page.BoxOf("#" + fragment) is { } target)
+        else if (_fragment is { } fragment)
         {
-            Page.ScrollTo(null, 0, (float)(target.Y / Page.Zoom));
+            Page.ScrollToFragment(fragment);
         }
+        // Once: a reload keeps where the user scrolled since.
+        _fragment = null;
         Refresh();
         string name = System.IO.Path.GetFileName(_path ?? "");
         TitleChanged?.Invoke(Page.Title.Length > 0 ? $"{Page.Title} — {name}" : name);
@@ -278,7 +279,7 @@ internal sealed class WebViewerView : LPC.DockPanel
             OpenExternal(location);
             return;
         }
-        string file = location.Split('#')[0];
+        (string file, string? fragment) = SplitFragment(location);
         if (
             System.IO.Path.IsPathFullyQualified(file)
             && (
@@ -289,7 +290,7 @@ internal sealed class WebViewerView : LPC.DockPanel
         {
             if (_path is not null)
                 _back.Push((_path, CurrentScroll()));
-            Open(location);
+            Open(file, fragment);
             return;
         }
         _viewerIssues.Add(
@@ -302,6 +303,18 @@ internal sealed class WebViewerView : LPC.DockPanel
             )
         );
         Refresh();
+    }
+
+    // A folder's name may hold a # too: the fragment starts at the first one after an HTML file's name.
+    private static (string File, string? Fragment) SplitFragment(string location)
+    {
+        for (int hash = location.IndexOf('#'); hash >= 0; hash = location.IndexOf('#', hash + 1))
+            if (
+                location.AsSpan(0, hash).EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+                || location.AsSpan(0, hash).EndsWith(".htm", StringComparison.OrdinalIgnoreCase)
+            )
+                return (location[..hash], location[(hash + 1)..]);
+        return (location, null);
     }
 
     private float CurrentScroll() => Page.BoxOf(":root") is { } root ? (float)(-root.Y / Page.Zoom) : 0;

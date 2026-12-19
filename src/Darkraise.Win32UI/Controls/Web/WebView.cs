@@ -234,6 +234,22 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         return true;
     }
 
+    /// <summary>
+    /// Scrolls to a fragment's target as following a <c>#fragment</c> link in the page does, and makes it the
+    /// <c>:target</c>: the element with that id, else the link with that name; an empty fragment is the top.
+    /// </summary>
+    /// <param name="fragment">The fragment, without the <c>#</c>; percent-escapes are decoded.</param>
+    /// <returns>Whether the page scrolls: false with no page, or when nothing has that name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fragment"/> is null.</exception>
+    public bool ScrollToFragment(string fragment)
+    {
+        ArgumentNullException.ThrowIfNull(fragment);
+        if (_page is null || !_page.ScrollToFragment(fragment))
+            return false;
+        Pump();
+        return true;
+    }
+
     /// <summary>Gets where the first element matching a selector is shown, in this control's coordinates.</summary>
     /// <param name="selectors">A CSS selector list.</param>
     /// <returns>Its border box, or null when no element of the loaded page matches or has a box.</returns>

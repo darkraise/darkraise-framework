@@ -3,6 +3,7 @@ using Darkraise.Layout.Text;
 using Darkraise.Samples.WebViewer;
 using Darkraise.Text.Fonts;
 using Darkraise.Web;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -14,6 +15,7 @@ public sealed class WebViewerViewTests : IDisposable
 {
     private readonly ManualWebHost _host = new();
     private readonly WebViewerView _view;
+    private readonly string _folder = Directory.CreateTempSubdirectory("darkraise-viewer-").FullName;
     private int _loaded;
     private int _failed;
 
@@ -30,19 +32,42 @@ public sealed class WebViewerViewTests : IDisposable
         _view.ArrangeOverride(new Rectangle(0, 0, 800, 560));
     }
 
-    public void Dispose() => _view.Dispose();
+    public void Dispose()
+    {
+        _view.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
 
     private static string PagePath(string name) => VerificationAssets.Path($"webview/pages/{name}");
 
-    private void Open(string path)
+    private void Open(string path, string? fragment = null)
     {
-        _view.Open(path);
+        _view.Open(path, fragment);
+        Settle();
+    }
+
+    private void Settle()
+    {
         do
         {
             _host.RunUntilIdle();
             _view.Page.Pump();
         } while (_host.PendingCount > 0);
     }
+
+    // A page in a folder of its own whose targets are 1,000 px down.
+    private string Write(string folder, string name, string body)
+    {
+        string path = Path.Combine(_folder, folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(
+            path,
+            $"<style>body {{ margin: 0; font: 16px WebBox }} div {{ height: 1000px }}</style>{body}<div></div><p id=1a>Target</p><div></div>"
+        );
+        return path;
+    }
+
+    private float ScrollY => _view.Page.Frame!.ScrollY;
 
     [Fact]
     public void Pages_keep_loading_after_the_strip_the_panel_and_a_missing_file()
@@ -61,5 +86,83 @@ public sealed class WebViewerViewTests : IDisposable
         Assert.False(_view.Page.IsDisposed);
         Assert.Equal(2, _loaded);
         Assert.Equal(PagePath("review-notes.html"), _view.Page.Source);
+    }
+
+    [Fact]
+    public void A_link_to_a_fragment_of_another_page_opens_at_it_and_a_reload_keeps_where_the_user_scrolled()
+    {
+        string second = Write("", "second.html", "");
+        Open(Write("", "first.html", "<a id=go href='second.html#1a'>go</a>"));
+
+        _view.Page.ClickElement("#go");
+        Settle();
+        Assert.Equal(second, _view.Page.Source);
+        Assert.Equal(1000, ScrollY, 20f);
+
+        _view.Page.ScrollTo(null, 0, 300);
+        Assert.True(_view.HandleKey(new KeyChord(0x74, false, false, false)));
+        Settle();
+        Assert.Equal(300, ScrollY);
+
+        Assert.True(_view.HandleKey(new KeyChord(0x25, false, false, true)));
+        Settle();
+        Assert.Equal("first.html", Path.GetFileName(_view.Path));
+    }
+
+    [Fact]
+    public void A_page_below_a_folder_with_a_hash_in_its_name_opens_and_its_links_work()
+    {
+        string first = Write("C# notes", "first.html", "<a id=go href='second.html#1a'>go</a>");
+        string second = Write("C# notes", "second.html", "");
+
+        Open(first);
+        Assert.Equal((1, first), (_loaded, _view.Page.Source));
+
+        _view.Page.ClickElement("#go");
+        Settle();
+        Assert.Equal((2, second), (_loaded, _view.Page.Source));
+        Assert.Equal(1000, ScrollY, 20f);
+    }
+
+    [Fact]
+    public void The_issue_text_has_one_line_per_issue_and_escape_closes_the_panel()
+    {
+        Open(Write("", "page.html", "<img src='missing.png'><a id=mail href='mailto:me@example.com'>mail</a>"));
+        _view.Page.ClickElement("#mail");
+        Settle();
+
+        Assert.Equal(
+            [
+                "File\tImage missing.png not loaded: The file does not exist.\tpage.html:1:76\t1",
+                "File\tDid not open mailto:me@example.com: only web addresses and local HTML files open\t\t1",
+            ],
+            _view.IssuesText().Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+        );
+
+        _view.PanelOpen = true;
+        Assert.True(_view.HandleKey(new KeyChord(0x1B, false, false, false)));
+        Assert.False(_view.PanelOpen);
+        Assert.False(_view.HandleKey(new KeyChord(0x1B, false, false, false)));
+    }
+
+    [Theory]
+    [InlineData("a.html", null)]
+    [InlineData("--capture o.png --size 800x600 --color-scheme dark a.html", null)]
+    [InlineData("", "no page given")]
+    [InlineData("a.html b.html", "more than one page given")]
+    [InlineData("a.html --size", "--size needs a value")]
+    [InlineData("a.html --size 50x600", "--size takes WxH, each 100 to 8000: 50x600")]
+    [InlineData("a.html --color-scheme blue", "unknown option or value: --color-scheme blue")]
+    public void The_command_line_is_one_page_and_known_options(string line, string? expected)
+    {
+        WebViewerArguments? parsed = WebViewerArguments.Parse(
+            line.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            out string? error
+        );
+
+        Assert.Equal(expected, error);
+        Assert.Equal(expected is null, parsed is not null);
+        if (parsed is not null)
+            Assert.Equal(Path.GetFullPath("a.html"), parsed.Page);
     }
 }
