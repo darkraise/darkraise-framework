@@ -304,7 +304,16 @@ public sealed class WebImageStore
         string location = entry.Location;
         _host.RunBackground(() =>
         {
-            Header header = ReadHeader(loader, location, maxBytes, token);
+            Header header;
+            try
+            {
+                header = ReadHeader(loader, location, maxBytes, token);
+            }
+            // An exception that leaves background work ends the process. After a cancellation nobody reads the header.
+            catch (Exception e)
+            {
+                header = new Header(null, null, null, 1, Sentence(e.Message), null, null);
+            }
             _host.Post(() =>
             {
                 if (!Alive())
@@ -622,9 +631,12 @@ public sealed class WebImageStore
         _reserved -= reserved;
         DecodesInFlight--;
         entry.Decoding = false;
+        // An inline SVG may have changed since the job began: its drawing is shown until the new one replaces it.
+        bool stale = job.SvgDocument is not null && !ReferenceEquals(job.SvgDocument, entry.SvgDocument);
         if (result.Failure is { } failure)
         {
-            entry.Fail(failure);
+            if (!stale)
+                entry.Fail(failure);
             result.Dispose();
         }
         else if (result.Frames is { } frames)
@@ -634,7 +646,7 @@ public sealed class WebImageStore
             entry.HeldBytes = frames.Sum(frame => (long)frame.Buffer.GetStride(0) * frame.Buffer.Height);
             _held += entry.HeldBytes;
             entry.DecodedSize = new SizeI(frames[0].Buffer.Width, frames[0].Buffer.Height);
-            entry.RasterSize = job.Target;
+            entry.RasterSize = stale ? default : job.Target;
             if (result.FirstFrameOnly)
                 entry.Rows.Add(
                     (
@@ -722,19 +734,12 @@ public sealed class WebImageStore
         }
         catch (FileFormatException e)
         {
-            return new Decoded(
-                null,
-                (PageIssueKind.File, $"Image {Shown(job.Location)} could not be decoded: {Undecodable(e)}"),
-                false
-            );
+            return new Decoded(null, (PageIssueKind.File, $"{Name(job)} could not be decoded: {Undecodable(e)}"), false);
         }
-        catch (Exception e) when (e is IOException or ArgumentException or NotSupportedException)
+        // Whatever else a codec or the host's rasterizer throws: background work that throws ends the process.
+        catch (Exception e)
         {
-            return new Decoded(
-                null,
-                (PageIssueKind.File, $"Image {Shown(job.Location)} could not be decoded: {Sentence(e.Message)}"),
-                false
-            );
+            return new Decoded(null, (PageIssueKind.File, $"{Name(job)} could not be decoded: {Sentence(e.Message)}"), false);
         }
     }
 
@@ -820,6 +825,8 @@ public sealed class WebImageStore
         return text.EndsWith('.') ? text : text + ".";
     }
 
+    private static string Name(Job job) => job.Location.Length == 0 ? "Inline SVG" : $"Image {Shown(job.Location)}";
+
     private static string Shown(string location) => WebReference.Shown(Path.GetFileName(location));
 
     private static int FrameAt(Entry entry, TimeSpan now)
@@ -832,7 +839,8 @@ public sealed class WebImageStore
         if (cycle <= TimeSpan.Zero || elapsed < TimeSpan.Zero)
             return 0;
         int loops = entry.LoopCount;
-        if (loops > 0 && elapsed >= cycle * loops)
+        // Not cycle * loops, which overflows for the counts and delays an APNG may hold.
+        if (loops > 0 && elapsed.Ticks / cycle.Ticks >= loops)
             return frames.Length - 1;
         TimeSpan into = TimeSpan.FromTicks(elapsed.Ticks % cycle.Ticks);
         for (int i = 0; i < frames.Length; i++)
@@ -852,7 +860,7 @@ public sealed class WebImageStore
         foreach (Held frame in frames)
             cycle += Delay(frame.Delay);
         TimeSpan elapsed = _host.Now - entry.Started;
-        if (cycle <= TimeSpan.Zero || (entry.LoopCount > 0 && elapsed >= cycle * entry.LoopCount))
+        if (cycle <= TimeSpan.Zero || (entry.LoopCount > 0 && elapsed.Ticks / cycle.Ticks >= entry.LoopCount))
             return null;
         long whole = elapsed.Ticks / cycle.Ticks;
         TimeSpan end = entry.Started + TimeSpan.FromTicks(whole * cycle.Ticks);

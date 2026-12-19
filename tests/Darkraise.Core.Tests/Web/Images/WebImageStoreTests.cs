@@ -379,6 +379,50 @@ public sealed class WebImageStoreTests
         Assert.Throws<ObjectDisposedException>(() => page.Images);
     }
 
+    // The header read is background work, where an exception that escapes ends the process.
+    [Theory]
+    [InlineData("photo.png")]
+    [InlineData("icon.svg")]
+    public void Closing_the_page_while_a_header_is_read_ends_the_read_quietly(string image)
+    {
+        using var folder = new TempFolder();
+        File.WriteAllBytes(Path.Combine(folder.Path, "photo.png"), PngHeader(8, 8));
+        string shapes = string.Concat(Enumerable.Repeat("<rect width='1' height='1'/>", 3_000));
+        folder.Write("icon.svg", $"<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>{shapes}</svg>");
+        string path = folder.Write("page.html", $"<img src='{image}'>");
+        var host = new ManualWebHost();
+        WebPage? page = null;
+        var loader = new CallbackLoader(location =>
+        {
+            if (location.EndsWith(image, StringComparison.Ordinal))
+                page!.Dispose();
+        });
+        page = WebPage.Create(WebPages.Options(loader), host);
+
+        Task<WebLoadResult> load = page.LoadAsync(path);
+        host.RunUntilIdle();
+
+        Assert.True(load.IsCompleted);
+    }
+
+    [Fact]
+    public void An_animation_with_the_largest_play_count_and_delay_plays()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllBytes(Path.Combine(folder.Path, "a.png"), Apng(plays: int.MaxValue, delaySeconds: ushort.MaxValue));
+        var host = new ManualWebHost();
+        (WebPage page, _) = WebPages.Load(host, folder.Write("page.html", "<img src='a.png' alt='a'>"));
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+
+            Assert.Equal(WebImageState.Shown, page.Images!.StateOf(Item(page, "a")));
+            Assert.Equal(TimeSpan.FromSeconds(ushort.MaxValue), page.Images.NextFrameAt);
+        }
+    }
+
     // The spinner's frame: 0 lights the top red, 1 the right and bottom amber, 2 the left green, 3 nothing.
     private static int Spoke(WebImageFrame frame)
     {
@@ -443,6 +487,32 @@ public sealed class WebImageStoreTests
         return stream.ToArray();
     }
 
+    // Two 1x1 grey frames.
+    private static byte[] Apng(int plays, ushort delaySeconds)
+    {
+        var stream = new MemoryStream();
+        stream.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        Chunk(stream, "IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]);
+        byte[] control = [0, 0, 0, 2, 0, 0, 0, 0];
+        BinaryPrimitives.WriteInt32BigEndian(control.AsSpan(4), plays);
+        Chunk(stream, "acTL", control);
+        for (byte frame = 0; frame < 2; frame++)
+        {
+            byte[] header = new byte[26];
+            header[3] = (byte)(frame * 2);
+            header[7] = header[11] = 1;
+            BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(20), delaySeconds);
+            header[23] = 1;
+            Chunk(stream, "fcTL", header);
+            var data = new MemoryStream();
+            using (var zlib = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
+                zlib.Write([0, (byte)(frame * 255)]);
+            Chunk(stream, frame == 0 ? "IDAT" : "fdAT", frame == 0 ? data.ToArray() : [0, 0, 0, 1, .. data.ToArray()]);
+        }
+        Chunk(stream, "IEND", []);
+        return stream.ToArray();
+    }
+
     private static void Chunk(Stream stream, string type, byte[] data)
     {
         Span<byte> length = stackalloc byte[4];
@@ -492,6 +562,16 @@ public sealed class WebImageStoreTests
             });
 
         internal void RunUntilIdle() => _inner.RunUntilIdle();
+    }
+
+    private sealed class CallbackLoader(Action<string> loaded) : IResourceLoader
+    {
+        public ResourceLoadResult Load(string location, int maxBytes, CancellationToken cancellationToken)
+        {
+            ResourceLoadResult result = LocalResourceLoader.Instance.Load(location, maxBytes, cancellationToken);
+            loaded(location);
+            return result;
+        }
     }
 
     private sealed class FlagLoader(BackgroundFlagHost host) : IResourceLoader

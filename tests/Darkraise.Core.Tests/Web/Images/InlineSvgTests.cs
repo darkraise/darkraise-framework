@@ -84,6 +84,42 @@ public sealed class InlineSvgTests
     }
 
     [Fact]
+    public void A_change_while_the_old_drawing_is_rasterized_is_drawn_after_it()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load("<svg width='10' height='10'><rect width='10' height='10'/></svg>", rasterizer);
+        using (page)
+        {
+            page.Update();
+            ImageItem item = page.Frame!.Items.OfType<ImageItem>().Single();
+            page.Document!.QuerySelector("rect")!.SetAttribute("fill", "red");
+            page.Images!.Paint([item]);
+            host.RunUntilIdle();
+            page.Images.Paint([item]);
+            host.RunUntilIdle();
+
+            Assert.Equal(2, rasterizer.Calls.Count);
+            Assert.Contains("fill=\"rgb(255, 0, 0)\"", rasterizer.Calls.Last().Document, StringComparison.Ordinal);
+        }
+    }
+
+    // A rasterizer disposed with a job queued, or a drawing API that fails, as Direct2D does.
+    [Fact]
+    public void A_rasterizer_that_throws_leaves_a_broken_image_and_a_report_row()
+    {
+        (WebPage page, ManualWebHost host) = Load("<svg width='10' height='10'></svg>", new ThrowingRasterizer());
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+
+            Assert.Equal(WebImageState.Broken, page.Images!.StateOf(page.Frame!.Items.OfType<ImageItem>().Single()));
+            Assert.Contains(page.Report.Items, row => row.Message == "Inline SVG could not be decoded: the device is gone.");
+        }
+    }
+
+    [Fact]
     public void Svg_files_are_sanitized_before_the_rasterizer_reads_them()
     {
         using var folder = new TempFolder();
@@ -156,6 +192,18 @@ public sealed class InlineSvgTests
         host.RunUntilIdle();
         Assert.True(load.IsCompletedSuccessfully);
         return (page, host);
+    }
+
+    private sealed class ThrowingRasterizer : ISvgRasterizer
+    {
+        public IReadOnlySet<string> SupportedElements { get; } = new HashSet<string>();
+
+        public PixelBuffer Rasterize(
+            ReadOnlyMemory<byte> document,
+            SvgDocumentInfo info,
+            SvgRasterRequest request,
+            CancellationToken cancellationToken = default
+        ) => throw new TimeoutException("The device is gone.");
     }
 
     // Records each document and request, and draws a transparent buffer of the requested size.
