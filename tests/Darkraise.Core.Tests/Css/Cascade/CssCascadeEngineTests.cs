@@ -25,7 +25,10 @@ public sealed class CssCascadeEngineTests
                 .SelectMany(e =>
                 {
                     ComputedStyle style = engine.GetComputedStyle(e);
-                    return CssProperties.Longhands.Select(p => $"{e.LocalName}#{e.Id} {p.Name}={style.GetPropertyValue(p.Name)}");
+                    string before = engine.GetComputedStyle(e, "::before").GetPropertyValue("width");
+                    return CssProperties
+                        .Longhands.Select(p => $"{e.LocalName}#{e.Id} {p.Name}={style.GetPropertyValue(p.Name)}")
+                        .Append($"{e.LocalName}#{e.Id}::before width={before}");
                 }),
         ];
 
@@ -168,6 +171,7 @@ public sealed class CssCascadeEngineTests
     {
         const string html = """
             <style>.on { color: rgb(1, 1, 1) } .on + p { margin-top: 3px } p:first-child { padding-top: 2px }
+            p:nth-child(even) { padding-left: 4px } p:nth-last-of-type(2)::before { content: "x"; width: 5px }
             [data-k=v] span { font-weight: 700 } div:empty { border-top: 1px solid } #s { font-size: 30px }</style>
             <div id=root><p id=a>a</p><p id=b>b <span id=c>c</span></p><div id=d></div></div>
             """;

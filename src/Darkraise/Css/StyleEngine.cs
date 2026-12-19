@@ -248,6 +248,7 @@ public sealed class StyleEngine : IDisposable
         RestyledCount = 0;
         _shared.Clear();
         _varBudget.Reset();
+        Context.Siblings!.Clear();
         if (_allDirty)
             _styles.Clear();
         if (_document.DocumentElement is { } root)

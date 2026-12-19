@@ -99,7 +99,8 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   `CssSelector.Matches`; `&` outside a nested rule is `:scope`.
 - Untrusted input is bounded: `:is()`, `:where()`, `:not()`, `:has()` and `of` lists nest 32 deep, and one complex
   selector holds at most 512 simple selectors, counted through its lists and `&`; past either it is invalid (a
-  forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match.
+  forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match, and
+  `:nth-*()` positions are counted once per parent for a whole query or restyle.
 
 ## Cascade
 

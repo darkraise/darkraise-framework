@@ -62,7 +62,7 @@ public sealed class CssSelector
     public bool Matches(HtmlElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        return Matches(element, SelectorContext.None);
+        return Matches(element, SelectorContext.None.WithScope(null));
     }
 
     internal bool Matches(HtmlElement element, SelectorContext context) =>

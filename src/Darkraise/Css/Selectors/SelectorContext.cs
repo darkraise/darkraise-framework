@@ -8,7 +8,8 @@ namespace Darkraise.Css.Selectors;
 /// </summary>
 internal sealed class SelectorContext
 {
-    internal static readonly SelectorContext None = new();
+    // Shared for good, so it keeps no sibling indexes: the documents it is used with change.
+    internal static readonly SelectorContext None = new() { Siblings = null };
 
     // The element :scope and a nesting selector outside a nested rule represent; null is the document's root element.
     internal HtmlElement? Scope { get; init; }
@@ -26,6 +27,9 @@ internal sealed class SelectorContext
 
     // A field's checkedness once a script or a click changed it; null reads the markup's checked and selected.
     internal Func<HtmlElement, bool>? IsChecked { get; set; }
+
+    // Kept while the document and the states above stay as they are; whoever changes them clears it.
+    internal SiblingIndexes? Siblings { get; private init; } = new();
 
     internal SelectorContext WithScope(HtmlElement? scope) =>
         new()
