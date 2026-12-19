@@ -461,5 +461,6 @@ public class Tooltip : Popover
         RepositionPopup();
     }
 
-    private Window? TargetOwnerWindow() => Target?.FindOwnerWindow();
+    // A popover's content has no window above it: it borrows the trigger's as its OwnerWindow.
+    private Window? TargetOwnerWindow() => Target?.OwnerWindow ?? Target?.FindOwnerWindow();
 }

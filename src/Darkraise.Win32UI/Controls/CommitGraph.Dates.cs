@@ -124,7 +124,7 @@ public sealed partial class CommitGraph
         if (target < 0)
             return;
         // A warm tip opens at once, and a popup needs a shown window (the TreeView.RowTooltipWithoutWindowForTest rule).
-        if (!HwndFreeTooltipForTest && FindOwnerWindow() is not { Handle: not 0 })
+        if (!HwndFreeTooltipForTest && (OwnerWindow ?? FindOwnerWindow()) is not { Handle: not 0 })
             return;
         if (Ask(_dateTooltipFor, _rows[target]) is not { Length: > 0 } text)
             return;

@@ -89,7 +89,7 @@ public partial class ListBox
 
     private int TooltipRowAt(int x, int y)
     {
-        bool hosted = RowTooltipWithoutWindowForTest || FindOwnerWindow() is { Handle: not 0 };
+        bool hosted = RowTooltipWithoutWindowForTest || (OwnerWindow ?? FindOwnerWindow()) is { Handle: not 0 };
         return !hosted || _isBusy || InScrollbarStrip(x) || IsInsideRowEditor(x, y) ? -1 : HoverableRowAt(x, y);
     }
 

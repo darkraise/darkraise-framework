@@ -1178,6 +1178,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Tooltip`, and the row tooltips of `ListBox` and `TreeView`: they open over the content of a `Popover` too. The content has
+  no window above it, only the one it borrows, so their delay never ran.
 - `Label`: a wrapping label with a `MaxWidth` counts its lines at that width. In a wider pane it was measured as one line and
   drew the rest outside its box, so a long `EmptyState` text lost its last words.
 - `WindowDialog`: a dialog centred on its owner stays inside the work area of the owner's monitor. One larger than a small

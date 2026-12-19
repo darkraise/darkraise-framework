@@ -435,7 +435,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// </summary>
     private void SyncRowTooltip()
     {
-        bool hosted = RowTooltipWithoutWindowForTest || FindOwnerWindow() is { Handle: not 0 };
+        bool hosted = RowTooltipWithoutWindowForTest || (OwnerWindow ?? FindOwnerWindow()) is { Handle: not 0 };
         // A tree with ShowsTrimmedTooltips shows the node's own tooltip instead: one tip per row.
         TreeNode? node =
             hosted && Enabled && !_showsTrimmedTooltips && _hoveredNode is { } hovered && _cutRows.Contains(hovered)

@@ -406,7 +406,7 @@ public class Banner : Panel
     /// </summary>
     private void SyncMessageTooltip()
     {
-        bool hosted = MessageTooltipWithoutWindowForTest || FindOwnerWindow() is { Handle: not 0 };
+        bool hosted = MessageTooltipWithoutWindowForTest || (OwnerWindow ?? FindOwnerWindow()) is { Handle: not 0 };
         if (!hosted || _trimmedMessageArea is not { } area || _pointer is not { } p || !Contains(area, p.X, p.Y))
         {
             if (_messageTooltip is not null)
