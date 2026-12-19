@@ -432,7 +432,7 @@ public sealed class JobExecutorRenewalTests : IDisposable
 
         await WaitArmedAsync();
         await abandon.CancelAsync();
-        Assert.Equal(0, _clock.Armed);
+        await _clock.WaitUntilDisarmedAsync();
         _clock.Advance(Interval);
         _clock.Advance(Interval);
         Assert.False(_probe.RenewalCompleted(2).IsCompleted);
