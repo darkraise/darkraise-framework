@@ -402,10 +402,30 @@ public sealed class StyleEngine : IDisposable
     {
         if (_rules!.Keyframes.Count == 0)
             return;
-        IReadOnlyList<CssValue> names = Items(SlotValue(cascaded, AnimationName, parent));
-        IReadOnlyList<CssValue> counts = Items(SlotValue(cascaded, AnimationIterationCount, parent));
-        IReadOnlyList<CssValue> directions = Items(SlotValue(cascaded, AnimationDirection, parent));
-        IReadOnlyList<CssValue> fills = Items(SlotValue(cascaded, AnimationFillMode, parent));
+        VarResolver? variables = null;
+        Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
+        IReadOnlyList<CssValue> Longhand(CssProperty property)
+        {
+            CascadeSlot slot = cascaded.Slots[property.Id];
+            if (slot.Pending is not null)
+                variables ??= Variables(cascaded, parent);
+            CssValue? value = slot.Pending is null
+                ? slot.Value
+                : StyleComputer.Resolve(slot, property.Id, variables!, ref substituted, _issues);
+            return Items(
+                value switch
+                {
+                    CssKeyword { Name: "inherit" } => parent?.Get(property) ?? property.Initial,
+                    null or CssKeyword { IsCssWide: true } => property.Initial,
+                    _ => value,
+                }
+            );
+        }
+
+        IReadOnlyList<CssValue> names = Longhand(AnimationName);
+        IReadOnlyList<CssValue> counts = Longhand(AnimationIterationCount);
+        IReadOnlyList<CssValue> directions = Longhand(AnimationDirection);
+        IReadOnlyList<CssValue> fills = Longhand(AnimationFillMode);
         for (int i = 0; i < names.Count; i++)
         {
             if (
@@ -444,17 +464,6 @@ public sealed class StyleEngine : IDisposable
             _ => false,
         };
         return reversed ? 1 - progress : progress;
-    }
-
-    private static CssValue? SlotValue(CascadedValues cascaded, CssProperty property, ComputedStyle? parent)
-    {
-        CssValue? value = cascaded.Slots[property.Id].Value;
-        return value switch
-        {
-            CssKeyword { Name: "inherit" } => parent?.Get(property) ?? property.Initial,
-            null or CssKeyword { IsCssWide: true } => property.Initial,
-            _ => value,
-        };
     }
 
     private static IReadOnlyList<CssValue> Items(CssValue? value) =>

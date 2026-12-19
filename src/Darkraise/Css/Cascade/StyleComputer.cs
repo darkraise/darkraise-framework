@@ -170,7 +170,8 @@ internal static class StyleComputer
         return value;
     }
 
-    private static CssValue? Resolve(
+    // A slot's value, a pending one substituted and parsed once for all its longhands; unset when that fails.
+    internal static CssValue? Resolve(
         CascadeSlot slot,
         int id,
         VarResolver variables,

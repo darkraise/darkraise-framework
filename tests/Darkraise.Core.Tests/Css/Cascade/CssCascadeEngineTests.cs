@@ -349,6 +349,20 @@ public sealed class CssCascadeEngineTests
         Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.SheetNotLoaded);
     }
 
+    [Theory]
+    [InlineData("animation: fade var(--speed) forwards", "1")]
+    [InlineData("animation: var(--name) 1s; animation-fill-mode: var(--fill)", "1")]
+    [InlineData("animation: fade var(--missing) forwards", "0")]
+    [InlineData("--speed: 2x; animation: fade var(--speed) forwards", "0")]
+    public void An_animation_set_through_var_shows_its_end_state(string declarations, string opacity)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>@keyframes fade { to { opacity: 1 } } :root { --speed: .3s; --name: fade; --fill: both }"
+                + $"#a {{ opacity: 0; {declarations} }}</style><div id=a></div>"
+        );
+        Assert.Equal(opacity, Value(engine, document, "a", "opacity"));
+    }
+
     [Fact]
     public void Pseudo_elements_inherit_from_their_element()
     {
