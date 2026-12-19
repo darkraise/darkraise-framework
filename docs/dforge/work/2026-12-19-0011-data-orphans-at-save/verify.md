@@ -1,6 +1,6 @@
 # Verification: Orphans deleted at the save
 
-**Plan:** `docs/dforge/work/2026-12-19-0011-data-orphans-at-save/plan.md` · **Branch:** `feat/data-orphans-at-save`, not pushed · **Head:** `e5d441a33` · **Date:** 2026-12-19
+**Plan:** `docs/dforge/work/2026-12-19-0011-data-orphans-at-save/plan.md` · **Branch:** `feat/data-orphans-at-save`, pushed at `864e01180` · **Head:** `e5d441a33` · **Date:** 2026-12-19
 
 ## Choices made for the owner
 
@@ -14,7 +14,12 @@ None: the plan's Log has no `Owner choice` line.
 
 ## CI
 
-Not run: an auto run never pushes. The push run (gates 5, 15, 16) and the Windows dispatch's data steps are `on CI` until the owner pushes the branch.
+Pushed at `864e01180` on the owner's word after the first report.
+
+- **Push run 50448574495: red, every data job green.** `data-jit` and `data-aot` pass on PostgreSQL, MySQL, SQL Server 2022 and 2025; `data-agree`, `data-sample`, `data-selection`, `aot-app`, `test (2/4)`, `test (3/4)` and `scenes` pass. Every failure is a known one:
+  - `master`'s, by name, as in the refused-detection report: the tool tests `A20FuzzLedger` (png-decode), `a17` namespace guard and `test_scenes_reach_no_excluded_namespace`; `EncoderTableTests` (png, png-interlaced, ico, cur); fuzz harness `a4`, `ModuleGuardTests` and its acceptance copy A12 (both `Models/Editing: no check covers this folder`), A28, A26, `GltfConformanceTests` (`SimpleMorph/glTF-Embedded`) and the native-reference baseline.
+  - `aot-framework`: `GraphBlockTests.A_linear_history_retains_at_most_96_bytes_per_row` under the JIT (the plan's Known list), and the native host's 28 Audio, Assets and Models failures known on `master`; `Framework outcomes agree by test ID` fails on those differences.
+- **Windows dispatch 50448583829:** `Data test app (no server)`, `Data tests`, `Data tests (NativeAOT)`, `Data runs agree`, `Data sample (win-x64)` and `Installed server unchanged` pass. `Core tests` (4, 5 acceptance, 1 framework) and `Win32UI tests` (12) are red with the failures of the refused-detection dispatch 50275541487 plus two outside this change: A38 of `JobsReliabilityAcceptanceTests` (a Jobs file-store renewal warning) and `PngApngQaAcceptanceTests.a20` (a 2 s wall-clock limit, 2.8 s on the runner). The branch changes nothing under Jobs, Imaging or their tests, and both passed locally at `864e01180` in Release (`tools/test.sh --project core -c Release "FullyQualifiedName~JobsReliabilityAcceptanceTests|FullyQualifiedName~PngApngQaAcceptanceTests"`). The dispatch's portable `aot-framework` and `data-selection` were cancelled; both ran in the push run.
 
 ## Gates
 
@@ -28,8 +33,8 @@ Not run: an auto run never pushes. The push run (gates 5, 15, 16) and the Window
 | 4 Fuzz floor | `fuzz_floor.py` | pass, 46 targets | about 3 min |
 | 11 Start gate | `start_gate.py` | not applicable: the only spec changed is named in the data registers, not in a framework-improvement register; its `owned:` lines are this programme's own folders | - |
 | 14 Last sweep | `sweep_green.py` | fail, also at base: `master`'s nightly 50256509510 of 2026-12-18 failed in `aot (linux-arm64)`, `aot (win-x64)` and `corpus`; none is this branch's | 1 s |
-| 5, 15, 16 | push run | on CI | - |
-| Windows dispatch's data steps | `ci.yml` `windows=true` | on CI | - |
+| 5, 15, 16 | push run 50448574495 | pass, known failures only (see CI); every data job green | about 35 min |
+| Windows dispatch's data steps | `ci.yml` `windows=true`, run 50448583829 | pass; the job's core and Win32UI suites red with known failures and two outside the change, both passing locally (see CI) | about 45 min |
 | 6, 10, 13 | - | not applicable: no corpus path, no milestone close, the change is under `src/Darkraise/Data/` | - |
 | 7, 8 | by review | not applicable: no parser changed, no public type added | - |
 | 9 Data review | by review | pass: the source change adds no TLS setting, log call, exception message, `ToString`, path to SQL text or adapted file | - |
@@ -63,6 +68,6 @@ judge-fable reviewed the whole diff (`evidence/verify.diff`), and judge-opus rul
 
 ## Next
 
-1. **Recommended:** Push the branch so the push run and the Windows dispatch's data steps run the CI gates, then read their runs — the plan stays open until gates 5, 15, 16 and the Windows data steps are read, and gate 14 is red on `master`'s nightly, not on this work · `ALLOW_PUSH=1 git push -u origin feat/data-orphans-at-save`
-2. Correct README sentences F8, F9 and F10 before the branch lands — F8 tells a reader that assigning the old foreign key keeps an orphan, which loses the row · `Continue docs/dforge/work/2026-12-19-0011-data-orphans-at-save/plan.md`
+1. **Recommended:** Merge `feat/data-orphans-at-save` into `master` in the primary checkout — every data gate passed on four servers and on CI; the open items are your word on the eight Lows and on gate 14, which is red on `master`'s own nightly · `git -C ../darkraise-framework merge --no-ff feat/data-orphans-at-save`
+2. Correct README sentences F8, F9 and F10 first — F8 tells a reader that assigning the old foreign key keeps an orphan, which loses the row · `Continue docs/dforge/work/2026-12-19-0011-data-orphans-at-save/plan.md`
 3. Plan phase 4 of the data programme, the SQLite storage engine — the programme Log puts it after this plan · `Continue docs/dforge/plans/2026-12-17-data-programme.md`
