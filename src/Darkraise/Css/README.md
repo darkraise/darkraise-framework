@@ -129,7 +129,8 @@ string size = style.GetPropertyValue("font-size");
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
-  the page runtime; here they are reported.
+  the page runtime; here they are reported. A restyle follows at most 256 `@import` rules, 16 deep, and the rest are
+  reported, as is an import into a `layer`.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
 - Computed values: font sizes with Chrome's keyword tables (13 px medium for `font-family: monospace` alone), weights

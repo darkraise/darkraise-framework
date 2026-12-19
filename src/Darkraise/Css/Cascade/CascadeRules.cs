@@ -96,6 +96,10 @@ internal sealed class CascadeRuleSet
 {
     internal const int MaxImportDepth = 16;
 
+    // @import rules followed in one build. The depth alone does not bound them: files that import each other several
+    // times multiply at every level.
+    internal const int MaxImports = 256;
+
     private readonly Dictionary<string, List<CascadeRule>> _byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<CascadeRule>> _byClass = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<CascadeRule>>.AlternateLookup<ReadOnlySpan<char>> _byClassLookup;
@@ -131,12 +135,13 @@ internal sealed class CascadeRuleSet
     )
     {
         var set = new CascadeRuleSet();
+        var imports = new Imports();
         foreach (CssSheetInput input in sheets)
         {
             if (!input.Media.Matches(media))
                 continue;
             HashSet<string> loading = input.Source is { } source ? [source] : [];
-            var walker = new Walker(set, input, media, loadSheet, issues, depth: 0, loading);
+            var walker = new Walker(set, input, media, loadSheet, issues, depth: 0, loading, imports);
             walker.Sheet(input.Sheet);
         }
         return set;
@@ -242,6 +247,21 @@ internal sealed class CascadeRuleSet
         }
     }
 
+    // The imports of one build: how many were followed, and each file parsed once.
+    private sealed class Imports
+    {
+        private readonly Dictionary<string, StyleSheet> _parsed = new(StringComparer.Ordinal);
+
+        internal int Count { get; set; }
+
+        internal StyleSheet Parse(CssLoadedSheet loaded)
+        {
+            if (!_parsed.TryGetValue(loaded.Location, out StyleSheet? sheet))
+                _parsed[loaded.Location] = sheet = StyleSheet.Parse(loaded.Text);
+            return sheet;
+        }
+    }
+
     private sealed class Walker(
         CascadeRuleSet set,
         CssSheetInput input,
@@ -249,7 +269,8 @@ internal sealed class CascadeRuleSet
         Func<string, string?, CssLoadedSheet?>? loadSheet,
         CssIssueLog issues,
         int depth,
-        HashSet<string> loading
+        HashSet<string> loading,
+        Imports imports
     )
     {
         private bool Author => input.Origin == CssOrigin.Author;
@@ -389,15 +410,16 @@ internal sealed class CascadeRuleSet
             MediaQueryList importMedia = MediaQueryList.Parse(rest);
             if (!importMedia.Matches(media))
                 return;
-            CssLoadedSheet? loaded = depth < MaxImportDepth ? loadSheet?.Invoke(href, input.Source) : null;
+            CssLoadedSheet? loaded =
+                depth < MaxImportDepth && imports.Count++ < MaxImports ? loadSheet?.Invoke(href, input.Source) : null;
             if (loaded is null || loading.Contains(loaded.Location))
             {
                 Report(CssIssueKind.SheetNotLoaded, href, rule.Position);
                 return;
             }
             loading.Add(loaded.Location);
-            var imported = new CssSheetInput(StyleSheet.Parse(loaded.Text), input.Origin, importMedia, loaded.Location, 0, 0);
-            new Walker(set, imported, media, loadSheet, issues, depth + 1, loading).Sheet(imported.Sheet);
+            var imported = new CssSheetInput(imports.Parse(loaded), input.Origin, importMedia, loaded.Location, 0, 0);
+            new Walker(set, imported, media, loadSheet, issues, depth + 1, loading, imports).Sheet(imported.Sheet);
             loading.Remove(loaded.Location);
         }
 

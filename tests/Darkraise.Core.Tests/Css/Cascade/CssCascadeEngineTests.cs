@@ -327,6 +327,29 @@ public sealed class CssCascadeEngineTests
     }
 
     [Fact]
+    public void Imports_stop_at_a_total_and_parse_a_file_once()
+    {
+        // Each file imports the next one four times: 4^16 sheets without a total.
+        string Import(int i) => string.Concat(Enumerable.Repeat($"@import '{i}.css';", 4));
+        int loads = 0;
+        HtmlDocument document = HtmlDocument.Parse("<link rel=stylesheet href=0.css><div id=x></div>");
+        using var engine = new StyleEngine(
+            document,
+            CssMedia.Default,
+            (href, _) =>
+            {
+                loads++;
+                int i = int.Parse(href.AsSpan(0, href.IndexOf('.')), System.Globalization.CultureInfo.InvariantCulture);
+                return new CssLoadedSheet($"{Import(i + 1)} #x {{ margin-top: {i}px }}", href);
+            },
+            observe: true
+        );
+        Assert.Equal("0px", Value(engine, document, "x", "margin-top"));
+        Assert.InRange(loads, CascadeRuleSet.MaxImports, CascadeRuleSet.MaxImports + 1);
+        Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.SheetNotLoaded);
+    }
+
+    [Fact]
     public void Pseudo_elements_inherit_from_their_element()
     {
         (HtmlDocument document, StyleEngine engine) = Load(
