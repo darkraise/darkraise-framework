@@ -7,6 +7,7 @@ using Darkraise.Win32UI.Controls.Web;
 /// <summary>Fluent builder for <see cref="WebView"/>.</summary>
 public class WebViewBuilder : ViewBuilder<WebView, WebViewBuilder>
 {
+    /// <summary>Starts a <see cref="WebView"/> with no page.</summary>
     public WebViewBuilder()
         : base(new WebView()) { }
 
