@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Xml;
 using Darkraise.Css;
 using Darkraise.Css.Syntax;
@@ -23,7 +22,7 @@ internal sealed record SvgSanitized(byte[]? Document, IReadOnlyList<SvgRemoval> 
 /// <c>data:</c> URI is kept only as a PNG, JPEG, GIF, WebP or BMP image whose bytes start as its type says. Style text
 /// that still holds an <c>@import</c> or a reference after that, in any spelling the CSS tokenizer reads, is removed.
 /// </summary>
-internal static partial class SvgSanitizer
+internal static class SvgSanitizer
 {
     internal const int MaxDepth = 4;
 
@@ -296,22 +295,72 @@ internal static partial class SvgSanitizer
     // Every url() that is not kept becomes none, which every property taking a url() accepts.
     private static string CleanUrls(string text, int depth, Pass pass)
     {
-        if (text.Contains("url(", StringComparison.OrdinalIgnoreCase))
-            text = UrlPattern()
-                .Replace(
-                    text,
-                    match =>
-                    {
-                        string address = Address(match);
-                        return CleanReference(address, depth, pass) is { } kept
-                            ? (ReferenceEquals(kept, address) ? match.Value : $"url(\"{kept}\")")
-                            : "none";
-                    }
-                );
-        return Verified(text, pass);
+        var cleaned = new StringBuilder();
+        int copied = 0;
+        int from = 0;
+        while (text.IndexOf("url(", from, StringComparison.OrdinalIgnoreCase) is >= 0 and var at)
+        {
+            if (!TryReadUrl(text, at + 4, out string address, out int end))
+            {
+                // A start before the last three characters of an unquoted address would read on to the same end.
+                from = Math.Max(at + 4, end - 4);
+                continue;
+            }
+            string? kept = CleanReference(address, depth, pass);
+            if (!ReferenceEquals(kept, address))
+            {
+                cleaned.Append(text, copied, at - copied).Append(kept is null ? "none" : $"url(\"{kept}\")");
+                copied = end;
+            }
+            from = end;
+        }
+        return Verified(cleaned.Append(text, copied, text.Length - copied).ToString(), pass);
     }
 
-    // After the patterns, the CSS tokenizer (which decodes escapes and drops comments) must find no @import and no
+    // The address of a url( whose argument starts at an index, quoted or not, and the index after its ")"; false, with
+    // the index where an unquoted address ends (else the argument's start), when the text there is not a whole url().
+    private static bool TryReadUrl(string text, int start, out string address, out int end)
+    {
+        int at = SkipSpace(text, start);
+        bool quoted = TryReadQuoted(text, at, out address, out end);
+        if (!quoted)
+        {
+            end = at;
+            while (end < text.Length && text[end] is not (')' or '"' or '\'') && !char.IsWhiteSpace(text[end]))
+                end++;
+            address = text[at..end];
+        }
+        int close = SkipSpace(text, end);
+        if (close == text.Length || text[close] != ')')
+        {
+            if (quoted)
+                end = start;
+            return false;
+        }
+        end = close + 1;
+        return true;
+    }
+
+    private static bool TryReadQuoted(string text, int at, out string value, out int end)
+    {
+        (value, end) = ("", at);
+        if (at == text.Length || text[at] is not ('"' or '\''))
+            return false;
+        int close = text.IndexOf(text[at], at + 1);
+        if (close < 0)
+            return false;
+        (value, end) = (text[(at + 1)..close], close + 1);
+        return true;
+    }
+
+    private static int SkipSpace(string text, int at)
+    {
+        while (at < text.Length && char.IsWhiteSpace(text[at]))
+            at++;
+        return at;
+    }
+
+    // After that, the CSS tokenizer (which decodes escapes and drops comments) must find no @import and no
     // reference but kept ones, whatever their spelling; otherwise the whole text is removed.
     private static string Verified(string text, Pass pass)
     {
@@ -373,42 +422,35 @@ internal static partial class SvgSanitizer
         "cross-fade",
     };
 
+    // Every @import is removed with the rest of its rule.
     private static string CleanStyle(string text, int depth, Pass pass)
     {
-        if (text.Contains("@import", StringComparison.OrdinalIgnoreCase))
-            text = ImportPattern()
-                .Replace(
-                    text,
-                    match =>
-                    {
-                        string address = Address(match);
-                        bool network = WebReference.Resolve(address, "/").Kind == WebReferenceKind.Network;
-                        pass.Removed.Add(new SvgRemoval(network, $"the @import of {WebReference.Shown(address)}"));
-                        return "";
-                    }
-                );
-        return CleanUrls(text, depth, pass);
+        const string Import = "@import";
+        var cleaned = new StringBuilder();
+        int copied = 0;
+        int from = 0;
+        while (text.IndexOf(Import, from, StringComparison.OrdinalIgnoreCase) is >= 0 and var at)
+        {
+            int argument = SkipSpace(text, at + Import.Length);
+            bool url = string.Compare(text, argument, "url(", 0, 4, StringComparison.OrdinalIgnoreCase) == 0;
+            if (
+                url
+                    ? !TryReadUrl(text, argument + 4, out string address, out int end)
+                    : !TryReadQuoted(text, argument, out address, out end)
+            )
+            {
+                // As in CleanUrls: only an @import whose url( ends where this address does can read anything else.
+                from = Math.Max(at + Import.Length, end - 4 - Import.Length);
+                continue;
+            }
+            bool network = WebReference.Resolve(address, "/").Kind == WebReferenceKind.Network;
+            pass.Removed.Add(new SvgRemoval(network, $"the @import of {WebReference.Shown(address)}"));
+            cleaned.Append(text, copied, at - copied);
+            int semicolon = text.IndexOf(';', end);
+            from = copied = semicolon < 0 ? text.Length : semicolon + 1;
+        }
+        return CleanUrls(cleaned.Append(text, copied, text.Length - copied).ToString(), depth, pass);
     }
-
-    private static string Address(Match match)
-    {
-        for (int group = 1; group < match.Groups.Count; group++)
-            if (match.Groups[group].Success)
-                return match.Groups[group].Value;
-        return "";
-    }
-
-    [GeneratedRegex(
-        """url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))\s*\)""",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-    )]
-    private static partial Regex UrlPattern();
-
-    [GeneratedRegex(
-        """@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))\s*\)|"([^"]*)"|'([^']*)')[^;]*;?""",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-    )]
-    private static partial Regex ImportPattern();
 
     private sealed class Refused(string message) : Exception(message);
 

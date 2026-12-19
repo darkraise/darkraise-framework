@@ -133,6 +133,34 @@ public sealed class SvgSanitizerTests
     }
 
     [Theory]
+    [InlineData("url( url(b.svg) )")]
+    [InlineData("url('a url(b.svg)")]
+    [InlineData("URL( 'b.svg' ) red")]
+    public void References_are_found_inside_text_that_only_starts_like_one(string fill)
+    {
+        SvgSanitized result = Sanitize(Open + $"<rect fill=\"{fill}\" width='5' height='5'/></svg>");
+
+        Assert.DoesNotContain("b.svg", Text(result), StringComparison.Ordinal);
+        Assert.Contains("b.svg", result.Removed[0].What, StringComparison.Ordinal);
+    }
+
+    // Linear in the text: these took minutes when a pattern searched them again from every start.
+    [Theory]
+    [InlineData("url(", " ", " x y")]
+    [InlineData("", "url(", "")]
+    [InlineData("", "url('", "")]
+    [InlineData("@import ", "@import url(", "")]
+    [InlineData("@import url(", " ", " x y")]
+    public void Long_text_that_almost_holds_a_reference_is_read_once(string start, string repeated, string end)
+    {
+        string text = start + string.Concat(Enumerable.Repeat(repeated, 1_000_000 / repeated.Length)) + end;
+
+        SvgSanitized result = Sanitize(Open + $"<style>{text}</style></svg>");
+
+        Assert.NotNull(result.Document);
+    }
+
+    [Theory]
     [InlineData("data:text/xml,<svg xmlns='http://www.w3.org/2000/svg'/>")]
     [InlineData("data:image%2Fsvg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>")]
     [InlineData("data:,<svg xmlns='http://www.w3.org/2000/svg'/>")]
