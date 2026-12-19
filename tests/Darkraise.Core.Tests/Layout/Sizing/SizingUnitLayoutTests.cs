@@ -8,6 +8,7 @@ public sealed class SizingUnitLayoutTests
     [Theory]
     [InlineData("sizing/keywords")]
     [InlineData("sizing/percent-heights")]
+    [InlineData("sizing/fluid")]
     public void Unit_page_matches_Chrome(string page)
     {
         List<string> differences = WebUnitLayout.Compare($"units/{page}", "light-1280");

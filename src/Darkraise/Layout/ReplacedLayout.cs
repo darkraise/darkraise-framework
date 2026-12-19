@@ -175,6 +175,17 @@ internal static class ReplacedLayout
         }
     }
 
+    // Images, media and embedded content, which the specification calls replaced elements: not form fields or markers.
+    private static bool IsMedia(ReplacedKind kind) =>
+        kind is ReplacedKind.Image or ReplacedKind.Svg or ReplacedKind.Embedded or ReplacedKind.Audio;
+
+    // Whether a percentage makes the box's min-content contribution zero (CSS Sizing 3 §5.2.2). Chrome compresses media
+    // by width and max-width, a form field by width alone, and a checkbox or radio button never.
+    internal static bool IsCompressible(LayoutBox box) =>
+        box.Style.HasPercent(BoxStyles.Width)
+            ? box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio)
+            : IsMedia(box.Replaced) && box.Style.HasPercent(BoxStyles.MaxWidth);
+
     // A field's baseline from its border-box top, or null for its bottom margin edge.
     internal static float? Baseline(LayoutBox box, LayoutContext context)
     {

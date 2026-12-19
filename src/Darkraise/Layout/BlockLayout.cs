@@ -586,7 +586,7 @@ internal static class BlockLayout
             keywordWidths = KeywordWidths(box, BoxStyles.Width, context);
         }
         (float min, float max) =
-            box.Replaced != ReplacedKind.None ? Same(ReplacedSize(box, null, null, 300, context).Width)
+            box.Replaced != ReplacedKind.None ? ReplacedIntrinsic(box, context)
             // A table is never narrower than its min-content width.
             : fixedWidth is { } tw && box.Part == TablePart.Table ? Same(Math.Max(tw, ContentIntrinsic(box, context).Min))
             : fixedWidth is { } fw ? (fw, fw)
@@ -596,6 +596,13 @@ internal static class BlockLayout
         box.Intrinsic = (min + edges, max + edges);
         box.IntrinsicPass = context.Pass;
         return box.Intrinsic;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (float Min, float Max) ReplacedIntrinsic(LayoutBox box, LayoutContext context)
+    {
+        float width = ReplacedSize(box, null, null, 300, context).Width;
+        return (ReplacedLayout.IsCompressible(box) ? 0 : width, width);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

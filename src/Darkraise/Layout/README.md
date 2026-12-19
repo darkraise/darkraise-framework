@@ -52,7 +52,8 @@ size is set (300x150 without either), `video`, `iframe`, `embed` and `object` ar
 fallback content while scripts do not run. Fields take Chrome 150's sizes from their font: a text field is `size`
 average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar wide and
 `rows` lines high, a select its widest option and 20 px; checkboxes and radios are 13x13, ranges 129x16, progress bars
-10em x 1em and meters 5em x 1em; checkboxes, radios and ranges sit on their bottom border edge and text fields and
+10em x 1em and meters 5em x 1em. A percentage width leaves a replaced element or field no min-content width, and a
+percentage `max-width` a replaced element, so a fluid image never widens its track or item; checkboxes, radios and ranges sit on their bottom border edge and text fields and
 selects on their text's baseline. Button inputs are inline blocks around their label. `ListMarkers` numbers list items
 (`ol` `start` and `reversed`, `li` `value`), formats `disc circle square decimal decimal-leading-zero lower-alpha
 upper-alpha lower-roman upper-roman none`, strings and `::marker` `content` (any other counter style counts in decimal
