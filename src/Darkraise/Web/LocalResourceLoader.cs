@@ -4,7 +4,7 @@ namespace Darkraise.Web;
 
 /// <summary>
 /// The default <see cref="IResourceLoader"/> (D12): reads local files and <c>data:</c> URIs, read-only and never a
-/// folder. Refused: UNC paths, <c>\\?\</c> and <c>\\.\</c> device paths, DOS device names (<c>CON</c>, <c>PRN</c>,
+/// folder. Refused: UNC paths, <c>\\?\</c>, <c>\\.\</c> and <c>\??\</c> device paths, DOS device names (<c>CON</c>, <c>PRN</c>,
 /// <c>AUX</c>, <c>NUL</c>, <c>COM1</c>-<c>COM9</c>, <c>LPT1</c>-<c>LPT9</c>, with any extension, in any folder), files
 /// on network drives, and any path one of whose components is a link resolving to any of these. The path rules are
 /// applied on every system, so a page refused on Windows is refused everywhere.
@@ -47,23 +47,38 @@ internal sealed class LocalResourceLoader : IResourceLoader
         {
             if (hops > MaxLinkHops)
                 return "The path goes through too many links.";
+            // Before its components are probed, which would already contact the drive.
+            if (_isNetworkDrive(current))
+                return "The file is on a network drive.";
             if (FirstLink(current) is not { } link)
                 break;
             current = link;
             if (RefusalOf(current) is not null)
                 return "The path goes through a link to a network or device path.";
         }
-        return _isNetworkDrive(current) ? "The file is on a network drive." : null;
+        return null;
+    }
+
+    // Why a path's root alone refuses it: a UNC share, or a device prefix. \??\ is the object manager's own, which .NET
+    // passes to the system unchanged.
+    internal static string? RootRefusalOf(string path)
+    {
+        string normalized = path.Replace('\\', '/');
+        if (
+            normalized.StartsWith("//?/", StringComparison.Ordinal)
+            || normalized.StartsWith("//./", StringComparison.Ordinal)
+            || normalized.StartsWith("/??/", StringComparison.Ordinal)
+        )
+            return "Device paths are not read.";
+        return normalized.StartsWith("//", StringComparison.Ordinal) ? "Network paths are not read." : null;
     }
 
     // The syntactic rules, which need no file system.
     internal static string? RefusalOf(string path)
     {
+        if (RootRefusalOf(path) is { } refusal)
+            return refusal;
         string normalized = path.Replace('\\', '/');
-        if (normalized.StartsWith("//?/", StringComparison.Ordinal) || normalized.StartsWith("//./", StringComparison.Ordinal))
-            return "Device paths are not read.";
-        if (normalized.StartsWith("//", StringComparison.Ordinal))
-            return "Network paths are not read.";
         // Unix device and kernel folders: a read there can block or never end.
         if (
             UnixDeviceFolders.Any(folder => normalized == folder || normalized.StartsWith(folder + "/", StringComparison.Ordinal))

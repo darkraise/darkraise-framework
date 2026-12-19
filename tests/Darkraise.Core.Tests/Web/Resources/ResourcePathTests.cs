@@ -63,6 +63,9 @@ public sealed class ResourcePathTests
     [InlineData("file://server/share/a.css", "A file on another computer (file://host/) is not read.")]
     [InlineData("a%00b.css", "The path is not valid.")]
     [InlineData("   ", "The reference is empty.")]
+    [InlineData("file:%5C%3F%3F%5CUNC%5Cserver%5Cshare%5Cx.png", "Device paths are not read.")]
+    [InlineData("file:%5C%5Cserver%5Cshare%5Cx.png", "Network paths are not read.")]
+    [InlineData("%5C%3F%3F%5CC:%5Cpages%5Cx.png", "Device paths are not read.")]
     public void Other_references_are_refused(string reference, string reason)
     {
         WebReference resolved = WebReference.Resolve(reference, Base);
@@ -85,6 +88,7 @@ public sealed class ResourcePathTests
     [InlineData("//server/share/a.css", "Network paths are not read.")]
     [InlineData("\\\\?\\C:\\pages\\a.css", "Device paths are not read.")]
     [InlineData("\\\\.\\COM1", "Device paths are not read.")]
+    [InlineData("\\??\\UNC\\server\\share\\a.css", "Device paths are not read.")]
     [InlineData("/pages/CON", "The device name CON is not read.")]
     [InlineData("/pages/con.css", "The device name CON is not read.")]
     [InlineData("C:\\pages\\aux.tar.gz", "The device name AUX is not read.")]
@@ -171,6 +175,18 @@ public sealed class ResourcePathTests
 
         Assert.Equal(ResourceFailure.Refused, result.Failure);
         Assert.Equal("The file is on a network drive.", result.Reason);
+    }
+
+    // Looking for links on a network drive would already contact it.
+    [Fact]
+    public void A_network_drive_is_refused_before_its_folders_are_probed()
+    {
+        using var folder = new TempFolder();
+        string file = folder.Write("real.css", "body{}");
+        string mapped = Path.Combine(folder.Path, "mapped.css");
+        File.CreateSymbolicLink(mapped, file);
+
+        Assert.Equal("The file is on a network drive.", new LocalResourceLoader(path => path == mapped).Classify(mapped));
     }
 
     [Fact]

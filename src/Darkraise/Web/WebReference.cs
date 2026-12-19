@@ -72,7 +72,8 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
                 return Refuse("A file on another computer (file://host/) is not read.");
             rest = slash < 0 ? "/" : rest[slash..];
         }
-        string path = Decode(rest);
+        // Again after decoding, which brings escaped backslashes back.
+        string path = Decode(rest).Replace('\\', '/');
         // file:///C:/x is the Windows path C:/x.
         if (path.Length >= 3 && path[0] == '/' && char.IsAsciiLetter(path[1]) && path[2] == ':')
             path = path[1..];
@@ -84,9 +85,10 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         try
         {
             string full = Path.GetFullPath(path);
-            // A host's own loader is never given a network or device path, however the reference spelled it.
-            if (full.Replace('\\', '/').StartsWith("//", StringComparison.Ordinal))
-                return Refuse(LocalResourceLoader.RefusalOf(full)!);
+            // A host's own loader is never given a network or device path, however the reference spelled it. The path
+            // is tested as written too: each system's normalization hides a prefix another one honours.
+            if ((LocalResourceLoader.RootRefusalOf(path) ?? LocalResourceLoader.RootRefusalOf(full)) is { } refusal)
+                return Refuse(refusal);
             return new(WebReferenceKind.Local, full, null);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
