@@ -798,11 +798,15 @@ public sealed partial class DeleteBehaviorTests
         context.Attach(first);
         context.Attach(second);
         first.Pets.Remove(pet);
-        _ = context.Entry(pet).State;
+        context.StateManager.DetectChanges();
+        InternalEntry entry = context.StateManager.Find(pet)!;
+        Assert.True(context.StateManager.Deletes.IsSevered(entry, entry.EntityType.ForeignKeys.Single()));
 
         second.Pets.Add(pet);
         context.Update(pet);
 
+        Assert.False(context.StateManager.Deletes.IsSevered(entry, entry.EntityType.ForeignKeys.Single()));
+        Assert.Same(pet, Assert.Single(first.Pets));
         Assert.Equal(1, await context.SaveChangesAsync());
         Assert.Equal(["UPDATE \"Pet\""], WriteHeads(source));
         Assert.Contains((ScalarKind.Int32, (object?)2), source.Parameters[0]);
@@ -930,7 +934,20 @@ public sealed partial class DeleteBehaviorTests
         Assert.Same(part, Assert.Single(works.Job.Parts));
 
         works.Job.Parts.Remove(part);
-        Assert.Equal(EntityState.Unchanged, context.Entry(part).State);
+        Assert.Equal(EntityState.Unchanged, Detected(context, part));
+        InternalEntry entry = context.StateManager.Find(part)!;
+        Assert.True(
+            context.StateManager.Deletes.IsSevered(
+                entry,
+                entry.EntityType.ForeignKeys.Single(key => key.Principal.ClrType == typeof(Job))
+            )
+        );
+        Assert.False(
+            context.StateManager.Deletes.IsSevered(
+                entry,
+                entry.EntityType.ForeignKeys.Single(key => key.Principal.ClrType == typeof(Kit))
+            )
+        );
         context.Remove(kit);
 
         Assert.Equal(EntityState.Deleted, context.Entry(part).State);
