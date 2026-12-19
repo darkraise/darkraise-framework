@@ -112,4 +112,18 @@ public sealed class InlineLayoutTests
         Assert.Single(BoxOf(layout, document.GetElementById("d")!).Lines!);
         Assert.Equal(Spans * 16f, layout.BorderBox(document.GetElementById("last")!)!.Value.X);
     }
+
+    [Fact]
+    public void Generated_boxes_are_flex_grid_and_table_containers()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>.b::before{content:'ab';display:grid;place-items:center;width:100px;height:50px}"
+                + ".c::after{content:'';display:table;clear:both}</style>"
+                + "<body style='margin:0'><div id=b class=b></div><div id=c class=c>x</div>"
+        );
+        LayoutBox badge = BoxOf(layout, document.GetElementById("b")!).Children[0];
+        LayoutBox label = Assert.Single(badge.Children);
+        Assert.Equal((34f, 17f, 32f), (label.X, label.Y, label.Width));
+        Assert.Equal(16, BoxOf(layout, document.GetElementById("c")!).Height);
+    }
 }

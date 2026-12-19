@@ -341,12 +341,12 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         if (display is "none" || ContentText(style) is not { } text)
             return;
         BoxKind kind = KindOf(display == "contents" ? "inline" : display, replaced: false);
-        var box = new LayoutBox(kind, style, null) { IsOutOfFlow = IsOutOfFlow(style) };
+        var box = new LayoutBox(kind, style, null) { Part = PartOf(display), IsOutOfFlow = IsOutOfFlow(style) };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
         if (text.Length > 0)
             box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = text, Decorations = inner });
         if (kind != BoxKind.Inline)
-            box.ChildrenInline = true;
+            Fix(box);
         into.Children.Add(box);
     }
 
