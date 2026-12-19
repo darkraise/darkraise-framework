@@ -102,12 +102,15 @@ public sealed class InlineLayoutTests
         Assert.Equal(Spaces + 2, box.Inline!.Text.Length);
     }
 
-    [Fact]
-    public void A_line_of_many_inline_boxes_lays_out()
+    [Theory]
+    [InlineData("baseline")]
+    [InlineData("top")]
+    [InlineData("bottom")]
+    public void A_line_of_many_inline_boxes_lays_out(string align)
     {
         const int Spans = 100_000;
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
-            $"<body style='margin:0'><div id=d style='white-space:nowrap'>{string.Concat(Enumerable.Repeat("<i>a</i>", Spans))}<b id=last>b</b></div>"
+            $"<style>i {{ vertical-align: {align} }}</style><body style='margin:0'><div id=d style='white-space:nowrap'>{string.Concat(Enumerable.Repeat("<i>a</i>", Spans))}<b id=last>b</b></div>"
         );
         Assert.Single(BoxOf(layout, document.GetElementById("d")!).Lines!);
         Assert.Equal(Spans * 16f, layout.BorderBox(document.GetElementById("last")!)!.Value.X);

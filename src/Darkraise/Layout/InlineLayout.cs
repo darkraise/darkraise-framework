@@ -780,6 +780,7 @@ internal static class InlineLayout
             root.Above = rootAbove;
             root.Below = rootBelow;
             _entries[0] = root;
+            bool grouped = false;
             for (int i = 1; i < _entries.Count; i++)
             {
                 Entry entry = _entries[i];
@@ -789,6 +790,7 @@ internal static class InlineLayout
                 CssValue align = entry.Style.Get(BoxStyles.VerticalAlign);
                 if (align is CssKeyword { Name: "top" or "bottom" })
                 {
+                    grouped = true;
                     entry.Group = i;
                     entry.Off = 0;
                 }
@@ -809,11 +811,24 @@ internal static class InlineLayout
                 maxBelow = Math.Max(maxBelow, entry.Below + entry.Off);
             }
             lineHeight = maxAbove + maxBelow;
+            if (!grouped)
+                return maxAbove;
+
+            // By the entry that heads the group; a line can hold as many groups as entries.
+            var extents = new (float Above, float Below)[_entries.Count];
+            foreach (Entry entry in _entries)
+            {
+                if (entry.Group < 1)
+                    continue;
+                ref (float Above, float Below) extent = ref extents[entry.Group];
+                extent.Above = Math.Max(extent.Above, entry.Above - entry.Off);
+                extent.Below = Math.Max(extent.Below, entry.Below + entry.Off);
+            }
             for (int g = 1; g < _entries.Count; g++)
             {
                 if (_entries[g].Group != g)
                     continue;
-                (float above, float below) = GroupExtent(g);
+                (float above, float below) = extents[g];
                 if (above + below > lineHeight)
                 {
                     if (IsTop(g))
@@ -823,39 +838,19 @@ internal static class InlineLayout
                     lineHeight = above + below;
                 }
             }
-            for (int g = 1; g < _entries.Count; g++)
+            for (int i = 1; i < _entries.Count; i++)
             {
-                if (_entries[g].Group != g)
+                Entry entry = _entries[i];
+                if (entry.Group < 1)
                     continue;
-                (float above, float below) = GroupExtent(g);
-                float groupOff = IsTop(g) ? above - maxAbove : lineHeight - below - maxAbove;
-                for (int i = g; i < _entries.Count; i++)
-                {
-                    if (_entries[i].Group != g)
-                        continue;
-                    Entry entry = _entries[i];
-                    entry.Off += groupOff;
-                    _entries[i] = entry;
-                }
+                (float above, float below) = extents[entry.Group];
+                entry.Off += IsTop(entry.Group) ? above - maxAbove : lineHeight - below - maxAbove;
+                _entries[i] = entry;
             }
             return maxAbove;
         }
 
         private bool IsTop(int g) => _entries[g].Style.Get(BoxStyles.VerticalAlign) is CssKeyword { Name: "top" };
-
-        private (float Above, float Below) GroupExtent(int g)
-        {
-            float above = 0;
-            float below = 0;
-            foreach (Entry entry in _entries)
-            {
-                if (entry.Group != g)
-                    continue;
-                above = Math.Max(above, entry.Above - entry.Off);
-                below = Math.Max(below, entry.Below + entry.Off);
-            }
-            return (above, below);
-        }
 
         // Half the leading, floored to whole pixels as Chrome does, above the ascent; the rest below the descent.
         private static (float Above, float Below) Leading(FontInfo font)
