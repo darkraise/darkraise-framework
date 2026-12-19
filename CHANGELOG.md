@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Popover.FocusContent(control, focusVisible)`: moves the keyboard focus into an open popover, to one of its controls or to
   the popover itself, and keeps Tab inside until it closes, as a click in it does.
 - `Popover.SyncContentSize()` is public: fits an open popover to content that changed its own size.
+- `TypedCharResolver.AltGrTypes(virtualKey, shift)`: asks for the calling thread's keyboard layout.
 - `TextBox.PlaceholderWhileFocused` (default false) is public: the placeholder stays while an empty field has the focus.
 - `MenuImage.FromIconHandle(hIcon)`: a `CustomIconPainter` that draws a copy of a native icon in its own colours, for
   `MenuItem.CustomIcon`; null for a handle that is not a live icon. The icon may be destroyed right after the call, and
