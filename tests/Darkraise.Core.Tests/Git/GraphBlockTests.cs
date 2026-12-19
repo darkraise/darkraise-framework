@@ -175,7 +175,7 @@ public sealed class GraphBlockTests
 
         var perRow = RetainedBytesPerRow(commits);
 
-        Assert.True(perRow <= 96, $"{perRow} bytes per row");
+        Assert.True(perRow <= 96, Reading(perRow));
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed class GraphBlockTests
     {
         var perRow = RetainedBytesPerRow(LaneFixtures.ThreeHundredLanes());
 
-        Assert.True(perRow <= 128, $"{perRow} bytes per row");
+        Assert.True(perRow <= 128, Reading(perRow));
     }
 
     // The input and the array the rows are held in exist before the first reading, so only the rows are counted.
@@ -196,9 +196,9 @@ public sealed class GraphBlockTests
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var rows = new GraphRow[commits.Count];
-            var before = GC.GetTotalMemory(true);
+            var before = CompactedBytes();
             AddAll(commits, rows);
-            var after = GC.GetTotalMemory(true);
+            var after = CompactedBytes();
             GC.KeepAlive(rows);
             least = Math.Min(least, after - before);
         }
@@ -206,6 +206,17 @@ public sealed class GraphBlockTests
         GC.KeepAlive(commits);
         return least / commits.Count;
     }
+
+    // GetTotalMemory(true) collects without compacting, so what it counts beside the live objects depends on the
+    // platform's heap layout.
+    private static long CompactedBytes()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        return GC.GetTotalMemory(false);
+    }
+
+    private static string Reading(long perRow) =>
+        $"{perRow} bytes per row; {GC.GetGCMemoryInfo(GCKind.FullBlocking).FragmentedBytes} bytes fragmented in the heap";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AddAll(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits, GraphRow[] rows)
