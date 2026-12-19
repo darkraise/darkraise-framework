@@ -220,6 +220,7 @@ public sealed class PaintingOrderTests
         Assert.Single(list.Items.OfType<FillItem>(), f => Paint.Id(f) == "v");
         Assert.Equal("b", Assert.Single(list.Items.OfType<TextRunItem>()).Text);
     }
+
     // Chrome hits and shows the upper item: an item paints as an inline block does (CSS Flexbox 1 §4.3).
     [Theory]
     [InlineData("display:grid", "grid-area:1/1")]
@@ -234,6 +235,19 @@ public sealed class PaintingOrderTests
             Paint.IndexOf(list, Paint.Single<TextRunItem>(list, "a")) < Paint.IndexOf(list, Paint.Single<FillItem>(list, "b"))
         );
         Assert.Equal("b", list.HitTest(5, 5)?.Id);
+    }
+
+    [Fact]
+    public void Clip_path_on_an_inline_box_clips_to_its_fragments()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><p style='margin:0'>ab<span id=c style='clip-path:inset(0 16px 0 0)'>text</span></p></body>"
+        );
+        PushClipItem clip = list.Items.OfType<PushClipItem>().First(c => Paint.Id(c) == "c");
+        Assert.Equal(32, clip.Bounds.X, 0.1f);
+        Assert.Equal(48, clip.Bounds.Width, 0.1f);
+        Assert.Equal("c", list.HitTest(40, 8)?.Id);
+        Assert.NotEqual("c", list.HitTest(90, 8)?.Id);
     }
 
     // A transformed box contains its fixed descendants, so its overflow clips them.

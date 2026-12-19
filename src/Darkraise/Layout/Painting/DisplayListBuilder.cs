@@ -258,7 +258,7 @@ internal sealed class DisplayListBuilder
     {
         ComputedStyle style = box.Style;
         HtmlElement? element = box.Element;
-        var border = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
+        DisplayRect border = ReferenceBox(box);
         int count = 0;
         if (box.Kind != BoxKind.Inline && style.HasTransform())
         {
@@ -277,6 +277,17 @@ internal sealed class DisplayListBuilder
             count++;
         }
         return count;
+    }
+
+    // The border box a clip-path is measured against: an inline box's is the union of its fragments.
+    private static DisplayRect ReferenceBox(LayoutBox box)
+    {
+        if (box.Kind != BoxKind.Inline || box.Fragments is not { Count: > 0 } fragments)
+            return new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
+        LayoutRect union = fragments[0];
+        foreach (LayoutRect fragment in fragments)
+            union = union.Union(fragment);
+        return DisplayRect.Of(union.Offset(box.PaintX, box.PaintY));
     }
 
     private void OpenGroup(DisplayItem group)
