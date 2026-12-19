@@ -294,9 +294,10 @@ internal static class CssGridGrammars
     // Longhands: rows, columns, areas.
     internal static readonly Func<CssValueReader, CssValue?[]?> Template = reader =>
     {
-        if (reader.TryKeyword("none"))
-            return [CssKeyword.None, CssKeyword.None, CssKeyword.None];
         int start = reader.Position;
+        if (reader.TryKeyword("none") && reader.AtEnd)
+            return [CssKeyword.None, CssKeyword.None, CssKeyword.None];
+        reader.Position = start;
         if (TrackList(reader) is { } rows && reader.TryDelim('/'))
         {
             if (TrackList(reader) is not { } columns)

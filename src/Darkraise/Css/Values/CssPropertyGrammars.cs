@@ -32,6 +32,11 @@ internal static class CssPropertyGrammars
     internal static readonly Func<CssValueReader, CssValue?> NonNegativeLengthPercentage = r =>
         CssGrammar.LengthPercentage(r, nonNegative: true);
 
+    // A plain number is in user units, which are CSS pixels (SVG 2 §13.5.2).
+    internal static readonly Func<CssValueReader, CssValue?> StrokeWidth = r =>
+        CssGrammar.LengthPercentage(r, nonNegative: true)
+        ?? (CssGrammar.Number(r, nonNegative: true) is CssNumericLiteral number ? CssNumeric.Px(number.Value) : null);
+
     internal static readonly Func<CssValueReader, CssValue?> Length = r => CssGrammar.Length(r);
 
     internal static readonly Func<CssValueReader, CssValue?> NonNegativeLength = r => CssGrammar.Length(r, nonNegative: true);
@@ -817,7 +822,7 @@ internal static class CssPropertyGrammars
     internal static readonly Func<CssValueReader, CssValue?> Spacing = Or(Keywords("normal"), LengthPercentage);
 
     internal static readonly Func<CssValueReader, CssValue?> TextAlign = Keywords(
-        "start end left right center justify match-parent -webkit-center -webkit-left -webkit-right"
+        "start end left right center justify match-parent -webkit-center -webkit-left -webkit-right -internal-center"
     );
 
     internal static CssValue? TextIndent(CssValueReader reader)

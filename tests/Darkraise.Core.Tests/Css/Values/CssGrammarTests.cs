@@ -75,6 +75,13 @@ public sealed class CssGrammarTests
     [InlineData("grid-area", "1 / 2", "grid-row-start=1 grid-column-start=2 grid-row-end=auto grid-column-end=auto")]
     [InlineData(
         "grid-template",
+        "none / 1fr 1fr",
+        "grid-template-rows=none grid-template-columns=1fr 1fr grid-template-areas=none"
+    )]
+    [InlineData("stroke-width", "2", "stroke-width=2px")]
+    [InlineData("stroke-width", "calc(1 + 1)", "stroke-width=2px")]
+    [InlineData(
+        "grid-template",
         "[top] \"a a\" 40px [mid] [x] \"b c\" / 1fr 2fr",
         "grid-template-rows=[top] 40px [mid x] auto grid-template-columns=1fr 2fr grid-template-areas=\"a a\" \"b c\""
     )]
@@ -149,7 +156,7 @@ public sealed class CssGrammarTests
     [InlineData("transition", "all 0.2s", "Ignored")]
     [InlineData("will-change", "anything at all", "Ignored")]
     [InlineData("float", "left", "Unknown")]
-    [InlineData("-webkit-transform", "none", "Unknown")]
+    [InlineData("-moz-transform", "none", "Unknown")]
     [InlineData("color", "var(--accent)", "NeedsSubstitution")]
     [InlineData("margin", "0 calc(var(--gap) * 2)", "NeedsSubstitution")]
     [InlineData("width", "", "Invalid")]

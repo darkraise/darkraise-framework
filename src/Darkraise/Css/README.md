@@ -52,7 +52,9 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
   `transition*`, `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
-  value holding `var()` waits for the cascade (`NeedsSubstitution`).
+  value holding `var()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
+  other prefixed name is unknown.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
   units as these), fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
   sum of absolute lengths is one length); a product needs a number on one side, as in Chrome.
@@ -99,7 +101,8 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   `CssSelector.Matches`; `&` outside a nested rule is `:scope`.
 - Untrusted input is bounded: `:is()`, `:where()`, `:not()`, `:has()` and `of` lists nest 32 deep, and one complex
   selector holds at most 512 simple selectors, counted through its lists and `&`; past either it is invalid (a
-  forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match.
+  forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match, and
+  `:nth-*()` positions are counted once per parent for a whole query or restyle.
 
 ## Cascade
 
@@ -121,13 +124,16 @@ string size = style.GetPropertyValue("font-size");
 - Order: user agent normal, author normal (width and height attributes of images, tables and cells first, the
   `style` attribute last), the end state of animations, author `!important`, user agent `!important`. `inherit`,
   `initial`, `unset` and `revert` (to the user agent's value) work on every property.
-- `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text or built
-  through more than 32 nested references, which bounds variables that repeat each other. An invalid value falls back
-  to the property's inherited or initial value, as in Chrome.
+- `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text, built
+  through more than 32 nested references, or nested over 64 blocks and functions (the parser's own cap). Once an
+  element's substitutions have built 1 MiB of text, or one restyle's 64 MiB, the next ones are invalid too; a custom
+  property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
+  property's inherited or initial value, as in Chrome.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
-  the page runtime; here they are reported.
+  the page runtime; here they are reported. A restyle follows at most 256 `@import` rules, 16 deep, and the rest are
+  reported, as is an import into a `layer`.
 - `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
   other shows the base style (D3). `!important` in a keyframe is ignored.
 - Computed values: font sizes with Chrome's keyword tables (13 px medium for `font-family: monospace` alone), weights
@@ -140,4 +146,4 @@ string size = style.GetPropertyValue("font-size");
   use; the whole document when a `:has()` is); an attribute no selector reads restyles nothing.
 - What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported
   values and selectors, sheets not loaded and invalid variables (`NotShown`), and D4's ignored properties,
-  vendor-prefixed forms of supported ones, `@media print` and `@page` (`Ignored`).
+  vendor-prefixed duplicates of a supported property in the same block, `@media print` and `@page` (`Ignored`).

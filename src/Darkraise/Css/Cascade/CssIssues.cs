@@ -18,7 +18,7 @@ internal enum CssIssueKind : byte
     // A D4 Ignored property (transition*, will-change, …).
     IgnoredProperty,
 
-    // A vendor-prefixed form of a supported property.
+    // A vendor-prefixed name Chrome ignores, beside the supported property it is a form of.
     VendorPrefixed,
 
     // An at-rule outside the subset; its rules are dropped.

@@ -158,6 +158,51 @@ public sealed class CssSelectorMatchingTests
     }
 
     [Fact]
+    public void Nth_selectors_count_a_long_list_once()
+    {
+        // Counted from the start for every item, each selector takes 1.8e9 steps here.
+        const int count = 60_000;
+        var document = new HtmlDocument();
+        HtmlElement list = document.CreateElement("ul");
+        document.AppendChild(list);
+        for (int i = 1; i <= count; i++)
+        {
+            HtmlElement item = document.CreateElement(i % 3 == 0 ? "b" : "i");
+            item.Id = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (i % 2 == 0)
+                item.ClassName = "even";
+            list.AppendChild(item);
+        }
+        string First(string selector, int expected)
+        {
+            IReadOnlyList<HtmlElement> found = document.QuerySelectorAll(selector);
+            Assert.Equal(expected, found.Count);
+            return found[0].Id;
+        }
+
+        Assert.Equal("5", First(":nth-child(5n)", count / 5));
+        Assert.Equal("1", First("ul > :nth-last-child(5n)", count / 5));
+        Assert.Equal("6", First("b:nth-of-type(2n)", count / 6));
+        Assert.Equal("3", First("b:nth-last-of-type(2n)", count / 6));
+        Assert.Equal("10", First(":nth-child(5n of .even)", count / 10));
+        Assert.Equal("2", First(":nth-last-child(5n of .even)", count / 10));
+        // The walk back over the earlier siblings asks for indexes in descending order.
+        Assert.Equal("7", First(":nth-child(6n of i, b) ~ *", count - 6));
+    }
+
+    [Fact]
+    public void A_nested_rule_shares_its_parents_selector_list()
+    {
+        CssSelector parent = Rule(string.Join(",", Enumerable.Repeat("a", 20_000)), parent: null);
+        IReadOnlyList<CssComponentValue> prelude = StyleRulePrelude("b");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+            Assert.Null(CssSelector.ParseRule(prelude, parent));
+        // A copy of the list per nested rule is 160 MB.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+    }
+
+    [Fact]
     public void Lists_nested_in_lists_are_evaluated_once_per_element()
     {
         // Ten :is() levels, each joined to the next by a descendant combinator, over 60 nested divs: tried chain by

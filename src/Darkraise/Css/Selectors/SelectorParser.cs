@@ -20,7 +20,7 @@ internal sealed class SelectorParser
         Relative,
     }
 
-    private readonly ComplexSelector[]? _parent;
+    private readonly NestingSelector _nesting;
     private bool _sawNesting;
     private int _hasDepth;
 
@@ -31,15 +31,13 @@ internal sealed class SelectorParser
     private readonly List<List<SimpleSelector>> _simples = [];
     private readonly Dictionary<(string, NamespacePrefix), TypeSelector> _types = [];
 
-    private SelectorParser(ComplexSelector[]? parent) =>
-        // The nesting selector cannot represent pseudo-elements (CSS Nesting §3).
-        _parent = parent?.Where(p => p.PseudoElement == CssPseudoElement.None).ToArray();
+    private SelectorParser(NestingSelector? parent) => _nesting = parent ?? NestingSelector.TopLevel;
 
-    // A style rule's selector list; parent is the enclosing style rule's list for a nested rule, else null.
-    internal static ComplexSelector[]? Parse(IReadOnlyList<CssComponentValue> values, ComplexSelector[]? parent) =>
+    // A style rule's selector list; parent is the enclosing style rule's nesting selector for a nested rule, else null.
+    internal static ComplexSelector[]? Parse(IReadOnlyList<CssComponentValue> values, NestingSelector? parent) =>
         new SelectorParser(parent).ParseList(values, 0, values.Count, ListMode.Unforgiving, depth: 0, topLevel: true);
 
-    private bool InNestedRule => _parent is not null;
+    private bool InNestedRule => _nesting.Parent is not null;
 
     private ComplexSelector[]? ParseList(
         IReadOnlyList<CssComponentValue> values,
@@ -100,7 +98,7 @@ internal sealed class SelectorParser
                 compounds.Add([AnchorSelector.Instance]);
             else if (absolutize)
             {
-                compounds.Add([new NestingSelector(_parent)]);
+                compounds.Add([_nesting]);
                 absolutize = false;
             }
             else
@@ -147,12 +145,12 @@ internal sealed class SelectorParser
 
         if (absolutize && !_sawNesting)
         {
-            compounds.Insert(0, [new NestingSelector(_parent)]);
+            compounds.Insert(0, [_nesting]);
             combinators.Insert(0, Combinator.Descendant);
         }
 
         // `& x` under one parent selector P is `P x`: splicing P in keeps a deep nest of rules linear to match.
-        if (InNestedRule && compounds[0] is [NestingSelector] && _parent is [{ } single] && compounds.Count > 1)
+        if (InNestedRule && compounds[0] is [NestingSelector] && _nesting.Parent is [{ } single] && compounds.Count > 1)
         {
             compounds.RemoveAt(0);
             compounds.InsertRange(0, single.Compounds);
@@ -204,7 +202,7 @@ internal sealed class SelectorParser
                     i += 2;
                     break;
                 case CssToken { Kind: CssTokenKind.Delim, Value: "&" }:
-                    simples.Add(new NestingSelector(_parent));
+                    simples.Add(_nesting);
                     _sawNesting = true;
                     i++;
                     break;

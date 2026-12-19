@@ -25,7 +25,10 @@ public sealed class CssCascadeEngineTests
                 .SelectMany(e =>
                 {
                     ComputedStyle style = engine.GetComputedStyle(e);
-                    return CssProperties.Longhands.Select(p => $"{e.LocalName}#{e.Id} {p.Name}={style.GetPropertyValue(p.Name)}");
+                    string before = engine.GetComputedStyle(e, "::before").GetPropertyValue("width");
+                    return CssProperties
+                        .Longhands.Select(p => $"{e.LocalName}#{e.Id} {p.Name}={style.GetPropertyValue(p.Name)}")
+                        .Append($"{e.LocalName}#{e.Id}::before width={before}");
                 }),
         ];
 
@@ -72,6 +75,86 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("1px", Value(engine, document, "a", "padding-top"));
     }
 
+    [Theory]
+    [InlineData("var(--b) a")]
+    [InlineData("f(a var(--b))")]
+    [InlineData("var(--none, var(--b) a)")]
+    public void Substituted_custom_properties_are_capped_per_element(string value)
+    {
+        const int big = 60_000;
+        string copies = string.Concat(Enumerable.Range(0, 100).Select(i => $"--x{i}: {value};"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>#a {{ --b: {new string('b', big)}; {copies} --plain: 1px; margin-top: var(--plain) }}</style><div id=a></div>"
+        );
+        long total = engine
+            .GetComputedStyle(document.GetElementById("a")!)
+            .CustomProperties.Where(p => p.Key.StartsWith("--x", StringComparison.Ordinal))
+            .Sum(p => (long)p.Value.Length);
+        Assert.InRange(total, big, VarResolver.MaxElementLength + VarResolver.MaxLength);
+        Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.InvalidVariable);
+    }
+
+    [Fact]
+    public void A_property_that_is_one_var_shares_the_value_it_names()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>#a { --b: 1px solid red; --c: var(--b); --d: var(--c) }</style><div id=a></div>"
+        );
+        IReadOnlyDictionary<string, CustomValue> custom = engine.GetComputedStyle(document.GetElementById("a")!).CustomProperties;
+        Assert.Same(custom["--b"].Values, custom["--d"].Values);
+        Assert.Equal("1px solid red", Value(engine, document, "a", "--d"));
+    }
+
+    [Fact]
+    public void Substitution_is_capped_over_a_document_until_its_next_update()
+    {
+        string copies = string.Concat(Enumerable.Range(0, 16).Select(i => $"--x{i}: var(--b) a;"));
+        string elements = string.Concat(Enumerable.Range(0, 100).Select(i => $"<i id=i{i} style='--n: {i}'></i>"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>:root {{ --b: {new string('b', 60_000)} }} i {{ {copies} }}</style><div id=d>{elements}</div>"
+        );
+        long total = document
+            .QuerySelectorAll("i")
+            .Sum(e =>
+                engine
+                    .GetComputedStyle(e)
+                    .CustomProperties.Where(p => p.Key.StartsWith("--x", StringComparison.Ordinal))
+                    .Sum(p => (long)p.Value.Length)
+            );
+        Assert.InRange(total, 1, VarBudget.MaxLength + VarResolver.MaxElementLength);
+        Assert.Equal("", Value(engine, document, "i99", "--x0"));
+        document.GetElementById("i99")!.SetAttribute("style", "--n: 1");
+        Assert.Equal(60_002, Value(engine, document, "i99", "--x0").Length);
+    }
+
+    [Theory]
+    [InlineData(4, 15, true)]
+    [InlineData(5, 15, false)]
+    [InlineData(32, 60, false)]
+    public void Var_substitution_nested_past_the_parsers_cap_is_invalid(int links, int nesting, bool valid)
+    {
+        string open = string.Concat(Enumerable.Repeat("calc(", nesting));
+        string close = new(')', nesting);
+        // Declared from the outermost in, so the first one resolved recurses through the whole chain.
+        string chain = string.Concat(
+            Enumerable.Range(1, links - 1).Select(i => $"--c{links - i}: {open}var(--c{links - i - 1}){close};")
+        );
+        string html =
+            $"<style>#a {{ {chain} --c0: 7px; width: {open}var(--c{links - 1}){close}; height: var(--none, {open}var(--c{links - 1}){close}) }}</style><div id=a></div>";
+        string[] values = [];
+        var thread = new Thread(
+            () =>
+            {
+                (HtmlDocument document, StyleEngine engine) = Load(html);
+                values = [Value(engine, document, "a", "width"), Value(engine, document, "a", "height")];
+            },
+            maxStackSize: 512 * 1024
+        );
+        thread.Start();
+        thread.Join();
+        Assert.Equal(valid ? ["7px", "7px"] : ["auto", "auto"], values);
+    }
+
     [Fact]
     public void Cycles_make_every_member_invalid_and_fall_back()
     {
@@ -88,6 +171,7 @@ public sealed class CssCascadeEngineTests
     {
         const string html = """
             <style>.on { color: rgb(1, 1, 1) } .on + p { margin-top: 3px } p:first-child { padding-top: 2px }
+            p:nth-child(even) { padding-left: 4px } p:nth-last-of-type(2)::before { content: "x"; width: 5px }
             [data-k=v] span { font-weight: 700 } div:empty { border-top: 1px solid } #s { font-size: 30px }</style>
             <div id=root><p id=a>a</p><p id=b>b <span id=c>c</span></p><div id=d></div></div>
             """;
@@ -190,7 +274,7 @@ public sealed class CssCascadeEngineTests
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
-            a { color: red; flot: left; filter: blur(2px); transition: color 1s; -webkit-transform: none; width: -5px }
+            a { color: red; flot: left; filter: blur(2px); transition: color 1s; -moz-transform: none; transform: none; width: -5px }
             @layer base { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
@@ -209,7 +293,7 @@ public sealed class CssCascadeEngineTests
                 "NotShown UnknownProperty flot",
                 "NotShown UnknownProperty filter",
                 "Ignored IgnoredProperty transition",
-                "Ignored VendorPrefixed -webkit-transform",
+                "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
                 "NotShown UnsupportedAtRule @layer",
                 "Ignored IgnoredAtRule @media print",
@@ -244,6 +328,111 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("rgb(1, 1, 1)", Value(engine, document, "x", "color"));
         Assert.Equal("4px", Value(engine, document, "x", "margin-top"));
         Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.SheetNotLoaded && i.Subject == "a.css");
+    }
+
+    [Fact]
+    public void Imports_stop_at_a_total_and_parse_a_file_once()
+    {
+        // Each file imports the next one four times: 4^16 sheets without a total.
+        string Import(int i) => string.Concat(Enumerable.Repeat($"@import '{i}.css';", 4));
+        int loads = 0;
+        HtmlDocument document = HtmlDocument.Parse("<link rel=stylesheet href=0.css><div id=x></div>");
+        using var engine = new StyleEngine(
+            document,
+            CssMedia.Default,
+            (href, _) =>
+            {
+                loads++;
+                int i = int.Parse(href.AsSpan(0, href.IndexOf('.')), System.Globalization.CultureInfo.InvariantCulture);
+                return new CssLoadedSheet($"{Import(i + 1)} #x {{ margin-top: {i}px }}", href);
+            },
+            observe: true
+        );
+        Assert.Equal("0px", Value(engine, document, "x", "margin-top"));
+        Assert.InRange(loads, CascadeRuleSet.MaxImports, CascadeRuleSet.MaxImports + 1);
+        Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.SheetNotLoaded);
+    }
+
+    [Theory]
+    [InlineData("layer")]
+    [InlineData("LAYER screen")]
+    [InlineData("layer(base)")]
+    public void An_import_into_a_layer_is_reported(string condition)
+    {
+        HtmlDocument document = HtmlDocument.Parse($"<style>@import 'a.css' {condition};</style><div id=x></div>");
+        using var engine = new StyleEngine(document, CssMedia.Default, (href, _) => new CssLoadedSheet("", href), observe: true);
+        Assert.Equal(["NotShown SheetNotLoaded a.css"], engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}"));
+    }
+
+    [Theory]
+    [InlineData("animation: fade var(--speed) forwards", "1")]
+    [InlineData("animation: var(--name) 1s; animation-fill-mode: var(--fill)", "1")]
+    [InlineData("animation: fade var(--missing) forwards", "0")]
+    [InlineData("--speed: 2x; animation: fade var(--speed) forwards", "0")]
+    public void An_animation_set_through_var_shows_its_end_state(string declarations, string opacity)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>@keyframes fade { to { opacity: 1 } } :root { --speed: .3s; --name: fade; --fill: both }"
+                + $"#a {{ opacity: 0; {declarations} }}</style><div id=a></div>"
+        );
+        Assert.Equal(opacity, Value(engine, document, "a", "opacity"));
+    }
+
+    [Fact]
+    public void Focus_moving_between_an_element_and_its_descendant_restyles_both()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>:focus { margin-top: 3px }</style><div id=card tabindex=0><button id=b>x</button></div>"
+        );
+        HtmlElement card = document.GetElementById("card")!;
+        HtmlElement button = document.GetElementById("b")!;
+        string[] Margins() => [Value(engine, document, "card", "margin-top"), Value(engine, document, "b", "margin-top")];
+
+        engine.SetFocused(card, visible: true);
+        Assert.Equal(["3px", "0px"], Margins());
+        engine.SetFocused(button, visible: true);
+        Assert.Equal(["0px", "3px"], Margins());
+        engine.SetFocused(card, visible: true);
+        Assert.Equal(["3px", "0px"], Margins());
+    }
+
+    // Chrome 150: a header is centred only under a parent whose text-align is the initial value.
+    [Theory]
+    [InlineData("", "", "", "center")]
+    [InlineData("text-align: left", "", "", "left")]
+    [InlineData("text-align: right", "", "", "right")]
+    [InlineData("text-align: start", "", "", "center")]
+    [InlineData("text-align: left", "text-align: start", "", "center")]
+    [InlineData("text-align: left", "", "text-align: revert", "left")]
+    [InlineData("text-align: left", "", "text-align: center", "center")]
+    public void A_header_cell_is_centred_unless_its_parent_is_aligned(string table, string row, string cell, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<table style='{table}'><tr style='{row}'><th id=h style='{cell}'>x</table>"
+        );
+        Assert.Equal(expected, Value(engine, document, "h", "text-align"));
+    }
+
+    // The names Chrome 150 aliases; it ignores the -moz-, -ms- and -o- ones.
+    [Theory]
+    [InlineData("-webkit-background-clip: text", "background-clip", "text")]
+    [InlineData("-webkit-user-select: none", "user-select", "none")]
+    [InlineData("-webkit-margin-start: 3px", "margin-left", "3px")]
+    [InlineData("-webkit-flex: 2", "flex-grow", "2")]
+    [InlineData("user-select: none; -webkit-user-select: text", "user-select", "text")]
+    [InlineData("-webkit-transition: none", null, "Ignored IgnoredProperty -webkit-transition")]
+    [InlineData("-moz-user-select: none", null, "NotShown UnknownProperty -moz-user-select")]
+    [InlineData("-moz-user-select: none; user-select: none", null, "Ignored VendorPrefixed -moz-user-select")]
+    [InlineData("-webkit-box-align: center", null, "NotShown UnknownProperty -webkit-box-align")]
+    public void Prefixed_properties_apply_as_Chromes_aliases_or_are_reported(string css, string? property, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<style>#a {{ {css} }}</style><div id=a></div>");
+        if (property is not null)
+            Assert.Equal(expected, Value(engine, document, "a", property));
+        Assert.Equal(
+            property is null ? [expected] : [],
+            engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}").ToArray()
+        );
     }
 
     [Fact]

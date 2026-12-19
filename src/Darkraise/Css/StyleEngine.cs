@@ -70,6 +70,7 @@ public sealed class StyleEngine : IDisposable
     private readonly HashSet<HtmlElement> _dirty = new(ReferenceEqualityComparer.Instance);
     private readonly List<CascadeRule> _candidates = [];
     private readonly CssIssueLog _issues = new();
+    private readonly VarBudget _varBudget = new();
     private CascadeRuleSet? _rules;
     private CssMedia _media;
     private bool _sheetsDirty = true;
@@ -214,7 +215,14 @@ public sealed class StyleEngine : IDisposable
             if (Context.Focused is { } focused)
                 MarkDirty(focused);
         }
-        ChangeState(Context.Focused, element, e => Context.Focused = e, chain: true);
+        HtmlElement? old = Context.Focused;
+        ChangeState(old, element, e => Context.Focused = e, chain: true);
+        // :focus matches the element alone, which the chain leaves out when the other one is inside it.
+        if (old is not null && element is not null && old != element)
+        {
+            MarkDirty(old);
+            MarkDirty(element);
+        }
     }
 
     internal void SetTarget(HtmlElement? element) => ChangeState(Context.Target, element, e => Context.Target = e, chain: false);
@@ -246,6 +254,8 @@ public sealed class StyleEngine : IDisposable
 
         RestyledCount = 0;
         _shared.Clear();
+        _varBudget.Reset();
+        Context.Siblings!.Clear();
         if (_allDirty)
             _styles.Clear();
         if (_document.DocumentElement is { } root)
@@ -400,10 +410,30 @@ public sealed class StyleEngine : IDisposable
     {
         if (_rules!.Keyframes.Count == 0)
             return;
-        IReadOnlyList<CssValue> names = Items(SlotValue(cascaded, AnimationName, parent));
-        IReadOnlyList<CssValue> counts = Items(SlotValue(cascaded, AnimationIterationCount, parent));
-        IReadOnlyList<CssValue> directions = Items(SlotValue(cascaded, AnimationDirection, parent));
-        IReadOnlyList<CssValue> fills = Items(SlotValue(cascaded, AnimationFillMode, parent));
+        VarResolver? variables = null;
+        Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
+        IReadOnlyList<CssValue> Longhand(CssProperty property)
+        {
+            CascadeSlot slot = cascaded.Slots[property.Id];
+            if (slot.Pending is not null)
+                variables ??= Variables(cascaded, parent);
+            CssValue? value = slot.Pending is null
+                ? slot.Value
+                : StyleComputer.Resolve(slot, property.Id, variables!, ref substituted, _issues);
+            return Items(
+                value switch
+                {
+                    CssKeyword { Name: "inherit" } => parent?.Get(property) ?? property.Initial,
+                    null or CssKeyword { IsCssWide: true } => property.Initial,
+                    _ => value,
+                }
+            );
+        }
+
+        IReadOnlyList<CssValue> names = Longhand(AnimationName);
+        IReadOnlyList<CssValue> counts = Longhand(AnimationIterationCount);
+        IReadOnlyList<CssValue> directions = Longhand(AnimationDirection);
+        IReadOnlyList<CssValue> fills = Longhand(AnimationFillMode);
         for (int i = 0; i < names.Count; i++)
         {
             if (
@@ -444,17 +474,6 @@ public sealed class StyleEngine : IDisposable
         return reversed ? 1 - progress : progress;
     }
 
-    private static CssValue? SlotValue(CascadedValues cascaded, CssProperty property, ComputedStyle? parent)
-    {
-        CssValue? value = cascaded.Slots[property.Id].Value;
-        return value switch
-        {
-            CssKeyword { Name: "inherit" } => parent?.Get(property) ?? property.Initial,
-            null or CssKeyword { IsCssWide: true } => property.Initial,
-            _ => value,
-        };
-    }
-
     private static IReadOnlyList<CssValue> Items(CssValue? value) =>
         value switch
         {
@@ -465,9 +484,8 @@ public sealed class StyleEngine : IDisposable
 
     private ComputedStyle Finish(CascadedValues cascaded, ComputedStyle? parent, bool isRoot, CssPseudoElement pseudo)
     {
-        IReadOnlyDictionary<string, CustomValue> inherited = parent?.CustomProperties ?? EmptyCustom;
-        var resolver = new VarResolver(cascaded.Custom ?? EmptyDeclared, inherited);
-        IReadOnlyDictionary<string, CustomValue> custom = inherited;
+        VarResolver resolver = Variables(cascaded, parent);
+        IReadOnlyDictionary<string, CustomValue> custom = parent?.CustomProperties ?? EmptyCustom;
         if (cascaded.Custom is { } declared)
         {
             custom = resolver.ResolveAll();
@@ -477,6 +495,9 @@ public sealed class StyleEngine : IDisposable
         var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio);
         return StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
     }
+
+    private VarResolver Variables(CascadedValues cascaded, ComputedStyle? parent) =>
+        new(cascaded.Custom ?? EmptyDeclared, parent?.CustomProperties ?? EmptyCustom, _varBudget);
 
     private static readonly IReadOnlyDictionary<string, CustomValue> EmptyCustom = new Dictionary<string, CustomValue>();
     private static readonly IReadOnlyDictionary<string, CascadeDeclaration> EmptyDeclared =

@@ -1203,15 +1203,11 @@ internal sealed class HtmlTreeBuilder
                     _mode = InsertionMode.InTableBody;
                     return;
 
-                case "tr":
+                case var _ when name == "tr" || TableCellElements.Contains(name):
                     ClearStackBackToTableContext();
                     InsertElementByTagName("tbody");
                     _mode = InsertionMode.InTableBody;
                     DispatchToken(token);
-                    return;
-
-                case var _ when TableCellElements.Contains(name):
-                    ProcessInTableBody(token);
                     return;
 
                 case "table":
@@ -2310,12 +2306,29 @@ internal sealed class HtmlTreeBuilder
         if (_openElements.Count >= _options.MaxDepth)
         {
             LimitsHit |= HtmlParseLimits.Depth;
-            PopCurrentElement();
+            CloseAtDepthCap();
         }
 
         InsertNode(element);
         _openElements.Add(element);
         return element;
+    }
+
+    // The scope marker and the template mode an element opened go with it: left behind, they would pile up past the
+    // depth cap, and every formatting end tag searches that list.
+    private void CloseAtDepthCap()
+    {
+        string name = CurrentNode!.LocalName;
+        PopCurrentElement();
+        if (name is "template" or "caption" or "td" or "th")
+        {
+            ClearActiveFormattingElementsToMarker();
+        }
+
+        if (name == "template" && _templateModes.Count > 0)
+        {
+            _templateModes.Pop();
+        }
     }
 
     private HtmlElement CreateElementFromTag(StartTagToken tag)

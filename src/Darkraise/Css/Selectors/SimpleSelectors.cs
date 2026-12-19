@@ -342,22 +342,10 @@ internal sealed class NthSelector(NthKind kind, int a, int b, ComplexSelector[]?
     {
         if (of is not null && !SelectorMatcher.MatchesAny(of, element, context, anchor))
             return false;
-        bool forward = kind is NthKind.LastChild or NthKind.LastOfType;
-        long index = 1;
-        for (
-            HtmlElement? sibling = forward ? element.NextElementSibling : element.PreviousElementSibling;
-            sibling is not null;
-            sibling = forward ? sibling.NextElementSibling : sibling.PreviousElementSibling
-        )
-        {
-            bool counts = kind switch
-            {
-                NthKind.Child or NthKind.LastChild => of is null || SelectorMatcher.MatchesAny(of, sibling, context, anchor),
-                _ => sibling.LocalName == element.LocalName,
-            };
-            if (counts)
-                index++;
-        }
+        SiblingIndexes siblings = context.Siblings ?? new SiblingIndexes();
+        int index = of is null
+            ? siblings.IndexOf(element, kind)
+            : siblings.IndexOf(element, fromEnd: kind == NthKind.LastChild, of, context, anchor);
         return IsNth(a, b, index);
     }
 
@@ -454,11 +442,14 @@ internal sealed class LogicalSelector(LogicalKind kind, ComplexSelector[] select
 /// </summary>
 internal sealed class NestingSelector(ComplexSelector[]? parent) : SimpleSelector
 {
+    internal static readonly NestingSelector TopLevel = new(null);
+
     internal ComplexSelector[]? Parent => parent;
 
-    internal override CssSpecificity Specificity => parent is null ? default : CssSpecificity.Max(parent);
+    // Computed once: every rule nested in the parent's reads them, and its list has no cap.
+    internal override CssSpecificity Specificity { get; } = parent is null ? default : CssSpecificity.Max(parent);
 
-    internal override int Size => 1 + (parent?.Sum(s => s.Size) ?? 0);
+    internal override int Size { get; } = 1 + (parent?.Sum(s => s.Size) ?? 0);
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
         parent is null
