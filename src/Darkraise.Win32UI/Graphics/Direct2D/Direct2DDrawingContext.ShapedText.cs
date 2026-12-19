@@ -47,21 +47,18 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
     private void DrawOutlines(ShapedText text, float x, float baseline, Color foreground, bool skipColorGlyphs)
     {
         if (text.Regular is { } regular)
-        {
-            DrawEmboldened(regular, x, baseline, foreground);
-            return;
-        }
+            DrawEmboldened(text, regular, x, baseline, foreground);
         IntPtr outline = OutlineParams();
         if (outline == IntPtr.Zero)
         {
-            DrawRuns(text, x, baseline, foreground, skipColorGlyphs);
+            DrawRuns(text, x, baseline, foreground, skipColorGlyphs, skipStroked: true);
             return;
         }
         _rt.GetTextRenderingParams(out IntPtr previous);
         _rt.SetTextRenderingParams(outline);
         try
         {
-            DrawRuns(text, x, baseline, foreground, skipColorGlyphs);
+            DrawRuns(text, x, baseline, foreground, skipColorGlyphs, skipStroked: true);
         }
         finally
         {
@@ -72,7 +69,8 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
     }
 
     // Browsers embolden a family without a bold face by stroking the regular outlines, not with DirectWrite's simulation.
-    private void DrawEmboldened(ShapedText text, float x, float baseline, Color foreground)
+    // Only the characters DirectWrite emboldened: the runs in a real bold face are drawn by DrawRuns.
+    private void DrawEmboldened(ShapedText emboldened, ShapedText text, float x, float baseline, Color foreground)
     {
         var brush = GetBrush(foreground);
         try
@@ -80,7 +78,7 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
             for (int i = 0; i < text.DrawBatches.Length; i++)
             {
                 var placement = text.Placements[text.DrawBatches[i].PlacementIndex];
-                if (placement.Advance == 0)
+                if (placement.Advance == 0 || !emboldened.StrokesAt(placement.TextStart))
                     continue;
                 var run = text.Runs[placement.RunIndex];
                 var geometry = run.Outlines.Of(i, text.DrawBatches[i], placement, run);
@@ -134,10 +132,17 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
         ObjectDisposedException.ThrowIf(text.IsDisposed, text);
         if (!float.IsFinite(x) || !float.IsFinite(baseline))
             throw new ArgumentOutOfRangeException(nameof(x));
-        DrawRuns(text, x, baseline, foreground, skipColorGlyphs: false);
+        DrawRuns(text, x, baseline, foreground, skipColorGlyphs: false, skipStroked: false);
     }
 
-    private unsafe void DrawRuns(ShapedText text, float x, float baseline, Color foreground, bool skipColorGlyphs)
+    private unsafe void DrawRuns(
+        ShapedText text,
+        float x,
+        float baseline,
+        Color foreground,
+        bool skipColorGlyphs,
+        bool skipStroked
+    )
     {
         EnsureColorGlyphContext();
         var brush = GetBrush(foreground);
@@ -150,7 +155,7 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
                 if (placement.Advance == 0)
                     continue;
                 var run = text.Runs[placement.RunIndex];
-                if (skipColorGlyphs && run.HasColorGlyphs)
+                if (skipColorGlyphs && run.HasColorGlyphs || skipStroked && run.IsStroked)
                     continue;
                 var local = new D2D1_MATRIX_3X2_F
                 {

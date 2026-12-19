@@ -62,7 +62,7 @@ internal static class DirectWriteShaper
             foreach (var cluster in clusters)
                 advance += cluster.Advance;
             Func<ShapedText>? regular = null;
-            if (weight > 400 && capture.Runs.Exists(run => run.IsEmboldened))
+            if (weight > 400 && capture.Runs.Exists(run => run.IsStroked))
             {
                 TextCluster[] copy = clusters.ToArray();
                 regular = () => Shape(text, fontFamily, emSize, (400 << 16) | (fontStyle & 2), copy);
@@ -133,6 +133,9 @@ internal sealed class GlyphRunData : IDisposable
     internal IntPtr FontFace;
     internal bool HasColorGlyphs;
     internal bool IsEmboldened;
+
+    // A colour glyph has no outline to stroke: it is drawn as DirectWrite gives it.
+    internal bool IsStroked => IsEmboldened && !HasColorGlyphs;
     internal required float EmSize,
         X,
         Y;

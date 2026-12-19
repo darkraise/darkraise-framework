@@ -33,11 +33,20 @@ public sealed class ShapedText : IDisposable
     internal GlyphPlacement[] Placements { get; }
     internal GlyphDrawBatch[] DrawBatches { get; }
 
-    // Set when DirectWrite emboldened a regular face because the family has no bold one.
+    // Set when DirectWrite emboldened a regular face, in some run, because its family has no bold one.
     internal Func<ShapedText>? ShapeRegular { get; init; }
 
-    // The same text in the regular face, shaped on first use; null when no run is emboldened.
+    // The same text in the regular face, shaped on first use; null when no run is stroked.
     internal ShapedText? Regular => ShapeRegular is null ? null : _regular ??= ShapeRegular();
+
+    // Whether the character at an index is drawn by stroking its regular outline.
+    internal bool StrokesAt(int textIndex)
+    {
+        foreach (GlyphRunData run in Runs)
+            if (textIndex >= run.TextStart && textIndex < run.TextStart + run.ClusterMap.Length)
+                return run.IsStroked;
+        return false;
+    }
 
     // The stroke Skia adds around an emboldened glyph: 1/24 em up to 9 px, falling to 1/32 em from 36 px.
     internal static float SyntheticBoldWidth(float emSize) =>
