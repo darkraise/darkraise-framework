@@ -398,11 +398,17 @@ internal sealed class CascadeRuleSet
             if (href is null)
                 return;
             IReadOnlyList<CssComponentValue> rest = reader.Rest();
-            if (
-                rest.Count > 0
-                && rest[0] is CssFunction { Name: var condition }
-                && condition.ToLowerInvariant() is "layer" or "supports"
-            )
+            string? condition =
+                rest.Count == 0
+                    ? null
+                    : rest[0] switch
+                    {
+                        CssFunction { Name: var name } => name.ToLowerInvariant(),
+                        CssToken { Kind: CssTokenKind.Ident, Value: var word }
+                            when word.Equals("layer", StringComparison.OrdinalIgnoreCase) => "layer",
+                        _ => null,
+                    };
+            if (condition is "layer" or "supports")
             {
                 Report(CssIssueKind.SheetNotLoaded, href, rule.Position);
                 return;

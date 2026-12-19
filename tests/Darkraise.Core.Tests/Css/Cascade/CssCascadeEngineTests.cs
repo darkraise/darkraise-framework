@@ -354,6 +354,17 @@ public sealed class CssCascadeEngineTests
     }
 
     [Theory]
+    [InlineData("layer")]
+    [InlineData("LAYER screen")]
+    [InlineData("layer(base)")]
+    public void An_import_into_a_layer_is_reported(string condition)
+    {
+        HtmlDocument document = HtmlDocument.Parse($"<style>@import 'a.css' {condition};</style><div id=x></div>");
+        using var engine = new StyleEngine(document, CssMedia.Default, (href, _) => new CssLoadedSheet("", href), observe: true);
+        Assert.Equal(["NotShown SheetNotLoaded a.css"], engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}"));
+    }
+
+    [Theory]
     [InlineData("animation: fade var(--speed) forwards", "1")]
     [InlineData("animation: var(--name) 1s; animation-fill-mode: var(--fill)", "1")]
     [InlineData("animation: fade var(--missing) forwards", "0")]
