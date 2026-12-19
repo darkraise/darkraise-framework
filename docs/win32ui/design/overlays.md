@@ -250,6 +250,8 @@ Select owns that), NOT for right-click (ContextMenu), NOT for two-control mini-f
 
 ### Variants & sizes
 - **Command item** (default): icon? + label + shortcut?.
+- **Application icon**: `MenuItem.CustomIcon = MenuImage.FromIconHandle(hIcon)` puts a program's own icon in the leading
+  slot in its own colours; a disabled row does not dim it.
 - **Checkable item**: leading slot shows a 16px Check glyph in `Primary` base when checked, empty when not; the menu
   stays open on toggle only for multi-check groups explicitly marked as such, otherwise it closes.
 - **Radio item**: leading slot shows a 6px filled dot in `Primary` base on the selected item of the group.

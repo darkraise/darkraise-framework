@@ -182,6 +182,19 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
+    /// <summary>
+    /// Whether the dialog has its caption strip (default true). False removes the strip with its close button: the body
+    /// starts at the top edge, the measured height is less by the strip, and nothing there drags the window, so the
+    /// content has to offer its own way out beside Escape. <see cref="Window.Title"/> still names the window, and the
+    /// frame, shadow and modality stay. Changed while the dialog is open, the body is laid out again at once but the
+    /// window keeps its size; call <see cref="ResizeToContent"/> to fit it.
+    /// </summary>
+    public bool ShowTitleBar
+    {
+        get => _bar.Visible;
+        set => _bar.Visible = value; // hidden, not removed: without a TitleBar the window gets the native caption
+    }
+
     private string? _subtitle;
 
     /// <summary>One muted line under the title in a <see cref="DialogHeaderStyle.Body"/> header.</summary>
@@ -1029,7 +1042,7 @@ public class WindowDialog : Window, IFrameTickable
     /// <summary>Compute the dialog's outer size (width preset/auto + content-driven height).</summary>
     internal Size MeasureDialog()
     {
-        int titleH = Chrome.TitleBarHeight;
+        int titleH = TitleStripHeight;
         int padH = _root.Padding.Horizontal; // Left + Right
         int padV = _root.Padding.Vertical; // Top + Bottom
 

@@ -346,7 +346,8 @@ destructive confirmation without the `AlertDialog` content recipe applied to its
 - **Window** — themed frame: `SurfaceRaised` client background, 1px `Border` window outline, native DWM shadow (the
   elevation ramp does not apply to real windows — DWM owns their depth).
 - **Title bar** — standard `WindowTitleBar`: 13px title text, close button only (no minimize/maximize — modals are
-  decisions, not workspaces).
+  decisions, not workspaces). `ShowTitleBar = false` removes the strip for a command palette, whose field starts at the
+  top edge; it leaves no close button and no drag area, so keep Escape working.
 - **Body** — `SpacingLg` (16px) content inset. Message preset: 24px semantic stroke glyph top-left, message text
   (13px, `Foreground`) beside it with `SpacingMd` gap, wrapping to the dialog width. The window grows to fit the
   wrapped message up to a 480px body cap; past that the message body scrolls (overlay scrollbar) instead of growing.

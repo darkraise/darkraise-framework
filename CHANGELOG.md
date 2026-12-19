@@ -50,6 +50,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `CommitGraph.DateFormatter` (null by default): the text of the date column, for an age or another format. With
   `MeasureColumns` the column fits the wider of it and the default format; `InvalidateDecorations` asks for it again.
 - `CommitGraph.DateTooltipFor` (null by default): the text of a tooltip over a row's date, opened after the ordinary dwell.
+- `WindowDialog.ShowTitleBar` (default true): false removes the caption strip with its close button, for a palette. The
+  body starts at the top edge, the dialog measures shorter by the strip and nothing at its top drags the window; the
+  title still names the window. After a change on an open dialog, `ResizeToContent` fits the window.
+  - A `Window` whose `TitleBar` has `Visible` false keeps no strip and no caption area for it either.
+- `TextBox.PlaceholderWhileFocused` (default false) is public: the placeholder stays while an empty field has the focus.
+- `MenuImage.FromIconHandle(hIcon)`: a `CustomIconPainter` that draws a copy of a native icon in its own colours, for
+  `MenuItem.CustomIcon`; null for a handle that is not a live icon. The icon may be destroyed right after the call, and
+  the painter works in any number of windows and needs no disposal.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
   layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;

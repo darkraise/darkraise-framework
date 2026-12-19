@@ -7,6 +7,7 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using NativeIcon = Darkraise.Win32UI.Automation.Os.Icon;
 
 internal static class OverlayDemos
 {
@@ -1110,6 +1111,25 @@ internal static class OverlayDemos
 
         stack.Add(
             Section(
+                "Application icons (MenuImage.FromIconHandle)",
+                """
+                // The painter keeps its own copy of the pixels, so the icon goes at once.
+                using var icon = Darkraise.Win32UI.Automation.Os.Icon.FromFile(exePath);
+                menu.Items.Add(
+                    new MenuItem
+                    {
+                        Text = "File Explorer",
+                        Icon = IconKind.AppWindow,           // shown when the file has no icon
+                        CustomIcon = icon is null ? null : MenuImage.FromIconHandle(icon.Handle),
+                    }
+                );
+                """,
+                new AppIconMenuSample()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Taller than the screen (2,000 items)",
                 """
                 var menu = new ContextMenu();
@@ -1284,6 +1304,77 @@ internal static class OverlayDemos
             menu.Items.Add(new MenuItem { Text = $"Item {i}", Command = pick });
         }
         return ContextRegionFor(menu, "Right-click inside this region to open a 2,000-item menu.", SurfaceLevel.Surface1);
+    }
+
+    /// <summary>A menu with the icons of installed programs; <c>tools/capture.sh --state menu</c> pictures it, unopened.</summary>
+    private sealed class AppIconMenuSample : LPC.StackPanel, ICaptureStates
+    {
+        private readonly ContextMenu _menu = new();
+        private ImageView? _picture;
+
+        public AppIconMenuSample()
+        {
+            Gap = LPC.StackGap.Md;
+            string system = Environment.SystemDirectory;
+            string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            AddTool("File Explorer", Path.Combine(windows, "explorer.exe"));
+            AddTool("Command Prompt", Path.Combine(system, "cmd.exe"));
+            AddTool("Registry Editor", Path.Combine(windows, "regedit.exe"));
+            AddTool("Registry Editor (disabled)", Path.Combine(windows, "regedit.exe"), enabled: false);
+            AddTool("No such program", Path.Combine(windows, "no-such-program.exe"));
+            _menu.Items.Add(MenuItem.Separator());
+            _menu.Items.Add(new MenuItem { Text = "Copy path", Icon = IconKind.Copy });
+            Add(ContextRegionFor(_menu, "Right-click to open the folder in a program.", SurfaceLevel.Surface1));
+        }
+
+        private void AddTool(string name, string path, bool enabled = true)
+        {
+            using var icon = NativeIcon.FromFile(path);
+            _menu.Items.Add(
+                new MenuItem
+                {
+                    Text = name,
+                    Icon = IconKind.AppWindow,
+                    CustomIcon = icon is null ? null : MenuImage.FromIconHandle(icon.Handle),
+                    IsEnabled = enabled,
+                    Command = new RelayCommand(() => { }),
+                }
+            );
+        }
+
+        public IReadOnlyList<string> States { get; } = ["page", "menu"];
+
+        public Task EnterAsync(string state)
+        {
+            ClearPicture();
+            if (state == "menu" && _menu.RenderToBitmap(out int width, out int height) is { } pixels)
+            {
+                _picture = new ImageView
+                {
+                    Width = width,
+                    Height = height,
+                    ShowCheckerboard = false,
+                };
+                _picture.SetImage(pixels, width, height);
+                Insert(0, _picture);
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task LeaveAsync()
+        {
+            ClearPicture();
+            return Task.CompletedTask;
+        }
+
+        private void ClearPicture()
+        {
+            if (_picture is null)
+                return;
+            Remove(_picture);
+            _picture.Dispose();
+            _picture = null;
+        }
     }
 
     private static Control ContextRegionFor(ContextMenu menu, string text, SurfaceLevel surface)
