@@ -750,8 +750,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("dotnet-version: 10.0.x", dotnet)
         tools = [t for t in texts if "tools/ci-tool-check.sh" in t]
         self.assertEqual(len(tools), 1)
-        self.assertIn("tools/ci-tool-check.sh clang", tools[0])
+        self.assertIn("tools/ci-tool-check.sh clang git-lfs", tools[0])
         self.assertIn("if: matrix.rid == 'linux-arm64'", tools[0])
+        lfs = next(i for i, t in enumerate(texts) if "git lfs pull" in t)
+        self.assertNotIn("\n        if:", texts[lfs])
+        self.assertIn("git lfs install --local --skip-smudge", texts[lfs])
+        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", texts[lfs])
+        self.assertLess(lfs, next(i for i, t in enumerate(texts) if "name: Framework tests (${{ matrix.rid }})" in t))
 
         publish = next(t for t in texts if "id: publish\n" in t + "\n")
         self.assertIn("timeout-minutes: 15", publish)

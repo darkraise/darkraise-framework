@@ -863,7 +863,16 @@ jobs:
       - name: Tool check
         if: matrix.rid == 'linux-arm64'
         shell: bash
-        run: tools/ci-tool-check.sh clang
+        run: tools/ci-tool-check.sh clang git-lfs
+
+      # The Vorbis corpus is the only LFS asset the framework tests read. Python on Windows ends its line with CRLF.
+      - name: LFS objects
+        shell: bash
+        run: |
+          git lfs install --local --skip-smudge
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis | tr -d '\r')"
+          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          git lfs pull --include "$include"
 
       - name: Publish the AOT test app
         id: publish
