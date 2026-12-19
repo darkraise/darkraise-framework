@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Darkraise.Web;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls.Web;
@@ -15,16 +14,14 @@ public sealed class WebViewReadmeTests
     [Fact]
     public void The_readme_sample_is_the_runnable_method()
     {
-        string root = Path.GetDirectoryName(ThisFile())!;
-        while (!File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
-            root = Path.GetDirectoryName(root)!;
+        string root = Scenes.ScenesProjectTests.RepositoryRoot();
         string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise.Win32UI", "README.md"));
         int section = Array.IndexOf(readme, "## Web pages");
         Assert.True(section >= 0, "the README has no 'Web pages' section");
         int open = Array.FindIndex(readme, section, line => line.StartsWith("```", StringComparison.Ordinal));
         int close = Array.FindIndex(readme, open + 1, line => line.StartsWith("```", StringComparison.Ordinal));
 
-        string[] source = File.ReadAllLines(ThisFile());
+        string[] source = File.ReadAllLines(Path.Combine(root, "tests", "Darkraise.Win32UI.Tests", "WebViewReadmeTests.cs"));
         int start = Array.FindIndex(source, line => line.Trim() == "// README:web-pages");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
 
@@ -61,6 +58,4 @@ public sealed class WebViewReadmeTests
         Assert.Empty(links);
         Assert.Empty(issues);
     }
-
-    private static string ThisFile([CallerFilePath] string path = "") => path;
 }
