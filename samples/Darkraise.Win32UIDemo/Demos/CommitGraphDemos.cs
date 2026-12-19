@@ -1,7 +1,9 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Globalization;
 using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -44,6 +46,19 @@ internal static class CommitGraphDemos
         graph.InvalidateDecorations();
         """;
 
+    private const string PeopleAndDatesCode = """
+        // One person looks the same here and in an Avatar with UseIdentityColor and the same IdentityKey.
+        graph.AvatarLookFor = row => new AvatarLook(InitialsOf(row.Author), row.Author.ToLowerInvariant());
+
+        // Ages instead of dates, the exact time in a tool tip over the date's text.
+        graph.DateFormatter = when => Age(now - when);
+        graph.DateTooltipFor = row => row.When.ToString("dddd, d MMMM yyyy HH:mm zzz", CultureInfo.InvariantCulture);
+
+        // The ages move with the clock: take every one from the same "now", then repaint.
+        now = DateTimeOffset.Now;
+        graph.InvalidateDecorations();
+        """;
+
     private const string FlatCode = """
         var graph = new CommitGraph
         {
@@ -76,6 +91,7 @@ internal static class CommitGraphDemos
                 BuildDefault(),
                 BuildPalette(),
                 BuildDecorations(),
+                BuildPeopleAndDates(),
                 BuildStashes(),
                 BuildFlat()
             )
@@ -243,7 +259,7 @@ internal static class CommitGraphDemos
     }
 
     // A diagonal two-colour gradient per author, so a painted avatar is easy to tell from the initial it replaces.
-    private static ImageSource Avatar(byte red, byte green, byte blue)
+    private static ImageSource Picture(byte red, byte green, byte blue)
     {
         const int size = 32;
         var rgb = new byte[size * size * 3];
@@ -261,15 +277,67 @@ internal static class CommitGraphDemos
         return ImageSource.FromBytes(PngEncoder.EncodeRgb(rgb, size, size))!;
     }
 
+    private static Control BuildPeopleAndDates()
+    {
+        var rows = Rows();
+        // A fixed clock, so two captures of the page are the same.
+        var now = rows[0].When.AddMinutes(20);
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            MeasureColumns = true,
+            Rows = rows,
+            AvatarLookFor = row => new AvatarLook(InitialsOf(row.Author), row.Author.ToLowerInvariant()),
+            DateFormatter = when => Age(now - when),
+            DateTooltipFor = row => row.When.ToString("dddd, d MMMM yyyy HH:mm zzz", CultureInfo.InvariantCulture),
+        };
+        var people = new Inline { Gap = StackGap.Sm };
+        foreach (var author in rows.Select(row => row.Author).Distinct())
+            people.Add(
+                new Avatar
+                {
+                    Initials = InitialsOf(author),
+                    IdentityKey = author.ToLowerInvariant(),
+                    UseIdentityColor = true,
+                    Size = Avatar.AvatarSize.Sm,
+                }
+            );
+        var later = new Button { Text = "One hour later", Variant = ButtonVariant.Secondary };
+        later.Click += () =>
+        {
+            now = now.AddHours(1);
+            graph.InvalidateDecorations();
+        };
+        var note = new Label { Text = "Rest the pointer on a date for the exact time.", TextColor = ThemeColor.Muted };
+        return Section(
+            "Identity avatars, ages and date tool tips (AvatarLookFor, DateFormatter, DateTooltipFor)",
+            PeopleAndDatesCode,
+            graph,
+            people,
+            later,
+            note
+        );
+    }
+
+    private static string InitialsOf(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(word => word[0]));
+
+    private static string Age(TimeSpan age) =>
+        age.TotalHours < 1 ? $"{(int)age.TotalMinutes} minutes ago"
+        : age.TotalHours < 2 ? "1 hour ago"
+        : age.TotalDays < 1 ? $"{(int)age.TotalHours} hours ago"
+        : age.TotalDays < 2 ? "1 day ago"
+        : $"{(int)age.TotalDays} days ago";
+
     private static Control BuildDecorations()
     {
         var rows = Rows();
-        var avatars = new Dictionary<string, ImageSource> { ["Ada Lovelace"] = Avatar(214, 92, 120) };
+        var avatars = new Dictionary<string, ImageSource> { ["Ada Lovelace"] = Picture(214, 92, 120) };
         var later = new Dictionary<string, ImageSource>
         {
-            ["Grace Hopper"] = Avatar(70, 130, 220),
-            ["Alan Turing"] = Avatar(60, 170, 110),
-            ["Linus Torvalds"] = Avatar(230, 170, 50),
+            ["Grace Hopper"] = Picture(70, 130, 220),
+            ["Alan Turing"] = Picture(60, 170, 110),
+            ["Linus Torvalds"] = Picture(230, 170, 50),
         };
         var graph = new CommitGraph
         {

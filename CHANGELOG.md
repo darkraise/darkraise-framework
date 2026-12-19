@@ -43,6 +43,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Shift and the wheel already did; at either end it goes on to the page around it.
 - `ListBox.RowTooltipFor` (null by default): called with the hovered row and the pointer's x, in the coordinates of the
   row's `Bounds`, it returns the text of that row's tooltip, or null for none.
+- `Avatar.IdentityColorFor(tokens, key)`: the colour an `Avatar` with `UseIdentityColor` and that `IdentityKey` paints its
+  initials in, for a caller that paints the same person itself.
+- `CommitGraph.AvatarLookFor` and `AvatarLook` (null by default): the author tile in the identity style of `Avatar`, one
+  or two letters in the colour of the look's identity key over its tint. A picture from `AvatarSource` still wins.
+- `CommitGraph.DateFormatter` (null by default): the text of the date column, for an age or another format. With
+  `MeasureColumns` the column fits the wider of it and the default format; `InvalidateDecorations` asks for it again.
+- `CommitGraph.DateTooltipFor` (null by default): the text of a tooltip over a row's date, opened after the ordinary dwell.
 - `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
   layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
   it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;

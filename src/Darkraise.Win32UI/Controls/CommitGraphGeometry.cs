@@ -42,6 +42,11 @@ internal static class CommitGraphGeometry
 
     public static float AvatarSizeFor(float rowHeight) => rowHeight - 8f;
 
+    // An avatar's letters: a little under half the tile, so the two widest ("WW", bold) stay inside it, and never above
+    // the size a lone initial has. Below 17 px the size stops at 8, where all but the widest pairs still fit.
+    public static float AvatarLettersSizeFor(float avatarSize, float captionSize) =>
+        MathF.Min(captionSize - 1f, MathF.Max(8f, avatarSize * 0.48f));
+
     public static float TrailingIconSizeFor(float rowHeight) => rowHeight - 8f;
 
     public static float LaneX(int lane, float laneWidth) => LanePadding + laneWidth * lane + laneWidth / 2f;

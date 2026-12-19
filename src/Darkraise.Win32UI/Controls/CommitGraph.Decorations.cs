@@ -12,21 +12,31 @@ using static Darkraise.Win32UI.Controls.CommitGraphGeometry;
 public sealed record CommitGraphBadge(string Text, Color Color, string? ToolTip, IconKind? Icon = null);
 
 /// <summary>
-/// Per-row decorations a host supplies after the rows exist: author avatars and a trailing badge. Both are asked for
-/// at paint time, for painted rows only; call <see cref="InvalidateDecorations"/> when their answers change.
+/// How a row's author paints without a picture: one or two letters, and the key of the person they stand for. One
+/// <paramref name="IdentityKey"/> has one colour, <see cref="Avatar.IdentityColorFor"/>; empty, the letters are the key,
+/// as with <see cref="Avatar.IdentityKey"/>. Empty <paramref name="Initials"/> paint the author's initial instead.
+/// </summary>
+public readonly record struct AvatarLook(string Initials, string IdentityKey);
+
+/// <summary>
+/// Per-row decorations a host supplies after the rows exist: author avatars, a trailing badge, and the date's text and
+/// tool tip. All are asked for at paint time, for painted rows only (the date's tool tip under the pointer only); call
+/// <see cref="InvalidateDecorations"/> when their answers change.
 /// </summary>
 public sealed partial class CommitGraph
 {
     // Trailing badge extents of the rows painted last, relative to the row's left edge; only painted badges are hit.
     private readonly Dictionary<int, (float X, float Width, string? ToolTip)> _trailingBadges = [];
     private Func<CommitGraphRow, ImageSource?>? _avatarSource;
+    private Func<CommitGraphRow, AvatarLook>? _avatarLookFor;
     private Func<CommitGraphRow, CommitGraphBadge?>? _badge;
     private Tooltip? _badgeTooltip;
     private int _badgeTooltipRow = -1;
 
     /// <summary>
     /// The avatar painted in the author column, cover-fit into the initials square. Null, a null result, or an image
-    /// that cannot be drawn paints the author's initial. The graph never disposes the image.
+    /// that cannot be drawn paints the row's <see cref="AvatarLookFor"/>, or without one the author's initial. The graph
+    /// never disposes the image.
     /// </summary>
     public Func<CommitGraphRow, ImageSource?>? AvatarSource
     {
@@ -34,6 +44,21 @@ public sealed partial class CommitGraph
         set
         {
             _avatarSource = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// The letters and the identity painted in the author column where <see cref="AvatarSource"/> has no picture, in the
+    /// style of an <see cref="Avatar"/> with <see cref="Avatar.UseIdentityColor"/>: the identity's colour for the
+    /// letters, its tint behind them. Null, or a look without letters, paints the author's initial on a lane colour.
+    /// </summary>
+    public Func<CommitGraphRow, AvatarLook>? AvatarLookFor
+    {
+        get => _avatarLookFor;
+        set
+        {
+            _avatarLookFor = value;
             Invalidate();
         }
     }
@@ -52,7 +77,10 @@ public sealed partial class CommitGraph
         }
     }
 
-    /// <summary>Repaints the visible rows so <see cref="AvatarSource"/> and <see cref="Badge"/> are asked again.</summary>
+    /// <summary>
+    /// Repaints the visible rows so <see cref="AvatarSource"/>, <see cref="AvatarLookFor"/>, <see cref="Badge"/> and
+    /// <see cref="DateFormatter"/> are asked again, and <see cref="DateTooltipFor"/> for the date under the pointer.
+    /// </summary>
     public void InvalidateDecorations() => Invalidate();
 
     internal Tooltip? BadgeTooltipForTest => _badgeTooltip;
@@ -98,6 +126,24 @@ public sealed partial class CommitGraph
         {
             ctx.RestoreState(state);
         }
+    }
+
+    private void PaintInitials(IDrawingContext ctx, ThemeTokens tokens, CommitGraphRow row, float x, float y)
+    {
+        var look = Ask(_avatarLookFor, row);
+        var text = Initial(row.Author);
+        var fill = ColorFor(AuthorColor(row.Author));
+        var color = tokens.Primary.Foreground;
+        var size = tokens.FontSizeCaption - 1f;
+        if (!string.IsNullOrEmpty(look.Initials))
+        {
+            text = look.Initials.ToUpperInvariant();
+            color = Avatar.IdentityColorFor(tokens, string.IsNullOrEmpty(look.IdentityKey) ? look.Initials : look.IdentityKey);
+            fill = Avatar.IdentityTint(color);
+            size = AvatarLettersSizeFor(AvatarSize, tokens.FontSizeCaption);
+        }
+        ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, AvatarRadius, fill);
+        ThemeRenderer.DrawText(ctx, text, color, x, y, AvatarSize, AvatarSize, size, tokens.FontWeightBold, hAlign: 1, vAlign: 1);
     }
 
     // Paints the row's trailing badge right-aligned at `right` and returns where the ref badges and subject must stop.
@@ -162,18 +208,17 @@ public sealed partial class CommitGraph
     }
 
     // A host hook that throws must not take painting down: its row paints as if the hook had returned null.
-    private static T? Ask<T>(Func<CommitGraphRow, T?>? hook, CommitGraphRow row)
-        where T : class
+    private static TResult? Ask<TArgument, TResult>(Func<TArgument, TResult?>? hook, TArgument argument)
     {
         if (hook is null)
-            return null;
+            return default;
         try
         {
-            return hook(row);
+            return hook(argument);
         }
         catch (Exception)
         {
-            return null;
+            return default;
         }
     }
 
@@ -231,8 +276,16 @@ public sealed partial class CommitGraph
             _badgeTooltip.Target = null;
     }
 
+    private void CloseTooltips()
+    {
+        CloseDateTooltip();
+        CloseBadgeTooltip();
+    }
+
     protected override void OnDisposing()
     {
+        CloseDateTooltip();
+        _dateTooltip?.Dispose();
         if (_badgeTooltip is not null)
         {
             _badgeTooltip.Target = null;

@@ -60,8 +60,9 @@ public sealed partial class CommitGraph : Control
             _rows.Clear();
             _rows.AddRange(copy);
             ResetDragState();
-            CloseBadgeTooltip();
+            CloseTooltips();
             _trailingBadges.Clear();
+            _dateTexts.Clear();
             _hovered = -1;
             _offset = 0;
             _pendingReveal = -1;
@@ -107,7 +108,7 @@ public sealed partial class CommitGraph : Control
     }
 
     // Swaps every row in place: the top visible row keeps its pixel offset while it is still listed, and the selection
-    // is set without scrolling or SelectionChanged. Row-bound state (hover, an armed drag, the badge tip, a pending
+    // is set without scrolling or SelectionChanged. Row-bound state (hover, an armed drag, an open tip, a pending
     // reveal) is recomputed or dropped.
     public void ReplaceRows(IReadOnlyList<CommitGraphRow> rows, int selectedIndex)
     {
@@ -125,8 +126,9 @@ public sealed partial class CommitGraph : Control
         _rows.Clear();
         _rows.AddRange(copy);
         ResetDragState();
-        CloseBadgeTooltip();
+        CloseTooltips();
         _trailingBadges.Clear();
+        _dateTexts.Clear();
         _pendingReveal = -1;
         var offset = _offset;
         if (topSha is not null)
@@ -379,6 +381,7 @@ public sealed partial class CommitGraph : Control
         // testing never loses a chip outside the repainted rows.
         _badgeBounds.Clear();
         _trailingBadges.Clear();
+        _dateTexts.Clear();
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
         ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.SurfaceBase);
@@ -403,6 +406,7 @@ public sealed partial class CommitGraph : Control
             ctx.DrawRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.BorderFocus, 1f);
         ctx.RestoreState(state);
         CloseBadgeTooltipIfBadgeGone();
+        RefreshDateTooltip();
     }
 
     private (float Author, float Sha, float Date) ColumnWidths(IDrawingContext ctx, ThemeTokens tokens)
@@ -417,8 +421,7 @@ public sealed partial class CommitGraph : Control
             + ThemeRenderer.MeasureText(ctx, "Margaret Hamilton", size, tokens.FontWeightNormal).Width
             + ColumnGap;
         var sha = ctx.MeasureText("00000000", ThemeTokens.FontFamilyMono, size, 0).Width;
-        var sampleDate = FormatDate(new DateTimeOffset(2026, 12, 28, 23, 58, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
-        var date = ThemeRenderer.MeasureText(ctx, sampleDate, size, tokens.FontWeightNormal).Width;
+        var date = MeasureDateColumn(ctx, tokens);
         return (MathF.Max(_authorColumnWidth, author), MathF.Max(_shaColumnWidth, sha), MathF.Max(_dateColumnWidth, date));
     }
 
@@ -489,22 +492,7 @@ public sealed partial class CommitGraph : Control
             );
         }
         if (left + columns.DateX >= textLeft)
-        {
-            ThemeRenderer.DrawText(
-                ctx,
-                FormatDate(row.When, TimeZoneInfo.Local),
-                tokens.ForegroundMuted,
-                left + columns.DateX,
-                top,
-                columns.DateRight - columns.DateX,
-                RowHeight,
-                fontSize,
-                tokens.FontWeightNormal,
-                hAlign: 2,
-                vAlign: 1,
-                trim: true
-            );
-        }
+            PaintDate(ctx, tokens, index, left, top, columns, fontSize);
     }
 
     private void PaintSegment(IDrawingContext ctx, GraphSegment segment, float left)
@@ -689,22 +677,7 @@ public sealed partial class CommitGraph : Control
         var author = row.Author;
         var y = top + (RowHeight - AvatarSize) / 2f;
         if (!PaintAvatar(ctx, row, x, y))
-        {
-            ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, AvatarRadius, ColorFor(AuthorColor(author)));
-            ThemeRenderer.DrawText(
-                ctx,
-                Initial(author),
-                tokens.Primary.Foreground,
-                x,
-                y,
-                AvatarSize,
-                AvatarSize,
-                tokens.FontSizeCaption - 1f,
-                tokens.FontWeightBold,
-                hAlign: 1,
-                vAlign: 1
-            );
-        }
+            PaintInitials(ctx, tokens, row, x, y);
         var nameX = x + AvatarSize + AvatarTextGap;
         ThemeRenderer.DrawText(
             ctx,
@@ -733,6 +706,8 @@ public sealed partial class CommitGraph : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+        // Or the dwell would open it over the context menu or the drag this press starts.
+        _dateTooltip?.Dismiss();
         _pressRow = -1;
         PendingTopSha = null;
         if (button == MouseButton.Left && _scrollbar.BeginDrag(Track, x, y, _offset, ContentHeight, ViewportHeight) is int offset)
@@ -782,6 +757,7 @@ public sealed partial class CommitGraph : Control
 
         var scrollbarChanged = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
         var row = _scrollbar.IsHovered ? -1 : RowAtPoint(x, y);
+        SyncDateTooltip(row, x, y);
         SyncBadgeTooltip(row, x, y);
         if (row != _hovered && !scrollbarChanged)
         {
@@ -822,7 +798,7 @@ public sealed partial class CommitGraph : Control
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        CloseBadgeTooltip();
+        CloseTooltips();
         _pointer = null;
         var scrollbarChanged = _scrollbar.ClearHover();
         var hovered = _hovered;
@@ -921,8 +897,8 @@ public sealed partial class CommitGraph : Control
             return false;
         _offset = clamped;
         _revealed = -1;
-        // The tip is anchored to where the badge was; the next pointer move reopens it if one is still underneath.
-        CloseBadgeTooltip();
+        // A tip is anchored to where its badge or date was; the next pointer move reopens it if one is still underneath.
+        CloseTooltips();
         // The rows moved under a pointer that stood still.
         if (_pointer is { } pointer)
             _hovered = _scrollbar.IsHovered || _scrollbar.IsDragging ? -1 : RowAtPoint(pointer.X, pointer.Y);
