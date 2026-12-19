@@ -73,6 +73,11 @@ public sealed class CssGrammarTests
     [InlineData("grid-column", "2", "grid-column-start=2 grid-column-end=auto")]
     [InlineData("grid-area", "a", "grid-row-start=a grid-column-start=a grid-row-end=a grid-column-end=a")]
     [InlineData("grid-area", "1 / 2", "grid-row-start=1 grid-column-start=2 grid-row-end=auto grid-column-end=auto")]
+    [InlineData(
+        "grid-template",
+        "none / 1fr 1fr",
+        "grid-template-rows=none grid-template-columns=1fr 1fr grid-template-areas=none"
+    )]
     [InlineData("stroke-width", "2", "stroke-width=2px")]
     [InlineData("stroke-width", "calc(1 + 1)", "stroke-width=2px")]
     [InlineData(
