@@ -72,6 +72,20 @@ public sealed class HtmlParserLimitsTests
         Assert.Equal(HtmlParseLimits.Depth, document.LimitsHit);
     }
 
+    // A scope marker left behind by the element closed at the cap would hide <b> from its end tag.
+    [Fact]
+    public void A_template_closed_at_the_depth_cap_takes_its_scope_marker_with_it()
+    {
+        var document = HtmlParser.Parse(
+            "<b><template><template></template><p id=p>x</b>y",
+            new HtmlParserOptions { MaxDepth = 4 }
+        );
+
+        var p = document.GetElementById("p")!;
+        Assert.Equal("y", Assert.IsType<HtmlTextNode>(p.LastChild).Text);
+        Assert.Same(document.Body, p.ParentNode);
+    }
+
     [Fact]
     public void Nesting_past_the_default_depth_keeps_every_element_within_the_cap()
     {
