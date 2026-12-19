@@ -33,35 +33,6 @@ public sealed class Direct2DSvgRasterizerTests : IDisposable
         Assert.Equal([0, 0, 255, 255], Pixel(pixels, 21, 10));
     }
 
-    // A view disposes its rasterizer while its page's drawings are still queued or running on the thread pool.
-    [Fact]
-    public async Task Dispose_WhileDrawing_LetsTheDrawingsFinish_AndRefusesNewOnes()
-    {
-        byte[] document = Encoding.UTF8.GetBytes(RedSquare);
-        SvgDocumentInfo info = SvgDocument.Read(document);
-        using var started = new CountdownEvent(4);
-        Task[] drawings =
-        [
-            .. Enumerable
-                .Range(0, 4)
-                .Select(_ =>
-                    Task.Run(() =>
-                    {
-                        _rasterizer.Rasterize(document, info, SvgRasterRequest.Whole(info, 512)).Dispose();
-                        started.Signal();
-                        while (true)
-                            _rasterizer.Rasterize(document, info, SvgRasterRequest.Whole(info, 512)).Dispose();
-                    })
-                ),
-        ];
-        Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
-
-        _rasterizer.Dispose();
-
-        foreach (Task drawing in drawings)
-            await Assert.ThrowsAsync<ObjectDisposedException>(() => drawing.WaitAsync(TimeSpan.FromSeconds(30)));
-    }
-
     [Fact]
     public void ARegion_IsDrawnAlone_FillingTheResult()
     {

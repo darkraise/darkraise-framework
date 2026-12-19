@@ -34,7 +34,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     private IWebTextMeasurer? _measurer;
     private DisplayListPainter? _painter;
     private RecordingResourceLoader? _recorder;
-    private ISvgRasterizer? _svg;
+    private SvgRasterizerLease? _svg;
     private ITextMeasurer? _textMeasurer;
     private IResourceLoader? _resourceLoader;
     private ITextMeasurer? _pageMeasurer;
@@ -450,8 +450,13 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         _measurer = WebTextMeasurers.Wrap(_textMeasurer ?? new DirectWriteRunMeasurer());
         _painter = new DisplayListPainter(_measurer);
         _recorder = new RecordingResourceLoader(_resourceLoader ?? DefaultLoader);
-        if (_svg is null && OperatingSystem.IsWindows() && _textMeasurer is null)
-            _svg = Direct2DSvgRasterizer.TryCreate();
+        if (
+            _svg is null
+            && OperatingSystem.IsWindows()
+            && _textMeasurer is null
+            && Direct2DSvgRasterizer.TryCreate() is { } rasterizer
+        )
+            _svg = new SvgRasterizerLease(rasterizer);
         (float width, float height) = ViewSize();
         Color selection = Tokens.TextSelectionFill;
         _page = WebPage.Create(
@@ -535,7 +540,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     protected override void OnDisposing()
     {
         ClosePage();
-        (_svg as IDisposable)?.Dispose();
+        _svg?.Dispose();
         _svg = null;
         StopFrameTicks();
         base.OnDisposing();
