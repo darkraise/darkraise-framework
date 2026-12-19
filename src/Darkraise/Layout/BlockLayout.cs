@@ -553,6 +553,8 @@ internal static class BlockLayout
     // The baseline of a box's first line, from its border-box top, through its first block children; null without one.
     internal static float? FirstBaseline(LayoutBox box)
     {
+        if (box.IsStale)
+            return box.Item!.MeasuredBaseline;
         if (box.HasContainerBaseline)
             return box.ContainerBaseline;
         if (box.ChildrenInline)

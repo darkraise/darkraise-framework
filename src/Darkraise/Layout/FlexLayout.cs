@@ -354,10 +354,9 @@ internal static class FlexLayout
         [MethodImpl(MethodImplOptions.NoInlining)]
         private float MeasureColumn(Item item)
         {
-            if (Skip())
+            var sizes = new ItemLayout.Sizes(width, definiteHeight, CrossContent(item, null));
+            if (!ItemLayout.Run(item.Box, sizes, context, measure: true, canSkip: true))
                 return 0;
-            float contentWidth = CrossContent(item, null);
-            BlockLayout.Layout(item.Box, width, definiteHeight, context, formattingRoot: true, contentWidth: contentWidth);
             item.LaidOut = true;
             return item.Box.ContentExtent + item.Box.LegendSpace;
         }
@@ -523,7 +522,7 @@ internal static class FlexLayout
             LayoutBox child = item.Box;
             if (_row)
             {
-                BlockLayout.Layout(child, width, definiteHeight, context, formattingRoot: true, contentWidth: item.Target);
+                ItemLayout.Run(child, new(width, definiteHeight, item.Target), context, measure: true, canSkip: false);
                 item.Cross = child.Height;
             }
             else
@@ -624,58 +623,44 @@ internal static class FlexLayout
             if (_row)
             {
                 if (!item.Stretch)
+                {
+                    if (child.IsStale)
+                        ItemLayout.Run(child, new(width, definiteHeight, item.Target), context, measure: false, canSkip: true);
                     return;
+                }
                 float crossContent = CrossLimit(
                     item,
                     item.Line!.Cross - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp
                 );
-                if ((child.Height == crossContent + item.CrossBp && !BlockLayout.HoldsPercentHeight(child)) || Skip())
-                {
+                bool same =
+                    !child.IsStale && child.Height == crossContent + item.CrossBp && !BlockLayout.HoldsPercentHeight(child);
+                var sizes = new ItemLayout.Sizes(width, definiteHeight, item.Target, crossContent);
+                if (!same && ItemLayout.Run(child, sizes, context, measure: false, canSkip: true))
+                    item.Cross = child.Height;
+                else
                     child.DefiniteHeight = child.LessLegend(crossContent);
-                    return;
-                }
-                BlockLayout.Layout(
-                    child,
-                    width,
-                    definiteHeight,
-                    context,
-                    formattingRoot: true,
-                    contentWidth: item.Target,
-                    contentHeight: crossContent
-                );
-                item.Cross = child.Height;
                 return;
             }
             float contentWidth = item.Stretch ? CrossContent(item, item.Line!.Cross) : item.Cross - item.CrossBp;
             // §9.8: a column item's main size is definite when the container's is, or its own basis.
             bool definite = (definiteHeight ?? item.Basis ?? item.Specified) is not null;
-            bool same =
+            bool laidOut =
                 item.LaidOut
+                && !child.IsStale
                 && child.Width == contentWidth + item.CrossBp
                 && child.Height == item.Target + item.MainBp
                 && !(definite && BlockLayout.HoldsPercentHeight(child));
-            if (!same)
-                BlockLayout.Layout(
+            if (!laidOut)
+                ItemLayout.Run(
                     child,
-                    width,
-                    definiteHeight,
+                    new(width, definiteHeight, contentWidth, item.Target, IndefiniteHeight: !definite),
                     context,
-                    formattingRoot: true,
-                    contentWidth: contentWidth,
-                    contentHeight: item.Target,
-                    indefiniteHeight: !definite
+                    measure: false,
+                    canSkip: false
                 );
             else if (definite)
                 child.DefiniteHeight = child.LessLegend(item.Target);
             item.Cross = child.Width;
-        }
-
-        private bool Skip()
-        {
-            if (!context.OverBudget)
-                return false;
-            context.BudgetSpent = true;
-            return true;
         }
 
         // Main-axis alignment (auto margins, then justify-content) and cross-axis alignment within the line.

@@ -771,11 +771,8 @@ internal static class GridLayout
             LayoutBox child = item.Box;
             float area = AreaSize(_axes[Columns], item, Columns);
             float contentWidth = InlineSize(item, area, null);
-            if (!Skip())
-            {
-                BlockLayout.Layout(child, area, null, context, formattingRoot: true, contentWidth: contentWidth);
+            if (ItemLayout.Run(child, new(area, null, contentWidth), context, measure: true, canSkip: true))
                 item.LaidOut = true;
-            }
             item.LaidOutWidth = contentWidth;
             float outer = child.Height + child.Margin.Vertical;
             item.MinContent[Rows] = outer;
@@ -1399,23 +1396,15 @@ internal static class GridLayout
             float? stretched = StretchedHeight(item, areaWidth, areaHeight);
             bool same =
                 item.LaidOut
+                && !child.IsStale
                 && item.LaidOutWidth == contentWidth
                 && (
                     child.LessLegend(stretched) is not { } content
                     || child.Height == content + child.Border.Vertical + child.Padding.Vertical
                 )
                 && !DependsOnHeight(child);
-            if (!same && !Skip())
-                BlockLayout.Layout(
-                    child,
-                    areaWidth,
-                    areaHeight,
-                    context,
-                    formattingRoot: true,
-                    contentWidth: contentWidth,
-                    contentHeight: stretched
-                );
-            else if (stretched is not null)
+            var sizes = new ItemLayout.Sizes(areaWidth, areaHeight, contentWidth, stretched);
+            if ((same || !ItemLayout.Run(child, sizes, context, measure: false, canSkip: true)) && stretched is not null)
                 child.DefiniteHeight = child.LessLegend(stretched);
             ComputedStyle style = child.Style;
             bool anonymous = child.IsAnonymous;
@@ -1508,14 +1497,6 @@ internal static class GridLayout
                 _ => 0,
             };
             return (offset + start.Value, start.Value, end.Value);
-        }
-
-        private bool Skip()
-        {
-            if (!context.OverBudget)
-                return false;
-            context.BudgetSpent = true;
-            return true;
         }
 
         // Whether a definite area height changes the item's layout: its own height, min-height or max-height, or one of

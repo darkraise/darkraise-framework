@@ -189,6 +189,11 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // anonymous block passes on its parent's.
     internal float? DefiniteHeight { get; set; }
 
+    // A flex or grid item's remembered layouts.
+    internal ItemLayout.Memory? Item { get; set; }
+
+    internal bool IsStale => Item is { IsStale: true };
+
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }
 

@@ -110,8 +110,7 @@ public sealed class GridLayoutTests
         Assert.NotNull(layout.BorderBox(document.GetElementById("last")!));
     }
 
-    // An item whose child's height is a percentage is laid out again at its area's height, and that child is a grid
-    // whose item is the same: without the budget the work doubles with each level.
+    // Past the budget items are not laid out again: they keep their boxes, and the page reports it.
     [Fact]
     public void Nested_grids_past_the_budget_finish_and_report_it()
     {
@@ -123,7 +122,7 @@ public sealed class GridLayoutTests
         for (int level = 0; level < depth; level++)
             html.Append("</div></div>");
         HtmlDocument document = HtmlDocument.Parse(html.Append("</div>").ToString());
-        DocumentLayout layout = WebUnitLayout.LoadDocument(document, maxBoxLayouts: 5_000);
+        DocumentLayout layout = WebUnitLayout.LoadDocument(document, maxBoxLayouts: 100);
         Assert.Contains(layout.Issues, issue => issue.Kind == LayoutIssueKind.LayoutBudget);
         Assert.NotNull(layout.BorderBox(document.GetElementById($"n{depth - 1}")!));
     }

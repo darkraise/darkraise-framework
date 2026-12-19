@@ -107,9 +107,12 @@ column's height, or the item's own height or basis, is definite. A container's b
 baseline-aligned item's, else its first item's, synthesized from the item's bottom border edge when it has none; an
 inline flex container sits on it. Its intrinsic widths sum its items' contributions on a row (the largest min-content
 one when it wraps) and take the largest on a column. An absolutely positioned child is placed from the content box's
-start (Chrome places it as the only item would be). Nested flex containers measure their items before placing them, so
-a pass counts its box layouts: past `LayoutLimits.MaxBoxLayouts` (500,000) flex layout stops measuring column items
-and relaying stretched ones, and `DocumentLayout.Issues` reports it, which keeps the work linear in the box count.
+start (Chrome places it as the only item would be).
+
+Flex and grid items are measured, then laid out at their used sizes, and the containers inside them do the same each
+time. `ItemLayout` keeps that from doubling the work with each level: an item remembers its last measure and the sizes
+its content is laid out at, and repeats neither. A pass also counts its box layouts: past `LayoutLimits.MaxBoxLayouts`
+(500,000) column items are not measured and stretched ones not laid out again, and `DocumentLayout.Issues` reports it.
 
 ## Grid layout
 
