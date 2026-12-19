@@ -9,6 +9,7 @@ public sealed class BlockUnitLayoutTests
     [InlineData("margins")]
     [InlineData("heights")]
     [InlineData("anonymous")]
+    [InlineData("inline-margins")]
     public void Unit_page_matches_Chrome(string page)
     {
         List<string> differences = WebUnitLayout.Compare($"units/block/{page}", "light-1280");

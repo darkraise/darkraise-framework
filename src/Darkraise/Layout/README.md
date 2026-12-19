@@ -15,8 +15,8 @@ The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at
 - `ILineBreaker` gives the break opportunities of a paragraph (`LineBreakKind`), before the CSS properties apply:
   layout applies `white-space`, `word-break`, `overflow-wrap` and `hyphens` itself, the same way for any breaker.
 - `SimpleLineBreaker` breaks after spaces, hyphens, slashes and dashes, around ideographs and atomic inlines (U+FFFC),
-  and after newlines, never inside an emoji sequence; it is not UAX #14. `FontFileTextMeasurer` measures from one font face's advances with no
-  shaping, exact for the box font the tests use.
+  and after newlines, never inside an emoji sequence; it is not UAX #14. `FontFileTextMeasurer` measures from one font
+  face's advances with no shaping, exact for the box font the tests use.
 
 ```csharp
 var measurer = new FontFileTextMeasurer(FontFile.Load(fontBytes).Faces[0]);
@@ -30,18 +30,17 @@ SimpleLineBreaker.Instance.FindBreaks("ab cd", breaks);
 ## Block and inline layout
 
 Internal: `BoxTreeBuilder` makes the box tree (anonymous blocks around inline content among blocks, `display:
-contents` and `none`, `::before` and `::after` with string content, a block inside an inline kept in its line);
-`BlockLayout` lays out widths, heights, `aspect-ratio` and collapsing margins, and its `ContentWidth` resolves
-`min-content`, `max-content` and `fit-content` widths for flex items, grid items and positioned boxes too (as a height
-they are the content height; on `min-height`, `max-height` and replaced boxes they do nothing); `InlineContent`
-processes white space,
-`text-transform`, letter and word spacing and break opportunities; `InlineLayout` breaks lines, places inline boxes,
-inline blocks and text, aligns them (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and
-`-webkit-line-clamp` ellipses; `DocumentLayout` answers each element's border box and line count. Rules taken from
-Chrome: ascent and descent round to whole pixels and a normal line height is their sum; every text fragment is 1/64 px
-wider than its glyphs, so two fragments that fill a line exactly do not fit; a break after spaces follows the
-`white-space` of the character before them. The unit pages under `tests/assets/verification/webview/units/` hold
-Chrome's boxes for these features.
+contents` and `none`, `::before` and `::after` with string content, a block inside an inline kept on a line of its
+own, its margins collapsing as a block-level child's do); `BlockLayout` lays out widths, heights, `aspect-ratio` and
+collapsing margins, and its `ContentWidth` resolves `min-content`, `max-content` and `fit-content` widths for flex
+items, grid items and positioned boxes too (as a height they are the content height; on `min-height`, `max-height` and
+replaced boxes they do nothing); `InlineContent` processes white space, `text-transform`, letter and word spacing and
+break opportunities; `InlineLayout` breaks lines, places inline boxes, inline blocks and text, aligns them
+(`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
+`DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent and descent round
+to whole pixels and a normal line height is their sum; every text fragment is 1/64 px wider than its glyphs, so two
+fragments that fill a line exactly do not fit; a break after spaces follows the `white-space` of the character before
+them. The unit pages under `tests/assets/verification/webview/units/` hold Chrome's boxes for these features.
 
 ## Replaced elements, lists and positioning
 
@@ -53,17 +52,18 @@ fallback content while scripts do not run. Fields take Chrome 150's sizes from t
 average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar wide and
 `rows` lines high, a select its widest option and 20 px; checkboxes and radios are 13x13, ranges 129x16, progress bars
 10em x 1em and meters 5em x 1em. A percentage width leaves a replaced element or field no min-content width, and a
-percentage `max-width` a replaced element, so a fluid image never widens its track or item; checkboxes, radios and ranges sit on their bottom border edge and text fields and
-selects on their text's baseline. Button inputs are inline blocks around their label. `ListMarkers` numbers list items
-(`ol` `start` and `reversed`, `li` `value`), formats `disc circle square decimal decimal-leading-zero lower-alpha
-upper-alpha lower-roman upper-roman none`, strings and `::marker` `content` (any other counter style counts in decimal
-and is reported), puts an inside marker first in the item's line and an outside one before its first line, where an
-item with no line gets one. `Positioning` runs after the flow: relative offsets, then absolutely positioned and fixed
-boxes in their containing blocks (the padding box of the nearest positioned ancestor, the viewport for fixed boxes)
-from the static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one
-starts the next line, as in Chrome. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root
-included, the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's
-recursion keeps a small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
+percentage `max-width` a replaced element, so a fluid image never widens its track or item; checkboxes, radios and
+ranges sit on their bottom border edge and text fields and selects on their text's baseline. Button inputs are inline
+blocks around their label. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
+circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman none`, strings and
+`::marker` `content` (any other counter style counts in decimal and is reported), puts an inside marker first in the
+item's line and an outside one before its first line, where an item with no line gets one. `Positioning` runs after
+the flow: relative offsets, then absolutely positioned and fixed boxes in their containing blocks (the padding box of
+the nearest positioned ancestor, the viewport for fixed boxes) from the static position the flow noted; a box that was
+inline-level keeps its place on its line and a block-level one starts the next line, as in Chrome. Content nested
+deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included, the parser's own cap) gets no box and is
+reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a small frame, so a tree at the limit lays
+out on a 512 KiB stack in Debug.
 
 ## Scroll containers and sticky positioning
 
@@ -89,28 +89,27 @@ its padding. `LayoutBox.StickyX` and `StickyY` keep the offsets for painting.
 ## Flex layout
 
 `display: flex` and `inline-flex` (CSS Flexbox 1). The box tree makes each child element a flex item and each run of
-inline content an anonymous one (a run of collapsible white space alone makes none), in order-modified document
-order, which painting follows too. `FlexLayout` takes the flex base size from `flex-basis` (the main size for `auto`,
-the content for `content` or a percentage of an indefinite size), clamps it by the min and max sizes with the
-automatic minimum size (§4.5: the min-content width on a row, the content height on a column, the specified size when
-smaller; a replaced item's natural size; none for scroll containers, text areas, list boxes, bars and fields with a
-percentage width), gathers lines (`flex-wrap`, `wrap-reverse`), grows and shrinks the items with
-§9.7's freezing loop, and lays each item out as a formatting context root at its used size. Lines take their items'
-largest cross size or, with `align-items: baseline` on a row, their largest ascent and descent; a single-line
-container's line takes the container's definite cross size. `align-content`, `justify-content` (`safe` and `unsafe`,
-`left` and `right`, `start` and `end` against the writing mode, `flex-start` and `flex-end` against the main axis),
-`align-self`, auto margins and `row-gap` and `column-gap` follow Box Alignment 3; a stretched item is laid out again at
-its stretched size when it changes or it holds a percentage height (its children's, and those inside its inline content),
-which then resolves against it. A column whose
-height is auto sizes itself from its items' hypothetical sizes and its min and max heights, and its items grow into
-that height; a percentage inside an item resolves against the item's height only when the column's height, or the item's
-own height or basis, is definite. A container's baseline is its first line's first baseline-aligned item's, else its first item's,
-synthesized from the item's bottom border edge when it has none; an inline flex container sits on it. Its intrinsic
-widths sum its items' contributions on a row (the largest min-content one when it wraps) and take the largest on a
-column. An absolutely positioned child is placed from the content box's start (Chrome places it as the only item
-would be). Nested flex containers measure their items before placing them, so a pass counts its box layouts: past
-`LayoutLimits.MaxBoxLayouts` (500,000) flex layout stops measuring column items and relaying stretched ones, and
-`DocumentLayout.Issues` reports it, which keeps the work linear in the box count.
+inline content an anonymous one (a run of collapsible white space alone makes none), in order-modified document order,
+which painting follows too. `FlexLayout` takes the flex base size from `flex-basis` (the main size for `auto`, the
+content for `content` or a percentage of an indefinite size), clamps it by the min and max sizes with the automatic
+minimum size (§4.5: the min-content width on a row, the content height on a column, the specified size when smaller; a
+replaced item's natural size; none for scroll containers, text areas, list boxes, bars and fields with a percentage
+width), gathers lines (`flex-wrap`, `wrap-reverse`), grows and shrinks the items with §9.7's freezing loop, and lays
+each item out as a formatting context root at its used size. Lines take their items' largest cross size or, with
+`align-items: baseline` on a row, their largest ascent and descent; a single-line container's line takes the
+container's definite cross size. `align-content`, `justify-content` (`safe` and `unsafe`, `left` and `right`, `start`
+and `end` against the writing mode, `flex-start` and `flex-end` against the main axis), `align-self`, auto margins and
+`row-gap` and `column-gap` follow Box Alignment 3; a stretched item is laid out again at its stretched size when it
+changes or it holds a percentage height (its children's, and those inside its inline content), which then resolves
+against it. A column whose height is auto sizes itself from its items' hypothetical sizes and its min and max heights,
+and its items grow into that height; a percentage inside an item resolves against the item's height only when the
+column's height, or the item's own height or basis, is definite. A container's baseline is its first line's first
+baseline-aligned item's, else its first item's, synthesized from the item's bottom border edge when it has none; an
+inline flex container sits on it. Its intrinsic widths sum its items' contributions on a row (the largest min-content
+one when it wraps) and take the largest on a column. An absolutely positioned child is placed from the content box's
+start (Chrome places it as the only item would be). Nested flex containers measure their items before placing them, so
+a pass counts its box layouts: past `LayoutLimits.MaxBoxLayouts` (500,000) flex layout stops measuring column items
+and relaying stretched ones, and `DocumentLayout.Issues` reports it, which keeps the work linear in the box count.
 
 ## Grid layout
 
@@ -123,19 +122,18 @@ after it take `grid-auto-columns` and `-rows` in turn. Placement resolves number
 algorithm (§12) runs on the columns at the content width and then on the rows, each item laid out at its area's width
 for its height: fixed, `auto`, `min-content`, `max-content`, `fit-content()` and `minmax()` tracks take their items'
 contributions (the automatic minimum for `auto` minimums), spanning items distribute what they need over their tracks
-in order of span, free space grows the tracks to their limits, `fr` tracks share what is left (a flexible track
-larger than its share becomes inflexible), and auto tracks stretch under `normal` content alignment. An auto height
-sizes the rows in an indefinite height, and again in the min or max height when that clamps it, so a `1fr` row or auto
-rows fill a `min-height`. `justify-content` and `align-content` place the tracks; `justify-self` and `align-self` (from
+in order of span, free space grows the tracks to their limits, `fr` tracks share what is left (a flexible track larger
+than its share becomes inflexible), and auto tracks stretch under `normal` content alignment. An auto height sizes the
+rows in an indefinite height, and again in the min or max height when that clamps it, so a `1fr` row or auto rows fill
+a `min-height`. `justify-content` and `align-content` place the tracks; `justify-self` and `align-self` (from
 `justify-items` and `align-items`, `legacy` read as its side) place each item in its area, stretching auto sizes of
 non-replaced items under `normal`, with auto margins first, where an item with an `aspect-ratio` takes its other size
-from the one that is set or stretched; `align-self: baseline` aligns the first baselines of a
-row's items and grows the row by the shift. The container's baseline is its first item in row-major order's. Its
-intrinsic widths are its columns sized under a min-content and a max-content constraint. Lines past
-`LayoutLimits.MaxGridTracks` (10,000 tracks on each axis) are clamped to it, auto-placement jumps past the areas it
-meets, and items measured and laid out again count against the pass's box layout budget as flex items do. An
-absolutely positioned child is placed from the content box's start, and its containing block is the container's
-padding box, never a grid area.
+from the one that is set or stretched; `align-self: baseline` aligns the first baselines of a row's items and grows
+the row by the shift. The container's baseline is its first item in row-major order's. Its intrinsic widths are its
+columns sized under a min-content and a max-content constraint. Lines past `LayoutLimits.MaxGridTracks` (10,000 tracks
+on each axis) are clamped to it, auto-placement jumps past the areas it meets, and items measured and laid out again
+count against the pass's box layout budget as flex items do. An absolutely positioned child is placed from the content
+box's start, and its containing block is the container's padding box, never a grid area.
 
 ## Tables, fieldsets and details
 

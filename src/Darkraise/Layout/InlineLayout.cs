@@ -25,8 +25,23 @@ internal static class InlineLayout
     }
 
     // Lays out the container's lines in a content box this wide, and this high when definite; returns the content height.
-    internal static float Layout(LayoutBox container, float width, float? height, LayoutContext context) =>
-        new Formatter(container, ContentOf(container, context), width, height, context).Run();
+    // A block inside an inline collapses its margins as a block-level child does: with the blocks beside it, and out of
+    // the container (into top where it may, and pending, what is left at the end).
+    internal static float Layout(
+        LayoutBox container,
+        float width,
+        float? height,
+        bool canCollapseTop,
+        ref MarginSet top,
+        out bool allThrough,
+        out MarginSet pending,
+        LayoutContext context
+    )
+    {
+        var formatter = new Formatter(container, ContentOf(container, context), width, height, context);
+        formatter.LayoutItems();
+        return formatter.LayoutLines(canCollapseTop, ref top, out allThrough, out pending);
+    }
 
     internal static (float Min, float Max) Intrinsic(LayoutBox container, LayoutContext context)
     {
@@ -203,16 +218,13 @@ internal static class InlineLayout
         private readonly List<Entry> _entries = [];
         private readonly FontInfo _rootFont = context.FontOf(container.Style);
 
-        // The items' own layout (atomic inlines and blocks in inlines recurse into BlockLayout), then the lines: two
-        // steps, so that a deep tree's levels hold only this frame while the recursion runs.
-        internal float Run()
-        {
-            LayoutItems();
-            return LayoutLines();
-        }
+        // The margins of the blocks inside inlines, by item; null without one.
+        private Dictionary<int, CollapsedMargins>? _blockMargins;
 
+        // The items' own layout: atomic inlines and blocks in inlines recurse into BlockLayout. Apart from the lines, so
+        // that a deep tree's levels hold only this frame while the recursion runs.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private void LayoutItems()
+        internal void LayoutItems()
         {
             for (int i = 0; i < content.Items.Count; i++)
             {
@@ -235,7 +247,7 @@ internal static class InlineLayout
                         _advance[item.Start] = item.Box.Width + item.Box.Margin.Horizontal;
                         break;
                     case InlineItemKind.BlockInInline:
-                        BlockLayout.Layout(item.Box, width, height, context);
+                        (_blockMargins ??= [])[i] = BlockLayout.Layout(item.Box, width, height, context);
                         _advance[item.Start] = width;
                         break;
                 }
@@ -243,7 +255,7 @@ internal static class InlineLayout
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private float LayoutLines()
+        internal float LayoutLines(bool canCollapseTop, ref MarginSet top, out bool allThrough, out MarginSet pending)
         {
             var events = content.Events;
             ComputedStyle style = container.Style;
@@ -254,15 +266,40 @@ internal static class InlineLayout
             float y = 0;
             float? clampHeight = null;
             bool indentNext = true;
+            // While set, the margins met still leave the container through its top.
+            bool leavesTop = canCollapseTop;
+            allThrough = true;
+            pending = default;
             int ev = 0;
             while (ev < events.Length)
             {
                 float lineIndent = indentNext ? indent : 0;
                 int end = FindEnd(ev, width - lineIndent);
                 bool forced = EndsWithForcedBreak(end);
-                LineBox line = Place(ev, end, lineIndent, isLast: end == events.Length - 1, forced, y);
+                CollapsedMargins? block = BlockMargins(ev, end);
+                MarginSet before = pending;
+                if (block is { } blockTop)
+                    before.Add(blockTop.Top);
+                float at = leavesTop ? y : y + before.Value;
+                LineBox line = Place(ev, end, lineIndent, isLast: end == events.Length - 1, forced, at, out bool blank);
                 lines.Add(line);
-                y += line.Height;
+                if (block is { Through: true } through)
+                {
+                    pending = before;
+                    pending.Add(through.Bottom);
+                }
+                else if (!blank)
+                {
+                    if (leavesTop)
+                        top.Add(before);
+                    leavesTop = false;
+                    pending = block?.Bottom ?? default;
+                    y = at + line.Height;
+                    allThrough &=
+                        block is null && line.Height == 0 && !line.Fragments.Exists(f => f.Kind == LineFragmentKind.Atomic);
+                    // A scroller reaches the margin of its last block, as it does among block-level children.
+                    line.Height += Math.Max(0, pending.Value);
+                }
                 ev = end + 1;
                 indentNext = eachLine && forced;
                 if (clamp > 0 && lines.Count == clamp && ev < events.Length && clampHeight is null)
@@ -277,7 +314,25 @@ internal static class InlineLayout
                 foreach (LineBox line in lines)
                     if (line.EllipsisAt < 0 && line.Left + line.ContentWidth > width + Epsilon)
                         SetEllipsis(line, force: false);
-            return clampHeight ?? y;
+            if (leavesTop)
+            {
+                top.Add(pending);
+                pending = default;
+            }
+            if (clampHeight is not null)
+                pending = default;
+            return clampHeight ?? Math.Max(0, y);
+        }
+
+        // The margins of the block inside an inline a line holds; null for a line of text.
+        private CollapsedMargins? BlockMargins(int start, int end)
+        {
+            if (_blockMargins is null)
+                return null;
+            for (int e = end; e >= start; e--)
+                if (content.Events[e].Char >= 0)
+                    return _blockMargins.TryGetValue(content.Events[e].Item, out CollapsedMargins margins) ? margins : null;
+            return null;
         }
 
         private bool EndsWithForcedBreak(int end)
@@ -373,7 +428,8 @@ internal static class InlineLayout
 
         private float Hyphen(int c) => context.AdvanceOf(context.FontOf(StyleAt(c)), "\u2010");
 
-        private LineBox Place(int start, int end, float indent, bool isLast, bool forced, float y)
+        // Places a line's content at a distance from the content box's top; blank when it holds none, or white space alone.
+        private LineBox Place(int start, int end, float indent, bool isLast, bool forced, float y, out bool blank)
         {
             var events = content.Events;
             // Collapsible spaces at the line's start and end go away; preserved ones at its end hang.
@@ -575,18 +631,18 @@ internal static class InlineLayout
             }
 
             bool empty = !hasContent && objects.Count == 0 && blockInInline is null;
+            blank = empty;
             float lineTop = container.ContentTop + y;
             if (blockInInline is not null)
             {
-                SetStaticPositions(outOfFlow, lineTop, blockInInline.Height + blockInInline.Margin.Vertical);
-                float outer = blockInInline.Height + blockInInline.Margin.Vertical;
+                SetStaticPositions(outOfFlow, lineTop, blockInInline.Height);
                 blockInInline.X = container.ContentLeft + blockInInline.Margin.Left;
-                blockInInline.Y = lineTop + blockInInline.Margin.Top;
+                blockInInline.Y = lineTop;
                 line.Top = lineTop;
-                line.Height = outer;
-                line.Baseline = lineTop + outer;
+                line.Height = blockInInline.Height;
+                line.Baseline = lineTop + blockInInline.Height;
                 for (int i = 1; i < _entries.Count; i++)
-                    _entries[i].Box.Fragments!.Add(new LayoutRect(container.ContentLeft, lineTop, width, outer));
+                    _entries[i].Box.Fragments!.Add(new LayoutRect(container.ContentLeft, lineTop, width, blockInInline.Height));
                 return line;
             }
 

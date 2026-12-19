@@ -94,8 +94,16 @@ internal static class BlockLayout
         bool through;
         if (box.ChildrenInline)
         {
-            content = InlineLayout.Layout(box, sizing.Used, sizing.Definite ?? (box.IsAnonymous ? cbHeight : null), context);
-            through = LinesCollapseThrough(box);
+            content = InlineLayout.Layout(
+                box,
+                sizing.Used,
+                sizing.Definite ?? (box.IsAnonymous ? cbHeight : null),
+                sizing.CanCollapseTop,
+                ref top,
+                out through,
+                out pending,
+                context
+            );
         }
         else if (box.Part == TablePart.Table && box.Table is not null)
         {
@@ -282,15 +290,6 @@ internal static class BlockLayout
         box.Padding = box.Padding with { Top = box.Padding.Top + space - border };
         sizing.BpHeight += space - border;
         sizing.CanCollapseTop = false;
-    }
-
-    private static bool LinesCollapseThrough(LayoutBox box)
-    {
-        if (box.Lines is null)
-            return true;
-        if (!box.Lines.TrueForAll(line => line.Height == 0))
-            return false;
-        return !box.Lines.Exists(line => line.Fragments.Exists(f => f.Kind == LineFragmentKind.Atomic));
     }
 
     // The height, the bottom margins and whether the margins collapse through the box, once its content is laid out.

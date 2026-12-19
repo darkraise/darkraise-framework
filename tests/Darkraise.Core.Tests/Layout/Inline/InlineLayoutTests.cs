@@ -146,4 +146,17 @@ public sealed class InlineLayoutTests
             Assert.Equal(16, layout.BorderBox(document.GetElementById("f")!)!.Value.Height);
         }
     }
+
+    // Chrome's height of a block holding text, an inline with these blocks, and text.
+    [Theory]
+    [InlineData("<div style='margin:20px 0'></div>", 52)]
+    [InlineData("<div style='margin:20px 0'></div><div style='margin:30px 0'>x</div>", 108)]
+    [InlineData("<div style='margin:-5px 0 10px'>x</div><div style='margin:-4px 0'>x</div>", 61)]
+    public void Blocks_in_an_inline_collapse_their_margins_and_an_empty_ones_collapse_through_it(string blocks, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=c>t<span style='padding:0 5px'>{blocks}</span>u</div>"
+        );
+        Assert.Equal(height, layout.BorderBox(document.GetElementById("c")!)!.Value.Height);
+    }
 }
