@@ -1056,8 +1056,13 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
         Assert.Contains("47", stoppedLine, StringComparison.Ordinal);
         Assert.Contains("21", stoppedLine, StringComparison.Ordinal);
         Assert.Contains("budget", stoppedLine, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(GitRunStopReason.Budget, Assert.Single(observer.Completed, run => run.Cancelled).StopReason);
-        Assert.Equal(GitRunStopReason.None, Assert.Single(observer.Completed, run => !run.Cancelled).StopReason);
+        // Cancelled is true only when git was still running at the stop, and git can write this small diff and exit
+        // before the page stops reading, so the stopped run is found by its stop reason.
+        Assert.Equal(
+            GitRunStopReason.Budget,
+            Assert.Single(observer.Completed, run => run.StopReason != GitRunStopReason.None).StopReason
+        );
+        Assert.False(Assert.Single(observer.Completed, run => run.StopReason == GitRunStopReason.None).Cancelled);
     }
 
     [Fact]
