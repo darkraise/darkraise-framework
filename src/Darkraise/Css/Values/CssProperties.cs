@@ -82,6 +82,11 @@ internal static class CssProperties
         "touch-action",
     };
 
+    /// <summary>Whether a property is read and has no effect, as itself or as one of Chrome's aliases of it.</summary>
+    internal static bool IsIgnored(string name) =>
+        Ignored.Contains(name)
+        || (name.StartsWith("-webkit-transition", StringComparison.Ordinal) && Ignored.Contains(name["-webkit-".Length..]));
+
     internal static IReadOnlyList<CssProperty> Longhands => LonghandList;
 
     internal static IEnumerable<string> Names => ByName.Keys;
@@ -162,9 +167,13 @@ internal static class CssProperties
             S.Border(2)
         );
         A("border-block-start", "border-top");
+        A("-webkit-border-before", "border-top");
         A("border-block-end", "border-bottom");
+        A("-webkit-border-after", "border-bottom");
         A("border-inline-start", "border-left");
+        A("-webkit-border-start", "border-left");
         A("border-inline-end", "border-right");
+        A("-webkit-border-end", "border-right");
 
         foreach (string corner in Corners)
             L($"border-{corner}-radius", false, "0", G.Radius);
@@ -411,7 +420,55 @@ internal static class CssProperties
             ],
             S.Animation
         );
+
+        foreach (string name in WebkitAliases)
+            A("-webkit-" + name, name);
     }
+
+    // The subset's properties Chrome 150 also takes with a -webkit- prefix; Logical adds the old logical names. Chrome
+    // ignores every other prefixed name of them, as it does all of -moz-, -ms- and -o-.
+    private static readonly string[] WebkitAliases =
+    [
+        "align-content",
+        "align-items",
+        "align-self",
+        "animation",
+        "animation-delay",
+        "animation-direction",
+        "animation-duration",
+        "animation-fill-mode",
+        "animation-iteration-count",
+        "animation-name",
+        "animation-play-state",
+        "animation-timing-function",
+        "appearance",
+        "background-clip",
+        "background-origin",
+        "background-size",
+        "border-bottom-left-radius",
+        "border-bottom-right-radius",
+        "border-radius",
+        "border-top-left-radius",
+        "border-top-right-radius",
+        "box-shadow",
+        "box-sizing",
+        "clip-path",
+        "column-gap",
+        "flex",
+        "flex-basis",
+        "flex-direction",
+        "flex-flow",
+        "flex-grow",
+        "flex-shrink",
+        "flex-wrap",
+        "font-feature-settings",
+        "justify-content",
+        "opacity",
+        "order",
+        "transform",
+        "transform-origin",
+        "user-select",
+    ];
 
     private static readonly string[] PhysicalSides = ["top", "right", "bottom", "left"];
     private static readonly string[] Corners = ["top-left", "top-right", "bottom-right", "bottom-left"];
@@ -453,21 +510,19 @@ internal static class CssProperties
             [pattern.Replace("{0}", "left", StringComparison.Ordinal), pattern.Replace("{0}", "right", StringComparison.Ordinal)],
             S.Pair(grammar)
         );
-        A(
-            pattern.Replace("{0}", "block-start", StringComparison.Ordinal),
-            pattern.Replace("{0}", "top", StringComparison.Ordinal)
-        );
-        A(
-            pattern.Replace("{0}", "block-end", StringComparison.Ordinal),
-            pattern.Replace("{0}", "bottom", StringComparison.Ordinal)
-        );
-        A(
-            pattern.Replace("{0}", "inline-start", StringComparison.Ordinal),
-            pattern.Replace("{0}", "left", StringComparison.Ordinal)
-        );
-        A(
-            pattern.Replace("{0}", "inline-end", StringComparison.Ordinal),
-            pattern.Replace("{0}", "right", StringComparison.Ordinal)
-        );
+        foreach (
+            (string logical, string webkit, string physical) in (ReadOnlySpan<(string, string, string)>)
+                [
+                    ("block-start", "before", "top"),
+                    ("block-end", "after", "bottom"),
+                    ("inline-start", "start", "left"),
+                    ("inline-end", "end", "right"),
+                ]
+        )
+        {
+            string target = pattern.Replace("{0}", physical, StringComparison.Ordinal);
+            A(pattern.Replace("{0}", logical, StringComparison.Ordinal), target);
+            A("-webkit-" + pattern.Replace("{0}", webkit, StringComparison.Ordinal), target);
+        }
     }
 }

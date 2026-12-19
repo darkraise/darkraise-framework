@@ -156,7 +156,7 @@ public sealed class CssGrammarTests
     [InlineData("transition", "all 0.2s", "Ignored")]
     [InlineData("will-change", "anything at all", "Ignored")]
     [InlineData("float", "left", "Unknown")]
-    [InlineData("-webkit-transform", "none", "Unknown")]
+    [InlineData("-moz-transform", "none", "Unknown")]
     [InlineData("color", "var(--accent)", "NeedsSubstitution")]
     [InlineData("margin", "0 calc(var(--gap) * 2)", "NeedsSubstitution")]
     [InlineData("width", "", "Invalid")]

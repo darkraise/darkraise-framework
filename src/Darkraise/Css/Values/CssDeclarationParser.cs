@@ -50,7 +50,7 @@ internal static class CssDeclarationParser
     {
         if (name.StartsWith("--", StringComparison.Ordinal))
             return new CssParsedDeclaration(CssDeclarationStatus.Custom, null, []);
-        if (CssProperties.Ignored.Contains(name))
+        if (CssProperties.IsIgnored(name))
             return new CssParsedDeclaration(CssDeclarationStatus.Ignored, null, []);
         if (CssProperties.Find(name) is not { } property)
             return new CssParsedDeclaration(CssDeclarationStatus.Unknown, null, []);

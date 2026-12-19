@@ -274,7 +274,7 @@ public sealed class CssCascadeEngineTests
         (HtmlDocument document, StyleEngine engine) = Load(
             """
             <style>
-            a { color: red; flot: left; filter: blur(2px); transition: color 1s; -webkit-transform: none; width: -5px }
+            a { color: red; flot: left; filter: blur(2px); transition: color 1s; -moz-transform: none; transform: none; width: -5px }
             @layer base { a { color: blue } }
             @media print { a { color: green } }
             @page { margin: 0 }
@@ -293,7 +293,7 @@ public sealed class CssCascadeEngineTests
                 "NotShown UnknownProperty flot",
                 "NotShown UnknownProperty filter",
                 "Ignored IgnoredProperty transition",
-                "Ignored VendorPrefixed -webkit-transform",
+                "Ignored VendorPrefixed -moz-transform",
                 "NotShown UnsupportedValue width: -5px",
                 "NotShown UnsupportedAtRule @layer",
                 "Ignored IgnoredAtRule @media print",
@@ -365,6 +365,28 @@ public sealed class CssCascadeEngineTests
                 + $"#a {{ opacity: 0; {declarations} }}</style><div id=a></div>"
         );
         Assert.Equal(opacity, Value(engine, document, "a", "opacity"));
+    }
+
+    // The names Chrome 150 aliases; it ignores the -moz-, -ms- and -o- ones.
+    [Theory]
+    [InlineData("-webkit-background-clip: text", "background-clip", "text")]
+    [InlineData("-webkit-user-select: none", "user-select", "none")]
+    [InlineData("-webkit-margin-start: 3px", "margin-left", "3px")]
+    [InlineData("-webkit-flex: 2", "flex-grow", "2")]
+    [InlineData("user-select: none; -webkit-user-select: text", "user-select", "text")]
+    [InlineData("-webkit-transition: none", null, "Ignored IgnoredProperty -webkit-transition")]
+    [InlineData("-moz-user-select: none", null, "NotShown UnknownProperty -moz-user-select")]
+    [InlineData("-moz-user-select: none; user-select: none", null, "Ignored VendorPrefixed -moz-user-select")]
+    [InlineData("-webkit-box-align: center", null, "NotShown UnknownProperty -webkit-box-align")]
+    public void Prefixed_properties_apply_as_Chromes_aliases_or_are_reported(string css, string? property, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<style>#a {{ {css} }}</style><div id=a></div>");
+        if (property is not null)
+            Assert.Equal(expected, Value(engine, document, "a", property));
+        Assert.Equal(
+            property is null ? [expected] : [],
+            engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject}").ToArray()
+        );
     }
 
     [Fact]

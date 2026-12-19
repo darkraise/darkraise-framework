@@ -201,6 +201,8 @@ internal static class CssChromeVerdicts
         ("stroke-width", "-2", false),
         ("stroke-width", "calc(1 + 1)", true),
         ("stroke-width", "5%", true),
+        ("-webkit-user-select", "none", true),
+        ("-webkit-background-clip", "text", true),
         ("grid-auto-flow", "column dense", true),
         ("grid-auto-flow", "dense", true),
         ("grid-auto-flow", "row column", false),

@@ -513,6 +513,7 @@ internal static class DeclarationReader
         if (declarations.Count == 0)
             return DeclarationBlock.Empty;
         var items = new List<CascadeDeclaration>(declarations.Count);
+        HashSet<string>? names = null;
         foreach (CssDeclaration declaration in declarations)
         {
             // Keyframes ignore !important declarations and the animation properties (CSS Animations §4).
@@ -522,8 +523,14 @@ internal static class DeclarationReader
             switch (parsed.Status)
             {
                 case CssDeclarationStatus.Unknown:
-                    report?.Invoke(
-                        IsVendorPrefixed(declaration.Name) ? CssIssueKind.VendorPrefixed : CssIssueKind.UnknownProperty,
+                    if (report is null)
+                        continue;
+                    // D4: a prefixed duplicate of a supported property the block also declares changes nothing.
+                    bool duplicate =
+                        SupportedUnprefixed(declaration.Name) is { } unprefixed
+                        && (names ??= [.. declarations.Select(d => d.Name)]).Contains(unprefixed);
+                    report(
+                        duplicate ? CssIssueKind.VendorPrefixed : CssIssueKind.UnknownProperty,
                         declaration.Name,
                         declaration.Position
                     );
@@ -552,14 +559,17 @@ internal static class DeclarationReader
         return new DeclarationBlock(items);
     }
 
-    private static bool IsVendorPrefixed(string name)
+    // The property a vendor-prefixed name is a form of, when the subset has it.
+    private static string? SupportedUnprefixed(string name)
     {
         foreach (string prefix in (ReadOnlySpan<string>)["-webkit-", "-moz-", "-ms-", "-o-"])
             if (name.StartsWith(prefix, StringComparison.Ordinal))
             {
                 string unprefixed = name[prefix.Length..];
-                return CssProperties.Find(unprefixed) is not null || CssProperties.Ignored.Contains(unprefixed);
+                return CssProperties.Find(unprefixed) is not null || CssProperties.Ignored.Contains(unprefixed)
+                    ? unprefixed
+                    : null;
             }
-        return false;
+        return null;
     }
 }
