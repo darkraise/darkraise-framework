@@ -157,8 +157,8 @@ neither painted nor hit.
 
 `Darkraise.Layout.Painting` holds what a frame draws: a `DisplayList` of `DisplayItem`s in CSS 2.1 Appendix E's
 painting order, at the current scroll offsets. Each stacking context paints its background and border, its negative
-z-index layers, its in-flow blocks' backgrounds and borders, its inline content (text runs, inline boxes, inline blocks
-and replaced content, each atomically), its positioned boxes and zero z-index layers in tree order, its positive
+z-index layers, its in-flow blocks' backgrounds and borders, its inline content (text runs, inline boxes, inline blocks,
+replaced content, and flex and grid items, each atomically), its positioned boxes and zero z-index layers in tree order, its positive
 z-index layers, and last its outlines. A stacking context comes from the root, a positioned box with a z-index, a fixed
 or sticky box, `opacity` below 1, a `transform` (or `translate`, `rotate`, `scale`), `clip-path`, or a z-index on a
 flex or grid item. Groups (`PushClipItem`, `PushScrollItem`, `PushOpacityItem`, `PushTransformItem`) open around what

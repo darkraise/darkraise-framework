@@ -383,7 +383,7 @@ internal sealed class DisplayListBuilder
 
     private void PaintBlocks(LayoutBox box)
     {
-        if (box.ChildrenInline)
+        if (box.ChildrenInline || box.HasItems)
             return;
         if (box.Table is { } grid)
         {
@@ -447,6 +447,11 @@ internal sealed class DisplayListBuilder
             {
                 if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
                     continue;
+                if (box.HasItems)
+                {
+                    PaintAtomic(child);
+                    continue;
+                }
                 bool clipped = PushOverflowClip(child);
                 PaintContent(child);
                 if (clipped)
@@ -455,8 +460,8 @@ internal sealed class DisplayListBuilder
         _textBacking = outerBacking;
     }
 
-    // An inline block, replaced element or block inside an inline: painted as if it made a stacking context, its
-    // positioned descendants left to theirs.
+    // An inline block, replaced element, flex or grid item, or block inside an inline: painted as if it made a stacking
+    // context, its positioned descendants left to theirs.
     private void PaintAtomic(LayoutBox box)
     {
         if (IsLayer(box))
