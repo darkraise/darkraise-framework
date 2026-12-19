@@ -36,6 +36,9 @@ internal sealed class DisplayListBuilder
         ReferenceEqualityComparer.Instance
     );
 
+    // The atomic inlines an ellipsis hides, of the containers in _texts.
+    private readonly HashSet<LayoutBox> _afterEllipsis = new(ReferenceEqualityComparer.Instance);
+
     // What the background-clip: text backgrounds around the content being painted show through its letters, as one
     // colour: transparent outside them.
     private DisplayColor _textBacking;
@@ -900,7 +903,8 @@ internal sealed class DisplayListBuilder
                     PaintInlineBox(container, child, element);
                     break;
                 case BoxKind.Atomic:
-                    if (!AfterEllipsis(container, child))
+                    TextsOf(container);
+                    if (!_afterEllipsis.Contains(child))
                         PaintAtomic(child);
                     break;
                 case BoxKind.Block:
@@ -937,7 +941,7 @@ internal sealed class DisplayListBuilder
         _textBacking = outerBacking;
     }
 
-    // The fragments of the container's lines, by the text box they belong to.
+    // The fragments of the container's lines, by the text box they belong to; notes the atomic inlines an ellipsis hides.
     private Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>> TextsOf(LayoutBox container)
     {
         if (_texts.TryGetValue(container, out var map))
@@ -947,26 +951,17 @@ internal sealed class DisplayListBuilder
         foreach (LineFragment fragment in line.Fragments)
         {
             if (fragment.Kind == LineFragmentKind.Atomic)
+            {
+                if (line.EllipsisAt >= 0 && fragment.Start >= line.EllipsisAt)
+                    _afterEllipsis.Add(fragment.Box);
                 continue;
+            }
             if (!map.TryGetValue(fragment.Box, out var list))
                 map[fragment.Box] = list = [];
             list.Add((line, fragment));
         }
         _texts[container] = map;
         return map;
-    }
-
-    private static bool AfterEllipsis(LayoutBox container, LayoutBox atomic)
-    {
-        foreach (LineBox line in container.Lines ?? [])
-        {
-            if (line.EllipsisAt < 0)
-                continue;
-            foreach (LineFragment fragment in line.Fragments)
-                if (fragment.Kind == LineFragmentKind.Atomic && ReferenceEquals(fragment.Box, atomic))
-                    return fragment.Start >= line.EllipsisAt;
-        }
-        return false;
     }
 
     private void PaintText(LayoutBox container, LayoutBox box, HtmlElement? parent)

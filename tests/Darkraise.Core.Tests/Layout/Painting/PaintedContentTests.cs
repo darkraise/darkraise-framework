@@ -206,6 +206,7 @@ public sealed class PaintedContentTests
         Assert.Equal(13, check.Bounds.Width);
         Assert.Equal(FormFieldKind.TextField, Paint.Single<FormFieldItem>(list, "t").Kind);
     }
+
     // Letters are not clipped out of a background: text that would let it through takes its average colour instead.
     [Theory]
     [InlineData("background:linear-gradient(red, blue);color:transparent", 0.5f, 0, 0.5f, 1)]
@@ -261,4 +262,24 @@ public sealed class PaintedContentTests
         Assert.Equal(expected.A, actual.A, 0.003f);
     }
 
+    // Each inline block asks whether the ellipsis hides it; reading the line for each would take minutes here.
+    [Fact]
+    public void Inline_blocks_after_an_ellipsis_are_hidden_however_many()
+    {
+        (_, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>i { display: inline-block; width: 10px; height: 10px; background: red }</style>"
+                + "<p style='width:50px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'><i></i>abcd<i></i></p>"
+        );
+        LayoutBox line = layout.Root!;
+        while (!line.ChildrenInline)
+            line = line.Children[^1];
+        LineFragment last = line.Lines![0].Fragments[^1];
+        for (int i = 0; i < 200_000; i++)
+        {
+            var box = new LayoutBox(BoxKind.Atomic, last.Box.Style, last.Box.Element);
+            line.Children.Add(box);
+            line.Lines[0].Fragments.Add(last with { Box = box });
+        }
+        Assert.Single(layout.Paint().Items.OfType<FillItem>(), fill => fill.Color == Red);
+    }
 }
