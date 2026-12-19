@@ -367,6 +367,24 @@ public sealed class CssCascadeEngineTests
         Assert.Equal(opacity, Value(engine, document, "a", "opacity"));
     }
 
+    [Fact]
+    public void Focus_moving_between_an_element_and_its_descendant_restyles_both()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>:focus { margin-top: 3px }</style><div id=card tabindex=0><button id=b>x</button></div>"
+        );
+        HtmlElement card = document.GetElementById("card")!;
+        HtmlElement button = document.GetElementById("b")!;
+        string[] Margins() => [Value(engine, document, "card", "margin-top"), Value(engine, document, "b", "margin-top")];
+
+        engine.SetFocused(card, visible: true);
+        Assert.Equal(["3px", "0px"], Margins());
+        engine.SetFocused(button, visible: true);
+        Assert.Equal(["0px", "3px"], Margins());
+        engine.SetFocused(card, visible: true);
+        Assert.Equal(["3px", "0px"], Margins());
+    }
+
     // The names Chrome 150 aliases; it ignores the -moz-, -ms- and -o- ones.
     [Theory]
     [InlineData("-webkit-background-clip: text", "background-clip", "text")]

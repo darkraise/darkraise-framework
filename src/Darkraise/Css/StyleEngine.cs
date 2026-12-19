@@ -215,7 +215,14 @@ public sealed class StyleEngine : IDisposable
             if (Context.Focused is { } focused)
                 MarkDirty(focused);
         }
-        ChangeState(Context.Focused, element, e => Context.Focused = e, chain: true);
+        HtmlElement? old = Context.Focused;
+        ChangeState(old, element, e => Context.Focused = e, chain: true);
+        // :focus matches the element alone, which the chain leaves out when the other one is inside it.
+        if (old is not null && element is not null && old != element)
+        {
+            MarkDirty(old);
+            MarkDirty(element);
+        }
     }
 
     internal void SetTarget(HtmlElement? element) => ChangeState(Context.Target, element, e => Context.Target = e, chain: false);
