@@ -77,9 +77,14 @@ internal sealed record WebViewerArguments(
                     return null;
             }
         }
-        if (pages.Count != 1)
+        if (pages.Count > 1)
         {
-            error = pages.Count == 0 ? "no page given" : "more than one page given";
+            error = "more than one page given";
+            return null;
+        }
+        if (pages.Count == 0 || string.IsNullOrWhiteSpace(pages[0]))
+        {
+            error = "no page given";
             return null;
         }
         return new WebViewerArguments(Path.GetFullPath(pages[0]), capture, width, height, scheme, font, scenario);

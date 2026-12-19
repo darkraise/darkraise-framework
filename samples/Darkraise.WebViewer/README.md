@@ -9,11 +9,11 @@ darkraise-webview PAGE.html
 darkraise-webview --capture OUT.png [--size WxH] [--color-scheme light|dark] [--font-override FONT.ttf] [--scenario FILE.json] PAGE.html
 ```
 
-No page, or more than one, prints the usage on stderr and exits 2.
+No page, an empty path, or more than one, prints the usage on stderr and exits 2.
 
 - The strip below the page counts the issues the page could not show; "Show" lists them, "Copy issues" copies them as
   `kind<TAB>message<TAB>location<TAB>count` lines. F5 reloads, Alt+Left returns to the previous page, Escape closes the
-  panel.
+  panel when the focus is in it or in the strip.
 - A clicked web address opens in the default browser, a local `.html` file in the same window; any other target is
   listed as an issue.
 - `--capture` shows the page alone (no strip) with a client area of `--size` (default 1280x800, at 100 % display

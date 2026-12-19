@@ -166,7 +166,10 @@ internal sealed class WebViewerView : LPC.DockPanel
         Page.Source = _path;
     }
 
-    /// <summary>Handles the viewer's keys: F5 reloads, Alt+Left goes back, Escape closes the panel. True when handled.</summary>
+    /// <summary>
+    /// Handles the viewer's keys: F5 reloads, Alt+Left goes back, Escape closes the panel when the focus is in it or in
+    /// the strip, whose button opened it. True when handled.
+    /// </summary>
     public bool HandleKey(KeyChord chord)
     {
         const int Escape = 0x1B,
@@ -183,7 +186,7 @@ internal sealed class WebViewerView : LPC.DockPanel
             Open(previous.Path);
             return true;
         }
-        if (chord.KeyCode == Escape && _panelOpen && !Page.IsFocused)
+        if (chord.KeyCode == Escape && _panelOpen && (HasFocus(_panel) || HasFocus(_strip)))
         {
             PanelOpen = false;
             HostWindow?.SetFocus(_toggle, focusVisible: true);
@@ -191,6 +194,9 @@ internal sealed class WebViewerView : LPC.DockPanel
         }
         return false;
     }
+
+    private static bool HasFocus(Control control) =>
+        control.IsFocused || control is ContainerControl container && container.Children.Any(HasFocus);
 
     /// <summary>Scrolls the panel to the first issue that matches.</summary>
     public void RevealIssue(Func<PageReportItem, bool> match)
@@ -232,6 +238,7 @@ internal sealed class WebViewerView : LPC.DockPanel
     private void OnLoaded()
     {
         _failed = false;
+        _viewerIssues.Clear();
         if (_restoreScroll is { } y)
         {
             _restoreScroll = null;
@@ -293,15 +300,12 @@ internal sealed class WebViewerView : LPC.DockPanel
             Open(file, fragment);
             return;
         }
-        _viewerIssues.Add(
-            new PageReportItem(
-                PageIssueSeverity.NotShown,
-                PageIssueKind.File,
-                $"Did not open {location}: only web addresses and local HTML files open",
-                null,
-                1
-            )
-        );
+        string message = $"Did not open {location}: only web addresses and local HTML files open";
+        int known = _viewerIssues.FindIndex(item => item.Message == message);
+        if (known >= 0)
+            _viewerIssues[known] = _viewerIssues[known] with { Count = _viewerIssues[known].Count + 1 };
+        else
+            _viewerIssues.Add(new PageReportItem(PageIssueSeverity.NotShown, PageIssueKind.File, message, null, 1));
         Refresh();
     }
 

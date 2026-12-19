@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Diagnostics;
 using Darkraise.Samples.WebViewer;
 using Darkraise.Web;
 using Darkraise.Win32UI.Controls;
@@ -36,7 +37,11 @@ internal static class WebViewerDemos
 
     private sealed class ViewerPage : LPC.StackPanel, ICaptureStates
     {
-        private readonly WebViewerView _viewer = new() { Height = 560 };
+        private readonly WebViewerView _viewer = new()
+        {
+            Height = 560,
+            OpenExternal = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(),
+        };
 
         public ViewerPage()
         {

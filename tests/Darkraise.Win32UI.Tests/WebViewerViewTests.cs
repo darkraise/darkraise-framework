@@ -38,6 +38,15 @@ public sealed class WebViewerViewTests : IDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void An_empty_page_argument_is_no_page(string page)
+    {
+        Assert.Null(WebViewerArguments.Parse([page], out string? error));
+        Assert.Equal("no page given", error);
+    }
+
     private static string PagePath(string name) => VerificationAssets.Path($"webview/pages/{name}");
 
     private void Open(string path, string? fragment = null)
@@ -140,9 +149,59 @@ public sealed class WebViewerViewTests : IDisposable
         );
 
         _view.PanelOpen = true;
-        Assert.True(_view.HandleKey(new KeyChord(0x1B, false, false, false)));
+        Find<Button>(_view, b => b.Text == "Hide").IsFocused = true;
+        Assert.True(_view.HandleKey(Escape));
         Assert.False(_view.PanelOpen);
-        Assert.False(_view.HandleKey(new KeyChord(0x1B, false, false, false)));
+        Assert.False(_view.HandleKey(Escape));
+    }
+
+    [Fact]
+    public void Escape_closes_the_panel_from_the_panel_and_its_strip_only()
+    {
+        Open(PagePath("network-refs.html"));
+        _view.PanelOpen = true;
+
+        Assert.False(_view.HandleKey(Escape));
+        _view.Page.IsFocused = true;
+        Assert.False(_view.HandleKey(Escape));
+        Assert.True(_view.PanelOpen);
+
+        _view.Page.IsFocused = false;
+        Find<Button>(_view, b => b.Text.StartsWith("Ignored", StringComparison.Ordinal)).IsFocused = true;
+        Assert.True(_view.HandleKey(Escape));
+        Assert.False(_view.PanelOpen);
+    }
+
+    [Fact]
+    public void A_target_not_opened_is_one_row_with_a_count_and_goes_with_a_reload()
+    {
+        Open(Write("", "page.html", "<a id=mail href='mailto:me@example.com'>mail</a>"));
+        _view.Page.ClickElement("#mail");
+        _view.Page.ClickElement("#mail");
+        Settle();
+        Assert.Equal(2, Assert.Single(_view.Issues).Count);
+
+        Assert.True(_view.HandleKey(new KeyChord(0x74, false, false, false)));
+        Settle();
+
+        Assert.Empty(_view.Issues);
+    }
+
+    private static readonly KeyChord Escape = new(0x1B, false, false, false);
+
+    private static T Find<T>(Control root, Func<T, bool> match)
+        where T : Control
+    {
+        var pending = new Stack<Control>([root]);
+        while (pending.TryPop(out Control? control))
+        {
+            if (control is T found && match(found))
+                return found;
+            if (control is ContainerControl container)
+                foreach (Control child in container.Children)
+                    pending.Push(child);
+        }
+        throw new InvalidOperationException($"No such {typeof(T).Name}.");
     }
 
     [Theory]
