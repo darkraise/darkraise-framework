@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Css;
 using Darkraise.Layout;
 using Darkraise.Text.Html.Core;
 
@@ -48,12 +49,31 @@ public sealed class TableLayoutTests
         Assert.NotNull(layout.BorderBox(document.GetElementById("after")!));
         Assert.Contains(layout.Issues, issue => issue.Kind == LayoutIssueKind.TableSpans);
     }
+
     // Phase 16's tables against Chrome 150's boxes.
     [Fact]
     public void Columns_no_cell_starts_in_match_Chrome()
     {
         List<string> differences = WebUnitLayout.Compare("units/table/columns", "light-1280");
         Assert.True(differences.Count == 0, WebUnitLayout.Report(differences));
+    }
+
+    // A row whose cells pass the column limit drops them in one pass: comparing every cell with every dropped one
+    // would take minutes here.
+    [Fact]
+    public void Cells_past_the_column_limit_are_dropped()
+    {
+        (_, DocumentLayout layout) = WebUnitLayout.Load("<table><tr><td></table>");
+        LayoutBox table = Boxes(layout.Root!).First(box => box.Part == TablePart.Table);
+        LayoutBox row = Boxes(table).First(box => box.Part == TablePart.Row);
+        ComputedStyle style = row.Children[0].Style;
+        for (int i = 1; i < 300_000; i++)
+            row.Children.Add(new LayoutBox(BoxKind.Block, style, null) { Part = TablePart.Cell });
+        int dropped = 0;
+        long spanned = 0;
+        TableGrid grid = TableLayout.Build(table, (_, _) => dropped++, ref spanned);
+        Assert.Equal((10_000, 290_000), (row.Children.Count, dropped));
+        Assert.Equal(10_000, grid.ColumnCount);
     }
 
     // Ten spans of 1,000 columns in 177 bytes: a page of such tables must not hold 10,000 columns for each.

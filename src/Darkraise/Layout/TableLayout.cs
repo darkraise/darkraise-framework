@@ -126,7 +126,7 @@ internal static class TableLayout
                 int r = grid.Rows.Count;
                 grid.Rows.Add(new TableRow(row, section));
                 int column = 0;
-                List<LayoutBox>? dropped = null;
+                HashSet<LayoutBox>? dropped = null;
                 foreach (LayoutBox cell in row.Children)
                 {
                     if (cell.Part != TablePart.Cell)
@@ -135,7 +135,7 @@ internal static class TableLayout
                         column++;
                     if (column >= LayoutLimits.MaxTableColumns)
                     {
-                        (dropped ??= []).Add(cell);
+                        (dropped ??= new(ReferenceEqualityComparer.Instance)).Add(cell);
                         report(LayoutIssueKind.TableColumns, cell.Element?.LocalName ?? "(anonymous)");
                         continue;
                     }
