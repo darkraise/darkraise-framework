@@ -32,7 +32,8 @@ public static class WebLayoutTarget
     private const float Width = 800;
     private const float Height = 600;
 
-    private static readonly HtmlParserOptions Options = new() { MaxNodes = MaxNodes };
+    // Not a field: FuzzTargets.All would initialize it before SharpFuzz maps its trace memory.
+    private static HtmlParserOptions Options => new() { MaxNodes = MaxNodes };
 
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =

@@ -26,7 +26,8 @@ public static class HtmlParseTarget
     /// <summary>The node cap the target parses under, below the default so the heap ceiling covers it.</summary>
     public const int MaxNodes = 300_000;
 
-    private static readonly HtmlParserOptions Options = new() { MaxNodes = MaxNodes, RethrowInternalErrors = true };
+    // Not a field: FuzzTargets.All would initialize it before SharpFuzz maps its trace memory.
+    private static HtmlParserOptions Options => new() { MaxNodes = MaxNodes, RethrowInternalErrors = true };
 
     private static readonly string[] Contexts = ["div", "tr", "template"];
 

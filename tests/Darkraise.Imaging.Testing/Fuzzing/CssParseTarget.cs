@@ -50,24 +50,6 @@ public static class CssParseTarget
         MatchSelectors(sheet.Rules, parent: null, context.CancellationToken);
     }
 
-    private static readonly HtmlElement[] PageElements =
-    [
-        .. HtmlDocument
-            .Parse(
-                "<main id=m class='a b' lang=en-GB><ul><li>1</li><li class=a hidden>2</li></ul>"
-                    + "<p><input type=checkbox checked><select><option>x</option></select></p><div></div></main>"
-            )
-            .DescendantElements(),
-    ];
-
-    private static readonly SelectorContext PageState = new()
-    {
-        Hovered = PageElements[^1],
-        Focused = PageElements[^3],
-        FocusVisible = true,
-        Target = PageElements[5],
-    };
-
     private static void MatchSelectors(IReadOnlyList<CssRule> rules, CssSelector? parent, CancellationToken cancellationToken)
     {
         foreach (CssRule rule in rules)
@@ -78,8 +60,8 @@ public static class CssParseTarget
                 case CssStyleRule style:
                     if (CssSelector.ParseRule(style.Prelude, parent) is not { } selector)
                         break;
-                    foreach (HtmlElement element in PageElements)
-                        _ = selector.Matches(element, PageState);
+                    foreach (HtmlElement element in Page.Elements)
+                        _ = selector.Matches(element, Page.State);
                     _ = selector.ToString();
                     MatchSelectors(style.Rules, selector, cancellationToken);
                     break;
@@ -119,4 +101,26 @@ public static class CssParseTarget
                 _ => 0,
             }
         );
+
+    // Nested, so that only a run initializes it: FuzzTargets.All does not, before SharpFuzz maps its trace memory.
+    private static class Page
+    {
+        internal static readonly HtmlElement[] Elements =
+        [
+            .. HtmlDocument
+                .Parse(
+                    "<main id=m class='a b' lang=en-GB><ul><li>1</li><li class=a hidden>2</li></ul>"
+                        + "<p><input type=checkbox checked><select><option>x</option></select></p><div></div></main>"
+                )
+                .DescendantElements(),
+        ];
+
+        internal static readonly SelectorContext State = new()
+        {
+            Hovered = Elements[^1],
+            Focused = Elements[^3],
+            FocusVisible = true,
+            Target = Elements[5],
+        };
+    }
 }
