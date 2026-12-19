@@ -126,4 +126,24 @@ public sealed class InlineLayoutTests
         Assert.Equal((34f, 17f, 32f), (label.X, label.Y, label.Width));
         Assert.Equal(16, BoxOf(layout, document.GetElementById("c")!).Height);
     }
+
+    // Chrome: the items at x 0 and 26 with their 10 px gap, the cells at 0 and 16.
+    [Theory]
+    [InlineData("display:flex;gap:10px", "", 26)]
+    [InlineData("display:inline-table;border-spacing:0", "display:table-cell", 16)]
+    public void White_space_between_items_and_table_parts_makes_no_box_whatever_white_space_is(
+        string container,
+        string item,
+        float second
+    )
+    {
+        foreach (string whiteSpace in new[] { "normal", "pre", "pre-wrap", "pre-line" })
+        {
+            (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+                $"<body style='margin:0'><div id=f style='{container};white-space:{whiteSpace}'>\n  <b style='{item}'>a</b>\n  <b id=b style='{item}'>b</b>\n</div>"
+            );
+            Assert.Equal(second, layout.BorderBox(document.GetElementById("b")!)!.Value.X);
+            Assert.Equal(16, layout.BorderBox(document.GetElementById("f")!)!.Value.Height);
+        }
+    }
 }
