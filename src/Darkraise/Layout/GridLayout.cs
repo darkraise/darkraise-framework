@@ -868,17 +868,47 @@ internal static class GridLayout
             float max = Specified(BoxStyles.MaxWidth) ?? float.PositiveInfinity;
             if (Specified(BoxStyles.Width) is { } given)
                 return Math.Max(min, Math.Min(given, max));
-            string align = SelfAlignment(child, inline: true);
-            bool stretch =
-                left is not null
-                && right is not null
-                && (align == "stretch" || (align == "normal" && child.Replaced == ReplacedKind.None));
+            if (
+                child.Replaced == ReplacedKind.None
+                && SelfAlignment(child, inline: true) != "stretch"
+                && style.Ratio() is { } ratio
+                && BlockSize(item, area, areaHeight) is { } height
+            )
+            {
+                float bpHeight = border.Vertical + padding.Vertical;
+                double ratioWidth = borderBox ? (height + bpHeight) * ratio - bp : height * ratio;
+                return Math.Max(min, Math.Min(Math.Max(0, BoxStyles.Snap(ratioWidth)), max));
+            }
+            bool stretch = StretchesInline(child, area);
             if (child.Replaced != ReplacedKind.None && !stretch)
                 return BlockLayout.ReplacedSize(child, area, areaHeight, available, context).Width;
             if (stretch)
                 return Math.Max(min, Math.Min(Math.Max(0, available), max));
             (float least, float most) = BlockLayout.ContentIntrinsic(child, context);
             return Math.Max(min, Math.Min(Math.Min(Math.Max(least, available), most), max));
+        }
+
+        private bool StretchesInline(LayoutBox child, float area) =>
+            child.Style.Margin(3, area) is not null
+            && child.Style.Margin(1, area) is not null
+            && (
+                SelfAlignment(child, inline: true) == "stretch"
+                || (SelfAlignment(child, inline: true) == "normal" && child.Replaced == ReplacedKind.None)
+            );
+
+        // The content height an item's ratio makes its width from: its own when definite, or the stretched one.
+        private float? BlockSize(Item item, float areaWidth, float? areaHeight)
+        {
+            ComputedStyle style = item.Box.Style;
+            if (style.LengthOrNull(BoxStyles.Height, areaHeight) is null)
+                return areaHeight is { } height ? StretchedHeight(item, areaWidth, height) : null;
+            BoxEdges border = style.BorderWidths();
+            BoxEdges padding = style.PaddingEdges(areaWidth);
+            return ContentSize(
+                style.LengthOrNull(BoxStyles.Height, areaHeight),
+                style.IsBorderBox(),
+                border.Vertical + padding.Vertical
+            );
         }
 
         // justify-self or align-self, auto (an anonymous item's always) taken from the container's justify-items or
@@ -1423,6 +1453,13 @@ internal static class GridLayout
                 child.Replaced != ReplacedKind.None
                 || style.LengthOrNull(BoxStyles.Height, areaHeight) is not null
                 || style.IsSizingKeyword(BoxStyles.Height)
+            )
+                return null;
+            // Under normal a ratio gives the height once the width is set or stretched (Chrome).
+            if (
+                align == "normal"
+                && style.Ratio() is not null
+                && (!style.IsAuto(BoxStyles.Width) || StretchesInline(child, areaWidth))
             )
                 return null;
             float? top = style.Margin(0, areaWidth);

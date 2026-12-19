@@ -170,4 +170,23 @@ public sealed class GridLayoutTests
         );
         Assert.Equal(second, layout.BorderBox(document.GetElementById("y")!)!.Value.X);
     }
+
+    // An item with a ratio in a 200 px column beside a 150 px one: Chrome's width and height.
+    [Theory]
+    [InlineData("aspect-ratio:16/9", 200, 112.5f)]
+    [InlineData("aspect-ratio:1;height:100px", 100, 100)]
+    [InlineData("aspect-ratio:2;height:60px;padding:10px;box-sizing:border-box", 120, 60)]
+    [InlineData("aspect-ratio:1;width:100px", 100, 100)]
+    [InlineData("aspect-ratio:2;align-self:stretch", 300, 150)]
+    [InlineData("aspect-ratio:2;align-self:stretch;justify-self:stretch", 200, 150)]
+    [InlineData("aspect-ratio:2;height:40px;justify-self:stretch", 200, 40)]
+    [InlineData("aspect-ratio:1;justify-self:start", 150, 150)]
+    public void An_item_with_a_ratio_keeps_it_unless_both_axes_are_set(string style, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:grid;width:300px;grid-template-columns:200px 1fr'><div id=x style='{style}'></div><div style='height:150px'></div></div>"
+        );
+        LayoutRect rect = layout.BorderBox(document.GetElementById("x")!)!.Value;
+        Assert.Equal((width, height), (rect.Width, rect.Height));
+    }
 }

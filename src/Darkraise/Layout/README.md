@@ -127,7 +127,8 @@ larger than its share becomes inflexible), and auto tracks stretch under `normal
 sizes the rows in an indefinite height, and again in the min or max height when that clamps it, so a `1fr` row or auto
 rows fill a `min-height`. `justify-content` and `align-content` place the tracks; `justify-self` and `align-self` (from
 `justify-items` and `align-items`, `legacy` read as its side) place each item in its area, stretching auto sizes of
-non-replaced items under `normal`, with auto margins first; `align-self: baseline` aligns the first baselines of a
+non-replaced items under `normal`, with auto margins first, where an item with an `aspect-ratio` takes its other size
+from the one that is set or stretched; `align-self: baseline` aligns the first baselines of a
 row's items and grows the row by the shift. The container's baseline is its first item in row-major order's. Its
 intrinsic widths are its columns sized under a min-content and a max-content constraint. Lines past
 `LayoutLimits.MaxGridTracks` (10,000 tracks on each axis) are clamped to it, auto-placement jumps past the areas it
