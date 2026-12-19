@@ -4,12 +4,6 @@ using Darkraise.Git.Graph;
 
 namespace Darkraise.Tests.Git;
 
-[CollectionDefinition(nameof(GraphBlockTests), DisableParallelization = true)]
-public sealed class GraphBlockCollectionDefinition { }
-
-// The retention tests read the process's live heap, which a test running beside them would add to, so they run
-// alone.
-[Collection(nameof(GraphBlockTests))]
 public sealed class GraphBlockTests
 {
     [Theory]
@@ -173,50 +167,29 @@ public sealed class GraphBlockTests
             .Select(i => ($"{i:x40}", (IReadOnlyList<string>)(i < 9_999 ? [$"{i + 1:x40}"] : [])))
             .ToList();
 
-        var perRow = RetainedBytesPerRow(commits);
+        var perRow = AllocatedBytesPerRow(commits);
 
-        Assert.True(perRow <= 96, Reading(perRow));
+        Assert.True(perRow <= 96, $"{perRow} bytes per row");
     }
 
     [Fact]
     public void The_300_lane_fixture_retains_at_most_128_bytes_per_row()
     {
-        var perRow = RetainedBytesPerRow(LaneFixtures.ThreeHundredLanes());
+        var perRow = AllocatedBytesPerRow(LaneFixtures.ThreeHundredLanes());
 
-        Assert.True(perRow <= 128, Reading(perRow));
+        Assert.True(perRow <= 128, $"{perRow} bytes per row");
     }
 
-    // The input and the array the rows are held in exist before the first reading, so only the rows are counted.
-    // The heap is the process's: a first use's type loading or another test's leftover work can be retained inside
-    // one measure, never subtracted from it, so the builder is warmed up and the least of three measures is taken.
-    private static long RetainedBytesPerRow(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits)
+    // A row retains no more than its building allocated. What the heap holds afterwards is no measure of it: that
+    // total takes in other threads' objects and, on macOS, fragmentation a compacting collection leaves.
+    private static long AllocatedBytesPerRow(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits)
     {
-        AddAll(commits, new GraphRow[commits.Count]);
-        var least = long.MaxValue;
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            var rows = new GraphRow[commits.Count];
-            var before = CompactedBytes();
-            AddAll(commits, rows);
-            var after = CompactedBytes();
-            GC.KeepAlive(rows);
-            least = Math.Min(least, after - before);
-        }
-
-        GC.KeepAlive(commits);
-        return least / commits.Count;
+        var rows = new GraphRow[commits.Count];
+        AddAll(commits, rows);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        AddAll(commits, rows);
+        return (GC.GetAllocatedBytesForCurrentThread() - before) / commits.Count;
     }
-
-    // GetTotalMemory(true) collects without compacting, so what it counts beside the live objects depends on the
-    // platform's heap layout.
-    private static long CompactedBytes()
-    {
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-        return GC.GetTotalMemory(false);
-    }
-
-    private static string Reading(long perRow) =>
-        $"{perRow} bytes per row; {GC.GetGCMemoryInfo(GCKind.FullBlocking).FragmentedBytes} bytes fragmented in the heap";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AddAll(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits, GraphRow[] rows)
