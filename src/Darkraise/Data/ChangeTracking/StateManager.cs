@@ -129,10 +129,17 @@ internal sealed class StateManager
     {
         ArgumentNullException.ThrowIfNull(entity);
         type.ThrowIfKeyless();
-        if (Find(entity) is null && (type.Navigations.Count > 0 || type.SkipNavigations.Count > 0))
+        InternalEntry? tracked = Find(entity);
+        if (tracked is null && (type.Navigations.Count > 0 || type.SkipNavigations.Count > 0))
+        {
             Walk(type, entity, operation, named: null);
+        }
         else
-            Transition(type, entity, Cell(operation, Find(entity)?.State ?? EntityState.Detached));
+        {
+            Transition(type, entity, Cell(operation, tracked?.State ?? EntityState.Detached));
+            if (tracked is not null && operation is TrackOperation.Add or TrackOperation.Attach or TrackOperation.Update)
+                Deletes.Restated(tracked, discard: false);
+        }
         return new EntityEntry<TEntity>(this, type, entity);
     }
 
@@ -191,6 +198,8 @@ internal sealed class StateManager
         if (state == EntityState.Unchanged && entry is { State: EntityState.Unchanged or EntityState.Modified })
             RestoreOriginals(entry);
         Transition(type, entity, Cell(state, entry?.State ?? EntityState.Detached), shadow);
+        if (entry is not null)
+            Deletes.Restated(entry, discard: state == EntityState.Unchanged);
     }
 
     // Takes back the entity's own edits: its values, and with its foreign keys its reference navigations to its
@@ -680,7 +689,13 @@ internal sealed class StateManager
     /// <exception cref="InvalidOperationException">
     /// A key equals another tracked instance's, or a key property holds null; the map is left as it was.
     /// </exception>
-    public void PrepareAddedKeys()
+    public void PrepareAddedKeys() => PrepareAddedKeys(leaving: null);
+
+    /// <inheritdoc cref="PrepareAddedKeys()"/>
+    /// <param name="leaving">
+    /// Added entries the save detaches next: they take no part, and leave the key index, whose slot another entry may take.
+    /// </param>
+    public void PrepareAddedKeys(HashSet<InternalEntry>? leaving)
     {
         List<(InternalEntry Entry, bool Indexed, ScalarValue Key, CompositeKey Composite)> added = [];
         HashSet<(RuntimeEntityType, ScalarValue)> singles = [];
@@ -698,7 +713,7 @@ internal sealed class StateManager
                 EntityTracker tracker = TrackerOf(type);
                 IdentityMap map = MapOf(type);
                 InternalEntry? other;
-                if (Fixer.HasPendingKey(entry))
+                if (leaving?.Contains(entry) == true || Fixer.HasPendingKey(entry))
                 {
                     added.Add((entry, false, default, default));
                 }
@@ -1240,6 +1255,7 @@ internal sealed class StateManager
                 Fixer.ForeignKeyChanged(entry, foreignKey);
         }
         Accept(entry);
+        Deletes.Restated(entry, discard: true);
     }
 
     // An entry whose values are the database's: Unchanged, with a snapshot of them, in the key index.

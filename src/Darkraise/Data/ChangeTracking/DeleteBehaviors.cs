@@ -5,14 +5,15 @@ namespace Darkraise.Data.ChangeTracking;
 
 /// <summary>
 /// What a principal's deletion and a severed relationship do to tracked dependents (spec §3.4 Delete behaviours, EF
-/// Core's table): cascades and orphan deletion happen at once, optional dependents lose their foreign key, and a required
-/// dependent left without its principal fails the next save before any I/O.
+/// Core's table): cascades happen at once, optional dependents lose their foreign key, a required orphan of a cascading
+/// relationship is deleted by the next save unless it takes a principal again first, and any other required dependent left
+/// without its principal fails the next save before any I/O.
 /// </summary>
 [Experimental("DRDATA001")]
 internal sealed class DeleteBehaviors(StateManager manager)
 {
-    // Dependents of a required relationship that were severed under a behaviour that does not delete them, with the
-    // relationships they lost: each fails the save until it takes a principal again or leaves the tracker.
+    // Dependents of a required relationship that were severed, with the relationships they lost: until each takes a
+    // principal again or leaves the tracker, the save deletes it when one of them cascades and fails otherwise.
     private readonly Dictionary<InternalEntry, List<RuntimeForeignKey>> severed = [];
 
     // Behaviours a graph walk triggered: they run once the walk has tracked everything, and are dropped when it fails,
@@ -70,7 +71,8 @@ internal sealed class DeleteBehaviors(StateManager manager)
                 continue;
             foreach (InternalEntry dependent in manager.Fixer.DependentsOf(principal, foreignKey))
             {
-                if (dependent.State is EntityState.Deleted or EntityState.Detached || manager.Find(dependent.Entity) != dependent)
+                // A severed dependent is still filed under the principal it left, which is no longer its principal.
+                if (!Live(dependent) || IsSevered(dependent, foreignKey))
                     continue;
                 if (cascade)
                     Delete(dependent);
@@ -82,8 +84,8 @@ internal sealed class DeleteBehaviors(StateManager manager)
 
     /// <summary>
     /// <paramref name="dependent"/> lost its principal through <paramref name="foreignKey"/> (its navigations already let
-    /// go): an optional relationship's foreign key becomes null under every behaviour; a required one's orphan is removed
-    /// under <c>Cascade</c> and <c>ClientCascade</c> and fails the save under the others.
+    /// go): an optional relationship's foreign key becomes null under every behaviour; a required one's orphan keeps its
+    /// state and key, for the save to delete under <c>Cascade</c> and <c>ClientCascade</c> and to refuse under the others.
     /// </summary>
     public void Severed(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
@@ -94,18 +96,12 @@ internal sealed class DeleteBehaviors(StateManager manager)
             manager.Fixer.ClearForeignKey(dependent, foreignKey);
             return;
         }
-        if (foreignKey.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade)
-        {
-            if (Live(dependent))
-                Delete(dependent);
-            return;
-        }
         MarkSevered(dependent, foreignKey);
     }
 
     /// <summary>
-    /// <paramref name="dependent"/> has no principal for the required <paramref name="foreignKey"/>: it fails the save until
-    /// it takes one or leaves the tracker.
+    /// <paramref name="dependent"/> has no principal for the required <paramref name="foreignKey"/>: until it takes one or
+    /// leaves the tracker, the save deletes it or fails.
     /// </summary>
     public void MarkSevered(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
@@ -133,33 +129,94 @@ internal sealed class DeleteBehaviors(StateManager manager)
     public void Untracked(InternalEntry entry) => severed.Remove(entry);
 
     /// <summary>
-    /// Refuses a save holding a tracked, non-deleted dependent of a required relationship that was severed, or whose
-    /// principal is Deleted (except under <c>ClientNoAction</c>, which leaves it to the server); changes nothing.
+    /// The application gave <paramref name="dependent"/> an explicit state that keeps its row: each relationship it was
+    /// severed from takes back the principal its foreign key names, or, when <paramref name="discard"/> is false and its
+    /// reference navigation names a principal set since, leaves that edit to the next detection. A null key names no
+    /// principal, so that relationship stays severed.
+    /// </summary>
+    public void Restated(InternalEntry dependent, bool discard)
+    {
+        if (!Live(dependent) || !severed.TryGetValue(dependent, out List<RuntimeForeignKey>? keys))
+            return;
+        foreach (RuntimeForeignKey foreignKey in keys.ToArray())
+            manager.Fixer.Restate(dependent, foreignKey, discard);
+    }
+
+    /// <summary>
+    /// Judges the save before anything changes: refuses it while a tracked, non-deleted dependent of a required relationship
+    /// was severed from one that does not cascade, or would be left without its principal by an entry the application
+    /// deleted or by an orphan the save deletes (except under <c>ClientNoAction</c>, which leaves it to the server). Returns
+    /// those orphans: the live dependents severed from a cascading required relationship, then what their deletion
+    /// cascades to, each once.
     /// </summary>
     /// <exception cref="InvalidOperationException">The association has been severed and the relationship is required.</exception>
-    public void CheckBeforeSave(IReadOnlyList<InternalEntry> pending)
+    public List<InternalEntry> CheckBeforeSave(IReadOnlyList<InternalEntry> pending)
     {
+        List<InternalEntry> orphans = Orphans();
+        HashSet<InternalEntry> leaving = [.. orphans];
         foreach ((InternalEntry dependent, List<RuntimeForeignKey> keys) in severed)
         {
-            if (Live(dependent))
+            if (Live(dependent) && !leaving.Contains(dependent))
                 throw SeveredRequired(keys[0]);
         }
-        foreach (InternalEntry principal in pending)
+        foreach (InternalEntry principal in pending.Where(entry => entry.State == EntityState.Deleted).Concat(orphans))
         {
-            if (principal.State != EntityState.Deleted)
-                continue;
             foreach (RuntimeForeignKey foreignKey in principal.EntityType.ReferencingForeignKeys)
             {
                 if (!foreignKey.IsRequired || foreignKey.DeleteBehavior == DeleteBehavior.ClientNoAction)
                     continue;
                 foreach (InternalEntry dependent in manager.Fixer.DependentsOf(principal, foreignKey))
                 {
-                    if (Live(dependent))
+                    if (Live(dependent) && !leaving.Contains(dependent))
                         throw SeveredRequired(foreignKey);
                 }
             }
         }
+        return orphans;
     }
+
+    /// <summary>
+    /// Removes the <paramref name="orphans"/> <see cref="CheckBeforeSave"/> returned: Deleted, or detached when Added, with
+    /// the delete behaviours of each.
+    /// </summary>
+    public void DeleteOrphans(List<InternalEntry> orphans)
+    {
+        foreach (InternalEntry orphan in orphans)
+        {
+            if (Live(orphan))
+                Delete(orphan);
+        }
+    }
+
+    // What the removal of each live cascading orphan would delete, as PrincipalRemoved would reach it.
+    private List<InternalEntry> Orphans()
+    {
+        List<InternalEntry> orphans = [];
+        HashSet<InternalEntry> seen = [];
+        foreach ((InternalEntry dependent, List<RuntimeForeignKey> keys) in severed)
+        {
+            if (Live(dependent) && keys.Exists(Cascades) && seen.Add(dependent))
+                orphans.Add(dependent);
+        }
+        for (int i = 0; i < orphans.Count; i++)
+        {
+            InternalEntry principal = orphans[i];
+            foreach (RuntimeForeignKey foreignKey in principal.EntityType.ReferencingForeignKeys)
+            {
+                if (!Cascades(foreignKey))
+                    continue;
+                foreach (InternalEntry dependent in manager.Fixer.DependentsOf(principal, foreignKey))
+                {
+                    if (Live(dependent) && !IsSevered(dependent, foreignKey) && seen.Add(dependent))
+                        orphans.Add(dependent);
+                }
+            }
+        }
+        return orphans;
+    }
+
+    private static bool Cascades(RuntimeForeignKey foreignKey) =>
+        foreignKey.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade;
 
     private bool Live(InternalEntry entry) =>
         entry.State is not (EntityState.Deleted or EntityState.Detached) && manager.Find(entry.Entity) == entry;

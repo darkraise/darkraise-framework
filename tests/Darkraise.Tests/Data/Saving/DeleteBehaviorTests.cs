@@ -7,7 +7,7 @@ using Rel = Darkraise.Data.Testing.Model.Relationships;
 
 namespace Darkraise.Tests.Data.Saving;
 
-public sealed class DeleteBehaviorTests
+public sealed partial class DeleteBehaviorTests
 {
     private const string Severed =
         "The association between Customer and Order through Orders has been severed, and the relationship is required.";
@@ -125,13 +125,17 @@ public sealed class DeleteBehaviorTests
             Assert.Null(first.CustomerId);
             return;
         }
-        if (behavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade)
-        {
-            Assert.Equal(EntityState.Deleted, context.StateManager.Find(first)!.State);
-            return;
-        }
         Assert.Equal(EntityState.Unchanged, context.StateManager.Find(first)!.State);
         Assert.Equal(1, first.CustomerId);
+        if (behavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade)
+        {
+            // The orphan is deleted by the save.
+            source.Enqueue(ScriptStep.Rows(new StatementResult(1)));
+            Assert.Equal(1, await context.SaveChangesAsync());
+            Assert.StartsWith("DELETE", Assert.Single(Assert.Single(source.Sent)), StringComparison.Ordinal);
+            Assert.Equal(EntityState.Detached, context.Entry(first).State);
+            return;
+        }
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
         Assert.Equal(Severed, error.Message);
         Assert.Empty(source.Sent);

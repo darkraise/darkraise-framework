@@ -42,10 +42,17 @@ internal static class SaveExecutor
         context.Connection.Transaction?.ThrowIfFailed();
         StateManager manager = context.StateManager;
         manager.DetectChanges();
-        // Re-keying Added entries changes no state, so the entries pending before it are the ones the save writes.
         IReadOnlyList<InternalEntry> pending = manager.Pending();
-        manager.Deletes.CheckBeforeSave(pending);
-        manager.PrepareAddedKeys();
+        // Every refusal that can be judged before the orphans are deleted comes first: a deletion is not taken back.
+        List<InternalEntry> orphans = manager.Deletes.CheckBeforeSave(pending);
+        if (orphans.Count > 0)
+            cancellationToken.ThrowIfCancellationRequested();
+        manager.PrepareAddedKeys(orphans.Count > 0 ? [.. orphans] : null);
+        if (orphans.Count > 0)
+        {
+            manager.Deletes.DeleteOrphans(orphans);
+            pending = manager.Pending();
+        }
         if (pending.Count == 0)
             return 0;
 

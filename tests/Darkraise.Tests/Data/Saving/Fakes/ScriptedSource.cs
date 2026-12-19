@@ -99,6 +99,9 @@ public sealed class ScriptedSource : DatabaseSource
     /// <summary>When set, each <c>ReadAsync</c> awaits it, given the call's number counted from 1, before it reads.</summary>
     public Func<int, Task>? BeforeRead { get; set; }
 
+    /// <summary>When set, cancelled as a connection is asked for: a cancel while the caller waits for its connection.</summary>
+    public CancellationTokenSource? CancelOnOpen { get; set; }
+
     /// <summary>When set, every rent throws it, as a pool that cannot open a connection.</summary>
     public DatabaseException? RentFailure { get; set; }
 
@@ -117,6 +120,7 @@ public sealed class ScriptedSource : DatabaseSource
 
     public override ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
+        CancelOnOpen?.Cancel();
         cancellationToken.ThrowIfCancellationRequested();
         if (RentFailure is { } failure)
             throw failure;
