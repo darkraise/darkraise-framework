@@ -187,15 +187,24 @@ public sealed class GraphBlockTests
     }
 
     // The input and the array the rows are held in exist before the first reading, so only the rows are counted.
+    // The heap is the process's: a first use's type loading or another test's leftover work can be retained inside
+    // one measure, never subtracted from it, so the builder is warmed up and the least of three measures is taken.
     private static long RetainedBytesPerRow(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits)
     {
-        var rows = new GraphRow[commits.Count];
-        var before = GC.GetTotalMemory(true);
-        AddAll(commits, rows);
-        var after = GC.GetTotalMemory(true);
+        AddAll(commits, new GraphRow[commits.Count]);
+        var least = long.MaxValue;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var rows = new GraphRow[commits.Count];
+            var before = GC.GetTotalMemory(true);
+            AddAll(commits, rows);
+            var after = GC.GetTotalMemory(true);
+            GC.KeepAlive(rows);
+            least = Math.Min(least, after - before);
+        }
+
         GC.KeepAlive(commits);
-        GC.KeepAlive(rows);
-        return (after - before) / commits.Count;
+        return least / commits.Count;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
