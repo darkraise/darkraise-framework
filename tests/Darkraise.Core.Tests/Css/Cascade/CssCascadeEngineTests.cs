@@ -396,6 +396,23 @@ public sealed class CssCascadeEngineTests
         Assert.Equal(["3px", "0px"], Margins());
     }
 
+    // Chrome 150: a header is centred only under a parent whose text-align is the initial value.
+    [Theory]
+    [InlineData("", "", "", "center")]
+    [InlineData("text-align: left", "", "", "left")]
+    [InlineData("text-align: right", "", "", "right")]
+    [InlineData("text-align: start", "", "", "center")]
+    [InlineData("text-align: left", "text-align: start", "", "center")]
+    [InlineData("text-align: left", "", "text-align: revert", "left")]
+    [InlineData("text-align: left", "", "text-align: center", "center")]
+    public void A_header_cell_is_centred_unless_its_parent_is_aligned(string table, string row, string cell, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<table style='{table}'><tr style='{row}'><th id=h style='{cell}'>x</table>"
+        );
+        Assert.Equal(expected, Value(engine, document, "h", "text-align"));
+    }
+
     // The names Chrome 150 aliases; it ignores the -moz-, -ms- and -o- ones.
     [Theory]
     [InlineData("-webkit-background-clip: text", "background-clip", "text")]

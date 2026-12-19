@@ -55,6 +55,7 @@ internal static class StyleComputer
     private static readonly CssProperty Position = CssProperties.Find("position")!;
     private static readonly CssProperty ListStylePosition = CssProperties.Find("list-style-position")!;
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
+    private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
     private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
 
     private static readonly (CssProperty Width, CssProperty Style)[] Borders =
@@ -81,6 +82,11 @@ internal static class StyleComputer
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
         for (int id = 0; id < specified.Length; id++)
             specified[id] = Specified(cascaded, id, variables, ref substituted, issues);
+        // A header cell (HTML §15.3.8): centred under a parent whose alignment is the initial one, else aligned as it is.
+        if (specified[TextAlign.Id] is CssKeyword { Name: "-internal-center" })
+            specified[TextAlign.Id] = CssKeyword.Of(
+                parent is null || parent.Get(TextAlign) is CssKeyword { Name: "start" } ? "center" : "inherit"
+            );
 
         var values = new CssValue[specified.Length];
 

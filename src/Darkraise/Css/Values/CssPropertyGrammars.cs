@@ -822,7 +822,7 @@ internal static class CssPropertyGrammars
     internal static readonly Func<CssValueReader, CssValue?> Spacing = Or(Keywords("normal"), LengthPercentage);
 
     internal static readonly Func<CssValueReader, CssValue?> TextAlign = Keywords(
-        "start end left right center justify match-parent -webkit-center -webkit-left -webkit-right"
+        "start end left right center justify match-parent -webkit-center -webkit-left -webkit-right -internal-center"
     );
 
     internal static CssValue? TextIndent(CssValueReader reader)

@@ -66,7 +66,7 @@ internal static class UserAgentStyles
         table > tr { vertical-align: middle }
         tr { display: table-row; vertical-align: inherit }
         td, th { display: table-cell; vertical-align: inherit; padding: 1px }
-        th { font-weight: bold; text-align: center }
+        th { font-weight: bold; text-align: -internal-center }
 
         img, svg, video, canvas { overflow: clip }
 
