@@ -84,14 +84,16 @@ internal static class WebViewDemos
         </body></html>
         """;
 
-    // Scrolls the demo page to a control of it.
-    internal static void ScrollPageTo(Control target)
+    // Scrolls the demo page to a control of it: to its top, or to its bottom when the page is too short for it.
+    internal static void ScrollPageTo(Control target, bool toBottom = false)
     {
         for (Control? ancestor = target.Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
             if (ancestor is ScrollViewer page)
             {
                 page.ScrollIntoView(target);
+                if (toBottom)
+                    page.ScrollBy(Math.Max(0, target.Height - page.Height));
                 return;
             }
         }
@@ -178,7 +180,8 @@ internal static class WebViewDemos
                     shown = _form;
                     break;
             }
-            ScrollPageTo(shown);
+            // These two show the page's last elements.
+            ScrollPageTo(shown, toBottom: state is "hover-link" or "focus-ring");
         }
 
         public Task LeaveAsync() => ResetAsync();
