@@ -179,6 +179,10 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // automatic minimum size and content-based flex basis read.
     internal float ContentExtent { get; set; }
 
+    // The content height percentages of the box's content resolve against: null while it depends on the content. An
+    // anonymous block passes on its parent's.
+    internal float? DefiniteHeight { get; set; }
+
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }
 

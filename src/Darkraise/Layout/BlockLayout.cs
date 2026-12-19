@@ -228,14 +228,16 @@ internal static class BlockLayout
             minHeight = Math.Max(minHeight, least);
             specifiedHeight = null;
         }
+        float? definite =
+            specifiedHeight is { } sh ? Math.Max(minHeight, Math.Min(sh, maxHeight))
+            : ratioHeight is { } rh ? Math.Max(minHeight, Math.Min(rh, maxHeight))
+            : null;
+        box.DefiniteHeight = anonymous && contentHeight is null ? cbHeight : definite;
         bool root = formattingRoot || shrinkToFit || EstablishesFormattingContext(box);
         return new Sizing
         {
             Used = used,
-            Definite =
-                specifiedHeight is { } sh ? Math.Max(minHeight, Math.Min(sh, maxHeight))
-                : ratioHeight is { } rh ? Math.Max(minHeight, Math.Min(rh, maxHeight))
-                : null,
+            Definite = definite,
             SpecifiedHeight = specifiedHeight,
             RatioHeight = ratioHeight,
             MinHeight = minHeight,

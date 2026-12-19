@@ -96,7 +96,7 @@ internal static class Positioning
     private static (float Dx, float Dy) Offset(ComputedStyle style, LayoutBox container)
     {
         float width = container.ContentWidth;
-        float? height = container.Style.LengthOrNull(BoxStyles.Height, null) is not null ? container.ContentHeight : null;
+        float? height = container.DefiniteHeight;
         float dx = style.Inset(3, width) ?? -(style.Inset(1, width) ?? 0);
         float dy = style.Inset(0, height) ?? -(style.Inset(2, height) ?? 0);
         return (dx, dy);
