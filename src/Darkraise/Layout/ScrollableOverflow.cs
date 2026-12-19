@@ -119,11 +119,9 @@ internal sealed class ScrollableOverflow
 
     private void Route(LayoutBox box, LayoutRect overflow)
     {
-        if (box.Style.PositionScheme() == "fixed")
-            return;
         if (box.ContainingBlock is { } cb)
             _pending[cb] = _pending.TryGetValue(cb, out LayoutRect waiting) ? waiting.Union(overflow) : overflow;
-        else
+        else if (box.Style.PositionScheme() != "fixed")
             _initial = Join(_initial, overflow);
     }
 

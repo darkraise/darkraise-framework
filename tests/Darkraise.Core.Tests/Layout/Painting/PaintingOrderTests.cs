@@ -220,4 +220,17 @@ public sealed class PaintingOrderTests
         Assert.Single(list.Items.OfType<FillItem>(), f => Paint.Id(f) == "v");
         Assert.Equal("b", Assert.Single(list.Items.OfType<TextRunItem>()).Text);
     }
+    // A transformed box contains its fixed descendants, so its overflow clips them.
+    [Fact]
+    public void A_fixed_box_in_a_transformed_scroller_is_clipped_by_it()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<div id=s style='width:50px;height:50px;overflow:hidden;transform:translate(0)'>"
+                + "<div id=f style='position:fixed;left:40px;width:20px;height:20px;background:red'></div></div>"
+        );
+        Assert.Contains(
+            Paint.Enclosing(list, Paint.Single<FillItem>(list, "f")),
+            group => group is PushScrollItem && Paint.Id(group) == "s"
+        );
+    }
 }

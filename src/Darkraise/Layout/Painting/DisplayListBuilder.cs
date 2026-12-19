@@ -150,16 +150,15 @@ internal sealed class DisplayListBuilder
     }
 
     // The ancestors in path (from the stacking context's box down to the box's parent) whose overflow clips the box:
-    // each one its containing block chain passes through (CSS 2.1 §11.1.1). A fixed box escapes them all.
+    // each one its containing block chain passes through (CSS 2.1 §11.1.1). A fixed box in the viewport escapes them all.
     private static LayoutBox[] ClipChain(LayoutBox box, LayoutBox contextBox, List<LayoutBox> path)
     {
         List<LayoutBox>? chain = null;
         LayoutBox current = box;
-        bool skipAll = current.Style.PositionScheme() == "fixed";
-        LayoutBox? until = current.IsOutOfFlow && !skipAll ? current.ContainingBlock : null;
+        LayoutBox? until = current.IsOutOfFlow ? current.ContainingBlock : null;
         if (current.IsOutOfFlow && until is null)
-            skipAll = true;
-        for (int i = path.Count - 1; i >= 0 && !skipAll; i--)
+            return [];
+        for (int i = path.Count - 1; i >= 0; i--)
         {
             LayoutBox ancestor = path[i];
             if (until is not null)
@@ -178,7 +177,7 @@ internal sealed class DisplayListBuilder
                 break;
             if (ancestor.IsOutOfFlow)
             {
-                if (ancestor.Style.PositionScheme() == "fixed" || ancestor.ContainingBlock is null)
+                if (ancestor.ContainingBlock is null)
                     break;
                 until = ancestor.ContainingBlock;
             }

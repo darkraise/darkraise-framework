@@ -55,8 +55,8 @@ selects on their text's baseline. Button inputs are inline blocks around their l
 upper-alpha lower-roman upper-roman none`, strings and `::marker` `content` (any other counter style counts in decimal
 and is reported), puts an inside marker first in the item's line and an outside one before its first line, where an
 item with no line gets one. `Positioning` runs after the flow: relative offsets, then absolutely positioned and fixed
-boxes in their containing blocks (the padding box of the nearest positioned ancestor, the viewport for fixed boxes)
-from the static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one
+boxes in their containing blocks (the padding box of the nearest positioned or transformed ancestor, for fixed boxes
+that of the nearest transformed one or the viewport) from the static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one
 starts the next line, as in Chrome. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root
 included, the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's
 recursion keeps a small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
