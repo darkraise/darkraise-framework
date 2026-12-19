@@ -499,7 +499,7 @@ public sealed class WebImageStoreTests
         for (byte frame = 0; frame < 2; frame++)
         {
             byte[] header = new byte[26];
-            header[3] = (byte)(frame * 2);
+            header[3] = frame;
             header[7] = header[11] = 1;
             BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(20), delaySeconds);
             header[23] = 1;
@@ -507,7 +507,7 @@ public sealed class WebImageStoreTests
             var data = new MemoryStream();
             using (var zlib = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
                 zlib.Write([0, (byte)(frame * 255)]);
-            Chunk(stream, frame == 0 ? "IDAT" : "fdAT", frame == 0 ? data.ToArray() : [0, 0, 0, 1, .. data.ToArray()]);
+            Chunk(stream, frame == 0 ? "IDAT" : "fdAT", frame == 0 ? data.ToArray() : [0, 0, 0, 2, .. data.ToArray()]);
         }
         Chunk(stream, "IEND", []);
         return stream.ToArray();

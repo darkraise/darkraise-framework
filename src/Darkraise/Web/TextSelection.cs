@@ -170,6 +170,11 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
                     int to = ReferenceEquals(text, end.Node) ? end.Offset : text.Text.Length;
                     if (at >= order[start.Node] && to > from && IsSelectable(text) && IsVisible(text) && !Hidden(text))
                         state.Add(text.Text.AsSpan(from, to - from), Collapses(text));
+                    if (ReferenceEquals(text, end.Node))
+                    {
+                        state.Done = true;
+                        return;
+                    }
                     break;
                 case HtmlElement element:
                     if (
