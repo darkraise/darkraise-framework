@@ -128,9 +128,9 @@ internal sealed class WebViewHarness : IDisposable
         }
     }
 
-    internal bool Wheel((int X, int Y) at, int delta, KeyModifiers modifiers = KeyModifiers.None)
+    internal bool Wheel((int X, int Y) at, int delta, KeyModifiers modifiers = KeyModifiers.None, bool horizontal = false)
     {
-        bool used = View.OnMouseWheel(new MouseWheelInput(delta, false, modifiers, at.X, at.Y));
+        bool used = View.OnMouseWheel(new MouseWheelInput(delta, horizontal, modifiers, at.X, at.Y));
         Settle();
         return used;
     }

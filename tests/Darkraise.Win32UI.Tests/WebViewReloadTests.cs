@@ -53,6 +53,20 @@ public sealed class WebViewReloadTests : IDisposable
         Assert.Equal(["page.html", "pixel.png", "site.css"], web.Watched.Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
+    // Watching a refused path would contact the server or device the loader refused.
+    [Fact]
+    public void A_file_the_loader_refused_is_not_watched()
+    {
+        Write("page.html", WebViewHarness.Sheet + "<img src='con.png'><img src='gone.png'><img src='link/pic.png'>");
+        Directory.CreateSymbolicLink(Path.Combine(_folder, "link"), Path.Combine(_folder, "LPT1"));
+        using var web = new WebViewHarness();
+        web.View.AutoReload = true;
+        web.View.Source = PagePath;
+        web.Settle();
+
+        Assert.Equal(["gone.png", "page.html"], web.Watched.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void Nothing_is_watched_without_AutoReload()
     {

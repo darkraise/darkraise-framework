@@ -97,6 +97,38 @@ public sealed class WebViewInputTests
         Assert.Equal(-96 * 2, web.View.BoxOf("#top")!.Value.Y);
     }
 
+    // WM_MOUSEHWHEEL is positive to the right; the window also calls a Shift+wheel horizontal, positive away from the user.
+    [Theory]
+    [InlineData(120, KeyModifiers.None, 48)]
+    [InlineData(-120, KeyModifiers.Shift, 48)]
+    [InlineData(-120, KeyModifiers.None, 0)]
+    public void A_horizontal_wheel_scrolls_the_way_it_points(int delta, KeyModifiers modifiers, float expected)
+    {
+        using WebViewHarness web = new WebViewHarness().Load("<div style='width: 2000px; height: 50px'></div>");
+
+        web.Wheel((10, 10), delta, modifiers, horizontal: true);
+
+        Assert.Equal(expected, web.View.Frame!.ScrollX);
+    }
+
+    [Fact]
+    public void A_navigation_handler_may_unload_the_view()
+    {
+        using WebViewHarness web = new WebViewHarness().Load("<a id=a href='https://example.com/'>link</a>");
+        web.View.NavigationRequested += (_, _) =>
+        {
+            web.View.Source = "other.html";
+            web.View.Source = null;
+        };
+
+        web.Click("#a");
+        Assert.Null(web.View.Page);
+
+        web.Load("<a id=a href='https://example.com/'>link</a>");
+        Assert.True(web.View.ClickElement("#a"));
+        Assert.Null(web.View.Page);
+    }
+
     [Fact]
     public void A_wheel_at_the_top_is_left_to_the_parent()
     {

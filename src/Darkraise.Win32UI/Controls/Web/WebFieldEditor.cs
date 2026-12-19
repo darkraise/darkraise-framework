@@ -1,5 +1,6 @@
 using Darkraise.Layout.Painting;
 using Darkraise.Web;
+using Darkraise.Win32UI.Core;
 using Rectangle = Darkraise.Win32UI.Layout.Rectangle;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -30,7 +31,12 @@ public sealed partial class WebView
         if (editor is null || !ReferenceEquals(_editor, editor))
             return;
         _editor = null;
+        InputRouter? router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        bool focused = router?.FocusedControl is { } control && ReferenceEquals(control, editor);
         Remove(editor);
+        // Removing the focused editor leaves the window without a focus; the page's keys go on.
+        if (focused && !IsDisposed)
+            router!.SetFocus(this, focusVisible: false);
         Invalidate();
     }
 
@@ -47,7 +53,11 @@ public sealed partial class WebView
     internal void EditorTab(bool reverse)
     {
         PressKey("Tab", reverse ? WebModifiers.Shift : WebModifiers.None);
-        if (_page?.FocusedField is not { Kind: FormFieldKind.TextField or FormFieldKind.TextArea })
+        // Without a focused element the focus has left the control, to where MoveFocusOut put it.
+        if (
+            _page?.FocusedElement is not null
+            && _page.FocusedField is not { Kind: FormFieldKind.TextField or FormFieldKind.TextArea }
+        )
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
     }
 
@@ -77,7 +87,7 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         {
             Close();
             _field = field;
-            _box = placement.IsMultiLine ? new Textarea() : new TextBox();
+            _box = placement.IsMultiLine ? new Textarea() : new TextBox { IsPassword = placement.IsPassword };
             _box.Flat = true;
             _box.TextChanged += text =>
             {
@@ -88,7 +98,7 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             {
                 if (key != VkTab)
                     return false;
-                view.EditorTab(Core.InputState.IsKeyDown(VkShift));
+                view.EditorTab(InputState.IsKeyDown(VkShift));
                 return true;
             };
         }

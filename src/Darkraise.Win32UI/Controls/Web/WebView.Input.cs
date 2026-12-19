@@ -105,7 +105,8 @@ public sealed partial class WebView
         (float cssX, float cssY) = ToCss(x, y);
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, cssX, cssY, ButtonOf(button), Modifiers()));
         Pump();
-        if (button == MouseButton.Left && _page.HitTest(cssX, cssY) is { } hit)
+        // A navigation handler may have closed the page.
+        if (button == MouseButton.Left && _page?.HitTest(cssX, cssY) is { } hit)
             OpenPopupIfSelect(hit);
     }
 
@@ -131,7 +132,9 @@ public sealed partial class WebView
             SetZoom(next, cssX, cssY);
             return true;
         }
-        float notches = -e.Delta / (float)WheelNotch;
+        // Positive is to the right for a horizontal wheel, and away from the user, so up or left, for any other.
+        bool rightward = e.Horizontal && (e.Modifiers & KeyModifiers.Shift) == 0;
+        float notches = (rightward ? e.Delta : -e.Delta) / (float)WheelNotch;
         var wheel = new WebPointerEvent(WebPointerAction.Wheel, cssX, cssY, Modifiers: Modifiers())
         {
             DeltaX = e.Horizontal ? notches * NotchPixels : 0,
@@ -191,9 +194,11 @@ public sealed partial class WebView
         bool shift = (modifiers & WebModifiers.Shift) != 0;
         if (key == "Tab")
         {
-            if (!_page.DispatchKey(new WebKeyEvent(key, modifiers)))
-                MoveFocusOut(shift);
+            bool leaves = !_page.DispatchKey(new WebKeyEvent(key, modifiers));
+            // First, because it closes the live editor: while that is a child, the stop before it is this view.
             Pump();
+            if (leaves)
+                MoveFocusOut(shift);
             return true;
         }
         if (
@@ -234,7 +239,7 @@ public sealed partial class WebView
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, x, y, WebPointerButton.Primary));
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, x, y, WebPointerButton.Primary));
         Pump();
-        if (_page.HitTest(x, y) is { } hit)
+        if (_page?.HitTest(x, y) is { } hit)
             OpenPopupIfSelect(hit);
         return true;
     }

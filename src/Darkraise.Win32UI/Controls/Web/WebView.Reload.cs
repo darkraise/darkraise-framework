@@ -202,10 +202,12 @@ internal sealed class RecordingResourceLoader(IResourceLoader inner) : IResource
 
     public ResourceLoadResult Load(string location, int maxBytes, CancellationToken cancellationToken)
     {
-        if (Path.IsPathFullyQualified(location))
+        ResourceLoadResult result = inner.Load(location, maxBytes, cancellationToken);
+        // A refused path is not watched either: that would contact the server or device it names.
+        if (result.Failure != ResourceFailure.Refused && Path.IsPathFullyQualified(location))
             lock (_gate)
                 if (_files.Add(location))
                     _version++;
-        return inner.Load(location, maxBytes, cancellationToken);
+        return result;
     }
 }
