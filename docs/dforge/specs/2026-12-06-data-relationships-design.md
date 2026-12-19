@@ -47,9 +47,10 @@ Proposed by the author, each recorded where the design states it:
    register row 13 listed as not read.
 8. **The principal key is the primary key** (§3.2). `HasPrincipalKey` and alternate keys are a candidate row.
 9. **All seven `DeleteBehavior` values, EF Core's defaults and EF Core's tracked-entity table** (§3.4): `Cascade` for
-   a required relationship, `ClientSetNull` for an optional one; cascade and orphan deletion happen at once
-   (`Remove`, or the change detection that sees the orphan), as EF Core's default `CascadeDeleteTiming` and
-   `DeleteOrphansTiming` (`Immediate`) do; the two timings are not configurable.
+   a required relationship, `ClientSetNull` for an optional one; a principal's cascade happens at once (`Remove`), as
+   EF Core's default `CascadeDeleteTiming` (`Immediate`) does, and a required relationship's orphan is deleted at the
+   save, as EF Core's `DeleteOrphansTiming = OnSaveChanges` (amended 2026-12-19); the two timings are not
+   configurable.
 10. **Graph tracking and fix-up follow EF Core** (§3.4): `Add`, `Attach` and `Update` walk the reachable graph, and
     `Remove` of an untracked entity first attaches its reachable graph as `Attach` does;
     change detection compares reference navigations and collection membership with snapshots; a navigation and a
@@ -377,8 +378,9 @@ collection (its members by reference), taken when the scalar snapshot is:
   case against EF Core 10 before it is coded);
 - an entity removed from a collection, or whose required reference was set to `null`, is severed: an optional
   relationship sets its foreign key to `null` under all seven behaviours, as in EF Core 10.0.15 (amended 2026-12-17); a
-  required one deletes the orphan under `Cascade` or `ClientCascade`, and fails at the save under the other four (below;
-  `SetNull` on a required relationship is a model failure);
+  required one keeps the orphan in its state, with its key, until the save, which deletes it under `Cascade` or
+  `ClientCascade` unless it took a principal again first (amended 2026-12-19), and fails at the save under the other
+  four (below; `SetNull` on a required relationship is a model failure);
 - a navigation and a foreign key that both changed and disagree: the navigation wins.
 
 **Delete behaviours on tracked dependents** (EF Core's table, decision 9; Fable R5). `Remove(principal)`: `Cascade`
@@ -386,8 +388,10 @@ and `ClientCascade` delete each tracked dependent (an `Added` one is detached), 
 `ClientSetNull`, `Restrict` and `NoAction` set an optional dependent's foreign key and navigation to `null` (it becomes
 `Modified`), and leave a required one to fail at the save; `ClientNoAction` changes nothing in the tracker, and the
 server's constraint decides (a violation is a `DbUpdateException`, §3.11). Severing (above): an optional relationship
-nulls the foreign key; a required one deletes the
-orphan under `Cascade` or `ClientCascade` and fails at the save under the other four, `ClientNoAction` included. The failure: at the save, a tracked, non-deleted
+nulls the foreign key; a required one leaves the
+orphan for the save, which deletes it under `Cascade` or `ClientCascade` (amended 2026-12-19) and fails under the other
+four, `ClientNoAction` included. A save makes every refusal it can before it deletes an orphan; one that fails after
+the deletion leaves the orphans and what their deletion cascaded to `Deleted` (amended 2026-12-19). The failure: at the save, a tracked, non-deleted
 dependent of a required relationship that is severed, or whose principal is `Deleted`, throws
 `InvalidOperationException` before any I/O, naming the two entity types and the navigation or foreign key, and leaves
 every entry as it was (EF Core's "association has been severed"); under `ClientNoAction` a dependent whose principal is
@@ -674,7 +678,7 @@ A6. [test, high] Tracking queries of orders and of customers, in either order, l
 A7. [test, high] Setting `order.Customer` to another tracked customer, setting `order.CustomerId`, adding a new order to `customer.Orders`, removing one (optional relationship), and assigning an untracked new principal to `order.Customer` (tracked `Added`) are each reflected in the foreign keys, navigations, collections and states that change detection reports and in the rows the save writes.
 A8. [test, high] `Remove(customer)` with tracked orders of a required `Cascade` relationship marks them `Deleted` at once; the save deletes the orders before the customer; orders that were not tracked are deleted by the server's `ON DELETE CASCADE`.
 A9. [test, high] `Remove(principal)` of an optional `ClientSetNull` relationship sets each tracked dependent's foreign key and navigation to `null` (`Modified`); the save updates them before deleting the principal; the same holds under `Restrict` on an optional relationship; `Remove` of an untracked customer whose loaded graph holds orders attaches the graph first and applies the same behaviours.
-A10. [test, neg, high] Removing an order from `customer.Orders` of a required `ClientSetNull` (or `Restrict`) relationship makes the next save throw `InvalidOperationException` naming `Order` and `Customer` before any statement is sent, with every entry and navigation unchanged; the same holds under `ClientNoAction`; under `Cascade` the same removal deletes the order, and removing an order from the collection of an optional `Cascade` relationship nulls its foreign key (`Modified`).
+A10. [test, neg, high] Removing an order from `customer.Orders` of a required `ClientSetNull` (or `Restrict`) relationship makes the next save throw `InvalidOperationException` naming `Order` and `Customer` before any statement is sent, with every entry and navigation unchanged; the same holds under `ClientNoAction`; under `Cascade` the same removal leaves the order `Unchanged` until the save, which deletes it (amended 2026-12-19), and removing an order from the collection of an optional `Cascade` relationship nulls its foreign key (`Modified`).
 A11. [test, neg, high] Two new entities that require each other fail the save with `InvalidOperationException` naming both types before any I/O; two new entities in a cycle through an optional foreign key save, the optional key set by a later update; a new three-level self-referencing tree saves parent before child in one save; moving a one-to-one dependent to a new principal and adding a new dependent for the old principal in one save does not violate the unique foreign-key index, in either tracking order.
 A12. [test, high] A shadow foreign key round-trips: insert, tracking query, `Include`, `Where(o => EF.Property<int?>(o, "CustomerId") == id)` translated to the column, and `Entry(o).Property("CustomerId")` reading and setting it; calling `EF.Property` outside a query throws `InvalidOperationException`; two queries differing only in the `EF.Property` name produce different SQL, and a non-constant name throws `NotSupportedException`; a shadow property that is neither key nor foreign key round-trips through insert, query, `FindAsync` and update; a shadow property in an application type's key fails the model build.
 A13. [test, high] `Post.Tags`/`Tag.Posts` creates table `PostTag` with columns `PostsId` and `TagsId`, a composite key, two cascading foreign keys and `IX_PostTag_TagsId`; adding and removing tags inserts and deletes join rows; deleting a post deletes its join rows on the server; `UsingEntity("PostTags")` renames the table; `UsingEntity<PostTag>()` with a payload column saves and loads; a model with two implicit many-to-many relationships builds (golden DDL fixes where the join tables sort), and a save failure on a join row names the join entity, not its CLR class; a new post with two new tags, identity keys throughout, connected through `Tags`, saves in one save with two join rows holding the generated keys; an identifying dependent keyed (`OrderId`, `LineNo`) and a one-to-one dependent keyed by its foreign key, in two graphs in one context connected by navigation only, with identity and with `Guid` principal keys, track without a key conflict and save on both key-flow paths, and a new line added to each of two existing orders does the same; a tracking query of posts with their tags tracks the join rows `Unchanged`, and removing a tag from `post.Tags` deletes exactly that join row.
@@ -804,3 +808,9 @@ Amended 2026-12-17 (owner, decision 5 of `docs/dforge/plans/2026-12-17-data-prog
 severing rule, A2 and A10 now state EF Core 10.0.15's behaviour, which is what was built
 (`docs/dforge/notes/2026-12-06-data-relationships-efcore.md`, R5 and R6). The round 1 line R6 and the round 2 line R5
 above record the earlier text.
+
+Amended 2026-12-19 (owner, decision 1 of `docs/dforge/work/2026-12-19-0011-data-orphans-at-save/plan.md`): decision 9,
+§3.4's severing rule and delete behaviours, and A10 now delete a required relationship's orphan at the save, as EF
+Core's `DeleteOrphansTiming = OnSaveChanges`, not at the change detection; a principal's cascade stays immediate, and
+neither timing is configurable. Decisions 2 and 3 of that plan: a save that fails after deleting its orphans leaves
+them `Deleted`, and an orphan reads in the state it had and is not brought back once `Deleted`.
