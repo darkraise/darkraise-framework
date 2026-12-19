@@ -57,7 +57,10 @@ Open rows of the epic reports (copied; each report has the evidence and the owne
 
 ## Gates
 
-Copied from the four epic reports (D6). Gate 1 re-read at this head: **fail**, `master` has 28 commits the branch lacks; the run never merges (D4), the owner does.
+Copied from the four epic reports (D6). Re-read on 2026-12-19 at `ab1736aa9` after the landing work (meter fix, PNG
+row, a4 fix, tool-test bounds, the campaigns): gate 1 **fail**, the branch lacks 18 commits of local `master` (the data
+merges of 2026-12-19) and 6 Win32UI commits of `origin/master` (`b828c6483`..`252920e67`); the run never merges (D4), the
+owner does. Gate 4 **met**. Push run `50461145187` at `ab1736aa9`: red only on the inherited set below.
 
 | Gate | Command | AVIF | HEIC | JPEG XL | Shaping |
 |---|---|---|---|---|---|
@@ -70,14 +73,26 @@ Copied from the four epic reports (D6). Gate 1 re-read at this head: **fail**, `
 | Tool tests touched | `python3 tools/tool-tests.py <files>` | — | pass, 82 | pass, 95 | pass, 83 |
 | 7 Untrusted input | review | pass after fixes | fail in review, pass after fixes | fail in review, pass after fixes | fail in review, pass after fixes |
 | 8 Documentation | review | pass | pass | pass | pass |
-| 5 Push run (with 15, 16, `serving-memory`) | `tools/ci-wait.sh --event push` | on CI | on CI | on CI | on CI |
-| 13 Scene budgets | `python3 tools/gates/scene_budgets.py` | on CI | on CI | on CI | on CI |
-| 4 Fuzz floor | `tools/fuzz/run.py take`; `python3 tools/gates/fuzz_floor.py` | on CI | on CI | on CI | on CI |
+| 5 Push run (with 15, 16, `serving-memory`) | `tools/ci-wait.sh --event push` | run `50461145187` at `ab1736aa9`: `serving-memory`, `aot-app`, test shards 1-3, data and scenes jobs green; red only on the inherited set below (`test (4/4)`, `tools`, `aot-framework`) | same | same | same |
+| 13 Scene budgets | `python3 tools/gates/scene_budgets.py` | push run `50461145187`: steps `Fixed scenes` and `Scene budgets` pass | same | same | same |
+| 4 Fuzz floor | `tools/fuzz/run.py take`; `python3 tools/gates/fuzz_floor.py` | met: 54 targets, exit 0 at `ab1736aa9` (campaigns at `fuzz_minutes=61`, all clean) | met | met | met |
 | 6, 14 Full corpus, sweep | `nightly.yml` on the branch | on CI | on CI | on CI | on CI |
 | 10 Four platforms | `ci.yml` `aot=true` | at the M8 close | at the M8 close | on CI | on CI (milestone close) |
-| Shard time (D15) | step `Test (4/4)` ≤ 281 s | — | — | — | on CI |
+| Shard time (D15) | step `Test (4/4)` ≤ 281 s | — | — | — | pass: 238 s in run `50461145187` |
 
-Known failures named by the epic reports, all still open on the branch:
+Inherited reds of push run `50461145187`, owned outside this wave (the same jobs fail on the `feat/data-orphans-at-save`
+and `feat/webview-static` push runs of 2026-12-19):
+
+- `test (4/4)`: `GltfConformanceTests` `SimpleMorph/glTF-Embedded` and `Win32UINativeReferenceTests` (Win32UI's
+  baseline); no other failure in the four shards.
+- `tools`: a17 (`test_programme_gates_acceptance.py`) and `test_scene_budgets_gate.py`'s excluded-namespace guard, both
+  on Win32UI `Audio`/`Rendering` files; 1,521 of 1,523 pass.
+- `aot-framework`: framework-host failures in Git, Audio, Games, Assets, Models and Settings tests (the NativeAOT host's
+  type-initializer failures, one JIT `GraphBlockTests` and one `Ep08PageContentAcceptanceTests` failure), then the job
+  hits its 12-minute bound; the wave changes none of those areas.
+
+Known failures named by the epic reports: the first two are fixed on the branch (`7633f663b`, `698881b63`) and none
+fails in the push run's shards (`Timing` excluded there):
 
 - `ModuleGuardTests.Every_module_folder_has_a_check`: `Models/Editing` came from `master` without an AOT check; not this
   wave's code.
@@ -109,7 +124,7 @@ serving's 64 MiB) and N3 (three entropy codes uncharged, up to about 6.7 MB for 
 
 ## Not in scope, noticed
 
-- `master` moved twice during the run (22 commits during the AVIF Verify, 28 now); the branch needs `master` merged before
-  its push run, or gate 1 fails every epic.
+- `master` moved during the run and the landing work; gate 1 holds until the owner merges `master` (local and
+  `origin`) into the branch or merges the branch.
 - The shaping report notes that a GSUB whose only script is `DFLT` sends Indic scripts and Syriac to the default shaper,
   as HarfBuzz does.
