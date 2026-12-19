@@ -8,6 +8,7 @@ public sealed class FlexUnitLayoutTests
     [InlineData("flex/row")]
     [InlineData("flex/column")]
     [InlineData("flex/wrap")]
+    [InlineData("flex/replaced")]
     public void Unit_page_matches_Chrome(string page)
     {
         List<string> differences = WebUnitLayout.Compare($"units/{page}", "light-1280");

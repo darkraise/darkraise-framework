@@ -186,6 +186,17 @@ internal static class ReplacedLayout
             ? box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio)
             : IsMedia(box.Replaced) && box.Style.HasPercent(BoxStyles.MaxWidth);
 
+    // Whether a flex item's automatic minimum size is zero, as Chrome has it: a text area, a list box, a bar, audio
+    // controls and an svg, which have no content size of their own there, and a field with a percentage width.
+    internal static bool HasNoAutomaticMinimum(LayoutBox box) =>
+        box.Replaced
+            is ReplacedKind.TextArea
+                or ReplacedKind.ListBox
+                or ReplacedKind.Progress
+                or ReplacedKind.Meter
+                or ReplacedKind.Audio
+        || (!IsMedia(box.Replaced) && IsCompressible(box));
+
     // A field's baseline from its border-box top, or null for its bottom margin edge.
     internal static float? Baseline(LayoutBox box, LayoutContext context)
     {

@@ -93,7 +93,8 @@ inline content an anonymous one (a run of collapsible white space alone makes no
 order, which painting follows too. `FlexLayout` takes the flex base size from `flex-basis` (the main size for `auto`,
 the content for `content` or a percentage of an indefinite size), clamps it by the min and max sizes with the
 automatic minimum size (§4.5: the min-content width on a row, the content height on a column, the specified size when
-smaller; none for scroll containers), gathers lines (`flex-wrap`, `wrap-reverse`), grows and shrinks the items with
+smaller; a replaced item's natural size; none for scroll containers, text areas, list boxes, bars and fields with a
+percentage width), gathers lines (`flex-wrap`, `wrap-reverse`), grows and shrinks the items with
 §9.7's freezing loop, and lays each item out as a formatting context root at its used size. Lines take their items'
 largest cross size or, with `align-items: baseline` on a row, their largest ascent and descent; a single-line
 container's line takes the container's definite cross size. `align-content`, `justify-content` (`safe` and `unsafe`,

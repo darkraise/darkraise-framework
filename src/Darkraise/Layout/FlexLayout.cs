@@ -311,11 +311,20 @@ internal static class FlexLayout
 
         private static float Clamp(float value, float min, float max) => Math.Max(min, Math.Min(value, max));
 
-        private float ReplacedMain(Item item)
+        // A replaced item's main size, or with its own main size left out what its automatic minimum size takes: its
+        // natural size, or the one its ratio gives the cross size.
+        private float ReplacedMain(Item item, CssProperty? leftOut = null)
         {
-            LayoutBox child = item.Box;
             float available = width - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp;
-            (float w, float h) = BlockLayout.ReplacedSize(child, width, definiteHeight, available, context);
+            (float w, float h) = BlockLayout.ReplacedSize(
+                item.Box,
+                width,
+                definiteHeight,
+                available,
+                context,
+                null,
+                leftOut
+            );
             return _row ? w : h;
         }
 
@@ -324,8 +333,12 @@ internal static class FlexLayout
         private float ContentMain(Item item, bool maxContent)
         {
             LayoutBox child = item.Box;
-            if (child.Replaced != ReplacedKind.None)
+            if (child.Replaced != ReplacedKind.None && maxContent)
                 return ReplacedMain(item);
+            if (child.Replaced != ReplacedKind.None)
+                return ReplacedLayout.HasNoAutomaticMinimum(child)
+                    ? 0
+                    : ReplacedMain(item, _row ? BoxStyles.Width : BoxStyles.Height);
             if (_row)
             {
                 (float min, float max) = BlockLayout.ContentIntrinsic(child, context);

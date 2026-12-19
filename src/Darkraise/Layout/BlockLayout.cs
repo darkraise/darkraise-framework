@@ -486,14 +486,16 @@ internal static class BlockLayout
             : LastBaseline(box);
     }
 
-    // A replaced box's used content size, its specified and min and max sizes made content sizes.
+    // A replaced box's used content size, its specified and min and max sizes made content sizes; a property left out is
+    // read as auto.
     internal static (float Width, float Height) ReplacedSize(
         LayoutBox box,
         float? cbWidth,
         float? cbHeight,
         float available,
         LayoutContext context,
-        float? width = null
+        float? width = null,
+        CssProperty? leftOut = null
     )
     {
         ComputedStyle style = box.Style;
@@ -503,7 +505,7 @@ internal static class BlockLayout
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = style.IsBorderBox();
         float? Content(CssProperty property, float? basis, float bp) =>
-            Adjust(style.LengthOrNull(property, basis), borderBox, bp) is { } v ? Math.Max(0, v) : null;
+            property != leftOut && Adjust(style.LengthOrNull(property, basis), borderBox, bp) is { } v ? Math.Max(0, v) : null;
         return ReplacedLayout.Size(
             box,
             context,
