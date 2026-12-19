@@ -196,25 +196,29 @@ internal static class Positioning
         // Horizontally (§10.3.7): no inset given starts the box at its static position.
         if (left is null && right is null)
             left = staticX;
+        float room = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
+        if (style.IsSizingKeyword(BoxStyles.Width))
+            width ??= BlockLayout.ContentWidth(box, BoxStyles.Width, cbWidth, room, bpWidth, borderBox, context);
         float usedWidth;
         if (width is null)
         {
             marginLeft ??= 0;
             marginRight ??= 0;
-            float available = cbWidth - (left ?? 0) - (right ?? 0) - marginLeft.Value - marginRight.Value - bpWidth;
             if (left is not null && right is not null)
-                usedWidth = Math.Max(0, available);
+                usedWidth = Math.Max(0, room);
             else
             {
                 (float min, float max) = BlockLayout.ContentIntrinsic(box, context);
-                usedWidth = Math.Min(Math.Max(min, available), max);
+                usedWidth = Math.Min(Math.Max(min, room), max);
             }
-            usedWidth = ClampWidth(style, usedWidth, cbWidth, borderBox, bpWidth);
+            usedWidth = BlockLayout.ClampWidth(box, usedWidth, cbWidth, room, bpWidth, borderBox, context);
             left ??= cbWidth - right!.Value - marginLeft.Value - marginRight.Value - bpWidth - usedWidth;
         }
         else
         {
-            usedWidth = replaced ? width.Value : ClampWidth(style, width.Value, cbWidth, borderBox, bpWidth);
+            usedWidth = replaced
+                ? width.Value
+                : BlockLayout.ClampWidth(box, width.Value, cbWidth, room, bpWidth, borderBox, context);
             if (left is not null && right is not null && (marginLeft is null || marginRight is null))
             {
                 float free = cbWidth - left.Value - right.Value - usedWidth - bpWidth;
@@ -234,7 +238,9 @@ internal static class Positioning
         if (top is null && bottom is null)
             top = staticY;
         float? givenHeight = replaced ? height : null;
-        if (height is null && top is not null && bottom is not null)
+        // A sizing keyword is the content height, which nothing stretches and auto margins centre.
+        bool autoHeight = height is null && !style.IsSizingKeyword(BoxStyles.Height);
+        if (autoHeight && top is not null && bottom is not null)
             givenHeight = Math.Max(0, cbHeight - top.Value - bottom.Value - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight);
         BlockLayout.Layout(
             box,
@@ -246,7 +252,7 @@ internal static class Positioning
             contentHeight: givenHeight
         );
         float outerHeight = box.Height;
-        if (top is not null && bottom is not null && height is not null && (marginTop is null || marginBottom is null))
+        if (top is not null && bottom is not null && !autoHeight && (marginTop is null || marginBottom is null))
         {
             float free = cbHeight - top.Value - bottom.Value - outerHeight;
             if (marginTop is null && marginBottom is null)
@@ -267,11 +273,4 @@ internal static class Positioning
 
     private static float? ContentSize(ComputedStyle style, CssProperty property, float basis, bool borderBox, float bp) =>
         style.LengthOrNull(property, basis) is { } value ? Math.Max(0, borderBox ? value - bp : value) : null;
-
-    private static float ClampWidth(ComputedStyle style, float width, float cbWidth, bool borderBox, float bp)
-    {
-        float max = ContentSize(style, BoxStyles.MaxWidth, cbWidth, borderBox, bp) ?? float.PositiveInfinity;
-        float min = ContentSize(style, BoxStyles.MinWidth, cbWidth, borderBox, bp) ?? 0;
-        return Math.Max(min, Math.Min(width, max));
-    }
 }

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Replaced flex items: automatic minimum and stretched sizes</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 300px; margin-bottom: 10px; background: #eee; }
+  .row { display: flex; }
+  .col { display: flex; flex-direction: column; }
+  .rest { flex: none; width: 240px; height: 20px; background: #ccd; }
+  .full { width: 100%; }
+  input, textarea, select { margin: 0; padding: 0; border: 0; }
+</style>
+</head>
+<body>
+  <section class="row"><input class="full"><button style="flex: none">ok</button></section>
+  <section class="row"><input class="full"><div class="rest"></div></section>
+  <section class="row"><input type="range" style="width: 240px"><div class="rest"></div></section>
+  <section class="row"><textarea></textarea><div class="rest"></div></section>
+  <section class="row"><textarea class="full"></textarea><div class="rest"></div></section>
+  <section class="row"><img src="../../assets/icons/potion-a.png" width="240" alt="a"><div class="rest"></div></section>
+  <section class="row"><img src="../../assets/icons/potion-a.png" class="full" alt="a"><div class="rest"></div></section>
+  <section class="row"><img src="../../assets/icons/potion-a.png" style="height: 60px; width: 400px" alt="a"><div class="rest"></div></section>
+  <section class="row" style="align-items: start"><progress></progress><div class="rest"></div></section>
+  <section class="row"><input style="width: 50px"><div class="rest"></div></section>
+  <section class="col" style="height: 30px"><textarea style="height: 200px"></textarea><div>b</div></section>
+</body>
+</html>

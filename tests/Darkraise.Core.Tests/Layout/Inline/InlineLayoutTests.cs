@@ -88,4 +88,75 @@ public sealed class InlineLayoutTests
         Assert.Equal(16, box.Lines[0].Expansion);
         Assert.Equal(0, box.Lines[1].Expansion);
     }
+
+    // Each was quadratic, minutes at these sizes: a run of preserved spaces, and the inline boxes of one line.
+    [Fact]
+    public void A_long_run_of_preserved_spaces_lays_out()
+    {
+        const int Spaces = 1_000_000;
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=d style='white-space:pre-wrap'>a{new string(' ', Spaces)}b</div>"
+        );
+        LayoutBox box = BoxOf(layout, document.GetElementById("d")!);
+        Assert.Equal(2, box.Lines!.Count);
+        Assert.Equal(Spaces + 2, box.Inline!.Text.Length);
+    }
+
+    [Fact]
+    public void A_line_of_many_inline_boxes_lays_out()
+    {
+        const int Spans = 100_000;
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=d style='white-space:nowrap'>{string.Concat(Enumerable.Repeat("<i>a</i>", Spans))}<b id=last>b</b></div>"
+        );
+        Assert.Single(BoxOf(layout, document.GetElementById("d")!).Lines!);
+        Assert.Equal(Spans * 16f, layout.BorderBox(document.GetElementById("last")!)!.Value.X);
+    }
+
+    [Fact]
+    public void Generated_boxes_are_flex_grid_and_table_containers()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>.b::before{content:'ab';display:grid;place-items:center;width:100px;height:50px}"
+                + ".c::after{content:'';display:table;clear:both}</style>"
+                + "<body style='margin:0'><div id=b class=b></div><div id=c class=c>x</div>"
+        );
+        LayoutBox badge = BoxOf(layout, document.GetElementById("b")!).Children[0];
+        LayoutBox label = Assert.Single(badge.Children);
+        Assert.Equal((34f, 17f, 32f), (label.X, label.Y, label.Width));
+        Assert.Equal(16, BoxOf(layout, document.GetElementById("c")!).Height);
+    }
+
+    // Chrome: the items at x 0 and 26 with their 10 px gap, the cells at 0 and 16.
+    [Theory]
+    [InlineData("display:flex;gap:10px", "", 26)]
+    [InlineData("display:inline-table;border-spacing:0", "display:table-cell", 16)]
+    public void White_space_between_items_and_table_parts_makes_no_box_whatever_white_space_is(
+        string container,
+        string item,
+        float second
+    )
+    {
+        foreach (string whiteSpace in new[] { "normal", "pre", "pre-wrap", "pre-line" })
+        {
+            (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+                $"<body style='margin:0'><div id=f style='{container};white-space:{whiteSpace}'>\n  <b style='{item}'>a</b>\n  <b id=b style='{item}'>b</b>\n</div>"
+            );
+            Assert.Equal(second, layout.BorderBox(document.GetElementById("b")!)!.Value.X);
+            Assert.Equal(16, layout.BorderBox(document.GetElementById("f")!)!.Value.Height);
+        }
+    }
+
+    // Chrome's height of a block holding text, an inline with these blocks, and text.
+    [Theory]
+    [InlineData("<div style='margin:20px 0'></div>", 52)]
+    [InlineData("<div style='margin:20px 0'></div><div style='margin:30px 0'>x</div>", 108)]
+    [InlineData("<div style='margin:-5px 0 10px'>x</div><div style='margin:-4px 0'>x</div>", 61)]
+    public void Blocks_in_an_inline_collapse_their_margins_and_an_empty_ones_collapse_through_it(string blocks, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=c>t<span style='padding:0 5px'>{blocks}</span>u</div>"
+        );
+        Assert.Equal(height, layout.BorderBox(document.GetElementById("c")!)!.Value.Height);
+    }
 }

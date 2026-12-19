@@ -186,7 +186,7 @@ internal static class ListMarkers
     {
         if (item.Marker is not { } marker)
             return;
-        BlockLayout.LayoutAtomic(marker, item.ContentWidth, context);
+        BlockLayout.LayoutAtomic(marker, item.ContentWidth, null, context);
         float baseline = BlockLayout.FirstBaseline(item) ?? item.ContentTop + Above(context.FontOf(item.Style));
         if (IsDisclosure(marker))
             marker.X = item.ContentLeft - (marker.Width + MarkerPadding + 1);

@@ -159,4 +159,60 @@ public sealed class FlexLayoutTests
         LayoutBox first = flex.Children[0];
         Assert.Equal(first.Y + first.Lines![0].Baseline, flex.ContainerBaseline);
     }
+
+    // Chrome's content height of the item (b) and of the percentage-height child (i), 16 px a line.
+    [Theory]
+    [InlineData("", "", 66, 16)]
+    [InlineData("", "height:80px", 80, 40)]
+    [InlineData("", "flex:0 0 80px", 80, 40)]
+    [InlineData("min-height:400px", "flex:1", 400, 16)]
+    [InlineData("min-height:400px", "flex-grow:1;height:80px", 400, 200)]
+    [InlineData("height:200px", "flex:1", 200, 100)]
+    public void A_column_items_height_is_definite_when_its_container_or_its_own_size_is(
+        string container,
+        string item,
+        float itemHeight,
+        float childHeight
+    )
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;flex-direction:column;{container}'><div id=b style='{item}'>"
+                + "<div style='height:50px'>a</div><div id=i style='height:50%'>x</div></div></div>"
+        );
+        Assert.Equal(itemHeight, Rect(document, layout, "b").Height);
+        Assert.Equal(childHeight, Rect(document, layout, "i").Height);
+    }
+
+    [Fact]
+    public void A_growing_items_own_flex_and_grid_content_fills_an_indefinite_column()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='display:flex;flex-direction:column;min-height:200px'>"
+                + "<div style='flex:1;display:flex;flex-direction:column'><div id=a style='flex:1'>x</div><div>y</div></div></div>"
+                + "<div style='display:flex;flex-direction:column;min-height:200px'>"
+                + "<div style='flex:1;display:grid;grid-template-rows:auto 1fr'><div>x</div><div id=b>y</div></div></div>"
+                + "<div style='display:flex;flex-direction:column;min-height:200px'>"
+                + "<div style='flex:1;display:flex'><div>y<div id=c style='height:50%'>z</div></div></div></div>"
+        );
+        Assert.Equal(184, Rect(document, layout, "a").Height);
+        Assert.Equal(184, Rect(document, layout, "b").Height);
+        Assert.Equal(100, Rect(document, layout, "c").Height);
+    }
+
+    // A 128x128 image in a 300 px column.
+    [Theory]
+    [InlineData("", "", 300, 300)]
+    [InlineData("", "max-width:200px;margin:0 10px", 200, 200)]
+    [InlineData("", "height:50px", 300, 50)]
+    [InlineData("align-items:start", "", 128, 128)]
+    [InlineData("flex-wrap:wrap", "", 300, 128)]
+    public void A_stretched_column_image_keeps_its_ratio(string container, string image, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;flex-direction:column;width:300px;{container}'><img id=x style='{image}'><div>y</div></div>",
+            images: _ => new ImageSize(128, 128)
+        );
+        LayoutRect rect = Rect(document, layout, "x");
+        Assert.Equal((width, height), (rect.Width, rect.Height));
+    }
 }

@@ -288,8 +288,12 @@ internal sealed class InlineContent
         // CSS Text 3 §5: white-space, word-break, hyphens and blocks inside inlines adjust the breaker's opportunities.
         private void ApplyCss(string text, LineBreakKind[] breaks, int[] itemOf)
         {
+            // A break after spaces follows the white-space of the character before them, as Chrome does.
+            int governing = 0;
             for (int i = 0; i < text.Length; i++)
             {
+                if (!IsSpaceOrBreak(_flags[i]) || _flags[i] == CharFlags.ForcedBreak)
+                    governing = i;
                 InlineItem item = _items[itemOf[i]];
                 if (item.Kind == InlineItemKind.BlockInInline)
                 {
@@ -306,10 +310,6 @@ internal sealed class InlineContent
                 if (breaks[i] == LineBreakKind.Mandatory)
                     continue;
                 ComputedStyle style = item.Style;
-                // A break after spaces follows the white-space of the character before them, as Chrome does.
-                int governing = i;
-                while (governing > 0 && IsSpaceOrBreak(_flags[governing]) && _flags[governing] != CharFlags.ForcedBreak)
-                    governing--;
                 string whiteSpace = _items[itemOf[governing]].Style.Keyword(BoxStyles.WhiteSpace);
                 if (whiteSpace is "nowrap" or "pre")
                 {

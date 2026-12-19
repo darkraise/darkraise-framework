@@ -6,6 +6,7 @@ public sealed class PositionedUnitLayoutTests
 {
     [Theory]
     [InlineData("positioned/positioned")]
+    [InlineData("positioned/keywords")]
     [InlineData("replaced/images")]
     [InlineData("replaced/fields")]
     [InlineData("lists/lists")]

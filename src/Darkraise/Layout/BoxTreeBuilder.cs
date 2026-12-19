@@ -246,7 +246,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
     }
 
     // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
-    // children goes into an anonymous part of that kind, unless it is collapsible white space alone.
+    // children goes into an anonymous part of that kind, unless it is white space alone.
     private static void FixParts(LayoutBox box, TablePart part)
     {
         var children = new List<LayoutBox>(box.Children);
@@ -269,7 +269,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
     {
         if (run.Count == 0)
             return;
-        if (!run.TrueForAll(IsCollapsibleWhiteSpace))
+        if (!run.TrueForAll(IsWhiteSpace))
         {
             var wrapper = new LayoutBox(BoxKind.Block, parent.Style, null) { IsAnonymous = true, Part = part };
             wrapper.Children.AddRange(run);
@@ -341,12 +341,12 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         if (display is "none" || ContentText(style) is not { } text)
             return;
         BoxKind kind = KindOf(display == "contents" ? "inline" : display, replaced: false);
-        var box = new LayoutBox(kind, style, null) { IsOutOfFlow = IsOutOfFlow(style) };
+        var box = new LayoutBox(kind, style, null) { Part = PartOf(display), IsOutOfFlow = IsOutOfFlow(style) };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
         if (text.Length > 0)
             box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = text, Decorations = inner });
         if (kind != BoxKind.Inline)
-            box.ChildrenInline = true;
+            Fix(box);
         into.Children.Add(box);
     }
 
@@ -400,18 +400,18 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
             // An out-of-flow box keeps its place: in the inline run it follows, else among the blocks.
             if (child.IsBlockLevel || (child.IsOutOfFlow && run is null))
             {
-                Close(box, ref run);
+                Close(box, ref run, IsCollapsibleWhiteSpace);
                 box.Children.Add(child);
                 continue;
             }
             run ??= new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, ChildrenInline = true };
             run.Children.Add(child);
         }
-        Close(box, ref run);
+        Close(box, ref run, IsCollapsibleWhiteSpace);
     }
 
     // A flex or grid container's children are its items (CSS Flexbox 1 §4, CSS Grid 2 §6): each run of inline-level
-    // children becomes an anonymous item, unless it is collapsible white space alone, and the items are in
+    // children becomes an anonymous item, unless it is white space alone, whatever white-space is, and the items are in
     // order-modified document order.
     private static void FixItems(LayoutBox box)
     {
@@ -422,14 +422,14 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         {
             if (!child.IsInlineLevel)
             {
-                Close(box, ref run);
+                Close(box, ref run, IsWhiteSpace);
                 box.Children.Add(child);
                 continue;
             }
             run ??= new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, ChildrenInline = true };
             run.Children.Add(child);
         }
-        Close(box, ref run);
+        Close(box, ref run, IsWhiteSpace);
         // OrderBy is stable, as order-modified document order needs (List.Sort is not).
         if (box.Children.Exists(child => OrderOf(child) != 0))
         {
@@ -441,15 +441,16 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
 
     private static int OrderOf(LayoutBox box) => box.IsAnonymous ? 0 : (int)box.Style.Number(BoxStyles.Order);
 
-    private static void Close(LayoutBox parent, ref LayoutBox? run)
+    private static void Close(LayoutBox parent, ref LayoutBox? run, Predicate<LayoutBox> dropped)
     {
-        if (run is not null && !run.Children.TrueForAll(IsCollapsibleWhiteSpace))
+        if (run is not null && !run.Children.TrueForAll(dropped))
             parent.Children.Add(run);
         run = null;
     }
 
     private static bool IsCollapsibleWhiteSpace(LayoutBox box) =>
-        box.Kind == BoxKind.Text
-        && box.Style.Keyword(BoxStyles.WhiteSpace) is "normal" or "nowrap"
-        && box.Text.AsSpan().IndexOfAnyExcept(" \t\n\r\f") < 0;
+        IsWhiteSpace(box) && box.Style.Keyword(BoxStyles.WhiteSpace) is "normal" or "nowrap";
+
+    private static bool IsWhiteSpace(LayoutBox box) =>
+        box.Kind == BoxKind.Text && box.Text.AsSpan().IndexOfAnyExcept(" \t\n\r\f") < 0;
 }

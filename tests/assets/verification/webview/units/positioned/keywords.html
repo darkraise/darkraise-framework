@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sizing keywords on absolutely positioned boxes</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 300px; margin-bottom: 10px; background: #eee; }
+  section { position: relative; height: 100px; }
+  .abs { position: absolute; background: #ccd; }
+  .both { left: 0; right: 0; }
+  .full { top: 0; bottom: 0; }
+</style>
+</head>
+<body>
+  <section><dialog open>ok</dialog></section>
+  <section><div class="abs both" style="width: fit-content; margin: auto">ab cd</div><div class="abs both full" style="width: max-content; height: fit-content; margin: auto">ef</div></section>
+  <section><div class="abs both" style="width: min-content">ab cde</div><div class="abs full" style="height: max-content; right: 0">ef</div></section>
+  <section><div class="abs" style="left: 250px; width: max-content">ab cd ef</div><div class="abs" style="left: 250px; top: 40px; min-width: max-content">ab cd ef</div></section>
+  <section><div class="abs both" style="max-width: fit-content">ab cd</div><div class="abs both" style="top: 40px; width: fit-content; padding: 4px; box-sizing: border-box">a long text that has to wrap</div></section>
+</body>
+</html>
