@@ -1,3 +1,4 @@
+using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 
 namespace Darkraise.Tests.Layout.Painting;
@@ -168,5 +169,33 @@ public sealed class GradientTests
         Assert.True((long)capped.Width * capped.Height <= GradientRasterizer.MaxPixels);
         Assert.Equal(2, capped.Width / (double)capped.Height, 0.01);
         Assert.Equal(capped.Width * capped.Height * 4, capped.Pixels.Length);
+    }
+
+    // The raster asks for a colour per pixel, so a search of every stop would take minutes here.
+    [Fact]
+    public void A_gradient_of_many_stops_rasterizes()
+    {
+        const int Count = 100_001;
+        var stops = new GradientStop[Count];
+        for (int i = 0; i < Count; i++)
+            stops[i] = new GradientStop(i / (Count - 1f), i % 2 == 0 ? Red : Blue);
+        var gradient = new DisplayGradient(GradientKind.Conic, false, stops, 512, 512) { CenterX = 256, CenterY = 256 };
+        Assert.Equal(512 * 512 * 4, GradientRasterizer.Rasterize(gradient, 512, 512).Pixels.Length);
+        Assert.Equal(stops[70_001].Color, gradient.ColorAt(stops[70_001].Offset));
+
+        var flat = new DisplayGradient(GradientKind.Conic, true, [.. stops.Select(s => s with { Offset = 0 })], 512, 512);
+        GradientRaster average = GradientRasterizer.Rasterize(flat, 512, 512);
+        Assert.Equal(new byte[] { 127, 0, 128, 255 }, average.Pixels[..4]);
+    }
+
+    [Fact]
+    public void Stops_past_the_limit_are_left_out_and_reported()
+    {
+        string stops = string.Join(',', Enumerable.Range(0, LayoutLimits.MaxGradientStops + 1).Select(i => $"red {i}px"));
+        (_, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<div id=g style='height:9px;background:linear-gradient({stops})'></div>"
+        );
+        Assert.Equal(LayoutLimits.MaxGradientStops, Paint.Single<GradientItem>(layout.Paint(), "g").Gradient.Stops.Count);
+        Assert.Equal(LayoutIssueKind.GradientStops, Assert.Single(layout.Issues).Kind);
     }
 }

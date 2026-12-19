@@ -52,6 +52,8 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
             if (layer is CssUrl url)
                 Report(LayoutIssueKind.BackgroundImage, url.Address);
+            else if (layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops })
+                Report(LayoutIssueKind.GradientStops, "background-image");
     }
 
     // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).

@@ -20,6 +20,8 @@ internal enum LayoutIssueKind : byte
 
     // A background layer naming an image file (url()): it is not drawn; the subject is the address.
     BackgroundImage,
+    // A gradient with more than LayoutLimits.MaxGradientStops colour stops: the rest are left out.
+    GradientStops,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -48,4 +50,8 @@ internal static class LayoutLimits
 
     // Slots one table's spanning cells may cover together; past it, cells span one slot (TableSpans).
     internal const long MaxTableSpanArea = 1 << 24;
+
+    // Colour stops of a gradient that are drawn (colour hints included): a raster searches them for every pixel, and
+    // every paint resolves them again.
+    internal const int MaxGradientStops = 1_000;
 }

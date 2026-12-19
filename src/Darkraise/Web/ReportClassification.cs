@@ -100,6 +100,10 @@ internal static class ReportClassification
                 PageIssueKind.Css,
                 $"Background image url({WebReference.Shown(subject)}) is not shown: background images are not supported yet."
             ),
+            LayoutIssueKind.GradientStops => (
+                PageIssueKind.Limit,
+                $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

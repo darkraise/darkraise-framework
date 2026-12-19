@@ -116,7 +116,7 @@ internal static class GradientResolver
     private static GradientStop[]? Stops(CssGradient gradient, ComputedStyle style, float length, bool conic)
     {
         IReadOnlyList<CssColorStop> source = gradient.Stops;
-        int count = source.Count;
+        int count = Math.Min(source.Count, LayoutLimits.MaxGradientStops);
         if (count < 2)
             return null;
         var offsets = new float?[count];

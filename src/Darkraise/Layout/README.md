@@ -174,7 +174,8 @@ The items: the canvas (the `Canvas` colour, then the root's background, or the b
 transforms, leaving out `visibility: hidden` and `pointer-events: none`.
 
 Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or centre, stops fixed up and colour
-hints expanded, premultiplied sRGB interpolation) and rasterized in core by `GradientRasterizer`, so every host draws
+hints expanded, premultiplied sRGB interpolation; stops past `LayoutLimits.MaxGradientStops`, 1,000, are left out and
+reported) and rasterized in core by `GradientRasterizer`, so every host draws
 the same pixels: a linear gradient as a one-pixel strip along its line, a radial or conic one at its drawn size up to
 `GradientRasterizer.MaxPixels`, smaller beyond. A host walks the list with a stack of open groups:
 
