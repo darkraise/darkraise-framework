@@ -101,6 +101,8 @@ public sealed class WebViewportTests
     [InlineData("overflow: hidden", 0, 100)]
     [InlineData("overflow-x: auto; overflow-y: hidden", 0, 100)]
     [InlineData("overflow: auto", 100, 0)]
+    [InlineData("overflow-x: auto", 100, 0)]
+    [InlineData("overflow-x: hidden", 100, 0)]
     public void The_wheel_scrolls_only_boxes_the_user_can_scroll(string overflow, float box, float pageTo)
     {
         (WebPage page, _) = Open(

@@ -1201,10 +1201,10 @@ public sealed partial class WebPage
         {
             if (_layout.ScrollerOf(e) is not { } box)
                 continue;
-            // overflow: hidden scrolls by script alone.
+            // overflow: hidden scrolls by script alone. A scroll container's visible axis counts as auto (CSS Overflow 3 §3.1).
             ComputedStyle? style = _current?.Styles.StyleOf(e);
-            float boxX = style?.GetPropertyValue("overflow-x") is "auto" or "scroll" ? dx : 0;
-            float boxY = style?.GetPropertyValue("overflow-y") is "auto" or "scroll" ? dy : 0;
+            float boxX = style?.GetPropertyValue("overflow-x") is "hidden" or "clip" ? 0 : dx;
+            float boxY = style?.GetPropertyValue("overflow-y") is "hidden" or "clip" ? 0 : dy;
             float maxX = Math.Max(0, box.ScrollWidth - box.ClientWidth);
             float maxY = Math.Max(0, box.ScrollHeight - box.ClientHeight);
             bool moves =
