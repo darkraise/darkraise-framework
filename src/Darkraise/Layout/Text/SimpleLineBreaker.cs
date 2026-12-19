@@ -3,7 +3,8 @@ namespace Darkraise.Layout.Text;
 /// <summary>
 /// A small line breaker for left-to-right text, not UAX #14: breaks after spaces and tabs, after hyphens, slashes,
 /// dashes, zero-width spaces and soft hyphens, around atomic inlines (U+FFFC) and ideographs, and forced breaks after
-/// newlines. No break comes before a no-break space or a closing mark, or after an opening one.
+/// newlines. No break comes before a no-break space or a closing mark, after an opening one, or inside an emoji
+/// sequence (a zero-width joiner, a variation selector, a skin tone).
 /// </summary>
 public sealed class SimpleLineBreaker : ILineBreaker
 {
@@ -31,12 +32,13 @@ public sealed class SimpleLineBreaker : ILineBreaker
             return LineBreakKind.None;
         if (IsSpace(c) || c is '\u200B' or '\u00AD' or '\uFFFC' or '\u2013' or '\u2014' || next is '\uFFFC' or '\u2014')
             return LineBreakKind.Allowed;
-        if (IsClosing(next) || IsOpening(c))
+        if (IsClosing(next) || IsOpening(c) || c == '\u200D' || ExtendsEmoji(CodePointAt(text, i + 1)))
             return LineBreakKind.None;
         // A hyphen or slash between word characters, not before a digit ("-5", "1/2").
         if (c is '-' or '\u2010' or '/' && i > 0 && !IsSpace(text[i - 1]) && !char.IsAsciiDigit(next))
             return LineBreakKind.Allowed;
-        if (IsIdeographic(CodePointBefore(text, i)) || IsIdeographic(CodePointAt(text, i + 1)))
+        int baseEnd = c == '\uFE0F' && i > 0 ? i - 1 : i;
+        if (IsIdeographic(CodePointBefore(text, baseEnd)) || IsIdeographic(CodePointAt(text, i + 1)))
             return LineBreakKind.Allowed;
         return LineBreakKind.None;
     }
@@ -46,6 +48,9 @@ public sealed class SimpleLineBreaker : ILineBreaker
 
     // No break on either side: no-break spaces, the word joiner and the zero-width no-break space.
     private static bool IsGlue(char c) => c is '\u00A0' or '\u202F' or '\u2007' or '\u2060' or '\uFEFF' or '\u2011';
+
+    // Joined to the character before it: the zero-width joiner, the emoji variation selector and the skin tones.
+    private static bool ExtendsEmoji(int c) => c is 0x200D or 0xFE0F or (>= 0x1F3FB and <= 0x1F3FF);
 
     private static bool IsClosing(char c) =>
         c

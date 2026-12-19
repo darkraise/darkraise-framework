@@ -72,6 +72,11 @@ public sealed class TextSeamTests
     [InlineData("a\u200Bb", "-A-")]
     [InlineData("su\u00ADper", "--A---")]
     [InlineData("a\u2014b", "AA-")]
+    // Emoji sequences stay whole: U+200D, U+FE0F and skin tones join, and the next word may start a line.
+    [InlineData("\U0001F469\u200D\U0001F4BB\U0001F469", "----A--")]
+    [InlineData("\U0001F6E0\uFE0FTo", "--A--")]
+    [InlineData("\U0001F44D\U0001F3FD\U0001F44D", "---A--")]
+    [InlineData("a \U0001F3FDb", "-A-A-")]
     public void Simple_breaker_finds_opportunities(string text, string expected)
     {
         var breaks = new LineBreakKind[text.Length];

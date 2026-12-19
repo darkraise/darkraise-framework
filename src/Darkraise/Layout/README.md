@@ -15,7 +15,7 @@ The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at
 - `ILineBreaker` gives the break opportunities of a paragraph (`LineBreakKind`), before the CSS properties apply:
   layout applies `white-space`, `word-break`, `overflow-wrap` and `hyphens` itself, the same way for any breaker.
 - `SimpleLineBreaker` breaks after spaces, hyphens, slashes and dashes, around ideographs and atomic inlines (U+FFFC),
-  and after newlines; it is not UAX #14. `FontFileTextMeasurer` measures from one font face's advances with no
+  and after newlines, never inside an emoji sequence; it is not UAX #14. `FontFileTextMeasurer` measures from one font face's advances with no
   shaping, exact for the box font the tests use.
 
 ```csharp
