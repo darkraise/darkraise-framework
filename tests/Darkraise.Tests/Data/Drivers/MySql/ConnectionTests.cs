@@ -254,6 +254,95 @@ public sealed class ConnectionTests
         await connection.DisposeAsync();
     }
 
+    // The user name puts the scramble behind the bytes the session setup writes over.
+    [Fact]
+    public async Task The_handshake_response_is_erased()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.AcceptLoginAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+        var writes = new List<ReadOnlyMemory<byte>>();
+        MySqlSourceOptions options = Options(server.Port);
+        options.UserId = new string('u', 2_000);
+        options.WriteObserver = writes.Add;
+        await using DatabaseConnection connection = await OpenAsync(options, timeout.Token);
+
+        Assert.Equal(2, writes.Count);
+        byte[] left = writes[0][writes[1].Length..].ToArray();
+        Assert.NotEmpty(left);
+        Assert.Equal(new byte[left.Length], left);
+    }
+
+    // The connection stays open while the buffer is read: closed, it would be back in the shared pool.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_handshake_response_of_a_failed_login_is_erased(bool sendFails)
+    {
+        ReadOnlyMemory<byte> sent = default;
+        byte[] copy = [];
+        MySqlSourceOptions options = Options(0);
+        options.WriteObserver = bytes =>
+        {
+            if (!sent.IsEmpty)
+                return;
+            (sent, copy) = (bytes, bytes.ToArray());
+            if (sendFails)
+                throw new IOException("reset");
+        };
+        byte[] refusal = [0xFF, 0x15, 0x04, .. "#28000denied"u8];
+        await using MySqlConnection connection = MySqlConnection.ForStream(
+            new MySqlScriptedStream(
+                MySqlScriptedStream.Join(
+                    MySqlScriptedStream.Packet(0, MySqlScriptedSession.HandshakePayload()),
+                    MySqlScriptedStream.Packet(2, refusal)
+                )
+            ),
+            options
+        );
+
+        await Assert.ThrowsAnyAsync<Exception>(() => connection.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("user", Encoding.ASCII.GetString(copy), StringComparison.Ordinal);
+        Assert.Equal(new byte[copy.Length], sent.ToArray());
+    }
+
+    [Fact]
+    public async Task Session_setup_keeps_a_bounded_number_of_rows()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.SendHandshakeAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendPacketAsync(new byte[] { 0x01, 0x03 }, cancellation);
+                await session.SendOkAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendOkAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendOkAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.SendTextResultSetAsync(
+                    ["a", "b", "c"],
+                    [.. Enumerable.Repeat(MySqlScriptedSession.DefaultSetupValues, 100)],
+                    cancellationToken: cancellation
+                );
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+
+        DatabaseException refused = await Assert.ThrowsAnyAsync<DatabaseException>(async () =>
+            await OpenAsync(Options(server.Port), timeout.Token)
+        );
+        Assert.Contains("more than 16 rows", refused.ToString(), StringComparison.Ordinal);
+    }
+
     private static MySqlSourceOptions Options(int server) =>
         new()
         {

@@ -277,6 +277,8 @@ public sealed class TlsTests : IDisposable
         );
         PostgresSourceOptions options = Options(server.Port, PostgresSslMode.Require);
         options.TrustServerCertificate = true;
+        // It bounds the cancel's TLS handshake too, which the default 2 s can miss on a loaded host.
+        options.CancellationTimeout = TimeSpan.FromSeconds(20);
 
         await using (var source = new PostgresSource(options))
         {

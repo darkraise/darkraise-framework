@@ -285,6 +285,28 @@ public sealed class TransactionTests
         Assert.Single(writes);
     }
 
+    [Fact]
+    public async Task A_command_after_a_refused_rollback_names_the_refusal()
+    {
+        byte[] script = Join(
+            BeginAnswers(isolation: false),
+            PrepareAnswer(1),
+            OkAnswer(InTransaction, affected: 1),
+            Err(1399, "XAE07"),
+            OkAnswer(Autocommit)
+        );
+        await using MySqlConnection connection = Connection(script, []);
+        DatabaseTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.Unspecified);
+        await connection.CreateCommand("INSERT INTO a VALUES (1)").ExecuteAsync();
+        await transaction.RollbackAsync();
+
+        DatabaseConnectionException broken = await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
+            connection.CreateCommand("SELECT 1").ExecuteAsync().AsTask()
+        );
+        Assert.Contains("ROLLBACK was refused", broken.Message, StringComparison.Ordinal);
+        Assert.Contains("1399", broken.Message, StringComparison.Ordinal);
+    }
+
     private static LostCase Case(string name) =>
         name switch
         {

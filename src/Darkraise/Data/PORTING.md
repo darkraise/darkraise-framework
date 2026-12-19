@@ -141,6 +141,12 @@ run such a text uncomposed or through `ExecuteSqlAsync` ([`RelationalQueryableEx
 **One statement per text with holes.** A text with holes is one statement; a script of several runs only without
 holes ([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
 
+**Stored procedures.** On PostgreSQL and MySQL a raw text that begins with `CALL`, and on PostgreSQL one that begins with
+`DO`, is not retried once it was sent, where EF Core sends it again after a deadlock and repeats what the procedure or
+the block had committed: its failure has `OutcomeUnknown`.
+Call a procedure that does not commit by itself in a transaction of yours inside `CreateExecutionStrategy().ExecuteAsync`
+to keep the retries. A procedure that fails after its first result set fails `SqlQuery` and `FromSql`.
+
 **Row counts.** `ExecuteSqlAsync` saturates at `int.MaxValue`, and a text that changes no row returns 0, not -1
 ([`RelationalDatabaseFacadeExtensions`](#microsoftentityframeworkcorerelationaldatabasefacadeextensions)).
 
@@ -166,7 +172,8 @@ members from a runtime `Type` under NativeAOT ([`EntityTypeBuilder<TEntity>`](#m
 
 **Delete behaviours.** `DeleteBehavior` is `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's seven values in
 EF Core's order, its defaults, its table for tracked entities and Npgsql's referential actions; `CascadeDeleteTiming`
-and `DeleteOrphansTiming` are always `Immediate`, and `DeleteBehavior` cannot be set by an attribute
+and `DeleteOrphansTiming` are always `Immediate`, and `DeleteBehavior` cannot be set by an attribute; an orphan
+deleted by severing stays `Deleted` when a navigation takes it in again, where EF Core mostly brings it back
 ([`ChangeTracker`](#microsoftentityframeworkcorechangetrackingchangetracker)).
 
 **Keys and keyless types.** The principal key is always the primary key: there is no `HasPrincipalKey` and no
@@ -405,7 +412,8 @@ setter that assigns it; a cycle (a swap `SetProperty(x => x.A, x => x.B).SetProp
 is refused with `NotSupportedException` naming the two properties. The keyed form (a source with `OrderBy`, `Take` or
 a join) refuses any setter that reads a column another setter assigns, the row version included. Remedies: run a keyed
 cross-read as two statements in one transaction, the reader's first, or filter without paging so the direct form
-applies; a swap has no single-statement form and goes through tracked entities or raw SQL.
+applies; a swap has no single-statement form and goes through tracked entities or raw SQL, and so does a keyed read of
+the row version, which every statement bumps.
 
 **Subqueries on the target.** A bulk setter or filter whose subquery reads the target table itself
 (`SetProperty(a => a.Rank, a => a.Branch!.Accounts.Count())`) is refused by the server with error 1093 in both forms.
@@ -444,7 +452,9 @@ the column as `nvarchar`, the default, where that matters.
 
 **`DateTime` is UTC.** A `datetime2` column takes only `Kind` `Utc` and reads back as `Utc`, where EF Core accepts any `Kind`
 and reads `Unspecified`: convert columns that hold local time, or map them as `datetime`. A column mapped as `datetime`
-or `smalldatetime` takes and returns `Unspecified`, and an equality with it rounds the value to the column's type first.
+or `smalldatetime` takes and returns `Unspecified`, and an equality with it rounds the value to the column's type first;
+a value the type cannot hold (before 1753, or for `smalldatetime` outside 1900 to 2079) fails with error 242.
+A `DateTimeOffset`'s `Date` reads `Unspecified`, but `Utc` where a conditional or `??` pairs it with a `datetime2` or a value.
 
 **`DateTimeOffset` keeps its offset.** It is `datetimeoffset(7)`, so a value reads back with the offset it was saved with, and
 `Year`, `Hour` and the other members read that offset's clock; on PostgreSQL and MySQL they read UTC's.
@@ -455,7 +465,8 @@ longer or negative span as `long` ticks.
 **`decimal(38,18)`.** A `decimal` with no column type gets `decimal(38,18)`, where EF Core gives `decimal(18,2)` and rounds a
 stored 1.005 to 1.01. It affects only tables `EnsureCreatedAsync` creates; `HasColumnType("decimal(18,2)")` gives EF
 Core's column. The server keeps fewer decimals in a product or a quotient: 6 for two such columns, at least 8 for a
-column times a value of up to 9 digits, 6 for a longer value, in a query and in what `ExecuteUpdateAsync` stores.
+column times a value of up to 9 digits, 6 for a longer value, in a query and in what `ExecuteUpdateAsync` stores. A
+`float` or `real` column mapped as `decimal` computes as `decimal(38,18)` too.
 
 **`Guid` order.** `OrderBy` and `<` on a `uniqueidentifier` follow SQL Server's byte order, not C#'s, as in EF Core.
 
@@ -479,9 +490,9 @@ trigger left, not those from before it ran.
 leaves a save of a single statement with an unknown outcome, so it is not retried: start triggers with
 `SET NOCOUNT ON`.
 
-**Lost transactions.** A deadlock, a conversion error or another error that ends the whole transaction makes every later command
-fail until `RollbackAsync`; a savepoint cannot recover it. A constraint, length or overflow error leaves the transaction
-usable.
+**Lost transactions.** A deadlock, a conversion error, a command timeout, a cancelled command or another error that ends the
+whole transaction makes every later command fail until `RollbackAsync`; a savepoint cannot recover it. A constraint,
+length or overflow error leaves the transaction usable.
 
 **Two cascade paths.** The server refuses a model in which a delete reaches one table by two cascade paths, or a table's
 cascade to itself (error 1785), as in EF Core: give one of the relationships `DeleteBehavior.NoAction` or
@@ -520,7 +531,8 @@ holes or without, and `CREATE DATABASE`, `ALTER DATABASE` and `DROP DATABASE` ar
 
 **`ManageDatabase` and `READ_COMMITTED_SNAPSHOT`.** A database that `EnsureCreatedAsync` creates gets `READ_COMMITTED_SNAPSHOT`
 on, as in EF Core, which takes about three seconds and ends any session that had connected to it. One that already exists
-is left as it is: without the setting readers wait for writers and can deadlock with them.
+is left as it is: without the setting readers wait for writers and can deadlock with them. A create interrupted between
+its two statements can leave the database without it: check the setting, or drop the database and create it again.
 
 **Dropping a database in use.** `EnsureDeletedAsync` with `ManageDatabase()` waits about 20 seconds and then fails (error 3702)
 while another session is in the database; EF Core disconnects the other sessions instead.

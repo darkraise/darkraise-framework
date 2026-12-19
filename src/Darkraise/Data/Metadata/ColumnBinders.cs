@@ -342,5 +342,7 @@ internal sealed class JoinRowBinder(string entityName, RuntimeProperty property,
         return false;
     }
 
-    private ScalarValue Get(JoinRow entity) => entity.Values.Length == 0 ? Default : entity.Values[index];
+    // A value not set yet beside one that was has no kind of its own.
+    private ScalarValue Get(JoinRow entity) =>
+        entity.Values.Length == 0 || entity.Values[index].Kind != Kind ? Default : entity.Values[index];
 }

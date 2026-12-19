@@ -78,6 +78,16 @@ public static class Cancelling
                         "a batch whose first statement waits past the timeout"
                     )
                     .ConfigureAwait(false);
+                // Implicit transactions left on would open one at the next command, which the pool would roll back.
+                RowReader settings = await connection
+                    .CreateCommand("SELECT @@OPTIONS & 2")
+                    .ExecuteReaderAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                await using (settings.ConfigureAwait(false))
+                {
+                    Check.True(await settings.ReadAsync(cancellationToken).ConfigureAwait(false), "@@OPTIONS returns a row");
+                    Check.Equal(0, settings.GetInt32(0), "IMPLICIT_TRANSACTIONS after the timed-out batch");
+                }
                 RowReader reader = await connection
                     .CreateCommand($"SELECT COUNT(*) FROM {table}")
                     .ExecuteReaderAsync(cancellationToken)

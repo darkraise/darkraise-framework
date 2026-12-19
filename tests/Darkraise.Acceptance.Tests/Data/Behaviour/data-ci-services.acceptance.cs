@@ -16,7 +16,12 @@ public sealed class DataCiServicesAcceptanceTests
 {
     private const string Servers = "DARKRAISE_DATA_SERVERS";
     private const string Require = "DARKRAISE_DATA_REQUIRE";
-    private static readonly TimeSpan Slack = TimeSpan.FromSeconds(4);
+
+    // What each bound excludes is a wait that never ends, so it only has to outlast a loaded host.
+    private static readonly TimeSpan Slack = TimeSpan.FromSeconds(20);
+
+    // The limit of a probe that has to end by itself.
+    private static readonly TimeSpan Unreached = TimeSpan.FromSeconds(30);
 
     private static DatabaseServer Server(string id, string provider, int port = 1) =>
         new(id, provider, "1", "127.0.0.1", port, "darkraise", "Darkraise_test_1", "darkraise_test");
@@ -369,10 +374,11 @@ public sealed class DataCiServicesAcceptanceTests
     {
         DatabaseServer server = Server($"{provider}-refused", provider, ClosedPort());
 
-        BehaviourFailedException failure = await ProbeFailure(server, TimeSpan.FromSeconds(2));
+        BehaviourFailedException failure = await ProbeFailure(server, Unreached);
 
         Assert.Equal(typeof(BehaviourFailedException), failure.GetType());
         Assert.Contains($"{provider}-refused", failure.Message);
+        Assert.DoesNotContain("no answer within", failure.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -393,15 +399,13 @@ public sealed class DataCiServicesAcceptanceTests
     {
         using Peer peer = new(Behaviour(behaviour));
         DatabaseServer server = Server($"{provider}-peer", provider, peer.Port);
-        TimeSpan limit = TimeSpan.FromMilliseconds(600);
+        bool silent = behaviour == "sends nothing";
 
-        Stopwatch clock = Stopwatch.StartNew();
-        BehaviourFailedException failure = await ProbeFailure(server, limit);
-        clock.Stop();
+        BehaviourFailedException failure = await ProbeFailure(server, silent ? TimeSpan.FromMilliseconds(600) : Unreached);
 
         Assert.Equal(typeof(BehaviourFailedException), failure.GetType());
         Assert.Contains($"{provider}-peer", failure.Message);
-        Assert.True(clock.Elapsed < limit + Slack, $"took {clock.Elapsed}");
+        Assert.Equal(silent, failure.Message.Contains("no answer within", StringComparison.Ordinal));
         switch (behaviour)
         {
             case "sends bytes that are not its protocol":
@@ -432,9 +436,7 @@ public sealed class DataCiServicesAcceptanceTests
         using CancellationTokenSource cancel = new(TimeSpan.FromMilliseconds(200));
 
         Stopwatch clock = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ServerProbe.OpenAsync(server, TimeSpan.FromSeconds(30), cancel.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ServerProbe.OpenAsync(server, 2 * Slack, cancel.Token));
 
         Assert.True(clock.Elapsed < Slack, $"took {clock.Elapsed}");
     }

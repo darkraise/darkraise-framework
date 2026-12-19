@@ -239,7 +239,10 @@ internal static partial class QueryTranslator
                 new SqlColumn(version.Column, type, version.Kind),
                 new SqlCase([new SqlWhen(wraps, new SqlLiteral(SqlLiteralKind.Zero))], next, version.Kind, type, false),
                 entity.DisplayName + "." + version.Name
-            );
+            )
+            {
+                IsBump = true,
+            };
         }
 
         // The value is typed as the right-hand side of an equality with the column is, and reads the element as a lambda

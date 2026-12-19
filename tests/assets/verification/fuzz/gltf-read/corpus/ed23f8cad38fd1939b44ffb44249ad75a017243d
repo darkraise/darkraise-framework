@@ -1,0 +1,41 @@
+{
+  "asset": {
+ "version": "2.0",
+   "gentor": "dpy"
+  },
+ "scÿÿen": 4,
+  "scenes": [
+    {
+      "nodes": [
+   ]}
+  ],
+  "nodes": [
+   {  "mesh": 0
+    }
+  ],
+  "meshes": [
+   {   "primitives": [
+       {"attributes": {
+    "POSITION": 2,
+      "COLOR_0": 2   },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+   {
+  "componentType": 5123, "count": 3,
+      "type": "SCALAR"
+    },
+    {
+    },
+    {
+    "b/": 2,
+      "componentType": 5126,
+      "count": 25646,
+      "type": "VEC3"
+    }  ],
+  "bufferViews": [   ],
+  "buffers": []
+}

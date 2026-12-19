@@ -595,6 +595,42 @@ public static class Querying
             "every date read is of unspecified kind"
         );
 
+        // Row 1 is the date, the others are the other branch, whose time of day must survive every form.
+        DateTime captured = new(2026, 7, 8, 9, 10, 11, DateTimeKind.Utc);
+        DateTime wall = DateTime.SpecifyKind(captured, DateTimeKind.Unspecified);
+        await KeepsTimeAsync(rows.Select(m => m.Id == 1 ? m.Seen.Date : m.At), Stamp, "a date or a datetime2")
+            .ConfigureAwait(false);
+        await KeepsTimeAsync(rows.Select(m => m.Id != 1 ? m.At : m.Seen.Date), Stamp, "a datetime2 or a date")
+            .ConfigureAwait(false);
+        await KeepsTimeAsync(rows.Select(m => m.Id == 1 ? m.Seen.Date : captured), captured, "a date or a UTC value")
+            .ConfigureAwait(false);
+        await KeepsTimeAsync(rows.Select(m => m.Id == 1 ? m.Seen.Date : wall), captured, "a date or an unspecified value")
+            .ConfigureAwait(false);
+        DateTime legacy = DateTime.SpecifyKind(Stamp, DateTimeKind.Unspecified);
+        await KeepsTimeAsync(rows.Select(m => m.Id == 1 ? m.Seen.Date : m.Legacy), legacy, "a date or a datetime")
+            .ConfigureAwait(false);
+
+        async Task KeepsTimeAsync(IQueryable<DateTime> query, DateTime other, string what)
+        {
+            IQueryable<DateTime>[] forms =
+            [
+                query.Distinct(),
+                query.OrderBy(d => d).Take(5).Distinct(),
+                query.Distinct().OrderBy(d => d).Take(5),
+            ];
+            List<DateTime> direct = await query.ToListAsync(cancellation).ConfigureAwait(false);
+            Check.Equal(3, direct.Count, what + ", selected");
+            foreach (IQueryable<DateTime> form in forms)
+            {
+                List<DateTime> read = await form.ToListAsync(cancellation).ConfigureAwait(false);
+                Check.Equal(2, read.Count, what + ", distinct");
+                direct.AddRange(read);
+            }
+            Check.Equal(4, direct.Count(d => d == late.Date), what + ": the dates read");
+            Check.Equal(5, direct.Count(d => d == other), what + ": the other values read");
+            Check.True(direct.All(d => d.Kind == other.Kind), what + $": every value is of Kind {other.Kind}");
+        }
+
         string wanted = body + "1";
         Check.Equal(
             1,
@@ -618,6 +654,8 @@ public static class Querying
             Check.True(Math.Abs(expected - actual) <= 0.000001m, $"{what}: expected {expected}, actual {actual}");
     }
 
+    private static readonly DateTime Stamp = new(2026, 5, 6, 13, 14, 15, DateTimeKind.Utc);
+
     private static Mapped NewMapped(int id, decimal whole, decimal real, decimal cash, DateTimeOffset seen, string body) =>
         new()
         {
@@ -627,6 +665,8 @@ public static class Querying
             Real = real,
             Cash = cash,
             Seen = seen,
+            At = Stamp,
+            Legacy = DateTime.SpecifyKind(Stamp, DateTimeKind.Unspecified),
             Body = body,
         };
 
@@ -795,6 +835,10 @@ public static class Querying
 
         public DateTimeOffset Seen { get; set; }
 
+        public DateTime At { get; set; }
+
+        public DateTime Legacy { get; set; }
+
         public string Body { get; set; } = "";
     }
 
@@ -810,6 +854,7 @@ public static class Querying
                 mapped.Property(m => m.Part).HasColumnType("int");
                 mapped.Property(m => m.Real).HasColumnType("float");
                 mapped.Property(m => m.Cash).HasColumnType("money");
+                mapped.Property(m => m.Legacy).HasColumnType("datetime");
                 mapped
                     .Property(m => m.Body)
                     .HasColumnType("varchar(max)")

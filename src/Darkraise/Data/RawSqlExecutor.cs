@@ -172,6 +172,7 @@ internal sealed class RawSqlExecutor(DbContext context)
         CancellationToken cancellationToken
     )
     {
+        bool unseen = savepoint is null && !ownCount && Dialect.RawTextMayCommitInParts(sql);
         if (write is null)
         {
             string script =
@@ -184,9 +185,9 @@ internal sealed class RawSqlExecutor(DbContext context)
                     .ExecuteAsync(cancellationToken)
                     .ConfigureAwait(false);
             }
-            return await connection.ExecuteScriptAsync(script, cancellationToken).ConfigureAwait(false);
+            return await connection.ExecuteScriptAsync(script, unseen, cancellationToken).ConfigureAwait(false);
         }
-        if (savepoint is null && !ownCount && Dialect.RawTextMayCommitInParts)
+        if (savepoint is null && !ownCount && Dialect.RawTextRunsInDriverTransaction)
         {
             DatabaseBatch alone = connection.CreateBatch();
             alone.MakeAtomic();
@@ -196,6 +197,8 @@ internal sealed class RawSqlExecutor(DbContext context)
         if (savepoint is not { } named)
         {
             DatabaseCommand command = connection.CreateCommand(sql);
+            if (unseen)
+                command.MayCommitUnseen();
             write(command.Parameters);
             return ownCount
                 ? await CountedAsync(

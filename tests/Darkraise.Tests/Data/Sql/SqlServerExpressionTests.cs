@@ -349,6 +349,70 @@ public sealed class SqlServerExpressionTests
     }
 
     [Fact]
+    public void A_date_beside_another_value_takes_its_type()
+    {
+        const string Date = "CAST(CAST([t0].[Seen] AS date) AS datetime2(7))";
+        const string Flag = "[t0].[Flag] = CAST(1 AS bit)";
+        Check(
+            $"SELECT CASE WHEN {Flag} THEN CAST({Date} AS datetime2(7)) ELSE [t0].[At] END FROM [Rows] AS [t0]",
+            Rows.Select(r => r.Flag ? r.Seen.Date : r.At)
+        );
+        Check(
+            $"SELECT CASE WHEN {Flag} THEN [t0].[At] ELSE CAST({Date} AS datetime2(7)) END FROM [Rows] AS [t0]",
+            Rows.Select(r => r.Flag ? r.At : r.Seen.Date)
+        );
+        Check(
+            $"SELECT CASE WHEN {Flag} THEN CAST({Date} AS datetime) ELSE [t0].[Legacy] END FROM [Rows] AS [t0]",
+            Rows.Select(r => r.Flag ? r.Seen.Date : r.Legacy)
+        );
+        Check(
+            $"SELECT CASE WHEN {Flag} THEN CAST({Date} AS datetime2(7)) ELSE @p0 END FROM [Rows] AS [t0]",
+            Rows.Select(r => r.Flag ? r.Seen.Date : Utc)
+        );
+        Check(
+            $"SELECT CASE WHEN {Flag} THEN CAST({Date} AS datetime2(7)) ELSE @p0 END FROM [Rows] AS [t0]",
+            Rows.Select(r => r.Flag ? r.Seen.Date : Wall)
+        );
+        Check(
+            $"SELECT DISTINCT [t1].[c0] FROM (SELECT TOP(@p0) CASE WHEN {Flag} THEN CAST({Date} AS datetime2(7)) ELSE "
+                + "[t0].[At] END AS [c0] FROM [Rows] AS [t0]) AS [t1]",
+            Rows.Select(r => r.Flag ? r.Seen.Date : r.At).Take(N).Distinct()
+        );
+        Check(
+            $"SELECT CASE WHEN {Flag} THEN CAST({Date} AS date) ELSE CAST({Date} AS date) END FROM [Rows] AS [t0]",
+            Rows.Select(r => r.Flag ? r.Seen.Date : r.Seen.Date)
+        );
+        Check(
+            $"SELECT DISTINCT CAST([t1].[c0] AS date) AS [c0] FROM (SELECT TOP(@p0) CASE WHEN {Flag} THEN {Date} ELSE @p1 END AS "
+                + "[c0] FROM [Rows] AS [t0]) AS [t1]",
+            Rows.Select(r => r.Flag ? (DateTime?)r.Seen.Date : null).Take(N).Distinct()
+        );
+    }
+
+    [Fact]
+    public void A_subquery_with_a_default_is_read_once()
+    {
+        const string Others = " FROM [Rows] AS [t1] WHERE [t1].[Age] = [t0].[Id])";
+        Check(
+            "SELECT ISNULL((SELECT TOP(1) [t1].[Age]" + Others + ", 0) FROM [Rows] AS [t0]",
+            Rows.Select(r => Context.Rows.Where(o => o.Age == r.Id).Select(o => o.Age).FirstOrDefault())
+        );
+        Check(
+            "SELECT ISNULL((SELECT TOP(1) [t1].[Flag]" + Others + ", CAST(0 AS bit)) FROM [Rows] AS [t0]",
+            Rows.Select(r => Context.Rows.Where(o => o.Age == r.Id).Select(o => o.Flag).FirstOrDefault())
+        );
+        Check(
+            "SELECT [t0].[Id] FROM [Rows] AS [t0] WHERE ISNULL((SELECT TOP(1) [t1].[Age]" + Others + ", 0) > @p0",
+            Rows.Where(r => Context.Rows.Where(o => o.Age == r.Id).Select(o => o.Age).FirstOrDefault() > N).Select(r => r.Id)
+        );
+        Check(
+            "SELECT ISNULL(CAST((SELECT TOP(1) [t1].[Loose] FROM [Mapped] AS [t1] WHERE [t1].[Id] = [t0].[Id]) AS "
+                + "decimal(38,18)), 0) FROM [Rows] AS [t0]",
+            Rows.Select(r => Context.Mapped.Where(o => o.Id == r.Id).Select(o => o.Loose).FirstOrDefault())
+        );
+    }
+
+    [Fact]
     public void Groups_and_subqueries()
     {
         Check(

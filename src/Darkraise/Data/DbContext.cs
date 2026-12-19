@@ -358,7 +358,7 @@ public class DbContext : IDisposable, IAsyncDisposable
             return;
         try
         {
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            await transaction.DisposeOrThrowAsync().ConfigureAwait(false);
         }
         catch (Exception error)
         {

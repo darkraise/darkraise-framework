@@ -1215,14 +1215,25 @@ public sealed class DataContextSavingAcceptance
     public async Task a14_a_token_cancelled_during_a_retry_delay_ends_the_wait()
     {
         var source = new ScriptedSource(ScriptStep.Fail(Errors.Transient()), ScriptStep.Rows(Row(1)));
-        await using QaContext db = Ctx(source, builder => builder.EnableRetryOnFailure(3, TimeSpan.FromSeconds(30)));
+        TaskCompletionSource waiting = Signal();
+        // A delay nothing but the token ends, so the cancel always finds the save inside it.
+        Task Delay(TimeSpan _, CancellationToken token)
+        {
+            waiting.TrySetResult();
+            return Task.Delay(Timeout.Infinite, token);
+        }
+        await using QaContext db = Ctx(
+            source,
+            builder => builder.EnableRetryOnFailure(3, TimeSpan.FromSeconds(30)).UseRetryClock(() => 0, Delay)
+        );
         db.Notes.Add(new QNote());
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var cancel = new CancellationTokenSource();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.SaveChangesAsync(cancel.Token));
+        Task<int> save = db.SaveChangesAsync(cancel.Token);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await cancel.CancelAsync();
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"the wait ended after {clock.Elapsed}");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => save.WaitAsync(TimeSpan.FromSeconds(20)));
         Assert.Equal(1, source.RoundTrips);
     }
 

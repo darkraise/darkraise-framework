@@ -179,9 +179,19 @@ internal sealed class MySqlScriptedSession : IDisposable
         CancellationToken cancellationToken = default
     )
     {
-        nonce ??= DefaultNonce;
         _sequence = 0;
-        byte[] payload = Join(
+        return SendPacketAsync(HandshakePayload(version, capabilities, plugin, nonce), cancellationToken);
+    }
+
+    public static byte[] HandshakePayload(
+        string version = "8.4.3",
+        uint capabilities = DefaultCapabilities,
+        string plugin = "caching_sha2_password",
+        byte[]? nonce = null
+    )
+    {
+        nonce ??= DefaultNonce;
+        return Join(
             [10],
             Encoding.ASCII.GetBytes(version),
             [0],
@@ -199,7 +209,6 @@ internal sealed class MySqlScriptedSession : IDisposable
             Encoding.ASCII.GetBytes(plugin),
             [0]
         );
-        return SendPacketAsync(payload, cancellationToken);
     }
 
     // Null when the client closed the connection before the packet began.

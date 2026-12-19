@@ -423,7 +423,7 @@ internal sealed class ExpressionTranslator
 
     private Mapped Coalesce(BinaryExpression binary)
     {
-        (Mapped l, Mapped r) = Pair(binary.Left, binary.Right, static mapped => mapped.Typing);
+        (Mapped l, Mapped r) = Pair(binary.Left, binary.Right, BranchTyping);
         Mapped mapping = binary.Left is SlotExpression ? r : l;
         (SqlExpression first, SqlExpression second, string type) = dialect.Branches(l.Sql, r.Sql, mapping.Sql.StoreType);
         var coalesce = new SqlCoalesce([first, second], mapping.Sql.Kind, type, l.Sql.MayBeNull && r.Sql.MayBeNull);
@@ -433,12 +433,21 @@ internal sealed class ExpressionTranslator
     private Mapped Conditional(ConditionalExpression conditional)
     {
         SqlExpression test = Bool(conditional.Test).Sql;
-        (Mapped a, Mapped b) = Pair(conditional.IfTrue, conditional.IfFalse, static mapped => mapped.Typing);
+        (Mapped a, Mapped b) = Pair(conditional.IfTrue, conditional.IfFalse, BranchTyping);
         Mapped mapping = conditional.IfTrue is SlotExpression ? b : a;
         (SqlExpression first, SqlExpression second, string type) = dialect.Branches(a.Sql, b.Sql, mapping.Sql.StoreType);
         var sqlCase = new SqlCase([new SqlWhen(test, first)], second, mapping.Sql.Kind, type, a.Sql.MayBeNull || b.Sql.MayBeNull);
         return new Mapped(sqlCase, mapping.EnumType, mapping.Column);
     }
+
+    private SqlTyping BranchTyping(Mapped partner) =>
+        dialect.ValueBeside(partner.Sql.StoreType) is { } type
+            ? partner.Typing with
+            {
+                StoreType = type,
+                Column = null,
+            }
+            : partner.Typing;
 
     private Mapped Unary(UnaryExpression unary)
     {

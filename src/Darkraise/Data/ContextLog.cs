@@ -180,8 +180,16 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             return new LoggingTransaction(log, this, transaction);
         }
 
-        internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
-            log.RunAsync(this, () => log.Statement(sql, null), () => inner.ExecuteScriptAsync(sql, cancellationToken));
+        internal override ValueTask<long> ExecuteScriptAsync(
+            string sql,
+            bool mayCommitUnseen,
+            CancellationToken cancellationToken
+        ) =>
+            log.RunAsync(
+                this,
+                () => log.Statement(sql, null),
+                () => inner.ExecuteScriptAsync(sql, mayCommitUnseen, cancellationToken)
+            );
 
         public override ValueTask DisposeAsync() => inner.DisposeAsync();
     }

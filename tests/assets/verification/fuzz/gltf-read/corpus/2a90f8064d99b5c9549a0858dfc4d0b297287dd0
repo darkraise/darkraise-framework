@@ -1,0 +1,45 @@
+{
+  "asset": {
+    "version": "2.0s/fixtures.py"
+  },
+  "scene": 0,  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+ "POSITION": 1,
+            "_0": 2
+          },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {    "bufferView": 0,
+      "componentType": 5123,
+      "count": 3,
+      "type": "SCALAR"
+    },
+   { 
+       "count": 1,
+      "type": 2,
+      "co{nt": 3,
+      "type": "VEC3"
+    }
+  ],
+  "bufferViews": [
+    {
+ "buffer": 0,
+          "byteLength": 6,
+      "targ'''''ffer": 0,
+      "btarget": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 80,
+      "uri": "data:application/octet-stream;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8="
+    }
+  ]
+}

@@ -261,10 +261,10 @@ jobs:
           $zip = "${{ runner.temp }}/mysql-zip/mysql-8.4.zip"
           New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
           # curl, not Invoke-WebRequest: MySQL's download servers answer PowerShell's default User-Agent with 403.
-          curl.exe --fail --location --silent --show-error --retry 3 --output $zip $pin.url
+          curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --output $zip $pin.url
           if ($LASTEXITCODE -ne 0) {
             Write-Output "the download URL failed (curl exit $LASTEXITCODE); trying the archive URL"
-            curl.exe --fail --location --silent --show-error --retry 3 --output $zip $pin.archive_url
+            curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --output $zip $pin.archive_url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
@@ -292,7 +292,7 @@ jobs:
           $pin = Get-Content tools/data/sqlserver/windows-2022-express.json -Raw | ConvertFrom-Json
           $installer = "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe"
           New-Item -ItemType Directory -Force -Path (Split-Path $installer) | Out-Null
-          curl.exe --fail --location --silent --show-error --retry 3 --output $installer $pin.url
+          curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --output $installer $pin.url
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The instance SQLEXPRESS on port 1433 with mixed authentication and the runner's account a sysadmin: its entry is
@@ -791,6 +791,7 @@ jobs:
           if [ "$FUZZ" = font-sfnt ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff1 --seeds tests/assets/verification/fuzz/font-sfnt/seeds); fi
           if [ "$FUZZ" = font-woff2 ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff2 --seeds tests/assets/verification/fuzz/font-woff2/seeds); fi
           if [ "$FUZZ" = font-charstrings ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/fuzz/font-charstrings/seeds); fi
+          if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"

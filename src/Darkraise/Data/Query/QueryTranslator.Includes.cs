@@ -171,6 +171,8 @@ internal static partial class QueryTranslator
                 Restore(common);
                 statements.Add(SplitStatement(wrapped, owner, path));
             }
+            // The split run reads its rows by position, so a raw text must be a derived table whose columns are named here.
+            composed |= entities.Source is SqlRawSource;
             return Done(first, plan) with { Split = new SplitTranslation(tree, statements) };
         }
 

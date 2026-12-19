@@ -198,17 +198,21 @@ public static class Strings
                         cancellation
                     )
                     .ConfigureAwait(false);
-                await KeysAsync(() => new PlainKeys(scope.Options<PlainKeys>()), "without a collation").ConfigureAwait(false);
+                await KeysAsync(() => new PlainKeys(scope.Options<PlainKeys>()), "without a collation", cancellation)
+                    .ConfigureAwait(false);
                 await scope.ExecuteAsync("DELETE FROM [Latin]; DELETE FROM [Cyrillic]", cancellation).ConfigureAwait(false);
-                await KeysAsync(() => new CollatedKeys(scope.Options<CollatedKeys>()), "with the column's collation")
+                await KeysAsync(
+                        () => new CollatedKeys(scope.Options<CollatedKeys>()),
+                        "with the column's collation",
+                        cancellation
+                    )
                     .ConfigureAwait(false);
             },
             cancellation
         );
 
-    private static async Task KeysAsync(Func<KeyContext> open, string how)
+    private static async Task KeysAsync(Func<KeyContext> open, string how, CancellationToken cancellation)
     {
-        CancellationToken cancellation = CancellationToken.None;
         await using (KeyContext context = open())
         {
             context.Add(new Latin { Key = "a", Title = "latin" });

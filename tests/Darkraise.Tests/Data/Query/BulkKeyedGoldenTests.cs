@@ -687,6 +687,30 @@ public sealed class BulkKeyedGoldenTests
                 + branch
         );
 
+        // A row number, whose columns are the subquery's own.
+        int newest = 2;
+        Sets(
+            bank,
+            bank.Accounts,
+            set =>
+                set.SetProperty(
+                    a => a.Balance,
+                    a =>
+                        a.Branch!.Accounts.SelectMany(other => other.Entries.OrderByDescending(e => e.At).Take(newest))
+                            .Sum(e => e.Amount)
+                ),
+            "UPDATE \"Accounts\" AS \"u\" SET \"Balance\" = (SELECT COALESCE(SUM(\"t4\".\"c2\"), 0)::numeric FROM \"Accounts\" AS \"t2\""
+                + " INNER JOIN (SELECT \"t3\".\"Id\" AS \"c0\", \"t3\".\"AccountId\" AS \"c1\", \"t3\".\"Amount\" AS \"c2\","
+                + " \"t3\".\"At\" AS \"c3\", ROW_NUMBER() OVER (PARTITION BY \"t3\".\"AccountId\" ORDER BY \"t3\".\"At\" DESC, \"t3\".\"Id\") AS \"rn\""
+                + " FROM \"Entries\" AS \"t3\") AS \"t4\" ON \"t2\".\"Id\" = \"t4\".\"c1\" AND \"t4\".\"rn\" <= $1"
+                + " WHERE \"t2\".\"BranchId\" = \"s\".\"v0\")"
+                + " FROM (SELECT \"t0\".\"Id\" AS \"k0\", \"t1\".\"Id\" AS \"v0\" "
+                + Joined
+                + ")"
+                + ByKey,
+            2L
+        );
+
         Sets(
             bank,
             bank.Entries,

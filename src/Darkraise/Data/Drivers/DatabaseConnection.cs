@@ -49,7 +49,11 @@ public abstract class DatabaseConnection : IAsyncDisposable
 
     // Runs a script of any number of statements without parameters through the server's simple protocol, discarding
     // every row, and returns the sum of the statements' affected counts (a statement whose tag has no count adds 0).
-    internal abstract ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken);
+    // mayCommitUnseen: as DatabaseCommand.MayCommitUnseen.
+    internal abstract ValueTask<long> ExecuteScriptAsync(string sql, bool mayCommitUnseen, CancellationToken cancellationToken);
+
+    internal ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
+        ExecuteScriptAsync(sql, mayCommitUnseen: false, cancellationToken);
 
     /// <summary>Returns the connection to its pool, or closes it when the source does not pool.</summary>
     /// <returns>A task that completes once the connection is returned or closed.</returns>

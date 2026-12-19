@@ -1300,7 +1300,9 @@ public sealed class JobsReliabilityAcceptanceTests : IDisposable
         var text = File.ReadAllText(path);
         var stripped = Regex.Replace(text, "\"claimId\": \"[^\"]*\"", "\"claimId\": null");
         Assert.NotEqual(text, stripped);
-        File.WriteAllText(path, stripped);
+        // Replaced by a rename, as the store writes it: the running server must never read a half-written file.
+        File.WriteAllText(path + ".stripped", stripped);
+        File.Move(path + ".stripped", path, overwrite: true);
 
         await AdvanceAsync(Quarter);
         await _gates.Cancelled(1).WaitAsync(Bound);

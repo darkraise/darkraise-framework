@@ -1,5 +1,6 @@
 using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 using Darkraise.Tests.Data.Saving.Fakes;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
@@ -60,7 +61,22 @@ public sealed class DeleteBehaviorTests
             if (behavior == DeleteBehavior.ClientNoAction)
             {
                 // The one exception: the dependents are sent as tracked for the server's constraint to decide.
-                context.StateManager.Deletes.CheckBeforeSave(context.StateManager.Pending());
+                source.Enqueue(
+                    ScriptStep.Rows(
+                        new StatementResult(
+                            1,
+                            [
+                                [12],
+                            ]
+                        ),
+                        new StatementResult(1)
+                    ),
+                    ScriptStep.Ok()
+                );
+                Assert.Equal(2, await context.SaveChangesAsync());
+                Assert.Contains("DELETE FROM \"Customer\" WHERE \"Id\" = $1", source.Sent[0]);
+                Assert.Equal(EntityState.Detached, context.Entry(customer).State);
+                Assert.All((Order[])[first, second, fresh], order => Assert.Equal((1, null), (order.CustomerId, order.Customer)));
                 return;
             }
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -119,6 +135,125 @@ public sealed class DeleteBehaviorTests
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
         Assert.Equal(Severed, error.Message);
         Assert.Empty(source.Sent);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task Detach_added_principal_by_behaviour(DeleteBehavior behavior, bool required)
+    {
+        var source = new ScriptedSource();
+        await using DbContext context = Create(behavior, required, source);
+        var customer = new Customer();
+        var fresh = new Order { Customer = customer };
+        context.Add(fresh);
+
+        context.Entry(customer).State = EntityState.Detached;
+
+        Assert.Null(context.StateManager.Find(customer));
+        if (behavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade)
+        {
+            Assert.Equal(0, await context.SaveChangesAsync());
+            Assert.Empty(context.StateManager.Entries);
+            return;
+        }
+        Assert.Null(fresh.Customer);
+        Assert.Null(fresh.CustomerId);
+        if (required && behavior != DeleteBehavior.ClientNoAction)
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    context.SaveChangesAsync()
+                );
+                Assert.Equal(Severed, error.Message);
+            }
+            Assert.Empty(source.Sent);
+            return;
+        }
+        source.Enqueue(
+            ScriptStep.Rows(
+                new StatementResult(
+                    1,
+                    [
+                        [12],
+                    ]
+                )
+            )
+        );
+        Assert.Equal(1, await context.SaveChangesAsync());
+        Assert.Contains((ScalarKind.Int32, (object?)null), source.Parameters[0]);
+    }
+
+    [Fact]
+    public async Task Removed_untracked_graph_without_keys_leaves_nothing()
+    {
+        await using DbContext context = Create(DeleteBehavior.Cascade, required: true, new ScriptedSource());
+        var customer = new Customer { Orders = [new Order(), new Order()] };
+
+        context.Remove(customer);
+
+        Assert.Empty(context.StateManager.Entries);
+        Assert.Equal(0, await context.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task Severed_from_a_pending_principal_does_not_rejoin_the_old_one()
+    {
+        var source = new ScriptedSource();
+        await using DbContext context = Create(DeleteBehavior.Restrict, required: true, source);
+        var order = new Order { Id = 10 };
+        var customer = new Customer { Id = 1, Orders = [order] };
+        context.Attach(customer);
+        order.Customer = new Customer();
+        context.StateManager.DetectChanges();
+
+        order.Customer = null;
+        context.StateManager.DetectChanges();
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        Assert.Equal(Severed, error.Message);
+        Assert.Null(order.Customer);
+        Assert.Empty(source.Sent);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task A_null_foreign_key_severs(DeleteBehavior behavior, bool required)
+    {
+        foreach (bool navigationFirst in new[] { false, true })
+        {
+            var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+            await using DbContext context = Create(behavior, required, source);
+            var order = new Order { Id = 10 };
+            var customer = new Customer { Id = 1, Orders = [order] };
+            context.Attach(customer);
+
+            if (navigationFirst)
+            {
+                order.Customer = null;
+                _ = context.Entry(order).State;
+            }
+            order.CustomerId = null;
+
+            if (required && behavior is not (DeleteBehavior.Cascade or DeleteBehavior.ClientCascade))
+            {
+                InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    context.SaveChangesAsync()
+                );
+                Assert.Equal(Severed, error.Message);
+                Assert.Empty(source.Sent);
+
+                order.CustomerId = 1;
+                _ = context.Entry(order).State;
+                Assert.Same(customer, order.Customer);
+                context.StateManager.Deletes.CheckBeforeSave(context.StateManager.Pending());
+                continue;
+            }
+            Assert.Equal(1, await context.SaveChangesAsync());
+            Assert.StartsWith(required ? "DELETE" : "UPDATE", Assert.Single(source.Sent[0]), StringComparison.Ordinal);
+            Assert.Empty(customer.Orders);
+            Assert.Null(order.Customer);
+        }
     }
 
     [Fact]

@@ -574,7 +574,8 @@ public sealed class DataPostgresDriverAcceptance
 
         watch.Stop();
         Assert.Contains("MaxScramIterations", failure.Message, StringComparison.Ordinal);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed}");
+        // The iterations this excludes take minutes.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
     }
 
     [Fact]
@@ -1632,12 +1633,14 @@ public sealed class DataPostgresDriverAcceptance
             PostgresSourceOptions options = Opts(server);
             options.MaximumPoolSize = 4;
             string name = $"{options.Host}:{options.Port}/{options.Database}";
+            await using var source = new PostgresSource(options);
             var measurements = new ConcurrentQueue<(string Instrument, double Value, string? State, string? Pool)>();
             var published = new ConcurrentQueue<string>();
             using var listener = new MeterListener();
             listener.InstrumentPublished = (instrument, l) =>
             {
-                if (instrument.Meter.Name == "Darkraise.Data")
+                // Every pool of the process has instruments of these names, and its source can have this pool name too.
+                if (ReferenceEquals(instrument.Meter, source.Pool!.Meter))
                 {
                     published.Enqueue(instrument.Name);
                     l.EnableMeasurementEvents(instrument);
@@ -1649,7 +1652,6 @@ public sealed class DataPostgresDriverAcceptance
             listener.Start();
 
             int maxOpen = 0;
-            await using (var source = new PostgresSource(options))
             await using (var observer = new PostgresSource(WithoutPool(Opts(server))))
             {
                 await using DatabaseConnection watch = await observer.OpenConnectionAsync();

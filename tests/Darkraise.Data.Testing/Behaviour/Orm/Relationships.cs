@@ -107,6 +107,180 @@ public static class Relationships
             Check.True(customers.All(c => c.Orders.Count == 0), "a no-tracking query adds no order to a tracked customer");
             Check.True(loose.All(o => o.Customer is null), "a no-tracking query connects no order to a tracked customer");
         }
+        await RequiredStateChangesAsync(scope, cancellation).ConfigureAwait(false);
+        await RefusedEditsTakenBackAsync(scope, cancellation).ConfigureAwait(false);
+        await using ServerScope trees = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await OptionalStateChangesAsync(trees, cancellation).ConfigureAwait(false);
+    }
+
+    // A changed reference, collection or foreign key is saved although Update or a state follows it, Unchanged discards an
+    // edit, and a saved delete leaves its principal's collection.
+    private static async Task RequiredStateChangesAsync(ServerScope scope, CancellationToken cancellation)
+    {
+        foreach (string change in (string[])["reference", "collection", "key"])
+        {
+            await using var context = Shop(scope, true);
+            List<Rel.Customer> customers = await context
+                .Set<Rel.Customer>()
+                .Include(c => c.Orders)
+                .OrderBy(c => c.Id)
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            (Rel.Customer from, Rel.Customer to) =
+                customers[0].Orders.Count > 0 ? (customers[0], customers[1]) : (customers[1], customers[0]);
+            Rel.Order order = from.Orders.First();
+            switch (change)
+            {
+                case "reference":
+                    order.Customer = to;
+                    break;
+                case "collection":
+                    from.Orders.Remove(order);
+                    to.Orders.Add(order);
+                    break;
+                default:
+                    order.CustomerId = to.Id;
+                    break;
+            }
+            context.Update(order);
+            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            Check.True(
+                order.Customer == to && to.Orders.Contains(order) && !from.Orders.Contains(order),
+                $"both sides of a {change}"
+            );
+            Check.Equal(
+                1L,
+                await CountAsync(scope, $"\"Order\" WHERE \"Id\" = {order.Id} AND \"CustomerId\" = {to.Id}", cancellation)
+                    .ConfigureAwait(false),
+                $"the row of a changed {change} followed by Update"
+            );
+
+            order.Customer = from;
+            order.Total += 1m;
+            decimal total = order.Total - 1m;
+            context.Entry(order).State = EntityState.Unchanged;
+            Check.Equal(0, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "rows a discarded edit writes");
+            Check.True(
+                order.Customer == to && order.Total == total && order.CustomerId == to.Id,
+                "the discarded edit is restored"
+            );
+        }
+
+        await using (var context = Shop(scope, true))
+        {
+            Rel.Order order = await context
+                .Set<Rel.Order>()
+                .Include(o => o.Customer)
+                .OrderBy(o => o.Id)
+                .FirstAsync(cancellation)
+                .ConfigureAwait(false);
+            Rel.Customer customer = order.Customer;
+            context.Remove(order);
+            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            Check.True(!customer.Orders.Contains(order), "a saved delete leaves its principal's collection");
+        }
+    }
+
+    // Edits a refused save applied in part, taken back before the next save: the rows keep their keys and none is lost.
+    private static async Task RefusedEditsTakenBackAsync(ServerScope scope, CancellationToken cancellation)
+    {
+        await using (var seed = Shop(scope, true))
+        {
+            foreach (Rel.Customer customer in await seed.Set<Rel.Customer>().ToListAsync(cancellation).ConfigureAwait(false))
+                customer.Profile = new Rel.Profile { Bio = customer.Name };
+            await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        }
+        const string Orders = "SELECT \"Id\", \"CustomerId\" FROM \"Order\" ORDER BY \"Id\"";
+        const string Profiles = "SELECT \"CustomerId\", \"Bio\" FROM \"Profile\" ORDER BY \"CustomerId\"";
+        string orders = await ListAsync(scope, Orders, cancellation).ConfigureAwait(false);
+        string profiles = await ListAsync(scope, Profiles, cancellation).ConfigureAwait(false);
+
+        await using var context = Shop(scope, true);
+        List<Rel.Customer> customers = await context
+            .Set<Rel.Customer>()
+            .Include(c => c.Orders)
+            .Include(c => c.Profile)
+            .OrderBy(c => c.Id)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Rel.Customer from = customers.OrderByDescending(c => c.Orders.Count).First();
+        Rel.Customer to = customers.First(c => c != from);
+        Check.True(from.Orders.Count >= 2, "a customer with two orders to move");
+        (Rel.Order byReference, Rel.Order byCollections) = (from.Orders.ElementAt(0), from.Orders.ElementAt(1));
+        // Tracked after the edited entries, so the detection applies their edits before this one's refusal.
+        var refuser = new Rel.Customer { Id = -1, Name = "refuser" };
+        context.Attach(refuser);
+
+        byReference.Customer = to;
+        from.Orders.Remove(byCollections);
+        to.Orders.Add(byCollections);
+        var duplicate = new Rel.Order { Id = byReference.Id };
+        refuser.Orders.Add(duplicate);
+        await Check
+            .ThrowsAsync<InvalidOperationException>(
+                () => context.SaveChangesAsync(cancellation),
+                "a duplicate key refuses the save"
+            )
+            .ConfigureAwait(false);
+        refuser.Orders.Remove(duplicate);
+        context.Entry(refuser).State = EntityState.Detached;
+        byReference.Customer = from;
+        to.Orders.Remove(byCollections);
+        from.Orders.Add(byCollections);
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            orders,
+            await ListAsync(scope, Orders, cancellation).ConfigureAwait(false),
+            "orders moved back after a refused save"
+        );
+
+        Rel.Profile kept = from.Profile!;
+        from.Profile = to.Profile;
+        await Check
+            .ThrowsAsync<InvalidOperationException>(
+                () => context.SaveChangesAsync(cancellation),
+                "a profile cannot change its key"
+            )
+            .ConfigureAwait(false);
+        from.Profile = kept;
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            profiles,
+            await ListAsync(scope, Profiles, cancellation).ConfigureAwait(false),
+            "profiles after a refused move"
+        );
+    }
+
+    private static async Task OptionalStateChangesAsync(ServerScope scope, CancellationToken cancellation)
+    {
+        var child = new Rel.Folder();
+        var root = new Rel.Folder { Children = { child } };
+        await using var context = new Rel.TreeContext(Options<Rel.TreeContext>(scope, true));
+        await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
+        context.Add(root);
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+
+        foreach (bool byReference in (bool[])[true, false])
+        {
+            if (byReference)
+                child.Parent = null;
+            else
+                root.Children.Remove(child);
+            context.Entry(child).State = EntityState.Modified;
+            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            Check.True(child is { Parent: null, ParentId: null } && root.Children.Count == 0, "both sides of a severed folder");
+            Check.Equal(
+                1L,
+                await CountAsync(scope, $"\"Folder\" WHERE \"Id\" = {child.Id} AND \"ParentId\" IS NULL", cancellation)
+                    .ConfigureAwait(false),
+                "the row of a severed folder followed by a state change"
+            );
+
+            child.ParentId = root.Id;
+            context.Update(child);
+            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            Check.True(child.Parent == root && root.Children.Contains(child), "both sides of a folder joined by its key");
+        }
     }
 
     // A5 and A22: a seven-entity graph inserts with its keys flowing; a mixed graph of identity, Guid keys, a generated
@@ -680,7 +854,10 @@ public static class Relationships
     private static async Task ManyToMany(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
         await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
+        {
             await ImplicitJoinAsync(scope, chained, cancellation).ConfigureAwait(false);
+            await DisconnectedLinkAsync(scope, chained, cancellation).ConfigureAwait(false);
+        }
 
         await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
         {
@@ -733,6 +910,54 @@ public static class Relationships
 
         await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
             await KeyFlowAsync(scope, chained, cancellation).ConfigureAwait(false);
+    }
+
+    // Update of a disconnected graph writes the link it holds, and reports one that exists as a duplicate key.
+    private static async Task DisconnectedLinkAsync(ServerScope scope, bool chained, CancellationToken cancellation)
+    {
+        var post = new Rel.Post { Title = "apart" };
+        var tag = new Rel.Tag { Label = "apart" };
+        await using (var seed = new Rel.BlogContext(Options<Rel.BlogContext>(scope, chained)))
+        {
+            seed.Add(post);
+            seed.Add(tag);
+            await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        }
+        foreach (bool exists in (bool[])[false, true])
+        {
+            await using var context = new Rel.BlogContext(Options<Rel.BlogContext>(scope, chained));
+            context.Update(
+                new Rel.Post
+                {
+                    Id = post.Id,
+                    Title = "apart",
+                    Tags =
+                    {
+                        new Rel.Tag { Id = tag.Id, Label = "apart" },
+                    },
+                }
+            );
+            if (exists)
+            {
+                DbUpdateException duplicate = await Check
+                    .ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellation), "Update of an existing link")
+                    .ConfigureAwait(false);
+                Check.True(
+                    duplicate.InnerException is DatabaseServerException { IsTransient: false },
+                    $"a duplicate key is the server's refusal: {duplicate.InnerException}"
+                );
+            }
+            else
+            {
+                await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            }
+            Check.Equal(
+                1L,
+                await CountAsync(scope, $"\"PostTag\" WHERE \"PostsId\" = {post.Id} AND \"TagsId\" = {tag.Id}", cancellation)
+                    .ConfigureAwait(false),
+                "link rows after Update"
+            );
+        }
     }
 
     private static async Task ImplicitJoinAsync(ServerScope scope, bool chained, CancellationToken cancellation)

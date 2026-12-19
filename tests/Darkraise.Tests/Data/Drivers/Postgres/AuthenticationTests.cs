@@ -79,7 +79,8 @@ public sealed class AuthenticationTests
 
         AssertRefused(outcome, "MaxScramIterations");
         Assert.Contains("2147483647 iterations", outcome.Error!.Message, StringComparison.Ordinal);
-        Assert.True(outcome.Elapsed < TimeSpan.FromSeconds(1), $"took {outcome.Elapsed}");
+        // The iterations this excludes take minutes.
+        Assert.True(outcome.Elapsed < TimeSpan.FromSeconds(10), $"took {outcome.Elapsed}");
     }
 
     [Theory]
@@ -170,6 +171,49 @@ public sealed class AuthenticationTests
 
         Assert.Equal(expected, Md5Password.Compute("postgres", "secret", salt));
         Assert.Equal(PasswordMessage(expected), stream.Written);
+    }
+
+    // The password is longer than the writer's first buffer: no copy of it stays in an outgrown one.
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    [InlineData(5, false)]
+    [InlineData(5, true)]
+    public async Task A_sent_credential_is_erased(int code, bool sendFails)
+    {
+        string password = new('s', MessageWriter.InitialBufferSize + 1_000);
+        var stream = new KeepingStream(
+            Backend.Join(
+                Backend.Message('R', Backend.Int32(code), code == 5 ? [1, 2, 3, 4] : []),
+                Backend.Message('R', Backend.Int32(0))
+            ),
+            sendFails
+        );
+        PostgresSourceOptions options = Options("user", password);
+        using var reader = new MessageReader(stream, options.Limits);
+        using var writer = new MessageWriter();
+        bool moved = false;
+        DatabaseBuffers.RequestedForTests = _ => moved |= writer.Written.Span.IndexOf("ssss"u8) >= 0;
+        try
+        {
+            Task run = Authenticator.RunAsync(reader, writer, stream, options, overTls: true, CancellationToken.None);
+            if (sendFails)
+            {
+                await Assert.ThrowsAsync<DatabaseConnectionException>(() => run);
+            }
+            else
+            {
+                await run;
+            }
+        }
+        finally
+        {
+            DatabaseBuffers.RequestedForTests = null;
+        }
+
+        Assert.False(moved);
+        Assert.NotEqual(0, stream.Sent.Length);
+        Assert.Equal(new byte[stream.Sent.Length], stream.Sent.ToArray());
     }
 
     [Theory]
@@ -537,9 +581,14 @@ public sealed class AuthenticationTests
     }
 
     // Reads a fixed script; every write fails as a reset socket's would.
-    private sealed class WriteFailingStream(byte[] data) : Stream
+    private sealed class WriteFailingStream(byte[] data) : KeepingStream(data, fails: true);
+
+    // Reads a fixed script and keeps the memory of the last write, not a copy of it; with fails every write fails.
+    private class KeepingStream(byte[] data, bool fails) : Stream
     {
         private readonly ScriptedStream _reads = new(data);
+
+        public ReadOnlyMemory<byte> Sent { get; private set; }
 
         public override bool CanRead => true;
 
@@ -560,8 +609,11 @@ public sealed class AuthenticationTests
 
         public override int Read(byte[] buffer, int offset, int count) => _reads.Read(buffer, offset, count);
 
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
-            ValueTask.FromException(new IOException("Connection reset by peer"));
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Sent = buffer;
+            return fails ? ValueTask.FromException(new IOException("Connection reset by peer")) : ValueTask.CompletedTask;
+        }
 
         public override void Write(byte[] buffer, int offset, int count) => throw new IOException("Connection reset by peer");
 

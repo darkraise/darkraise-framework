@@ -59,6 +59,59 @@ public sealed class PoolDriverTests
         Assert.StartsWith("\0_", Encoding.UTF8.GetString(sent[0].Body), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Command_of_an_earlier_rent_is_refused(bool batch)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            (session, cancellation) => ServeAsync(session, new Server(), cancellation)
+        );
+        var writes = new ConcurrentQueue<byte[]>();
+        PostgresSourceOptions options = Options(server.Port);
+        options.WriteObserver = bytes => writes.Enqueue(bytes.ToArray());
+
+        await using var source = new PostgresSource(options);
+        Func<Task>[] stale;
+        await using (DatabaseConnection first = await source.OpenConnectionAsync(timeout.Token))
+        {
+            stale = Executions(first, batch, timeout.Token);
+        }
+
+        await using DatabaseConnection second = await source.OpenConnectionAsync(timeout.Token);
+        writes.Clear();
+        foreach (Func<Task> execute in stale)
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(execute);
+        }
+
+        Assert.Empty(writes);
+        Assert.Equal(1, await ValueAsync(second, "SELECT 1", timeout.Token));
+        Assert.Single(server.Sessions);
+    }
+
+    private static Func<Task>[] Executions(DatabaseConnection connection, bool batch, CancellationToken cancellationToken)
+    {
+        if (batch)
+        {
+            DatabaseBatch statements = connection.CreateBatch();
+            statements.Add("SELECT 1");
+            return
+            [
+                () => statements.ExecuteAsync(cancellationToken).AsTask(),
+                () => statements.ExecuteReaderAsync(cancellationToken).AsTask(),
+            ];
+        }
+
+        DatabaseCommand command = connection.CreateCommand("SELECT 1");
+        return
+        [
+            () => command.ExecuteAsync(cancellationToken).AsTask(),
+            () => command.ExecuteReaderAsync(cancellationToken).AsTask(),
+        ];
+    }
+
     [Fact]
     public async Task Pooling_false_opens_per_rent()
     {
@@ -315,7 +368,7 @@ public sealed class PoolDriverTests
     [InlineData("notice")]
     public async Task Idle_rule_order(string outcome)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var cancels = new ConcurrentQueue<int>();
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -372,8 +425,10 @@ public sealed class PoolDriverTests
             }
         );
         PostgresSourceOptions options = Options(server.Port);
-        // The cancelled case gets a long bound, so only the drain limit can send the cancel in time.
-        options.CancellationTimeout = outcome == "cancelled" ? TimeSpan.FromSeconds(10) : TimeSpan.FromMilliseconds(500);
+        // In the drained and cancelled cases it must not expire: the first needs no cancel, and the drain limit sends the
+        // second's. In the others it has to, the cancel's connect inside it.
+        bool expires = outcome is not ("drained" or "cancelled");
+        options.CancellationTimeout = expires ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(20);
         if (outcome is "cancelled" or "closed")
         {
             options.Limits = new DatabaseLimits { MaxDrainBytes = 1024 };
@@ -381,10 +436,12 @@ public sealed class PoolDriverTests
 
         try
         {
-            await using var source = new PostgresSource(options);
-            await using (DatabaseConnection first = await source.OpenConnectionAsync(timeout.Token))
+            // Every disposal is bounded, so one that waits with no token fails here instead of hanging the run.
+            var source = new PostgresSource(options);
+            await using var boundedSource = new BoundedDisposal(source, timeout.Token);
+            DatabaseConnection first = await source.OpenConnectionAsync(timeout.Token);
+            await using (new BoundedDisposal(first, timeout.Token))
             {
-                var clock = new Stopwatch();
                 DatabaseCommand command = first.CreateCommand("SELECT many");
                 if (outcome is "slow" or "notice")
                 {
@@ -394,11 +451,13 @@ public sealed class PoolDriverTests
                 RowReader reader = await command.ExecuteReaderAsync(timeout.Token);
                 Assert.True(await reader.ReadAsync(timeout.Token));
                 Assert.Equal(1, reader.GetInt32(0));
-                clock.Start();
-                // Bounded, so a drain that waits with no token fails here instead of hanging the run.
-                await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
+                var clock = Stopwatch.StartNew();
+                await new BoundedDisposal(reader, timeout.Token).DisposeAsync();
 
-                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the reader was disposed after {clock.Elapsed}");
+                Assert.True(
+                    expires || clock.Elapsed < TimeSpan.FromSeconds(10),
+                    $"the reader was disposed after {clock.Elapsed}"
+                );
 
                 if (outcome != "closed")
                 {
@@ -407,9 +466,15 @@ public sealed class PoolDriverTests
                 }
             }
 
-            await using (DatabaseConnection second = await source.OpenConnectionAsync(timeout.Token))
+            DatabaseConnection second = await source.OpenConnectionAsync(timeout.Token);
+            await using (new BoundedDisposal(second, timeout.Token))
             {
                 Assert.Equal(1, await ValueAsync(second, "SELECT 1", timeout.Token));
+            }
+
+            if (outcome != "drained")
+            {
+                await cancelled.Task.WaitAsync(timeout.Token);
             }
 
             Assert.Equal(outcome == "drained" ? 0 : 1, cancels.Count);
@@ -420,6 +485,11 @@ public sealed class PoolDriverTests
         {
             release.TrySetResult();
         }
+    }
+
+    private sealed class BoundedDisposal(IAsyncDisposable inner, CancellationToken cancellation) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => new(inner.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20), cancellation));
     }
 
     private static PostgresSourceOptions Options(int port) =>

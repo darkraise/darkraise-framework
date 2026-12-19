@@ -319,16 +319,44 @@ public sealed class QueryFailureTests
             shop.Visits.Where(v => v.Id != v.PatronId * 11).Take(3).ToListAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task Paging_warning_waits_for_a_logger_that_takes_it()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(new StatementResult(-1, [])),
+            ScriptStep.Rows(new StatementResult(-1, []))
+        );
+        log.Least = LogLevel.Error;
+        await using (var quiet = new QueryShop(Options(source, retrying: false)))
+            await Paged(quiet);
+        log.Least = LogLevel.Trace;
+        await using var listening = new QueryShop(Options(source, retrying: false));
+
+        await Paged(listening);
+
+        Assert.Equal(
+            ["Take without OrderBy in a query of Visit: which rows it returns is not determined."],
+            Lines(LogLevel.Warning)
+        );
+
+        static Task<List<Visit>> Paged(QueryShop shop) =>
+            shop.Visits.Where(v => v.Id + v.PatronId != 13).Take(3).ToListAsync(TestContext.Current.CancellationToken);
+    }
+
     private sealed class CapturingLogger : ISimpleLogger
     {
+        public LogLevel Least { get; set; } = LogLevel.Trace;
+
         public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
 
         public string CategoryName => "test";
 
-        public bool IsEnabled(LogLevel level) => true;
+        public bool IsEnabled(LogLevel level) => level >= Least;
 
         public void Log(LogLevel level, string message, Exception? exception = null)
         {
+            if (!IsEnabled(level))
+                return;
             lock (Entries)
                 Entries.Add((level, message, exception));
         }

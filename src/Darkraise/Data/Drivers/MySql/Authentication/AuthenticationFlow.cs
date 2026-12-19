@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Unicode;
 using Darkraise.Data.Drivers.MySql.Protocol;
@@ -127,6 +128,7 @@ internal sealed class AuthenticationFlow(
             != System.Buffers.OperationStatus.Done
         )
         {
+            CryptographicOperations.ZeroMemory(bytes);
             throw new DatabaseConnectionException(
                 "The password is not valid UTF-16 text.",
                 isTransient: false,
@@ -135,7 +137,7 @@ internal sealed class AuthenticationFlow(
         }
 
         byte[] exact = bytes.AsSpan(0, written + (nulTerminated ? 1 : 0)).ToArray();
-        System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+        CryptographicOperations.ZeroMemory(bytes);
         return exact;
     }
 
@@ -173,15 +175,7 @@ internal sealed class AuthenticationFlow(
         if (isSecure || password.Length == 0)
         {
             byte[] clear = PasswordBytes(password, nulTerminated: true);
-            try
-            {
-                await SendAsync(reader, writer, clear, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(clear);
-            }
-
+            await SendAsync(reader, writer, clear, cancellationToken).ConfigureAwait(false);
             return null;
         }
 
@@ -238,6 +232,7 @@ internal sealed class AuthenticationFlow(
         return (Encoding.ASCII.GetString(body[..end]), payload[(1 + end + 1)..]);
     }
 
+    // Erases the payload too: the caller made it for this send alone.
     private async ValueTask SendAsync(
         PacketReader reader,
         PacketWriter writer,
@@ -245,14 +240,22 @@ internal sealed class AuthenticationFlow(
         CancellationToken cancellationToken
     )
     {
-        writer.Clear();
-        writer.SequenceId = reader.SequenceId;
-        writer.BeginPacket();
-        writer.WriteBytes(payload);
-        writer.EndPacket();
-        await send(writer.Written, cancellationToken).ConfigureAwait(false);
-        reader.SequenceId = writer.SequenceId;
-        // The payload may be the cleartext password, and the buffer goes back to a shared pool.
-        writer.Erase();
+        try
+        {
+            writer.Clear();
+            writer.SequenceId = reader.SequenceId;
+            writer.BeginPacket();
+            writer.Reserve(payload.Length);
+            writer.WriteBytes(payload);
+            writer.EndPacket();
+            await send(writer.Written, cancellationToken).ConfigureAwait(false);
+            reader.SequenceId = writer.SequenceId;
+        }
+        finally
+        {
+            // The payload may be the cleartext password, and the buffer goes back to a shared pool.
+            writer.Erase();
+            CryptographicOperations.ZeroMemory(payload);
+        }
     }
 }

@@ -1,0 +1,35 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "darkraise tossets/res.py"
+  }, "scenes": [
+    {
+      ",od": 0
+    }
+  ],
+  "meshes": [
+    {
+    "primitives": [
+   {
+          "attributes": {
+            "POSITION": 1,
+            "COLOR_0": 2
+          },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "ype": 5123,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 1,     "count": 3,
+      "type": "ation/octeAAAAAAAAAAAgD7="
+    }
+  ]
+}

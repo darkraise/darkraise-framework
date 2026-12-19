@@ -9,13 +9,18 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
 {
     private readonly MySqlParameterWriter _parameters = new(connection.Options);
     private readonly int _lease = connection.Lease;
+    private bool _commitsUnseen;
 
     public override ParameterWriter Parameters => _parameters;
+
+    internal override void MayCommitUnseen() => _commitsUnseen = true;
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         connection.CheckLease(_lease);
-        MySqlRowReader reader = await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
+        MySqlRowReader reader = await connection
+            .ExecuteAsync(sql, _parameters, Timeout, _commitsUnseen, cancellationToken)
+            .ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
             // A CALL's count arrives with its trailing OK, after its results.
@@ -31,6 +36,6 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
     {
         connection.CheckLease(_lease);
-        return await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
+        return await connection.ExecuteAsync(sql, _parameters, Timeout, _commitsUnseen, cancellationToken).ConfigureAwait(false);
     }
 }

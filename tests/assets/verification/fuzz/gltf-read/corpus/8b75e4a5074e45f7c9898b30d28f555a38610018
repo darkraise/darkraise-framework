@@ -1,0 +1,55 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "darkraise tools/ass/fixtures.py"
+  },
+  "scÿÿene": 0,
+  "scenes": [
+    {
+        }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+         { 
+        "attributes": {
+            "POSITION": 0,
+            "COLOR_0": 2
+          },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5123,
+      "count": 4,
+      "type": "SCALAR"
+    },
+    {
+      "b666666666666666666666666nt": 3,
+      "type": "VEC3"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 44,
+      "bgth": 36,
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 80,
+      "uri": "data:applitam;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAP5126wAAAAAAAIAzAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8="
+    }
+  ]
+}

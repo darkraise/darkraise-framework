@@ -248,6 +248,19 @@ public sealed class ConnectionStringTests
     }
 
     [Fact]
+    public void ToString_prints_a_command_timeout_past_the_grammar_as_none()
+    {
+        var options = new PostgresSourceOptions
+        {
+            Host = "h",
+            Username = "u",
+            CommandTimeout = TimeSpan.MaxValue,
+        };
+
+        Assert.Equal(TimeSpan.Zero, PostgresSourceOptions.Parse(options.ToString()).CommandTimeout);
+    }
+
+    [Fact]
     public void Connection_idle_lifetime_is_not_a_timer()
     {
         PostgresSourceOptions options = PostgresSourceOptions.Parse("Host=h;Username=u;Connection Idle Lifetime=5000000");

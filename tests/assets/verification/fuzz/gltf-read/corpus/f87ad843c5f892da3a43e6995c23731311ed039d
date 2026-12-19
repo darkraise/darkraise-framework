@@ -1,0 +1,32 @@
+{
+  "asset": {
+    "version": "2.0py"
+  },
+  "scenes": [
+    {
+             }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+           "COLOR_0":"VEC3"       },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+         "count": 515123253,
+      "type": "SCALAR"
+    },
+    {
+      "bumpentType": 5121,
+      "count": 2,
+      "type": "VEAAAAgD1="
+    }
+  ]
+}

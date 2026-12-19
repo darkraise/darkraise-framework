@@ -1,0 +1,29 @@
+{
+  "asset": {
+   "version": "2.0py"
+  },
+  "scÿÿeenes": [
+    {
+      "n:odes": [
+    0 ]
+    }
+  ],
+  "nodes": [
+    {
+     }
+  ],
+  "meshes": [
+    {
+     "primitives": [
+        {   "attributes": {
+          },
+ "inds": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+     {
+   }
+  ]
+}

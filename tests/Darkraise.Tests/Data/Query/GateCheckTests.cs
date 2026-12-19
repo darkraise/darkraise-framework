@@ -1020,6 +1020,17 @@ public sealed partial class GateCheckTests
             );
             Update("keyed-collection-joined", Northern, set => set.SetProperty(a => a.Version, a => a.Branch!.Accounts.Count()));
             Update(
+                "keyed-row-number",
+                b => b.Accounts,
+                set =>
+                    set.SetProperty(
+                        a => a.Balance,
+                        a =>
+                            a.Branch!.Accounts.SelectMany(other => other.Entries.OrderByDescending(e => e.At).Take(take))
+                                .Sum(e => e.Amount)
+                    )
+            );
+            Update(
                 "keyed-source-subquery",
                 b => b.Accounts.Where(a => a.Branch!.Name == n && a.Entries.Any()),
                 set => set.SetProperty(a => a.Note, a => a.Owner)

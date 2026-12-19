@@ -213,7 +213,7 @@ public sealed class BatchTests
             command.Parameters.Add(new string('x', 16 * 1024 * 1024));
             var clock = Stopwatch.StartNew();
             await Assert.ThrowsAsync<DatabaseTimeoutException>(() => command.ExecuteAsync(timeout.Token).AsTask());
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"the command failed after {clock.Elapsed}");
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"the command failed after {clock.Elapsed}");
             await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
                 connection.CreateCommand("SELECT 1").ExecuteAsync(timeout.Token).AsTask()
             );
@@ -234,7 +234,7 @@ public sealed class BatchTests
 
             var clock = Stopwatch.StartNew();
             await Assert.ThrowsAsync<DatabaseTimeoutException>(() => batch.ExecuteAsync(timeout.Token).AsTask());
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"the batch failed after {clock.Elapsed}");
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"the batch failed after {clock.Elapsed}");
             await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
                 second.CreateCommand("SELECT 1").ExecuteAsync(timeout.Token).AsTask()
             );

@@ -328,8 +328,9 @@ Skip navigations take part in fix-up, graph tracking, saving (a join row is a de
 **Join rows in the tracker** (decision 10, EF Core; Fable R14). Wherever a tracking query, Include or load fills a skip
 navigation, the join rows it crossed are read and tracked `Unchanged`. A tracked join row whose two ends are tracked
 puts each end in the other's collection, whether a query or the application (an explicit `TJoin`) brought it. Graph
-`Add` of an entity with a filled skip collection creates the join rows `Added`; `Attach` and `Update` create them
-`Unchanged`. Adding an entity to a skip collection creates the pair's join row `Added`; removing it marks the pair's
+`Add` and `Update` of an entity with a filled skip collection create the join rows `Added`; `Attach` creates them
+`Unchanged` (amended 2026-12-17: `Update` follows EF Core, which reverses R14's ruling that it creates them
+`Unchanged`). Adding an entity to a skip collection creates the pair's join row `Added`; removing it marks the pair's
 tracked join row `Deleted`.
 
 ### 3.4 Change tracking
@@ -348,7 +349,8 @@ failure leaves no entity of the walk tracked.
 
 **Fix-up.** Per foreign key, the state manager keeps an index from a dependent's foreign-key value to its tracked
 dependents. When an entity starts being tracked (query, `FindAsync`, `Add`/`Attach`/`Update`, a save's read-back) it is
-connected both ways: as a dependent, its reference navigation is set to the tracked principal with that key and it is
+connected both ways (a state change of an entity already tracked connects nothing unless it enters the key index under a new key, amended 2026-12-17): as a
+dependent, its reference navigation is set to the tracked principal with that key and it is
 added to the principal's collection; as a principal, its tracked dependents are connected to it. An `Added` principal
 whose generated key is still unassigned is connected through navigations only (the graph the application built), never
 by key.
@@ -771,7 +773,7 @@ Fable spec review, round 1, 2026-12-06 (`.dforge/spec-review-2026-12-06-data-rel
 - R11 [Medium] "Sent unprepared" — dropped; a chain goes through the driver's bounded auto-prepare (§3.5, critic M6).
 - R12 [Medium] `Remove` of an untracked entity — attaches the reachable graph first, as EF Core (§3.4, decision 10, A9).
 - R13 [Medium] Entities found by change detection — `Added`, or `Modified` with a generated key already set, through either navigation kind; the plan confirms `Modified` against EF Core 10 (§3.4, A7).
-- R14 [Medium] Skip-navigation tracking — join rows tracked by queries and loads, connect ends, created by graph `Add`/`Attach`, deleted on removal (§3.3, A13).
+- R14 [Medium] Skip-navigation tracking — join rows tracked by queries and loads, connect ends, created by graph `Add`/`Attach`, deleted on removal (§3.3, A13). Reversed for `Update` on 2026-12-17 (findings sweep, decision 3).
 - R15 [Medium] Composite join keys — members compare with C# equality through `NullSemantics` (decision 12, §3.6, A15).
 - R16 [Medium] Get-only properties with a getter body — not navigations by convention (§3.2).
 - R17 [Medium] `HasOne<T>`, `HasMany<T>`, `UsingEntity<T>` — add their type to the model; `Set<T>()` removed from decision 6 (§3.1).
