@@ -445,6 +445,17 @@ public sealed class WebViewPainterTests
         Assert.Equal(BitmapInterpolation.Linear, context.Images[0].Interpolation);
     }
 
+    // Direct2D's bitmaps end at 16,384 pixels on most hardware; a longer strip would not be drawn at all.
+    [Fact]
+    public void A_gradient_longer_than_a_bitmap_is_drawn_from_a_shorter_strip()
+    {
+        using var page = new Page("<div style='height:30000px;background:linear-gradient(rgb(255,0,0), rgb(0,0,255))'></div>");
+
+        RecordingDrawingContext context = page.Paint(new WebPaintOptions { Zoom = 2 });
+
+        Assert.Equal((16384, 1), Assert.Single(context.Images.Select(i => (i.PixelWidth, i.PixelHeight))));
+    }
+
     [Fact]
     public void A_small_repeating_gradient_over_a_huge_box_draws_only_the_tiles_on_screen()
     {

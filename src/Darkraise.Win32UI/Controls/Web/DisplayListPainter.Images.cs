@@ -187,7 +187,10 @@ internal sealed partial class DisplayListPainter
         context.RestoreState(state);
     }
 
-    private int Pixels(float cssLength) => Math.Max(1, (int)MathF.Ceiling(Math.Min(cssLength * _scale, 65536)));
+    // Direct3D 11's largest texture, Direct2D's limit on hardware: a longer bitmap is refused and nothing is drawn.
+    private const int MaxBitmapSide = 16384;
+
+    private int Pixels(float cssLength) => Math.Max(1, (int)MathF.Ceiling(Math.Min(cssLength * _scale, MaxBitmapSide)));
 
     // Where each image of a layer starts on one axis: once, or repeated across [from, to) with the spacing between.
     private static IEnumerable<float> Steps(float start, float size, float spacing, bool repeat, float from, float to)
