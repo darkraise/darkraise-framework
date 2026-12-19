@@ -273,7 +273,7 @@ internal static class BlockLayout
 
     // A fieldset's rendered legend: shrink-to-fit at the content box's inline start, in the block-start border, which is
     // centred on it when it is taller (the space past the border is added to the padding) and centres it otherwise.
-    // Chrome drops the legend's top margin.
+    // That space comes out of every height the fieldset is given. Chrome drops the legend's top margin.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void PlaceLegend(LayoutBox box, LayoutBox legend, ref Sizing sizing, LayoutContext context)
     {
@@ -285,12 +285,20 @@ internal static class BlockLayout
         {
             legend.Y = BoxStyles.Snap((border - space) / 2);
             box.DecorationShift = 0;
+            box.LegendSpace = 0;
             return;
         }
         legend.Y = 0;
+        float extra = space - border;
+        box.LegendSpace = extra;
         box.DecorationShift = Math.Max(0, BoxStyles.Snap((legend.Height - border) / 2));
-        box.Padding = box.Padding with { Top = box.Padding.Top + space - border };
-        sizing.BpHeight += space - border;
+        box.Padding = box.Padding with { Top = box.Padding.Top + extra };
+        sizing.BpHeight += extra;
+        sizing.SpecifiedHeight = box.LessLegend(sizing.SpecifiedHeight);
+        sizing.RatioHeight = box.LessLegend(sizing.RatioHeight);
+        sizing.MinHeight = Math.Max(0, sizing.MinHeight - extra);
+        sizing.MaxHeight = Math.Max(0, sizing.MaxHeight - extra);
+        box.DefiniteHeight = sizing.Definite = box.LessLegend(sizing.Definite);
         sizing.CanCollapseTop = false;
     }
 

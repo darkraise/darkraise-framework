@@ -794,9 +794,9 @@ internal static class GridLayout
             float edges = child.Border.Vertical + child.Padding.Vertical + child.Margin.Vertical;
             if (style.Get(BoxStyles.MinHeight) is CssNumeric { HasPercent: false })
             {
-                float bp = child.Border.Vertical + child.Padding.Vertical;
+                float bp = child.Border.Vertical + child.Padding.Vertical - child.LegendSpace;
                 float min = ContentSize(style.LengthOrNull(BoxStyles.MinHeight, null), style.IsBorderBox(), bp) ?? 0;
-                return Math.Max(0, min) + edges;
+                return Math.Max(0, min - child.LegendSpace) + edges;
             }
             return ContentBased(item, Rows) ? outer : edges;
         }
@@ -1400,7 +1400,10 @@ internal static class GridLayout
             bool same =
                 item.LaidOut
                 && item.LaidOutWidth == contentWidth
-                && (stretched is null || child.Height == stretched.Value + child.Border.Vertical + child.Padding.Vertical)
+                && (
+                    child.LessLegend(stretched) is not { } content
+                    || child.Height == content + child.Border.Vertical + child.Padding.Vertical
+                )
                 && !DependsOnHeight(child);
             if (!same && !Skip())
                 BlockLayout.Layout(
@@ -1413,7 +1416,7 @@ internal static class GridLayout
                     contentHeight: stretched
                 );
             else if (stretched is not null)
-                child.DefiniteHeight = stretched;
+                child.DefiniteHeight = child.LessLegend(stretched);
             ComputedStyle style = child.Style;
             bool anonymous = child.IsAnonymous;
             float? left = anonymous ? 0 : style.Margin(3, areaWidth);

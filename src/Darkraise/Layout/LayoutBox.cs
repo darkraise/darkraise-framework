@@ -138,6 +138,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A fieldset's rendered legend (HTML §15.3.13): laid out in the block-start border, outside its children's flow.
     internal LayoutBox? Legend { get; set; }
 
+    // The part of a fieldset's top padding its legend adds: the space the legend takes past the block-start border.
+    internal float LegendSpace { get; set; }
+
+    // What the legend leaves of a content height that counts its space.
+    internal float? LessLegend(float? height) => height is { } given ? Math.Max(0, given - LegendSpace) : null;
+
     // How far below its border box's top a fieldset paints its background and border: to the middle of a taller legend.
     internal float DecorationShift { get; set; }
 

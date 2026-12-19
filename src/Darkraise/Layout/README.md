@@ -154,10 +154,10 @@ auto), boxes for `col` and `colgroup`, and an anonymous table around stray table
 span one slot, so overlapping spans stay linear.
 
 A fieldset's first in-flow `legend` sits shrink-to-fit in its block-start border: the border is centred on a taller
-legend, whose excess height goes into the padding, and a taller border centres the legend; Chrome drops the legend's
-top margin. A closed `details` element shows its first `summary`; the rest is laid out after it in an anonymous
-formatting context of no height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is
-neither painted nor hit.
+legend, whose excess height goes into the padding and comes out of any height the fieldset is given (its own, a
+stretched or a flexed one), and a taller border centres the legend; Chrome drops the legend's top margin. A closed
+`details` element shows its first `summary`; the rest is laid out after it in an anonymous formatting context of no
+height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
 
 ## Painting
 

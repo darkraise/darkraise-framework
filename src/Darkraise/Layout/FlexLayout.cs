@@ -359,7 +359,7 @@ internal static class FlexLayout
             float contentWidth = CrossContent(item, null);
             BlockLayout.Layout(item.Box, width, definiteHeight, context, formattingRoot: true, contentWidth: contentWidth);
             item.LaidOut = true;
-            return item.Box.ContentExtent;
+            return item.Box.ContentExtent + item.Box.LegendSpace;
         }
 
         // A column item's content width: its specified width, the line's cross size when stretched, or the container
@@ -631,7 +631,7 @@ internal static class FlexLayout
                 );
                 if ((child.Height == crossContent + item.CrossBp && !BlockLayout.HoldsPercentHeight(child)) || Skip())
                 {
-                    child.DefiniteHeight = crossContent;
+                    child.DefiniteHeight = child.LessLegend(crossContent);
                     return;
                 }
                 BlockLayout.Layout(
@@ -666,7 +666,7 @@ internal static class FlexLayout
                     indefiniteHeight: !definite
                 );
             else if (definite)
-                child.DefiniteHeight = item.Target;
+                child.DefiniteHeight = child.LessLegend(item.Target);
             item.Cross = child.Width;
         }
 

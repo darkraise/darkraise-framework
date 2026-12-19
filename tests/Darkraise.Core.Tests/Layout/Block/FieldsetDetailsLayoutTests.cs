@@ -34,6 +34,78 @@ public sealed class FieldsetDetailsLayoutTests
         AssertBox(document, layout, "d3", 0, 226, 1280, 10);
     }
 
+    // The space a legend taller than the border takes comes out of a height the fieldset is given: its own, a stretched
+    // or flexed one, and one an absolute position gives.
+    [Fact]
+    public void A_given_height_includes_the_legends_space()
+    {
+        const string fieldset = "style='margin:0;border:2px solid;padding:5px;";
+        const string content = "'><legend style='padding:0'>l</legend><div style='height:30px'></div></fieldset>";
+        const string tall = "<div style='height:120px;width:20px'></div></div>";
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            Sheet
+                + $"<div style='display:grid'><fieldset id=grid {fieldset}{content}</div>"
+                + $"<div style='display:grid;grid-template-columns:200px 50px'><fieldset id=tall {fieldset}{content}{tall}"
+                + $"<div style='display:flex'><fieldset id=row {fieldset}{content}{tall}"
+                + $"<div style='display:flex;flex-direction:column'><fieldset id=column {fieldset}{content}</div>"
+                + $"<div style='display:flex;flex-direction:column;height:150px'><fieldset id=grown {fieldset}flex:1{content}</div>"
+                + $"<fieldset id=content {fieldset}height:100px{content}"
+                + $"<fieldset id=border {fieldset}height:100px;box-sizing:border-box{content}"
+                + $"<fieldset id=least {fieldset}min-height:100px{content}"
+                + $"<fieldset id=most {fieldset}max-height:20px{content}"
+                + $"<fieldset id=small {fieldset}height:10px{content}"
+                + $"<div style='display:grid'><fieldset id=gridleast {fieldset}min-height:100px{content}</div>"
+                + $"<div style='display:grid'><fieldset id=gridborder {fieldset}min-height:100px;box-sizing:border-box{content}</div>"
+                + $"<div style='position:relative;height:100px'><fieldset id=inset {fieldset}position:absolute;top:0;bottom:0{content}</div>"
+        );
+        (string Id, float Height)[] expected =
+        [
+            ("grid", 62),
+            ("tall", 120),
+            ("row", 120),
+            ("column", 62),
+            ("grown", 150),
+            ("content", 114),
+            ("border", 100),
+            ("least", 114),
+            ("most", 34),
+            ("small", 32),
+            ("gridleast", 114),
+            ("gridborder", 100),
+            ("inset", 100),
+        ];
+        Assert.Equal(expected, expected.Select(e => (e.Id, layout.BorderBox(document.GetElementById(e.Id)!)!.Value.Height)));
+    }
+
+    // A percentage inside resolves against what the legend leaves of the height.
+    [Fact]
+    public void A_percentage_height_in_a_fieldset_leaves_the_legends_space()
+    {
+        const string rest = "border:2px solid;padding:5px'><legend style='padding:0'>l</legend><div id=";
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            Sheet
+                + $"<fieldset style='margin:0;height:100px;{rest}own style='height:100%'></div></fieldset>"
+                + $"<div style='display:grid;grid-template-columns:200px 50px'><fieldset style='margin:0;{rest}stretched style='height:100%'></div></fieldset>"
+                + "<div style='height:120px'></div></div>"
+        );
+        Assert.Equal(82, layout.BorderBox(document.GetElementById("own")!)!.Value.Height);
+        Assert.Equal(88, layout.BorderBox(document.GetElementById("stretched")!)!.Value.Height);
+    }
+
+    // A stretched item that already has its size is not laid out again, or the work doubles with each level.
+    [Theory]
+    [InlineData("display:grid")]
+    [InlineData("display:inline-grid")]
+    [InlineData("display:flex;flex-direction:column")]
+    public void Nested_fieldsets_stay_within_the_layout_budget(string container)
+    {
+        var html = new System.Text.StringBuilder(Sheet);
+        for (int level = 0; level < 40; level++)
+            html.Append("<div style='").Append(container).Append("'><fieldset><legend>l</legend>");
+        DocumentLayout layout = WebUnitLayout.LoadDocument(HtmlDocument.Parse(html.ToString()), maxBoxLayouts: 5_000);
+        Assert.Empty(layout.Issues);
+    }
+
     // A closed details element shows its first summary; the rest is laid out after it, in a formatting context of no
     // height, and still has boxes.
     [Fact]
