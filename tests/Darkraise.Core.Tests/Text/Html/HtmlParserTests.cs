@@ -181,6 +181,15 @@ public sealed class HtmlParserTests
         "<!DOCTYPE html><html><head></head><body>x<table><caption>c</caption><colgroup><col></colgroup><tbody><tr><th>h</th>"
             + "</tr></tbody><tbody><tr><td>1</td></tr></tbody></table></body></html>"
     )]
+    [InlineData(
+        "<!DOCTYPE html><table><td>x</td></table><p>after",
+        "<!DOCTYPE html><html><head></head><body><table><tbody><tr><td>x</td></tr></tbody></table><p>after</p></body></html>"
+    )]
+    [InlineData(
+        "<!DOCTYPE html><table><tr><td><table><th>x</table>y</table>z",
+        "<!DOCTYPE html><html><head></head><body><table><tbody><tr><td><table><tbody><tr><th>x</th></tr></tbody></table>y"
+            + "</td></tr></tbody></table>z</body></html>"
+    )]
     public void Parse_tables_build_the_table_model(string html, string expected)
     {
         Assert.Equal(expected, HtmlParser.Parse(html).ToHtml());

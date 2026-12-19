@@ -1203,15 +1203,11 @@ internal sealed class HtmlTreeBuilder
                     _mode = InsertionMode.InTableBody;
                     return;
 
-                case "tr":
+                case var _ when name == "tr" || TableCellElements.Contains(name):
                     ClearStackBackToTableContext();
                     InsertElementByTagName("tbody");
                     _mode = InsertionMode.InTableBody;
                     DispatchToken(token);
-                    return;
-
-                case var _ when TableCellElements.Contains(name):
-                    ProcessInTableBody(token);
                     return;
 
                 case "table":
