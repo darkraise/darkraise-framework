@@ -19,8 +19,8 @@ internal sealed class DocumentLayout
     private readonly Dictionary<HtmlElement, HashSet<int>> _lineTops = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, LayoutBox> _scrollers = new(ReferenceEqualityComparer.Instance);
 
-    // Where the content of each positioned box collected so far is moved by scrolling and sticky offsets, and the
-    // scroll container it scrolls in: what its absolutely positioned descendants take.
+    // Where the content of each positioned or transformed box collected so far is moved by scrolling and sticky offsets, and the
+    // scroll container it scrolls in: what its out-of-flow descendants take.
     private readonly Dictionary<LayoutBox, (float X, float Y, Scrollport Port)> _shifts = new(ReferenceEqualityComparer.Instance);
 
     private DocumentLayout(LayoutBox? root, float viewportWidth, float viewportHeight)
@@ -261,7 +261,7 @@ internal sealed class DocumentLayout
             // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
             content = inner.Area;
         }
-        if (box.Position is not ("static" or ""))
+        if (box.Position is not ("static" or "") || box.IsTransformed)
             _shifts[box] = (shiftX, shiftY, inner);
         float x = originX + box.X;
         float y = originY + box.Y;
@@ -288,7 +288,7 @@ internal sealed class DocumentLayout
             _ => new(rect.X + box.ContentLeft, rect.Y + box.ContentTop, box.ContentWidth, box.ContentHeight),
         };
 
-    // An out-of-flow box moves with its containing block's content: a fixed box with nothing.
+    // An out-of-flow box moves with its containing block's content: a fixed box in the viewport with nothing.
     private void CollectChild(
         LayoutBox child,
         float originX,
@@ -304,13 +304,13 @@ internal sealed class DocumentLayout
             Collect(child, originX, originY, shiftX, shiftY, cb, in port);
             return;
         }
-        if (child.Style.PositionScheme() == "fixed")
+        if (child.ContainingBlock is { } block && _shifts.TryGetValue(block, out (float X, float Y, Scrollport Port) s))
+            Collect(child, originX, originY, s.X, s.Y, cb, in s.Port);
+        else if (child.Style.PositionScheme() == "fixed")
         {
             Scrollport viewport = ViewportPort;
             Collect(child, originX, originY, 0, 0, cb, in viewport);
         }
-        else if (child.ContainingBlock is { } block && _shifts.TryGetValue(block, out (float X, float Y, Scrollport Port) s))
-            Collect(child, originX, originY, s.X, s.Y, cb, in s.Port);
         else
         {
             Scrollport viewport = ViewportPort;

@@ -28,11 +28,17 @@ public readonly record struct GradientStop(float Offset, DisplayColor Color);
 /// </summary>
 public sealed class DisplayGradient
 {
+    private readonly GradientStop[] _stops;
+
+    // The colour of a repeating gradient whose stops share one offset: their average (CSS Images 3 §3.5.3).
+    private readonly DisplayColor? _flat;
+
     internal DisplayGradient(GradientKind kind, bool repeating, GradientStop[] stops, float width, float height)
     {
+        _stops = stops;
+        _flat = repeating && stops[^1].Offset <= stops[0].Offset ? Average() : null;
         Kind = kind;
         IsRepeating = repeating;
-        Stops = stops;
         Width = width;
         Height = height;
     }
@@ -44,7 +50,7 @@ public sealed class DisplayGradient
     public bool IsRepeating { get; }
 
     /// <summary>The stops, at least two, in increasing (or equal) offset order.</summary>
-    public IReadOnlyList<GradientStop> Stops { get; }
+    public IReadOnlyList<GradientStop> Stops => _stops;
 
     /// <summary>The image's width.</summary>
     public float Width { get; }
@@ -107,47 +113,54 @@ public sealed class DisplayGradient
     /// <returns>The colour.</returns>
     public DisplayColor ColorAt(float offset)
     {
-        IReadOnlyList<GradientStop> stops = Stops;
+        if (_flat is { } flat)
+            return flat;
+        GradientStop[] stops = _stops;
         if (float.IsNaN(offset))
             offset = 0;
         if (IsRepeating)
         {
             float first = stops[0].Offset;
             float period = stops[^1].Offset - first;
-            if (period <= 0)
-                return Average();
             float t = (offset - first) / period;
             offset = first + (t - MathF.Floor(t)) * period;
         }
         if (offset <= stops[0].Offset)
             return stops[0].Color;
-        for (int i = 1; i < stops.Count; i++)
+        // The first stop at or past the offset.
+        int low = 1;
+        int high = stops.Length;
+        while (low < high)
         {
-            GradientStop next = stops[i];
-            if (offset > next.Offset)
-                continue;
-            GradientStop previous = stops[i - 1];
-            float span = next.Offset - previous.Offset;
-            return span <= 0 ? next.Color : Mix(previous.Color, next.Color, (offset - previous.Offset) / span);
+            int middle = (low + high) / 2;
+            if (offset > stops[middle].Offset)
+                low = middle + 1;
+            else
+                high = middle;
         }
-        return stops[^1].Color;
+        if (low == stops.Length)
+            return stops[^1].Color;
+        GradientStop next = stops[low];
+        GradientStop previous = stops[low - 1];
+        float span = next.Offset - previous.Offset;
+        return span <= 0 ? next.Color : Mix(previous.Color, next.Color, (offset - previous.Offset) / span);
     }
 
-    // A repeating gradient whose stops share one offset paints their average colour (CSS Images 3 §3.5.3).
-    private DisplayColor Average()
+    // The average of the stops' colours, premultiplied.
+    internal DisplayColor Average()
     {
         float r = 0;
         float g = 0;
         float b = 0;
         float a = 0;
-        foreach (GradientStop stop in Stops)
+        foreach (GradientStop stop in _stops)
         {
             r += stop.Color.R * stop.Color.A;
             g += stop.Color.G * stop.Color.A;
             b += stop.Color.B * stop.Color.A;
             a += stop.Color.A;
         }
-        return a <= 0 ? default : new DisplayColor(r / a, g / a, b / a, a / Stops.Count);
+        return a <= 0 ? default : new DisplayColor(r / a, g / a, b / a, a / _stops.Length);
     }
 
     // Premultiplied interpolation, so a fade to transparent keeps the hue.

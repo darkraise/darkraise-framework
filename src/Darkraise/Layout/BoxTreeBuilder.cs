@@ -18,6 +18,9 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
     // The list-item counters in scope, innermost last; the first is the document's own.
     private readonly List<ListCounter> _counters = [new ListCounter(1, 1)];
 
+    // The slots the spanning cells of the document's tables cover so far.
+    private long _spanArea;
+
     internal IReadOnlyList<LayoutIssue> Issues => _issues;
 
     internal LayoutBox? Build(HtmlDocument document)
@@ -47,11 +50,15 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void ReportBackgroundImages(ComputedStyle style)
+    private void ReportBackgrounds(ComputedStyle style)
     {
         foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
             if (layer is CssUrl url)
                 Report(LayoutIssueKind.BackgroundImage, url.Address);
+            else if (layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops })
+                Report(LayoutIssueKind.GradientStops, "background-image");
+        if (style.ClipsBackgroundToText() && style.HasBackground())
+            Report(LayoutIssueKind.BackgroundClipText, "background-clip: text");
     }
 
     // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).
@@ -127,7 +134,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         int depth
     )
     {
-        ReportBackgroundImages(style);
+        ReportBackgrounds(style);
         string name = element.LocalName;
         if (name == "br")
         {
@@ -242,7 +249,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
     private void FixTable(LayoutBox table)
     {
         FixParts(table, TablePart.RowGroup);
-        table.Table = TableLayout.Build(table, Report);
+        table.Table = TableLayout.Build(table, Report, ref _spanArea);
     }
 
     // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow

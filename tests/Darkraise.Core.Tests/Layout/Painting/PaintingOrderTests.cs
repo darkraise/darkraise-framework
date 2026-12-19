@@ -220,4 +220,47 @@ public sealed class PaintingOrderTests
         Assert.Single(list.Items.OfType<FillItem>(), f => Paint.Id(f) == "v");
         Assert.Equal("b", Assert.Single(list.Items.OfType<TextRunItem>()).Text);
     }
+
+    // Chrome hits and shows the upper item: an item paints as an inline block does (CSS Flexbox 1 §4.3).
+    [Theory]
+    [InlineData("display:grid", "grid-area:1/1")]
+    [InlineData("display:flex", "width:100px;flex:none;margin-right:-100px")]
+    public void Overlapping_items_paint_one_after_the_other(string container, string item)
+    {
+        (_, DisplayList list) = Paint.Load(
+            $"<body style='margin:0'><div style='{container}'><div id=a style='{item};background:red'>lower</div>"
+                + $"<div id=b style='{item};background:blue;height:50px'></div></div></body>"
+        );
+        Assert.True(
+            Paint.IndexOf(list, Paint.Single<TextRunItem>(list, "a")) < Paint.IndexOf(list, Paint.Single<FillItem>(list, "b"))
+        );
+        Assert.Equal("b", list.HitTest(5, 5)?.Id);
+    }
+
+    [Fact]
+    public void Clip_path_on_an_inline_box_clips_to_its_fragments()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><p style='margin:0'>ab<span id=c style='clip-path:inset(0 16px 0 0)'>text</span></p></body>"
+        );
+        PushClipItem clip = list.Items.OfType<PushClipItem>().First(c => Paint.Id(c) == "c");
+        Assert.Equal(32, clip.Bounds.X, 0.1f);
+        Assert.Equal(48, clip.Bounds.Width, 0.1f);
+        Assert.Equal("c", list.HitTest(40, 8)?.Id);
+        Assert.NotEqual("c", list.HitTest(90, 8)?.Id);
+    }
+
+    // A transformed box contains its fixed descendants, so its overflow clips them.
+    [Fact]
+    public void A_fixed_box_in_a_transformed_scroller_is_clipped_by_it()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<div id=s style='width:50px;height:50px;overflow:hidden;transform:translate(0)'>"
+                + "<div id=f style='position:fixed;left:40px;width:20px;height:20px;background:red'></div></div>"
+        );
+        Assert.Contains(
+            Paint.Enclosing(list, Paint.Single<FillItem>(list, "f")),
+            group => group is PushScrollItem && Paint.Id(group) == "s"
+        );
+    }
 }

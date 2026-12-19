@@ -94,11 +94,19 @@ internal static class ReportClassification
             ),
             LayoutIssueKind.TableSpans => (
                 PageIssueKind.Limit,
-                "A table's spanning cells overlap too much: the rest span one row and column."
+                "The page's tables have too many spanned cells: the rest span one row and column."
             ),
             LayoutIssueKind.BackgroundImage => (
                 PageIssueKind.Css,
                 $"Background image url({WebReference.Shown(subject)}) is not shown: background images are not supported yet."
+            ),
+            LayoutIssueKind.BackgroundClipText => (
+                PageIssueKind.Css,
+                "background-clip: text is not supported yet: the text is drawn in the background's average colour."
+            ),
+            LayoutIssueKind.GradientStops => (
+                PageIssueKind.Limit,
+                $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };

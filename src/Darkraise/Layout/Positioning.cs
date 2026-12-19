@@ -13,41 +13,41 @@ internal static class Positioning
     internal static void Run(LayoutBox root, LayoutContext context)
     {
         var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
-        Walk(root, 0, 0, viewport, null, context);
+        Walk(root, 0, 0, new Frame(viewport, null, viewport, null), context);
     }
+
+    // The containing blocks of the out-of-flow boxes inside a box, from the viewport's top left, and their boxes (null
+    // for the initial containing block and the viewport): the nearest positioned or transformed box's padding box for
+    // absolute boxes, the nearest transformed one's for fixed boxes.
+    private readonly record struct Frame(LayoutRect Absolute, LayoutBox? AbsoluteBox, LayoutRect Fixed, LayoutBox? FixedBox);
 
     private static bool IsPositioned(LayoutBox box) => box.Position is "relative" or "absolute" or "fixed" or "sticky";
 
-    // Origin: where the coordinates of the box's X and Y start; cb: the containing block of absolutely positioned
-    // descendants, from the viewport's top left, and cbBox its box (null for the initial containing block).
-    private static void Walk(LayoutBox box, float originX, float originY, LayoutRect cb, LayoutBox? cbBox, LayoutContext context)
+    // Origin: where the coordinates of the box's X and Y start.
+    private static void Walk(LayoutBox box, float originX, float originY, Frame frame, LayoutContext context)
     {
         float x = originX + box.X;
         float y = originY + box.Y;
-        if (IsPositioned(box))
+        bool transformed = box.IsTransformed;
+        if (transformed || IsPositioned(box))
         {
-            cbBox = box;
-            cb = new LayoutRect(
-                x + box.Border.Left,
-                y + box.Border.Top,
-                Math.Max(0, box.Width - box.Border.Horizontal),
-                Math.Max(0, box.Height - box.Border.Vertical)
-            );
+            var padding = new LayoutRect(x + box.Border.Left, y + box.Border.Top, box.ClientWidth, box.ClientHeight);
+            frame = transformed ? new Frame(padding, box, padding, box) : frame with { Absolute = padding, AbsoluteBox = box };
         }
         if (box.ChildrenInline)
         {
             var moved = new Dictionary<LayoutBox, (float Dx, float Dy)>(ReferenceEqualityComparer.Instance);
-            WalkInline(box, box.Children, x, y, cb, cbBox, moved, context);
+            WalkInline(box, box.Children, x, y, frame, moved, context);
             ShiftLineFragments(box, moved);
             return;
         }
         foreach (LayoutBox child in box.Children)
         {
             if (child.IsOutOfFlow)
-                Place(child, x, y, cb, cbBox, context);
+                Place(child, x, y, frame, context);
             else if (child.Position == "relative")
                 Shift(child, Offset(child.Style, box), null);
-            Walk(child, x, y, cb, cbBox, context);
+            Walk(child, x, y, frame, context);
         }
     }
 
@@ -57,8 +57,7 @@ internal static class Positioning
         List<LayoutBox> boxes,
         float x,
         float y,
-        LayoutRect cb,
-        LayoutBox? cbBox,
+        Frame frame,
         Dictionary<LayoutBox, (float Dx, float Dy)> moved,
         LayoutContext context
     )
@@ -67,8 +66,8 @@ internal static class Positioning
         {
             if (box.IsOutOfFlow)
             {
-                Place(box, x, y, cb, cbBox, context);
-                Walk(box, x, y, cb, cbBox, context);
+                Place(box, x, y, frame, context);
+                Walk(box, x, y, frame, context);
                 continue;
             }
             if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
@@ -77,11 +76,18 @@ internal static class Positioning
                 Shift(box, Offset(box.Style, container), moved);
             if (box.Kind == BoxKind.Inline)
             {
-                LayoutRect? padding = IsPositioned(box) ? InlinePaddingBox(box, x, y) : null;
-                WalkInline(container, box.Children, x, y, padding ?? cb, padding is null ? cbBox : box, moved, context);
+                Frame inner =
+                    IsPositioned(box) && InlinePaddingBox(box, x, y) is { } padding
+                        ? frame with
+                        {
+                            Absolute = padding,
+                            AbsoluteBox = box,
+                        }
+                        : frame;
+                WalkInline(container, box.Children, x, y, inner, moved, context);
             }
             else
-                Walk(box, x, y, cb, cbBox, context);
+                Walk(box, x, y, frame, context);
         }
     }
 
@@ -90,7 +96,7 @@ internal static class Positioning
     private static (float Dx, float Dy) Offset(ComputedStyle style, LayoutBox container)
     {
         float width = container.ContentWidth;
-        float? height = container.Style.LengthOrNull(BoxStyles.Height, null) is not null ? container.ContentHeight : null;
+        float? height = container.DefiniteHeight;
         float dx = style.Inset(3, width) ?? -(style.Inset(1, width) ?? 0);
         float dy = style.Inset(0, height) ?? -(style.Inset(2, height) ?? 0);
         return (dx, dy);
@@ -158,12 +164,12 @@ internal static class Positioning
     }
 
     // Lays out an absolutely positioned or fixed box whose flow container's border box is at (flowX, flowY).
-    private static void Place(LayoutBox box, float flowX, float flowY, LayoutRect cb, LayoutBox? cbBox, LayoutContext context)
+    private static void Place(LayoutBox box, float flowX, float flowY, Frame frame, LayoutContext context)
     {
         ComputedStyle style = box.Style;
         bool isFixed = style.PositionScheme() == "fixed";
-        box.ContainingBlock = isFixed ? null : cbBox;
-        LayoutRect rect = isFixed ? new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight) : cb;
+        box.ContainingBlock = isFixed ? frame.FixedBox : frame.AbsoluteBox;
+        LayoutRect rect = isFixed ? frame.Fixed : frame.Absolute;
         float cbWidth = rect.Width;
         float cbHeight = rect.Height;
         float staticX = flowX + box.StaticX - rect.X;
@@ -193,6 +199,21 @@ internal static class Positioning
             (width, height) = (w, h);
         }
 
+        // With top and bottom given and the height auto, the box stretches between them (§10.6.4). A sizing keyword is the
+        // content height, which nothing stretches and auto margins centre.
+        float? stretched =
+            height is null && !style.IsSizingKeyword(BoxStyles.Height) && top is not null && bottom is not null
+                ? Math.Max(0, cbHeight - top.Value - bottom.Value - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight)
+                : null;
+        // An aspect ratio gives an auto width from the height, or an auto height from the width, rather than stretching.
+        if (!replaced && style.Ratio() is { } ratio)
+        {
+            if (width is null && (height ?? (left is null || right is null ? stretched : null)) is { } known)
+                width = RatioWidth(box, ratio, known, cbHeight, bpWidth, bpHeight, context);
+            else
+                stretched = null;
+        }
+
         // Horizontally (§10.3.7): no inset given starts the box at its static position.
         if (left is null && right is null)
             left = staticX;
@@ -200,48 +221,41 @@ internal static class Positioning
         if (style.IsSizingKeyword(BoxStyles.Width))
             width ??= BlockLayout.ContentWidth(box, BoxStyles.Width, cbWidth, room, bpWidth, borderBox, context);
         float usedWidth;
+        bool fills = false;
         if (width is null)
         {
-            marginLeft ??= 0;
-            marginRight ??= 0;
+            float auto;
             if (left is not null && right is not null)
-                usedWidth = Math.Max(0, room);
+                auto = Math.Max(0, room);
             else
             {
                 (float min, float max) = BlockLayout.ContentIntrinsic(box, context);
-                usedWidth = Math.Min(Math.Max(min, room), max);
+                auto = Math.Min(Math.Max(min, room), max);
             }
-            usedWidth = BlockLayout.ClampWidth(box, usedWidth, cbWidth, room, bpWidth, borderBox, context);
-            left ??= cbWidth - right!.Value - marginLeft.Value - marginRight.Value - bpWidth - usedWidth;
+            usedWidth = BlockLayout.ClampWidth(box, auto, cbWidth, room, bpWidth, borderBox, context);
+            fills = usedWidth == auto;
         }
         else
-        {
             usedWidth = replaced
                 ? width.Value
                 : BlockLayout.ClampWidth(box, width.Value, cbWidth, room, bpWidth, borderBox, context);
-            if (left is not null && right is not null && (marginLeft is null || marginRight is null))
-            {
-                float free = cbWidth - left.Value - right.Value - usedWidth - bpWidth;
-                if (marginLeft is null && marginRight is null)
-                    (marginLeft, marginRight) = free >= 0 ? (free / 2, free / 2) : (0, free);
-                else if (marginLeft is null)
-                    marginLeft = free - marginRight!.Value;
-                else
-                    marginRight = free - marginLeft.Value;
-            }
-            marginLeft ??= 0;
-            marginRight ??= 0;
-            left ??= cbWidth - right!.Value - marginLeft.Value - marginRight.Value - bpWidth - usedWidth;
+        // A max or min size that replaces an auto one leaves space to auto margins as a given size does (§10.4).
+        if (!fills && left is not null && right is not null && (marginLeft is null || marginRight is null))
+        {
+            float free = cbWidth - left.Value - right.Value - usedWidth - bpWidth;
+            if (marginLeft is null && marginRight is null)
+                (marginLeft, marginRight) = free >= 0 ? (free / 2, free / 2) : (0, free);
+            else if (marginLeft is null)
+                marginLeft = free - marginRight!.Value;
+            else
+                marginRight = free - marginLeft.Value;
         }
+        marginLeft ??= 0;
+        marginRight ??= 0;
+        left ??= cbWidth - right!.Value - marginLeft.Value - marginRight.Value - bpWidth - usedWidth;
 
-        // Vertically (§10.6.4): with top and bottom given and the height auto, the box stretches between them.
         if (top is null && bottom is null)
             top = staticY;
-        float? givenHeight = replaced ? height : null;
-        // A sizing keyword is the content height, which nothing stretches and auto margins centre.
-        bool autoHeight = height is null && !style.IsSizingKeyword(BoxStyles.Height);
-        if (autoHeight && top is not null && bottom is not null)
-            givenHeight = Math.Max(0, cbHeight - top.Value - bottom.Value - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight);
         BlockLayout.Layout(
             box,
             cbWidth,
@@ -249,10 +263,11 @@ internal static class Positioning
             context,
             shrinkToFit: true,
             contentWidth: usedWidth,
-            contentHeight: givenHeight
+            contentHeight: replaced ? height : stretched
         );
         float outerHeight = box.Height;
-        if (top is not null && bottom is not null && !autoHeight && (marginTop is null || marginBottom is null))
+        bool fillsHeight = stretched is { } full && outerHeight == full + bpHeight;
+        if (!fillsHeight && top is not null && bottom is not null && (marginTop is null || marginBottom is null))
         {
             float free = cbHeight - top.Value - bottom.Value - outerHeight;
             if (marginTop is null && marginBottom is null)
@@ -269,6 +284,28 @@ internal static class Positioning
         box.Margin = new BoxEdges(marginTop.Value, marginRight.Value, marginBottom.Value, marginLeft.Value);
         box.X = rect.X + left.Value + marginLeft.Value - flowX;
         box.Y = rect.Y + top.Value + marginTop.Value - flowY;
+    }
+
+    // The content width an aspect ratio gives a content height, at least the min-content width under an auto minimum
+    // (CSS Sizing 4 §5.1).
+    private static float RatioWidth(
+        LayoutBox box,
+        double ratio,
+        float height,
+        float cbHeight,
+        float bpWidth,
+        float bpHeight,
+        LayoutContext context
+    )
+    {
+        ComputedStyle style = box.Style;
+        bool borderBox = style.IsBorderBox();
+        height = Math.Min(height, ContentSize(style, BoxStyles.MaxHeight, cbHeight, borderBox, bpHeight) ?? height);
+        height = Math.Max(height, ContentSize(style, BoxStyles.MinHeight, cbHeight, borderBox, bpHeight) ?? 0);
+        float width = Math.Max(0, BoxStyles.Snap(borderBox ? (height + bpHeight) * ratio - bpWidth : height * ratio));
+        return style.IsAuto(BoxStyles.MinWidth) && !box.IsScrollContainer
+            ? Math.Max(width, BlockLayout.ContentIntrinsic(box, context).Min)
+            : width;
     }
 
     private static float? ContentSize(ComputedStyle style, CssProperty property, float basis, bool borderBox, float bp) =>

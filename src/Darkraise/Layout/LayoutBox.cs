@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
@@ -97,7 +98,8 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal float StaticY { get; set; }
 
-    // An absolute box's containing block (Positioning); null for the initial containing block and for a fixed box.
+    // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
+    // viewport.
     internal LayoutBox? ContainingBlock { get; set; }
 
     // overflow other than visible and clip, on a box that is not the root's or the body's whose overflow the viewport
@@ -177,6 +179,10 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // automatic minimum size and content-based flex basis read.
     internal float ContentExtent { get; set; }
 
+    // The content height percentages of the box's content resolve against: null while it depends on the content. An
+    // anonymous block passes on its parent's.
+    internal float? DefiniteHeight { get; set; }
+
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }
 
@@ -227,6 +233,10 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // The positioning scheme: an anonymous box shares its parent's style object but is never positioned itself.
     internal string Position => IsAnonymous ? "static" : Style.PositionScheme();
+
+    // A transformed box is the containing block of its absolute and fixed descendants (CSS Transforms 1 §3); an inline
+    // box takes no transform.
+    internal bool IsTransformed => Kind is BoxKind.Block or BoxKind.Atomic && !IsAnonymous && Style.HasTransform();
 
     internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
 

@@ -249,15 +249,17 @@ internal static class BlockLayout
         // A flex or grid container still fills a height that is indefinite for its content.
         if (indefiniteHeight && specifiedHeight is { } fixedHeight)
             minHeight = maxHeight = fixedHeight;
+        float? definite =
+            indefiniteHeight ? null
+            : specifiedHeight is { } sh ? Math.Max(minHeight, Math.Min(sh, maxHeight))
+            : ratioHeight is { } rh ? Math.Max(minHeight, Math.Min(rh, maxHeight))
+            : null;
+        box.DefiniteHeight = anonymous && contentHeight is null ? cbHeight : definite;
         bool root = formattingRoot || shrinkToFit || EstablishesFormattingContext(box);
         return new Sizing
         {
             Used = used,
-            Definite =
-                indefiniteHeight ? null
-                : specifiedHeight is { } sh ? Math.Max(minHeight, Math.Min(sh, maxHeight))
-                : ratioHeight is { } rh ? Math.Max(minHeight, Math.Min(rh, maxHeight))
-                : null,
+            Definite = definite,
             SpecifiedHeight = specifiedHeight,
             RatioHeight = ratioHeight,
             MinHeight = minHeight,

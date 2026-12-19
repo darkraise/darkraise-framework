@@ -10,11 +10,11 @@ internal sealed class TableCell(LayoutBox box, int row, int column, int rowSpan,
 
     internal int Row { get; } = row;
 
-    internal int Column { get; } = column;
+    internal int Column { get; set; } = column;
 
     internal int RowSpan { get; } = rowSpan;
 
-    internal int ColumnSpan { get; } = columnSpan;
+    internal int ColumnSpan { get; set; } = columnSpan;
 
     // The baseline from the cell's border-box top; null when the cell is not baseline-aligned.
     internal float? Baseline { get; set; }
@@ -76,8 +76,9 @@ internal sealed class TableGrid
 /// </summary>
 internal static class TableLayout
 {
-    // The grid of a table whose children the box tree builder fixed: captions and row groups.
-    internal static TableGrid Build(LayoutBox table, Action<LayoutIssueKind, string> report)
+    // The grid of a table whose children the box tree builder fixed: captions and row groups. spanArea sums the slots
+    // the document's spanning cells cover.
+    internal static TableGrid Build(LayoutBox table, Action<LayoutIssueKind, string> report, ref long spanArea)
     {
         ComputedStyle style = table.Style;
         bool collapse = style.Keyword(BoxStyles.BorderCollapse) == "collapse";
@@ -115,7 +116,6 @@ internal static class TableLayout
         // Slots (HTML's table model): a cell takes the first column of its row no earlier cell's row span holds. A
         // column holds until the section row its last span ends before, so a row costs its own cells alone.
         var held = new List<int>();
-        long spanArea = 0;
         foreach (LayoutBox section in grid.Sections)
         {
             held.Clear();
@@ -126,7 +126,7 @@ internal static class TableLayout
                 int r = grid.Rows.Count;
                 grid.Rows.Add(new TableRow(row, section));
                 int column = 0;
-                List<LayoutBox>? dropped = null;
+                HashSet<LayoutBox>? dropped = null;
                 foreach (LayoutBox cell in row.Children)
                 {
                     if (cell.Part != TablePart.Cell)
@@ -135,7 +135,7 @@ internal static class TableLayout
                         column++;
                     if (column >= LayoutLimits.MaxTableColumns)
                     {
-                        (dropped ??= []).Add(cell);
+                        (dropped ??= new(ReferenceEqualityComparer.Instance)).Add(cell);
                         report(LayoutIssueKind.TableColumns, cell.Element?.LocalName ?? "(anonymous)");
                         continue;
                     }
@@ -145,8 +145,8 @@ internal static class TableLayout
                     );
                     int rowSpan = Span(cell, "rowspan", LayoutLimits.MaxRowSpan);
                     rowSpan = rowSpan == 0 ? rows.Count - i : Math.Min(rowSpan, rows.Count - i);
-                    // Spans can overlap (a column span over an earlier row span): their summed slots are capped, since
-                    // the collapsed borders' slot map visits every slot a cell covers.
+                    // Spans can overlap (a column span over an earlier row span), and a few bytes can span a thousand
+                    // columns: their summed slots are capped, since each slot a cell covers is visited.
                     if (rowSpan * columnSpan > 1 && (spanArea += (long)rowSpan * columnSpan) > LayoutLimits.MaxTableSpanArea)
                     {
                         report(LayoutIssueKind.TableSpans, cell.Element?.LocalName ?? "(anonymous)");
@@ -164,9 +164,31 @@ internal static class TableLayout
                 grid.ColumnCount = Math.Max(grid.ColumnCount, held.Count);
             }
         }
+        MergeColumns(grid);
         if (collapse)
             new CollapsedBorders(table, grid).Resolve();
         return grid;
+    }
+
+    // A column no cell starts in joins the one before it, with no width and no spacing of its own (CSS Tables 3's track
+    // merging, as Chrome does it), which leaves at most a column for each cell.
+    private static void MergeColumns(TableGrid grid)
+    {
+        int[] merged = new int[grid.ColumnCount];
+        foreach (TableCell cell in grid.Cells)
+            merged[cell.Column] = 1;
+        int count = 0;
+        for (int c = 0; c < merged.Length; c++)
+            merged[c] = (count += merged[c]) - 1;
+        if (count == merged.Length)
+            return;
+        foreach (TableCell cell in grid.Cells)
+        {
+            int last = merged[cell.Column + cell.ColumnSpan - 1];
+            cell.Column = merged[cell.Column];
+            cell.ColumnSpan = last - cell.Column + 1;
+        }
+        grid.ColumnCount = count;
     }
 
     private static (float X, float Y) Spacing(ComputedStyle style) =>

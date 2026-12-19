@@ -6,8 +6,8 @@ namespace Darkraise.Layout;
 /// Scrollable overflow (CSS Overflow 3 §2.2) as Chrome measures it, once the boxes are positioned: a scroll
 /// container's area is its padding box, its in-flow children's margin boxes and its lines extended by its end padding,
 /// and the border boxes and overflow of its descendants; an absolutely positioned box counts for its containing block
-/// and the boxes above it, not for a scroll container between them, and a fixed box counts for nothing. Sets each scroll
-/// container's <see cref="LayoutBox.ScrollWidth"/> and <see cref="LayoutBox.ScrollHeight"/>; coordinates are from the
+/// and the boxes above it, not for a scroll container between them, and a fixed box held by the viewport and the content of
+/// a closed details element count for nothing. Sets each scroll container's <see cref="LayoutBox.ScrollWidth"/> and <see cref="LayoutBox.ScrollHeight"/>; coordinates are from the
 /// viewport's top left, unscrolled.
 /// </summary>
 internal sealed class ScrollableOverflow
@@ -44,6 +44,8 @@ internal sealed class ScrollableOverflow
         float x = originX + box.X;
         float y = originY + box.Y;
         var own = new LayoutRect(x, y, box.Width, box.Height);
+        if (box.HidesContent)
+            return own;
         LayoutRect? content = box.ChildrenInline ? Inline(box.Children, x, y) : Children(box.Children, x, y);
         if (_pending.Remove(box, out LayoutRect waiting))
             content = Join(content, waiting);
@@ -117,11 +119,9 @@ internal sealed class ScrollableOverflow
 
     private void Route(LayoutBox box, LayoutRect overflow)
     {
-        if (box.Style.PositionScheme() == "fixed")
-            return;
         if (box.ContainingBlock is { } cb)
             _pending[cb] = _pending.TryGetValue(cb, out LayoutRect waiting) ? waiting.Union(overflow) : overflow;
-        else
+        else if (box.Style.PositionScheme() != "fixed")
             _initial = Join(_initial, overflow);
     }
 
