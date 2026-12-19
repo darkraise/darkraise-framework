@@ -88,4 +88,17 @@ public sealed class InlineLayoutTests
         Assert.Equal(16, box.Lines[0].Expansion);
         Assert.Equal(0, box.Lines[1].Expansion);
     }
+
+    // Each was quadratic, minutes at these sizes: a run of preserved spaces, and the inline boxes of one line.
+    [Fact]
+    public void A_long_run_of_preserved_spaces_lays_out()
+    {
+        const int Spaces = 1_000_000;
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=d style='white-space:pre-wrap'>a{new string(' ', Spaces)}b</div>"
+        );
+        LayoutBox box = BoxOf(layout, document.GetElementById("d")!);
+        Assert.Equal(2, box.Lines!.Count);
+        Assert.Equal(Spaces + 2, box.Inline!.Text.Length);
+    }
 }
