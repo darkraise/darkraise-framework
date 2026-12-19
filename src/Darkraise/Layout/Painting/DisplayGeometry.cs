@@ -43,6 +43,16 @@ public readonly record struct DisplayColor(float R, float G, float B, float A)
     internal static DisplayColor Of(Css.Values.CssColor color) =>
         new(Channel(color.R), Channel(color.G), Channel(color.B), Channel(color.A));
 
+    // This colour composited over another one.
+    internal DisplayColor Over(DisplayColor under)
+    {
+        if (A >= 1 || under.A <= 0)
+            return this;
+        float below = under.A * (1 - A);
+        float a = A + below;
+        return new((R * A + under.R * below) / a, (G * A + under.G * below) / a, (B * A + under.B * below) / a, a);
+    }
+
     private static float Channel(double value) => double.IsNaN(value) ? 0 : (float)Math.Clamp(value, 0, 1);
 }
 

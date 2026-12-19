@@ -36,6 +36,10 @@ internal sealed class DisplayListBuilder
         ReferenceEqualityComparer.Instance
     );
 
+    // What the background-clip: text backgrounds around the content being painted show through its letters, as one
+    // colour: transparent outside them.
+    private DisplayColor _textBacking;
+
     private DisplayListBuilder(DocumentLayout layout, LayoutContext context)
     {
         _layout = layout;
@@ -433,22 +437,23 @@ internal sealed class DisplayListBuilder
             PaintReplaced(box);
             return;
         }
+        DisplayColor outerBacking = _textBacking;
+        _textBacking = TextBacking(box);
         if (box.Marker is { } marker && !IsLayer(marker))
             PaintAtomic(marker);
         if (box.ChildrenInline)
-        {
             PaintInline(box);
-            return;
-        }
-        foreach (LayoutBox child in box.Children)
-        {
-            if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
-                continue;
-            bool clipped = PushOverflowClip(child);
-            PaintContent(child);
-            if (clipped)
-                Pop(1);
-        }
+        else
+            foreach (LayoutBox child in box.Children)
+            {
+                if (child.Kind != BoxKind.Block || child.IsOutOfFlow || child.HidesContent || IsLayer(child))
+                    continue;
+                bool clipped = PushOverflowClip(child);
+                PaintContent(child);
+                if (clipped)
+                    Pop(1);
+            }
+        _textBacking = outerBacking;
     }
 
     // An inline block, replaced element or block inside an inline: painted as if it made a stacking context, its
@@ -650,7 +655,7 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<CssValue> images = style.Layers(PaintStyles.BackgroundImage);
         IReadOnlyList<CssValue> clips = style.Layers(PaintStyles.BackgroundClip);
         DisplayColor color = style.Color(PaintStyles.BackgroundColor);
-        if (!color.IsTransparent)
+        if (!color.IsTransparent && (canvas is not null || !PaintStyles.IsTextClip(Pick(clips, images.Count - 1))))
         {
             (DisplayRect area, BoxRadii areaRadii) = canvas is { } c
                 ? (c.Area, default)
@@ -664,7 +669,7 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<CssValue> repeats = style.Layers(PaintStyles.BackgroundRepeat);
         for (int i = images.Count - 1; i >= 0; i--)
         {
-            if (images[i] is not CssGradient gradient)
+            if (images[i] is not CssGradient gradient || (canvas is null && PaintStyles.IsTextClip(Pick(clips, i))))
                 continue;
             (DisplayRect area, BoxRadii areaRadii) = canvas is { } c
                 ? (c.Area, default)
@@ -685,6 +690,35 @@ internal sealed class DisplayListBuilder
         }
     }
 
+    // The letters are not clipped out of a background-clip: text background: what they would show of it is its colour
+    // under its gradients' average colours, so that text in a transparent colour stays readable.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private DisplayColor TextBacking(LayoutBox box)
+    {
+        ComputedStyle style = box.Style;
+        DisplayColor backing = _textBacking;
+        if (
+            box.IsAnonymous
+            || !style.ClipsBackgroundToText()
+            || !style.IsVisible()
+            || ReferenceEquals(box, _canvasSource)
+            || ReferenceEquals(box, _layout.Root)
+        )
+            return backing;
+        IReadOnlyList<CssValue> images = style.Layers(PaintStyles.BackgroundImage);
+        IReadOnlyList<CssValue> clips = style.Layers(PaintStyles.BackgroundClip);
+        if (PaintStyles.IsTextClip(Pick(clips, images.Count - 1)))
+            backing = style.Color(PaintStyles.BackgroundColor).Over(backing);
+        for (int i = images.Count - 1; i >= 0; i--)
+            if (
+                images[i] is CssGradient gradient
+                && PaintStyles.IsTextClip(Pick(clips, i))
+                && GradientResolver.Resolve(gradient, style, 1, 1) is { } resolved
+            )
+                backing = resolved.Average().Over(backing);
+        return backing;
+    }
+
     private static CssValue Pick(IReadOnlyList<CssValue> values, int index) => values[Math.Max(0, index) % values.Count];
 
     private static (DisplayRect Bounds, BoxRadii Radii) ClipBox(
@@ -696,7 +730,7 @@ internal sealed class DisplayListBuilder
     )
     {
         string name = box is CssKeyword keyword ? keyword.Name : "border-box";
-        if (name is "border-box" or "text")
+        if (name == "border-box")
             return (rect, radii);
         DisplayRect inner = rect.Inflate(-border.Top, -border.Right, -border.Bottom, -border.Left);
         BoxRadii innerRadii = radii.Shrink(border.Top, border.Right, border.Bottom, border.Left);
@@ -787,7 +821,7 @@ internal sealed class DisplayListBuilder
         if (!style.IsVisible())
             return;
         LayoutBox source = root;
-        if (IsTransparent(style) && root.Element?.LocalName == "html")
+        if (!style.HasBackground() && root.Element?.LocalName == "html")
             foreach (LayoutBox child in root.Children)
                 if (child.Element is { LocalName: "body" })
                 {
@@ -805,10 +839,6 @@ internal sealed class DisplayListBuilder
             _items.Add(new BorderItem(root.Element, rect, radii, top, right, bottom, left));
         AddOutline(root.Element, style, rect, radii);
     }
-
-    private static bool IsTransparent(ComputedStyle style) =>
-        style.Color(PaintStyles.BackgroundColor).IsTransparent
-        && style.Layers(PaintStyles.BackgroundImage).All(image => image is CssKeyword);
 
     // Inline content.
 
@@ -831,7 +861,7 @@ internal sealed class DisplayListBuilder
                     container.PaintX + line.EllipsisX,
                     container.PaintY + line.Baseline,
                     [advance],
-                    DisplayColor.Of(container.Style.Color)
+                    DisplayColor.Of(container.Style.Color).Over(_textBacking)
                 )
                 {
                     Shadows = container.Style.TextShadows(),
@@ -886,7 +916,10 @@ internal sealed class DisplayListBuilder
             if (i == 0)
                 AddOutline(box.Element, style, rect, radii);
         }
+        DisplayColor outerBacking = _textBacking;
+        _textBacking = TextBacking(box);
         PaintInlineChildren(container, box.Children, box.Element ?? parent);
+        _textBacking = outerBacking;
     }
 
     // The fragments of the container's lines, by the text box they belong to.
@@ -931,7 +964,7 @@ internal sealed class DisplayListBuilder
         bool hits = element is not null && style.TakesPointer();
         FontInfo font = _context.FontOf(style);
         float[] advances = container.PlacedAdvances ?? content.Advance;
-        DisplayColor color = DisplayColor.Of(style.Color);
+        DisplayColor color = DisplayColor.Of(style.Color).Over(_textBacking);
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         foreach ((LineBox line, LineFragment fragment) in fragments)
         {
@@ -1028,7 +1061,7 @@ internal sealed class DisplayListBuilder
                         element,
                         new DisplayRect(x, top, width, thickness),
                         DecorationStyle(decorating.Keyword(PaintStyles.TextDecorationStyle)),
-                        decorating.Color(PaintStyles.TextDecorationColor)
+                        decorating.Color(PaintStyles.TextDecorationColor).Over(_textBacking)
                     )
                 );
             }

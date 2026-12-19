@@ -20,6 +20,10 @@ internal enum LayoutIssueKind : byte
 
     // A background layer naming an image file (url()): it is not drawn; the subject is the address.
     BackgroundImage,
+
+    // A background clipped to the text: the text takes the background's average colour instead.
+    BackgroundClipText,
+
     // A gradient with more than LayoutLimits.MaxGradientStops colour stops: the rest are left out.
     GradientStops,
 }

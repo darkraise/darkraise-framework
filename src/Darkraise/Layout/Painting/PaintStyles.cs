@@ -72,6 +72,14 @@ internal static class PaintStyles
 
     internal static bool HasClipPath(this ComputedStyle style) => style.Get(ClipPath) is CssFunctionValue or CssValueList;
 
+    internal static bool HasBackground(this ComputedStyle style) =>
+        !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
+
+    internal static bool ClipsBackgroundToText(this ComputedStyle style) =>
+        style.Get(BackgroundClip) is var clip && (IsTextClip(clip) || (clip is CssValueList list && list.Items.Any(IsTextClip)));
+
+    internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
+
     internal static DisplayColor Color(this ComputedStyle style, CssProperty property) =>
         DisplayColor.Of(style.ResolveColor(style.Get(property)));
 

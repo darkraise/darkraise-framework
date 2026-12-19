@@ -206,4 +206,59 @@ public sealed class PaintedContentTests
         Assert.Equal(13, check.Bounds.Width);
         Assert.Equal(FormFieldKind.TextField, Paint.Single<FormFieldItem>(list, "t").Kind);
     }
+    // Letters are not clipped out of a background: text that would let it through takes its average colour instead.
+    [Theory]
+    [InlineData("background:linear-gradient(red, blue);color:transparent", 0.5f, 0, 0.5f, 1)]
+    [InlineData("background:linear-gradient(red, blue);color:rgb(0 255 0 / 0.5)", 0.25f, 0.5f, 0.25f, 1)]
+    [InlineData("background:linear-gradient(red, blue);color:lime", 0, 1, 0, 1)]
+    [InlineData("background:blue;color:transparent", 0, 0, 1, 1)]
+    [InlineData("background:linear-gradient(red, red), blue;color:transparent", 1, 0, 0, 1)]
+    public void Text_over_a_background_clipped_to_it_takes_its_colour(string style, float r, float g, float b, float a)
+    {
+        string[] shapes =
+        [
+            "<h1 id=h style='{0}'>x</h1>",
+            "<h1 id=h style='{0}'><b><i>x</i></b></h1>",
+            "<p><span id=h style='{0}'>x</span></p>",
+            "<h1 id=h style='{0};display:flex'>x</h1>",
+            "<h1 id=h style='{0};position:relative'><span style='display:inline-block'>x</span></h1>",
+        ];
+        foreach (string shape in shapes)
+        {
+            (_, DocumentLayout layout) = WebUnitLayout.Load(
+                string.Format(null, shape, style + ";background-clip:text;text-decoration:underline") + "<p>after</p>"
+            );
+            DisplayList list = layout.Paint();
+            Assert.DoesNotContain(list.Items, item => item.Element?.Id == "h" && item is FillItem or GradientItem);
+            var expected = new DisplayColor(r, g, b, a);
+            AssertColor(expected, list.Items.OfType<TextRunItem>().Single(run => run.Text == "x").Color);
+            Assert.All(list.Items.OfType<DecorationItem>(), line => AssertColor(expected, line.Color));
+            TextRunItem after = list.Items.OfType<TextRunItem>().Single(run => run.Text == "after");
+            Assert.Equal(new DisplayColor(0, 0, 0, 1), after.Color);
+            Assert.Equal(LayoutIssueKind.BackgroundClipText, Assert.Single(layout.Issues).Kind);
+        }
+    }
+
+    [Fact]
+    public void Only_the_layers_clipped_to_text_are_left_out()
+    {
+        (_, DocumentLayout layout) = WebUnitLayout.Load(
+            "<div id=d style='color:transparent;background:linear-gradient(red, red), linear-gradient(blue, blue) lime;"
+                + "background-clip:text, padding-box'>x</div><div style='background-clip:text'>y</div>"
+        );
+        DisplayList list = layout.Paint();
+        Assert.Equal(new DisplayColor(0, 0, 1, 1), Paint.Single<GradientItem>(list, "d").Gradient.ColorAt(0));
+        Assert.Equal(new DisplayColor(0, 1, 0, 1), Paint.Single<FillItem>(list, "d").Color);
+        Assert.Equal(Red, Paint.Single<TextRunItem>(list, "d").Color);
+        Assert.Equal(1, Assert.Single(layout.Issues).Count);
+    }
+
+    private static void AssertColor(DisplayColor expected, DisplayColor actual)
+    {
+        Assert.Equal(expected.R, actual.R, 0.003f);
+        Assert.Equal(expected.G, actual.G, 0.003f);
+        Assert.Equal(expected.B, actual.B, 0.003f);
+        Assert.Equal(expected.A, actual.A, 0.003f);
+    }
+
 }

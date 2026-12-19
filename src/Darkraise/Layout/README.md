@@ -170,7 +170,8 @@ The items: the canvas (the `Canvas` colour, then the root's background, or the b
 `GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation),
 `TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
 `DecorationItem` (underlines and overlines under the text, line-throughs over it), `MarkerItem` and `FormFieldItem`.
-`DisplayList.HitTest` answers the element at a point as `elementFromPoint` does, through the same clips and
+A `background-clip: text` layer is not drawn, since no item clips to letters: the text inside it is drawn in its own
+colour over the layer's average colour, and `DocumentLayout.Issues` reports it. `DisplayList.HitTest` answers the element at a point as `elementFromPoint` does, through the same clips and
 transforms, leaving out `visibility: hidden` and `pointer-events: none`.
 
 Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or centre, stops fixed up and colour
