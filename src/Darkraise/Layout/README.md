@@ -69,7 +69,7 @@ except the root, whose overflow belongs to the viewport, the body when the root'
 scrollable area as Chrome 150 does: its padding box, its in-flow children's margin boxes (an over-constrained child's
 end margin as specified) or its lines extended by its end padding, and the border boxes and overflow of its
 descendants, where an absolutely positioned box counts for its containing block and not for a scroll container
-between them, and a fixed box for nothing; `overflow: clip` keeps its content's overflow on its axis. The document's
+between them, and a fixed box held by the viewport and the content of a closed `details` for nothing; `overflow: clip` keeps its content's overflow on its axis. The document's
 area is the viewport, the root's margin box and overflow, and the absolute boxes whose containing block is the initial
 one.
 

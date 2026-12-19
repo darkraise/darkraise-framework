@@ -67,4 +67,15 @@ public sealed class ScrollLayoutTests
         Assert.Equal(-200 + 5, layout.BorderBox((HtmlElement)scroller.FirstChild!)!.Value.Y);
         Assert.Equal(5, layout.BorderBox((HtmlElement)scroller.FirstChild!)!.Value.X);
     }
+
+    // Chrome's scrollHeight is 50: the hidden content of a closed details element adds nothing to scroll to.
+    [Fact]
+    public void A_closed_details_element_adds_no_scrollable_overflow()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<div id=s style='height:50px;overflow:auto;position:relative'><details><summary>Sum</summary>"
+                + "<p style='height:2000px'>x</p><i style='position:absolute;top:3000px'>y</i></details></div>"
+        );
+        Assert.Equal(50, layout.ScrollerOf(document.GetElementById("s")!)!.ScrollHeight);
+    }
 }
