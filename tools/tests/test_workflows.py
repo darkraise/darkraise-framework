@@ -1809,7 +1809,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         run = self.text(named, "Framework tests (${{ matrix.rid }})")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}", run)
-        self.assertIn("        timeout-minutes: 10", run)
+        self.assertIn("        timeout-minutes: 15", run)
         self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}"', run)
         self.assertIn(
             f'"$RUNNER_TEMP/core-tests-${{{{ matrix.rid }}}}/${{{{ matrix.tests_exe }}}}" {self.FILTER}'

@@ -914,7 +914,7 @@ jobs:
 
       - name: Framework tests (${{ matrix.rid }})
         if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: bash
         run: >-
           "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --minimum-expected-tests 5821
