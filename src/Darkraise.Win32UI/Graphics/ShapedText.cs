@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 public sealed class ShapedText : IDisposable
 {
     private ShapedText? _regular;
+    private GlyphDrawBatch[]? _regularBatches;
 
     internal ShapedText(GlyphRunData[] runs, GlyphPlacement[] placements, float ascent, float descent, float advance)
     {
@@ -38,6 +39,10 @@ public sealed class ShapedText : IDisposable
 
     // The same text in the regular face, shaped on first use; null when no run is stroked.
     internal ShapedText? Regular => ShapeRegular is null ? null : _regular ??= ShapeRegular();
+
+    // The regular text's batches, split where the stroking starts or stops: its one run can span several of this text's.
+    internal GlyphDrawBatch[] RegularBatches =>
+        Regular is { } regular ? _regularBatches ??= GlyphDrawBatch.Build(regular.Runs, regular.Placements, StrokesAt) : [];
 
     // Whether the character at an index is drawn by stroking its regular outline.
     internal bool StrokesAt(int textIndex)

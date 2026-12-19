@@ -75,13 +75,14 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
         var brush = GetBrush(foreground);
         try
         {
-            for (int i = 0; i < text.DrawBatches.Length; i++)
+            GlyphDrawBatch[] batches = emboldened.RegularBatches;
+            for (int i = 0; i < batches.Length; i++)
             {
-                var placement = text.Placements[text.DrawBatches[i].PlacementIndex];
+                var placement = text.Placements[batches[i].PlacementIndex];
                 if (placement.Advance == 0 || !emboldened.StrokesAt(placement.TextStart))
                     continue;
                 var run = text.Runs[placement.RunIndex];
-                var geometry = run.Outlines.Of(i, text.DrawBatches[i], placement, run);
+                var geometry = run.Outlines.Of(i, batches[i], placement, run);
                 var local = new D2D1_MATRIX_3X2_F
                 {
                     M11 = placement.ScaleX,
