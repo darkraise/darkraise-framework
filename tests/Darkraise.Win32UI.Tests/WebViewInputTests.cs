@@ -1,3 +1,4 @@
+using Darkraise.Layout.Painting;
 using Darkraise.Web;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Web;
@@ -442,6 +443,57 @@ public sealed class WebViewInputTests
         Assert.Equal(missing, failure.Path);
         Assert.False(string.IsNullOrEmpty(failure.Reason));
         Assert.Null(web.View.Frame);
+    }
+
+    [Fact]
+    public void A_failed_load_takes_the_page_shown_before_away_and_lets_the_mouse_go()
+    {
+        using var web = new WebViewHarness().Load("<title>Old</title><a id=a href='#b'>old page</a>");
+        (int x, int y) = web.Centre("#a");
+        web.View.OnMouseDown(MouseButton.Left, x, y);
+
+        web.View.Source = Path.Combine(Path.GetTempPath(), "darkraise-webview-missing", "page.html");
+        web.Settle();
+        web.View.OnMouseUp(MouseButton.Left, x, y);
+
+        var context = new RecordingDrawingContext();
+        web.View.OnPaintContent(context, web.View.LocalContentBox());
+        Assert.Equal(ThemeManager.Current.SurfaceBase, Assert.Single(context.Rects).Color);
+        Assert.Empty(context.Texts);
+        Assert.Equal("", web.View.Title);
+        Assert.False(web.View.HasMouseCapture);
+    }
+
+    [Fact]
+    public void Ctrl_Enter_on_a_link_asks_for_a_new_window()
+    {
+        using var web = new WebViewHarness().Load("<a id=a href='other.html'>link</a>");
+        var requests = new List<bool>();
+        web.View.NavigationRequested += (_, e) => requests.Add(e.NewWindow);
+        web.View.FocusElement("#a");
+
+        Assert.True(web.Key(VkReturn, WebModifiers.Control));
+
+        Assert.Equal([true], requests);
+    }
+
+    [Fact]
+    public void A_theme_switch_recolours_the_selection()
+    {
+        ThemeManager.SetMode(ThemeMode.Light);
+        using var web = new WebViewHarness().Load("<p>Selected text</p>");
+        web.View.SelectAll();
+        web.Settle();
+        Assert.Contains(Selection(ThemeManager.Current.TextSelectionFill), Fills());
+
+        ThemeManager.SetMode(ThemeMode.Dark);
+        web.View.OnThemeChanged();
+        web.Settle();
+
+        Assert.Contains(Selection(ThemeManager.Current.TextSelectionFill), Fills());
+
+        IEnumerable<DisplayColor> Fills() => web.View.Frame!.Items.OfType<FillItem>().Select(fill => fill.Color);
+        static DisplayColor Selection(Darkraise.Win32UI.Graphics.Color c) => new(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
     }
 
     [Fact]

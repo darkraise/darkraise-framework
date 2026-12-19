@@ -98,10 +98,11 @@ public sealed partial class WebView
             ReleaseMouseCapture();
             return;
         }
-        if (_page is null || _frame is null)
-            return;
+        // Before the page is looked at: a load may have failed since the press.
         _held = WebPointerButton.None;
         ReleaseMouseCapture();
+        if (_page is null || _frame is null)
+            return;
         (float cssX, float cssY) = ToCss(x, y);
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, cssX, cssY, ButtonOf(button), Modifiers()));
         Pump();

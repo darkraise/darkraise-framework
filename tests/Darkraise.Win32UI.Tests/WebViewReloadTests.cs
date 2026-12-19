@@ -152,6 +152,31 @@ public sealed class WebViewReloadTests : IDisposable
         Assert.Equal(2, loads);
     }
 
+    // An editor that deletes the file before it writes it again: the failure shows no page, and the next save brings
+    // the page back where it was.
+    [Fact]
+    public void A_failed_reload_shows_no_page_and_the_file_written_again_comes_back_at_its_scroll_position()
+    {
+        using WebViewHarness web = Open();
+        web.View.ScrollBy(0, 700);
+        web.Settle();
+        var failures = new List<bool>();
+        web.View.LoadFailed += (_, _) => failures.Add(web.View.Frame is null && web.View.Report.Items.Count == 0);
+
+        File.Delete(PagePath);
+        web.Change();
+        web.Advance(TimeSpan.FromMilliseconds(200));
+        Assert.Equal([true], failures);
+        Assert.Null(web.View.BoxOf("#first"));
+        Assert.Equal(["page.html"], web.Watched.Select(Path.GetFileName));
+
+        Write("page.html", Page("second"));
+        web.Change();
+        web.Advance(TimeSpan.FromMilliseconds(200));
+        Assert.NotNull(web.View.BoxOf("#second"));
+        Assert.Equal(-700, web.View.BoxOf("#top")!.Value.Y);
+    }
+
     [Fact]
     public void A_change_to_a_style_sheet_reloads_too()
     {

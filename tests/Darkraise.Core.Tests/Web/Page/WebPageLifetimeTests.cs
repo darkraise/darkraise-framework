@@ -66,4 +66,46 @@ public sealed class WebPageLifetimeTests
         Assert.Null(page.Document);
         Assert.Null(document.MutationObserver);
     }
+
+    [Fact]
+    public void Unload_drops_the_page_and_everything_the_user_did_in_it_and_the_next_load_works()
+    {
+        (WebPage page, ManualWebHost host) = WebInteraction.Open(
+            "<title>First</title><img src='gone.png'><a id=a href='#b'>link</a><div style='height: 3000px'></div>"
+        );
+        using (page)
+        {
+            WebInteraction.Key(page, "Tab");
+            WebInteraction.Key(page, "a", WebModifiers.Control);
+            page.ScrollBy(0, 500);
+            page.Update();
+
+            page.Unload();
+
+            Assert.Null(page.Document);
+            Assert.Null(page.Frame);
+            Assert.Null(page.Update());
+            Assert.Null(page.FocusedElement);
+            Assert.Equal(("", "", "default"), (page.Title, page.SelectedText, page.Cursor));
+            Assert.Empty(page.Report.Items);
+
+            page.LoadHtml("<title>Second</title><div style='height: 3000px'></div>", AppContext.BaseDirectory);
+            host.RunUntilIdle();
+            Assert.Equal((0, "Second"), (page.Update()!.ScrollY, page.Title));
+        }
+    }
+
+    [Fact]
+    public void Unload_cancels_a_load_that_is_not_done()
+    {
+        var host = new ManualWebHost();
+        using var page = WebPage.Create(WebPages.Options(), host);
+        Task<WebLoadResult> load = page.LoadAsync("page.html");
+
+        page.Unload();
+        host.RunUntilIdle();
+
+        Assert.True(load.IsCanceled);
+        Assert.Null(page.Document);
+    }
 }

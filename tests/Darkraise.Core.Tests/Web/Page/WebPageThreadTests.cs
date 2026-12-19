@@ -20,6 +20,8 @@ public sealed class WebPageThreadTests
             () => page.ScrollBy(0, 1),
             () => page.HitTest(0, 0),
             () => _ = page.Report,
+            () => page.SelectionColor = default,
+            page.Unload,
             page.Dispose,
         ];
 

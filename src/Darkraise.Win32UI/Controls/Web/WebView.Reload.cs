@@ -35,7 +35,11 @@ public sealed partial class WebView
     private void StartLoad(bool keepScroll)
     {
         WebPage page = EnsurePage();
-        _keepScroll = keepScroll && _frame is { } frame ? (frame.ScrollX, frame.ScrollY) : null;
+        // After a failed load there is no frame: the position kept for it waits for the reload that works.
+        if (!keepScroll)
+            _keepScroll = null;
+        else if (_frame is { } frame)
+            _keepScroll = (frame.ScrollX, frame.ScrollY);
         _reloadDue = null;
         _recorder!.Reset();
         if (_source is { } path)
@@ -51,7 +55,7 @@ public sealed partial class WebView
         Pump();
     }
 
-    // A finished load: the new page is shown with the kept scroll position, or the failure is raised.
+    // A finished load: the new page is shown with the kept scroll position, or no page and the failure is raised.
     private void CheckLoad()
     {
         if (_loading is not { IsCompleted: true } task || _page is not { } page)
@@ -62,6 +66,9 @@ public sealed partial class WebView
         WebLoadResult result = task.Result;
         if (!result.IsLoaded)
         {
+            page.Unload();
+            _frame = null;
+            Invalidate();
             LoadFailed?.Invoke(this, new WebLoadFailedEventArgs(_loadingPath, result.Reason ?? "The file could not be read."));
             return;
         }

@@ -38,6 +38,30 @@ public sealed class WebFocusTests
         }
     }
 
+    [Theory]
+    [InlineData("#middle", WebModifiers.None, "c")]
+    [InlineData("#middle", WebModifiers.Shift, "b")]
+    [InlineData("#panel", WebModifiers.None, "inside")]
+    [InlineData("#last", WebModifiers.None, null)]
+    [InlineData("#first", WebModifiers.Shift, null)]
+    public void Tab_continues_from_a_clicked_element_that_is_no_stop_itself(string clicked, WebModifiers shift, string? expected)
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<p id=first tabindex=-1>first</p><button id=a>a</button><button id=b>b</button><p id=middle tabindex=-1>middle</p>"
+                + "<button id=c>c</button><div id=panel tabindex=-1>panel<p><button id=inside>i</button></div><p id=last tabindex=-1>last</p>"
+        );
+        using (page)
+        {
+            Click(page, At(page, clicked[1..], 1));
+            Assert.Equal(clicked[1..], page.FocusedElement!.Id);
+
+            Assert.Equal(expected is not null, Key(page, "Tab", shift));
+
+            Assert.Equal(expected, page.FocusedElement?.Id);
+        }
+    }
+
     [Fact]
     public void Keyboard_focus_is_visible_and_a_click_on_a_button_is_not()
     {

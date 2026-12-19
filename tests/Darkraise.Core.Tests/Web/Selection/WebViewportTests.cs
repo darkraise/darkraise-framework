@@ -292,10 +292,11 @@ public sealed class WebViewportTests
             Click(page, Centre(page, "#web"), button: WebPointerButton.Middle);
             Key(page, "Tab", WebModifiers.Shift);
             Key(page, "Enter");
+            Assert.True(Key(page, "Enter", WebModifiers.Control));
 
             string file = Path.Combine(AppContext.BaseDirectory, "other.html") + "#part";
             Assert.Equal(
-                [(file, false), ("https://example.com/a", true), ("https://example.com/a", true), (file, false)],
+                [(file, false), ("https://example.com/a", true), ("https://example.com/a", true), (file, false), (file, true)],
                 requests
             );
         }

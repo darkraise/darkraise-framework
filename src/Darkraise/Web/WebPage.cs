@@ -35,6 +35,7 @@ public sealed partial class WebPage : IDisposable
     private bool _layoutDirty;
     private bool _paintDirty;
     private TimeSpan? _layoutStopped;
+    private DisplayColor _selectionColor;
     private float _scrollX;
     private float _scrollY;
     private bool _disposed;
@@ -47,6 +48,7 @@ public sealed partial class WebPage : IDisposable
         _viewWidth = options.Media.ViewportWidth;
         _viewHeight = options.Media.ViewportHeight;
         _colorScheme = options.Media.ColorScheme;
+        _selectionColor = options.SelectionColor;
     }
 
     // The loaded document and its style engine, for tests and the runtime's later parts.
@@ -183,7 +185,7 @@ public sealed partial class WebPage : IDisposable
         _paintDirty = false;
         DisplayList frame = _layout.Paint();
         page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
-        _frame = _selection is { } selection ? selection.Paint(frame, _options.SelectionColor) : frame;
+        _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
         SyncEditor();
         return _frame;
     }
@@ -249,6 +251,18 @@ public sealed partial class WebPage : IDisposable
     }
 
     /// <summary>
+    /// Takes the loaded page away, with its scroll position, focus and selection, and cancels a load in progress: the
+    /// page then shows nothing until the next load.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public void Unload()
+    {
+        CheckAccess();
+        Release();
+    }
+
+    /// <summary>
     /// Cancels the page's reads, drops every post that arrives later and releases the document. Called on the owner
     /// thread; a second call does nothing.
     /// </summary>
@@ -260,14 +274,22 @@ public sealed partial class WebPage : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        CloseEditor();
         _lifetime.Cancel();
+        Release();
+    }
+
+    private void Release()
+    {
+        CloseEditor();
         _loading?.Cancel();
         _loading = null;
         _current?.Close();
         _current = null;
         _layout = null;
         _frame = null;
+        _layoutStopped = null;
+        _scrollX = _scrollY = 0;
+        ClearInteraction();
     }
 
     private const string OffThread = "A web page is used only on the thread that created it.";

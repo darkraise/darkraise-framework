@@ -82,6 +82,29 @@ public sealed partial class WebPage
     }
 
     /// <summary>
+    /// Gets or sets the selection highlight where the page's <c>::selection</c> sets no background, as after a theme
+    /// switch of the host. It starts as <see cref="WebPageOptions.SelectionColor"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Used off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public DisplayColor SelectionColor
+    {
+        get
+        {
+            CheckAccess();
+            return _selectionColor;
+        }
+        set
+        {
+            CheckAccess();
+            if (value == _selectionColor)
+                return;
+            _selectionColor = value;
+            _paintDirty = true;
+        }
+    }
+
+    /// <summary>
     /// Gets the CSS cursor for the pointer's last position: the element's <c>cursor</c>, or for <c>auto</c>
     /// <c>pointer</c> over a link, <c>text</c> over text and <c>default</c> elsewhere.
     /// </summary>
@@ -354,10 +377,16 @@ public sealed partial class WebPage
 
     private void ResetInteraction(Load load)
     {
-        _fields = new(ReferenceEqualityComparer.Instance);
-        _scrolled = new(ReferenceEqualityComparer.Instance);
+        ClearInteraction();
         _selection = new TextSelection(load.Document, load.Styles);
         load.Styles.Context.IsChecked = IsCheckedNow;
+    }
+
+    private void ClearInteraction()
+    {
+        _fields = new(ReferenceEqualityComparer.Instance);
+        _scrolled = new(ReferenceEqualityComparer.Instance);
+        _selection = null;
         _focused = null;
         _pressed = null;
         _selecting = false;
@@ -729,6 +758,7 @@ public sealed partial class WebPage
             at = order.FindIndex(e => Group(radio).Any(r => r.Element == e));
         int next =
             _focused is null ? (backwards ? order.Count - 1 : 0)
+            : at < 0 ? StopBeside(_focused, order, backwards)
             : backwards ? at - 1
             : at + 1;
         if (next < 0 || next >= order.Count)
@@ -740,9 +770,34 @@ public sealed partial class WebPage
         return true;
     }
 
+    // The stop before or after, in document order, an element that is none itself (a clicked tabindex="-1"); -1 for none.
+    private int StopBeside(HtmlElement element, List<HtmlElement> order, bool backwards)
+    {
+        var stops = new HashSet<HtmlElement>(order);
+        HtmlElement? before = null;
+        bool passed = false;
+        foreach (HtmlElement e in _current!.Document.DocumentElement!.DescendantElements())
+        {
+            if (e == element)
+            {
+                if (backwards)
+                    break;
+                passed = true;
+            }
+            else if (stops.Contains(e))
+            {
+                if (passed)
+                    return order.IndexOf(e);
+                before = e;
+            }
+        }
+        return backwards && before is not null ? order.IndexOf(before) : -1;
+    }
+
     /// <summary>
     /// Handles a key: Tab and Shift+Tab move the focus (false when it leaves the page), the focused control takes its
-    /// keys (UX-9), Enter activates a focused link, button or summary, Ctrl+A selects, and the rest scroll (UX-2).
+    /// keys (UX-9), Enter activates a focused link, button or summary, Ctrl+Enter asks for a focused link in a new
+    /// window (UX-4), Ctrl+A selects, and the rest scroll (UX-2).
     /// </summary>
     /// <param name="key">The key.</param>
     /// <returns>Whether the page used the key.</returns>
@@ -769,7 +824,9 @@ public sealed partial class WebPage
             return true;
         }
         if (control)
-            return false;
+            return key.Key == "Enter"
+                && _focused is { LocalName: "a" or "area" } link
+                && Activate(link, key.Key, newWindow: true);
         if (field is { IsDisabled: false } && FieldKey(field, key.Key))
             return true;
         if (_focused is { } focused && key.Key is "Enter" or " " && Activate(focused, key.Key, false))

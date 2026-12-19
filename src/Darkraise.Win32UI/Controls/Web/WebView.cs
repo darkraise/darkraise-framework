@@ -64,7 +64,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     /// <summary>Raised when a page from <see cref="Source"/>, <see cref="LoadHtml"/> or a reload has loaded.</summary>
     public event EventHandler? Loaded;
 
-    /// <summary>Raised when the page file cannot be read; a page shown before stays.</summary>
+    /// <summary>Raised when the page file cannot be read: the view then shows no page, as before the first load.</summary>
     public event EventHandler<WebLoadFailedEventArgs>? LoadFailed;
 
     /// <summary>Raised when <see cref="Zoom"/> changed, by code, Ctrl+wheel or Ctrl+=, Ctrl+- and Ctrl+0.</summary>
@@ -72,7 +72,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
 
     /// <summary>
     /// Gets or sets the path of the HTML file shown. Setting a path loads it, with the scroll position at the top; the
-    /// page shown before stays until the new one is ready. Null shows no page.
+    /// page shown before stays until the new one is ready or cannot be read. Null shows no page.
     /// </summary>
     public string? Source
     {
@@ -344,6 +344,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         if (_page is not null)
         {
             _page.ColorScheme = Scheme();
+            _page.SelectionColor = SelectionFill();
             Pump();
         }
         Invalidate();
@@ -458,7 +459,6 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         )
             _svg = new SvgRasterizerLease(rasterizer);
         (float width, float height) = ViewSize();
-        Color selection = Tokens.TextSelectionFill;
         _page = WebPage.Create(
             new WebPageOptions
             {
@@ -472,7 +472,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
                 },
                 SvgRasterizer = _svg,
                 FieldEditor = _editorRelay,
-                SelectionColor = new DisplayColor(selection.R / 255f, selection.G / 255f, selection.B / 255f, selection.A / 255f),
+                SelectionColor = SelectionFill(),
             },
             Host
         );
@@ -533,6 +533,12 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     }
 
     private float DeviceScale => (OwnerWindow ?? FindOwnerWindow()) is { DpiScale: > 0f } window ? window.DpiScale : 1f;
+
+    private static DisplayColor SelectionFill()
+    {
+        Color fill = Tokens.TextSelectionFill;
+        return new DisplayColor(fill.R / 255f, fill.G / 255f, fill.B / 255f, fill.A / 255f);
+    }
 
     private static CssColorScheme Scheme() => ThemeManager.Theme == AppTheme.Dark ? CssColorScheme.Dark : CssColorScheme.Light;
 

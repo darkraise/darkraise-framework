@@ -17,7 +17,7 @@ load cancels an earlier one; until it completes, the page shown so far stays. `U
 paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
 or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
 `Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout pass longer than `WebLimits.LayoutTimeout` (2 s) is shown and the page stops updating.
-`Dispose()` cancels the page's reads and drops every post that arrives later.
+`Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
 until `RunUntilIdle()` runs them there in order, and its clock moves only through `Advance`. A test never awaits a
@@ -94,10 +94,10 @@ asks for a new frame through `Update`.
 - **Selection.** Drag, double click (a word), triple click (a block), Shift+click and Ctrl+A select over DOM text
   positions, so a restyle keeps the selection; `user-select: none` is skipped. `SelectedText` is plain text with
   rendered white space and a line break between blocks. The display list draws a highlight under selected text in
-  the `::selection` background or `WebPageOptions.SelectionColor`, and the text in the `::selection` colour.
+  the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
   viewport's top and sets `:target`; any other link raises `NavigationRequested` with the resolved location and
-  whether a new window was asked for (Ctrl or a middle click). Submitting a form is reported, not done.
+  whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click). Submitting a form is reported, not done.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing

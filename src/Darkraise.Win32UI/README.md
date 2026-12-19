@@ -159,7 +159,7 @@ zoom. It runs no script yet.
 - A link that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location` before opening
   it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
 - `AutoReload` loads the page again 200 ms after its file, or a local style sheet or image it read, changes, with the
-  scroll position kept. `LoadFailed` says why a page could not be read.
+  scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.
 
 `samples/Darkraise.WebViewer` is a viewer around it (`darkraise-webview PAGE.html`).

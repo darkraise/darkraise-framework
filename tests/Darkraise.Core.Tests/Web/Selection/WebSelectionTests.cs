@@ -116,6 +116,24 @@ public sealed class WebSelectionTests
     }
 
     [Fact]
+    public void The_selection_colour_can_change_after_the_page_is_made()
+    {
+        (WebPage page, _) = Open(TwoParagraphs);
+        using (page)
+        {
+            Key(page, "a", WebModifiers.Control);
+            page.Update();
+            var green = new DisplayColor(0, 1, 0, 0.5f);
+
+            page.SelectionColor = green;
+
+            Assert.Contains(Assert.IsType<DisplayList>(page.Update()).Items.OfType<FillItem>(), fill => fill.Color == green);
+            page.SelectionColor = green;
+            Assert.Null(page.Update());
+        }
+    }
+
+    [Fact]
     public void Selection_pseudo_element_colours_the_highlight_and_the_selected_text()
     {
         (WebPage page, _) = Open(
