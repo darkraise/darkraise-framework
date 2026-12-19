@@ -57,7 +57,10 @@ public sealed class Direct2DSvgRasterizer : ISvgRasterizer, IDisposable
     );
 
     private readonly WicFactory _wic;
+    private readonly Lock _gate = new();
     private nint _d2dFactory;
+    private int _drawing;
+    private bool _disposed;
 
     private Direct2DSvgRasterizer(WicFactory wic, nint d2dFactory)
     {
@@ -109,7 +112,7 @@ public sealed class Direct2DSvgRasterizer : ISvgRasterizer, IDisposable
     }
 
     /// <inheritdoc/>
-    public unsafe PixelBuffer Rasterize(
+    public PixelBuffer Rasterize(
         ReadOnlyMemory<byte> document,
         SvgDocumentInfo info,
         SvgRasterRequest request,
@@ -118,9 +121,33 @@ public sealed class Direct2DSvgRasterizer : ISvgRasterizer, IDisposable
     {
         ArgumentNullException.ThrowIfNull(info);
         request.Validate();
-        ObjectDisposedException.ThrowIf(_d2dFactory == 0, this);
         cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _drawing++;
+        }
+        try
+        {
+            return Draw(document, info, request, cancellationToken);
+        }
+        finally
+        {
+            bool last;
+            lock (_gate)
+                last = --_drawing == 0 && _disposed;
+            if (last)
+                Release();
+        }
+    }
 
+    private unsafe PixelBuffer Draw(
+        ReadOnlyMemory<byte> document,
+        SvgDocumentInfo info,
+        SvgRasterRequest request,
+        CancellationToken cancellationToken
+    )
+    {
         using Target target = CreateTarget(request.Width, request.Height);
         if (target.DeviceContext == 0)
             throw new FileFormatException("Direct2D has no SVG renderer on this system.");
@@ -179,10 +206,22 @@ public sealed class Direct2DSvgRasterizer : ISvgRasterizer, IDisposable
         return target.CopyPixels(request.Width, request.Height);
     }
 
+    /// <summary>Refuses new drawings; the native objects are released once the drawings running on other threads end.</summary>
     public void Dispose()
     {
-        if (_d2dFactory == 0)
-            return;
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            if (_drawing > 0)
+                return;
+        }
+        Release();
+    }
+
+    private void Release()
+    {
         Marshal.Release(_d2dFactory);
         _d2dFactory = 0;
         _wic.Dispose();
