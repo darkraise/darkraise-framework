@@ -251,7 +251,7 @@ public class CheckBox : Control, IFrameTickable
         var ring = _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive) : FocusRing.Default(Tokens);
         float s = IndicatorSize;
         float x = contentArea.X;
-        float y = contentArea.Y + (contentArea.Height - s) / 2f;
+        float y = IndicatorTop(contentArea);
         // A filled box's Primary fill is the BorderFocus colour, so the flush stroke would vanish into it and leave
         // only the faint halo. The ring takes the glyph's on-colour instead (as StatusBarItem rings its accent band),
         // one pixel inside the edge so the fill frames it on both sides; drawn after the halo so it is not tinted.
@@ -269,24 +269,18 @@ public class CheckBox : Control, IFrameTickable
         var w = contentArea.Width;
         var h = contentArea.Height;
 
-        // Indicator box — vertically centered
-        float indicatorY = (h - IndicatorSize) / 2f;
+        int indicatorY = IndicatorTop(contentArea);
 
         if (_isBusy)
         {
             // Busy row: the 16px spinner replaces the indicator inside its own footprint; the
             // label below still paints (footprint and label unchanged).
-            var indicatorRect = new Layout.Rectangle(
-                contentArea.X,
-                contentArea.Y + (int)MathF.Round(indicatorY),
-                IndicatorSize,
-                IndicatorSize
-            );
+            var indicatorRect = new Layout.Rectangle(contentArea.X, indicatorY, IndicatorSize, IndicatorSize);
             _busySpinner.Paint(ctx, indicatorRect, Tokens.Foreground);
         }
         else
         {
-            DrawIndicator(ctx, contentArea.X, contentArea.Y + indicatorY);
+            DrawIndicator(ctx, contentArea.X, indicatorY);
         }
 
         // Label text — vertically centered, left-aligned, to the right of the indicator
@@ -309,6 +303,10 @@ public class CheckBox : Control, IFrameTickable
             );
         }
     }
+
+    // Vertically centered, on a whole pixel: half a pixel off, as an odd spare height gives, the 1px border would smear
+    // over two rows and lose its contrast.
+    private int IndicatorTop(Layout.Rectangle contentArea) => contentArea.Y + (contentArea.Height - IndicatorSize) / 2;
 
     private void DrawIndicator(IDrawingContext ctx, float x, float y)
     {

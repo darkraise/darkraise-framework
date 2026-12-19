@@ -174,7 +174,7 @@ public class RadioButton : Control, IFrameTickable
         var ring = FocusRing.Default(Tokens);
         float s = IndicatorSize;
         float x = contentArea.X;
-        float y = contentArea.Y + (contentArea.Height - s) / 2f;
+        float y = IndicatorTop(contentArea);
         float halo = ring.Width / 2f;
         ctx.DrawEllipse(x - halo, y - halo, s + ring.Width, s + ring.Width, ring.Color, ring.Width);
         // A selected disc is the BorderFocus colour, so the flush ring would vanish into it. It takes the dot's
@@ -190,10 +190,7 @@ public class RadioButton : Control, IFrameTickable
         var w = contentArea.Width;
         var h = contentArea.Height;
 
-        // Indicator circle — vertically centered
-        float indicatorY = (h - IndicatorSize) / 2f;
-
-        DrawIndicator(ctx, contentArea.X, contentArea.Y + indicatorY);
+        DrawIndicator(ctx, contentArea.X, IndicatorTop(contentArea));
 
         // Label text — vertically centered, left-aligned
         if (!string.IsNullOrEmpty(_text))
@@ -215,6 +212,10 @@ public class RadioButton : Control, IFrameTickable
             );
         }
     }
+
+    // Vertically centered, on a whole pixel: half a pixel off, as an odd spare height gives, the 1px border would smear
+    // over two rows and lose its contrast.
+    private int IndicatorTop(Layout.Rectangle contentArea) => contentArea.Y + (contentArea.Height - IndicatorSize) / 2;
 
     private void DrawIndicator(IDrawingContext ctx, float x, float y)
     {

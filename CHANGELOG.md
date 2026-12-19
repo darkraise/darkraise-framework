@@ -1178,6 +1178,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `CheckBox` and `RadioButton`: the indicator lies on whole pixels. In a row with an odd spare height it was centred half a
+  pixel off, so its 1px border smeared over two rows and lost about half its contrast.
 - `Tooltip`, and the row tooltips of `ListBox` and `TreeView`: they open over the content of a `Popover` too. The content has
   no window above it, only the one it borrows, so their delay never ran.
 - `Label`: a wrapping label with a `MaxWidth` counts its lines at that width. In a wider pane it was measured as one line and
