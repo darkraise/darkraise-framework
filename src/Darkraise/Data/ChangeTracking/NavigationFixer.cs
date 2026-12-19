@@ -306,6 +306,22 @@ internal sealed class NavigationFixer(StateManager manager)
         }
     }
 
+    /// <summary>
+    /// <paramref name="dependent"/>, severed through <paramref name="foreignKey"/>, was given an explicit state that keeps
+    /// it: it takes the principal its foreign key names, or, when <paramref name="discard"/> is false and its reference
+    /// navigation names a principal again, only stops being severed, the next detection applying that edit. A null key leaves
+    /// it severed. A navigation that refuses the change takes every change of the call back.
+    /// </summary>
+    public void Restate(InternalEntry dependent, RuntimeForeignKey foreignKey, bool discard)
+    {
+        if (ForeignKeyOf(dependent, foreignKey) is null)
+            return;
+        if (!discard && foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is not null)
+            manager.Deletes.Rejoined(dependent, foreignKey);
+        else
+            InWalk(() => FollowKey(dependent, foreignKey));
+    }
+
     private void FollowKey(InternalEntry dependent, RuntimeForeignKey foreignKey)
     {
         CompositeKey? value = ForeignKeyOf(dependent, foreignKey);
@@ -1197,9 +1213,9 @@ internal sealed class NavigationFixer(StateManager manager)
         {
             foreach (InternalEntry dependent in index.Dependents(foreignKey, key))
             {
-                // A deleted dependent does not come back, and one whose navigation names another entity keeps it: the
-                // navigation wins.
-                if (dependent.State == EntityState.Deleted)
+                // A deleted dependent does not come back, nor does one severed from this principal, and one whose navigation
+                // names another entity keeps it: the navigation wins.
+                if (dependent.State == EntityState.Deleted || manager.Deletes.IsSevered(dependent, foreignKey))
                     continue;
                 if (
                     foreignKey.DependentToPrincipal?.Accessor.Get(dependent.Entity) is { } named

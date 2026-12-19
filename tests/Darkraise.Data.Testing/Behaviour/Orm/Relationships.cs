@@ -109,6 +109,7 @@ public static class Relationships
         }
         await RequiredStateChangesAsync(scope, cancellation).ConfigureAwait(false);
         await RefusedEditsTakenBackAsync(scope, cancellation).ConfigureAwait(false);
+        await OrphansDeletedAtTheSaveAsync(scope, cancellation).ConfigureAwait(false);
         await using ServerScope trees = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await OptionalStateChangesAsync(trees, cancellation).ConfigureAwait(false);
     }
@@ -248,6 +249,85 @@ public static class Relationships
             profiles,
             await ListAsync(scope, Profiles, cancellation).ConfigureAwait(false),
             "profiles after a refused move"
+        );
+    }
+
+    // Orphans of required Cascade relationships wait for the save: an order put back keeps its row, one left out is
+    // deleted with its lines, and a displaced passport set back keeps its row while its replacement is not inserted.
+    private static async Task OrphansDeletedAtTheSaveAsync(ServerScope scope, CancellationToken cancellation)
+    {
+        int customerId;
+        await using (var seed = Shop(scope, true))
+        {
+            Rel.Customer seeded = Customer("orphans", orders: 2, lines: 2);
+            seeded.Passport = new Rel.Passport { Number = "kept" };
+            seed.Add(seeded);
+            await seed.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            customerId = seeded.Id;
+        }
+
+        await using var context = Shop(scope, true);
+        Rel.Customer customer = await context
+            .Set<Rel.Customer>()
+            .Include(c => c.Orders)
+                .ThenInclude(o => o.Lines)
+            .Include(c => c.Passport)
+            .Where(c => c.Id == customerId)
+            .SingleAsync(cancellation)
+            .ConfigureAwait(false);
+        Rel.Order[] orders = [.. customer.Orders.OrderBy(o => o.Id)];
+        (Rel.Order putBack, Rel.Order orphan) = (orders[0], orders[1]);
+        Rel.Passport passport = customer.Passport!;
+        var displacing = new Rel.Passport { Number = "displacing" };
+
+        customer.Orders.Remove(putBack);
+        customer.Orders.Remove(orphan);
+        customer.Passport = displacing;
+        context.StateManager.DetectChanges();
+        Check.Equal(EntityState.Unchanged, context.Entry(putBack).State, "an orphaned order waits for the save");
+        Check.Equal(EntityState.Unchanged, context.Entry(passport).State, "a displaced passport waits for the save");
+        customer.Orders.Add(putBack);
+        customer.Passport = passport;
+
+        Check.Equal(
+            3,
+            await context.SaveChangesAsync(cancellation).ConfigureAwait(false),
+            "rows the save writes: the orphan and its two lines"
+        );
+        Check.True(
+            putBack.Customer == customer && customer.Orders.Contains(putBack) && !customer.Orders.Contains(orphan),
+            "the order put back is connected and the orphan is gone"
+        );
+        Check.Equal(EntityState.Detached, context.Entry(displacing).State, "the displacing passport is not inserted");
+        Check.Equal(
+            $"{putBack.Id}:{customerId}",
+            await ListAsync(
+                    scope,
+                    $"SELECT \"Id\", \"CustomerId\" FROM \"Order\" WHERE \"CustomerId\" = {customerId}",
+                    cancellation
+                )
+                .ConfigureAwait(false),
+            "the order put back keeps its row and the orphan's is deleted"
+        );
+        Check.Equal(
+            $"{putBack.Id}:1,{putBack.Id}:2",
+            await ListAsync(
+                    scope,
+                    $"SELECT \"OrderId\", \"LineNo\" FROM \"Line\" WHERE \"OrderId\" IN ({putBack.Id}, {orphan.Id}) ORDER BY \"OrderId\", \"LineNo\"",
+                    cancellation
+                )
+                .ConfigureAwait(false),
+            "the orphan's lines are deleted with it"
+        );
+        Check.Equal(
+            $"{passport.Id}:kept",
+            await ListAsync(
+                    scope,
+                    $"SELECT \"Id\", \"Number\" FROM \"Passport\" WHERE \"CustomerId\" = {customerId}",
+                    cancellation
+                )
+                .ConfigureAwait(false),
+            "the passport set back keeps its row"
         );
     }
 

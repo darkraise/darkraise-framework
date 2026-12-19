@@ -1513,7 +1513,11 @@ public sealed class DataRelationshipsAcceptanceSaving
             RqReq.ROrder order = customer.Orders.Single();
             customer.Orders.Remove(order);
             Assert.Equal(EntityState.Unchanged, db.Entry(customer).State);
-            Assert.Equal(EntityState.Deleted, db.Entry(order).State);
+            // The orphan keeps its state until the save, which deletes it.
+            Assert.Equal(EntityState.Unchanged, db.Entry(order).State);
+            Assert.Equal(1, await db.SaveChangesAsync(Ct));
+            Assert.Equal(EntityState.Detached, db.Entry(order).State);
+            Assert.Empty(await server.Model<RqReq.Cascading>().Set<RqReq.ROrder>().ToListAsync(Ct));
         });
     }
 
