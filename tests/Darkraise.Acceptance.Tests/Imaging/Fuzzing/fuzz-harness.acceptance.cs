@@ -21,6 +21,8 @@ public sealed class FuzzHarnessAcceptanceTests
     [
         "png-decode",
         "jpeg-decode",
+        "jxl-decode",
+        "jxl-jbrd",
         "gif-decode",
         "dds-decode",
         "webp-decode",
@@ -62,12 +64,18 @@ public sealed class FuzzHarnessAcceptanceTests
         "jxl-header",
         "serving",
         "avif-encode",
+        "avif-decode",
+        "av1-frame",
+        "heic-decode",
+        "hevc-stream",
         "font-sfnt",
         "font-woff2",
         "font-charstrings",
         "html-parse",
         "css-parse",
         "web-layout",
+        "text-shaping",
+        "text-paragraph",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -185,9 +193,17 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "metadata-read" or "metadata-rewrite" or "xmp" or "jxl-header")
             {
                 Assert.Equal(
-                    id is "metadata-read" or "metadata-rewrite"
-                        ? new[] { "Darkraise.Imaging.Metadata", "Darkraise.IO" }
-                        : new[] { "Darkraise.Imaging.Metadata" },
+                    id switch
+                    {
+                        "metadata-read" or "metadata-rewrite" => new[]
+                        {
+                            "Darkraise.Imaging.Metadata",
+                            "Darkraise.Imaging.Codecs.JpegXl",
+                            "Darkraise.IO",
+                        },
+                        "jxl-header" => new[] { "Darkraise.Imaging.Metadata", "Darkraise.Imaging.Codecs.JpegXl" },
+                        _ => new[] { "Darkraise.Imaging.Metadata" },
+                    },
                     prefixes
                 );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
@@ -231,6 +247,31 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The bitstream targets instrument their codec and the HEIF layer; Av1FrameTargetTests and HevcStreamTargetTests
+            // pin the rest of them.
+            if (id is "av1-frame" or "hevc-stream")
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        id == "av1-frame" ? "Darkraise.Imaging.Codecs.Avif" : "Darkraise.Imaging.Codecs.Heic",
+                        "Darkraise.Imaging.Codecs.Heif",
+                        "Darkraise.IO",
+                    },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The text targets instrument the shaping and Unicode modules; TextTargetTests pins the rest of them.
+            if (id.StartsWith("text-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Text.Shaping", "Darkraise.Text.Unicode" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             // The game format targets instrument their game module, and the decompressors the inflate helper too.
             if (id.StartsWith("games-", StringComparison.Ordinal))
             {
@@ -264,7 +305,8 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests and AvifEncodeTargetTests pin the rest of those targets.
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF and HEIC target tests pin the rest
+            // of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -277,6 +319,10 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "qoi-decode"
                     or "dds-decode"
                     or "avif-encode"
+                    or "jxl-decode"
+                    or "jxl-jbrd"
+                    or "avif-decode"
+                    or "heic-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

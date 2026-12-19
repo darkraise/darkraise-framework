@@ -14,6 +14,7 @@ NEW_ROWS = {
     "serve.jpeg.tiers": ("serve", "benchmark.serve"),
     "avif.encode.s6": ("avif", "benchmark.png"),
     "avif.encode.s9": ("avif", "benchmark.png"),
+    "avif.decode": ("avif", "benchmark.png"),
 }
 # A published darkraise-bench (NativeAOT); without it, or on a host run.py refuses, the local run is skipped.
 BENCH = os.environ.get("DARKRAISE_BENCH")
@@ -43,6 +44,8 @@ class NewRowsTests(unittest.TestCase):
             row = rows[f"avif.encode.s{speed}"]
             self.assertEqual(row["operation"], f"encode.s{speed}")
             self.assertEqual(row["options"], {"quality": 60, "speed": speed, "photos": 8})
+        self.assertEqual(rows["avif.decode"]["operation"], "decode")
+        self.assertEqual(rows["avif.decode"]["options"], {"quality": 60, "speed": 6, "photos": 8})
         for native, source in (("serve", "tools/benchmarks/serve_bench.c"), ("avif", "tools/benchmarks/avif_bench.c")):
             with self.subTest(native):
                 self.assertEqual(table["natives"][native]["source"], source)
@@ -61,6 +64,9 @@ class NewRowsTests(unittest.TestCase):
         self.assertIn("apply_edits", build)
         self.assertIn('"libaom"', build)
         self.assertIn('"libavif"', build)
+        self.assertIn('"dav1d"', build)
+        self.assertIn("-DAVIF_CODEC_DAV1D=SYSTEM", build)
+        self.assertNotIn("enable_asm=false", build)
 
     def test_plan_names_the_corpora(self):
         proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "serve.*,avif.*"], capture_output=True,

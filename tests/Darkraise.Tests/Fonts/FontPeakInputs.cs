@@ -42,7 +42,9 @@ internal static class FontPeakInputs
             .Build();
 
     // A point costs two steps, and then the variation passes the limit on the way.
-    public static byte[] VariableTrueType()
+    public static byte[] VariableTrueType() => VariableTrueTypeFont().Build();
+
+    public static SfntBuilder VariableTrueTypeFont()
     {
         const int points = 49_990;
         byte[] zeros = [.. Enumerable.Repeat((byte)0xBF, (points + 4) / 64), (byte)(0x80 | (((points + 4) % 64) - 1))];
@@ -50,8 +52,7 @@ internal static class FontPeakInputs
         return new SfntBuilder()
             .Glyphs([.. Enumerable.Repeat(Repeated(points), Glyphs)])
             .Set("fvar", Fvar(("wght", 100, 400, 900)))
-            .Set("gvar", Gvar(1, [], isLong: true, [.. Enumerable.Repeat(variation, Glyphs)]))
-            .Build();
+            .Set("gvar", Gvar(1, [], isLong: true, [.. Enumerable.Repeat(variation, Glyphs)]));
     }
 
     // The glyphs past the 256 draw nothing and keep the load busy, which runs each program up to its width.

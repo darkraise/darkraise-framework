@@ -163,6 +163,99 @@ borders, flex and grid, positioned, sticky and scrolled content, form fields wit
 past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
 holds a copy of `seeds/`, so the replay theory has rows for the target.
 
+## The text targets
+
+`text-shaping` takes the whole input as a font, with no selector byte, as HarfBuzz's `hb-shape-fuzzer.cc` does, and
+loads its first face under the font targets' limits (`TextRun.cs`, `TextShapingTarget.cs`). It shapes HarfBuzz's fixed
+string `ABCDEXYZ123@_%&)*$!`, a sample of each shaper by forced script (the code points of a corpus case, named in the
+target) and the input's last 256 bytes as UTF-16, each with the default features, with every feature the font's `GSUB`
+and `GPOS` list (at most 64), and at one variation location; the fixed string once vertically; then it selects a font
+for every cluster through a `FontFallback` of the input font and a font built in code, and lays them all out in a
+`TextBlock`. `text-paragraph` takes the whole input as UTF-16 text, little-endian (an odd last byte is left out), runs
+it through graphemes, bidi paragraphs at two base directions with their visual runs, line breaks and script runs, and
+lays it out in a `TextBlock` over two fonts built in code.
+
+`ShapingLimits` are cut (`MaxOperationFactor` 1,024, `MaxMetricWork` 1,048,576). A step that refuses with one of the
+three types the font module documents ends that step only; any other exception is a finding, an `ArgumentException`
+included, and so is a broken promise: a cluster that leaves its run or breaks its cluster level's order, a glyph placed
+at no number, a bidi level past 126, or a grapheme, bidi paragraph, break, script run or line that leaves the text or
+does not cover it. A glyph id past the font's count is not one: HarfBuzz passes a cmap's or a substitution's glyph
+through unchecked (owner choice 6 of the shaping plan). `text-shaping` keeps the font targets' budgets; `text-paragraph`
+allows 64 MiB in one request, 512 MiB in all and a 4 GiB heap, since a text of 524,288 code units asks the shaping
+buffer for about 114 bytes a code unit at once.
+
+Each store has the layout above: an empty `repros/` and ledger, and a dictionary (`text-shaping`: the font targets' table
+tags and values with the layout tables', script and feature tags; `text-paragraph`: bidi controls, joiners, separators,
+marks and characters of each break class, as UTF-16). `seeds/fuzz-worst.otf` (a variable font of 256 glyphs of 49,990
+points behind a context of 3,000 records) and `seeds/fuzz-worst.txt` (262,144 one-letter paragraphs) are the costliest
+inputs found by measurement, which `ShapingPeakInputs` writes and `TextTargetTests` measures; `text-shaping`'s other
+seeds are synthetic fonts of a context flood, 64 nested lookups, a 64-glyph context, a cursive chain, a multiple
+substitution and eight features sharing one Feature table, and the commit-gate shaping fonts, whose `aots` set has every
+lookup type; `text-paragraph`'s other seed is a short text of every kind of segment. Until the first campaign `corpus/`
+holds the first 16 commit-gate shaping fonts of at most 4,096 bytes in ordinal order of their corpus paths (`text-shaping`,
+named by that path with `--` for `/`) and the first 16 test lines of `BidiCharacterTest.txt` as UTF-16 files
+(`text-paragraph`, named by their line number).
+
+## The AVIF targets
+
+`avif-decode` reads a selector byte before the file: `selector % 3` picks the native format, a BGRA choice or the
+top-left-quarter region, `(selector / 3) % 2` applies film grain, and `selector / 6` even decodes every frame, odd the
+frame `(selector / 12) % FrameCount` alone. It decodes under D14's limits of the AVIF plan (1,048,576 pixels, 4 frames,
+64 items, 1 MiB an item and in all, 64 MiB decompressed) and fails an input, outside the three expected exceptions,
+when the decode's frame count, animation or pixel format differs from Identify's or a frame sink's protocol is broken.
+Its seeds are the `conformance/avif-decode` cases and `seeds/fuzz-worst.avif`.
+
+`av1-frame` feeds the AV1 decoder directly: a selector byte (`selector % 2` odd skips film grain, `(selector / 2) % 4`
+is the operating point), then OBUs without their `obu_size` field, separated by `AV1|`. The target writes each OBU's
+size from its record's length, so a mutation that changes a payload's length still reaches the frame decoder, and
+decodes the stream as one temporal unit under `avif-decode`'s limits. Its `seeds/` hold every `conformance/av1-streams`
+case of at most 16 KB in that form (the first eight temporal units, selector 0, the case's path under `cases/` with
+`--` for `/`), so its campaign fetches no LFS object, and `fuzz-worst.av1`.
+
+Each store's starting `corpus/` holds 16 inputs of at most 4,096 bytes in ordinal order of their names: `avif-decode`
+cases that decode, behind selector 3 (`<case id>-s3`), and `av1-frame` seeds. The remarks of `AvifDecodeTarget.cs` and
+`Av1FrameTarget.cs` record the peak inputs' measurements. `serving` serves an AVIF source under `avif-decode`'s limits.
+
+## The HEIC targets
+
+`heic-decode` reads the whole input as the file. A run identifies it, decodes it, decodes its top-left quarter, lists
+its auxiliary images and decodes the first four of them, under D15's limits of the HEIC plan (1,048,576 pixels, 4,096
+a side, 64 MiB decompressed). It fails an input, outside the three expected exceptions, when a sink's protocol is
+broken or a call disagrees with Identify (size, format) or with the listing (an auxiliary image's size after its clean
+aperture, its bit depth). Its seeds are the `conformance/heic` cases and `seeds/fuzz-worst.heic`; its starting
+`corpus/` holds every `conformance/heic` case (all under 4 KiB) by id.
+
+`hevc-stream` feeds the HEVC decoder directly: a selector byte, then NAL units each led by its length, as a HEIF sample
+holds them. `selector % 3` is the length's size (4, 2 or 1 bytes); `(selector / 3) % 2` even decodes the units as one
+picture, as an item's data is decoded, odd as up to four consecutive pictures through one decoder, a picture starting
+at each slice segment with `first_slice_segment_in_pic_flag`. It decodes under `heic-decode`'s limits with no refund
+in the run. Its `seeds/` hold every `conformance/hevc` case, malformed and unsupported ones included, in that form
+behind selector 3 (named by the case's id), so its campaign fetches no LFS object, and `fuzz-worst.hevc`; its
+`corpus/` holds the seeds of at most 4,096 bytes. The remarks of `HeicDecodeTarget.cs` and `HevcStreamTarget.cs`
+record the peak inputs' measurements.
+
+## The JPEG XL targets
+
+`jxl-decode` reads the whole input as the file, a bare codestream or the box container. A run identifies it, reads its
+JPEG XL description, decodes every frame, decodes the first frame's extra channels and decodes the preview, under D17's
+limits of the JPEG XL plan with four frames (1,048,576 pixels, 4 frames counting the frames not displayed, 64 MiB
+decompressed; sixteen frames timed out a campaign). It fails an input, outside the three expected exceptions, when a
+sink's protocol is broken or a call disagrees with Identify (size, frame count, format) or with the description (extra
+channel count and size, whether a preview exists and its size). Its `seeds/` hold every `conformance/jpeg-xl` case by
+id, so its campaign fetches no LFS object (that corpus keeps each case in a folder, which a seed directory does not
+read), and `fuzz-worst.jxl`; its `corpus/` holds the first 16 cases of at most 4,096 bytes in ordinal order of their
+ids.
+
+`jxl-jbrd` reads the whole input as a container file and rebuilds its original JPEG from the `jbrd` box. A changed byte
+of the box's Brotli part garbles all that follows, so the target also takes a test-only form: a top-level `jbrU` box
+holds the bundle and then the Brotli part's content stored, which the target compresses into a `jbrd` box before the
+run (`JxlJbrdTarget.Store` writes that form from a file). It fails an input when the rebuild's answer differs from the
+description's `HasJpegReconstruction`, when it writes anything before throwing or when it returns false, or when the
+JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of `conformance/jpeg-xl` in both forms
+(`<id>.jxl`, `<id>-jbrU.jxl`) and `fuzz-worst.jxl`; its `corpus/` holds the first 16 seeds of at most 4,096 bytes. The
+remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
+source under its own budgets (`seeds/jxl.jxl`).
+
 ## Running a campaign
 
 ```bash
@@ -178,12 +271,15 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, the
    `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, the
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
-   the `conformance/vorbis` cases for `vorbis-decode` and the small `conformance/fonts` cases for the three font
-   targets (see above); no other target is seeded from a conformance corpus.
+   the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
+   targets (see above), the `conformance/avif-decode` cases for `avif-decode` and the `conformance/heic` cases for
+   `heic-decode`; no other target is seeded from a conformance corpus (`av1-frame`, `hevc-stream`, `jxl-decode` and
+   `jxl-jbrd` start from their stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
-   each of the five simple-format targets, `icc-profile` and the font targets from its own (see above), and `dds-decode` from its own
+   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets and the HEIC targets from
+   its own (see above), and `dds-decode` from its own
    (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
    `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
    fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`
@@ -195,8 +291,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
    sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
    A `data-` target starts from its store's `seeds/` when it has one.
-   `run.py` writes each seed of the five selector targets (`png-decode`, `gif-decode`, `dds-decode`, `webp-decode`,
-   `ico-decode`) three times, behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
+   `run.py` writes each seed of the six selector targets (`png-decode`, `gif-decode`, `dds-decode`, `webp-decode`,
+   `ico-decode`, `avif-decode`) three times, behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.

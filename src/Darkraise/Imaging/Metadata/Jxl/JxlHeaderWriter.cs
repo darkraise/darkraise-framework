@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+
 namespace Darkraise.Imaging.Metadata.Jxl;
 
 // Writes a JPEG XL codestream's headers with another ICC profile: every bit before the colour encoding and from its

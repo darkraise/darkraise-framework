@@ -68,6 +68,22 @@ internal static class ThemeDemos
 
         stack.Add(
             Section(
+                "Selection tint",
+                """
+                // Accent (the default) tints the selected row with the accent; Neutral greys it.
+                ThemeManager.SetSelectionTint(SelectionTint.Neutral);
+                // From the start of an app: new ApplicationConfiguration { SelectionTint = SelectionTint.Neutral }
+                """,
+                SelectionTintSample(),
+                Muted(
+                    "Neutral greys SelectionFill, the selected row's fill, a step above the hover fill. Text selection, "
+                        + "focus rings and the accent keep their colour."
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Axes",
                 AxisLine("Mode", "Light / Dark / System — System follows the OS Apps-use-light-theme preference."),
                 AxisLine("Background", "Solid / Gradient — paints the page canvas."),
@@ -89,7 +105,8 @@ internal static class ThemeDemos
                 StateRow("Surface", ThemeManager.Surface.ToString()),
                 StateRow("Radius", ThemeManager.RadiusAxis.ToString()),
                 StateRow("Border intensity", ThemeManager.WindowBorderIntensity.ToString()),
-                StateRow("Accent title bar", ThemeManager.AccentTitleBar.ToString())
+                StateRow("Accent title bar", ThemeManager.AccentTitleBar.ToString()),
+                StateRow("Selection tint", ThemeManager.SelectionTint.ToString())
             )
         );
 
@@ -390,6 +407,16 @@ internal static class ThemeDemos
         );
 
         return stack;
+    }
+
+    private static Control SelectionTintSample()
+    {
+        var neutral = new ToggleSwitch { IsOn = ThemeManager.SelectionTint == SelectionTint.Neutral };
+        neutral.IsOnChanged += isOn => ThemeManager.SetSelectionTint(isOn ? SelectionTint.Neutral : SelectionTint.Accent);
+        var list = new ListBox { Width = 240, Height = 120 };
+        list.Items.AddRange(["main", "feature/selection-tint", "release/1.4", "hotfix/crash"]);
+        list.SelectedIndex = 1;
+        return Row(new Label { Text = "Neutral selection" }, neutral, list);
     }
 
     private static Card CardBox(string title, string description, params Control[] body)

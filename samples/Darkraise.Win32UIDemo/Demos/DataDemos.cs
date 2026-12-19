@@ -1889,6 +1889,41 @@ internal static class DataDemos
             )
         );
 
+        // ── Trimmed-label tooltips: a narrow tree whose long names end in an ellipsis show their full name on hover. ──
+        var branches = new TreeView
+        {
+            Width = 200,
+            Height = 110,
+            ShowsTrimmedTooltips = true,
+        };
+        branches.Nodes.Add(new TreeNode { Text = "main", Icon = IconKind.GitBranch });
+        branches.Nodes.Add(
+            new TreeNode
+            {
+                Text = "feature/trimmed-node-tooltips-in-the-sidebar",
+                Icon = IconKind.GitBranch,
+                Tooltip = "refs/heads/feature/trimmed-node-tooltips-in-the-sidebar",
+            }
+        );
+        branches.Nodes.Add(new TreeNode { Text = "bugfix/a-very-long-branch-name-that-trims", Icon = IconKind.GitBranch });
+        branches.RefreshNodes();
+        stack.Add(
+            Section(
+                "Trimmed-label tooltips (hover a trimmed name: its Tooltip, or else its full text)",
+                """
+                var tree = new TreeView { Width = 200, ShowsTrimmedTooltips = true };
+                tree.Nodes.Add(new TreeNode
+                {
+                    Text = "feature/trimmed-node-tooltips-in-the-sidebar",
+                    Tooltip = "refs/heads/feature/trimmed-node-tooltips-in-the-sidebar", // null shows Text
+                });
+                // Only a node whose last paint trimmed its label (IsTextTrimmed) shows a tip;
+                // a PaintContent hook that trims its own text sets IsTextTrimmed itself.
+                """,
+                branches
+            )
+        );
+
         // ── Solution-Explorer-style: project/folder icons, multi-select, F2 rename. ──
         var solution = new TreeView
         {

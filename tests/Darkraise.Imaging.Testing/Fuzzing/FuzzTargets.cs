@@ -7,6 +7,8 @@ public static class FuzzTargets
     [
         PngDecodeTarget.Target,
         JpegDecodeTarget.Target,
+        JxlDecodeTarget.Target,
+        JxlJbrdTarget.Target,
         GifDecodeTarget.Target,
         DdsDecodeTarget.Target,
         WebPDecodeTarget.Target,
@@ -48,12 +50,18 @@ public static class FuzzTargets
         JxlHeaderTarget.Target,
         ServingTarget.Target,
         AvifEncodeTarget.Target,
+        AvifDecodeTarget.Target,
+        Av1FrameTarget.Target,
+        HeicDecodeTarget.Target,
+        HevcStreamTarget.Target,
         FontSfntTarget.Target,
         FontWoff2Target.Target,
         FontCharstringsTarget.Target,
         HtmlParseTarget.Target,
         CssParseTarget.Target,
         WebLayoutTarget.Target,
+        TextShapingTarget.Target,
+        TextParagraphTarget.Target,
         .. SelfTestTargets.All,
     ];
 

@@ -25,6 +25,9 @@ internal sealed class MetricsTable
         IsComplete = isComplete;
     }
 
+    // A face without hhea or hmtx: every advance and side bearing 0.
+    public static MetricsTable None { get; } = new(ReadOnlyMemory<byte>.Empty, 0, 0, true);
+
     // Whether every glyph has a side bearing; a table cut short inside the bearings still has every advance.
     public bool IsComplete { get; }
 
@@ -43,7 +46,7 @@ internal sealed class MetricsTable
     }
 
     public int GetAdvance(int glyphId) =>
-        BinaryPrimitives.ReadUInt16BigEndian(_data.Span[(4 * Math.Min(glyphId, _metrics - 1))..]);
+        _metrics == 0 ? 0 : BinaryPrimitives.ReadUInt16BigEndian(_data.Span[(4 * Math.Min(glyphId, _metrics - 1))..]);
 
     public int GetSideBearing(int glyphId) => FindSideBearing(glyphId) ?? 0;
 

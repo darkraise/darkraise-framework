@@ -3,7 +3,7 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, ICO, CUR, GIF, JPEG, WebP, TGA, PNM and QOI are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
+PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
 and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
@@ -31,7 +31,7 @@ and text from its DirectWrite backend. Raw decoding reaches the engine through `
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
-| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -58,8 +58,8 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds eleven codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI
-and DDS (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds fourteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
+QOI, DDS, AVIF and HEIC (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -128,6 +128,56 @@ string[] notes = [.. info.Warnings.Select(warning => $"{warning.Code}: {warning.
 using var stream = new MemoryStream();
 var options = new JpegEncoderOptions { Quality = 85, Progressive = true };
 registry.Encode("jpeg", [new EncodeFrame(preview)], stream, options);
+```
+
+## JPEG XL
+
+`JpegXlCodec` (`Darkraise.Imaging.Codecs.JpegXl`, in the default registry after `JpegCodec`) is a port of libjxl
+0.11.2's decoder. It reads bare codestreams and the box container (`jxlc` or `jxlp` parts, `Exif`, `xml ` and `brob`
+metadata boxes) and delivers what libjxl's decoder delivers by default, within the per-frame peak and RMSE limits of
+the libjxl conformance suite on `conformance/jpeg-xl` and, in the nightly corpus, `conformance/jpeg-xl-full`. It
+decodes only: `Encode` throws `NotSupportedException`.
+
+- **What it decodes:** VarDCT frames (XYB, YCbCr or no colour transform; Gaborish, the edge-preserving filter, any
+  number of passes, LF frames) and modular frames (every transform, the weighted predictor, palettes and squeeze),
+  with patches, splines, noise and upsampling. Animation and layers are coalesced as libjxl coalesces them by default:
+  cropped and blended frames, zero-duration frames and the reference slots compose into the displayed frames, which
+  `Decode` (one frame) and `DecodeFrames` (all of them) deliver, with `ImageInfo.Animation`'s delays and loop count.
+  A modular YCbCr frame, and an XYB image in an encoding the codec cannot output, are `UnsupportedFormatException`.
+- **Pixels:** the native format is `Rgb`/`Rgba`/`Gray`/`GrayAlpha` at 8 or 16 bits by the file's depth, or `Float32`
+  for float samples, PQ, HLG and other HDR images; an `IFormatChoosingSink` may take 8-bit, 16-bit, `Float16` or
+  `Float32` rows. Alpha is straight or premultiplied as the file signals. An image with a black channel arrives as
+  inverted CMYK (JPEG XL stores 1 - ink). `ImageInfo.IccProfile` is the embedded profile or the one libjxl synthesises
+  for an enumerated encoding (P3, Rec. 2020, DCI, custom primaries, 709, gamma, linear, sRGB, PQ, HLG); an XYB image
+  with an embedded profile arrives in sRGB, or linear sRGB to a float choice, and the header's profile describes the
+  rows. Orientation is reported, never applied; `DecodeRequest.TargetSize` is ignored.
+- **More than pixels:** `ReadInfo` gives the JPEG XL description (`JpegXlInfo`: colour encoding, tone mapping, extra
+  channels, preview size, frame names, whether a `jbrd` box is present); `DecodeExtraChannels` delivers one frame's
+  extra channels (alpha, depth, thermal, black, spot colours and the rest) as `Float32` gray buffers;
+  `DecodePreview` decodes the preview frame. `TryReconstructJpeg` rebuilds a recompressed JPEG byte for byte from its
+  `jbrd` box: it returns false when the file has none, and a damaged box throws `MalformedFileException`, in both
+  cases before writing anything.
+- **Untrusted input:** every image, frame, crop, upsampled and preview size is checked against `DecodeLimits` before
+  its planes are requested; planes, reference slots, trees, histograms, the patch dictionary, splines and the Brotli
+  output of `jbrd` and `brob` boxes are charged to `MaxDecompressedBytes` first; `MaxFrames` counts every frame, shown
+  or not; `MaxMetadataBytes` caps ICC, EXIF and XMP. Failures are `MalformedFileException`,
+  `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per frame, pass, LF group and AC or modular group, per 65,536 symbols of a
+  global stream, per 256 patches or splines, per band of 256 rows and, in the JPEG rebuild, per MCU row and per
+  64 KiB written.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(jxl);
+using var sink = new BufferSink();
+ImageInfo info = registry.Decode(source, new DecodeRequest(), sink);
+using PixelBuffer image = sink.TakeBuffer();
+
+var codec = new JpegXlCodec();
+JpegXlInfo details = codec.ReadInfo(source, DecodeLimits.Default, CancellationToken.None);
+using var jpeg = new MemoryStream();
+bool rebuilt =
+    details.HasJpegReconstruction && codec.TryReconstructJpeg(source, jpeg, DecodeLimits.Default, CancellationToken.None);
 ```
 
 ## PNG
@@ -801,8 +851,9 @@ ServeResult result = ImageServer.Serve(source, request);
 
 ## AVIF
 
-`AvifCodec` (in the default registry) encodes AVIF: stills and sequences of 8- and 16-bit gray, RGB and RGBA frames,
-alpha as an auxiliary image, with EXIF, XMP and ICC items. It does not decode. Its AV1 encoder is an intra-only port
+`AvifCodec` (in the default registry) decodes and encodes AVIF. It encodes stills and sequences of 8- and 16-bit gray,
+RGB and RGBA frames, alpha as an auxiliary image, with EXIF, XMP and ICC items; decoding is described under
+[AVIF decoding](#avif-decoding). Its AV1 encoder is an intra-only port
 of libaom 3.14.1's all-intra mode at `cpu-used` 6 and 9 with `tune=psnr`: CDEF on, loop restoration, delta-q,
 palette, intra block copy and screen-content tools off, one tile, on the calling thread. A sequence is a run of key
 frames.
@@ -821,6 +872,90 @@ frames.
 using var avif = new MemoryStream();
 var options = new AvifEncoderOptions { Quality = 70, Speed = 9 };
 CodecRegistry.CreateDefault().Encode("avif", [new EncodeFrame(image)], avif, options);
+```
+
+### AVIF decoding
+
+The decoder is a port of libaom 3.14.1's AV1 decoder for key and intra-only frames, in libavif 1.4.2's container
+semantics, and its planes are bit-exact with dav1d's on the conformance corpora (`conformance/avif-decode`,
+`conformance/av1-streams`).
+
+- **What it decodes:** profiles 0-2 at 8, 10 and 12 bits in 4:0:0, 4:2:0, 4:2:2 and 4:4:4, with every intra tool
+  (palette, intra block copy, filter intra, chroma from luma, segmentation, quantizer matrices, lossless), tiles,
+  deblocking, CDEF, loop restoration, superres and film grain; hidden intra-only frames and `show_existing_frame`.
+  Alpha auxiliary images, grids (`grid`), `iden` items, the clean aperture (`clap`, applied) and sequences (`avis`
+  tracks, chosen as libavif chooses between track and primary item). Inter frames, large-scale tiles and operating
+  points with more than one spatial layer are `UnsupportedFormatException`; OBUs outside the operating point (`a1op`,
+  else 0) are dropped.
+- **Pixels:** 8-bit images arrive as `Rgb8`, `Rgba8`, `Gray8` or `GrayAlpha8`; 10- and 12-bit images as the 16-bit
+  formats scaled to the full range, with `ImageInfo.BitsPerSample` 10 or 12. Alpha is straight. RGB stays in the file's
+  colour space, reported by `ImageInfo.Cicp` and `ImageInfo.IccProfile`; `irot`/`imir` are reported as
+  `ImageInfo.Orientation` and never applied, and EXIF orientation is ignored.
+- **Film grain** is added by default; `DecodeRequest.ApplyFilmGrain = false` gives the image without it.
+- **Sequences:** a track whose samples are all sync samples is an animation, delivered through `DecodeFrames` with the
+  delays of `stts` and the loop count of `edts`/`elst`. A track with inter frames decodes as a still (the primary
+  item, else the first sample) with warning `avif.inter-sequence`, and `Identify` reports it the same way.
+  `DecodeRequest.TargetSize` is ignored.
+- **Untrusted input:** every cap of `DecodeLimits` is checked before the allocation it sizes (image and superres
+  sizes, grid output, items, auxiliary items, item and input bytes, frames, nesting), every plane, reference slot and
+  working buffer is charged to `MaxDecompressedBytes` first, and an item or sample may hold at most eight frame
+  headers. Failures are `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per superblock row of each tile and of the deblocking and CDEF passes, per
+  restoration stripe, per superres row band, per 32-row film-grain band, per converted band, per grid tile and per
+  frame.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var sink = new BufferSink();
+ImageInfo info = registry.Decode(ByteSource.FromMemory(avif), new DecodeRequest { ApplyFilmGrain = false }, sink);
+using PixelBuffer image = sink.TakeBuffer();
+```
+
+## HEIC
+
+`HeicCodec` (in the default registry) decodes HEIC: HEIF images whose items are HEVC intra pictures. Its HEVC decoder
+is a port of the reference software HM-18.0 for the Main, Main 10 and Main Still Picture profiles, with 4:0:0 for alpha
+and depth items, and its planes are bit-exact with HM's and libde265's on the conformance corpora (`conformance/hevc`,
+`conformance/heic`, and the JCT-VC streams of `conformance/hevc-jctvc` in the nightly corpus). The container is the
+shared HEIF layer AVIF uses. It decodes only: `Encode` throws `NotSupportedException`.
+
+- **What it decodes:** one intra picture per item in 4:2:0 or 4:0:0 at 8 to 10 bits, with every Main tool (tiles,
+  wavefront entry points, slices and dependent slice segments, PCM, transform skip, scaling lists, sign hiding,
+  deblocking and SAO); grids (`grid`, partial last tiles included), `iden` items, coded alpha (a grid's too), the clean
+  aperture (`clap`, applied) and `irot`/`imir` (reported as `ImageInfo.Orientation`, never applied). Range extensions
+  (4:2:2, 4:4:4, depths above 10 bits), multilayer streams and essential properties it does not know are
+  `UnsupportedFormatException`; a P or B slice is `MalformedFileException`.
+- **Pixels:** 8-bit images arrive as `Rgb8`, `Rgba8`, `Gray8` or `GrayAlpha8`; 10-bit images as the 16-bit formats
+  scaled to the full range, with `ImageInfo.BitsPerSample` 10. Alpha is straight (a `prem` reference is undone). RGB
+  stays in the file's colour space, reported by `ImageInfo.Cicp` (from `colr`, else the stream's VUI, else BT.601 with
+  warning `heif.colour-unspecified`) and `ImageInfo.IccProfile`. A HEIC file is one frame; `DecodeRequest.TargetSize`
+  is ignored, and a region over a grid decodes only the tiles it touches.
+- **Auxiliary images:** `GetAuxiliaryImages` lists the primary image's alpha, depth maps and every other `auxC` image
+  (an Apple gain map, say, as `HeicAuxiliaryKind.Other` with its URN unchanged), each with its own size, bit depth,
+  clean aperture, orientation and, for a depth map, the `DepthRepresentation` of its SEI. `DecodeAuxiliary` delivers
+  one at its own size cropped by its own clean aperture, its orientation reported and not applied, as `Gray8` or
+  `Gray16` holding the coded values, unscaled, so the depth representation applies to the samples directly.
+- **Untrusted input:** every picture size of an SPS is checked against `DecodeLimits` before its planes are allocated,
+  every picture, coding map and canvas is charged to `MaxDecompressedBytes` first, and the counts and value ranges of
+  the parameter sets and slice headers are checked where they are parsed, before they size or index anything; the
+  container's caps are the layer's (items, auxiliary items, item and input bytes, grid output, nesting). Failures are
+  `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per NAL unit, per CTU row of each tile, per CTU row of the deblocking and SAO
+  passes, per grid tile and per converted band.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(heic);
+using var sink = new BufferSink();
+ImageInfo info = registry.Decode(source, new DecodeRequest(), sink);
+using PixelBuffer image = sink.TakeBuffer();
+
+var codec = new HeicCodec();
+var auxiliary = codec.GetAuxiliaryImages(source, DecodeLimits.Default, CancellationToken.None);
+HeicAuxiliaryImage depth = auxiliary.First(a => a.Kind == HeicAuxiliaryKind.Depth);
+using var depthSink = new BufferSink();
+codec.DecodeAuxiliary(source, depth.Index, new DecodeRequest(), depthSink, CancellationToken.None);
+using PixelBuffer depthMap = depthSink.TakeBuffer();
 ```
 
 ## Performance floor

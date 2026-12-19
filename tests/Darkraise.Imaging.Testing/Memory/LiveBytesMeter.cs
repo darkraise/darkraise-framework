@@ -1,18 +1,21 @@
 using System.Buffers;
 using System.Diagnostics.Tracing;
+using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Testing.Memory;
 
 /// <summary>
 /// The serving spec's live-bytes measure (section 4): managed bytes live after a forced full collection, less the
-/// arrays the shared pools own and less a baseline, plus the bytes rented and not yet returned at their rented length.
+/// arrays the shared pools and <see cref="CodecBuffers"/>' large-buffer store own and less a baseline, plus the bytes
+/// rented from the shared pools and not yet returned at their rented length.
 /// Meaningful only in a process that runs nothing else, such as <c>darkraise-memory-probe</c>.
 /// </summary>
 /// <remarks>
 /// Samples are taken at every pool event that raises the running peak, at every <see cref="AllocationHook"/> request on
 /// the thread that started the meter, and once per <c>budget / 32</c> bytes allocated, seen by a thread polling
-/// <see cref="GC.GetTotalAllocatedBytes(bool)"/>. The runtime's allocation-tick event is not used: it reaches an
+/// <see cref="GC.GetTotalAllocatedBytes(bool)"/>, and whenever the large-buffer store shrinks, which is a rental that
+/// allocates nothing. The runtime's allocation-tick event is not used: it reaches an
 /// <see cref="EventListener"/> through the EventPipe dispatcher thread, late enough to miss a short-lived array.
 /// </remarks>
 public sealed class LiveBytesMeter : IDisposable
@@ -113,12 +116,15 @@ public sealed class LiveBytesMeter : IDisposable
 
     private void Poll()
     {
+        long kept = CodecBuffers.LargeBytesForTest;
         while (!_stopping)
         {
-            if (GC.GetTotalAllocatedBytes(false) >= Volatile.Read(ref _nextTickAt))
+            long nowKept = CodecBuffers.LargeBytesForTest;
+            if (nowKept < kept || GC.GetTotalAllocatedBytes(false) >= Volatile.Read(ref _nextTickAt))
                 Sample();
             else
                 Thread.SpinWait(64);
+            kept = nowKept;
         }
     }
 
@@ -149,10 +155,12 @@ public sealed class LiveBytesMeter : IDisposable
             _peak = measure;
     }
 
+    // The large-buffer store's arrays stay live between rentals: left in, a rental from it would be part of the
+    // baseline and never be seen, as a shared pool's would be without its events.
     private long LiveBytes()
     {
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
-        return GC.GetTotalMemory(false) - _listener.OwnedBytes - _baseline;
+        return GC.GetTotalMemory(false) - _listener.OwnedBytes - CodecBuffers.LargeBytesForTest - _baseline;
     }
 
     private sealed class PoolListener : EventListener
@@ -243,6 +251,10 @@ public sealed class LiveBytesMeter : IDisposable
             // candidate forms this way.
             Learn<(Darkraise.Imaging.Codecs.Png.PngColorType Type, int Depth)>(
                 System.Runtime.CompilerServices.Unsafe.SizeOf<(Darkraise.Imaging.Codecs.Png.PngColorType, int)>()
+            );
+            // HeifMeta lists a meta box's infe children through LINQ, which rents past eight items: a HEIC grid.
+            Learn<Darkraise.IO.Containers.IsoBox>(
+                System.Runtime.CompilerServices.Unsafe.SizeOf<Darkraise.IO.Containers.IsoBox>()
             );
         }
 

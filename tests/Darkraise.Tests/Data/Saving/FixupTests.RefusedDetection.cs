@@ -49,7 +49,8 @@ public sealed partial class FixupTests
     [InlineData(true)]
     public async Task An_order_taken_out_of_the_collection_it_was_added_to_after_a_refused_save_is_orphaned(bool refuserFirst)
     {
-        await using Rel.ShopContext context = OpenShop();
+        var source = new ScriptedSource();
+        await using Rel.ShopContext context = OpenShop(source);
         (Rel.Customer first, Rel.Customer second, Rel.Order order, Rel.Customer refuser) = Seed(context, refuserFirst ? 0 : 3);
 
         second.Orders.Add(order);
@@ -57,14 +58,17 @@ public sealed partial class FixupTests
         second.Orders.Remove(order);
 
         if (refuserFirst)
+        {
             AssertOwned(context, order, EntityState.Unchanged, first, second);
-        else
-            Assert.Equal(EntityState.Deleted, Detected(context, order));
+            return;
+        }
+        Assert.Equal(EntityState.Modified, Detected(context, order));
+        await AssertDeletedBySaveAsync(context, source, order);
     }
 
-    // Severing deletes the orphan at once, and nothing brings it back when a collection takes it in again.
+    // The orphan waits for the save, so a collection that takes it in again keeps its row.
     [Fact]
-    public async Task An_orphaned_order_put_back_into_its_old_collection_stays_deleted()
+    public async Task An_orphaned_order_put_back_into_its_old_collection_keeps_its_row()
     {
         await using Rel.ShopContext context = OpenShop();
         (Rel.Customer first, Rel.Customer second, Rel.Order order, Rel.Customer refuser) = Seed(context, 3);
@@ -72,10 +76,10 @@ public sealed partial class FixupTests
         second.Orders.Add(order);
         await RefuseAsync(context, refuser);
         second.Orders.Remove(order);
-        Assert.Equal(EntityState.Deleted, Detected(context, order));
+        Assert.Equal(EntityState.Modified, Detected(context, order));
         first.Orders.Add(order);
 
-        Assert.Equal(EntityState.Deleted, Detected(context, order));
+        AssertOwned(context, order, EntityState.Modified, first, second);
     }
 
     [Fact]
@@ -120,8 +124,10 @@ public sealed partial class FixupTests
         await RefuseAsync(context, refuser);
         second.Orders.Remove(fresh);
 
-        Assert.Equal(EntityState.Detached, Detected(context, fresh));
+        Assert.Equal(refuserFirst ? EntityState.Detached : EntityState.Added, Detected(context, fresh));
         AssertOwned(context, order, EntityState.Unchanged, first, second);
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Equal(EntityState.Detached, context.Entry(fresh).State);
     }
 
     [Theory]
@@ -129,7 +135,8 @@ public sealed partial class FixupTests
     [InlineData(true)]
     public async Task An_existing_order_taken_out_after_a_refused_save_is_orphaned(bool refuserFirst)
     {
-        await using Rel.ShopContext context = OpenShop();
+        var source = new ScriptedSource();
+        await using Rel.ShopContext context = OpenShop(source);
         (_, Rel.Customer second, _, Rel.Customer refuser) = Seed(context, refuserFirst ? 0 : 3);
         var existing = new Rel.Order
         {
@@ -142,7 +149,13 @@ public sealed partial class FixupTests
         await RefuseAsync(context, refuser);
         second.Orders.Remove(existing);
 
-        Assert.Equal(refuserFirst ? EntityState.Detached : EntityState.Deleted, Detected(context, existing));
+        if (refuserFirst)
+        {
+            Assert.Equal(EntityState.Detached, Detected(context, existing));
+            return;
+        }
+        Assert.Equal(EntityState.Modified, Detected(context, existing));
+        await AssertDeletedBySaveAsync(context, source, existing);
     }
 
     [Theory]
@@ -248,6 +261,53 @@ public sealed partial class FixupTests
         Assert.Equal((crate, crate), (loose.Crate, stuck.Crate));
     }
 
+    // Required with Cascade, the box the refused detection severed waits for the save, so putting it back keeps its row.
+    [Fact]
+    public async Task Boxes_of_a_required_crate_put_back_after_a_setter_refused_their_removal_keep_their_rows()
+    {
+        var source = new ScriptedSource();
+        await using var context = new RequiredCrateContext(Scripted.Options<RequiredCrateContext>(source));
+        var loose = new Box { Id = 1, CrateId = 1 };
+        var stuck = new Box { Id = 2, CrateId = 1 };
+        var crate = new Crate { Id = 1, Boxes = { loose, stuck } };
+        context.Attach(crate);
+        stuck.Stick();
+
+        crate.Boxes.Remove(loose);
+        crate.Boxes.Remove(stuck);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+        crate.Boxes.Add(loose);
+        crate.Boxes.Add(stuck);
+
+        Assert.Equal((EntityState.Unchanged, (int?)1), (Detected(context, loose), loose.CrateId));
+        Assert.Equal((EntityState.Unchanged, (int?)1), (context.Entry(stuck).State, stuck.CrateId));
+        Assert.Equal((crate, crate), (loose.Crate, stuck.Crate));
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Empty(source.Sent);
+    }
+
+    [Fact]
+    public async Task A_required_crate_key_set_to_null_and_back_keeps_the_box()
+    {
+        var source = new ScriptedSource(ScriptStep.Rows(new StatementResult(1)));
+        await using var context = new RequiredCrateContext(Scripted.Options<RequiredCrateContext>(source));
+        var box = new Box { Id = 1, CrateId = 1 };
+        var crate = new Crate { Id = 1, Boxes = { box } };
+        context.Attach(crate);
+
+        box.CrateId = null;
+        Assert.Equal(EntityState.Modified, Detected(context, box));
+        Assert.Null(box.Crate);
+        box.CrateId = 1;
+
+        Assert.Equal((EntityState.Modified, (int?)1), (Detected(context, box), box.CrateId));
+        Assert.Same(crate, box.Crate);
+        Assert.Same(box, Assert.Single(crate.Boxes));
+        Assert.Equal(1, await context.SaveChangesAsync());
+        Assert.StartsWith("UPDATE", Assert.Single(Assert.Single(source.Sent)), StringComparison.Ordinal);
+        Assert.Contains((ScalarKind.Int32, (object?)1), source.Parameters[0]);
+    }
+
     // The setter refused the severing the removal asked for, so the removal was not applied and the next save sees it again.
     [Fact]
     public async Task A_box_whose_setter_refused_its_removal_is_refused_again_when_saved_unchanged()
@@ -317,9 +377,10 @@ public sealed partial class FixupTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_passport_set_back_after_a_refused_save_leaves_both_passports_orphaned(bool refuserFirst)
+    public async Task A_passport_set_back_after_a_refused_save_keeps_it_and_orphans_the_other(bool refuserFirst)
     {
-        await using Rel.ShopContext context = OpenShop();
+        var source = new ScriptedSource();
+        await using Rel.ShopContext context = OpenShop(source);
         (Rel.Customer a, Rel.Customer b, Rel.Passport? p11, Rel.Passport? p12, Rel.Customer refuser) = Seed(
             context,
             refuserFirst,
@@ -333,9 +394,14 @@ public sealed partial class FixupTests
         a.Passport = p11;
 
         if (refuserFirst)
+        {
             AssertHeld(context, (p11!, a, 1), (p12!, b, 2));
-        else
-            Assert.Equal((EntityState.Deleted, EntityState.Deleted), (Detected(context, p11!), context.Entry(p12!).State));
+            return;
+        }
+        AssertHeld(context, (p11!, a, 1));
+        Assert.Equal((EntityState.Modified, (Rel.Passport?)null), (context.Entry(p12!).State, b.Passport));
+        await AssertDeletedBySaveAsync(context, source, p12!);
+        AssertHeld(context, (p11!, a, 1));
     }
 
     [Theory]
@@ -359,15 +425,13 @@ public sealed partial class FixupTests
         b.Passport = p12;
 
         if (refuserFirst)
-            AssertHeld(context, (p11!, a, 1), (p12!, b, 2));
-        else if (bFirst)
         {
-            Assert.Equal(EntityState.Deleted, Detected(context, p11!));
-            Assert.Equal((EntityState.Modified, 2), (context.Entry(p12!).State, p12!.CustomerId));
-            Assert.Equal((b, p12), (p12.Customer, b.Passport));
+            AssertHeld(context, (p11!, a, 1), (p12!, b, 2));
+            return;
         }
-        else
-            Assert.Equal((EntityState.Deleted, EntityState.Deleted), (Detected(context, p11!), context.Entry(p12!).State));
+        AssertHeld(context, (p11!, a, 1));
+        Assert.Equal((EntityState.Modified, 2), (context.Entry(p12!).State, p12!.CustomerId));
+        Assert.Equal((b, p12), (p12.Customer, b.Passport));
     }
 
     [Theory]
@@ -389,7 +453,9 @@ public sealed partial class FixupTests
         await RefuseAsync(context, refuser);
         a.Passport = null;
 
-        Assert.Equal(EntityState.Detached, Detected(context, fresh));
+        Assert.Equal(refuserFirst ? EntityState.Detached : EntityState.Added, Detected(context, fresh));
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Equal(EntityState.Detached, context.Entry(fresh).State);
     }
 
     [Theory]
@@ -411,11 +477,11 @@ public sealed partial class FixupTests
         await RefuseAsync(context, refuser);
         a.Passport = p11;
 
-        Assert.Equal(EntityState.Detached, Detected(context, fresh));
-        if (refuserFirst)
-            AssertHeld(context, (p11!, a, 1));
-        else
-            Assert.Equal(EntityState.Deleted, context.Entry(p11!).State);
+        Assert.Equal(refuserFirst ? EntityState.Detached : EntityState.Added, Detected(context, fresh));
+        AssertHeld(context, (p11!, a, 1));
+        Assert.Equal(0, await context.SaveChangesAsync());
+        Assert.Equal(EntityState.Detached, context.Entry(fresh).State);
+        AssertHeld(context, (p11!, a, 1));
     }
 
     [Theory]
@@ -423,7 +489,8 @@ public sealed partial class FixupTests
     [InlineData(true)]
     public async Task A_taken_passport_given_up_after_a_refused_save_is_orphaned(bool refuserFirst)
     {
-        await using Rel.ShopContext context = OpenShop();
+        var source = new ScriptedSource();
+        await using Rel.ShopContext context = OpenShop(source);
         (Rel.Customer a, Rel.Customer b, _, Rel.Passport? p12, Rel.Customer refuser) = Seed(
             context,
             refuserFirst,
@@ -437,9 +504,12 @@ public sealed partial class FixupTests
         a.Passport = null;
 
         if (refuserFirst)
+        {
             AssertHeld(context, (p12!, b, 2));
-        else
-            Assert.Equal(EntityState.Deleted, Detected(context, p12!));
+            return;
+        }
+        Assert.Equal(EntityState.Modified, Detected(context, p12!));
+        await AssertDeletedBySaveAsync(context, source, p12!);
     }
 
     [Theory]
@@ -447,7 +517,8 @@ public sealed partial class FixupTests
     [InlineData(true)]
     public async Task A_passports_customer_set_back_after_a_refused_save_ends_as_ef_cores_does(bool refuserFirst)
     {
-        await using Rel.ShopContext context = OpenShop();
+        var source = new ScriptedSource();
+        await using Rel.ShopContext context = OpenShop(source);
         (Rel.Customer a, Rel.Customer b, Rel.Passport? p11, Rel.Passport? p12, Rel.Customer refuser) = Seed(
             context,
             refuserFirst,
@@ -461,13 +532,28 @@ public sealed partial class FixupTests
         p12.Customer = b;
 
         if (refuserFirst)
-            AssertHeld(context, (p11!, a, 1), (p12, b, 2));
-        else
         {
-            Assert.Equal(EntityState.Deleted, Detected(context, p11!));
-            Assert.Equal((EntityState.Modified, 2), (context.Entry(p12).State, p12.CustomerId));
-            Assert.Equal((b, p12), (p12.Customer, b.Passport));
+            AssertHeld(context, (p11!, a, 1), (p12, b, 2));
+            return;
         }
+        Assert.Equal((EntityState.Unchanged, (Rel.Passport?)null), (Detected(context, p11!), a.Passport));
+        Assert.Equal((EntityState.Modified, 2), (context.Entry(p12).State, p12.CustomerId));
+        Assert.Equal((b, p12), (p12.Customer, b.Passport));
+        source.Enqueue(ScriptStep.Rows(new StatementResult(1), new StatementResult(1)), ScriptStep.Ok());
+        Assert.Equal(2, await context.SaveChangesAsync());
+        string[] writes =
+        [
+            .. source
+                .Sent.SelectMany(trip => trip)
+                .Where(sql =>
+                    sql.StartsWith("DELETE", StringComparison.Ordinal) || sql.StartsWith("UPDATE", StringComparison.Ordinal)
+                ),
+        ];
+        Assert.Equal(2, writes.Length);
+        Assert.Contains(writes, sql => sql.StartsWith("DELETE FROM \"Passport\"", StringComparison.Ordinal));
+        Assert.Contains(writes, sql => sql.StartsWith("UPDATE \"Passport\"", StringComparison.Ordinal));
+        Assert.Equal(EntityState.Detached, context.Entry(p11!).State);
+        Assert.Equal((EntityState.Unchanged, 2), (context.Entry(p12).State, p12.CustomerId));
     }
 
     [Fact]
@@ -569,7 +655,12 @@ public sealed partial class FixupTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
         passport.Customer = second;
 
-        Assert.Equal(EntityState.Deleted, Detected(context, order));
+        // The removal severed the order, which waits for the save.
+        Assert.Equal(EntityState.Unchanged, Detected(context, order));
+        Assert.Null(order.Customer);
+        Assert.DoesNotContain(order, first.Orders);
+        InternalEntry entry = context.StateManager.Find(order)!;
+        Assert.True(context.StateManager.Deletes.IsSevered(entry, entry.EntityType.ForeignKeys[0]));
         Assert.Same(second, profile.Customer);
     }
 
@@ -589,7 +680,20 @@ public sealed partial class FixupTests
         Assert.DoesNotContain(order, first.Orders);
     }
 
-    private static Rel.ShopContext OpenShop() => new(Scripted.Options<Rel.ShopContext>(new ScriptedSource()));
+    private static Rel.ShopContext OpenShop() => OpenShop(new ScriptedSource());
+
+    private static Rel.ShopContext OpenShop(ScriptedSource source) => new(Scripted.Options<Rel.ShopContext>(source));
+
+    // The save sends the one DELETE of the orphan, which leaves the tracker.
+    private static async Task AssertDeletedBySaveAsync<TEntity>(DbContext context, ScriptedSource source, TEntity orphan)
+        where TEntity : class
+    {
+        int sent = source.Sent.Count;
+        source.Enqueue(ScriptStep.Rows(new StatementResult(1)));
+        Assert.Equal(1, await context.SaveChangesAsync());
+        Assert.StartsWith("DELETE", Assert.Single(Assert.Single(source.Sent.Skip(sent))), StringComparison.Ordinal);
+        Assert.Equal(EntityState.Detached, context.Entry(orphan).State);
+    }
 
     private static Rel.BlogContext OpenBlog() => new(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
 
@@ -765,6 +869,22 @@ public sealed partial class FixupTests
         {
             modelBuilder.Entity<Crate>();
             modelBuilder.Entity<Box>();
+        }
+    }
+
+    // The crate's boxes as a required relationship with Cascade, its key still nullable.
+    public sealed class RequiredCrateContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Crate>();
+            modelBuilder
+                .Entity<Box>()
+                .HasOne(box => box.Crate)
+                .WithMany(crate => crate.Boxes)
+                .HasForeignKey(box => box.CrateId)
+                .IsRequired()
+                .OnDelete(Darkraise.Data.Metadata.DeleteBehavior.Cascade);
         }
     }
 

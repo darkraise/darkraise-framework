@@ -1,18 +1,12 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Container;
 using Darkraise.Imaging.Metadata.Exif;
 using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Metadata.Containers;
-
-// One top-level box of a JPEG XL container.
-internal readonly record struct JxlBox(uint Type, long Offset, long HeaderSize, long Size)
-{
-    public long PayloadOffset => Offset + HeaderSize;
-
-    public long PayloadSize => Size - HeaderSize;
-}
 
 // The walk result: the boxes (none for a bare codestream) and the codestream header, null when it did not parse.
 internal sealed record JxlScan(bool Bare, IReadOnlyList<JxlBox> Boxes, JxlHeaderInfo? Header);
@@ -22,17 +16,16 @@ internal sealed record JxlScan(bool Bare, IReadOnlyList<JxlBox> Boxes, JxlHeader
 // header is decoded from a prefix of the codestream, grown only while the header runs past it.
 internal sealed class JxlContainer : IMetadataContainer
 {
-    private const uint Exif = 0x45786966; // Exif
-    private const uint Xml = 0x786D6C20; // xml
-    private const uint Brob = 0x62726F62; // brob
-    private const uint Jxlc = 0x6A786C63; // jxlc
-    private const uint Jxlp = 0x6A786C70; // jxlp
-    private const uint Jbrd = 0x6A627264; // jbrd
-    private const uint Jxli = 0x6A786C69; // jxli
-    private const uint Ftyp = 0x66747970; // ftyp
+    private const uint Exif = JxlBoxes.Exif;
+    private const uint Xml = JxlBoxes.Xml;
+    private const uint Brob = JxlBoxes.Brob;
+    private const uint Jxlc = JxlBoxes.Jxlc;
+    private const uint Jxlp = JxlBoxes.Jxlp;
+    private const uint Jbrd = JxlBoxes.Jbrd;
+    private const uint Jxli = JxlBoxes.Jxli;
+    private const uint Ftyp = JxlBoxes.Ftyp;
 
-    private static ReadOnlySpan<byte> Signature =>
-        [0, 0, 0, 12, (byte)'J', (byte)'X', (byte)'L', (byte)' ', 0x0D, 0x0A, 0x87, 0x0A];
+    private static ReadOnlySpan<byte> Signature => JxlBoxes.Signature;
 
     // ftyp: major brand "jxl ", minor version 0, compatible brand "jxl " (ISO/IEC 18181-2 §9.1).
     private static ReadOnlySpan<byte> FileType =>
@@ -45,7 +38,7 @@ internal sealed class JxlContainer : IMetadataContainer
         var collector = new BlockCollector(source, options, cancellationToken);
         Span<byte> start = stackalloc byte[12];
         int read = source.ReadAt(0, start);
-        if (read >= 2 && start[0] == 0xFF && start[1] == 0x0A)
+        if (JxlBoxes.IsBareCodestream(start[..read]))
         {
             var header = ReadHeader(collector, options.Limits, [(0, source.Length)], 0, source.Length);
             SetOrientation(collector, header);
@@ -59,25 +52,15 @@ internal sealed class JxlContainer : IMetadataContainer
             );
         }
 
-        var boxes = Walk(source, collector, options.Limits, cancellationToken);
-        var parts = new List<(long Start, long Length)>();
-        JxlBox? first = null;
-        foreach (var box in boxes)
-        {
-            if (box.Type == Jxlc && parts.Count == 0)
-            {
-                parts.Add((box.PayloadOffset, box.PayloadSize));
-                first = box;
-                break;
-            }
-
-            if (box.Type == Jxlp && box.PayloadSize >= 4)
-            {
-                parts.Add((box.PayloadOffset + 4, box.PayloadSize - 4));
-                first ??= box;
-            }
-        }
-
+        // A box that does not fit ends the walk with a Container warning in a lenient read.
+        var boxes = JxlBoxes.Walk(
+            source,
+            options.Limits.ToJxl(),
+            box => Collect(collector, options.Limits, box),
+            collector.ContainerFailure,
+            cancellationToken
+        );
+        var parts = JxlBoxes.CodestreamParts(boxes, out JxlBox? first);
         JxlHeaderInfo? info = first is { } at ? ReadHeader(collector, options.Limits, parts, at.Offset, at.Size) : null;
         SetOrientation(collector, info);
         return collector.Scan(Id, new JxlScan(false, boxes, info));
@@ -368,86 +351,6 @@ internal sealed class JxlContainer : IMetadataContainer
     // The re-encoded codestream header, and where the source's codestream continues: its first frame.
     private readonly record struct Header(byte[] Prefix, long Rest);
 
-    // The boxes after the signature; a box that does not fit ends the walk with a Container warning in a lenient read.
-    private static List<JxlBox> Walk(
-        IByteSource source,
-        BlockCollector collector,
-        MetadataLimits limits,
-        CancellationToken cancellationToken
-    )
-    {
-        var boxes = new List<JxlBox>();
-        Span<byte> header = stackalloc byte[16];
-        long length = source.Length;
-        long position = 12;
-        while (position < length)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (boxes.Count >= limits.MaxBoxes)
-            {
-                throw new ImageLimitExceededException(
-                    $"The JPEG XL box at {position} would be box {boxes.Count + 1}, over the MaxBoxes limit of {limits.MaxBoxes}."
-                );
-            }
-
-            JxlBox box;
-            try
-            {
-                box = ReadBox(source, header, position, length);
-            }
-            catch (MalformedFileException e)
-            {
-                collector.ContainerFailure(position, e);
-                break;
-            }
-
-            boxes.Add(box);
-            Collect(collector, limits, box);
-            position += box.Size;
-        }
-
-        return boxes;
-    }
-
-    private static JxlBox ReadBox(IByteSource source, Span<byte> header, long position, long length)
-    {
-        long available = length - position;
-        if (available < 8 || source.ReadAt(position, header[..8]) != 8)
-        {
-            throw new MalformedFileException($"The JPEG XL box header at {position} needs 8 bytes, {available} available.");
-        }
-
-        long size = BinaryPrimitives.ReadUInt32BigEndian(header);
-        uint type = BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
-        long headerSize = 8;
-        if (size == 1)
-        {
-            if (available < 16 || source.ReadAt(position + 8, header[8..16]) != 8)
-            {
-                throw new MalformedFileException(
-                    $"The JPEG XL box at {position} declares a 16-byte header, {available} available."
-                );
-            }
-
-            ulong large = BinaryPrimitives.ReadUInt64BigEndian(header[8..]);
-            size = large > long.MaxValue ? long.MaxValue : (long)large;
-            headerSize = 16;
-        }
-        else if (size == 0)
-        {
-            size = available;
-        }
-
-        if (size < headerSize || size > available)
-        {
-            throw new MalformedFileException(
-                $"The JPEG XL box at {position} declares {size} bytes, {available} available after a {headerSize}-byte header."
-            );
-        }
-
-        return new JxlBox(type, position, headerSize, size);
-    }
-
     private static void Collect(BlockCollector collector, MetadataLimits limits, JxlBox box)
     {
         switch (box.Type)
@@ -636,7 +539,7 @@ internal sealed class JxlContainer : IMetadataContainer
         JxlHeaderInfo info;
         try
         {
-            info = JxlHeader.Read(cap, (at, destination) => Fetch(collector, parts, at, destination), limits);
+            info = JxlHeader.Read(cap, (at, destination) => Fetch(collector, parts, at, destination), limits.ToJxl());
         }
         catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
         {

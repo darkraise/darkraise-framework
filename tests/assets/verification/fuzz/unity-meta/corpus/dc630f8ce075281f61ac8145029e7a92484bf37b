@@ -1,0 +1,9 @@
+%it
+Material:
+ lo
+  m_SavedProperties:
+    m_Floats:
+    - lic: 0.
+    - _mSo: 0.
+    - _Mlic: .6
+    - Sme: 0.8

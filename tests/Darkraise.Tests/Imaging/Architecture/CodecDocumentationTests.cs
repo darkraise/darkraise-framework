@@ -8,6 +8,7 @@ using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
@@ -54,6 +55,7 @@ public sealed class CodecDocumentationTests
     [Theory]
     [InlineData("## Codecs", "codecs")]
     [InlineData("## JPEG", "jpeg")]
+    [InlineData("## JPEG XL", "jpeg-xl")]
     [InlineData("## PNG", "png")]
     [InlineData("## GIF", "gif")]
     [InlineData("## DDS", "dds")]
@@ -102,6 +104,32 @@ public sealed class CodecDocumentationTests
                 buffer.GetRow(0, y)[..(buffer.Width * 4)].SequenceEqual(decoded.GetRow(0, y)[..(decoded.Width * 4)]),
                 $"row {y} differs"
             );
+    }
+
+    [Fact]
+    public void ReadmeJpegXlSample()
+    {
+        var (corpus, row) = JxlCorpus.Find("jbrd-icc");
+        byte[] jxl = corpus.Read(row, "input.jxl").Data!;
+        // README:jpeg-xl
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using IByteSource source = ByteSource.FromMemory(jxl);
+        using var sink = new BufferSink();
+        ImageInfo info = registry.Decode(source, new DecodeRequest(), sink);
+        using PixelBuffer image = sink.TakeBuffer();
+
+        var codec = new JpegXlCodec();
+        JpegXlInfo details = codec.ReadInfo(source, DecodeLimits.Default, CancellationToken.None);
+        using var jpeg = new MemoryStream();
+        bool rebuilt =
+            details.HasJpegReconstruction && codec.TryReconstructJpeg(source, jpeg, DecodeLimits.Default, CancellationToken.None);
+        // README:end
+
+        Assert.Equal("jxl", info.FormatId);
+        Assert.Equal((info.Width, info.Height), (image.Width, image.Height));
+        Assert.NotNull(info.IccProfile);
+        Assert.True(rebuilt);
+        Assert.Equal(corpus.Read(row, "reconstructed.jpg").Data!, jpeg.ToArray());
     }
 
     [Fact]

@@ -172,9 +172,10 @@ members from a runtime `Type` under NativeAOT ([`EntityTypeBuilder<TEntity>`](#m
 
 **Delete behaviours.** `DeleteBehavior` is `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's seven values in
 EF Core's order, its defaults, its table for tracked entities and Npgsql's referential actions; `CascadeDeleteTiming`
-and `DeleteOrphansTiming` are always `Immediate`, and `DeleteBehavior` cannot be set by an attribute; an orphan
-deleted by severing stays `Deleted` when a navigation takes it in again, where EF Core mostly brings it back
-([`ChangeTracker`](#microsoftentityframeworkcorechangetrackingchangetracker)).
+is always `Immediate` and `DeleteOrphansTiming` always `OnSaveChanges`, and `DeleteBehavior` cannot be set by an
+attribute. An orphan waits for the save in the state it had, where EF Core reads it `Modified`; one the application
+then removes, or a save deletes before it fails, stays `Deleted` (an `Added` one is detached) when a navigation takes it in again, where EF Core
+brings it back ([`ChangeTracker`](#microsoftentityframeworkcorechangetrackingchangetracker)).
 
 **Keys and keyless types.** The principal key is always the primary key: there is no `HasPrincipalKey` and no
 alternate key. A keyless entity type takes no navigation, as principal or dependent, where EF Core allows a keyless
@@ -563,7 +564,7 @@ first read fails (error 3952). An update conflict (3960) ends the transaction an
 | `Clear` | unsupported | - | use a new context per unit of work |
 | `Context` | unsupported | - | |
 | `DebugView` | unsupported | - | |
-| `DeleteOrphansTiming` | unsupported | - | orphan deletion happens at once, as EF Core's default `Immediate`; not configurable |
+| `DeleteOrphansTiming` | unsupported | - | orphans are deleted at the save, as with EF Core's `OnSaveChanges`, not at once as its default `Immediate` does; not configurable. So a one-to-one dependent taken from another principal and set back keeps its row and the taken one is deleted at the save, where `Immediate` deletes both. Unlike `OnSaveChanges`: a required relationship's nullable key set to null, detected and set back keeps the row, where EF Core deletes it; an orphan then removed with `Remove`, or deleted by a save that failed afterwards, stays deleted when put back, where EF Core keeps the row; an orphan reads in the state it had, not `Modified`, so put back under the same principal it sends no `UPDATE`; an `Added` orphan keeps its key until the save, so another entity with that key is refused |
 | `DetectChanges` | unsupported | - | |
 | `DetectedAllChanges` | unsupported | - | |
 | `DetectedEntityChanges` | unsupported | - | |

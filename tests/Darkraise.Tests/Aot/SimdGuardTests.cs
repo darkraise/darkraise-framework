@@ -27,6 +27,29 @@ public sealed class SimdGuardTests
         "op_UnaryNegation",
     ];
 
+    // The JPEG XL kernels' lanes, reached the same way.
+    private static readonly string[] JxlLaneMembers =
+    [
+        "Abs",
+        "CopySign",
+        "Floor",
+        "IfLess",
+        "IfLessOrEqual",
+        "Load",
+        "Mantissa",
+        "Max",
+        "Min",
+        "MulAdd",
+        "PowerOfTwo",
+        "Splat",
+        "Sqrt",
+        "Store",
+        "op_Addition",
+        "op_Division",
+        "op_Multiply",
+        "op_Subtraction",
+    ];
+
     private static readonly Dictionary<string, string> Allowlist = new Dictionary<string, string>
     {
         ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
@@ -38,6 +61,16 @@ public sealed class SimdGuardTests
                     KeyValuePair.Create(
                         key,
                         "an AV1 transform lane; simd ForwardTransform.Apply and InverseTransform.AddTo run it at every width"
+                    )
+                )
+        )
+        .Concat(
+            JxlLaneMembers
+                .SelectMany(m => new[] { $"JxlLane128.{m}", $"JxlLane256.{m}" })
+                .Select(key =>
+                    KeyValuePair.Create(
+                        key,
+                        "a JPEG XL lane; the simd checks of SimdChecks.JpegXl run every kernel at every width"
                     )
                 )
         )
@@ -59,6 +92,7 @@ public sealed class SimdGuardTests
         ["YCbCrMatrix.Vector256Path"] = "YCbCrMatrix.Vector128Path",
     }
         .Concat(AvifLaneMembers.Select(m => KeyValuePair.Create($"Vector256Lane.{m}", $"Vector128Lane.{m}")))
+        .Concat(JxlLaneMembers.Select(m => KeyValuePair.Create($"JxlLane256.{m}", $"JxlLane128.{m}")))
         .ToDictionary();
 
     private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins.ToDictionary(
@@ -83,6 +117,7 @@ public sealed class SimdGuardTests
         Assert.Contains(uses, u => u.Key == "JpegIdct.Islow8x8V128");
         Assert.Contains(uses, u => u.Key == "CompositeKernels.OverNormal8");
         Assert.Contains(uses, u => u.Key == "SpatialKernels.B3Smooth");
+        Assert.Contains(uses, u => u.Key == "JxlYCbCrStage.Convert" && u.Above128 && u.Has128);
     }
 
     [Fact]
@@ -110,6 +145,11 @@ public sealed class SimdGuardTests
                 Checked(),
                 new Dictionary<string, string> { ["X86Only.Add"] = "r" }
             )
+        );
+
+        Assert.Equal(
+            ["LaneOnly: references a vector above 128 bits but no Vector128<T>", "LaneOnly.Run: no SIMD check names this method"],
+            SimdGuard.Problems(SimdGuard.Inventory([typeof(LaneOnly)]), Checked(), Allowlist)
         );
 
         IReadOnlySet<string> wide = Checked("simd Wide.Run");
@@ -163,6 +203,12 @@ internal static class WideOnly
 internal static class X86Only
 {
     internal static Vector128<float> Add(Vector128<float> a, Vector128<float> b) => Sse41.Add(a, b);
+}
+
+// A dispatcher that names only a JPEG XL lane, as one that instantiates a generic kernel with it does.
+internal static class LaneOnly
+{
+    internal static Darkraise.Imaging.Codecs.JpegXl.Simd.JxlLane256 Run(Darkraise.Imaging.Codecs.JpegXl.Simd.JxlLane256 v) => v;
 }
 
 internal static class Unchecked

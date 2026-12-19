@@ -93,7 +93,8 @@ internal sealed class AvifPushSession : IPushEncodeSession
                 exif,
                 metadata?.Xmp,
                 metadata?.IccProfile,
-                _ct
+                _ct,
+                _orientation
             );
             _output.Write(result.File);
             if (_keepReconstructions)
@@ -122,7 +123,8 @@ internal sealed class AvifPushSession : IPushEncodeSession
                 metadata?.IccProfile,
                 nclx,
                 _durations,
-                _options.LoopCount
+                _options.LoopCount,
+                _orientation
             );
             return;
         }
@@ -137,7 +139,8 @@ internal sealed class AvifPushSession : IPushEncodeSession
             metadata?.IccProfile,
             nclx,
             _durations,
-            _options.LoopCount
+            _options.LoopCount,
+            _orientation
         );
         file.WriteTo(_output);
         Result = new AvifEncodeResult(file.ToArray(), _colourReconstructions, alpha is null ? null : _alphaReconstructions);

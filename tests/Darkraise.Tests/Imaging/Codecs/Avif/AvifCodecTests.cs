@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Container;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Codecs.Heif;
 using Darkraise.IO;
 using Xunit;
 
@@ -11,35 +12,37 @@ namespace Darkraise.Imaging.Tests.Codecs.Avif;
 public sealed class AvifCodecTests
 {
     [Fact]
-    public void Registered_encode_only()
+    public void Registered_for_decode_and_encode()
     {
         CodecRegistry registry = CodecRegistry.CreateDefault();
 
         var codec = Assert.IsType<AvifCodec>(registry.Find("avif", CodecCapabilities.Encode));
-        Assert.Equal(CodecCapabilities.Encode | CodecCapabilities.MultiFrameEncode, codec.Capabilities);
-        Assert.Null(registry.Find("avif", CodecCapabilities.Decode));
+        Assert.Same(codec, registry.Find("avif", CodecCapabilities.Decode));
+        Assert.Equal(
+            CodecCapabilities.Decode
+                | CodecCapabilities.MultiFrameDecode
+                | CodecCapabilities.Encode
+                | CodecCapabilities.MultiFrameEncode,
+            codec.Capabilities
+        );
         Assert.Equal(
             [PixelFormat.Gray8, PixelFormat.Gray16, PixelFormat.Rgb8, PixelFormat.Rgba8, PixelFormat.Rgb16, PixelFormat.Rgba16],
             codec.EncodeFormats
         );
         Assert.Equal(32, codec.SniffLength);
 
-        // A still in the layout avifenc writes: the brands and boxes of libavif 1.4.2.
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgb8);
+        image.GetPlane(0).Span.Fill(0x80);
         using var file = new MemoryStream();
-        AvifStillWriter.Write(
-            file,
-            new AvifItem([0x12, 0x00], [0x81, 0x00, 0x0C, 0x00], new SizeI(8, 8), 8, 3),
-            null,
-            null,
-            null,
-            null,
-            new AvifColourBox(1, 13, 6, true)
-        );
+        registry.Encode("avif", [new EncodeFrame(image)], file, new AvifEncoderOptions { Speed = 9 });
         using IByteSource source = ByteSource.FromMemory(file.ToArray());
-        Assert.Null(registry.Detect(source));
+        Assert.Equal("avif", registry.Detect(source)?.Id);
+        ImageInfo info = registry.Identify(source);
+        Assert.Equal((24, 16, 1), (info.Width, info.Height, info.FrameCount));
         using var sink = new BufferSink();
-        Assert.Throws<CodecUnavailableException>(() => registry.Decode(source, new DecodeRequest(), sink));
-        Assert.Throws<NotSupportedException>(() => codec.Identify(source, DecodeLimits.Default, CancellationToken.None));
+        registry.Decode(source, new DecodeRequest(), sink);
+        using PixelBuffer decoded = sink.TakeBuffer();
+        Assert.Equal((24, 16, PixelFormat.Rgb8), (decoded.Width, decoded.Height, decoded.Format));
         Assert.True(codec.Sniff(file.ToArray().AsSpan(0, 32)));
 
         Assert.True(codec.Sniff(Ftyp("avif", "mif1", "miaf")));
@@ -51,6 +54,132 @@ public sealed class AvifCodecTests
         Assert.False(codec.Sniff(Ftyp("avif").AsSpan(0, 11)));
         Assert.False(codec.Sniff("\0\0\0\x14ftzpavif\0\0\0\0avif"u8));
     }
+
+    // Decision 4: the encoder writes the frame's orientation as irot and imir (libavif's exif.c table), which the
+    // decoder reports as the orientation it read, never applying it.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Orientation_round_trips_through_irot_and_imir(int orientation)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgba8);
+        image.GetPlane(0).Span.Fill(0xC0);
+        image.Orientation = orientation;
+        var codec = new AvifCodec();
+        using var file = new MemoryStream();
+        codec.Encode([new EncodeFrame(image)], file, new AvifEncoderOptions { Speed = 9 }, CancellationToken.None);
+        byte[] bytes = file.ToArray();
+
+        Assert.Equal(orientation is 1, IndexOf(bytes, "irot"u8) < 0 && IndexOf(bytes, "imir"u8) < 0);
+        using IByteSource source = ByteSource.FromMemory(bytes);
+        ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal(orientation, info.Orientation);
+        Assert.Equal((24, 16), (info.Width, info.Height));
+        using var sink = new BufferSink();
+        ImageInfo decodedInfo = codec.Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        Assert.Equal(orientation, decodedInfo.Orientation);
+        using PixelBuffer decoded = sink.TakeBuffer();
+        Assert.Equal((24, 16), (decoded.Width, decoded.Height));
+    }
+
+    // Decision 4 writes irot and imir into a sequence's sample entry too; the track path reads them back from there.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void Sequence_orientation_round_trips_through_the_sample_entry(int orientation)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgba8);
+        image.GetPlane(0).Span.Fill(0xC0);
+        image.Orientation = orientation;
+        var codec = new AvifCodec();
+        using var file = new MemoryStream();
+        codec.Encode(
+            [new EncodeFrame(image, TimeSpan.FromMilliseconds(100)), new EncodeFrame(image, TimeSpan.FromMilliseconds(100))],
+            file,
+            new AvifEncoderOptions { Speed = 9 },
+            CancellationToken.None
+        );
+        using IByteSource source = ByteSource.FromMemory(file.ToArray());
+
+        ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal(2, info.FrameCount);
+        Assert.Equal(orientation, info.Orientation);
+        using var sink = new BufferSink();
+        ImageInfo decodedInfo = codec.Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        Assert.Equal(orientation, decodedInfo.Orientation);
+        using PixelBuffer decoded = sink.TakeBuffer();
+        Assert.Equal((24, 16), (decoded.Width, decoded.Height));
+    }
+
+    // A clap in the sample entry crops a sequence as one on an item crops a still: every frame is the uncropped frame's
+    // clean aperture, here 18x10 moved one pixel right and one up from the centre of 24x16, so at (4, 2).
+    [Fact]
+    public void A_sample_entry_clap_crops_every_frame()
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgb8);
+        for (int y = 0; y < 16; y++)
+        {
+            Span<byte> row = image.GetRow(0, y);
+            for (int x = 0; x < 24; x++)
+                row.Slice(3 * x, 3).CopyTo([(byte)(x * 10), (byte)(y * 15), (byte)(255 - (x * y))]);
+        }
+
+        var codec = new AvifCodec();
+        using var encoded = new MemoryStream();
+        codec.Encode(
+            [new EncodeFrame(image, TimeSpan.FromMilliseconds(100)), new EncodeFrame(image, TimeSpan.FromMilliseconds(100))],
+            encoded,
+            new AvifEncoderOptions { Speed = 9 },
+            CancellationToken.None
+        );
+        byte[] plain = encoded.ToArray();
+        byte[] cropped = IsoEdit.InsertInSampleEntry(plain, HeifTestFile.Clap(18, 1, 10, 1, 1, 1, -1, 1).Box);
+
+        using IByteSource croppedSource = ByteSource.FromMemory(cropped);
+        ImageInfo info = codec.Identify(croppedSource, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal((18, 10, 2), (info.Width, info.Height, info.FrameCount));
+        var whole = new FrameBuffers();
+        codec.DecodeFrames(ByteSource.FromMemory(plain), new DecodeRequest(), whole, CancellationToken.None);
+        var clean = new FrameBuffers();
+        codec.DecodeFrames(croppedSource, new DecodeRequest(), clean, CancellationToken.None);
+        Assert.Equal(2, clean.Sinks.Count);
+        for (int frame = 0; frame < 2; frame++)
+        {
+            using PixelBuffer full = whole.Sinks[frame].TakeBuffer();
+            using PixelBuffer part = clean.Sinks[frame].TakeBuffer();
+            Assert.Equal((18, 10, full.Format), (part.Width, part.Height, part.Format));
+            int pixel = full.Format.BytesPerPixel(0);
+            for (int y = 0; y < 10; y++)
+            {
+                Assert.True(
+                    part.GetRow(0, y).SequenceEqual(full.GetRow(0, y + 2).Slice(4 * pixel, 18 * pixel)),
+                    $"frame {frame} row {y} is not the uncropped frame's row {y + 2} from column 4"
+                );
+            }
+        }
+    }
+
+    private sealed class FrameBuffers : IFrameSink
+    {
+        public List<BufferSink> Sinks { get; } = [];
+
+        public IPixelSink? BeginFrame(int index, TimeSpan delay)
+        {
+            var sink = new BufferSink();
+            Sinks.Add(sink);
+            return sink;
+        }
+    }
+
+    private static int IndexOf(byte[] data, ReadOnlySpan<byte> type) => data.AsSpan().IndexOf(type);
 
     [Fact]
     public void Brands_past_the_box_are_not_read()

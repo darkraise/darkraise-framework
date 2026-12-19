@@ -1,8 +1,0 @@
-
-Material:
-  _EMISSION
-  m_SavedProperties:
-    {x:": 0}
-    -  m_Fs:
-    - _etallc: 0.3
-    - _a: 

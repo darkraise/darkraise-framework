@@ -1,0 +1,172 @@
+===== DeleteOrphansTiming = Immediate
+-- S1 order removed from its collection, detected, put back
+   after remove+detect: Order10:D c1
+   after put back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S2 order removed, detected, added to the other customer
+   after remove+detect: Order10:D c1
+   after add to 2+detect: Order10:M c2
+   before save: Order10:M c2
+   saved; after: (all Unchanged)
+   rows: orders[10:c2,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S3 order.Customer = null, detected, set back
+   after null+detect: Order10:D c1
+   after set back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S4 one-to-one: a.Passport = new, detected, set 11 back
+   after new+detect: Passport11:D c1 Passport13:A c1
+   after set back+detect: Passport11:D c1
+   before save: Passport11:D c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[12:c2] boxes[5:k1]
+-- S5 one-to-one: a.Passport = p12 (b's), detected, set 11 back
+   after move+detect: Passport11:D c1 Passport12:M c1
+   after set back+detect: Passport11:D c1 Passport12:D c1
+   before save: Passport11:D c1 Passport12:D c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[] boxes[5:k1]
+-- S6 nullable key of a required relationship set null, detected, set back
+   after null+detect: Box5:D knull
+   after set back+detect: Box5:D k1
+   before save: Box5:D k1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[]
+-- S7 orphan with children, saved as orphan
+   after remove+detect: Line100:D o10 Line101:D o10 Order10:D c1
+   before save: Line100:D o10 Line101:D o10 Order10:D c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[11:c1,12:c2] boxes[5:k1]
+-- S8 orphan, then Remove(order), then put back
+   after explicit Remove: Order10:D c1
+   after put back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S9 new order added, detected, removed, detected, put back
+   after add+detect: Order30:A c1
+   after remove+detect: (all Unchanged)
+   after put back+detect: Order30:A c1
+   before save: Order30:A c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2,30:c1] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S10 new order added, detected, removed: saved
+   after remove+detect: (all Unchanged)
+   before save: (all Unchanged)
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S11 orphan, State = Unchanged
+   after State=Unchanged: (all Unchanged)
+   before save: (all Unchanged)
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S12 orphan, a failing save, then put back and saved again
+   first save failed: SQLite Error 19: 'no'.: Order10:D c1
+   after put back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S13 orphan read through Entry(order).Property(CustomerId)
+   state Deleted, CustomerId 1, IsModified False, o.Customer null: Order10:D c1
+   before save: Order10:D c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[11:c1,12:c2] boxes[5:k1]
+-- S14 orphan, its principal deleted, then save
+   after principal Remove: Customer1:D Line100:D o10 Line101:D o10 Order10:D c1 Passport11:D c1
+   before save: Customer1:D Line100:D o10 Line101:D o10 Order10:D c1 Passport11:D c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[12:c2] boxes[5:k1]
+-- S15 orphan, query reads the same row again
+   query got 1 order(s), same instance True: Order10:D c1
+   before save: Order10:D c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[11:c1,12:c2] boxes[5:k1]
+===== DeleteOrphansTiming = OnSaveChanges
+-- S1 order removed from its collection, detected, put back
+   after remove+detect: Order10:M c1
+   after put back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S2 order removed, detected, added to the other customer
+   after remove+detect: Order10:M c1
+   after add to 2+detect: Order10:M c2
+   before save: Order10:M c2
+   saved; after: (all Unchanged)
+   rows: orders[10:c2,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S3 order.Customer = null, detected, set back
+   after null+detect: Order10:M c1
+   after set back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S4 one-to-one: a.Passport = new, detected, set 11 back
+   after new+detect: Passport11:M c1 Passport13:A c1
+   after set back+detect: Passport11:M c1 Passport13:A c1
+   before save: Passport11:M c1 Passport13:A c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S5 one-to-one: a.Passport = p12 (b's), detected, set 11 back
+   after move+detect: Passport11:M c1 Passport12:M c1
+   after set back+detect: Passport11:M c1 Passport12:M c1
+   before save: Passport11:M c1 Passport12:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1] boxes[5:k1]
+-- S6 nullable key of a required relationship set null, detected, set back
+   after null+detect: Box5:M knull
+   after set back+detect: Box5:M k1
+   before save: Box5:M k1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[]
+-- S7 orphan with children, saved as orphan
+   after remove+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[11:c1,12:c2] boxes[5:k1]
+-- S8 orphan, then Remove(order), then put back
+   after explicit Remove: Order10:D c1
+   after put back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S9 new order added, detected, removed, detected, put back
+   after add+detect: Order30:A c1
+   after remove+detect: Order30:A c1
+   after put back+detect: Order30:A c1
+   before save: Order30:A c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2,30:c1] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S10 new order added, detected, removed: saved
+   after remove+detect: Order30:A c1
+   before save: Order30:A c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S11 orphan, State = Unchanged
+   after State=Unchanged: (all Unchanged)
+   before save: (all Unchanged)
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S12 orphan, a failing save, then put back and saved again
+   first save failed: SQLite Error 19: 'no'.: Order10:D c1
+   after put back+detect: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[10:c1,20:c2] lines[100:o10,101:o10] passports[11:c1,12:c2] boxes[5:k1]
+-- S13 orphan read through Entry(order).Property(CustomerId)
+   state Modified, CustomerId 1, IsModified True, o.Customer null: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[11:c1,12:c2] boxes[5:k1]
+-- S14 orphan, its principal deleted, then save
+   after principal Remove: Customer1:D Order10:M c1 Passport11:D c1
+   before save: Customer1:D Order10:M c1 Passport11:D c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[12:c2] boxes[5:k1]
+-- S15 orphan, query reads the same row again
+   query got 1 order(s), same instance True: Order10:M c1
+   before save: Order10:M c1
+   saved; after: (all Unchanged)
+   rows: orders[20:c2] lines[] passports[11:c1,12:c2] boxes[5:k1]

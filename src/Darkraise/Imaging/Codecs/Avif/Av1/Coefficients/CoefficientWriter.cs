@@ -80,7 +80,7 @@ internal static class CoefficientWriter
 
     private static readonly byte[] EobToPosLarge = [6, 7, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 11];
 
-    private static readonly short[] EobGroupStart = [0, 1, 2, 3, 5, 9, 17, 33, 65, 129, 257, 513];
+    internal static readonly short[] EobGroupStart = [0, 1, 2, 3, 5, 9, 17, 33, 65, 129, 257, 513];
 
     internal static readonly byte[] EobOffsetBits = [0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 

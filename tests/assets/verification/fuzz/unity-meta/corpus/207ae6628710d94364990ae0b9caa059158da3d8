@@ -1,0 +1,388 @@
+%YAML 1.1
+%TAG !u! tag:unity8d.com,2011:
+--- !u!21 &2100000
+Material:
+  serialder: {fileID: 4800000, 1 SION
+  m_SavedProperties:
+    serializ: 0.3
+        m_Offm_ShaderKeywords: oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Col   16
+        widht:rbd oer: 16
+        height      width: 1   rect:
+        serializedVersi
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BaseMaffset: othness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi- _EmisumpMap:
+       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+     0 oothness: 0.8
+    m_Colo$rs:
+    - _BaseCo    m_TexEnvs:
+    Map:
+        m_Texture: {fileID: 0}
+       oothness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+
+    m_Colors:   m_TexEnvs:
+    Map:
+        m_Texture: {fileID: 0}
+       oothness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+   m_Colors:
+    - _BaseCo    m_TexEn       othness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    -:
+    Map:
+        m_Texture: {fileID: 0}
+       ooporter:8
+    m_Dolorsrect: - _BaseCo    m_TexEnv&:
+      - _Emi- _EmissionCedVersion: 3
+    m_;TexEnvs:
+    - _BasID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture:ors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_rter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - a_MaseBp:
+        - _Emi- _EmisumpMap:
+       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_T  Envs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnv{:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo s:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+      
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BaseMaffset: othness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi-sEimum _pMap:
+       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_ColoCo    m_TexEnv&:
+    - _BaseMap:
+
+    m_Colors:   m_TexEnvs:
+    Map:
+        m_TexturativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+   m_Colors:
+    - _BaseCo    m_TexEn       othness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D:  }
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    Map:
+        m_Texture: {fileID: 0}
+       ooporter:8
+    m_Dolorsrect: - _BaseCo    m_TexEnv&:
+      - _Emi- _EmissionCedVersion: 3
+    m_;TexEnvs:
+    - _BasID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture:ors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_rter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi- _EmisumpMap:
+       m _Texture: {fileID: 0}
+       oothness :0.8
+    m_Colors:
+    - _BaseCo    m_T  Envs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo s:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+      
+    - _BaseÚ    m_XexEnvs:
+    - _B1seMap:
+        z: {x:  oothness: 0.8
+    m_Colors:
+    - _BaseCo - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BaseMaffset: othness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi-sEimum _pMap:
+       m _Texture: {fileID: 0}
+       oothnesspMap:
+       m _Textur _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    Map:
+        m_Texture: {fileID: 0}
+       ooporter:8
+    m_Dolorsrect: - _BaseCo    m_TexEnv&:
+      - _Emi- _EmissionCedVersion: 3
+    m_;TexEnvs:
+    - _BasID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture:ors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_rter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - a_       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_T  Envs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo s:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+      
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BaseMaffset: othness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi-sEimum _pMap:
+       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_ColoCo    m_TexEnv&:
+    - _BaseMap:
+
+    m_Colors:   m_TexEnvs:
+    Map:
+        m_TexturativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+   m_Colors:
+    - _BaseCo    m_TexEn       othness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D:  }
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    Map:
+        m_Texture: {fileID: 0}
+       ooporter:8
+    m_Dolorsrect: - _BaseCo    m_TexEnv&:
+      - _Emi- _EmissionCedVersion: 3
+    m_;TexEnvs:
+    - _BasID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture:ors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_rter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi- _EmisumpMap:
+       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_T  Envs:
+    - _Basess: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo s:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+      
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BaseMaffset: othness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi-sEimum _pMap:
+       m _Texture: {fileID: 0}
+       oothnesspMap:
+       m _Texture: {fileI    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _Evs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture: {fileI    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionC 0, g: 0.5, b[]

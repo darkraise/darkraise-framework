@@ -28,6 +28,9 @@ public class ApplicationConfiguration
     /// <summary>Initial UI density axis — scales spacing, control heights, paddings and font sizes.</summary>
     public Density Density { get; set; } = Density.Comfortable;
 
+    /// <summary>Initial selection tint — the hue of the selected row's fill (accent or neutral grey).</summary>
+    public SelectionTint SelectionTint { get; set; } = SelectionTint.Accent;
+
     /// <summary>Initial visual preset. A saved theme, when <see cref="PersistTheme"/> is on, wins over it.</summary>
     public ThemePreset Preset { get; set; } = ThemePreset.Default;
 

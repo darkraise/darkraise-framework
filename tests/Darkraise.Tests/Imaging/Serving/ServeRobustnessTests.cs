@@ -227,14 +227,12 @@ public sealed class ServeRobustnessTests
     }
 
     [Theory]
-    [InlineData("avif", typeof(CodecUnavailableException))]
     [InlineData("tiff", typeof(CodecUnavailableException))]
     [InlineData("random", typeof(UnsupportedFormatException))]
     public void Unsupported_sources(string kind, Type expected)
     {
         byte[] file = kind switch
         {
-            "avif" => [0, 0, 0, 0x1C, .. "ftypavif"u8, 0, 0, 0, 0, .. "avifmif1miaf"u8],
             "tiff" => [.. "II*\0"u8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             _ => RandomBytes(64),
         };

@@ -7,6 +7,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
+  button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
+  widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
+- `Button.LabelFontWeight`: the label's weight; null (the default) keeps the bold label, 400 gives a regular one, and
+  paint and measure both use it.
+- `SelectionTint` (`Accent`, `Neutral`), with `ThemeManager.SelectionTint`, `ThemeManager.SetSelectionTint`,
+  `ThemeState.SelectionTint`, `ApplicationConfiguration.SelectionTint` and an optional `selectionTint` argument of
+  `ThemeManager.Initialize`: `Neutral` makes `SelectionFill` the surface foreground at alpha 48 (a step above the hover
+  fill) instead of the accent at alpha 36. No other token changes, `SelectionFillFor` included. Accent is the default and
+  older saved themes load as Accent.
+- `Resizable.LeftPreferredWidth` (DIP, null by default): a two-pane split gives its left pane this width at every
+  layout, capped by `LeftPreferredMaxFraction` of the extent after the handle and by the pane's own bounds, and keeps
+  it across resizes, a collapse of the pane and a reset, until a drag step, a nudge, a snap or a reset moves the pane;
+  then it clears and the share holds as before. Setting it never raises `LeftFractionCommitted`; splits of three or more
+  panes ignore it.
+  - The width also keeps the right pane within its own `minPixels` floor and `maxPixels` ceiling, as a drag does.
+- `Resizable.LeftPreferredMaxFraction` (0..1, default 1): the largest share of the extent after the handle that
+  `LeftPreferredWidth` may take.
+- `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared
+  tooltip with the node's `Tooltip`, or else its `Text`; it hides when the pointer leaves the node or the tree scrolls.
+- `TreeNode.Tooltip`: the tip `ShowsTrimmedTooltips` shows for the node; null shows its `Text`.
+- `TreeNode.IsTextTrimmed`: whether the last paint trimmed the node's label. The tree's own paint sets it each paint; a
+  `PaintContent` hook that trims its own text sets it itself.
+
 - Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
   (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,
   style, metrics, character maps, glyph names, tables and outlines sent to an `IGlyphOutlineSink`;
@@ -1093,6 +1117,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
+  `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to
   the work area, so an offscreen capture (`DRUI_WINDOW_SIZE`, `tools/ci-capture.sh --size`) is no longer limited to
   the hosted runner's 1024x768 desktop. A window a user can see keeps the work-area limit.

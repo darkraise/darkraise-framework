@@ -93,7 +93,7 @@
       "pathGlob": "corpus/dfp-premove/*.dfp",
       "storage": "lfs",
       "gate": "commit",
-      "passCriteriaRef": "opening each <name>.dfp and saving it writes <name>.rewrite.dfp again, every entry byte-identical and the preview pixel-identical (imaging engine move spec §3.4)"
+      "passCriteriaRef": "opening each <name>.dfp and saving it writes <name>.rewrite.dfp again, every entry byte-identical and the preview pixel-identical (imaging engine move spec \u00a73.4)"
     },
     {
       "id": "golden.blend-modes",
@@ -147,7 +147,7 @@
       "pathGlob": "golden/text/**",
       "storage": "git",
       "gate": "commit",
-      "provenance": "Self-referential regression goldens (D25) rendered by the engine DirectWrite glyph-run-analysis rasterizer using system 'Segoe UI'; NFR-13(a). A bundled OFL font is an owner task — these are not portable across Windows font updates. Photoshop parity is not claimed for glyph AA.",
+      "provenance": "Self-referential regression goldens (D25) rendered by the engine DirectWrite glyph-run-analysis rasterizer using system 'Segoe UI'; NFR-13(a). A bundled OFL font is an owner task \u2014 these are not portable across Windows font updates. Photoshop parity is not claimed for glyph AA.",
       "passCriteriaRef": "text/*"
     },
     {
@@ -343,6 +343,34 @@
       "gate": "nightly",
       "provenance": "jpeg_generate --set full on libjpeg-turbo 3.1.4.1 over the same three images, libjpeg-turbo 3.1.4.1 testimages and image-rs jpeg-decoder reftest images; regenerated from the hashes in manifest.json; references from jpeg_reference (libjpeg-turbo 3.1.4.1, SIMD off)",
       "passCriteriaRef": "conformance/jpeg"
+    },
+    {
+      "id": "conformance.jpeg-xl",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R28"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/jpeg-xl/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "jxl_generate.py over libjxl 0.11.2's released cjxl, djxl and jxlinfo (metadata_tools.json): small images it draws encoded modular lossless without transforms, with the default transforms, as float32, as float16 (a 16-bit image's BitDepth rewritten), with depth and thermal channels, in every orientation, split into jxlp boxes and with brob metadata, in each D5 colour encoding lossless and XYB lossy, PQ and HLG at 10, 12 and 16 bits, VarDCT with Gaborish and EPF off, each filter alone, LF frames, each upsampling factor, crop frames over a never-saved reference slot and a lossless image given a second one's frame as its preview by rewriting its header; and conformance/jpeg's JPEGs recompressed with --lossless_jpeg=1 (jbrd-*, two derived with a COM segment and tail data or icc/gamma-1.8.icc); references are djxl's float .npy, its profile and the source JPEG, run as the suite's conformance.py runs a decoder; limits in cases.json",
+      "passCriteriaRef": "conformance/jpeg-xl"
+    },
+    {
+      "id": "conformance.jpeg-xl-full",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R28"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/jpeg-xl-full/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "jxl_generate.py: the 27 level-10 cases of the libjxl conformance suite (github.com/libjxl/conformance, BSD-3-Clause) at b1d0f990b03e, each case's input.jxl, test.json and references kept unchanged, the limits and metadata keys of its test.json copied into cases.json; cases.json pins each file by URL and SHA-256 and generate.py jpeg-xl-full --materialize fetches them, never committed",
+      "passCriteriaRef": "conformance/jpeg-xl"
     },
     {
       "id": "conformance.jpeg-encode",
@@ -662,6 +690,48 @@
       "passCriteriaRef": "conformance/fonts"
     },
     {
+      "id": "conformance.unicode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R37"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/unicode/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "shaping_generate.py --unicode: BidiTest.txt, BidiCharacterTest.txt, LineBreakTest.txt and GraphemeBreakTest.txt of Unicode 16.0.0 (Unicode License v3), unchanged, pinned by URL and SHA-256 in source.json",
+      "passCriteriaRef": "conformance/unicode"
+    },
+    {
+      "id": "conformance.shaping",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R37"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/shaping/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "shaping_generate.py: one case per line of HarfBuzz 11.4.5's shaping tests (in-house, aots, text-rendering-tests) whose font has a confirmed licence (the aots and text-rendering-tests Apache-2.0 files, or OFL, CC0 or MIT in name records 13 and 14), and the system-font cases; expectations are HarfBuzz's, glyph names turned into ids and each case's shaper, lookup types and group computed with fontTools 4.69.1; exclusions.json lists the cases a portable API cannot run",
+      "passCriteriaRef": "conformance/shaping"
+    },
+    {
+      "id": "conformance.shaping-nightly",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R37"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/shaping-nightly/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "shaping_generate.py --nightly: the cases of HarfBuzz 11.4.5's in-house shaping tests whose fonts carry no licence the generator confirms; only source.json and cases.json are committed, and generate.py shaping-nightly --materialize copies each font from the pinned HarfBuzz release archive, checked by SHA-256",
+      "passCriteriaRef": "conformance/shaping"
+    },
+    {
       "id": "conformance.serving",
       "kind": "corpus",
       "requirementIds": [
@@ -688,6 +758,110 @@
       "gate": "commit",
       "provenance": "avif_generate.py: 14 sources as stored-deflate PNG (gradients and a graphic from fixed seeds, the webp-encode photograph, 1x1, one row, odd sides, 2056 wide above a level boundary, gray at 8 and 16 bits, alpha, 16-bit RGB, a 3-frame animation) and 47 cases; each case encoded by avif-encode-host, its file decoded by dav1d 1.5.3 and libaom 3.14.1 (avif_reference decode) to the encoder's reconstruction byte for byte, and each still case encoded by libavif 1.4.2 with libaom (avif_reference avifenc, tune=psnr) for its size and PSNR; generated by generate.py avif-encode",
       "passCriteriaRef": "conformance/avif-encode"
+    },
+    {
+      "id": "conformance.avif-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/avif-decode/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "avif_decode_generate.py over libavif 1.4.2, libaom 3.14.1 and dav1d 1.5.3 (avif_tools.json): AVIF files generated from the repository's sources with every coding tool forced at 8, 10 and 12 bits in each layout, alpha, grids, iden, transforms, brands, sequences and malformed and unsupported cases, plus libavif's tests/data and AOMediaCodec/av1-avif testFiles at a pinned commit whose licence allows redistribution with commercial use (source.json lists each licence and the files placed in avif-decode-full or excluded); each item and sample's planes are dav1d's with grain on and off, cross-checked against libaom's decoder, with libavif's container facts, the ruling and each tool's use count from libaom-inspect",
+      "passCriteriaRef": "conformance/avif-decode"
+    },
+    {
+      "id": "conformance.av1-streams",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/av1-streams/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "avif_decode_generate.py over libavif 1.4.2, libaom 3.14.1 and dav1d 1.5.3 (avif_tools.json): all-intra sequences at each depth and layout as IVF, composed streams (av1_headers.py compose: hidden intra-only frames, show_existing_frame, a key frame after hidden frames, the eight-frame cap, loop filter deltas, segment features) and the OBU payload of every avif-decode item and sample, each with its frames' plane MD5s from dav1d and libaom, its ruling and its tool use counts",
+      "passCriteriaRef": "conformance/avif-decode"
+    },
+    {
+      "id": "conformance.avif-decode-full",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/avif-decode-full/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "avif_decode_generate.py over libavif 1.4.2, libaom 3.14.1 and dav1d 1.5.3 (avif_tools.json): the libavif and av1-avif files kept out of the commit set (a licence without commercial redistribution, none, or above the 1 MiB file cap), with the same references; cases.json pins each by URL and SHA-256 and generate.py avif-decode-full --materialize fetches them, never committed",
+      "passCriteriaRef": "conformance/avif-decode"
+    },
+    {
+      "id": "conformance.av1-streams-full",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/av1-streams-full/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "avif_decode_generate.py over libavif 1.4.2, libaom 3.14.1 and dav1d 1.5.3 (avif_tools.json): every IVF test vector of libaom 3.14.1 (aom-test-data, no licence stated, so never committed) cut at its first inter frame, each frame's MD5 equal to the vector's own .md5 line; cases.json pins each by URL and SHA-256 and generate.py av1-streams-full --materialize fetches them",
+      "passCriteriaRef": "conformance/avif-decode"
+    },
+    {
+      "id": "conformance.hevc",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/hevc/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "hevc_generate.py over HM-18.0 with the four patches conformance/hevc/source.json pins and libde265 1.1.3's dec265 (hevc_build.py): intra streams HM encodes from Kodak crops and seeded patterns, at least one per Main tool, depth, layout and picture structure, each checked by HM against its MD5 hash SEI and equal to dec265's output, with its parameter sets, slice segment headers, output plane MD5s and tool use counts (patch 2); malformed streams (one header element rewritten at the bits the trace locates, a NAL unit cut short, or patch 3's slice-data faults) and unsupported formats, each with its expected exception and stage",
+      "passCriteriaRef": "conformance/hevc"
+    },
+    {
+      "id": "conformance.hevc-jctvc",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/hevc-jctvc/**",
+      "storage": "generated",
+      "gate": "nightly",
+      "provenance": "hevc_jctvc_generate.py over HM-18.0 with conformance/hevc's patches (hevc_build.py): every HEVC_v1 bitstream of ITU-T H.265.1 (147 zips pinned by SHA-256 in tools/conformance/hevc_jctvc.json) cut to its parameter sets and all-intra access units, HM's whole-stream decode equal to the zip's own YUV MD5, each kept picture checked against its hash SEI and the whole decode; ITU's terms forbid reproduction, so cases.json pins each zip and generate.py hevc-jctvc --materialize fetches and cuts it again, never committed",
+      "passCriteriaRef": "conformance/hevc"
+    },
+    {
+      "id": "conformance.heic",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/heic/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "heic_generate.py over HM-18.0 with conformance/hevc's patches, libde265 1.1.3's dec265 and libheif 1.23.7 (hevc_build.py): HEIF files its own box writer builds around HM intra streams of Kodak crops (single images, 10-bit, VUI and nclx colour, ICC, Exif, XMP, grids with partial last tiles and reversed dimg, iden, alpha coded, 4:0:0, limited-range, premultiplied and as a grid, depth with and without its SEI in auxC, an Apple gain-map URN, clap, irot and imir) and files libheif writes (heif-enc and heic_reference encode, alpha as 4:0:0), plus refused and malformed files with their expected exception; each coded item's plane MD5s are dec265's (equal to HM's), each grid and iden's assembled planes and the auxiliary facts libheif's, raw planes kept up to 256x256 samples; where libheif reads a file otherwise than the rulings, the row and source.json record the difference",
+      "passCriteriaRef": "conformance/heic"
+    },
+    {
+      "id": "serving.heic-probe",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "serving/heic-probe/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "heic_generate.py --probe-out over HM-18.0 (hevc_build.py): one 512x512 intra stream of kodim23.png at 128,0, QP 37, repeated in every tile of a grid at 1008x756, 2016x1512, 3024x2268 and 4032x3024 (the serving measure's quarters of a 4032x3024 phone photograph), with probe.json naming each file's size, tiling and SHA-256; MemoryProbeTests decodes them because the probe cannot encode HEIC",
+      "passCriteriaRef": "serving-memory.json"
     },
     {
       "id": "conformance.metadata",
@@ -1133,6 +1307,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.jxl-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/jxl-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.jxl-jbrd",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/jxl-jbrd/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.serving",
       "kind": "corpus",
       "requirementIds": [
@@ -1141,6 +1339,54 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/serving/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.av1-frame",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/av1-frame/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.heic-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/heic-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.hevc-stream",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/hevc-stream/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.avif-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/avif-decode/**",
       "storage": "git",
       "gate": "commit"
     },
@@ -1229,6 +1475,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.text-shaping",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/text-shaping/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.text-paragraph",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/text-paragraph/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [
@@ -1239,8 +1509,21 @@
       "pathGlob": "av1-vectors/**",
       "storage": "git",
       "gate": "commit",
-      "provenance": "av1_vectors.py: kernel vectors from libaom 3.14.1's own functions on seeded inputs (tools/conformance/av1_vectors.c, built by avif_build.py against the pins of avif_tools.json); one <kernel>.json per kernel, at most 2 MiB each",
+      "provenance": "av1_vectors.py: kernel vectors from libaom 3.14.1's own functions on seeded inputs (tools/conformance/av1_vectors.c, built by avif_build.py against the pins of avif_tools.json); one <kernel>.json per kernel, at most 2 MiB each; av1-headers.json is av1_headers.py's record of each conformance/av1-streams case",
       "passCriteriaRef": "av1-vectors"
+    },
+    {
+      "id": "verification.hevc-vectors",
+      "kind": "golden",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "hevc-vectors/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "hevc_vectors.py: kernel vectors from HM-18.0's own functions on seeded inputs (tools/conformance/hevc_vectors.cpp, built by hevc_build.py against HM with the patches conformance/hevc/source.json pins); one <kernel>.json per kernel, at most 2 MiB each; syntax-trace.json is the patched decoder's trace of the first CTUs of each conformance/hevc case marked \"trace\"",
+      "passCriteriaRef": "hevc-vectors"
     },
     {
       "id": "fuzz.data-postgres-messages",

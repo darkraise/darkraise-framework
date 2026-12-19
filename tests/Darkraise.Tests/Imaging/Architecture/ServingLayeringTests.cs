@@ -3,8 +3,8 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Architecture;
 
 // A31: nothing outside Serving names it, and it names only the modules below it (so nothing of the document model or
-// the editor); the AVIF codec names only Darkraise.IO, the codec module's root, Pixels, Primitives and the engine's
-// exception types.
+// the editor); the AVIF codec names only Darkraise.IO, the codec module's root, the shared HEIF layer, Pixels,
+// Primitives and the engine's exception types.
 public sealed class ServingLayeringTests
 {
     private const string Serving = "Darkraise.Imaging.Serving";
@@ -29,6 +29,7 @@ public sealed class ServingLayeringTests
     [
         "Darkraise.IO",
         Avif,
+        "Darkraise.Imaging.Codecs.Heif",
         "Darkraise.Imaging.Pixels",
         "Darkraise.Imaging.Primitives",
     ];

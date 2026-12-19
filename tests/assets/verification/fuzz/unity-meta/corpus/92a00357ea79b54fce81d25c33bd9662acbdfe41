@@ -1,0 +1,17 @@
+filcef
+TextureImporter:
+  spriteMode: 2
+ 
+  textureType: 8
+  spriteSheet: ria2
+    sprites:
+    - sd: 2
+      name:
+      rect:
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      alignment: 9
+      pivot: { 0.5}
+  ahm
