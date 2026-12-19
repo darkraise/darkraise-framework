@@ -4,7 +4,7 @@
 **Panel:** requirements, design, feasibility, verification, risk (judge-fable), then design, risk and verification again after the design was reshaped; judge judge-opus, who also checked the second round's fixes; 22 confirmed and fixed, 0 refuted, and the judge's 5 Low findings on the fixes fixed
 **Approved:** 2026-12-19, decisions 1-3 as recommended
 **Branch:** feat/data-orphans-at-save
-**Closed:** -
+**Closed:** 2026-12-19 — the owner accepted the report; merged into `master` (local, not pushed)
 
 ## What reading the code found
 
