@@ -373,7 +373,7 @@ internal static class CssProperties
         // SVG paint, read when inline svg is serialized for the host's rasterizer (D13).
         L("fill", true, "black", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
         L("stroke", true, "none", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
-        L("stroke-width", true, "1px", G.NonNegativeLengthPercentage);
+        L("stroke-width", true, "1px", G.StrokeWidth);
         L(
             "appearance",
             false,
