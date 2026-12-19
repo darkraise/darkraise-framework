@@ -64,6 +64,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   body starts at the top edge, the dialog measures shorter by the strip and nothing at its top drags the window; the
   title still names the window. After a change on an open dialog, `ResizeToContent` fits the window.
   - A `Window` whose `TitleBar` has `Visible` false keeps no strip and no caption area for it either.
+- `WindowDialog.ScrollsContent` (default true): false arranges the content to a body capped by `MaxHeightFraction` instead
+  of scrolling it as a whole, for content that keeps a tab strip in place and scrolls the rest.
 - `TextBox.PlaceholderWhileFocused` (default false) is public: the placeholder stays while an empty field has the focus.
 - `MenuImage.FromIconHandle(hIcon)`: a `CustomIconPainter` that draws a copy of a native icon in its own colours, for
   `MenuItem.CustomIcon`; null for a handle that is not a live icon. The icon may be destroyed right after the call, and

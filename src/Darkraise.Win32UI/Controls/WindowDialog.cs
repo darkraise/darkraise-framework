@@ -521,6 +521,21 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
+    private bool _scrollsContent = true;
+
+    /// <summary>Whether a <see cref="Content"/> taller than the <see cref="MaxHeightFraction"/> cap scrolls as a
+    /// whole. Turn it off for content that fills the body and scrolls a part of itself, so a tab strip or a search
+    /// field above that part stays in place. Default true.</summary>
+    public bool ScrollsContent
+    {
+        get => _scrollsContent;
+        set
+        {
+            _scrollsContent = value;
+            BuildContent();
+        }
+    }
+
     // A custom Content wrapped so it scrolls once the dialog reaches its MaxHeightFraction cap.
     private ScrollViewer? _contentScroll;
 
@@ -756,7 +771,7 @@ public class WindowDialog : Window, IFrameTickable
         _contentScroll = null;
         if (Content is not null)
         {
-            if (MaxHeightFraction is null || Content is ScrollViewer)
+            if (MaxHeightFraction is null || !ScrollsContent || Content is ScrollViewer)
                 return Content; // padding comes from the body host; Content fills the padded region
             var contentScroll = new ScrollViewer();
             contentScroll.Add(Content);
