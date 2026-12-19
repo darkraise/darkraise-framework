@@ -3,7 +3,7 @@
 **Asked:** 1. Build the four approved wave A plans in one auto run in the home worktree, one after another: AVIF decode (`docs/dforge/plans/2026-12-16-avif-decode.md`), HEIC decode (`docs/dforge/plans/2026-12-16-heic-decode.md`), JPEG XL decode (`docs/dforge/plans/2026-12-16-jpeg-xl-decode.md`), text shaping (`docs/dforge/plans/2026-12-16-text-shaping.md`) 2. Each epic delivers its own plan's asked items and ends with its own verification report
 **Panel:** none for this plan: it adds no work, it orders four plans each reviewed by the panel (see their Panel lines)
 **Approved:** 2026-12-16 by the owner (order AVIF, HEIC, JPEG XL, shaping; no early merge; one wave branch merged at epic boundaries when the owner chooses)
-**Closed:** <the date and why, once the owner accepts the last report or gives the plan up>
+**Closed:** 2026-12-19 — the owner accepted the wave and asked for its merge; feat/imaging-wave-a merged into local master. The report's open rows stay with their owners (inherited reds, gate 1 against origin/master, HEIC phone files)
 
 ## What reading found
 

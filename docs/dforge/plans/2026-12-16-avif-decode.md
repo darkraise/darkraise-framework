@@ -19,7 +19,7 @@ feasibility): 10 findings applied, not judged
 **Rulings:** `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md` (the shared HEIF layer's contract, settled by the session during the panel; "ruling N" below cites it)
 **Approved:** 2026-12-16 by the owner, every decision for the owner as recommended (accepted risks included)
 **Amended:** 2026-12-16 by the owner: built in sequence with the other wave A epics on `feat/imaging-wave-a` by one dforge auto run (`docs/dforge/plans/2026-12-16-imaging-wave-a.md`); the run never pushes or merges, so where this plan says a session pushes its branch, the owner pushes the wave branch for CI instead. The early merge is dropped: the shared HEIF layer stays on the wave branch after phase 3, and the HEIC plan is built after this one on the same branch.
-**Closed:** filled when the owner accepts the report or gives the plan up
+**Closed:** 2026-12-19 — landed with imaging wave A, merged into local master on the owner's word; open report rows stay with their owners
 
 ## What reading the code found
 
