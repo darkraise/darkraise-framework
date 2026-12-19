@@ -48,4 +48,43 @@ public sealed class TableLayoutTests
         Assert.NotNull(layout.BorderBox(document.GetElementById("after")!));
         Assert.Contains(layout.Issues, issue => issue.Kind == LayoutIssueKind.TableSpans);
     }
+    // Phase 16's tables against Chrome 150's boxes.
+    [Fact]
+    public void Columns_no_cell_starts_in_match_Chrome()
+    {
+        List<string> differences = WebUnitLayout.Compare("units/table/columns", "light-1280");
+        Assert.True(differences.Count == 0, WebUnitLayout.Report(differences));
+    }
+
+    // Ten spans of 1,000 columns in 177 bytes: a page of such tables must not hold 10,000 columns for each.
+    [Fact]
+    public void A_page_of_spanning_cells_keeps_a_column_for_each_cell()
+    {
+        string table = "<table><tr>" + string.Concat(Enumerable.Repeat("<td colspan=1000>", 10)) + "</table>";
+        (_, DocumentLayout layout) = WebUnitLayout.Load(string.Concat(Enumerable.Repeat(table, 20)));
+        TableGrid[] grids = [.. Boxes(layout.Root!).Select(box => box.Table).OfType<TableGrid>()];
+        Assert.Equal((20, 200), (grids.Length, grids.Sum(grid => grid.Columns.Length)));
+        Assert.Empty(layout.Issues);
+    }
+
+    // The slots spanning cells cover are capped over the document: seventeen tables of 1,000 by 1,000 pass 2^24.
+    [Fact]
+    public void Spans_are_capped_over_the_document()
+    {
+        string table = "<table><tr><td colspan=1000 rowspan=0>" + string.Concat(Enumerable.Repeat("<tr>", 999)) + "</table>";
+        (_, DocumentLayout layout) = WebUnitLayout.Load(string.Concat(Enumerable.Repeat(table, 17)));
+        LayoutIssue issue = Assert.Single(layout.Issues);
+        Assert.Equal((LayoutIssueKind.TableSpans, 1), (issue.Kind, issue.Count));
+    }
+
+    private static IEnumerable<LayoutBox> Boxes(LayoutBox root)
+    {
+        var pending = new Stack<LayoutBox>([root]);
+        while (pending.TryPop(out LayoutBox? box))
+        {
+            yield return box;
+            foreach (LayoutBox child in box.Children)
+                pending.Push(child);
+        }
+    }
 }

@@ -134,7 +134,8 @@ padding box, never a grid area.
 Tables follow CSS Tables 3 as Chrome's TablesNG does. The box tree gives each table part its role (`TablePart`) and
 wraps stray content in anonymous row groups, rows and cells; `TableLayout` builds the grid with the tree: HTML's slot
 model places each cell at the first free column of its row, `colspan` and `rowspan` capped as HTML caps them, `rowspan=0`
-running to the end of its row group, the header group first and the footer group last. Columns take their cells'
+running to the end of its row group, the header group first and the footer group last; a column no cell starts in joins
+the one before it. Columns take their cells'
 min-content and max-content widths (spanning cells distributed in order of span), the table's width comes from them
 and from its own `width`, and the free width is shared as TablesNG shares it. Rows take their cells' heights and the
 baselines of their baseline-aligned cells; a cell spanning rows grows them in proportion to their heights. Cells align
@@ -143,8 +144,8 @@ border that wins among the cells, rows, row groups and the table meeting there (
 lay out with half of it. Painting draws the table's background and border on its grid, then the row groups, rows and
 cells in that order, and a collapsed side in the winning border's style. Not done: `table-layout: fixed` (laid out as
 auto), boxes for `col` and `colgroup`, and an anonymous table around stray table parts. `LayoutLimits` caps a table at
-10,000 columns (`TableColumns`) and its spanning cells at 2^24 slots together (`TableSpans`), past which cells span one
-slot, so overlapping spans stay linear.
+10,000 columns (`TableColumns`) and a document's spanning cells at 2^24 slots together (`TableSpans`), past which cells
+span one slot, so overlapping spans stay linear.
 
 A fieldset's first in-flow `legend` sits shrink-to-fit in its block-start border: the border is centred on a taller
 legend, whose excess height goes into the padding, and a taller border centres the legend; Chrome drops the legend's

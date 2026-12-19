@@ -15,7 +15,7 @@ internal enum LayoutIssueKind : byte
     // A table cell starting past LayoutLimits.MaxTableColumns: it is not laid out.
     TableColumns,
 
-    // Spanning cells past LayoutLimits.MaxTableSpanArea slots in one table (overlapping spans): the rest span one slot.
+    // Spanning cells past LayoutLimits.MaxTableSpanArea slots in the document: the rest span one slot.
     TableSpans,
 
     // A background layer naming an image file (url()): it is not drawn; the subject is the address.
@@ -52,7 +52,7 @@ internal static class LayoutLimits
 
     internal const int MaxRowSpan = 65_534;
 
-    // Slots one table's spanning cells may cover together; past it, cells span one slot (TableSpans).
+    // Slots a document's spanning cells may cover together; past it, cells span one slot (TableSpans).
     internal const long MaxTableSpanArea = 1 << 24;
 
     // Colour stops of a gradient that are drawn (colour hints included): a raster searches them for every pixel, and

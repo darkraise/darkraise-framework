@@ -94,7 +94,7 @@ internal static class ReportClassification
             ),
             LayoutIssueKind.TableSpans => (
                 PageIssueKind.Limit,
-                "A table's spanning cells overlap too much: the rest span one row and column."
+                "The page's tables have too many spanned cells: the rest span one row and column."
             ),
             LayoutIssueKind.BackgroundImage => (
                 PageIssueKind.Css,
