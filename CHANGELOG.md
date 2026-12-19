@@ -68,7 +68,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of scrolling it as a whole, for content that keeps a tab strip in place and scrolls the rest.
 - `Popover.FocusContent(control, focusVisible)`: moves the keyboard focus into an open popover, to one of its controls or to
   the popover itself, and keeps Tab inside until it closes, as a click in it does.
-- `Popover.SyncContentSize()` is public: fits an open popover to content that changed its own size.
+- `Popover.SyncContentSize()` is public: fits an open popover to content that changed its own size. One that would grow
+  past the work area is placed against its trigger again, on the other side when only that one has room.
 - `TypedCharResolver.AltGrTypes(virtualKey, shift)`: asks for the calling thread's keyboard layout.
 - `TextBox.PlaceholderWhileFocused` (default false) is public: the placeholder stays while an empty field has the focus.
 - `MenuImage.FromIconHandle(hIcon)`: a `CustomIconPainter` that draws a copy of a native icon in its own colours, for
