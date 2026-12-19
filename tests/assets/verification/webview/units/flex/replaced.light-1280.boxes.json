@@ -7,8 +7,8 @@
   "scripts": false,
   "scroll": [0,0],
   "elements": [
-    {"path":"/html[1]","box":[0,0,1280,620]},
-    {"path":"/html[1]/body[1]","box":[8,8,1264,602]},
+    {"path":"/html[1]","box":[0,0,1280,740]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,722]},
     {"path":"/html[1]/body[1]/section[1]","box":[8,8,300,20]},
     {"path":"/html[1]/body[1]/section[1]/input[1]","box":[8,8,257.34,20]},
     {"path":"/html[1]/body[1]/section[1]/button[1]","box":[265.34,8,42.66,20],"lines":1},
@@ -36,12 +36,21 @@
     {"path":"/html[1]/body[1]/section[9]","box":[8,520,300,20]},
     {"path":"/html[1]/body[1]/section[9]/progress[1]","box":[8,520,60,16]},
     {"path":"/html[1]/body[1]/section[9]/div[1]","box":[68,520,240,20]},
-    {"path":"/html[1]/body[1]/section[10]","box":[8,550,300,20]},
-    {"path":"/html[1]/body[1]/section[10]/input[1]","box":[8,550,50,20]},
-    {"path":"/html[1]/body[1]/section[10]/div[1]","box":[58,550,240,20]},
-    {"path":"/html[1]/body[1]/section[11]","box":[8,580,300,30]},
-    {"path":"/html[1]/body[1]/section[11]/textarea[1]","box":[8,580,300,14]},
-    {"path":"/html[1]/body[1]/section[11]/div[1]","box":[8,594,300,16],"lines":1}
+    {"path":"/html[1]/body[1]/section[10]","box":[8,550,300,40]},
+    {"path":"/html[1]/body[1]/section[10]/svg[1]","box":[8,550,60,40]},
+    {"path":"/html[1]/body[1]/section[10]/div[1]","box":[68,550,240,20]},
+    {"path":"/html[1]/body[1]/section[11]","box":[8,600,300,20]},
+    {"path":"/html[1]/body[1]/section[11]/svg[1]","box":[8,600,0,20]},
+    {"path":"/html[1]/body[1]/section[11]/div[1]","box":[8,600,300,20]},
+    {"path":"/html[1]/body[1]/section[12]","box":[8,630,300,30]},
+    {"path":"/html[1]/body[1]/section[12]/svg[1]","box":[8,630,60,30]},
+    {"path":"/html[1]/body[1]/section[12]/div[1]","box":[68,630,240,20]},
+    {"path":"/html[1]/body[1]/section[13]","box":[8,670,300,20]},
+    {"path":"/html[1]/body[1]/section[13]/input[1]","box":[8,670,50,20]},
+    {"path":"/html[1]/body[1]/section[13]/div[1]","box":[58,670,240,20]},
+    {"path":"/html[1]/body[1]/section[14]","box":[8,700,300,30]},
+    {"path":"/html[1]/body[1]/section[14]/textarea[1]","box":[8,700,300,14]},
+    {"path":"/html[1]/body[1]/section[14]/div[1]","box":[8,714,300,16],"lines":1}
   ],
   "probes": []
 }

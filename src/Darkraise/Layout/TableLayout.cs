@@ -721,6 +721,8 @@ internal static class TableLayout
             if (offset > 0)
                 ShiftContent(box, offset);
             box.Height = height;
+            if (!box.IsAnonymous && box.Style.LengthOrNull(BoxStyles.Height, null) is not null)
+                box.DefiniteHeight = box.ContentHeight;
         }
         table.ContainerBaseline = grid.Rows.Count > 0 && baselines[0] is { } first ? top[0] + first : null;
         return grid.Rows.Count > 0 ? y - gridTop : 0;

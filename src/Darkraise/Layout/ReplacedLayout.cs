@@ -198,6 +198,7 @@ internal static class ReplacedLayout
                 or ReplacedKind.Progress
                 or ReplacedKind.Meter
                 or ReplacedKind.Audio
+                or ReplacedKind.Svg
         || (!IsMedia(box.Replaced) && IsCompressible(box));
 
     // A field's baseline from its border-box top, or null for its bottom margin edge.

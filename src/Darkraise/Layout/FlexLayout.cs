@@ -630,7 +630,10 @@ internal static class FlexLayout
                     item.Line!.Cross - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp
                 );
                 if ((child.Height == crossContent + item.CrossBp && !BlockLayout.HoldsPercentHeight(child)) || Skip())
+                {
+                    child.DefiniteHeight = crossContent;
                     return;
+                }
                 BlockLayout.Layout(
                     child,
                     width,
@@ -662,6 +665,8 @@ internal static class FlexLayout
                     contentHeight: item.Target,
                     indefiniteHeight: !definite
                 );
+            else if (definite)
+                child.DefiniteHeight = item.Target;
             item.Cross = child.Width;
         }
 

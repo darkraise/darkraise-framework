@@ -1412,6 +1412,8 @@ internal static class GridLayout
                     contentWidth: contentWidth,
                     contentHeight: stretched
                 );
+            else if (stretched is not null)
+                child.DefiniteHeight = stretched;
             ComputedStyle style = child.Style;
             bool anonymous = child.IsAnonymous;
             float? left = anonymous ? 0 : style.Margin(3, areaWidth);
