@@ -196,7 +196,10 @@ internal static class InlineLayout
         private readonly float[] _placed = new float[content.Text.Length];
         private readonly float[] _startEdge = new float[content.Items.Count];
         private readonly float[] _endEdge = new float[content.Items.Count];
+
+        // The inline boxes open at the current event, outermost first: their items, and their entries on this line.
         private readonly List<int> _open = [];
+        private readonly List<int> _openEntries = [];
         private readonly List<Entry> _entries = [];
         private readonly FontInfo _rootFont = context.FontOf(container.Style);
 
@@ -464,8 +467,12 @@ internal static class InlineLayout
                     Font = _rootFont,
                 }
             );
+            _openEntries.Clear();
             foreach (int open in _open)
+            {
                 _entries.Add(NewEntry(open, content.Items[open], _entries.Count - 1, indent + offset));
+                _openEntries.Add(_entries.Count - 1);
+            }
             x = indent + offset;
             float lineStart = x;
             var texts = new List<(int Item, int Start, int End, float X, float Width, int Entry)>();
@@ -488,7 +495,7 @@ internal static class InlineLayout
             {
                 (int itemIndex, int c) = events[ev];
                 InlineItem item = content.Items[itemIndex];
-                int current = Innermost();
+                int current = _openEntries.Count > 0 ? _openEntries[^1] : 0;
                 if (item.Kind == InlineItemKind.OutOfFlow)
                 {
                     outOfFlow.Add((item.Box, x));
@@ -502,23 +509,21 @@ internal static class InlineLayout
                         float marginLeft = item.Style.Margin(3, width) ?? 0;
                         x += marginLeft;
                         Entry entry = NewEntry(itemIndex, item, current, x);
+                        _openEntries.Add(_entries.Count);
                         _entries.Add(entry);
                         _open.Add(itemIndex);
                         x += _startEdge[itemIndex] - marginLeft;
                     }
                     else
                     {
-                        int index = EntryOf(item.Box);
                         float marginRight = item.Style.Margin(1, width) ?? 0;
                         x += _endEdge[itemIndex] - marginRight;
-                        if (index >= 0)
-                        {
-                            Entry entry = _entries[index];
-                            entry.EndX = x;
-                            _entries[index] = entry;
-                        }
+                        Entry entry = _entries[current];
+                        entry.EndX = x;
+                        _entries[current] = entry;
                         x += marginRight;
-                        _open.Remove(OpenItemOf(item.Box));
+                        _open.RemoveAt(_open.Count - 1);
+                        _openEntries.RemoveAt(_openEntries.Count - 1);
                     }
                     continue;
                 }
@@ -562,14 +567,11 @@ internal static class InlineLayout
             float hyphenX = x;
             if (hyphenate)
                 x += Hyphen(lastChar);
-            for (int i = 1; i < _entries.Count; i++)
+            foreach (int open in _openEntries)
             {
-                Entry entry = _entries[i];
-                if (!entry.Atomic && _open.Contains(entry.Item))
-                {
-                    entry.EndX = x;
-                    _entries[i] = entry;
-                }
+                Entry entry = _entries[open];
+                entry.EndX = x;
+                _entries[open] = entry;
             }
 
             bool empty = !hasContent && objects.Count == 0 && blockInInline is null;
@@ -681,30 +683,6 @@ internal static class InlineLayout
                 box.StaticX = inline ? container.ContentLeft + x : container.ContentLeft;
                 box.StaticY = inline ? lineTop : lineTop + lineHeight;
             }
-        }
-
-        private int Innermost()
-        {
-            for (int i = _entries.Count - 1; i > 0; i--)
-                if (!_entries[i].Atomic && _open.Contains(_entries[i].Item))
-                    return i;
-            return 0;
-        }
-
-        private int EntryOf(LayoutBox box)
-        {
-            for (int i = _entries.Count - 1; i > 0; i--)
-                if (ReferenceEquals(_entries[i].Box, box) && !_entries[i].Atomic)
-                    return i;
-            return -1;
-        }
-
-        private int OpenItemOf(LayoutBox box)
-        {
-            foreach (int open in _open)
-                if (ReferenceEquals(content.Items[open].Box, box))
-                    return open;
-            return -1;
         }
 
         private Entry NewEntry(int itemIndex, InlineItem item, int parent, float startX) =>
