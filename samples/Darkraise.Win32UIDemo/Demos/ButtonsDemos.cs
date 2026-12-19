@@ -330,6 +330,97 @@ internal static class ButtonsDemos
 
         stack.Add(
             Section(
+                "Menu chevron",
+                """
+                // ShowsChevron draws a small ▾ in the icon's colour: right of the icon when it sits above the
+                // label or stands alone, after the label otherwise. The whole button still opens the menu.
+                new Button { Text = "Branch", Icon = IconKind.GitBranch, IconPosition = Button.IconPlacement.Above, IconSize = 20, Size = ButtonSize.Sm, Variant = ButtonVariant.Ghost, ShowsChevron = true }
+                new Button { Text = "Open in", Icon = IconKind.ExternalLink, Variant = ButtonVariant.Outline, ShowsChevron = true }
+                new Button { Text = "Layout", Variant = ButtonVariant.Secondary, ShowsChevron = true }
+                new Button { Icon = IconKind.Undo, Variant = ButtonVariant.Ghost, ShowsChevron = true }
+                new Button { Icon = IconKind.Settings, Variant = ButtonVariant.Outline, ShowsChevron = true }
+                """,
+                WrapRow(
+                    new Button
+                    {
+                        Text = "Branch",
+                        Icon = IconKind.GitBranch,
+                        IconPosition = Button.IconPlacement.Above,
+                        IconSize = 20,
+                        Size = ButtonSize.Sm,
+                        Variant = ButtonVariant.Ghost,
+                        ShowsChevron = true,
+                    },
+                    new Button
+                    {
+                        Text = "Open in",
+                        Icon = IconKind.ExternalLink,
+                        Variant = ButtonVariant.Outline,
+                        ShowsChevron = true,
+                    },
+                    new Button
+                    {
+                        Text = "Layout",
+                        Variant = ButtonVariant.Secondary,
+                        ShowsChevron = true,
+                    },
+                    new Button
+                    {
+                        Icon = IconKind.Undo,
+                        Variant = ButtonVariant.Ghost,
+                        ShowsChevron = true,
+                    },
+                    new Button
+                    {
+                        Icon = IconKind.Settings,
+                        Variant = ButtonVariant.Outline,
+                        ShowsChevron = true,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Label weight",
+                """
+                // Labels are bold by default; LabelFontWeight = 400 paints (and measures) a regular label.
+                new Button { Text = "Fetch", Icon = IconKind.Download, IconPosition = Button.IconPlacement.Above, Size = ButtonSize.Sm, Variant = ButtonVariant.Ghost }
+                new Button { Text = "Fetch", Icon = IconKind.Download, IconPosition = Button.IconPlacement.Above, Size = ButtonSize.Sm, Variant = ButtonVariant.Ghost, LabelFontWeight = 400 }
+                new Button { Text = "Commit changes", Variant = ButtonVariant.Secondary }
+                new Button { Text = "Commit changes", Variant = ButtonVariant.Secondary, LabelFontWeight = 400 }
+                """,
+                WrapRow(
+                    new Button
+                    {
+                        Text = "Fetch",
+                        Icon = IconKind.Download,
+                        IconPosition = Button.IconPlacement.Above,
+                        Size = ButtonSize.Sm,
+                        Variant = ButtonVariant.Ghost,
+                    },
+                    new Button
+                    {
+                        Text = "Fetch",
+                        Icon = IconKind.Download,
+                        IconPosition = Button.IconPlacement.Above,
+                        Size = ButtonSize.Sm,
+                        Variant = ButtonVariant.Ghost,
+                        LabelFontWeight = 400,
+                    },
+                    new Button { Text = "Commit changes", Variant = ButtonVariant.Secondary },
+                    new Button
+                    {
+                        Text = "Commit changes",
+                        Variant = ButtonVariant.Secondary,
+                        LabelFontWeight = 400,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Trimmed caption",
                 """
                 // A button narrower than its caption trims it with an ellipsis inside its padding.

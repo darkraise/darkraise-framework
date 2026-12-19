@@ -41,7 +41,8 @@ public static class ThemeBootstrap
             preset: config.Preset,
             windowBorderIntensity: config.WindowBorderIntensity,
             accentTitleBar: config.AccentTitleBar,
-            density: config.Density
+            density: config.Density,
+            selectionTint: config.SelectionTint
         );
     }
 

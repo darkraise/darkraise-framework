@@ -129,6 +129,39 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// straight back into a save.</summary>
     public event System.Action<float>? LeftFractionCommitted;
 
+    /// <summary>Two-pane convenience: holds the first panel at this width, in DIP (layout units), at
+    /// every layout, capped by <see cref="LeftPreferredMaxFraction"/> of the extent after the handle
+    /// and clamped by the panel's own bounds (its min/max and pixel limits). While it applies, the
+    /// share it gives is also the panel's requested and initial split, so a rebuild or a reset lands
+    /// on it. A resize that really moves the share (a drag step, a nudge, a snap or a reset) clears
+    /// it, and from then on the share holds as usual. Applies only while the split has two panels
+    /// and neither is collapsed; setting it never raises <see cref="LeftFractionCommitted"/>.</summary>
+    public int? LeftPreferredWidth
+    {
+        get => _leftPreferredWidth;
+        set
+        {
+            _leftPreferredWidth = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+    private int? _leftPreferredWidth;
+
+    /// <summary>The largest share of the extent after the handle, 0..1, that
+    /// <see cref="LeftPreferredWidth"/> may take (default 1).</summary>
+    public float LeftPreferredMaxFraction
+    {
+        get => _leftPreferredMaxFraction;
+        set
+        {
+            _leftPreferredMaxFraction = System.Math.Clamp(value, 0f, 1f);
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+    private float _leftPreferredMaxFraction = 1f;
+
     /// <summary>Sets the two-pane split as <see cref="LeftFraction"/> does, but without asking the host
     /// for a layout — for a subclass that re-seeds the split from inside its own
     /// <see cref="PerformLayout"/>, where the host is already mid-pass and asking again would nest a
@@ -694,6 +727,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
         ApplyPixelFloors((int)available);
         ApplyPixelCeilings((int)available);
+        ApplyPreferredWidth(available);
 
         float accPercent = 0f;
         int handlesBefore = 0;
@@ -714,6 +748,34 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
                     handlesBefore++;
             }
         }
+    }
+
+    // Runs after the pixel floors and ceilings. The share is written to Requested and Initial as well
+    // as Size, so a later rebuild from Requested or a reset to Initial lands on the preferred width.
+    private void ApplyPreferredWidth(float available)
+    {
+        if (_leftPreferredWidth is not { } width || _panels.Count != 2 || _panels[0].Collapsed || _panels[1].Collapsed)
+            return;
+        var (min, max) = EffectiveBounds(_panels[0], (int)available);
+        // The right pane's bounds narrow the range as a drag's do (ApplyResize); when the two panes'
+        // bounds cannot both hold, the left pane keeps its own.
+        var (bMin, bMax) = EffectiveBounds(_panels[1], (int)available);
+        float lo = System.Math.Max(min, 100f - bMax);
+        float hi = System.Math.Min(max, 100f - bMin);
+        if (lo <= hi)
+            (min, max) = (lo, hi);
+        float preferred = System.Math.Min(width, _leftPreferredMaxFraction * available) * 100f / available;
+        float share = System.Math.Clamp(System.Math.Clamp(preferred, min, max), 0f, 100f);
+        SetPreferredShare(_panels[0], share);
+        SetPreferredShare(_panels[1], 100f - share);
+    }
+
+    private static void SetPreferredShare(PanelInfo panel, float share)
+    {
+        panel.Size = share;
+        panel.Requested = share;
+        panel.Initial = share;
+        panel.Auto = false;
     }
 
     private static void ArrangeAt(Control? c, int start, int size, int cross, bool horizontal)
@@ -882,6 +944,10 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (lo > hi)
             return;
         float newLeft = System.Math.Clamp(desiredLeft, lo, hi);
+        // A resize that moves the pane by a pixel ends the preferred width; one that lands where the
+        // pane already was (a reset to the same split, a snap at the limit) leaves it.
+        if (System.MathF.Round(newLeft * usableExtent / 100f) != System.MathF.Round(a.Size * usableExtent / 100f))
+            _leftPreferredWidth = null;
         a.Size = newLeft;
         a.Requested = newLeft;
         a.Auto = false;

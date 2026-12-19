@@ -48,6 +48,14 @@ public class TreeNode
     /// editor's preview document in an open-documents list.</summary>
     public bool Italic { get; set; }
 
+    /// <summary>The tip shown while the pointer rests on this node and its label is trimmed (see
+    /// <see cref="TreeView.ShowsTrimmedTooltips"/>); null shows <see cref="Text"/>.</summary>
+    public string? Tooltip { get; set; }
+
+    /// <summary>Whether the last paint trimmed this node's label. The tree's own paint sets it each paint; a
+    /// <see cref="PaintContent"/> hook that trims its text sets it itself.</summary>
+    public bool IsTextTrimmed { get; set; }
+
     /// <summary>Muted secondary text after the label, such as a file's folder. When the row runs short it trims
     /// first; the label trims only when it does not fit on its own, and then no description shows.</summary>
     public string? Description { get; set; }

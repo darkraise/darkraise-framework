@@ -85,7 +85,9 @@ public record ThemeTokens
     // Every state treatment a control applies is computed once here so no
     // control hand-rolls the alpha/lerp factor.
 
-    /// <summary><c>Primary.Base</c> @ 14% (α = 36), source-over the host surface. Selected / current / open non-solid items.</summary>
+    /// <summary><c>Primary.Base</c> @ 14% (α = 36), source-over the host surface. Selected / current / open non-solid items.
+    /// Under <see cref="SelectionTint.Neutral"/> it is <c>Foreground</c> @ 19% (α = 48) instead, a step above
+    /// <see cref="SubtleHoverFill"/>.</summary>
     public Color SelectionFill { get; init; }
 
     /// <summary>
@@ -123,7 +125,8 @@ public record ThemeTokens
     /// The <see cref="SelectionFill"/> recipe generalized to any semantic variant: <c>variant.Base</c> @ 14%
     /// (α = 36), source-over the host surface. A method rather than a stored color because the variant
     /// (Primary, Destructive, ...) is chosen per call site, mirroring <see cref="AccentBorderFor"/>.
-    /// <c>SelectionFillFor(Primary)</c> equals <see cref="SelectionFill"/> exactly.
+    /// <c>SelectionFillFor(Primary)</c> equals <see cref="SelectionFill"/> exactly under <see cref="SelectionTint.Accent"/>;
+    /// <see cref="SelectionTint.Neutral"/> leaves this recipe on the variant.
     /// </summary>
     public static Color SelectionFillFor(ColorSet variant) => variant.Base.WithAlpha(36);
 

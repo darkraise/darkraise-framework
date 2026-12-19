@@ -142,6 +142,7 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
                     "mode",
                     "preset",
                     "radius",
+                    "selectionTint", // EP-10: the selection fill's hue, Accent unless set
                     "surface",
                     "windowBorderIntensity",
                 },
