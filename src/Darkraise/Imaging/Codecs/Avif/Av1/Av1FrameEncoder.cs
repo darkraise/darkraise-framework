@@ -96,6 +96,15 @@ internal sealed partial class Av1FrameEncoder
     [ThreadStatic]
     internal static Action<int, int, BlockModeInfo>? BlockHook;
 
+    // A test hook: told each coded transform block's plane, size, type, quantized coefficients and eob as they are
+    // written.
+    [ThreadStatic]
+    internal static Action<int, TxSize, TxType, int[], int>? CoefficientHook;
+
+    // A test seam: called on the encoding thread with each frame Encode returns.
+    [ThreadStatic]
+    internal static Action<Av1EncodedFrame>? FrameHook;
+
     private Av1FrameEncoder(Av1Picture source, Av1EncodeSettings settings, CancellationToken cancellationToken)
     {
         _settings = settings;
@@ -164,7 +173,9 @@ internal sealed partial class Av1FrameEncoder
         CdefParams? cdef = encoder.Cdef();
         byte[][] tiles = encoder.FinishTiles(cdef);
         byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, loopFilter, cdef, tiles);
-        return new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
+        var encoded = new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
+        FrameHook?.Invoke(encoded);
+        return encoded;
     }
 
     // The block every superblock partitions down to, its luma transform depth and the forced luma transform type: a
@@ -671,6 +682,7 @@ internal sealed partial class Av1FrameEncoder
             EntropyContexts contexts = t.Contexts;
             ReadOnlySpan<int> qcoeffs = _pendingCoefficients.AsSpan(t.Offset, TxSizes.CodedArea(t.TxSize));
             CoefficientWriter.Write(_writer, _fc, t.TxSize, t.TxType, qcoeffs, t.Eob, ref contexts);
+            CoefficientHook?.Invoke(t.Contexts.Plane, t.TxSize, t.TxType, qcoeffs.ToArray(), t.Eob);
         }
 
         _pending.Clear();

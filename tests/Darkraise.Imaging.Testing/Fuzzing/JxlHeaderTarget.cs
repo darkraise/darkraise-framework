@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Jxl;
 
@@ -12,7 +13,7 @@ public static class JxlHeaderTarget
     public static FuzzTarget Target { get; } =
         new(
             "jxl-header",
-            ["Darkraise.Imaging.Metadata"],
+            ["Darkraise.Imaging.Metadata", "Darkraise.Imaging.Codecs.JpegXl"],
             MetadataReadTarget.Sources("JxlHeaderTarget.cs"),
             MetadataReadTarget.Budgets,
             "jxl-header.dict",
@@ -25,11 +26,11 @@ public static class JxlHeaderTarget
         if (input.Length > MetadataReadTarget.MaxFileBytes)
             return;
         context.CancellationToken.ThrowIfCancellationRequested();
-        JxlHeaderInfo info = JxlHeader.Read(input, MetadataLimits.Default);
+        JxlHeaderInfo info = JxlHeader.Read(input, MetadataLimits.Default.ToJxl());
         if (info.Icc is not { } icc)
             return;
         byte[] rewritten = JxlHeaderWriter.Replace(input.Span, info, icc);
-        byte[]? again = JxlHeader.Read(rewritten, MetadataLimits.Default).Icc;
+        byte[]? again = JxlHeader.Read(rewritten, MetadataLimits.Default.ToJxl()).Icc;
         if (again is null || !again.AsSpan().SequenceEqual(icc))
             throw new InvalidOperationException("The encoded ICC stream decodes to another profile.");
     }

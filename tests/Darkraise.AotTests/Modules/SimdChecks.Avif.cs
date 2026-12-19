@@ -34,6 +34,10 @@ internal static partial class SimdChecks
         checks.Add(new(AvifModule, "simd CdefSimd.FindDirection", AvifCdefDirection));
         checks.Add(new(AvifModule, "simd CdefSimd.FilterBlock", AvifCdefFilter));
         checks.Add(new(AvifModule, "simd LoopFilterSimd.Filter", AvifLoopFilter));
+        checks.Add(new(AvifModule, "simd RestorationSimd.Wiener", AvifWiener));
+        checks.Add(new(AvifModule, "simd RestorationSimd.SelfGuided", AvifSelfGuided));
+        checks.Add(new(AvifModule, "simd FilmGrainSimd.BlendLuma", AvifGrainLuma));
+        checks.Add(new(AvifModule, "simd FilmGrainSimd.BlendChroma", AvifGrainChroma));
     }
 
     // Runs one trial at every width and requires the scalar fingerprint.
@@ -557,5 +561,293 @@ internal static partial class SimdChecks
                 }
             );
         }
+    }
+
+    // Luma (seven taps) and chroma (outer taps 0) filters, random within the coded tap ranges or at their ends, over
+    // seeded stripes of widths that are not all multiples of 8 or 16, at depths 8 to 12; the padded output and the
+    // intermediate rows are checked whole.
+    private static void AvifWiener(CheckContext context)
+    {
+        Random random = context.Random(3604);
+        int[] widths = [1, 3, 7, 8, 13, 16, 21, 31, 32, 45, 64, 67];
+        for (int trial = 0; trial < 288; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            int max = (1 << depth) - 1;
+            int width = widths[trial / 3 % widths.Length];
+            int height = random.Next(1, 65);
+            bool chroma = trial / 36 % 2 == 1;
+            short[] horizontal = WienerTaps(random, chroma, trial / 72 % 4);
+            short[] vertical = WienerTaps(random, chroma, random.Next(4));
+            int inputStride = width + 6 + random.Next(0, 4);
+            ushort[] input = RestorationInput(random, inputStride * (height + 6), max, random.Next(4));
+            int outputStride = width + random.Next(0, 5);
+            int outputOffset = random.Next(0, 4);
+            ushort[] start = Samples(random, outputOffset + outputStride * height + 4, max);
+            AvifAgree(
+                context,
+                $"RestorationSimd.Wiener {(chroma ? "chroma" : "luma")} {width}x{height} at {depth} bits",
+                () =>
+                {
+                    ushort[] temp = new ushort[width * (height + 6)];
+                    ushort[] output = (ushort[])start.Clone();
+                    RestorationSimd.Wiener(
+                        input,
+                        inputStride,
+                        width,
+                        height,
+                        horizontal,
+                        vertical,
+                        temp,
+                        output,
+                        outputOffset,
+                        outputStride,
+                        depth
+                    );
+                    return [.. Fingerprint(output), .. Fingerprint(temp)];
+                }
+            );
+        }
+    }
+
+    // The coded taps (WIENER_FILT_TAP0 to TAP2, mirrored, the centre their sum's complement and an eighth tap of 0):
+    // random, all at their minimums or all at their maximums.
+    private static short[] WienerTaps(Random random, bool chroma, int ends)
+    {
+        int t0 = chroma
+            ? 0
+            : ends switch
+            {
+                2 => -5,
+                3 => 10,
+                _ => random.Next(-5, 11),
+            };
+        int t1 = ends switch
+        {
+            2 => -23,
+            3 => 8,
+            _ => random.Next(-23, 9),
+        };
+        int t2 = ends switch
+        {
+            2 => -17,
+            3 => 46,
+            _ => random.Next(-17, 47),
+        };
+        return [(short)t0, (short)t1, (short)t2, (short)(-2 * (t0 + t1 + t2)), (short)t2, (short)t1, (short)t0, 0];
+    }
+
+    // Every parameter set at depths 8 to 12 over seeded stripes of widths that are not all multiples of 8 or 16, the
+    // projection random within its coded ranges or at their ends; the scratch starts with noise, as a reused one does,
+    // so a skipped filter's stale buffer must add nothing.
+    private static void AvifSelfGuided(CheckContext context)
+    {
+        Random random = context.Random(3605);
+        int[] widths = [1, 2, 7, 8, 9, 15, 16, 17, 30, 33, 64, 70];
+        for (int trial = 0; trial < 576; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            int max = (1 << depth) - 1;
+            int set = trial / 3 % 16;
+            int width = widths[random.Next(widths.Length)];
+            int height = random.Next(1, 41);
+            int ends = trial / 48 % 4;
+            int xqd0 = ends switch
+            {
+                2 => -96,
+                3 => 31,
+                _ => random.Next(-96, 32),
+            };
+            int xqd1 = ends switch
+            {
+                2 => -32,
+                3 => 95,
+                _ => random.Next(-32, 96),
+            };
+            int inputStride = width + 6 + random.Next(0, 4);
+            ushort[] input = RestorationInput(random, inputStride * (height + 6), max, random.Next(4));
+            int outputStride = width + random.Next(0, 5);
+            int outputOffset = random.Next(0, 4);
+            ushort[] start = Samples(random, outputOffset + outputStride * height + 4, max);
+            int[] stale = new int[2 * width * height + 2 * (width + 2) * (height + 2)];
+            for (int i = 0; i < stale.Length; i++)
+                stale[i] = random.Next(int.MinValue, int.MaxValue);
+            AvifAgree(
+                context,
+                $"RestorationSimd.SelfGuided set {set} {width}x{height} at {depth} bits",
+                () =>
+                {
+                    var scratch = new LoopRestoration.Scratch();
+                    stale.CopyTo(scratch.Ints(stale.Length));
+                    ushort[] output = (ushort[])start.Clone();
+                    RestorationSimd.SelfGuided(
+                        input,
+                        inputStride,
+                        width,
+                        height,
+                        set,
+                        xqd0,
+                        xqd1,
+                        scratch,
+                        output,
+                        outputOffset,
+                        outputStride,
+                        depth
+                    );
+                    return Fingerprint(output);
+                }
+            );
+        }
+    }
+
+    // Rows of widths with and without a vector tail at depths 8 to 12: a random scaling table, noise across the grain
+    // range or at its ends, every scaling shift, full and restricted clipping; the row sits inside a larger buffer that
+    // is checked whole.
+    private static void AvifGrainLuma(CheckContext context)
+    {
+        Random random = context.Random(3606);
+        int[] widths = [1, 7, 8, 9, 15, 16, 17, 31, 33, 64, 70];
+        for (int trial = 0; trial < 264; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            int max = (1 << depth) - 1;
+            int width = widths[trial / 3 % widths.Length];
+            int shift = 8 + trial / 33 % 4;
+            bool restricted = trial / 132 == 1;
+            int[] scaling = GrainScaling(random, depth);
+            int[] noise = GrainNoise(random, width, depth, random.Next(3));
+            ushort[] source = RestorationInput(random, width, max, random.Next(4));
+            int offset = random.Next(0, 4);
+            ushort[] start = Samples(random, offset + width + 4, max);
+            int low = restricted ? 16 << (depth - 8) : 0;
+            int high = restricted ? 235 << (depth - 8) : max;
+            AvifAgree(
+                context,
+                $"FilmGrainSimd.BlendLuma width {width} shift {shift} at {depth} bits",
+                () =>
+                {
+                    ushort[] output = (ushort[])start.Clone();
+                    FilmGrainSimd.BlendLuma(source, noise, output.AsSpan(offset, width), scaling, shift, low, high);
+                    return Fingerprint(output);
+                }
+            );
+        }
+    }
+
+    // Chroma rows at and without subsampling, the luma row as wide as the chroma or twice as wide (one less when odd),
+    // chroma scaled from luma or by random multipliers and offsets at their coded ends, every scaling shift.
+    private static void AvifGrainChroma(CheckContext context)
+    {
+        Random random = context.Random(3607);
+        int[] widths = [1, 3, 7, 8, 9, 15, 16, 17, 31, 33, 64, 70];
+        for (int trial = 0; trial < 288; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            int max = (1 << depth) - 1;
+            int width = widths[trial / 3 % widths.Length];
+            int subX = trial / 36 % 2;
+            int lumaWidth = subX == 0 ? width : 2 * width - random.Next(2);
+            int ends = trial / 72 % 4;
+            int shift = 8 + random.Next(4);
+            int mult = ends switch
+            {
+                2 => -128,
+                3 => 127,
+                _ => random.Next(-128, 128),
+            };
+            int lumaMult = ends switch
+            {
+                2 => -128,
+                3 => 127,
+                _ => random.Next(-128, 128),
+            };
+            int coded = ends switch
+            {
+                2 => 0,
+                3 => 511,
+                _ => random.Next(512),
+            };
+            bool fromLuma = random.Next(4) == 0;
+            bool restricted = random.Next(2) == 1;
+            var blend = fromLuma
+                ? new FilmGrainSimd.ChromaBlend(
+                    64,
+                    0,
+                    0,
+                    shift,
+                    restricted ? 16 << (depth - 8) : 0,
+                    restricted ? 240 << (depth - 8) : max,
+                    max
+                )
+                : new FilmGrainSimd.ChromaBlend(
+                    lumaMult,
+                    mult,
+                    (coded - 256) << (depth - 8),
+                    shift,
+                    restricted ? 16 << (depth - 8) : 0,
+                    restricted ? 240 << (depth - 8) : max,
+                    max
+                );
+            int[] scaling = GrainScaling(random, depth);
+            int[] noise = GrainNoise(random, width, depth, random.Next(3));
+            ushort[] luma = RestorationInput(random, lumaWidth, max, random.Next(4));
+            ushort[] source = RestorationInput(random, width, max, random.Next(4));
+            int offset = random.Next(0, 4);
+            ushort[] start = Samples(random, offset + width + 4, max);
+            AvifAgree(
+                context,
+                $"FilmGrainSimd.BlendChroma width {width} subX {subX} at {depth} bits",
+                () =>
+                {
+                    ushort[] output = (ushort[])start.Clone();
+                    FilmGrainSimd.BlendChroma(luma, source, noise, output.AsSpan(offset, width), subX, scaling, blend);
+                    return Fingerprint(output);
+                }
+            );
+        }
+    }
+
+    private static int[] GrainScaling(Random random, int depth)
+    {
+        int[] table = new int[1 << depth];
+        for (int i = 0; i < table.Length; i++)
+            table[i] = random.Next(256);
+        return table;
+    }
+
+    // Noise across the grain range, at its two ends, or near zero.
+    private static int[] GrainNoise(Random random, int length, int depth, int kind)
+    {
+        int low = -(1 << (depth - 1));
+        int high = (1 << (depth - 1)) - 1;
+        int[] noise = new int[length];
+        for (int i = 0; i < length; i++)
+        {
+            noise[i] = kind switch
+            {
+                0 => random.Next(low, high + 1),
+                1 => random.Next(2) == 0 ? low : high,
+                _ => random.Next(-4, 5),
+            };
+        }
+        return noise;
+    }
+
+    // Noise across the range, low noise around a level, the two ends at random, or the maximum throughout.
+    private static ushort[] RestorationInput(Random random, int length, int max, int kind)
+    {
+        int level = random.Next(max + 1);
+        ushort[] samples = new ushort[length];
+        for (int i = 0; i < length; i++)
+        {
+            samples[i] = kind switch
+            {
+                0 => (ushort)random.Next(max + 1),
+                1 => (ushort)Math.Clamp(level + random.Next(-8, 9), 0, max),
+                2 => (ushort)(random.Next(2) == 0 ? 0 : max),
+                _ => (ushort)max,
+            };
+        }
+        return samples;
     }
 }

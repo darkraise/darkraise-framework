@@ -46,8 +46,13 @@ internal sealed record HeifClap(
     uint VertOffD
 ) : HeifProperty;
 
-internal sealed record HeifAuxC(string AuxType) : HeifProperty;
+// Subtype holds the bytes after the type's terminator, empty when there are none.
+internal sealed record HeifAuxC(string AuxType, byte[] Subtype) : HeifProperty;
 
-internal sealed record HeifOtherProperty(IsoBox Box) : HeifProperty;
+// Payload holds the box's payload for the properties a decoder reads (av1C, hvcC, a1op), else null.
+internal sealed record HeifOtherProperty(IsoBox Box) : HeifProperty
+{
+    public byte[]? Payload { get; init; }
+}
 
 internal readonly record struct HeifGrid(int Rows, int Columns, uint OutputWidth, uint OutputHeight);

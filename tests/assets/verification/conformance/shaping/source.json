@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "harfbuzz": {
+    "name": "HarfBuzz",
+    "version": "11.4.5",
+    "licence": "Old MIT",
+    "commit": "22f77d48abc35c1e053d02f1ada0d8f1ce1b8423",
+    "url": "https://github.com/harfbuzz/harfbuzz/releases/download/11.4.5/harfbuzz-11.4.5.tar.xz",
+    "sha256": "0f052eb4ab01d8bae98ba971c954becb32be57d7250f18af343b1d27892e03fa",
+    "size": 18150652
+  },
+  "fonttools": {
+    "name": "fontTools",
+    "version": "4.69.1",
+    "licence": "MIT"
+  },
+  "suites": {
+    "in-house": "harfbuzz-11.4.5/test/shape/data/in-house",
+    "aots": "harfbuzz-11.4.5/test/shape/data/aots",
+    "text-rendering-tests": "harfbuzz-11.4.5/test/shape/data/text-rendering-tests"
+  },
+  "disabledUpstream": {
+    "in-house": [],
+    "aots": [],
+    "text-rendering-tests": [
+      "CMAP-3.tests",
+      "SHARAN-1.tests",
+      "SHBALI-1.tests",
+      "SHBALI-2.tests",
+      "SHKNDA-2.tests",
+      "SHKNDA-3.tests",
+      "SHLANA-1.tests",
+      "SHLANA-10.tests",
+      "SHLANA-2.tests",
+      "SHLANA-3.tests",
+      "SHLANA-4.tests",
+      "SHLANA-5.tests",
+      "SHLANA-6.tests",
+      "SHLANA-7.tests",
+      "SHLANA-8.tests",
+      "SHLANA-9.tests"
+    ]
+  },
+  "ucd": {
+    "UnicodeData.txt": {
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt",
+      "sha256": "ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f"
+    },
+    "Scripts.txt": {
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/Scripts.txt",
+      "sha256": "9e88f0a677df47311106340be8ede2ecdacd9c1c931831218d2be6d5508e0039"
+    },
+    "PropertyValueAliases.txt": {
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/PropertyValueAliases.txt",
+      "sha256": "440fd3e5460b9bfe31da67b6f923992e1989d31fe2ed91e091c4b8f8e2620bf9"
+    }
+  },
+  "licences": {
+    "OFL-1.1": {
+      "file": "cases/licences/ofl-1.1.txt",
+      "url": "https://raw.githubusercontent.com/spdx/license-list-data/d46e94e2c78ceede1cfc63cfa0396472d2798d4c/text/OFL-1.1.txt",
+      "sha256": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd"
+    },
+    "CC0-1.0": {
+      "file": "cases/licences/cc0-1.0.txt",
+      "url": "https://raw.githubusercontent.com/spdx/license-list-data/d46e94e2c78ceede1cfc63cfa0396472d2798d4c/text/CC0-1.0.txt",
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    },
+    "Apache-2.0": {
+      "file": "cases/licences/apache-2.0.txt",
+      "url": "https://raw.githubusercontent.com/spdx/license-list-data/d46e94e2c78ceede1cfc63cfa0396472d2798d4c/text/Apache-2.0.txt",
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+    },
+    "MIT (fontTools)": {
+      "file": "cases/licences/fonttools-mit.txt",
+      "url": "https://raw.githubusercontent.com/fonttools/fonttools/4.69.1/LICENSE",
+      "sha256": "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383"
+    }
+  },
+  "runningCases": {
+    "basic": 3698,
+    "gsub": 147,
+    "gpos": 173,
+    "extended": 136,
+    "arabic": 10,
+    "indic": 36,
+    "use": 12
+  },
+  "generator": "tools/conformance/shaping_generate.py",
+  "bytes": 4956583,
+  "byteBudget": 25000000
+}

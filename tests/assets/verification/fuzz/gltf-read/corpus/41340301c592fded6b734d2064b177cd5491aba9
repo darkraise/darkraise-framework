@@ -1,0 +1,13 @@
+{"asset": {
+ "version": "2.s" }, 
+ "meshes": [ {
+   "primitives": [{ "attributes": {
+ "POSITION": 2,   "TANGENT":2
+  }}]  } ],
+  "accessors":[{ },
+  { },
+  {  "componentType": 5126,  "count": 4,
+"type": "VEC3"
+}
+]
+}

@@ -730,6 +730,8 @@ jobs:
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include=""
+          if [ "$FUZZ" = avif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.avif-decode)"; fi
+          if [ "$FUZZ" = heic-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.heic)"; fi
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
@@ -745,6 +747,7 @@ jobs:
           if [ "$FUZZ" = font-sfnt ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff1/**"; fi
           if [ "$FUZZ" = font-woff2 ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff2/**"; fi
           if [ "$FUZZ" = font-charstrings ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**"; fi
+          if [ "$FUZZ" = text-shaping ]; then include="tests/assets/verification/conformance/shaping/cases/aots/**,tests/assets/verification/conformance/shaping/cases/in-house/**,tests/assets/verification/conformance/shaping/cases/text-rendering-tests/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -761,8 +764,14 @@ jobs:
       - name: Campaign
         run: |
           seeds=()
+          if [ "$FUZZ" = avif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/avif-decode/cases --seeds tests/assets/verification/fuzz/avif-decode/seeds); fi
+          if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi
+          if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi
+          if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
+          if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi
+          if [ "$FUZZ" = jxl-jbrd ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-jbrd/seeds); fi
           if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi
           if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi
           if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi
@@ -782,6 +791,8 @@ jobs:
           if [ "$FUZZ" = font-sfnt ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff1 --seeds tests/assets/verification/fuzz/font-sfnt/seeds); fi
           if [ "$FUZZ" = font-woff2 ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff2 --seeds tests/assets/verification/fuzz/font-woff2/seeds); fi
           if [ "$FUZZ" = font-charstrings ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/fuzz/font-charstrings/seeds); fi
+          if [ "$FUZZ" = text-shaping ]; then seeds=(--seeds tests/assets/verification/conformance/shaping/cases/aots --seeds tests/assets/verification/conformance/shaping/cases/in-house --seeds tests/assets/verification/conformance/shaping/cases/text-rendering-tests --seeds tests/assets/verification/fuzz/text-shaping/seeds); fi
+          if [ "$FUZZ" = text-paragraph ]; then seeds=(--seeds tests/assets/verification/fuzz/text-paragraph/seeds); fi
           if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
@@ -865,7 +876,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 174
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 218
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -881,7 +892,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 174
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 218
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

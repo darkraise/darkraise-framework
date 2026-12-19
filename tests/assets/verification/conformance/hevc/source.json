@@ -1,0 +1,18 @@
+{
+ "set": "commit",
+ "generator": "tools/conformance/hevc_generate.py",
+ "build": "tools/conformance/hevc_build.py",
+ "hm": {"version": "HM-18.0", "commit": "fb4486d5ab5d0cd3b6a71659c7d5eb4509f2a4ce", "url": "https://vcgit.hhi.fraunhofer.de/jvet/HM/-/archive/HM-18.0/HM-18.0.tar.gz", "sha256": "e4ca8288c15ca1563c1b1a05ca3a692fb2d99dc75b23c0c5cd7884326720db23", "size": 1723990, "origin": "the HM-18.0 tag (commit fb4486d5ab5d0cd3b6a71659c7d5eb4509f2a4ce, 2023-04-20) of the JVET HM repository on Fraunhofer HHI's GitLab, as GitLab archives it; the same SHA-256 on two downloads 2026-12-17", "licence": "BSD-3-Clause (COPYING)", "cxxflags": ["-Wno-error=array-bounds", "-Wno-error=stringop-overflow", "-Wno-error=class-memaccess", "-Wno-error=maybe-uninitialized"], "cxxflagsNote": "HM builds with -Werror; GCC 14 reports these four classes in HM's own code, so they stay warnings"},
+ "patches": [
+  {"file": "tools/conformance/hevc_hm_patches/1-trace.patch", "sha256": "625e2e476431f3e1b5aa61ddd09035477cd9052ce9db81874143348a404e07d3", "why": "turns ENC_DEC_TRACE on with the trace file named by DARKRAISE_HM_TRACE (/dev/null otherwise), keeps HM's free-form CABAC lines off, and writes one \"@ <name> <x> <y> <values>\" line per CTU-layer syntax element the decoder reads (slice segment, CTU, SAO, split_cu_flag, cu_transquant_bypass_flag, pred_mode_flag, part_mode, pcm_flag and PCM samples, the intra luma and chroma modes, split_transform_flag, cbf, cu_qp_delta, transform_skip_flag, the last significant position, the coefficients, end_of_slice_segment_flag)"},
+  {"file": "tools/conformance/hevc_hm_patches/2-counts.patch", "sha256": "547eda404015d6517180f58492eb023dc4582969dbcd4ba0197df8cc03cc9005", "why": "per-picture decision counts (CTUs, CUs, NxN CUs, PCM CUs, bypass CUs, transform-skip blocks, coded blocks, hidden signs, non-zero QP deltas, SAO band and edge CTB components, deblocked and strong-filtered luma edge segments, filtered chroma edge segments, strong intra smoothing, slice segments, dependent slice segments, entry points), appended as one JSON line per picture to the file DARKRAISE_HM_COUNTS names"},
+  {"file": "tools/conformance/hevc_hm_patches/3-malformed.patch", "sha256": "8fde2fd067cd933b538c703dd1372dcddd74077eba9022f3247813c10b992688", "why": "the encoder option --MalformedSliceData early-end|qp-delta|escape-prefix|coeff-range, which writes one fault into the final slice data"},
+  {"file": "tools/conformance/hevc_hm_patches/4-vectors.patch", "sha256": "e3f2e58f0feac43f0e5b58e7a337faa8d0648032b3a780ae4f3d5b51d5b48839", "why": "makes the members hevc_vectors reads reachable: a friend declaration in TComLoopFilter, TComSampleAdaptiveOffset, TComTrQuant, TComPrediction, TDecSbac and TEncSbac, the loop filter's edge functions no longer __inline, and xDeQuant's block loop moved unchanged into xDeQuantBlock"}
+ ],
+ "oracle": "libde265 1.1.3 dec265 (MIT sample program; libde265 itself LGPL 3, run only)",
+ "sources": "tests/assets/verification/benchmark/png/images/kodim*.png (Git LFS)",
+ "licences": {"Kodak-unrestricted": "the Kodak Lossless True Color Image Suite, released by the Eastman Kodak Company for unrestricted usage", "generated": "written by this generator from its own seeded patterns (the repository's licence)"},
+ "byteCap": 4194304,
+ "bytes": 256021,
+ "groups": {"unfiltered": "deblocking and SAO off", "filtered": "the loop filters and their controls", "structure": "slices, segments, tiles, wavefront, sizes, windows and header syntax HM never writes", "malformed": "one D11 violation each", "unsupported": "one D2 refusal each"}
+}

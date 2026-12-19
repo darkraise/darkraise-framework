@@ -41,7 +41,7 @@ internal static class FontRun
             HeapCeiling: 128L * MaxDecompressedBytes
         );
 
-    private static FontLimits Limits =>
+    internal static FontLimits Limits =>
         new()
         {
             MaxFileBytes = MaxFileBytes,
@@ -64,6 +64,7 @@ internal static class FontRun
             "src/Darkraise/Text/Fonts/BoundingSink.cs",
             "src/Darkraise/Text/Fonts/CharacterMap.cs",
             "src/Darkraise/Text/Fonts/CharacterMapping.cs",
+            "src/Darkraise/Text/Fonts/ExtentBox.cs",
             "src/Darkraise/Text/Fonts/FaceData.cs",
             "src/Darkraise/Text/Fonts/FontAxis.cs",
             "src/Darkraise/Text/Fonts/FontBounds.cs",
@@ -88,6 +89,7 @@ internal static class FontRun
             "src/Darkraise/Text/Fonts/IGlyphOutlineSink.cs",
             "src/Darkraise/Text/Fonts/InstanceData.cs",
             "src/Darkraise/Text/Fonts/LoadContext.cs",
+            "src/Darkraise/Text/Fonts/MetricWork.cs",
             "src/Darkraise/Text/Fonts/OutlineBuffer.cs",
             "src/Darkraise/Text/Fonts/PostScriptDescription.cs",
             "src/Darkraise/IO/AllocationHook.cs",
@@ -310,7 +312,7 @@ internal static class FontRun
     }
 
     // Between the default and one end of each axis, by turns, so that a region applies in part.
-    private static FontVariation[] Settings(FontFace face) =>
+    internal static FontVariation[] Settings(FontFace face) =>
         [
             .. face
                 .Axes.Take(MaxListed)

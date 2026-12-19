@@ -1,0 +1,151 @@
+diff --git a/source/App/TAppEncoder/TAppEncCfg.cpp b/source/App/TAppEncoder/TAppEncCfg.cpp
+index 51a05af..5ae0840 100644
+--- a/source/App/TAppEncoder/TAppEncCfg.cpp
++++ b/source/App/TAppEncoder/TAppEncCfg.cpp
+@@ -675,6 +675,7 @@ Bool TAppEncCfg::parseCfg( Int argc, TChar* argv[] )
+   Int tmpDecodedPictureHashSEIMappedType;
+   string inputColourSpaceConvert;
+   string inputPathPrefix;
++  string drMalformedSliceData;
+   UIProfileName UIProfile;
+   Int saoOffsetBitShift[MAX_NUM_CHANNEL_TYPE];
+ 
+@@ -1033,6 +1034,7 @@ Bool TAppEncCfg::parseCfg( Int argc, TChar* argv[] )
+   ( "RCCpbSize",                                      m_RCCpbSize,                                         0u, "Rate control: CPB size" )
+   ( "RCInitialCpbFullness",                           m_RCInitialCpbFullness,                             0.9, "Rate control: initial CPB fullness" )
+   ("TransquantBypassEnable",                          m_TransquantBypassEnabledFlag,                    false, "transquant_bypass_enabled_flag indicator in PPS")
++  ("MalformedSliceData",                              drMalformedSliceData,                        string(""), "darkraise: write one fault into the slice data: early-end, qp-delta, escape-prefix or coeff-range")
+   ("TransquantBypassEnableFlag",                      m_TransquantBypassEnabledFlag,                    false, "deprecated alias for TransquantBypassEnable")
+   ("CUTransquantBypassFlagForce",                     m_CUTransquantBypassFlagForce,                    false, "Force transquant bypass mode, when transquant_bypass_enabled_flag is enabled")
+   ("CostMode",                                        m_costMode,                         COST_STANDARD_LOSSY, "Use alternative cost functions: choose between 'lossy', 'sequence_level_lossless', 'lossless' (which forces QP to " MACRO_TO_STRING(LOSSLESS_AND_MIXED_LOSSLESS_RD_COST_TEST_QP) ") and 'mixed_lossless_lossy' (which used QP'=" MACRO_TO_STRING(LOSSLESS_AND_MIXED_LOSSLESS_RD_COST_TEST_QP_PRIME) " for pre-estimates of transquant-bypass blocks).")
+@@ -2202,6 +2204,23 @@ Bool TAppEncCfg::parseCfg( Int argc, TChar* argv[] )
+   m_uiMaxTotalCUDepth = m_uiMaxCUDepth + uiAddCUDepth + getMaxCUDepthOffset(m_chromaFormatIDC, m_uiQuadtreeTULog2MinSize); // if minimum TU larger than 4x4, allow for additional part indices for 4:2:2 SubTUs.
+   m_uiLog2DiffMaxMinCodingBlockSize = m_uiMaxCUDepth - 1;
+ 
++  {
++    const TChar* kinds[] = { "", "early-end", "qp-delta", "escape-prefix", "coeff-range" };
++    g_drMalformed = -1;
++    for (Int i = 0; i < 5; i++)
++    {
++      if (drMalformedSliceData == kinds[i])
++      {
++        g_drMalformed = i;
++      }
++    }
++    if (g_drMalformed < 0)
++    {
++      printf("darkraise: unknown MalformedSliceData kind %s\n", drMalformedSliceData.c_str());
++      return false;
++    }
++  }
++
+   // print-out parameters
+   xPrintParameter();
+ 
+diff --git a/source/Lib/TLibCommon/TComRom.cpp b/source/Lib/TLibCommon/TComRom.cpp
+index 236b582..985fef9 100644
+--- a/source/Lib/TLibCommon/TComRom.cpp
++++ b/source/Lib/TLibCommon/TComRom.cpp
+@@ -712,6 +712,20 @@ Void drCountsWrite(Int poc)
+   memset(g_drCounts, 0, sizeof(g_drCounts));
+ }
+ 
++Int  g_drMalformed = DR_MALFORMED_NONE;
++Bool g_drWriting = false;
++
++Bool drMalformedNow(Int kind)
++{
++  static Bool done = false;
++  if (done || !g_drWriting || g_drMalformed != kind)
++  {
++    return false;
++  }
++  done = true;
++  return true;
++}
++
+ Void drTrace(const TChar* name, Int x, Int y, const TChar* format, ...)
+ {
+   fprintf(g_hTrace, "@ %s %d %d", name, x, y);
+diff --git a/source/Lib/TLibCommon/TComRom.h b/source/Lib/TLibCommon/TComRom.h
+index 960a8aa..f145055 100644
+--- a/source/Lib/TLibCommon/TComRom.h
++++ b/source/Lib/TLibCommon/TComRom.h
+@@ -200,6 +200,20 @@ enum DrCount
+ extern Int64 g_drCounts[DR_COUNT_NUMBER];
+ Void drCountsWrite(Int poc);
+ 
++// darkraise: the encoder's --MalformedSliceData fault. While TEncSlice::encodeSlice writes the final slice data,
++// drMalformedNow(kind) is true once, at the first element of that kind, which the writer then codes wrongly.
++enum DrMalformed
++{
++  DR_MALFORMED_NONE = 0,
++  DR_MALFORMED_EARLY_END,      // end_of_slice_segment_flag 1 after the first CTU
++  DR_MALFORMED_QP_DELTA,       // CuQpDeltaVal one past its maximum, 26 + QpBdOffsetY / 2
++  DR_MALFORMED_ESCAPE_PREFIX,  // a coeff_abs_level_remaining prefix of 33 ones
++  DR_MALFORMED_COEFF_RANGE     // coeff_abs_level_remaining raised by 40000, so the level leaves the 16-bit range
++};
++extern Int  g_drMalformed;
++extern Bool g_drWriting;
++Bool drMalformedNow(Int kind);
++
+ const TChar* nalUnitTypeToString(NalUnitType type);
+ 
+ extern const TChar *MatrixType[SCALING_LIST_SIZE_NUM][SCALING_LIST_NUM];
+diff --git a/source/Lib/TLibEncoder/TEncSbac.cpp b/source/Lib/TLibEncoder/TEncSbac.cpp
+index 1aa883e..69f131d 100644
+--- a/source/Lib/TLibEncoder/TEncSbac.cpp
++++ b/source/Lib/TLibEncoder/TEncSbac.cpp
+@@ -252,6 +252,10 @@ Void TEncSbac::codeTilesWPPEntryPoint( TComSlice* /*pSlice*/ )
+ 
+ Void TEncSbac::codeTerminatingBit( UInt uilsLast )
+ {
++  if (uilsLast == 0 && drMalformedNow(DR_MALFORMED_EARLY_END))
++  {
++    uilsLast = 1;
++  }
+   m_pcBinIf->encodeBinTrm( uilsLast );
+ }
+ 
+@@ -336,6 +340,18 @@ Void TEncSbac::xWriteEpExGolomb( UInt uiSymbol, UInt uiCount )
+  */
+ Void TEncSbac::xWriteCoefRemainExGolomb ( UInt symbol, UInt &rParam, const Bool useLimitedPrefixLength, const Int maxLog2TrDynamicRange )
+ {
++  if (drMalformedNow(DR_MALFORMED_ESCAPE_PREFIX))
++  {
++    m_pcBinIf->encodeBinsEP(0xFFFFFFFF, 32);
++    m_pcBinIf->encodeBinsEP(2, 2);
++    m_pcBinIf->encodeBinsEP(0, 16);
++    m_pcBinIf->encodeBinsEP(0, 14 + rParam);
++    return;
++  }
++  if (drMalformedNow(DR_MALFORMED_COEFF_RANGE))
++  {
++    symbol += 40000;
++  }
+   Int codeNumber  = (Int)symbol;
+   UInt length;
+ 
+@@ -882,6 +898,10 @@ Void TEncSbac::codeDeltaQP( TComDataCU* pcCU, UInt uiAbsPartIdx )
+ 
+   Int qpBdOffsetY =  pcCU->getSlice()->getSPS()->getQpBDOffset(CHANNEL_TYPE_LUMA);
+   iDQp = (iDQp + 78 + qpBdOffsetY + (qpBdOffsetY/2)) % (52 + qpBdOffsetY) - 26 - (qpBdOffsetY/2);
++  if (drMalformedNow(DR_MALFORMED_QP_DELTA))
++  {
++    iDQp = 26 + qpBdOffsetY/2;
++  }
+ 
+   UInt uiAbsDQp = (UInt)((iDQp > 0)? iDQp  : (-iDQp));
+   UInt TUValue = min((Int)uiAbsDQp, CU_DQP_TU_CMAX);
+diff --git a/source/Lib/TLibEncoder/TEncSlice.cpp b/source/Lib/TLibEncoder/TEncSlice.cpp
+index 6f83680..c437d04 100644
+--- a/source/Lib/TLibEncoder/TEncSlice.cpp
++++ b/source/Lib/TLibEncoder/TEncSlice.cpp
+@@ -950,6 +950,7 @@ Void TEncSlice::compressSlice( TComPic* pcPic, const Bool bCompressEntireSlice,
+ 
+ Void TEncSlice::encodeSlice   ( TComPic* pcPic, TComOutputBitstream* pcSubstreams, UInt &numBinsCoded )
+ {
++  struct DrWriting { DrWriting() { g_drWriting = true; } ~DrWriting() { g_drWriting = false; } } drWriting;
+   TComSlice *const pcSlice           = pcPic->getSlice(getSliceIdx());
+ 
+   const UInt startCtuTsAddr          = pcSlice->getSliceSegmentCurStartCtuTsAddr();

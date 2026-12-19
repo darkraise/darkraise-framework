@@ -4,7 +4,8 @@ using Darkraise.IO;
 namespace Darkraise.Text.Fonts;
 
 // The work one outline may cost, charged before each step, so nested and repeated parts of a small font stay bounded.
-internal sealed class GlyphWork(FontLimits limits, CancellationToken cancellationToken)
+// `metric` is the run of metric reads the outline serves, if any, which is charged the same work.
+internal sealed class GlyphWork(FontLimits limits, CancellationToken cancellationToken, MetricWork? metric = null)
 {
     private const int UnitsPerTokenCheck = 4_096;
 
@@ -38,6 +39,7 @@ internal sealed class GlyphWork(FontLimits limits, CancellationToken cancellatio
             throw new ImageLimitExceededException($"The glyph takes more than {limits.MaxGlyphWork} steps to outline.");
         }
 
+        metric?.Charge(units);
         Done += units;
         if (Done >= _nextCheck)
         {

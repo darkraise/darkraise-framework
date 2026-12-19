@@ -40,6 +40,22 @@ public sealed record DecodeLimits
     /// <summary>The most scan headers in one file.</summary>
     public int MaxScans { get; init; } = 1_000;
 
+    /// <summary>
+    /// The most items one container file may declare (a HEIF meta box's images, tiles, auxiliary images and metadata
+    /// items), whatever the decode reads.
+    /// </summary>
+    public int MaxItems { get; init; } = 10_000;
+
+    /// <summary>The most auxiliary images (alpha, depth and others) one image may carry.</summary>
+    public int MaxAuxiliaryItems { get; init; } = 64;
+
+    /// <summary>
+    /// The most bytes of one container item's data, or of one property payload a decode keeps (a coded image's
+    /// configuration, an auxiliary type); all item data one decode reads together counts against
+    /// <see cref="MaxInputBytes"/>, data read twice counting twice.
+    /// </summary>
+    public long MaxItemBytes { get; init; } = 268_435_456;
+
     /// <summary>Refuses an image whose declared size passes <see cref="MaxWidth"/>, <see cref="MaxHeight"/> or <see cref="MaxPixels"/>.</summary>
     /// <param name="width">The declared width.</param>
     /// <param name="height">The declared height.</param>

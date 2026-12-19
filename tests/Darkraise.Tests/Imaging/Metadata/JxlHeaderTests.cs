@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Jxl;
@@ -31,7 +32,7 @@ public sealed class JxlHeaderTests
             VerificationAssets.Path(Path.Combine("conformance", "metadata", row.GetProperty("file").GetString()!))
         );
 
-        JxlHeaderInfo info = JxlHeader.Read(Codestream(file).AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo info = JxlHeader.Read(Codestream(file).AsSpan(), MetadataLimits.Default.ToJxl());
 
         string? iccSha256 = expected.GetProperty("iccSha256").GetString();
         Assert.Equal(iccSha256, info.Icc is null ? null : Convert.ToHexStringLower(SHA256.HashData(info.Icc)));
@@ -57,7 +58,7 @@ public sealed class JxlHeaderTests
         bits.Write(1, 1);
         byte[] codestream = [0xFF, 0x0A, .. bits.ToBytes(), 0xEE, 0xEE];
 
-        JxlHeaderInfo info = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo info = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default.ToJxl());
 
         Assert.False(info.WantIcc);
         Assert.Null(info.Icc);
@@ -105,7 +106,7 @@ public sealed class JxlHeaderTests
         bits.Write(1, 1); // CustomTransformData all_default
         byte[] codestream = [0xFF, 0x0A, .. bits.ToBytes()];
 
-        JxlHeaderInfo info = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo info = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default.ToJxl());
 
         Assert.Equal(6, info.Orientation);
         Assert.False(info.WantIcc);
@@ -144,7 +145,7 @@ public sealed class JxlHeaderTests
     [Fact]
     public void Missing_signature_is_malformed() =>
         Assert.Throws<MalformedFileException>(() =>
-            JxlHeader.Read(new byte[] { 0xFF, 0x0B, 0, 0 }.AsSpan(), MetadataLimits.Default)
+            JxlHeader.Read(new byte[] { 0xFF, 0x0B, 0, 0 }.AsSpan(), MetadataLimits.Default.ToJxl())
         );
 
     [Fact]
@@ -156,7 +157,7 @@ public sealed class JxlHeaderTests
         );
         byte[] codestream = Codestream(file);
 
-        Assert.Throws<MalformedFileException>(() => JxlHeader.Read(codestream.AsSpan(0, 200), MetadataLimits.Default));
+        Assert.Throws<MalformedFileException>(() => JxlHeader.Read(codestream.AsSpan(0, 200), MetadataLimits.Default.ToJxl()));
     }
 
     [Fact]
@@ -168,7 +169,7 @@ public sealed class JxlHeaderTests
         );
 
         Assert.Throws<ImageLimitExceededException>(() =>
-            JxlHeader.Read(Codestream(file).AsSpan(), new MetadataLimits { MaxBlockBytes = 4096 })
+            JxlHeader.Read(Codestream(file).AsSpan(), new MetadataLimits { MaxBlockBytes = 4096 }.ToJxl())
         );
     }
 

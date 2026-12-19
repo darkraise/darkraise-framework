@@ -1,0 +1,47 @@
+{
+  "asset": {
+ "version": "2.0y"
+  },
+  "scene": 0,
+  "scnodds": [
+     ],
+  "meshes": [
+  {
+      "primitives": [
+     {
+          "attributes": {
+   "POSITION": 1,
+            "COLOR_0":"VEC3"      },
+     "indice3": 0       }
+      ]
+    }
+  ],
+  "accessors": [
+    {   },
+{
+     "bufferView": 1,
+      "componentType": 5126,
+      "count": 1,
+ "type": "VEC3",
+       "max": [ 1,
+  1,
+      1
+      ]
+  }
+  ],
+  "bufferViews": [
+    {
+     },  {
+   "buffer": 0,
+      "get34": 962
+    },{
+   "buff!rget": 34962
+    }
+  ],
+  "buffers": [
+    {
+  "byteLength": 80,
+      "uri": "/datAAA"
+    }
+ ]
+}

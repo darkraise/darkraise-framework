@@ -356,8 +356,8 @@ public sealed partial class AnimatedServeTests
     private static (int, int, IReadOnlyList<TimeSpan>) Timing(ImageInfo info) =>
         (info.FrameCount ?? 1, info.Animation!.LoopCount, info.Animation.FrameDelays);
 
-    // The default registry decodes no AVIF: the sample count from stsz, the delays from stts at mdhd's timescale, and
-    // the plays from mvhd's duration over the frames' (indefinite means forever).
+    // Read from the boxes rather than through the AVIF decoder: the sample count from stsz, the delays from stts at
+    // mdhd's timescale, and the plays from mvhd's duration over the frames' (indefinite means forever).
     private static (int, int, IReadOnlyList<TimeSpan>) AvifTiming(byte[] file)
     {
         int Box(string type) => file.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(type)) - 4;

@@ -30,11 +30,12 @@ internal static class AvifStillWriter
         byte[]? exif,
         byte[]? xmp,
         byte[]? icc,
-        AvifColourBox nclx
+        AvifColourBox nclx,
+        int orientation = 1
     )
     {
         ArgumentNullException.ThrowIfNull(output);
-        Build(colour, alpha, exif, xmp, icc, nclx).CopyTo(output);
+        Build(colour, alpha, exif, xmp, icc, nclx, orientation).CopyTo(output);
     }
 
     internal static AvifBoxWriter Build(
@@ -43,13 +44,14 @@ internal static class AvifStillWriter
         byte[]? exif,
         byte[]? xmp,
         byte[]? icc,
-        AvifColourBox nclx
+        AvifColourBox nclx,
+        int orientation = 1
     )
     {
         List<Entry> items = Entries(colour, alpha, exif, xmp);
         var w = new AvifBoxWriter();
         WriteFileType(w, colour, sequence: false);
-        WriteMeta(w, items, icc, nclx);
+        WriteMeta(w, items, icc, nclx, orientation);
         WriteMediaData(w, items);
         return w;
     }
@@ -73,7 +75,7 @@ internal static class AvifStillWriter
     }
 
     // The meta box; each item's iloc offset is left at 0 at its OffsetFixup for the caller to patch.
-    internal static void WriteMeta(AvifBoxWriter w, List<Entry> items, byte[]? icc, AvifColourBox nclx)
+    internal static void WriteMeta(AvifBoxWriter w, List<Entry> items, byte[]? icc, AvifColourBox nclx, int orientation = 1)
     {
         int meta = w.BeginFullBox("meta", 0, 0);
         WriteHandler(w, "pict");
@@ -128,7 +130,7 @@ internal static class AvifStillWriter
         if (iref >= 0)
             w.FinishBox(iref);
 
-        WriteProperties(w, items, icc, nclx);
+        WriteProperties(w, items, icc, nclx, orientation);
         w.FinishBox(meta);
     }
 
@@ -178,7 +180,7 @@ internal static class AvifStillWriter
 
     // avifRWStreamWriteProperties: per image item its descriptive properties (ispe, pixi, av1C, then auxC for alpha or
     // the colr boxes for colour), each written once into ipco and associated by index; then ipma.
-    private static void WriteProperties(AvifBoxWriter w, List<Entry> items, byte[]? icc, AvifColourBox nclx)
+    private static void WriteProperties(AvifBoxWriter w, List<Entry> items, byte[]? icc, AvifColourBox nclx, int orientation)
     {
         int iprp = w.BeginBox("iprp");
         int ipco = w.BeginBox("ipco");
@@ -241,27 +243,17 @@ internal static class AvifStillWriter
                         p.FinishBox(auxC);
                     }
                 );
+                WriteTransforms(w, written, item, orientation);
                 continue;
             }
 
             if (icc is { Length: > 0 })
             {
-                Property(
-                    w,
-                    written,
-                    item,
-                    essential: false,
-                    p => WriteIcc(p, icc)
-                );
+                Property(w, written, item, essential: false, p => WriteIcc(p, icc));
             }
 
-            Property(
-                w,
-                written,
-                item,
-                essential: false,
-                p => WriteNclx(p, nclx)
-            );
+            Property(w, written, item, essential: false, p => WriteNclx(p, nclx));
+            WriteTransforms(w, written, item, orientation);
         }
         w.FinishBox(ipco);
 
@@ -277,6 +269,46 @@ internal static class AvifStillWriter
         }
         w.FinishBox(ipma);
         w.FinishBox(iprp);
+    }
+
+    // avifEncoderWriteTransformativeProperties after avifImageExtractExifOrientationToIrotImir: irot and imir for an EXIF
+    // orientation, each essential, on the colour item and its alpha (libavif applies them to both).
+    private static void WriteTransforms(AvifBoxWriter w, List<(int Offset, int Size)> written, Entry item, int orientation)
+    {
+        (int? angle, int? axis) = Transforms(orientation);
+        if (angle is { } a)
+            Property(w, written, item, essential: true, p => WriteIrot(p, a));
+        if (axis is { } m)
+            Property(w, written, item, essential: true, p => WriteImir(p, m));
+    }
+
+    // exif.c's mapping from an EXIF orientation to the irot angle (anticlockwise quarter turns) and imir axis; null
+    // where the box is not written.
+    internal static (int? Angle, int? Axis) Transforms(int orientation) =>
+        orientation switch
+        {
+            2 => (null, 1),
+            3 => (2, null),
+            4 => (null, 0),
+            5 => (1, 0),
+            6 => (3, null),
+            7 => (3, 0),
+            8 => (1, null),
+            _ => (null, null),
+        };
+
+    internal static void WriteIrot(AvifBoxWriter w, int angle)
+    {
+        int irot = w.BeginBox("irot");
+        w.WriteU8(angle & 3);
+        w.FinishBox(irot);
+    }
+
+    internal static void WriteImir(AvifBoxWriter w, int axis)
+    {
+        int imir = w.BeginBox("imir");
+        w.WriteU8(axis & 1);
+        w.FinishBox(imir);
     }
 
     internal static void WriteIcc(AvifBoxWriter w, byte[] icc)

@@ -15,8 +15,9 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample, metadata, serving, fonts; kind "values") is written whole by its own generator script, which builds its pinned
-reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
+A values corpus (icc, resample, metadata, serving, fonts, the AVIF, HEVC, HEIC, JPEG XL, shaping and unicode corpora;
+kind "values") is written whole by its own generator script, which builds its pinned reference itself: no tool option
+applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
@@ -61,6 +62,12 @@ FORMATS = {
         "tolerance": "conformance/jpeg",
         "kind": "encode",
     },
+    # The JPEG XL decode corpora: jxl_generate.py encodes and decodes the commit set with libjxl 0.11.2's released
+    # cjxl and djxl (metadata_tools.json); the nightly set is the libjxl conformance suite, of which only source.json
+    # and cases.json are committed and --materialize fetches each file by its row's URL and SHA-256.
+    "jpeg-xl": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl"]},
+    "jpeg-xl-full": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl-full"],
+                     "materialize": ["--materialize", "jpeg-xl-full"]},
     "png-apng": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "decode"},
     "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
     "gif": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "decode"},
@@ -155,6 +162,12 @@ FORMATS = {
     "metadata-rewrite": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--rewrite"]},
     "metadata-raw": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--raw"],
                      "materialize": ["--materialize-raw"]},
+    # The shaping corpora (the text shaping plan's D14): HarfBuzz 11.4.5's shaping tests and the Unicode 16.0.0 test
+    # files. The nightly set commits only source.json and cases.json; its fonts are copied from the pinned archive.
+    "shaping-nightly": {"kind": "values", "generator": "shaping_generate.py", "arguments": ["--nightly"],
+                        "materialize": ["--materialize-nightly"]},
+    "shaping": {"kind": "values", "generator": "shaping_generate.py"},
+    "unicode": {"kind": "values", "generator": "shaping_generate.py", "arguments": ["--unicode"]},
     # The serving corpus's references are written by ServingConformanceTests, not by its generator, so --verify
     # compares everything else.
     "serving": {"kind": "values", "generator": "serving_generate.py", "test_written": ["references/"]},
@@ -165,7 +178,30 @@ FORMATS = {
     # The fonts corpus: fonts_generate.py reads each case with the pinned fontTools in its own virtual environment
     # and checks the CFF and Type1 outlines against FreeType, which it builds with woff2.
     "fonts": {"kind": "values", "generator": "fonts_generate.py", "timeout": 3600},
+    # The AVIF decode corpora: avif_decode_generate.py builds the same references as avif-encode and writes each
+    # corpus from one pass over the generated cases, libavif's and av1-avif's files and the libaom test vectors. The
+    # two nightly sets hold only source.json and cases.json; their files are fetched by each row's pin.
+    "avif-decode": {"kind": "values", "generator": "avif_decode_generate.py", "arguments": ["--corpus", "avif-decode"],
+                    "timeout": 7200},
+    "av1-streams": {"kind": "values", "generator": "avif_decode_generate.py", "arguments": ["--corpus", "av1-streams"],
+                    "timeout": 7200},
+    "avif-decode-full": {"kind": "values", "generator": "avif_decode_generate.py",
+                         "arguments": ["--corpus", "avif-decode-full"], "timeout": 7200,
+                         "materialize": ["--materialize", "avif-decode-full"]},
+    "av1-streams-full": {"kind": "values", "generator": "avif_decode_generate.py",
+                         "arguments": ["--corpus", "av1-streams-full"], "timeout": 7200,
+                         "materialize": ["--materialize", "av1-streams-full"]},
+    # The HEVC stream corpus: hevc_generate.py encodes and checks every stream with the patched HM and dec265,
+    # which hevc_build.py builds (HM with make and C++, libheif's libraries with the pinned cmake).
+    "hevc": {"kind": "values", "generator": "hevc_generate.py", "timeout": 3600},
+    # The JCT-VC conformance streams, cut to their intra pictures: only source.json and cases.json are committed, and
+    # --materialize fetches each row's zip by its pin and cuts it again without HM.
+    "hevc-jctvc": {"kind": "values", "generator": "hevc_jctvc_generate.py", "timeout": 3600,
+                   "materialize": ["--materialize"]},
+    # The HEIC corpus: heic_generate.py wraps HM streams in HEIF files and reads them back with dec265 and libheif.
+    "heic": {"kind": "values", "generator": "heic_generate.py", "timeout": 3600},
 }
+AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
 CASE_TIMEOUT_SECONDS = 60
@@ -381,10 +417,12 @@ def main(argv):
             # metadata's generator runs the pinned ExifTool, a Perl script.
             metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
             # avif_build.py builds libaom (Perl, make) and its own cmake, meson and ninja.
-            avif = " perl make" if args.format == "avif-encode" else ""
+            avif = " perl make" if args.format in AVIF_BUILD_FORMATS else ""
             # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
             fonts = " c++ make" if args.format == "fonts" else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts)
+            # hevc_build.py builds HM (make, C++, patch) and libheif, libde265 and x265 with the pinned cmake.
+            hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic") else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -407,6 +445,27 @@ def main(argv):
             if args.format == "avif-encode":
                 paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "hevc":
+                paths = [f"{corpus}/cases/**"] + run(
+                    [sys.executable, os.path.join(HERE, "hevc_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "heic":
+                paths = [f"{corpus}/cases/**", f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "heic_generate.py"), "--inputs"]).stdout.split()
+            # Its streams come from the pinned zips: the generator reads no committed file.
+            if args.format == "hevc-jctvc":
+                paths = []
+            # The suite's files are fetched by their pins; the commit set recompresses conformance/jpeg's JPEGs.
+            if args.format == "jpeg-xl-full":
+                paths = []
+            # Its fonts come from the pinned HarfBuzz archive.
+            if args.format == "shaping-nightly":
+                paths = []
+            if args.format == "jpeg-xl":
+                paths = [f"{corpus}/cases/**"] + run(
+                    [sys.executable, os.path.join(HERE, "jxl_generate.py"), "--inputs"]).stdout.split()
+            if args.format in AVIF_BUILD_FORMATS[1:]:
+                paths = [f"{corpus}/cases/**"] + run(
+                    [sys.executable, os.path.join(HERE, "avif_decode_generate.py"), "--inputs", args.format]).stdout.split()
             if args.format == "metadata-rewrite":
                 read = os.path.relpath(os.path.join(DEFAULT_ROOT, "metadata"), REPO_ROOT).replace(os.sep, "/")
                 paths += [f"{corpus}/sources/**", f"{read}/cases/**"]

@@ -31,7 +31,8 @@ internal static class AvifSequenceWriter
         byte[]? icc,
         AvifColourBox nclx,
         IReadOnlyList<long> durations,
-        int loopCount
+        int loopCount,
+        int orientation = 1
     )
     {
         ArgumentNullException.ThrowIfNull(output);
@@ -45,10 +46,20 @@ internal static class AvifSequenceWriter
         long alphaBytes = alpha?.Samples.Sum(s => (long)s.Length) ?? 0;
         long payload = metadataBytes + alphaBytes + colour.Samples.Sum(s => (long)s.Length);
 
-        (AvifBoxWriter w, int colourChunk, int alphaChunk) = Header(items, colour, alpha, icc, nclx, durations, loopCount, false);
+        (AvifBoxWriter w, int colourChunk, int alphaChunk) = Header(
+            items,
+            colour,
+            alpha,
+            icc,
+            nclx,
+            durations,
+            loopCount,
+            false,
+            orientation
+        );
         bool large = w.Offset + 8 + payload > uint.MaxValue;
         if (large)
-            (w, colourChunk, alphaChunk) = Header(items, colour, alpha, icc, nclx, durations, loopCount, true);
+            (w, colourChunk, alphaChunk) = Header(items, colour, alpha, icc, nclx, durations, loopCount, true, orientation);
 
         long cursor = w.Offset + (large ? 16 : 8);
         foreach (Entry item in items.Where(i => i.Image is null))
@@ -118,12 +129,13 @@ internal static class AvifSequenceWriter
         AvifColourBox nclx,
         IReadOnlyList<long> durations,
         int loopCount,
-        bool large
+        bool large,
+        int orientation
     )
     {
         var w = new AvifBoxWriter();
         WriteFileType(w, colour.Item, sequence: true);
-        WriteMeta(w, items, icc, nclx);
+        WriteMeta(w, items, icc, nclx, orientation);
 
         ulong framesDuration = 0;
         foreach (long duration in durations)
@@ -151,10 +163,10 @@ internal static class AvifSequenceWriter
         w.WriteU32((uint)items.Count); // next_track_ID, as libavif counts it
         w.FinishBox(mvhd);
 
-        int colourChunk = Track(w, colour, 1, false, icc, nclx, durations, framesDuration, total, repeats, large);
+        int colourChunk = Track(w, colour, 1, false, icc, nclx, durations, framesDuration, total, repeats, large, orientation);
         int alphaChunk = alpha is null
             ? -1
-            : Track(w, alpha, 2, true, null, nclx, durations, framesDuration, total, repeats, large);
+            : Track(w, alpha, 2, true, null, nclx, durations, framesDuration, total, repeats, large, orientation);
         w.FinishBox(moov);
         return (w, colourChunk, alphaChunk);
     }
@@ -170,7 +182,8 @@ internal static class AvifSequenceWriter
         ulong framesDuration,
         ulong total,
         bool repeats,
-        bool large
+        bool large,
+        int orientation
     )
     {
         AvifItem item = track.Item;
@@ -260,6 +273,11 @@ internal static class AvifSequenceWriter
             if (icc is { Length: > 0 })
                 WriteIcc(w, icc);
             WriteNclx(w, nclx);
+            (int? angle, int? axis) = AvifStillWriter.Transforms(orientation);
+            if (angle is { } a)
+                WriteIrot(w, a);
+            if (axis is { } m)
+                WriteImir(w, m);
         }
 
         int ccst = w.BeginFullBox("ccst", 0, 0);

@@ -1,0 +1,373 @@
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.JpegXl;
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Modular;
+using Darkraise.Imaging.Metadata.Jxl;
+using Darkraise.Imaging.Testing;
+using Darkraise.IO;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Codecs.JpegXl;
+
+// A7 and D10: each cap refuses an input one past it with ImageLimitExceededException. Each row finds the smallest value
+// of the cap at which a commit case still goes through every entry (DecodeFrames, DecodeExtraChannels, DecodePreview and,
+// for a jbrd file, TryReconstructJpeg), then runs them with one less. The size caps are checked on the image, the preview
+// and every frame's upsampled padded size while the file is read, so they refuse before any float plane is requested
+// (seen through AllocationHook, which CodecBuffers and the decode budget report to); the decompressed-bytes cap refuses
+// before any one request exceeds it.
+public sealed class JxlLimitsTests
+{
+    public static TheoryData<string, string> Caps() =>
+        new()
+        {
+            { nameof(DecodeLimits.MaxWidth), "synth-mc-rgb8" },
+            { nameof(DecodeLimits.MaxHeight), "synth-mc-rgb8" },
+            { nameof(DecodeLimits.MaxPixels), "synth-mc-rgb8" },
+            { nameof(DecodeLimits.MaxWidth), "synth-upsampling-8" },
+            { nameof(DecodeLimits.MaxPixels), "synth-upsampling-8" },
+            { nameof(DecodeLimits.MaxHeight), "synth-crop-empty-canvas" },
+            { nameof(DecodeLimits.MaxFrames), "synth-crop-empty-canvas" },
+            { nameof(DecodeLimits.MaxFrames), "synth-lf-frame-2" },
+            { nameof(DecodeLimits.MaxItems), "synth-jxlp" },
+            { nameof(DecodeLimits.MaxMetadataBytes), "synth-brob" },
+            { nameof(DecodeLimits.MaxMetadataBytes), "jbrd-icc" },
+            { nameof(DecodeLimits.MaxMetadataBytes), "jbrd-exif" },
+            { nameof(DecodeLimits.MaxDecompressedBytes), "synth-vardct-groups" },
+            { nameof(DecodeLimits.MaxDecompressedBytes), "synth-mod-palette" },
+            { nameof(DecodeLimits.MaxDecompressedBytes), "synth-crop-empty-canvas" },
+            { nameof(DecodeLimits.MaxDecompressedBytes), "synth-lf-frame-2" },
+            { nameof(DecodeLimits.MaxDecompressedBytes), "jbrd-progressive" },
+        };
+
+    [Theory]
+    [MemberData(nameof(Caps))]
+    public void One_past_each_cap_is_refused(string cap, string caseId)
+    {
+        byte[] file = File(caseId);
+        long smallest = SmallestDecoding(file, cap);
+        var (error, largest) = Decode(file, With(cap, smallest - 1));
+        Assert.True(
+            error is ImageLimitExceededException,
+            $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
+        );
+        if (cap is nameof(DecodeLimits.MaxWidth) or nameof(DecodeLimits.MaxHeight) or nameof(DecodeLimits.MaxPixels))
+        {
+            ImageInfo info = new JpegXlCodec().Identify(
+                ByteSource.FromMemory(file),
+                DecodeLimits.Default,
+                CancellationToken.None
+            );
+            long plane = 4L * info.Width * info.Height;
+            Assert.True(largest < plane, $"a {largest}-byte request before the refusal; one float plane is {plane} bytes");
+        }
+        if (cap == nameof(DecodeLimits.MaxDecompressedBytes))
+            Assert.True(largest <= smallest - 1, $"{cap}: a {largest}-byte request under a cap of {smallest - 1}");
+    }
+
+    // A preview, or a frame cropped past the canvas, larger than the image decides the size caps: the smallest cap the
+    // file goes through is the preview's or the frame's, past the image's own, and one less is refused.
+    [Theory]
+    [InlineData(nameof(DecodeLimits.MaxWidth), "synth-preview-large")]
+    [InlineData(nameof(DecodeLimits.MaxHeight), "synth-preview-large")]
+    [InlineData(nameof(DecodeLimits.MaxPixels), "synth-preview-large")]
+    [InlineData(nameof(DecodeLimits.MaxWidth), "synth-crop-over-canvas")]
+    [InlineData(nameof(DecodeLimits.MaxHeight), "synth-crop-over-canvas")]
+    [InlineData(nameof(DecodeLimits.MaxPixels), "synth-crop-over-canvas")]
+    public void A_preview_or_crop_larger_than_the_image_decides_the_size_caps(string cap, string caseId)
+    {
+        byte[] file = File(caseId);
+        ImageInfo info = new JpegXlCodec().Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
+        long image = cap switch
+        {
+            nameof(DecodeLimits.MaxWidth) => info.Width,
+            nameof(DecodeLimits.MaxHeight) => info.Height,
+            _ => (long)info.Width * info.Height,
+        };
+        long smallest = SmallestDecoding(file, cap);
+        Assert.True(smallest > image, $"{cap}: {smallest} decodes, the image's own {image}");
+        Assert.IsType<ImageLimitExceededException>(Decode(file, With(cap, smallest - 1)).Error);
+    }
+
+    // D10: the work libjxl bounds by the frame's area is refused one past its bound with ImageLimitExceededException.
+    // No encoder reaches these bounds, so each runs on a hand-built section: an MA tree of three nodes, admitted where
+    // the bound is two (DecodeTree allows the bound plus one) and refused where it is one.
+    [Fact]
+    public void An_MA_tree_one_node_past_its_bound_is_refused()
+    {
+        byte[] tree = JxlHandBuilt.MaTree(1, 0, 0);
+        Read(2);
+        Assert.Throws<ImageLimitExceededException>(() => Read(1));
+
+        void Read(long bound) =>
+            JxlMaTree.Read(new JxlBitReader(tree), bound, new JxlDecodeBudget(DecodeLimits.Default), CancellationToken.None);
+    }
+
+    // One spline of three control points, four points in all: a frame admits half its pixels, so eight but not seven.
+    [Fact]
+    public void Spline_control_points_one_past_half_the_frame_are_refused()
+    {
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 3, deltaToken: 2);
+        Read(8);
+        Assert.Throws<ImageLimitExceededException>(() => Read(7));
+
+        void Read(long pixels) =>
+            JxlSplines.Read(new JxlBitReader(section), pixels, new JxlDecodeBudget(DecodeLimits.Default), CancellationToken.None);
+    }
+
+    // One spline from (0, 0) to (16, 16), every colour and sigma coefficient 1,000: a Manhattan distance of 32, a colour
+    // sum of 32,000 (15 bits) and 32 weights of 1,000, so an estimated area of 32 x 1,000^2 x 15 x 32 = 15,360,000,000,
+    // the bound (1,024 a pixel plus 2^32) of an image of 10,805,696 pixels and one past that of 10,805,695.
+    [Fact]
+    public void Splines_one_past_the_estimated_area_bound_are_refused()
+    {
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 1, deltaToken: 2 * 16, dctToken: 2 * 1000);
+        Prepare(168_839, 64);
+        Assert.Throws<ImageLimitExceededException>(() => Prepare(2_161_139, 5));
+
+        void Prepare(long xsize, long ysize)
+        {
+            var budget = new JxlDecodeBudget(DecodeLimits.Default);
+            JxlSplines
+                .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
+                .Prepare(xsize, ysize, 0f, 0f, budget, CancellationToken.None);
+        }
+    }
+
+    // The spline segments are charged for every frame row they reach, beside the row table's 8 bytes a row: one spline
+    // from (0, 0) to (16, 16) whose sigma coefficients of 1,000 make its segments reach most rows of both frames, so the
+    // smallest budget that prepares it grows by more than the row table's share (without the segments' rows, by exactly
+    // that share: the segment count does not depend on the frame).
+    [Fact]
+    public void Spline_segments_are_charged_for_every_row_they_reach()
+    {
+        byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 1, deltaToken: 2 * 16, dctToken: 2 * 1000);
+        const long Rows = 1000;
+        long segmentShare = Smallest(100 + Rows) - Smallest(100) - (8 * Rows);
+        Assert.True(segmentShare >= 4 * Rows, $"the segments took {segmentShare} bytes for {Rows} more rows");
+        Assert.Equal(0, segmentShare % 4);
+
+        long Smallest(long ysize)
+        {
+            long low = 0;
+            long high = 1 << 24;
+            while (low < high)
+            {
+                long middle = low + ((high - low) / 2);
+                if (Prepares(ysize, middle))
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            return low;
+        }
+
+        bool Prepares(long ysize, long bytes)
+        {
+            var budget = new JxlDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
+            try
+            {
+                JxlSplines
+                    .Read(new JxlBitReader(section), 1 << 20, budget, CancellationToken.None)
+                    .Prepare(200_000, ysize, 0f, 0f, budget, CancellationToken.None);
+                return true;
+            }
+            catch (ImageLimitExceededException)
+            {
+                return false;
+            }
+        }
+    }
+
+    // A channel decoded through a tree that splits on a reference property (16, so four reference properties a pixel)
+    // holds 16 bytes a column for them, charged: the smallest budget that decodes a 256x2 channel through it is that of
+    // a tree splitting on the row (property 2, no reference property) plus 256 x 16 bytes. The stream is a group
+    // header naming the global tree, whose leaves' one-symbol codes take no bits.
+    [Fact]
+    public void Reference_properties_are_charged_while_a_channel_decodes()
+    {
+        const int Width = 256;
+        Assert.Equal(16L * Width, Smallest(16) - Smallest(2));
+
+        long Smallest(uint property)
+        {
+            long low = 0;
+            long high = 1 << 24;
+            while (low < high)
+            {
+                long middle = low + ((high - low) / 2);
+                if (Decodes(property, middle))
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            return low;
+        }
+
+        bool Decodes(uint property, long bytes)
+        {
+            var tree = JxlMaTree.Read(
+                new JxlBitReader(JxlHandBuilt.MaTreeSplittingOn(property, 1, 0, 0)),
+                1 << 20,
+                new JxlDecodeBudget(DecodeLimits.Default),
+                CancellationToken.None
+            );
+            var writer = new JxlBitWriter();
+            writer.WriteBool(true);
+            writer.WriteBool(true);
+            writer.WriteBits(0, 2);
+            var image = new JxlModularImage(Width, 2, 8);
+            image.Channels.Add(JxlChannel.Placeholder(Width, 2, 0, 0));
+            var budget = new JxlDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
+            try
+            {
+                JxlModularDecoder.Decode(
+                    new JxlBitReader(writer.ToArray()),
+                    image,
+                    0,
+                    Width,
+                    Width,
+                    tree,
+                    budget,
+                    CancellationToken.None
+                );
+                return true;
+            }
+            catch (ImageLimitExceededException)
+            {
+                return false;
+            }
+        }
+    }
+
+    // 1,025 reference patches: a frame admits 1,024 and a quarter of its pixels, so four pixels take them (the first
+    // then names a slot nothing saved) and three refuse them.
+    [Fact]
+    public void Patch_references_one_past_the_frame_bound_are_refused()
+    {
+        byte[] section = JxlHandBuilt.Section(1025, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var error = Record.Exception(() => Read(2, 2));
+        Assert.IsType<MalformedFileException>(error);
+        Assert.Contains("unsaved reference frame", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ImageLimitExceededException>(() => Read(3, 1));
+
+        void Read(long xsize, long ysize) =>
+            JxlPatches.Read(
+                new JxlBitReader(section),
+                xsize,
+                ysize,
+                0,
+                new JxlReferenceFrame?[4],
+                new JxlDecodeBudget(DecodeLimits.Default),
+                CancellationToken.None
+            );
+    }
+
+    // Identify and ReadInfo hold the file to the size, frame, box and metadata caps without decoding a group.
+    [Theory]
+    [InlineData(nameof(DecodeLimits.MaxWidth), "synth-upsampling-8")]
+    [InlineData(nameof(DecodeLimits.MaxFrames), "synth-crop-empty-canvas")]
+    [InlineData(nameof(DecodeLimits.MaxItems), "synth-jxlp")]
+    [InlineData(nameof(DecodeLimits.MaxMetadataBytes), "synth-brob")]
+    public void Identify_refuses_one_past_each_header_cap(string cap, string caseId)
+    {
+        byte[] file = File(caseId);
+        long smallest = SmallestDecoding(file, cap);
+        var codec = new JpegXlCodec();
+        using IByteSource source = ByteSource.FromMemory(file);
+        Assert.Throws<ImageLimitExceededException>(() => codec.Identify(source, With(cap, smallest - 1), CancellationToken.None));
+        Assert.Throws<ImageLimitExceededException>(() => codec.ReadInfo(source, With(cap, smallest - 1), CancellationToken.None));
+        codec.Identify(source, With(cap, smallest), CancellationToken.None);
+    }
+
+    private static byte[] File(string id)
+    {
+        var (corpus, row) = JxlCorpus.Find(id);
+        return corpus.Read(row, "input.jxl").Data!;
+    }
+
+    // The smallest value of the cap at which the file goes through every entry, by bisection from the default.
+    private static long SmallestDecoding(byte[] file, string cap)
+    {
+        long high = Get(DecodeLimits.Default, cap);
+        Assert.Null(Decode(file, With(cap, high)).Error);
+        long low = 0;
+        while (high - low > 1)
+        {
+            long middle = low + ((high - low) / 2);
+            if (Decode(file, With(cap, middle)).Error is null)
+                high = middle;
+            else
+                low = middle;
+        }
+        return high;
+    }
+
+    private static long Get(DecodeLimits limits, string cap) =>
+        cap switch
+        {
+            nameof(DecodeLimits.MaxWidth) => limits.MaxWidth,
+            nameof(DecodeLimits.MaxHeight) => limits.MaxHeight,
+            nameof(DecodeLimits.MaxPixels) => limits.MaxPixels,
+            nameof(DecodeLimits.MaxFrames) => limits.MaxFrames,
+            nameof(DecodeLimits.MaxItems) => limits.MaxItems,
+            nameof(DecodeLimits.MaxMetadataBytes) => limits.MaxMetadataBytes,
+            _ => limits.MaxDecompressedBytes,
+        };
+
+    private static DecodeLimits With(string cap, long value) =>
+        cap switch
+        {
+            nameof(DecodeLimits.MaxWidth) => DecodeLimits.Default with { MaxWidth = (int)value },
+            nameof(DecodeLimits.MaxHeight) => DecodeLimits.Default with { MaxHeight = (int)value },
+            nameof(DecodeLimits.MaxPixels) => DecodeLimits.Default with { MaxPixels = value },
+            nameof(DecodeLimits.MaxFrames) => DecodeLimits.Default with { MaxFrames = (int)value },
+            nameof(DecodeLimits.MaxItems) => DecodeLimits.Default with { MaxItems = (int)value },
+            nameof(DecodeLimits.MaxMetadataBytes) => DecodeLimits.Default with { MaxMetadataBytes = value },
+            _ => DecodeLimits.Default with { MaxDecompressedBytes = value },
+        };
+
+    // Every entry under the limits; the error it ended with and the largest single request.
+    private static (Exception? Error, long Largest) Decode(byte[] file, DecodeLimits limits)
+    {
+        long largest = 0;
+        AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
+        try
+        {
+            var codec = new JpegXlCodec();
+            using IByteSource source = ByteSource.FromMemory(file);
+            var request = new DecodeRequest { Limits = limits };
+            codec.DecodeFrames(source, request, new Frames(), CancellationToken.None);
+            foreach (var channel in codec.DecodeExtraChannels(source, request, CancellationToken.None))
+                channel.Dispose();
+            using (var sink = new BufferSink())
+                codec.DecodePreview(source, sink, limits, CancellationToken.None);
+            using var jpeg = new MemoryStream();
+            codec.TryReconstructJpeg(source, jpeg, limits, CancellationToken.None);
+            return (null, largest);
+        }
+        catch (Exception e) when (e is FileFormatException)
+        {
+            return (e, largest);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+    }
+
+    private sealed class Frames : IFrameSink
+    {
+        public IPixelSink? BeginFrame(int index, TimeSpan delay) => new BufferSink();
+    }
+}

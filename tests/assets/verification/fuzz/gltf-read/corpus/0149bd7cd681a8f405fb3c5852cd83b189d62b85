@@ -1,0 +1,15 @@
+{
+  "asset": {"version": "2.py" },"scenes": [  {   "nodes":[  0
+    ]
+  }],
+ "nodes": [{
+  }
+  ],
+ "meshes": [
+ {
+  "primitives": [{ "attributes": {   "POSITION":2, "COLOR_0": 2 },
+   "mode": 5
+}
+   ]}
+  ],  "accessors": [   {}, {  },{      "count": 6, "type": "VEC3"}]
+}

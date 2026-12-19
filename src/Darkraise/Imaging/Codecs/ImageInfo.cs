@@ -35,6 +35,12 @@ public sealed record ImageInfo
     /// <summary>The EXIF orientation, 1-8.</summary>
     public int Orientation { get; init; } = 1;
 
+    /// <summary>
+    /// The colour description the file states as ITU-T H.273 code points, or null when it states none; reported only,
+    /// never applied to the pixels. A file may carry both this and <see cref="IccProfile"/>.
+    /// </summary>
+    public CicpColour? Cicp { get; init; }
+
     /// <summary>The ICC profile, or null.</summary>
     public byte[]? IccProfile { get; init; }
 

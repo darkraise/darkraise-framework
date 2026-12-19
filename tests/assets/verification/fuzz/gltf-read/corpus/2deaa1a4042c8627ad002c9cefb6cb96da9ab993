@@ -1,0 +1,37 @@
+{
+  "asset": {
+    "version": "2.res.py"
+  },
+  "meshes": [    {
+ "primitives": [
+   {
+      "attributes": {
+     "POSITION": 1  },  "indice": 0
+       } ]
+  }
+  ],
+  "accessors": [ {
+
+},
+  {
+     "bufferView": 1,
+"componentType": 5125,
+      "count": 1,
+    "type": "VEC3",
+     "min": [
+  1
+     ]
+  
+    }
+  ],"bufferViews":[
+    {
+   },
+  {    "buffer": 0,
+   "byteLength": 36,     "target": 349 }
+  ],
+  "buffers": [
+    {  "byteLength": 80,
+      "uri": "data:app;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAA/AAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACIPwAAAAAAAAAAAAAAAAAAgD8="
+    }
+ ]
+ }

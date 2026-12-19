@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Jxl;
@@ -36,10 +37,10 @@ public sealed class JxlHeaderWriterTests
     {
         byte[] codestream = CorpusCodestream(CaseFiles.Value[id]);
         byte[] icc = Profiles.Value[profile];
-        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default.ToJxl());
 
         byte[] rewritten = Rewrite(codestream, source, icc, out int prefixLength);
-        JxlHeaderInfo result = JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo result = JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default.ToJxl());
 
         Assert.Equal(icc, result.Icc);
         Assert.Equal(source.Orientation, result.Orientation);
@@ -90,10 +91,10 @@ public sealed class JxlHeaderWriterTests
         bits.Write(1, 1); // CustomTransformData all_default
         byte[] codestream = [0xFF, 0x0A, .. bits.ToBytes(), 0xEE, 0xEE, 0xEE];
         byte[] icc = IccProfileBuilder.Gray(2.2).Build();
-        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default.ToJxl());
 
         byte[] rewritten = Rewrite(codestream, source, icc, out _);
-        JxlHeaderInfo result = JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo result = JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default.ToJxl());
 
         Assert.Equal(icc, result.Icc);
         Assert.Equal(6, result.Orientation);
@@ -120,10 +121,10 @@ public sealed class JxlHeaderWriterTests
         bits.Write(1, 1); // CustomTransformData all_default
         byte[] codestream = [0xFF, 0x0A, .. bits.ToBytes(), 0xEE];
         byte[] icc = ColorProfile.DisplayP3.ToIcc().ToArray();
-        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default.ToJxl());
 
         byte[] rewritten = Rewrite(codestream, source, icc, out _);
-        JxlHeaderInfo result = JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo result = JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default.ToJxl());
 
         Assert.Equal(icc, result.Icc);
         Assert.Equal(1, result.Orientation);
@@ -148,17 +149,17 @@ public sealed class JxlHeaderWriterTests
         Assert.InRange((ulong)pos + commands, 0UL, 1024UL);
 
         byte[] codestream = CorpusCodestream(CaseFiles.Value["jxl-bare-lossless"]);
-        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default.ToJxl());
         byte[] rewritten = Rewrite(codestream, source, icc, out _);
 
-        Assert.Equal(icc, JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default).Icc);
+        Assert.Equal(icc, JxlHeader.Read(rewritten.AsSpan(), MetadataLimits.Default.ToJxl()).Icc);
     }
 
     [Fact]
     public void Header_info_of_another_codestream_is_refused()
     {
         byte[] codestream = CorpusCodestream(CaseFiles.Value["jxl-bare-lossless"]);
-        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default);
+        JxlHeaderInfo source = JxlHeader.Read(codestream.AsSpan(), MetadataLimits.Default.ToJxl());
         var wrong = source with { ImageMetadataBitRange = new JxlBitRange(0, 1) };
 
         Assert.Throws<ArgumentException>(() => JxlHeaderWriter.Replace(codestream, wrong, ColorProfile.SRgb.ToIcc().ToArray()));
@@ -235,7 +236,7 @@ public sealed class JxlHeaderWriterTests
     private static Dictionary<string, byte[]> LoadProfiles()
     {
         byte[] lut = JxlHeader
-            .Read(CorpusCodestream(Path.Combine("cases", "jxl-lz77-icc.jxl")).AsSpan(), MetadataLimits.Default)
+            .Read(CorpusCodestream(Path.Combine("cases", "jxl-lz77-icc.jxl")).AsSpan(), MetadataLimits.Default.ToJxl())
             .Icc!;
         Assert.InRange(lut.Length, 300_000, 400_000);
         return new Dictionary<string, byte[]>(StringComparer.Ordinal)
