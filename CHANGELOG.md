@@ -1178,6 +1178,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `WindowDialog`: a dialog centred on its owner stays inside the work area of the owner's monitor. One larger than a small
+  owner at a screen edge opened with its title bar off the screen.
 - `Button.TrimText`: a button with a border (Secondary, Outline, a neutral disabled Primary) no longer trims a label it was
   measured for, and a trimming button measures its label rounded up, so its padding is whole.
 - `MergePanes`: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo in the result from any focus inside the panes (a header

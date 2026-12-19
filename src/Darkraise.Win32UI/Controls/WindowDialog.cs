@@ -1179,6 +1179,19 @@ public class WindowDialog : Window, IFrameTickable
         return (x, y);
     }
 
+    /// <summary>
+    /// The physical top-left that centres a window of <paramref name="physical"/> size on <paramref name="owner"/>,
+    /// moved the least distance that puts it inside the work area of the monitor the centre is on: a dialog larger
+    /// than a small owner at a screen edge keeps its title bar on the screen.
+    /// </summary>
+    internal static (int X, int Y) CenteredPlacement(RECT owner, Func<int, int, RECT> workAreaAt, Size physical) =>
+        ManualPlacement(
+            (owner.Left + (owner.Width - physical.Width) / 2, owner.Top + (owner.Height - physical.Height) / 2),
+            1f,
+            workAreaAt,
+            physical
+        );
+
     /// <summary>Re-measures the dialog after its content changed and resizes it about its centre, up to the
     /// <see cref="MaxHeightFraction"/> cap.</summary>
     public void ResizeToContent()
@@ -1490,8 +1503,7 @@ public class WindowDialog : Window, IFrameTickable
             && NativeMethods.GetWindowRect(OwnerHandle, out var o)
         )
         {
-            cx = o.Left + (o.Width - w) / 2;
-            cy = o.Top + (o.Height - h) / 2;
+            (cx, cy) = CenteredPlacement(o, ScreenArea.GetWorkAreaAt, new Size(w, h));
         }
         else
         {
