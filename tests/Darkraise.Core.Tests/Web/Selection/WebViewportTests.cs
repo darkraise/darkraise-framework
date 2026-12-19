@@ -96,6 +96,27 @@ public sealed class WebViewportTests
         }
     }
 
+    // overflow: hidden scrolls by script alone, each axis on its own.
+    [Theory]
+    [InlineData("overflow: hidden", 0, 100)]
+    [InlineData("overflow-x: auto; overflow-y: hidden", 0, 100)]
+    [InlineData("overflow: auto", 100, 0)]
+    public void The_wheel_scrolls_only_boxes_the_user_can_scroll(string overflow, float box, float pageTo)
+    {
+        (WebPage page, _) = Open(
+            $"<style>#c {{ width: 100px; height: 100px; {overflow} }} #c div {{ width: 500px; height: 500px }}</style>"
+                + "<div id=c><div></div></div>"
+                + Tall
+        );
+        using (page)
+        {
+            Assert.True(Wheel(page, (50, 50), 100));
+            page.Update();
+            Assert.Equal(box, page.Layout!.ScrollerOf(Element(page, "#c"))!.ScrollY);
+            Assert.Equal(pageTo, page.Frame!.ScrollY);
+        }
+    }
+
     [Fact]
     public void A_colour_scheme_switch_restyles_a_page_that_queries_it()
     {

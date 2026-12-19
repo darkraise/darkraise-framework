@@ -135,10 +135,27 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 /// <param name="TextColor">The text's colour when it is not the field's own (the placeholder's).</param>
 /// <param name="IsChecked">Whether a checkbox or radio button is checked.</param>
 /// <param name="Fraction">A range's position from 0 to 1.</param>
+/// <param name="List">A list box's options.</param>
 internal readonly record struct FieldPaint(
     string? Text,
     bool IsPlaceholder,
     Painting.DisplayColor? TextColor,
     bool IsChecked,
-    float Fraction
+    float Fraction,
+    FieldOptions? List = null
 );
+
+/// <summary>The options a list box shows: which is chosen, and the rows the latest paint gave them.</summary>
+internal sealed class FieldOptions(IReadOnlyList<string> labels, IReadOnlyList<bool> disabled)
+{
+    internal IReadOnlyList<string> Labels => labels;
+
+    internal IReadOnlyList<bool> Disabled => disabled;
+
+    internal int Selected { get; set; } = -1;
+
+    // The option in the first row; a paint moves it the least that shows the chosen one.
+    internal int Top { get; set; }
+
+    internal float RowHeight { get; set; }
+}

@@ -21,6 +21,7 @@ public sealed partial class WebPage
     private HtmlElement? _focused;
     private HtmlElement? _pressed;
     private bool _selecting;
+    private (float X, float Y) _pressedAt;
     private bool _selectionMoved;
     private FormFieldState? _dragging;
     private string _dragStart = "";
@@ -493,7 +494,7 @@ public sealed partial class WebPage
     {
         CheckAccess();
         ArgumentNullException.ThrowIfNull(text);
-        if (FocusedField is not { IsText: true, IsDisabled: false } field || text.Length == 0)
+        if (FocusedField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field || text.Length == 0)
             return false;
         Replace(field, field.Kind == FormFieldKind.TextArea ? text.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(text));
         return true;
@@ -606,7 +607,16 @@ public sealed partial class WebPage
                 text = field.Options[field.SelectedIndex];
                 break;
         }
-        return new FieldPaint(text, placeholder, colour, field.IsChecked, field.Kind == FormFieldKind.Range ? field.Fraction : 0);
+        if (field.List is { } list)
+            list.Selected = field.SelectedIndex;
+        return new FieldPaint(
+            text,
+            placeholder,
+            colour,
+            field.IsChecked,
+            field.Kind == FormFieldKind.Range ? field.Fraction : 0,
+            field.List
+        );
     }
 
     // Focus: the old field loses it (change fires when its text changed), the new one takes it.
@@ -634,7 +644,7 @@ public sealed partial class WebPage
             if (field.IsText)
             {
                 visible = true;
-                _editorWanted = true;
+                _editorWanted = !field.IsReadOnly;
                 if (byKey)
                     field.SelectionStart = field.SelectionEnd = field.Value.Length;
             }
@@ -805,10 +815,16 @@ public sealed partial class WebPage
                     return false;
                 SetRange(field, value, change: true);
                 return true;
-            case FormFieldKind.Select when key is "ArrowUp" or "ArrowDown":
-                int index = field.SelectedIndex;
-                int direction = key == "ArrowDown" ? 1 : -1;
-                for (int i = index + direction; i >= 0 && i < field.Options.Count; i += direction)
+            case FormFieldKind.Select or FormFieldKind.ListBox when key is "ArrowUp" or "ArrowDown":
+            case FormFieldKind.ListBox when key is "Home" or "End":
+                int direction = key is "ArrowDown" or "Home" ? 1 : -1;
+                int first = key switch
+                {
+                    "Home" => 0,
+                    "End" => field.Options.Count - 1,
+                    _ => field.SelectedIndex + direction,
+                };
+                for (int i = first; i >= 0 && i < field.Options.Count; i += direction)
                 {
                     if (!FormStates.IsDisabled(field.OptionElements[i]))
                     {
@@ -827,6 +843,8 @@ public sealed partial class WebPage
         int start = field.SelectionStart;
         int end = field.SelectionEnd;
         int length = field.Value.Length;
+        if (field.IsReadOnly && key is "Backspace" or "Delete" or "Enter")
+            return;
         switch (key)
         {
             case "Backspace" when start == end && start > 0:
@@ -993,7 +1011,11 @@ public sealed partial class WebPage
                 _cursor = CursorAt(hit, pointer.X, pointer.Y);
                 if (_dragging is { } range)
                     DragRange(range, pointer.X);
-                else if (_selecting && _selection!.PointAt(frame, pointer.X, pointer.Y) is { } point)
+                else if (
+                    _selecting
+                    && (_selectionMoved || IsDrag(pointer))
+                    && _selection!.PointAt(frame, pointer.X, pointer.Y) is { } point
+                )
                 {
                     _selection.Set(_selection.Anchor, point);
                     _selectionMoved |= !_selection.IsEmpty;
@@ -1014,6 +1036,12 @@ public sealed partial class WebPage
         return false;
     }
 
+    // Windows' distance, in pixels of the view: a press that moves less is still a click.
+    private const double DragDistance = 4;
+
+    private bool IsDrag(WebPointerEvent pointer) =>
+        Math.Abs(pointer.X - _pressedAt.X) * _zoom >= DragDistance || Math.Abs(pointer.Y - _pressedAt.Y) * _zoom >= DragDistance;
+
     private bool Press(Load page, DisplayList frame, HtmlElement? hit, WebPointerEvent pointer)
     {
         // A disabled control takes no pointer input: the press changes nothing, focus included.
@@ -1031,9 +1059,10 @@ public sealed partial class WebPage
             if (IsFocusable(e))
                 focusable = e;
         Focus(focusable, visible: false, byKey: false);
-        if (focusable is not null && FieldOf(focusable) is { IsText: true })
+        if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;
         _selectionMoved = false;
+        _pressedAt = (pointer.X, pointer.Y);
         if (hit is not null && FieldOf(hit) is { Kind: FormFieldKind.Range, IsDisabled: false } range)
         {
             _dragging = range;
@@ -1041,6 +1070,8 @@ public sealed partial class WebPage
             DragRange(range, pointer.X);
             return true;
         }
+        if (hit is not null && FieldOf(hit) is { List: not null } options)
+            ChooseRow(options, frame, pointer.Y);
         bool control = hit is not null && (FieldOf(hit) is not null || hit.LocalName == "button");
         if (control)
             return true;
@@ -1075,6 +1106,19 @@ public sealed partial class WebPage
         }
         _paintDirty = true;
         return true;
+    }
+
+    // The option of a list box's row under the pointer.
+    private void ChooseRow(FormFieldState field, DisplayList frame, float y)
+    {
+        if (
+            field.List is not { RowHeight: > 0 } list
+            || frame.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == field.Element) is not { } item
+        )
+            return;
+        int option = list.Top + (int)MathF.Floor((y - item.Bounds.Y) / list.RowHeight);
+        if (option >= list.Top && option < list.Labels.Count && !list.Disabled[option])
+            SetSelectedIndex(field, option);
     }
 
     private bool Release(Load page, HtmlElement? hit, WebPointerEvent pointer)
@@ -1157,16 +1201,20 @@ public sealed partial class WebPage
         {
             if (_layout.ScrollerOf(e) is not { } box)
                 continue;
+            // overflow: hidden scrolls by script alone.
+            ComputedStyle? style = _current?.Styles.StyleOf(e);
+            float boxX = style?.GetPropertyValue("overflow-x") is "auto" or "scroll" ? dx : 0;
+            float boxY = style?.GetPropertyValue("overflow-y") is "auto" or "scroll" ? dy : 0;
             float maxX = Math.Max(0, box.ScrollWidth - box.ClientWidth);
             float maxY = Math.Max(0, box.ScrollHeight - box.ClientHeight);
             bool moves =
-                dy > 0 && box.ScrollY < maxY
-                || dy < 0 && box.ScrollY > 0
-                || dx > 0 && box.ScrollX < maxX
-                || dx < 0 && box.ScrollX > 0;
+                boxY > 0 && box.ScrollY < maxY
+                || boxY < 0 && box.ScrollY > 0
+                || boxX > 0 && box.ScrollX < maxX
+                || boxX < 0 && box.ScrollX > 0;
             if (!moves)
                 continue;
-            _layout.ScrollTo(e, box.ScrollX + dx, box.ScrollY + dy);
+            _layout.ScrollTo(e, box.ScrollX + boxX, box.ScrollY + boxY);
             _scrolled[e] = (box.ScrollX, box.ScrollY);
             _paintDirty = true;
             return true;
@@ -1204,7 +1252,8 @@ public sealed partial class WebPage
             LayoutContext.QueryOf(style),
             DisplayColor.Of(style.Color),
             style.Color(PaintStyles.BackgroundColor),
-            field.Kind == FormFieldKind.TextArea
+            field.Kind == FormFieldKind.TextArea,
+            field.IsPassword
         );
         _editorOpen = field;
         _editorBounds = item.Bounds;

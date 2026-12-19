@@ -148,6 +148,66 @@ public sealed class WebSelectionTests
         }
     }
 
+    [Fact]
+    public void Text_that_is_not_shown_is_neither_selected_nor_copied()
+    {
+        (WebPage page, _) = Open(
+            "<p style='display: none'>First</p><p>One</p><details><summary>Sum</summary>Inside</details>"
+                + "<div><select><option>Choice</select><textarea>stale</textarea></div>"
+                + "<p style='visibility: hidden'>Ghost</p><p>Two</p><p style='display: none'>Last</p>"
+        );
+        using (page)
+        {
+            Key(page, "a", WebModifiers.Control);
+            Assert.Equal("One\nSum\nTwo", page.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void A_selection_whose_end_is_hidden_later_stops_there()
+    {
+        (WebPage page, _) = Open(TwoParagraphs + "<p id=c>Never</p>");
+        using (page)
+        {
+            Drag(page, At(page, "Alpha beta", 0), At(page, "Gamma", 2));
+            Element(page, "#b").SetAttribute("style", "display: none");
+            page.Update();
+            Assert.Equal("Alpha beta", page.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void A_drag_from_the_left_half_of_an_emoji_takes_it_whole()
+    {
+        (WebPage page, _) = Open("<p>a\U0001F600b</p>");
+        using (page)
+        {
+            (float x, float y) = At(page, "a\U0001F600b", 3);
+            Drag(page, At(page, "a\U0001F600b", 2), (x + 12, y));
+            Assert.Equal("\U0001F600b", page.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void A_click_that_moves_a_few_pixels_follows_the_link_and_a_drag_does_not()
+    {
+        (WebPage page, _) = Open("<a href='https://example.com/'>Read more</a>");
+        using (page)
+        {
+            var followed = new List<string>();
+            page.NavigationRequested += (_, e) => followed.Add(e.Href);
+            (float x, float y) = At(page, "Read more", 1);
+
+            Drag(page, (x + 2, y), (x + 5, y));
+            Assert.Equal("", page.SelectedText);
+            Assert.Equal(["https://example.com/"], followed);
+
+            Drag(page, (x, y), (x + 32, y));
+            Assert.Equal("ea", page.SelectedText);
+            Assert.Single(followed);
+        }
+    }
+
     private static int IndexOfRun(DisplayList frame, string text)
     {
         for (int i = 0; i < frame.Items.Count; i++)

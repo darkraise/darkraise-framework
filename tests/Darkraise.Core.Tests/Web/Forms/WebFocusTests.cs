@@ -160,6 +160,22 @@ public sealed class WebFocusTests
     }
 
     [Fact]
+    public void The_editor_is_told_that_a_field_is_a_password()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input id=t><input id=p type=password>", Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            Assert.False(editor.Placement!.IsPassword);
+            Click(page, "#p");
+            page.Update();
+            Assert.True(editor.Placement!.IsPassword);
+        }
+    }
+
+    [Fact]
     public void No_editor_opens_for_a_field_that_is_not_text()
     {
         var editor = new RecordingEditor();

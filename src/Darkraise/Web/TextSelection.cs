@@ -77,11 +77,17 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
         {
             float advance = best.Advances[i];
             if (x < left + advance / 2)
-                return new TextPoint(best.Node!, offsets[i]);
+                return new TextPoint(best.Node!, CharacterStart(best.Node!.Text, offsets[i]));
             left += advance;
         }
         return new TextPoint(best.Node!, offsets[^1] + 1);
     }
+
+    // A surrogate pair's whole advance is on its second half, so a point in it names the pair's middle.
+    private static int CharacterStart(string text, int offset) =>
+        offset > 0 && offset < text.Length && char.IsLowSurrogate(text[offset]) && char.IsHighSurrogate(text[offset - 1])
+            ? offset - 1
+            : offset;
 
     // The word around a position: letters and digits, a run of white space, or one other character.
     internal static (TextPoint Start, TextPoint End) Word(TextPoint point)
@@ -127,7 +133,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
         HtmlTextNode? last = null;
         foreach (HtmlTextNode node in TextNodes(element))
         {
-            if (!IsSelectable(node) || node.Text.Length == 0)
+            if (node.Text.Length == 0 || !IsSelectable(node) || !IsShown(node))
                 continue;
             first ??= node;
             last = node;
@@ -141,52 +147,45 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
         if (Range() is not ({ } start, { } end) || start == end)
             return "";
         var text = new StringBuilder();
-        var state = new Collector(text);
-        bool inside = false;
-        Walk(document, start, end, ref inside, state);
+        Walk(document, start, end, new Collector(text));
         return text.ToString().TrimEnd('\n');
     }
 
-    private void Walk(HtmlNode parent, TextPoint start, TextPoint end, ref bool inside, Collector state)
+    // By document order, not by meeting the end points: either may be in text that is not shown now.
+    private void Walk(HtmlNode parent, TextPoint start, TextPoint end, Collector state)
     {
+        Dictionary<HtmlTextNode, int> order = Order();
         for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
             switch (node)
             {
                 case HtmlTextNode text:
-                    int from = 0;
-                    int to = text.Text.Length;
-                    if (ReferenceEquals(text, start.Node))
+                    int at = order[text];
+                    if (at > order[end.Node])
                     {
-                        inside = true;
-                        from = start.Offset;
-                    }
-                    bool last = ReferenceEquals(text, end.Node);
-                    if (last)
-                        to = end.Offset;
-                    if (inside && IsSelectable(text) && to > from)
-                        state.Add(text.Text.AsSpan(from, to - from), Collapses(text));
-                    if (last)
-                    {
-                        inside = false;
                         state.Done = true;
                         return;
                     }
+                    int from = ReferenceEquals(text, start.Node) ? start.Offset : 0;
+                    int to = ReferenceEquals(text, end.Node) ? end.Offset : text.Text.Length;
+                    if (at >= order[start.Node] && to > from && IsSelectable(text) && IsVisible(text) && !Hidden(text))
+                        state.Add(text.Text.AsSpan(from, to - from), Collapses(text));
                     break;
                 case HtmlElement element:
                     if (
                         styles.StyleOf(element) is not { } style
                         || style.GetPropertyValue("display") == "none"
                         || Hidden(element)
+                        || ReplacedLayout.KindOf(element, scripting: false) != ReplacedKind.None
                     )
                         break;
                     bool block = !IsInline(style);
-                    if (inside && (block || element.LocalName == "br"))
+                    if (block || element.LocalName == "br")
                         state.Break();
-                    Walk(element, start, end, ref inside, state);
+                    Walk(element, start, end, state);
                     if (state.Done)
                         return;
-                    if (inside && block)
+                    if (block)
                         state.Break();
                     break;
             }
@@ -194,10 +193,34 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
     }
 
     // A closed details element shows its first summary alone.
-    private static bool Hidden(HtmlElement element) =>
-        element.ParentNode is HtmlElement { LocalName: "details" } details
+    private static bool Hidden(HtmlNode node) =>
+        node.ParentNode is HtmlElement { LocalName: "details" } details
         && !details.HasAttribute("open")
-        && !(element.LocalName == "summary" && details.Children.FirstOrDefault(c => c.LocalName == "summary") == element);
+        && !(
+            node is HtmlElement { LocalName: "summary" } && details.Children.FirstOrDefault(c => c.LocalName == "summary") == node
+        );
+
+    private bool IsVisible(HtmlTextNode text) =>
+        text.ParentNode is not HtmlElement parent || styles.StyleOf(parent)?.IsVisible() == true;
+
+    // Whether the page draws a text node as text: what Walk copies, asked for one node.
+    private bool IsShown(HtmlTextNode text)
+    {
+        if (!IsVisible(text))
+            return false;
+        HtmlNode node = text;
+        while (node.ParentNode is HtmlElement parent)
+        {
+            if (
+                Hidden(node)
+                || styles.StyleOf(parent)?.GetPropertyValue("display") is null or "none"
+                || ReplacedLayout.KindOf(parent, scripting: false) != ReplacedKind.None
+            )
+                return false;
+            node = parent;
+        }
+        return true;
+    }
 
     private bool Collapses(HtmlTextNode node) =>
         node.ParentNode is not HtmlElement parent

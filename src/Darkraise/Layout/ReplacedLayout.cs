@@ -55,6 +55,9 @@ internal static class ReplacedLayout
     private const float SelectArrow = 20;
     private const float ListBoxExtra = 19;
 
+    // What a list box's row adds to its font's line.
+    internal const float OptionExtra = 3;
+
     private static readonly char[] ViewBoxSeparators = [' ', ',', '\t', '\n', '\r', '\f'];
 
     private static readonly char[] WhiteSpace = [' ', '\t', '\n', '\r', '\f'];
@@ -169,7 +172,7 @@ internal static class ReplacedLayout
                 int rows = SizeAttribute(element, "size", 0) is > 1 and var n ? n : 4;
                 return (
                     MathF.Ceiling(WidestOption(element, font, context) - 1f / 128) + ListBoxExtra,
-                    rows * (font.LineHeight + 3),
+                    rows * (font.LineHeight + OptionExtra),
                     null
                 );
         }

@@ -1141,6 +1141,8 @@ internal sealed class DisplayListBuilder
                         IsPlaceholder = field?.IsPlaceholder ?? false,
                     }
                 );
+                if (field?.List is { } list)
+                    PaintOptions(element!, box, content, list);
                 if (field?.Text is { Length: > 0 } text && box.Replaced is not (ReplacedKind.ListBox or ReplacedKind.Range))
                     PaintFieldText(element!, box, content, text, field.Value.TextColor ?? DisplayColor.Of(style.Color));
                 break;
@@ -1178,6 +1180,43 @@ internal sealed class DisplayListBuilder
             float baseline = content.Y + MathF.Floor((content.Height - font.Ascent - font.Descent) / 2) + font.Ascent;
             float x = content.X + (box.Replaced == ReplacedKind.Select ? SelectTextInset : 0);
             _items.Add(FieldRun(element, font, text.ReplaceLineEndings(" "), x, baseline, color));
+        }
+        _items.Add(PopItem.Instance);
+    }
+
+    // Chrome's fill behind a list box's chosen option, light and dark, and its inset of the options' text.
+    private static readonly DisplayColor ChosenOption = new(206 / 255f, 206 / 255f, 206 / 255f, 1);
+    private static readonly DisplayColor ChosenOptionDark = new(84 / 255f, 84 / 255f, 84 / 255f, 1);
+    private const float OptionInset = 2;
+
+    // A list box's options, one to a row of the height its size counts, the chosen one kept in view.
+    private void PaintOptions(HtmlElement element, LayoutBox box, DisplayRect content, FieldOptions list)
+    {
+        FontInfo font = _context.FontOf(box.Style);
+        list.RowHeight = font.LineHeight + ReplacedLayout.OptionExtra;
+        int rows = Math.Max(1, (int)MathF.Round(content.Height / list.RowHeight));
+        if (list.Selected >= 0)
+            list.Top = Math.Clamp(list.Top, Math.Max(0, list.Selected - rows + 1), list.Selected);
+        DisplayColor color = DisplayColor.Of(box.Style.Color);
+        _items.Add(new PushClipItem(element, content, default));
+        for (int row = 0; row < rows && list.Top + row < list.Labels.Count; row++)
+        {
+            int option = list.Top + row;
+            float top = content.Y + row * list.RowHeight;
+            if (option == list.Selected)
+                _items.Add(
+                    new FillItem(
+                        element,
+                        new DisplayRect(content.X, top, content.Width, list.RowHeight),
+                        default,
+                        box.Style.UsesDarkScheme ? ChosenOptionDark : ChosenOption
+                    )
+                );
+            if (list.Labels[option].Length == 0)
+                continue;
+            float baseline = top + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2) + font.Ascent;
+            DisplayColor text = list.Disabled[option] ? color with { A = color.A / 2 } : color;
+            _items.Add(FieldRun(element, font, list.Labels[option], content.X + OptionInset, baseline, text));
         }
         _items.Add(PopItem.Instance);
     }

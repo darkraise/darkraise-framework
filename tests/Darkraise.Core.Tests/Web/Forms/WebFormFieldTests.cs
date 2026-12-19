@@ -265,6 +265,80 @@ public sealed class WebFormFieldTests
     }
 
     [Fact]
+    public void A_list_box_paints_its_options_and_chooses_by_click_and_keys()
+    {
+        (WebPage page, _) = Open(
+            Base + "<select id=s size=3><option>Ant<option selected>Bee<option disabled>Cat<option>Dog<option>Eel</select>"
+        );
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            FormFieldState list = Field(page, "#s");
+            Assert.Equal(["Ant", "Bee", "Cat"], TextIn(page.Frame!, page, "#s").Select(run => run.Text));
+            Assert.Equal(1, SelectedRow(page));
+
+            Click(page, At(page, "Ant", 1));
+            Assert.Equal("Ant", list.Value);
+            Click(page, At(page, "Cat", 1));
+            Assert.Equal("Ant", list.Value);
+            foreach ((string key, string value) in new[] { ("ArrowDown", "Bee"), ("ArrowDown", "Dog"), ("End", "Eel") })
+            {
+                Assert.True(Key(page, key));
+                Assert.Equal(value, list.Value);
+            }
+            page.Update();
+            // The chosen option is scrolled into view, and a click counts from the rows shown.
+            Assert.Equal(["Cat", "Dog", "Eel"], TextIn(page.Frame!, page, "#s").Select(run => run.Text));
+            Assert.Equal(2, SelectedRow(page));
+            Click(page, At(page, "Dog", 1));
+            Assert.Equal("Dog", list.Value);
+            Key(page, "Home");
+            Assert.Equal("Ant", list.Value);
+            Assert.Equal(12, events.Count);
+        }
+    }
+
+    [Fact]
+    public void A_read_only_field_takes_the_focus_but_no_edit()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input id=t readonly value=abc><textarea id=a readonly>one</textarea>", Options(editor));
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            foreach (string id in new[] { "#t", "#a" })
+            {
+                Click(page, id);
+                page.Update();
+                Assert.Same(Field(page, id), page.FocusedField);
+                Assert.False(page.DispatchTextInput("x"));
+                foreach (string key in new[] { "Backspace", "Home", "Delete", "Enter" })
+                    Key(page, key);
+                Assert.Equal((0, 0), (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd));
+            }
+            Assert.Equal(("abc", "one"), (Field(page, "#t").Value, Field(page, "#a").Value));
+            Assert.Empty(events);
+            Assert.Empty(editor.Calls);
+        }
+    }
+
+    // 3 x 0.1 is a little more than 0.3 in binary.
+    [Theory]
+    [InlineData("0", "0.3", "0.1", "0.3")]
+    [InlineData("0", "1", "0.1", "1")]
+    [InlineData("0", "10", "3", "9")]
+    public void A_range_reaches_the_last_step_up_to_its_maximum(string min, string max, string step, string expected)
+    {
+        (WebPage page, _) = Open(Base + $"<input type=range id=r min={min} max={max} step={step} value={min}>");
+        using (page)
+        {
+            Key(page, "Tab");
+            Key(page, "End");
+            Assert.Equal(expected, Field(page, "#r").Value);
+        }
+    }
+
+    [Fact]
     public void Fields_paint_their_value_placeholder_or_chosen_option()
     {
         (WebPage page, _) = Open(
@@ -332,6 +406,13 @@ public sealed class WebFormFieldTests
 
     private static List<TextRunItem> TextIn(DisplayList frame, WebPage page, string selector) =>
         [.. frame.Items.OfType<TextRunItem>().Where(run => run.Element == Element(page, selector))];
+
+    // The row of a list box's chosen option, counted from the top of what it shows.
+    private static int SelectedRow(WebPage page)
+    {
+        FillItem fill = page.Frame!.Items.OfType<FillItem>().Last(item => item.Element == Element(page, "#s"));
+        return (int)MathF.Round((fill.Bounds.Y - FieldItem(page.Frame, page, "#s").Bounds.Y) / fill.Bounds.Height);
+    }
 
     private static bool[] Checked(WebPage page, params string[] selectors) =>
         [.. selectors.Select(selector => Field(page, selector).IsChecked)];

@@ -57,6 +57,9 @@ public sealed class FormFieldState
     /// <summary>Gets whether the field has the page's focus.</summary>
     public bool IsFocused { get; internal set; }
 
+    // A read-only field takes the focus, the caret and a selection, but no edit and no editor.
+    internal bool IsReadOnly => IsText && Element.HasAttribute("readonly");
+
     internal bool IsText => Kind is FormFieldKind.TextField or FormFieldKind.TextArea;
 
     internal bool IsPassword => Element.GetAttributeValue("type")?.Equals("password", StringComparison.OrdinalIgnoreCase) == true;
@@ -65,6 +68,9 @@ public sealed class FormFieldState
 
     // A select's option elements, in the order of Options.
     internal IReadOnlyList<HtmlElement> OptionElements { get; private set; } = [];
+
+    // What a list box shows of its options; null for any other field.
+    internal FieldOptions? List { get; private set; }
 
     // The value when the field took focus (or last fired change): change fires when it differs.
     internal string CommittedValue { get; set; } = "";
@@ -143,6 +149,8 @@ public sealed class FormFieldState
         Options = [.. options.Select(Label)];
         SelectedIndex = options.FindIndex(option => FormStates.IsChecked(option, SelectorContext.None));
         Value = SelectedIndex >= 0 ? OptionValue(options[SelectedIndex]) : "";
+        if (Kind == FormFieldKind.ListBox)
+            List = new FieldOptions(Options, [.. options.Select(FormStates.IsDisabled)]);
     }
 
     private static string Label(HtmlElement option) =>
@@ -180,9 +188,10 @@ public sealed class FormFieldState
             return value;
         double steps = Math.Floor((value - Minimum) / Step + 0.5);
         double snapped = Minimum + steps * Step;
-        if (snapped > Maximum)
+        // A step that only rounding puts past the maximum is the maximum's.
+        if (snapped > Maximum + Step * 1e-6)
             snapped -= Step;
-        return Math.Max(Minimum, snapped);
+        return Math.Clamp(snapped, Minimum, Maximum);
     }
 
     internal float Fraction => Maximum > Minimum ? (float)((RangeValue - Minimum) / (Maximum - Minimum)) : 0;
@@ -219,10 +228,12 @@ public interface IFieldEditorHost
 /// <param name="Color">The text colour.</param>
 /// <param name="Background">The field's background colour.</param>
 /// <param name="IsMultiLine">Whether the field is a text area.</param>
+/// <param name="IsPassword">Whether the field hides what is typed.</param>
 public sealed record FieldEditorPlacement(
     DisplayRect Bounds,
     FontQuery Font,
     DisplayColor Color,
     DisplayColor Background,
-    bool IsMultiLine
+    bool IsMultiLine,
+    bool IsPassword = false
 );
