@@ -1339,9 +1339,10 @@ internal sealed class HtmlTreeBuilder
             {
                 GenerateImpliedEndTags();
                 PopUntilTagPopped("caption");
+                ClearActiveFormattingElementsToMarker();
             }
 
-            ClearActiveFormattingElementsToMarker();
+            // A caption closed at the depth cap took its marker with it, but left this mode.
             _mode = InsertionMode.InTable;
             return;
         }

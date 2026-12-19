@@ -87,6 +87,19 @@ public sealed class HtmlParserLimitsTests
     }
 
     [Fact]
+    public void The_end_tag_of_a_caption_closed_at_the_depth_cap_leaves_the_outer_cells_marker()
+    {
+        var document = HtmlParser.Parse(
+            "<div><i><table><tr><td><table><caption><p></caption></table></td></tr></table></div>z",
+            new HtmlParserOptions { MaxDepth = 10 }
+        );
+
+        var i = Assert.IsType<HtmlElement>(document.Body!.LastChild);
+        Assert.Equal("i", i.LocalName);
+        Assert.Equal("z", i.InnerText);
+    }
+
+    [Fact]
     public void Nesting_past_the_default_depth_keeps_every_element_within_the_cap()
     {
         const int levels = 1000;
