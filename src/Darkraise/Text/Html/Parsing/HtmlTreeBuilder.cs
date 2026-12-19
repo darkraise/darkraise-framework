@@ -1559,8 +1559,11 @@ internal sealed class HtmlTreeBuilder
             && rowBlock.TagName is "caption" or "col" or "colgroup" or "tbody" or "tfoot" or "thead" or "tr"
         )
         {
-            CloseTableRow();
-            DispatchToken(token);
+            if (CloseTableRow())
+            {
+                DispatchToken(token);
+            }
+
             return;
         }
 
@@ -1572,8 +1575,11 @@ internal sealed class HtmlTreeBuilder
 
         if (token is EndTagToken { TagName: "table" })
         {
-            CloseTableRow();
-            DispatchToken(token);
+            if (CloseTableRow())
+            {
+                DispatchToken(token);
+            }
+
             return;
         }
 
@@ -1582,9 +1588,8 @@ internal sealed class HtmlTreeBuilder
             && (endSection.TagName == "tbody" || endSection.TagName == "tfoot" || endSection.TagName == "thead")
         )
         {
-            if (HasOpenElementInTableScope(endSection.TagName))
+            if (HasOpenElementInTableScope(endSection.TagName) && CloseTableRow())
             {
-                CloseTableRow();
                 DispatchToken(token);
             }
 
@@ -1635,18 +1640,7 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken { TagName: "table" })
-        {
-            if (HasOpenElementInTableScope("td") || HasOpenElementInTableScope("th"))
-            {
-                CloseTableCell();
-                DispatchToken(token);
-            }
-
-            return;
-        }
-
-        if (token is EndTagToken endSection && endSection.TagName is "tbody" or "tfoot" or "thead")
+        if (token is EndTagToken endSection && endSection.TagName is "table" or "tbody" or "tfoot" or "thead" or "tr")
         {
             if (HasOpenElementInTableScope(endSection.TagName))
             {
@@ -2694,21 +2688,35 @@ internal sealed class HtmlTreeBuilder
         }
     }
 
-    private void CloseTableRow()
+    /// <summary>
+    /// Closes the open row. Without one (a template's cells, a stray cell, a row dropped at the depth cap) the mode
+    /// follows the open elements.
+    /// </summary>
+    /// <returns>Whether the mode changed; a token reprocessed in the same mode would never end.</returns>
+    private bool CloseTableRow()
     {
         if (HasOpenElementInTableScope("tr"))
         {
             ClearStackBackToTableRowContext();
             PopCurrentElement(); // pop the <tr>
             _mode = InsertionMode.InTableBody;
+            return true;
         }
+
+        var mode = _mode;
+        ResetInsertionModeAppropriately();
+        return _mode != mode;
     }
 
     private void CloseTableCell()
     {
-        GenerateImpliedEndTags();
-        if (CurrentNode?.LocalName is "td" or "th")
+        if (HasOpenElementInTableScope("td") || HasOpenElementInTableScope("th"))
         {
+            while (CurrentNode!.LocalName is not ("td" or "th"))
+            {
+                PopCurrentElement();
+            }
+
             PopCurrentElement();
         }
 
@@ -2906,6 +2914,11 @@ internal sealed class HtmlTreeBuilder
             }
 
             InsertAndPush(newElement);
+            if (entryIndex >= _activeFormattingElements.Count)
+            {
+                return; // Making room at the depth cap closed a cell, caption or template and cleared the list.
+            }
+
             _activeFormattingElements[entryIndex] = newElement;
             entryIndex++;
         }
