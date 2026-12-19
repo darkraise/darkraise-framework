@@ -1,0 +1,11 @@
+<x:xmpmeta xmlns:x='ade'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+ <rdf:Description
+ xmlns:dc='c'>
+lns<dc:title> <rdf:Alt><rdf:li rdf:parseType="Resource">
+</rdf:li>
+   </rdf:Alt>
+  </dc:title>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>

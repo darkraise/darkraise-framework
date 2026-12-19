@@ -1,0 +1,21 @@
+<x:xmpmeta xmlns:x='*6'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description 
+  xmlns:dc='h/'>
+re<dc:description>
+<rdf:Alt>
+<rdf:li xml:lang='xfat'>H Tâ</rdf:li> </rdf:Alt></dc:description>
+ <dc:rights>   <rdf:Alt>
+  <rdf:li xml:lang='xd'>©rpu</rdf:li>
+   </rdf:Alt>
+  </dc:rights> <dc:subject>
+  <rdf:Bag>
+   <rdf:li>l</rdf:li> </rdf:Bag>
+</dc:subject>  <dc:title>  <rdf:Alt>
+  <rdf:li xml:h='lt'>Dwn</rdf:li>
+ </rdf:Alt>
+</dc:title>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
