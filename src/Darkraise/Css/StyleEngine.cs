@@ -70,6 +70,7 @@ public sealed class StyleEngine : IDisposable
     private readonly HashSet<HtmlElement> _dirty = new(ReferenceEqualityComparer.Instance);
     private readonly List<CascadeRule> _candidates = [];
     private readonly CssIssueLog _issues = new();
+    private readonly VarBudget _varBudget = new();
     private CascadeRuleSet? _rules;
     private CssMedia _media;
     private bool _sheetsDirty = true;
@@ -246,6 +247,7 @@ public sealed class StyleEngine : IDisposable
 
         RestyledCount = 0;
         _shared.Clear();
+        _varBudget.Reset();
         if (_allDirty)
             _styles.Clear();
         if (_document.DocumentElement is { } root)
@@ -465,9 +467,8 @@ public sealed class StyleEngine : IDisposable
 
     private ComputedStyle Finish(CascadedValues cascaded, ComputedStyle? parent, bool isRoot, CssPseudoElement pseudo)
     {
-        IReadOnlyDictionary<string, CustomValue> inherited = parent?.CustomProperties ?? EmptyCustom;
-        var resolver = new VarResolver(cascaded.Custom ?? EmptyDeclared, inherited);
-        IReadOnlyDictionary<string, CustomValue> custom = inherited;
+        VarResolver resolver = Variables(cascaded, parent);
+        IReadOnlyDictionary<string, CustomValue> custom = parent?.CustomProperties ?? EmptyCustom;
         if (cascaded.Custom is { } declared)
         {
             custom = resolver.ResolveAll();
@@ -477,6 +478,9 @@ public sealed class StyleEngine : IDisposable
         var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio);
         return StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
     }
+
+    private VarResolver Variables(CascadedValues cascaded, ComputedStyle? parent) =>
+        new(cascaded.Custom ?? EmptyDeclared, parent?.CustomProperties ?? EmptyCustom, _varBudget);
 
     private static readonly IReadOnlyDictionary<string, CustomValue> EmptyCustom = new Dictionary<string, CustomValue>();
     private static readonly IReadOnlyDictionary<string, CascadeDeclaration> EmptyDeclared =

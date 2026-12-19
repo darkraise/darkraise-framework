@@ -184,7 +184,7 @@ internal static class StyleComputer
         if (!substituted.TryGetValue(pending, out CssParsedDeclaration? parsed))
         {
             variables.ClearFailure();
-            List<CssComponentValue>? tokens = variables.Substitute(pending.Raw);
+            IReadOnlyList<CssComponentValue>? tokens = variables.Substitute(pending.Raw);
             parsed = tokens is null ? null : CssDeclarationParser.Parse(pending.Name, tokens);
             if (parsed is not { Status: CssDeclarationStatus.Valid })
             {

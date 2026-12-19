@@ -121,9 +121,11 @@ string size = style.GetPropertyValue("font-size");
 - Order: user agent normal, author normal (width and height attributes of images, tables and cells first, the
   `style` attribute last), the end state of animations, author `!important`, user agent `!important`. `inherit`,
   `initial`, `unset` and `revert` (to the user agent's value) work on every property.
-- `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text or built
-  through more than 32 nested references, which bounds variables that repeat each other. An invalid value falls back
-  to the property's inherited or initial value, as in Chrome.
+- `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text, built
+  through more than 32 nested references, or nested over 64 blocks and functions (the parser's own cap). Once an
+  element's substitutions have built 1 MiB of text, or one restyle's 64 MiB, the next ones are invalid too; a custom
+  property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
+  property's inherited or initial value, as in Chrome.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by

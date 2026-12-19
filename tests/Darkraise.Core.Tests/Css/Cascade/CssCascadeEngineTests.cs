@@ -72,6 +72,86 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("1px", Value(engine, document, "a", "padding-top"));
     }
 
+    [Theory]
+    [InlineData("var(--b) a")]
+    [InlineData("f(a var(--b))")]
+    [InlineData("var(--none, var(--b) a)")]
+    public void Substituted_custom_properties_are_capped_per_element(string value)
+    {
+        const int big = 60_000;
+        string copies = string.Concat(Enumerable.Range(0, 100).Select(i => $"--x{i}: {value};"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>#a {{ --b: {new string('b', big)}; {copies} --plain: 1px; margin-top: var(--plain) }}</style><div id=a></div>"
+        );
+        long total = engine
+            .GetComputedStyle(document.GetElementById("a")!)
+            .CustomProperties.Where(p => p.Key.StartsWith("--x", StringComparison.Ordinal))
+            .Sum(p => (long)p.Value.Length);
+        Assert.InRange(total, big, VarResolver.MaxElementLength + VarResolver.MaxLength);
+        Assert.Contains(engine.Issues, i => i.Kind == CssIssueKind.InvalidVariable);
+    }
+
+    [Fact]
+    public void A_property_that_is_one_var_shares_the_value_it_names()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>#a { --b: 1px solid red; --c: var(--b); --d: var(--c) }</style><div id=a></div>"
+        );
+        IReadOnlyDictionary<string, CustomValue> custom = engine.GetComputedStyle(document.GetElementById("a")!).CustomProperties;
+        Assert.Same(custom["--b"].Values, custom["--d"].Values);
+        Assert.Equal("1px solid red", Value(engine, document, "a", "--d"));
+    }
+
+    [Fact]
+    public void Substitution_is_capped_over_a_document_until_its_next_update()
+    {
+        string copies = string.Concat(Enumerable.Range(0, 16).Select(i => $"--x{i}: var(--b) a;"));
+        string elements = string.Concat(Enumerable.Range(0, 100).Select(i => $"<i id=i{i} style='--n: {i}'></i>"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>:root {{ --b: {new string('b', 60_000)} }} i {{ {copies} }}</style><div id=d>{elements}</div>"
+        );
+        long total = document
+            .QuerySelectorAll("i")
+            .Sum(e =>
+                engine
+                    .GetComputedStyle(e)
+                    .CustomProperties.Where(p => p.Key.StartsWith("--x", StringComparison.Ordinal))
+                    .Sum(p => (long)p.Value.Length)
+            );
+        Assert.InRange(total, 1, VarBudget.MaxLength + VarResolver.MaxElementLength);
+        Assert.Equal("", Value(engine, document, "i99", "--x0"));
+        document.GetElementById("i99")!.SetAttribute("style", "--n: 1");
+        Assert.Equal(60_002, Value(engine, document, "i99", "--x0").Length);
+    }
+
+    [Theory]
+    [InlineData(4, 15, true)]
+    [InlineData(5, 15, false)]
+    [InlineData(32, 60, false)]
+    public void Var_substitution_nested_past_the_parsers_cap_is_invalid(int links, int nesting, bool valid)
+    {
+        string open = string.Concat(Enumerable.Repeat("calc(", nesting));
+        string close = new(')', nesting);
+        // Declared from the outermost in, so the first one resolved recurses through the whole chain.
+        string chain = string.Concat(
+            Enumerable.Range(1, links - 1).Select(i => $"--c{links - i}: {open}var(--c{links - i - 1}){close};")
+        );
+        string html =
+            $"<style>#a {{ {chain} --c0: 7px; width: {open}var(--c{links - 1}){close}; height: var(--none, {open}var(--c{links - 1}){close}) }}</style><div id=a></div>";
+        string[] values = [];
+        var thread = new Thread(
+            () =>
+            {
+                (HtmlDocument document, StyleEngine engine) = Load(html);
+                values = [Value(engine, document, "a", "width"), Value(engine, document, "a", "height")];
+            },
+            maxStackSize: 512 * 1024
+        );
+        thread.Start();
+        thread.Join();
+        Assert.Equal(valid ? ["7px", "7px"] : ["auto", "auto"], values);
+    }
+
     [Fact]
     public void Cycles_make_every_member_invalid_and_fall_back()
     {
