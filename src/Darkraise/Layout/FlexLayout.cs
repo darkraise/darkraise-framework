@@ -644,11 +644,13 @@ internal static class FlexLayout
                 return;
             }
             float contentWidth = item.Stretch ? CrossContent(item, item.Line!.Cross) : item.Cross - item.CrossBp;
+            // §9.8: a column item's main size is definite when the container's is, or its own basis.
+            bool definite = (definiteHeight ?? item.Basis ?? item.Specified) is not null;
             bool same =
                 item.LaidOut
                 && child.Width == contentWidth + item.CrossBp
                 && child.Height == item.Target + item.MainBp
-                && !BlockLayout.HoldsPercentHeight(child);
+                && !(definite && BlockLayout.HoldsPercentHeight(child));
             if (!same)
                 BlockLayout.Layout(
                     child,
@@ -657,7 +659,8 @@ internal static class FlexLayout
                     context,
                     formattingRoot: true,
                     contentWidth: contentWidth,
-                    contentHeight: item.Target
+                    contentHeight: item.Target,
+                    indefiniteHeight: !definite
                 );
             item.Cross = child.Width;
         }

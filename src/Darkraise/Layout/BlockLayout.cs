@@ -60,7 +60,8 @@ internal static class BlockLayout
 
     // Lays out a block-level box whose containing block is cbWidth wide (and cbHeight high, when definite). Its
     // position is left to the caller; the box's own margins are set. A content width or height given by the caller
-    // (an absolutely positioned box's) replaces the box's own.
+    // (an absolutely positioned box's) replaces the box's own; a given height is definite for percentages inside unless
+    // the caller says otherwise and the box has no definite height of its own.
     internal static CollapsedMargins Layout(
         LayoutBox box,
         float cbWidth,
@@ -69,11 +70,22 @@ internal static class BlockLayout
         bool shrinkToFit = false,
         bool formattingRoot = false,
         float? contentWidth = null,
-        float? contentHeight = null
+        float? contentHeight = null,
+        bool indefiniteHeight = false
     )
     {
         context.BoxLayouts++;
-        Sizing sizing = Size(box, cbWidth, cbHeight, context, shrinkToFit, formattingRoot, contentWidth, contentHeight);
+        Sizing sizing = Size(
+            box,
+            cbWidth,
+            cbHeight,
+            context,
+            shrinkToFit,
+            formattingRoot,
+            contentWidth,
+            contentHeight,
+            indefiniteHeight
+        );
         if (box.Legend is { } legend)
             PlaceLegend(box, legend, ref sizing, context);
         var top = MarginSet.Of(box.Margin.Top);
@@ -124,7 +136,8 @@ internal static class BlockLayout
         bool shrinkToFit,
         bool formattingRoot,
         float? contentWidth,
-        float? contentHeight
+        float? contentHeight,
+        bool indefiniteHeight
     )
     {
         ComputedStyle style = box.Style;
@@ -206,8 +219,9 @@ internal static class BlockLayout
         float? specifiedHeight = anonymous ? (box.HidesContent ? 0 : null) : style.LengthOrNull(BoxStyles.Height, cbHeight);
         if (specifiedHeight is { } h && borderBox)
             specifiedHeight = Math.Max(0, h - bpHeight);
-        specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
         double? ratio = anonymous ? null : style.Ratio();
+        indefiniteHeight &= specifiedHeight is null && ratio is null;
+        specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
         float? ratioHeight =
             specifiedHeight is null && ratio is { } r
                 ? Math.Max(0, BoxStyles.Snap(borderBox ? (used + bpWidth) / r - bpHeight : used / r))
@@ -224,12 +238,16 @@ internal static class BlockLayout
             minHeight = Math.Max(minHeight, least);
             specifiedHeight = null;
         }
+        // A flex or grid container still fills a height that is indefinite for its content.
+        if (indefiniteHeight && specifiedHeight is { } fixedHeight)
+            minHeight = maxHeight = fixedHeight;
         bool root = formattingRoot || shrinkToFit || EstablishesFormattingContext(box);
         return new Sizing
         {
             Used = used,
             Definite =
-                specifiedHeight is { } sh ? Math.Max(minHeight, Math.Min(sh, maxHeight))
+                indefiniteHeight ? null
+                : specifiedHeight is { } sh ? Math.Max(minHeight, Math.Min(sh, maxHeight))
                 : ratioHeight is { } rh ? Math.Max(minHeight, Math.Min(rh, maxHeight))
                 : null,
             SpecifiedHeight = specifiedHeight,

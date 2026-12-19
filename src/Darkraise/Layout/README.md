@@ -103,7 +103,8 @@ container's line takes the container's definite cross size. `align-content`, `ju
 its stretched size when it changes or it holds a percentage height (its children's, and those inside its inline content),
 which then resolves against it. A column whose
 height is auto sizes itself from its items' hypothetical sizes and its min and max heights, and its items grow into
-that height. A container's baseline is its first line's first baseline-aligned item's, else its first item's,
+that height; a percentage inside an item resolves against the item's height only when the column's height, or the item's
+own height or basis, is definite. A container's baseline is its first line's first baseline-aligned item's, else its first item's,
 synthesized from the item's bottom border edge when it has none; an inline flex container sits on it. Its intrinsic
 widths sum its items' contributions on a row (the largest min-content one when it wraps) and take the largest on a
 column. An absolutely positioned child is placed from the content box's start (Chrome places it as the only item
