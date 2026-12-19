@@ -108,6 +108,22 @@ public sealed class PositionedLayoutTests
         Assert.Equal(new LayoutRect(760, 540, 30, 40), layout.BorderBox(document.GetElementById("f")!));
     }
 
+    // Chrome's sizes: a definite height gives the width through the ratio, whatever sizing keyword the width names.
+    [Theory]
+    [InlineData("left:0;height:100px", 200, 100)]
+    [InlineData("left:0;top:50px;bottom:50px", 400, 200)]
+    [InlineData("inset:0", 600, 300)]
+    [InlineData("left:0;top:0", 40, 20)]
+    public void A_keyword_width_gives_way_to_an_aspect_ratio(string style, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<div style='position:relative;width:400px;height:300px'>"
+                + $"<div id=a style='position:absolute;aspect-ratio:2;width:fit-content;{style}'>"
+                + "<i style='display:block;width:40px;height:10px'></i></div></div>"
+        );
+        Assert.Equal((width, height), Size(layout.BorderBox(document.GetElementById("a")!)!.Value));
+    }
+
     [Fact]
     public void An_image_without_a_known_size_is_an_empty_box_unless_css_sizes_it()
     {

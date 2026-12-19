@@ -206,9 +206,10 @@ internal static class Positioning
                 ? Math.Max(0, cbHeight - top.Value - bottom.Value - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight)
                 : null;
         // An aspect ratio gives an auto width from the height, or an auto height from the width, rather than stretching.
+        bool keywordWidth = style.IsSizingKeyword(BoxStyles.Width);
         if (!replaced && style.Ratio() is { } ratio)
         {
-            if (width is null && (height ?? (left is null || right is null ? stretched : null)) is { } known)
+            if (width is null && (height ?? (left is null || right is null || keywordWidth ? stretched : null)) is { } known)
                 width = RatioWidth(box, ratio, known, cbHeight, bpWidth, bpHeight, context);
             else
                 stretched = null;
@@ -218,7 +219,7 @@ internal static class Positioning
         if (left is null && right is null)
             left = staticX;
         float room = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
-        if (style.IsSizingKeyword(BoxStyles.Width))
+        if (keywordWidth)
             width ??= BlockLayout.ContentWidth(box, BoxStyles.Width, cbWidth, room, bpWidth, borderBox, context);
         float usedWidth;
         bool fills = false;
