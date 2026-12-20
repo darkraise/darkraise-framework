@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Relative, absolute and fixed positioning</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .frame { position: relative; width: 500px; height: 120px; margin-bottom: 12px; padding: 10px; border: 4px solid #333; background: #eee; }
+  .abs { position: absolute; background: #ccd; }
+  .tl { top: 5px; left: 7px; width: 50px; height: 20px; }
+  .br { bottom: 6px; right: 8px; width: 60px; height: 30px; }
+  .stretch { top: 10px; bottom: 10px; left: 20%; right: 20%; }
+  .center { top: 0; bottom: 0; left: 0; right: 0; width: 100px; height: 40px; margin: auto; }
+  .shrink { top: 30px; left: 30px; }
+  .shrink-right { top: 60px; right: 0; padding: 4px; border: 2px solid #000; }
+  .pct { top: 50%; left: 50%; width: 25%; height: 25%; }
+  .hpct { top: 10px; left: 10px; width: 100px; height: 50%; }
+  .rel { position: relative; top: 10px; left: 20px; background: #dcc; }
+  .rel-neg { position: relative; bottom: 5px; right: 15px; background: #cdc; }
+  .rel-pct { position: relative; left: 10%; top: 50%; width: 100px; background: #cdd; }
+  .static-pos { position: absolute; background: #ddc; }
+  .fixed { position: fixed; top: 20px; right: 30px; width: 80px; height: 40px; background: #cce; }
+  .fixed-bottom { position: fixed; bottom: 0; left: 0; right: 0; height: 24px; background: #ecc; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .plain { width: 500px; margin-bottom: 12px; background: #eee; }
+  .nested { position: absolute; top: 20px; left: 200px; width: 200px; height: 80px; background: #dde; }
+  .inner { position: absolute; bottom: 4px; right: 4px; width: 40px; height: 20px; background: #888; }
+  .wrap-text { top: 40px; left: 300px; width: 120px; }
+  .badge { position: absolute; top: -8px; right: -8px; padding: 2px 6px; background: #c33; color: #fff; font-size: 12px; }
+  .host { position: relative; display: inline-block; padding: 6px 12px; background: #ccc; }
+</style>
+</head>
+<body>
+  <div class="frame"><div class="abs tl"></div><div class="abs br"></div></div>
+  <div class="frame"><div class="abs stretch"></div></div>
+  <div class="frame"><div class="abs center"></div></div>
+  <div class="frame"><div class="abs shrink">Shrink to fit</div><div class="abs shrink-right">Right side</div></div>
+  <div class="frame"><div class="abs pct"></div><div class="abs hpct"></div></div>
+  <div class="frame"><div class="abs wrap-text">Absolute text that wraps inside its width</div><div class="nested"><div class="inner"></div></div></div>
+  <div class="plain">Before <span class="rel">relative</span> and <span class="rel-neg">negative</span> offsets after.</div>
+  <div class="plain"><div class="rel-pct">Percent</div><p class="rel">A relative paragraph.</p></div>
+  <div class="plain">Static <span class="static-pos">position</span> after text. <div class="static-pos">Block static position</div><p>Following paragraph.</p></div>
+  <div class="plain">Hidden <span class="sr-only">screen reader only</span> text.</div>
+  <div class="plain"><span class="host">Inbox<span class="badge">3</span></span></div>
+  <div class="fixed">Fixed</div>
+  <div class="fixed-bottom">Footer</div>
+</body>
+</html>

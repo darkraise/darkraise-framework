@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transparent exports on three backgrounds</title>
+<style>
+  body { margin: 0; padding: 24px; font: 14px/20px system-ui, sans-serif; color: #1f2937; background: #f9fafb; }
+  h1 { margin: 0 0 4px; font-size: 18px; line-height: 24px; }
+  p { margin: 0 0 16px; color: #6b7280; }
+  table { border-collapse: separate; border-spacing: 12px 8px; margin-left: -12px; }
+  th { text-align: left; font-weight: 600; font-size: 13px; line-height: 18px; color: #374151; }
+  td { padding: 0; }
+  .cell { width: 280px; height: 280px; display: grid; place-items: center; border: 1px solid #d1d5db; }
+  .checker { background: repeating-conic-gradient(#d4d4d4 0 25%, #ffffff 0 50%) 0 0 / 20px 20px; }
+  .white { background: #ffffff; }
+  .black { background: #000000; }
+  .cell img { display: block; }
+  .probe { position: relative; }
+  .probe i { position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px 0 0 -1px; }
+  .faded { opacity: 0.5; }
+</style>
+</head>
+<body>
+  <h1>Alpha check</h1>
+  <p>Each export over a checkerboard, white and black. The middle row is the palette PNG with one transparent index.</p>
+  <table>
+    <thead>
+      <tr><th>File</th><th>Checkerboard</th><th>White</th><th>Black</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">alpha-gradient.png</th>
+        <td><div class="cell checker"><img src="../assets/alpha/alpha-gradient.png" alt=""></div></td>
+        <td><div class="cell white" data-check="close"><span class="probe"><img src="../assets/alpha/alpha-gradient.png" alt=""><i data-probe></i></span></div></td>
+        <td><div class="cell black" data-check="close"><span class="probe"><img src="../assets/alpha/alpha-gradient.png" alt=""><i data-probe></i></span></div></td>
+      </tr>
+      <tr>
+        <th scope="row">alpha-palette.png</th>
+        <td><div class="cell checker"><img src="../assets/alpha/alpha-palette.png" alt=""></div></td>
+        <td><div class="cell white" data-check="exact"><span class="probe"><img src="../assets/alpha/alpha-palette.png" alt=""><i data-probe></i></span></div></td>
+        <td><div class="cell black" data-check="exact"><span class="probe"><img src="../assets/alpha/alpha-palette.png" alt=""><i data-probe></i></span></div></td>
+      </tr>
+      <tr>
+        <th scope="row">alpha-cutout.png</th>
+        <td><div class="cell checker"><img src="../assets/alpha/alpha-cutout.png" alt=""></div></td>
+        <td><div class="cell white" data-check="close"><span class="probe"><img src="../assets/alpha/alpha-cutout.png" alt=""><i data-probe></i></span></div></td>
+        <td><div class="cell black" data-check="close"><span class="probe"><img class="faded" src="../assets/alpha/alpha-cutout.png" alt=""><i data-probe></i></span></div></td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>

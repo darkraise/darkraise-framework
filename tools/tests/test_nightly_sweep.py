@@ -14,7 +14,7 @@ REGISTER = os.path.join(ROOT, "tests", "assets", "verification", "register.json"
 DEFAULTS = {
     "windows": False, "macos": False, "references": "", "corpus": False, "bench": False, "bench_rows": "",
     "fuzz": "", "fuzz_minutes": 60, "aot": False, "scenes": False, "scenes_args": "", "captures": "", "captures_args": "",
-    "sweep": False,
+    "webview": False, "sweep": False,
 }
 
 

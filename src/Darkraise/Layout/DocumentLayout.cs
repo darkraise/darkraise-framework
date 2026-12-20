@@ -1,0 +1,419 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Darkraise.Css;
+using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Layout;
+
+/// <summary>
+/// Lays out a styled document in a viewport: builds the box tree, lays out the root in the initial containing block,
+/// and answers each element's border box (the union of its boxes' and fragments', as <c>getBoundingClientRect()</c>, at
+/// the current scroll offsets) and the number of lines its own text runs over. Scrolling the page or a scroll container
+/// moves the boxes without laying them out again.
+/// </summary>
+internal sealed class DocumentLayout
+{
+    private readonly Dictionary<HtmlElement, LayoutRect> _boxes = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HtmlElement, HashSet<int>> _lineTops = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HtmlElement, LayoutBox> _scrollers = new(ReferenceEqualityComparer.Instance);
+
+    // Where the content of each positioned or transformed box collected so far is moved by scrolling and sticky offsets, and the
+    // scroll container it scrolls in: what its out-of-flow descendants take.
+    private readonly Dictionary<LayoutBox, (float X, float Y, Scrollport Port)> _shifts = new(ReferenceEqualityComparer.Instance);
+
+    private DocumentLayout(LayoutBox? root, float viewportWidth, float viewportHeight)
+    {
+        Root = root;
+        ViewportWidth = viewportWidth;
+        ViewportHeight = viewportHeight;
+    }
+
+    internal LayoutBox? Root { get; }
+
+    internal IReadOnlyList<LayoutIssue> Issues { get; private set; } = [];
+
+    // What the pass resolved fonts and image sizes with; painting reads the same.
+    internal LayoutContext? Context { get; private init; }
+
+    internal float ViewportWidth { get; }
+
+    internal float ViewportHeight { get; }
+
+    // The page's scroll offset, and the size of the document's scrollable area (at least the viewport's).
+    internal float ScrollX { get; private set; }
+
+    internal float ScrollY { get; private set; }
+
+    internal float ScrollWidth { get; private set; }
+
+    internal float ScrollHeight { get; private set; }
+
+    internal static DocumentLayout Run(
+        HtmlDocument document,
+        StyleEngine styles,
+        ITextMeasurer measurer,
+        ILineBreaker breaker,
+        float viewportWidth,
+        float viewportHeight,
+        Func<HtmlElement, ImageSize?>? imageSizes = null,
+        int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
+        Func<HtmlElement, FieldPaint?>? fields = null
+    )
+    {
+        // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
+        FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(new FontQuery(["sans-serif"], 16)));
+        (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
+        if (styles.FontRatios != ratios)
+            styles.FontRatios = ratios;
+        var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
+        {
+            ImageSizes = imageSizes,
+            MaxBoxLayouts = maxBoxLayouts,
+            Fields = fields,
+        };
+        var builder = new BoxTreeBuilder(styles);
+        LayoutBox? root = builder.Build(document);
+        var layout = new DocumentLayout(root, viewportWidth, viewportHeight) { Issues = builder.Issues, Context = context };
+        layout.ScrollWidth = viewportWidth;
+        layout.ScrollHeight = viewportHeight;
+        if (root is not null)
+        {
+            BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
+            root.X = root.Margin.Left;
+            root.Y = root.Margin.Top;
+            Positioning.Run(root, context);
+            LayoutRect area = ScrollableOverflow.Measure(root, viewportWidth, viewportHeight);
+            layout.ScrollWidth = Math.Max(viewportWidth, area.Right);
+            layout.ScrollHeight = Math.Max(viewportHeight, area.Bottom);
+            layout.Collect();
+        }
+        if (context.BudgetSpent)
+            layout.Issues = [.. builder.Issues, new LayoutIssue(LayoutIssueKind.LayoutBudget, "flex or grid")];
+        return layout;
+    }
+
+    // The display list of the current frame, at the current scroll offsets.
+    internal Painting.DisplayList Paint() => Painting.DisplayListBuilder.Build(this);
+
+    // The element's border box from the viewport's top left; null for one with no box.
+    internal LayoutRect? BorderBox(HtmlElement element)
+    {
+        if (!_boxes.TryGetValue(element, out LayoutRect rect))
+            return null;
+        _transformed ??= Transformed();
+        return _transformed.Count == 0 ? rect : Transform(element, rect);
+    }
+
+    // The boxes a transform applies to (block-level and atomic ones, CSS Transforms 1 §3), found once: the tree does
+    // not change after layout.
+    private Dictionary<HtmlElement, ComputedStyle>? _transformed;
+
+    private Dictionary<HtmlElement, ComputedStyle> Transformed()
+    {
+        var found = new Dictionary<HtmlElement, ComputedStyle>(ReferenceEqualityComparer.Instance);
+        if (Root is null)
+            return found;
+        var pending = new Stack<LayoutBox>();
+        pending.Push(Root);
+        while (pending.TryPop(out LayoutBox? box))
+        {
+            if (box.Element is { } element && !box.IsAnonymous && box.Kind != BoxKind.Inline && box.Style.HasTransform())
+                found[element] = box.Style;
+            foreach (LayoutBox child in box.Children)
+                pending.Push(child);
+        }
+        return found;
+    }
+
+    // The bounding box of a rect under the transforms of an element and its ancestors, the innermost first, each about
+    // its element's untransformed border box.
+    private LayoutRect Transform(HtmlElement element, LayoutRect rect)
+    {
+        Vector2[] corners =
+        [
+            new(rect.X, rect.Y),
+            new(rect.Right, rect.Y),
+            new(rect.X, rect.Bottom),
+            new(rect.Right, rect.Bottom),
+        ];
+        for (HtmlNode? node = element; node is not null; node = node.ParentNode)
+        {
+            if (
+                node is not HtmlElement ancestor
+                || !_transformed!.TryGetValue(ancestor, out ComputedStyle? style)
+                || !_boxes.TryGetValue(ancestor, out LayoutRect box)
+            )
+                continue;
+            Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
+            for (int i = 0; i < corners.Length; i++)
+                corners[i] = Vector2.Transform(corners[i], matrix);
+        }
+        float left = corners.Min(c => c.X),
+            top = corners.Min(c => c.Y);
+        return new LayoutRect(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
+    }
+
+    // The element's box when it is a scroll container, with its scroll offset and scrollable size; null otherwise.
+    internal LayoutBox? ScrollerOf(HtmlElement element) => _scrollers.GetValueOrDefault(element);
+
+    // The number of distinct lines the element's own text nodes have fragments on; 0 without such text.
+    internal int LineCount(HtmlElement element) => _lineTops.TryGetValue(element, out HashSet<int>? tops) ? tops.Count : 0;
+
+    /// <summary>
+    /// Scrolls the page (element null or the root element) or a scroll container to an offset, clamped to its
+    /// scrollable area, as <c>scrollTo</c> does. False, with nothing changed, when the element is not a scroll container.
+    /// </summary>
+    internal bool ScrollTo(HtmlElement? element, float x, float y)
+    {
+        if (Root is null)
+            return false;
+        if (element is null || ReferenceEquals(element, Root.Element))
+        {
+            ScrollX = Clamp(x, ScrollWidth - ViewportWidth);
+            ScrollY = Clamp(y, ScrollHeight - ViewportHeight);
+        }
+        else if (_scrollers.TryGetValue(element, out LayoutBox? box))
+        {
+            box.ScrollX = Clamp(x, box.ScrollWidth - box.ClientWidth);
+            box.ScrollY = Clamp(y, box.ScrollHeight - box.ClientHeight);
+        }
+        else
+            return false;
+        Collect();
+        return true;
+    }
+
+    private static float Clamp(float value, float max) => Math.Max(0, Math.Min(value, Math.Max(0, max)));
+
+    private void Add(HtmlElement? element, LayoutRect rect)
+    {
+        if (element is null)
+            return;
+        _boxes[element] = _boxes.TryGetValue(element, out LayoutRect existing) ? existing.Union(rect) : rect;
+    }
+
+    private Scrollport ViewportPort =>
+        new(
+            null,
+            new LayoutRect(0, 0, ViewportWidth, ViewportHeight),
+            new LayoutRect(-ScrollX, -ScrollY, ScrollWidth, ScrollHeight)
+        );
+
+    private void Collect()
+    {
+        _boxes.Clear();
+        _lineTops.Clear();
+        _shifts.Clear();
+        Scrollport port = ViewportPort;
+        LayoutBox root = Root!;
+        LayoutRect initial = port.Area;
+        Collect(root, 0, 0, ScrollX, ScrollY, initial, in port);
+    }
+
+    // The box at (originX + X - shiftX, originY + Y - shiftY): origin is where the coordinates of its X and Y start
+    // with nothing scrolled, shift how far scrolling and sticky offsets have moved them; cb is its containing block's
+    // content box (a sticky box's limit), port the scroll container it scrolls in.
+    private void Collect(
+        LayoutBox box,
+        float originX,
+        float originY,
+        float shiftX,
+        float shiftY,
+        LayoutRect cb,
+        in Scrollport port
+    )
+    {
+        var rect = new LayoutRect(originX + box.X - shiftX, originY + box.Y - shiftY, box.Width, box.Height);
+        if (box.Position == "sticky")
+        {
+            (box.StickyX, box.StickyY) = Sticky(box.Style, rect, box.Margin, port.View, cb);
+            rect = rect.Offset(box.StickyX, box.StickyY);
+            shiftX -= box.StickyX;
+            shiftY -= box.StickyY;
+        }
+        Add(box.Element, rect);
+        (box.PaintX, box.PaintY) = (rect.X, rect.Y);
+        if (box.Marker is { } marker)
+            Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
+        if (box.Element is { } element && box.IsScrollContainer)
+            _scrollers[element] = box;
+        Scrollport inner = port;
+        LayoutRect content = ChildLimit(box, rect, cb);
+        if (box.IsScrollContainer)
+        {
+            shiftX += box.ScrollX;
+            shiftY += box.ScrollY;
+            float left = rect.X + box.Border.Left;
+            float top = rect.Y + box.Border.Top;
+            BoxEdges padding = box.Padding;
+            inner = new Scrollport(
+                box,
+                new LayoutRect(left + padding.Left, top + padding.Top, box.ContentWidth, box.ContentHeight),
+                new LayoutRect(
+                    left - box.ScrollX + padding.Left,
+                    top - box.ScrollY + padding.Top,
+                    Math.Max(0, box.ScrollWidth - padding.Horizontal),
+                    Math.Max(0, box.ScrollHeight - padding.Vertical)
+                )
+            );
+            // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
+            content = inner.Area;
+        }
+        if (box.Position is not ("static" or "") || box.IsTransformed)
+            _shifts[box] = (shiftX, shiftY, inner);
+        float x = originX + box.X;
+        float y = originY + box.Y;
+        if (box.ChildrenInline)
+            CollectInline(box.Children, x, y, shiftX, shiftY, content, in inner);
+        else
+            foreach (LayoutBox child in box.Children)
+                CollectChild(child, x, y, shiftX, shiftY, content, in inner);
+    }
+
+    // The content box a box's sticky children are held in; a sticky cell is held inside its table's grid, which its
+    // row and row group pass on. Out of Collect, whose frame each level of a deep tree holds.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static LayoutRect ChildLimit(LayoutBox box, LayoutRect rect, LayoutRect cb) =>
+        box.Part switch
+        {
+            TablePart.Row or TablePart.RowGroup => cb,
+            TablePart.Table => new(
+                rect.X + box.ContentLeft,
+                rect.Y + box.GridArea.Y + box.ContentTop,
+                box.ContentWidth,
+                Math.Max(0, box.GridArea.Height - box.Border.Vertical - box.Padding.Vertical)
+            ),
+            _ => new(rect.X + box.ContentLeft, rect.Y + box.ContentTop, box.ContentWidth, box.ContentHeight),
+        };
+
+    // An out-of-flow box moves with its containing block's content: a fixed box in the viewport with nothing.
+    private void CollectChild(
+        LayoutBox child,
+        float originX,
+        float originY,
+        float shiftX,
+        float shiftY,
+        LayoutRect cb,
+        in Scrollport port
+    )
+    {
+        if (!child.IsOutOfFlow)
+        {
+            Collect(child, originX, originY, shiftX, shiftY, cb, in port);
+            return;
+        }
+        if (child.ContainingBlock is { } block && _shifts.TryGetValue(block, out (float X, float Y, Scrollport Port) s))
+            Collect(child, originX, originY, s.X, s.Y, cb, in s.Port);
+        else if (child.Style.PositionScheme() == "fixed")
+        {
+            Scrollport viewport = ViewportPort;
+            Collect(child, originX, originY, 0, 0, cb, in viewport);
+        }
+        else
+        {
+            Scrollport viewport = ViewportPort;
+            Collect(child, originX, originY, ScrollX, ScrollY, cb, in viewport);
+        }
+    }
+
+    // Inline-level boxes: fragments relative to the container's border box at (x - shiftX, y - shiftY).
+    private void CollectInline(
+        List<LayoutBox> boxes,
+        float x,
+        float y,
+        float shiftX,
+        float shiftY,
+        LayoutRect cb,
+        in Scrollport port
+    )
+    {
+        foreach (LayoutBox box in boxes)
+        {
+            switch (box.Kind)
+            {
+                case BoxKind.Inline:
+                case BoxKind.LineBreak:
+                    if (box.IsOutOfFlow)
+                        goto default;
+                    InlineBox(box, x, y, shiftX, shiftY, cb, in port);
+                    break;
+                case BoxKind.Text:
+                    (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
+                    if (
+                        box.Node?.ParentNode is HtmlElement parent
+                        && box.Fragments is { } fragments
+                        && !string.IsNullOrWhiteSpace(box.Text)
+                    )
+                    {
+                        if (!_lineTops.TryGetValue(parent, out HashSet<int>? tops))
+                            _lineTops[parent] = tops = [];
+                        foreach (LayoutRect fragment in fragments)
+                            if (fragment.Width > 0 && fragment.Height > 0)
+                                tops.Add((int)Math.Round((fragment.Y + y - shiftY) * 4));
+                    }
+                    break;
+                default:
+                    CollectChild(box, x, y, shiftX, shiftY, cb, in port);
+                    break;
+            }
+        }
+    }
+
+    private void InlineBox(LayoutBox box, float x, float y, float shiftX, float shiftY, LayoutRect cb, in Scrollport port)
+    {
+        List<LayoutRect> fragments = box.Fragments ?? [];
+        if (box.Position == "sticky" && fragments.Count > 0)
+        {
+            LayoutRect union = fragments[0];
+            foreach (LayoutRect fragment in fragments)
+                union = union.Union(fragment);
+            (box.StickyX, box.StickyY) = Sticky(box.Style, union.Offset(x - shiftX, y - shiftY), default, port.View, cb);
+            shiftX -= box.StickyX;
+            shiftY -= box.StickyY;
+        }
+        (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
+        foreach (LayoutRect fragment in fragments)
+            Add(box.Element, fragment.Offset(x - shiftX, y - shiftY));
+        if (box.Position is not ("static" or ""))
+            _shifts[box] = (shiftX, shiftY, port);
+        CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port);
+    }
+
+    // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the
+    // border box inside the view rectangle, and the margin box stays inside its containing block's content box.
+    private static (float Dx, float Dy) Sticky(
+        ComputedStyle style,
+        LayoutRect box,
+        BoxEdges margin,
+        LayoutRect view,
+        LayoutRect cb
+    )
+    {
+        var limit = new LayoutRect(
+            cb.X + margin.Left,
+            cb.Y + margin.Top,
+            cb.Width - margin.Horizontal,
+            cb.Height - margin.Vertical
+        );
+        float dx = 0;
+        float dy = 0;
+        if (style.Inset(1, view.Width) is { } right)
+            dx += Math.Max(Math.Min(0, view.Right - right - box.Right), Math.Min(0, limit.X - box.X));
+        if (style.Inset(3, view.Width) is { } left)
+            dx += Math.Min(Math.Max(0, view.X + left - box.X), Math.Max(0, limit.Right - box.Right));
+        if (style.Inset(2, view.Height) is { } bottom)
+            dy += Math.Max(Math.Min(0, view.Bottom - bottom - box.Bottom), Math.Min(0, limit.Y - box.Y));
+        if (style.Inset(0, view.Height) is { } top)
+            dy += Math.Min(Math.Max(0, view.Y + top - box.Y), Math.Max(0, limit.Bottom - box.Bottom));
+        return (dx, dy);
+    }
+}
+
+/// <summary>
+/// A scroll container as its scrolled boxes see it (null for the viewport): the rectangle sticky boxes stay inside (its
+/// padding box less its padding) and its scrollable area less its padding, at its scroll offset, both from the
+/// viewport's top left.
+/// </summary>
+internal readonly record struct Scrollport(LayoutBox? Box, LayoutRect View, LayoutRect Area);

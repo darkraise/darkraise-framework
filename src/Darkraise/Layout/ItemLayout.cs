@@ -1,0 +1,117 @@
+namespace Darkraise.Layout;
+
+/// <summary>
+/// Lays flex and grid items out. An item is measured, then laid out at its used size, and so are the items inside it
+/// each time: each box remembers its last measure and the sizes its content is laid out at, so that repeating either
+/// costs nothing and the work does not double with each nested container.
+/// </summary>
+internal static class ItemLayout
+{
+    // What an item's layout depends on besides the box itself. ContainerHeight is null when nothing in the layout
+    // resolves against it, so that a container's own definite height does not void its items' measures.
+    internal readonly record struct Sizes(
+        float ContainerWidth,
+        float? ContainerHeight,
+        float ContentWidth,
+        float? ContentHeight = null,
+        bool IndefiniteHeight = false
+    );
+
+    // What a layout leaves on the box itself, which the container overwrites when it places the item.
+    private sealed class Result
+    {
+        internal int Pass = -1;
+        internal Sizes Sizes;
+        internal float? Baseline;
+        private float _width;
+        private float _height;
+        private float _contentExtent;
+        private float _legendSpace;
+        private float _decorationShift;
+        private float? _definiteHeight;
+        private float? _containerBaseline;
+        private BoxEdges _margin;
+        private BoxEdges _border;
+        private BoxEdges _padding;
+
+        internal bool Is(in Sizes sizes, LayoutContext context) => Pass == context.Pass && Sizes == sizes;
+
+        internal void Save(LayoutBox box, in Sizes sizes, LayoutContext context)
+        {
+            (Pass, Sizes) = (context.Pass, sizes);
+            (_width, _height, _contentExtent) = (box.Width, box.Height, box.ContentExtent);
+            (_legendSpace, _decorationShift) = (box.LegendSpace, box.DecorationShift);
+            (_definiteHeight, _containerBaseline) = (box.DefiniteHeight, box.ContainerBaseline);
+            (_margin, _border, _padding) = (box.Margin, box.Border, box.Padding);
+        }
+
+        internal void Restore(LayoutBox box)
+        {
+            (box.Width, box.Height, box.ContentExtent) = (_width, _height, _contentExtent);
+            (box.LegendSpace, box.DecorationShift) = (_legendSpace, _decorationShift);
+            (box.DefiniteHeight, box.ContainerBaseline) = (_definiteHeight, _containerBaseline);
+            (box.Margin, box.Border, box.Padding) = (_margin, _border, _padding);
+        }
+    }
+
+    /// <summary>An item's remembered layouts.</summary>
+    internal sealed class Memory
+    {
+        private readonly Result _content = new();
+        private readonly Result _measure = new();
+
+        // The box holds a remembered measure while its content is laid out at other sizes: it has to be laid out again
+        // before it is placed.
+        internal bool IsStale { get; private set; }
+
+        internal float? MeasuredBaseline => _measure.Baseline;
+
+        internal bool Reuse(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
+        {
+            bool held = _content.Is(sizes, context);
+            if (!held && !(measure && _measure.Is(sizes, context)))
+                return false;
+            (held ? _content : _measure).Restore(box);
+            IsStale = !held;
+            return true;
+        }
+
+        internal void Remember(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
+        {
+            IsStale = false;
+            _content.Save(box, sizes, context);
+            if (!measure)
+                return;
+            _measure.Save(box, sizes, context);
+            _measure.Baseline = BlockLayout.FirstBaseline(box);
+        }
+    }
+
+    // Lays an item out, unless it already is at these sizes or, for a measure, was measured at them before; false when
+    // it is neither and the pass's budget is spent, which only a layout that can be skipped heeds.
+    internal static bool Run(LayoutBox box, Sizes sizes, LayoutContext context, bool measure, bool canSkip)
+    {
+        if (!box.IsAnonymous && !box.Style.HasPercentHeight())
+            sizes = sizes with { ContainerHeight = null };
+        Memory memory = box.Item ??= new Memory();
+        if (memory.Reuse(box, sizes, measure, context))
+            return true;
+        if (canSkip && context.OverBudget)
+        {
+            context.BudgetSpent = true;
+            return false;
+        }
+        BlockLayout.Layout(
+            box,
+            sizes.ContainerWidth,
+            sizes.ContainerHeight,
+            context,
+            formattingRoot: true,
+            contentWidth: sizes.ContentWidth,
+            contentHeight: sizes.ContentHeight,
+            indefiniteHeight: sizes.IndefiniteHeight
+        );
+        memory.Remember(box, sizes, measure, context);
+        return true;
+    }
+}

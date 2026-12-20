@@ -1,0 +1,573 @@
+using Darkraise.Css;
+using Darkraise.Imaging.Svg;
+using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
+using Darkraise.Web;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Imaging;
+using Darkraise.Win32UI.Theming;
+using Rectangle = Darkraise.Win32UI.Layout.Rectangle;
+using Size = Darkraise.Win32UI.Layout.Size;
+
+namespace Darkraise.Win32UI.Controls.Web;
+
+/// <summary>
+/// Shows a local HTML page: painted through Direct2D, text measured through DirectWrite, with scrolling, hover, links,
+/// focus and keys, text selection and copy, the drawn form controls, and zoom (plan D5, D14, UX-1 to UX-9). It reads
+/// no network: remote files are reported in <see cref="Report"/>, not fetched.
+/// </summary>
+[ThemeExempt(
+    "The page draws its own CSS; the control's timings are the platform's double-click rule and the reload delay of the UI contract (UX-11)."
+)]
+public sealed partial class WebView : ContainerControl, IFrameTickable
+{
+    // The page's default loader (local files and data: URIs), which core does not make public.
+    private static readonly IResourceLoader DefaultLoader = new WebPageOptions { TextMeasurer = null! }.ResourceLoader;
+
+    private const int DefaultWidth = 640;
+    private const int DefaultHeight = 480;
+
+    private readonly WebScrollbars _bars = new();
+    private IWebHost? _host;
+    private WebPage? _page;
+    private IWebTextMeasurer? _measurer;
+    private DisplayListPainter? _painter;
+    private RecordingResourceLoader? _recorder;
+    private SvgRasterizerLease? _svg;
+    private ITextMeasurer? _textMeasurer;
+    private IResourceLoader? _resourceLoader;
+    private ITextMeasurer? _pageMeasurer;
+    private IResourceLoader? _pageLoader;
+    private DisplayList? _frame;
+    private string? _source;
+    private (string Html, string BaseDirectory)? _html;
+    private double _zoom = 1;
+    private bool _ticking;
+    private bool _elementFocused;
+
+    /// <summary>Creates a view with no page: it shows the theme's surface until <see cref="Source"/> is set.</summary>
+    public WebView()
+    {
+        UsesBoxModel = true;
+        Focusable = true;
+        _editorRelay = new EditorRelay(this);
+        FieldEditor = new WebFieldEditor(this);
+        ClipboardSetter = text => CodeClipboard.SetText(text, (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle);
+        OpenSelectPopup = ShowSelectPopup;
+        MoveFocusOut = reverse => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.MoveFocusInTabOrder(reverse);
+    }
+
+    /// <summary>Raised when the user follows a link that leaves the page; the host decides what to open.</summary>
+    public event EventHandler<WebNavigationEventArgs>? NavigationRequested;
+
+    /// <summary>Raised when a page from <see cref="Source"/>, <see cref="LoadHtml"/> or a reload has loaded.</summary>
+    public event EventHandler? Loaded;
+
+    /// <summary>Raised when the page file cannot be read: the view then shows no page, as before the first load.</summary>
+    public event EventHandler<WebLoadFailedEventArgs>? LoadFailed;
+
+    /// <summary>Raised when <see cref="Zoom"/> changed, by code, Ctrl+wheel or Ctrl+=, Ctrl+- and Ctrl+0.</summary>
+    public event EventHandler? ZoomChanged;
+
+    /// <summary>
+    /// Gets or sets the path of the HTML file shown. Setting a path loads it, with the scroll position at the top; the
+    /// page shown before stays until the new one is ready or cannot be read. Null shows no page.
+    /// </summary>
+    public string? Source
+    {
+        get => _source;
+        set
+        {
+            if (value == _source && (value is not null || _html is null))
+                return;
+            _source = value;
+            _html = null;
+            if (value is null)
+                Unload();
+            else
+                StartLoad(keepScroll: false);
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets how text is measured, used from the next load: null measures through DirectWrite. A measurer that
+    /// reads a font file gives the same layout on every system, as tests and reference captures need.
+    /// </summary>
+    public ITextMeasurer? TextMeasurer
+    {
+        get => _textMeasurer;
+        set => _textMeasurer = value;
+    }
+
+    /// <summary>
+    /// Gets or sets how the page's files are read, used from the next load: null reads local files and <c>data:</c>
+    /// URIs only .
+    /// </summary>
+    public IResourceLoader? ResourceLoader
+    {
+        get => _resourceLoader;
+        set => _resourceLoader = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the zoom, from 0.25 to 5 (25 to 500 %). The page is laid out for the view's size divided by it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set outside 0.25 to 5.</exception>
+    public double Zoom
+    {
+        get => _zoom;
+        set => SetZoom(value, 0, 0);
+    }
+
+    /// <summary>Gets or sets whether the scrollbars show all the time instead of while scrolling and under the pointer.</summary>
+    public bool AlwaysShowScrollbars
+    {
+        get => _bars.ForceVisible;
+        set
+        {
+            if (_bars.ForceVisible == value)
+                return;
+            _bars.ForceVisible = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Gets what the loaded page could not show: unsupported CSS and elements, blocked and missing files.</summary>
+    public PageReport Report => _page?.Report ?? PageReport.Empty;
+
+    /// <summary>
+    /// Gets whether the page is still loading or decoding images: what is shown is not final yet. A host that captures
+    /// the view waits for it to turn false.
+    /// </summary>
+    public bool IsBusy => _loading is not null || (_page?.Images?.IsDecoding ?? false);
+
+    /// <summary>Gets the loaded page's title, white space collapsed; empty without a page or a <c>title</c> element.</summary>
+    public string Title => _page?.Title ?? "";
+
+    /// <summary>Gets the selected text, with a line break between blocks; empty when nothing is selected.</summary>
+    public string SelectedText => _page?.SelectedText ?? "";
+
+    /// <summary>Gets the cursor the page asks for at the pointer's last position (UX-7).</summary>
+    public CursorType CurrentCursor { get; private set; } = CursorType.Arrow;
+
+    // Test seams: the host's posts, background work and clock; the modifier keys held; where copied text goes; how a
+    // select's popup opens; how the focus leaves the control; how files are watched; how a text field is edited.
+    internal IWebHost Host
+    {
+        get => _host ??= new WebViewHost(Pump);
+        set => _host = value;
+    }
+
+    internal Func<WebModifiers> Modifiers { get; set; } = ReadModifiers;
+
+    internal Action<string> ClipboardSetter { get; set; }
+
+    internal Action<FormFieldState, Rectangle> OpenSelectPopup { get; set; }
+
+    internal Action<bool> MoveFocusOut { get; set; }
+
+    internal Func<IReadOnlyCollection<string>, Action, IDisposable> WatchFiles { get; set; } = WatchLocalFiles;
+
+    internal IFieldEditorHost FieldEditor { get; set; }
+
+    internal WebPage? Page => _page;
+
+    internal DisplayList? Frame => _frame;
+
+    internal bool ScrollbarShown => _bars.IsVisible(null, Host.Now);
+
+    /// <summary>Shows markup, reading its linked sheets and images relative to a directory; <see cref="Source"/> becomes null.</summary>
+    /// <param name="html">The markup.</param>
+    /// <param name="baseDirectory">The directory relative references start from.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public void LoadHtml(string html, string baseDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(html);
+        ArgumentNullException.ThrowIfNull(baseDirectory);
+        _source = null;
+        _html = (html, baseDirectory);
+        StartLoad(keepScroll: false);
+    }
+
+    /// <summary>Loads the page again, keeping the scroll position (clamped to the new height).</summary>
+    public void Reload()
+    {
+        if (_source is not null || _html is not null)
+            StartLoad(keepScroll: true);
+    }
+
+    /// <summary>Copies the selected text to the clipboard as plain text; does nothing when nothing is selected.</summary>
+    public void Copy()
+    {
+        string text = SelectedText;
+        if (text.Length > 0)
+            ClipboardSetter(text);
+    }
+
+    /// <summary>Selects the page's text (Ctrl+A).</summary>
+    public void SelectAll() => PressKey("a", WebModifiers.Control);
+
+    /// <summary>Scrolls the page by an offset in CSS pixels, clamped to its scrollable area.</summary>
+    /// <param name="deltaX">CSS pixels to the right.</param>
+    /// <param name="deltaY">CSS pixels down.</param>
+    /// <returns>Whether the page moved.</returns>
+    public bool ScrollBy(float deltaX, float deltaY)
+    {
+        if (_page is null || !_page.ScrollBy(deltaX, deltaY))
+            return false;
+        Pump();
+        return true;
+    }
+
+    /// <summary>Scrolls the page, or the first scroll container matching a selector, to an offset in CSS pixels.</summary>
+    /// <param name="selectors">A CSS selector list naming a scroll container, or null for the page.</param>
+    /// <param name="x">CSS pixels from the left of the scrollable area, clamped to it.</param>
+    /// <param name="y">CSS pixels from the top of the scrollable area, clamped to it.</param>
+    /// <returns>Whether it scrolled there: false with no page, no match, or a match that does not scroll.</returns>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    public bool ScrollTo(string? selectors, float x, float y)
+    {
+        if (_page is null || !_page.ScrollTo(selectors, x, y))
+            return false;
+        Pump();
+        return true;
+    }
+
+    /// <summary>
+    /// Scrolls to a fragment's target as following a <c>#fragment</c> link in the page does, and makes it the
+    /// <c>:target</c>: the element with that id, else the link with that name; an empty fragment is the top.
+    /// </summary>
+    /// <param name="fragment">The fragment, without the <c>#</c>; percent-escapes are decoded.</param>
+    /// <returns>Whether the page scrolls: false with no page, or when nothing has that name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fragment"/> is null.</exception>
+    public bool ScrollToFragment(string fragment)
+    {
+        ArgumentNullException.ThrowIfNull(fragment);
+        if (_page is null || !_page.ScrollToFragment(fragment))
+            return false;
+        Pump();
+        return true;
+    }
+
+    /// <summary>Gets where the first element matching a selector is shown, in this control's coordinates.</summary>
+    /// <param name="selectors">A CSS selector list.</param>
+    /// <returns>Its border box, or null when no element of the loaded page matches or has a box.</returns>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    public Rectangle? BoxOf(string selectors) => _page?.BoxOf(selectors) is { } box ? ToControl(box) : null;
+
+    /// <summary>Gets a rectangle of the page, in CSS pixels from the viewport, in this control's coordinates.</summary>
+    internal Rectangle ToControl(DisplayRect rect)
+    {
+        Rectangle content = LocalContentBox();
+        float zoom = (float)_zoom;
+        int left = (int)MathF.Round(content.X + rect.X * zoom);
+        int top = (int)MathF.Round(content.Y + rect.Y * zoom);
+        int right = (int)MathF.Round(content.X + rect.Right * zoom);
+        int bottom = (int)MathF.Round(content.Y + rect.Bottom * zoom);
+        return new Rectangle(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>Makes the select show a chosen option, as a choice in its popup does, firing <c>input</c> and <c>change</c>.</summary>
+    internal void ChooseOption(FormFieldState field, int index)
+    {
+        if (_page is null || index < 0 || index >= field.Options.Count)
+            return;
+        _page.SetSelectedIndex(field, index);
+        Pump();
+    }
+
+    /// <inheritdoc/>
+    public override Size MeasureOverride(Size available) =>
+        new(
+            HasExplicitWidth ? AuthoredWidth : Math.Min(DefaultWidth, available.Width),
+            HasExplicitHeight ? AuthoredHeight : Math.Min(DefaultHeight, available.Height)
+        );
+
+    /// <inheritdoc/>
+    protected override bool ArrangesChildrenItself => true;
+
+    /// <inheritdoc/>
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (_page is not null)
+        {
+            (float width, float height) = ViewSize();
+            _page.SetViewport(width, height, DeviceScale);
+            Pump();
+        }
+        ArrangeEditor();
+    }
+
+    // The control's own ring, inside its edge so that a host's clip keeps it, until an element of the page has the focus.
+    /// <inheritdoc/>
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { FocusRing = IsFocusVisible && !_elementFocused ? FocusRing.Default(Tokens) with { Inset = 2 } : null };
+
+    /// <inheritdoc/>
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_frame is null || _painter is null || _page is null)
+        {
+            ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.SurfaceBase);
+            return;
+        }
+        uint state = ctx.SaveState();
+        try
+        {
+            ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+            ctx.Translate(contentArea.X, contentArea.Y);
+            _painter.Paint(
+                ctx,
+                _frame,
+                _page.Images,
+                new WebPaintOptions
+                {
+                    Zoom = (float)_zoom,
+                    DeviceScale = DeviceScale,
+                    Scrollbars = _bars,
+                    Now = Host.Now,
+                }
+            );
+        }
+        finally
+        {
+            ctx.RestoreState(state);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        if (_page is not null)
+        {
+            _page.ColorScheme = Scheme();
+            _page.SelectionColor = SelectionFill();
+            Pump();
+        }
+        Invalidate();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs) => Tick();
+
+    // Runs what came due on the host's clock (a reload, a scrollbar hiding, an animation frame) and takes the result.
+    internal void Tick()
+    {
+        TimeSpan now = Host.Now;
+        if (_reloadDue is { } due && now >= due && _loading is null)
+        {
+            _reloadDue = null;
+            Reload();
+        }
+        if (_barsChangeAt is { } hide && now >= hide)
+        {
+            _barsChangeAt = null;
+            Invalidate();
+        }
+        Pump();
+    }
+
+    // Takes what changed in the page since the last call: a finished load, a new display list, the cursor, the files
+    // to watch, and whether frame ticks are still needed.
+    internal void Pump()
+    {
+        if (_page is null || IsDisposed)
+            return;
+        CheckLoad();
+        if (_page is null)
+            return;
+        if (_page.Update() is { } list)
+            Accept(list);
+        SyncCursor();
+        SyncWatch();
+        SyncFocusRing();
+        ScheduleTicks();
+    }
+
+    private void SyncFocusRing()
+    {
+        bool focused = _page?.FocusedElement is not null;
+        if (focused == _elementFocused)
+            return;
+        _elementFocused = focused;
+        InvalidateBoxStyle(animate: false);
+    }
+
+    private void Accept(DisplayList list)
+    {
+        NoteScrolls(_frame, list);
+        _frame = list;
+        Invalidate();
+    }
+
+    // Shows each scrollbar whose box moved since the last list, for a second (UX-1).
+    private void NoteScrolls(DisplayList? before, DisplayList after)
+    {
+        if (before is null)
+            return;
+        TimeSpan now = Host.Now;
+        if (before.ScrollX != after.ScrollX || before.ScrollY != after.ScrollY)
+            _bars.Scrolled(null, now);
+        Dictionary<object, (float X, float Y)>? old = null;
+        foreach (PushScrollItem scroll in before.Items.OfType<PushScrollItem>())
+            if (scroll.Element is not null)
+                (old ??= new(ReferenceEqualityComparer.Instance))[scroll.Element] = (scroll.ScrollX, scroll.ScrollY);
+        if (old is null)
+            return;
+        foreach (PushScrollItem scroll in after.Items.OfType<PushScrollItem>())
+            if (
+                scroll.Element is not null
+                && old.TryGetValue(scroll.Element, out var at)
+                && at != (scroll.ScrollX, scroll.ScrollY)
+            )
+                _bars.Scrolled(scroll.Element, now);
+    }
+
+    private TimeSpan? _barsChangeAt;
+
+    private void ScheduleTicks()
+    {
+        TimeSpan now = Host.Now;
+        _barsChangeAt = _bars.NextChangeAt(now);
+        bool needed = _reloadDue is not null || _barsChangeAt is not null || _page?.Images?.NextFrameAt is not null;
+        if (needed == _ticking)
+            return;
+        _ticking = needed;
+        if (needed)
+            StartFrameTicks();
+        else
+            StopFrameTicks();
+    }
+
+    private WebPage EnsurePage()
+    {
+        if (_page is not null && ReferenceEquals(_pageMeasurer, _textMeasurer) && ReferenceEquals(_pageLoader, _resourceLoader))
+            return _page;
+        ClosePage();
+        _pageMeasurer = _textMeasurer;
+        _pageLoader = _resourceLoader;
+        _measurer = WebTextMeasurers.Wrap(_textMeasurer ?? new DirectWriteRunMeasurer());
+        _painter = new DisplayListPainter(_measurer);
+        _recorder = new RecordingResourceLoader(_resourceLoader ?? DefaultLoader);
+        if (
+            _svg is null
+            && OperatingSystem.IsWindows()
+            && _textMeasurer is null
+            && Direct2DSvgRasterizer.TryCreate() is { } rasterizer
+        )
+            _svg = new SvgRasterizerLease(rasterizer);
+        (float width, float height) = ViewSize();
+        _page = WebPage.Create(
+            new WebPageOptions
+            {
+                TextMeasurer = _measurer,
+                ResourceLoader = _recorder,
+                Media = new CssMedia
+                {
+                    ViewportWidth = width,
+                    ViewportHeight = height,
+                    ColorScheme = Scheme(),
+                },
+                SvgRasterizer = _svg,
+                FieldEditor = _editorRelay,
+                SelectionColor = SelectionFill(),
+            },
+            Host
+        );
+        _page.SetViewport(width, height, DeviceScale);
+        if (_zoom != 1)
+            _page.Zoom = _zoom;
+        _page.NavigationRequested += (_, e) => NavigationRequested?.Invoke(this, e);
+        return _page;
+    }
+
+    private void Unload()
+    {
+        ClosePage();
+        Invalidate();
+    }
+
+    private void ClosePage()
+    {
+        _loading = null;
+        _reloadDue = null;
+        _watch?.Dispose();
+        _watch = null;
+        _watchedVersion = -1;
+        _page?.Dispose();
+        _page = null;
+        _painter?.Dispose();
+        _painter = null;
+        (_measurer as IDisposable)?.Dispose();
+        _measurer = null;
+        _frame = null;
+        _pageMeasurer = null;
+        _pageLoader = null;
+        CurrentCursor = CursorType.Arrow;
+        Cursor = CursorType.Arrow;
+    }
+
+    private void SetZoom(double zoom, float anchorX, float anchorY)
+    {
+        if (!(zoom >= WebZoom.Minimum && zoom <= WebZoom.Maximum))
+            throw new ArgumentOutOfRangeException(nameof(zoom), zoom, "The zoom goes from 0.25 to 5.");
+        if (zoom == _zoom)
+            return;
+        _zoom = zoom;
+        if (_page is not null)
+        {
+            _page.SetZoom(zoom, anchorX, anchorY);
+            Pump();
+        }
+        ArrangeEditor();
+        Invalidate();
+        ZoomChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private (float Width, float Height) ViewSize()
+    {
+        Rectangle content = LocalContentBox();
+        return (Math.Max(1, content.Width), Math.Max(1, content.Height));
+    }
+
+    private float DeviceScale => (OwnerWindow ?? FindOwnerWindow()) is { DpiScale: > 0f } window ? window.DpiScale : 1f;
+
+    private static DisplayColor SelectionFill()
+    {
+        Color fill = Tokens.TextSelectionFill;
+        return new DisplayColor(fill.R / 255f, fill.G / 255f, fill.B / 255f, fill.A / 255f);
+    }
+
+    private static CssColorScheme Scheme() => ThemeManager.Theme == AppTheme.Dark ? CssColorScheme.Dark : CssColorScheme.Light;
+
+    /// <inheritdoc/>
+    protected override void OnDisposing()
+    {
+        ClosePage();
+        _svg?.Dispose();
+        _svg = null;
+        StopFrameTicks();
+        base.OnDisposing();
+    }
+}
+
+/// <summary>Why a <see cref="WebView"/> could not load its page.</summary>
+public sealed class WebLoadFailedEventArgs : EventArgs
+{
+    /// <summary>Creates the event's arguments.</summary>
+    /// <param name="path">The page file's path, or the base directory of markup.</param>
+    /// <param name="reason">Why it failed, for the user.</param>
+    public WebLoadFailedEventArgs(string path, string reason)
+    {
+        Path = path;
+        Reason = reason;
+    }
+
+    /// <summary>Gets the page file's path, or the base directory of markup loaded with <see cref="WebView.LoadHtml"/>.</summary>
+    public string Path { get; }
+
+    /// <summary>Gets why the page could not be loaded, for the user.</summary>
+    public string Reason { get; }
+}

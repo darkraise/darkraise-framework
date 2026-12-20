@@ -1,0 +1,3 @@
+d:e --x:{a~b} c{} a{b:{c}; d ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .nho{ color: red }
+.a,(a b) url(a"b) @}edia x { a{b:c

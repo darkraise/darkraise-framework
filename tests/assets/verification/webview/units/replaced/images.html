@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Images and other replaced elements</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .row { width: 600px; margin-bottom: 10px; background: #eee; }
+  .narrow { width: 200px; }
+  .half { width: 50%; height: auto; }
+  .fluid { max-width: 100%; height: auto; }
+  .block { display: block; margin: 0 auto; }
+  .framed { padding: 6px; border: 3px solid #333; }
+  .framed-bb { padding: 6px; border: 3px solid #333; box-sizing: border-box; width: 100px; }
+  .cover { width: 120px; height: 60px; object-fit: cover; }
+  .tall { height: 50px; }
+  .minw { min-width: 300px; }
+  .maxh { max-height: 40px; }
+  .ratio { width: 90px; aspect-ratio: 3 / 1; height: auto; }
+  .middle { vertical-align: middle; }
+  .top { vertical-align: top; }
+  .inline-svg { width: 24px; height: 24px; }
+  .svg-w { width: 160px; }
+</style>
+</head>
+<body>
+  <div class="row">Natural <img src="../../assets/icons/potion-a.png" alt="potion"> size on a line.</div>
+  <div class="row">Width only <img src="../../assets/renders/render-01.png" width="200" alt="render"> keeps the ratio.</div>
+  <div class="row">Both <img src="../../assets/icons/sword-a.png" width="40" height="20" alt="sword"> attributes.</div>
+  <div class="row">Height only <img class="tall" src="../../assets/compare/before.png" alt="before"> by CSS.</div>
+  <div class="row"><img class="half" src="../../assets/renders/render-02.png" alt="half"></div>
+  <div class="row narrow"><img class="fluid" src="../../assets/compare/after.png" alt="fluid"></div>
+  <div class="row"><img class="block" src="../../assets/icons/shield-a.png" width="64" height="64" alt="block"></div>
+  <div class="row">Framed <img class="framed" src="../../assets/sprites/knight-before.png" alt="framed"> and <img class="framed-bb" src="../../assets/sprites/knight-after.png" alt="framed"> boxes.</div>
+  <div class="row">Fit <img class="cover" src="../../assets/renders/render-03.png" alt="cover"> does not change the box.</div>
+  <div class="row">Min <img class="minw" src="../../assets/sprites/hero-16.png" alt="min"> and max <img class="maxh" src="../../assets/icons/scroll-a.png" alt="max"> sizes.</div>
+  <div class="row">Ratio <img class="ratio" src="../../assets/icons/scroll-b.png" alt="ratio"> from CSS.</div>
+  <div class="row">Aligned <img class="middle" src="../../assets/sprites/hero-16.png" alt="m"> middle <img class="top" src="../../assets/alpha/alpha-palette.png" width="32" alt="t"> top.</div>
+  <div class="row">Rotated <img src="../../assets/colour/exif-rotated.jpg" alt="rotated"> by its EXIF orientation.</div>
+  <div class="row">Icon <svg class="inline-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg> in text.</div>
+  <div class="row">Sized <svg width="60" height="30"><rect width="60" height="30"/></svg> by attributes.</div>
+  <div class="row"><svg class="svg-w" viewBox="0 0 40 10"><rect width="40" height="10"/></svg></div>
+  <div class="row narrow"><svg viewBox="0 0 20 10"><rect width="20" height="10"/></svg></div>
+  <div class="row">Default <svg><rect width="10" height="10"/></svg> size.</div>
+  <div class="row">Canvas <canvas></canvas> and <canvas width="40" height="20"></canvas> sizes.</div>
+</body>
+</html>

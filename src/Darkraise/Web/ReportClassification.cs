@@ -1,0 +1,143 @@
+using Darkraise.Css.Cascade;
+using Darkraise.Layout;
+using Darkraise.Text.Html.Parsing;
+
+namespace Darkraise.Web;
+
+/// <summary>
+/// D4's table: the severity, badge and message of every issue the parser, the style engine, layout and the page
+/// runtime find. The CSS properties that are <c>Ignored</c> are listed in <c>CssProperties.Ignored</c>, where the
+/// declaration parser reads them.
+/// </summary>
+internal static class ReportClassification
+{
+    internal const string ScriptNotRun = "Scripts do not run (scripting is not supported yet).";
+    internal const string ModuleNotRun = "Module scripts do not run.";
+    internal const string HandlerNotRun = "Event handler attributes do not run (scripting is not supported yet).";
+
+    // Elements the renderer leaves out (the plan's out-of-scope list): each is drawn as an empty box or not at all.
+    internal static readonly IReadOnlySet<string> UnsupportedElements = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "iframe",
+        "frame",
+        "frameset",
+        "video",
+        "audio",
+        "canvas",
+        "object",
+        "embed",
+        "portal",
+        "math",
+    };
+
+    // Script types that are scripts; any other type is a data block, which never runs in a browser either.
+    internal static readonly IReadOnlySet<string> ScriptTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "",
+        "text/javascript",
+        "application/javascript",
+        "application/ecmascript",
+        "application/x-ecmascript",
+        "application/x-javascript",
+        "text/ecmascript",
+        "text/jscript",
+        "text/livescript",
+        "text/x-ecmascript",
+        "text/x-javascript",
+        "module",
+    };
+
+    internal static PageIssueSeverity SeverityOf(CssIssueSeverity severity) =>
+        severity == CssIssueSeverity.Ignored ? PageIssueSeverity.Ignored : PageIssueSeverity.NotShown;
+
+    // A style issue other than a sheet that was not loaded, which the page words from what its loader answered.
+    internal static (PageIssueKind Kind, string Message) Of(CssIssueKind kind, string subject) =>
+        kind switch
+        {
+            CssIssueKind.UnknownProperty => (PageIssueKind.Css, $"Unsupported property {subject}."),
+            CssIssueKind.UnsupportedValue => (PageIssueKind.Css, $"Unsupported value {subject}."),
+            CssIssueKind.IgnoredProperty => (PageIssueKind.Css, $"{subject} has no effect."),
+            CssIssueKind.VendorPrefixed => (PageIssueKind.Css, $"{subject} has no effect (a vendor-prefixed property)."),
+            CssIssueKind.UnsupportedAtRule => (PageIssueKind.Css, $"Unsupported at-rule {subject}: its rules are left out."),
+            CssIssueKind.IgnoredAtRule => (PageIssueKind.Css, $"{subject} has no effect on screen."),
+            CssIssueKind.UnsupportedSelector => (PageIssueKind.Css, $"Unsupported selector {subject}: its rule is left out."),
+            CssIssueKind.SheetLimit => (
+                PageIssueKind.Limit,
+                $"A style sheet reached its limit ({subject}): the rest is left out."
+            ),
+            CssIssueKind.SheetNotLoaded => (
+                PageIssueKind.Css,
+                $"Style sheet {subject} not loaded: an import cycle, too deep, or a layer() or supports() condition."
+            ),
+            CssIssueKind.InvalidVariable => (PageIssueKind.Css, $"Variable {subject} could not be substituted."),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+
+    internal static (PageIssueKind Kind, string Message) Of(LayoutIssueKind kind, string subject) =>
+        kind switch
+        {
+            LayoutIssueKind.TreeDepth => (
+                PageIssueKind.Limit,
+                $"Elements nested deeper than {WebLimits.MaxTreeDepth} levels are not shown (first: <{subject}>)."
+            ),
+            LayoutIssueKind.ListStyle => (
+                PageIssueKind.Css,
+                $"Unsupported list-style-type {subject}: its markers count in decimal."
+            ),
+            LayoutIssueKind.LayoutBudget => (
+                PageIssueKind.Limit,
+                "Layout reached its budget: flex and grid items are laid out without measuring them first."
+            ),
+            LayoutIssueKind.TableColumns => (
+                PageIssueKind.Limit,
+                "A table has more than 10,000 columns: the cells past them are not shown."
+            ),
+            LayoutIssueKind.TableSpans => (
+                PageIssueKind.Limit,
+                "The page's tables have too many spanned cells: the rest span one row and column."
+            ),
+            LayoutIssueKind.BackgroundImage => (
+                PageIssueKind.Css,
+                $"Background image url({WebReference.Shown(subject)}) is not shown: background images are not supported yet."
+            ),
+            LayoutIssueKind.BackgroundClipText => (
+                PageIssueKind.Css,
+                "background-clip: text is not supported yet: the text is drawn in the background's average colour."
+            ),
+            LayoutIssueKind.GradientStops => (
+                PageIssueKind.Limit,
+                $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+
+    internal static IEnumerable<string> Of(HtmlParseLimits limits)
+    {
+        if (limits.HasFlag(HtmlParseLimits.InputLength))
+            yield return "The page is longer than the parser reads: the rest is left out.";
+        if (limits.HasFlag(HtmlParseLimits.Nodes))
+            yield return "The page has more nodes than the parser keeps: the rest is left out.";
+        if (limits.HasFlag(HtmlParseLimits.Depth))
+            yield return $"Elements nested deeper than {WebLimits.MaxTreeDepth} levels were moved up by the parser.";
+        if (limits.HasFlag(HtmlParseLimits.Attributes))
+            yield return "An element has more attributes than the parser keeps: the rest are dropped.";
+    }
+
+    internal static string UnsupportedElement(string name) => $"Unsupported element <{name}> is not shown.";
+
+    // A reference the page did not load, in the words of the viewer's rows.
+    internal static (PageIssueKind Kind, string Message) Unloaded(
+        string what,
+        string reference,
+        WebReference resolved,
+        string? reason
+    )
+    {
+        string shown = WebReference.Shown(reference);
+        return resolved.Kind == WebReferenceKind.Network
+            ? (PageIssueKind.Network, $"Blocked {what} {shown} (network access is off)")
+            : (PageIssueKind.File, $"{Capitalized(what)} {shown} not loaded: {reason ?? resolved.Reason}");
+    }
+
+    private static string Capitalized(string text) => string.Concat(text[..1].ToUpperInvariant(), text.AsSpan(1));
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Anonymous boxes</title>
+<style>
+  body { margin: 10px; font-size: 16px; width: 700px; }
+  .mixed { background: #eee; margin: 10px 0; }
+  .card { display: block; padding: 8px; border: 1px solid #999; margin: 6px 0; }
+  .contents { display: contents; }
+  .none { display: none; }
+  .label::before { content: "Before: "; color: #555; }
+  .label::after { content: " (after)"; }
+  .block-before::before { content: "A generated block"; display: block; padding: 4px; background: #ddd; }
+  .root { display: flow-root; margin: 10px 0; background: #def; }
+  em { font-size: 20px; }
+</style>
+</head>
+<body>
+  Text directly in the body
+  <div class="mixed">Inline text <span>and a span</span> <div>then a block</div> and more inline text after it</div>
+  <div class="mixed">
+    <span>Block in inline:</span>
+    <span class="wrap">start <div>a block inside a span</div> end</span>
+  </div>
+  <a class="card" href="#one">A link shown as a block <span>with a span</span></a>
+  <div class="mixed"><span class="contents"><span>Contents children</span> <div>join the parent</div></span></div>
+  <div class="mixed">Visible <span class="none">hidden</span> text <div class="none">hidden block</div></div>
+  <div class="mixed label">Generated content around text</div>
+  <div class="mixed block-before">and text after a generated block</div>
+  <div class="root">Flow root with <em>emphasis</em> inside</div>
+  <div class="mixed">
+
+     Leading and trailing white space collapses
+
+  </div>
+  <div class="mixed"><span></span></div>
+  <div class="mixed"> </div>
+  <div class="mixed">Last</div>
+</body>
+</html>

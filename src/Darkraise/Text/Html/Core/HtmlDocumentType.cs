@@ -21,19 +21,49 @@ public sealed class HtmlDocumentType : HtmlNode
     }
 
     /// <summary>Gets or sets the document type name (e.g. <c>html</c>).</summary>
-    public string Name { get; set; }
+    public string Name
+    {
+        get => _name;
+        set
+        {
+            _name = value;
+            Observer?.CharacterDataChanged(this);
+        }
+    }
+
+    private string _name = string.Empty;
 
     /// <summary>
     /// Gets or sets the public identifier of the DOCTYPE, or an empty string if none was specified.
     /// For example: <c>-//W3C//DTD HTML 4.01//EN</c>.
     /// </summary>
-    public string PublicId { get; set; }
+    public string PublicId
+    {
+        get => _publicId;
+        set
+        {
+            _publicId = value;
+            Observer?.CharacterDataChanged(this);
+        }
+    }
+
+    private string _publicId = string.Empty;
 
     /// <summary>
     /// Gets or sets the system identifier of the DOCTYPE, or an empty string if none was specified.
     /// For example: <c>http://www.w3.org/TR/html4/strict.dtd</c>.
     /// </summary>
-    public string SystemId { get; set; }
+    public string SystemId
+    {
+        get => _systemId;
+        set
+        {
+            _systemId = value;
+            Observer?.CharacterDataChanged(this);
+        }
+    }
+
+    private string _systemId = string.Empty;
 
     /// <summary>DOCTYPE nodes contain no text content.</summary>
     public override string InnerText => string.Empty;

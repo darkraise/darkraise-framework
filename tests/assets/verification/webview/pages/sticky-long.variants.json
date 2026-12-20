@@ -1,0 +1,13 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    {
+      "name": "scrolled-2400", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false,
+      "steps": [{ "scroll": { "selector": "page", "x": 0, "y": 2400 } }]
+    },
+    {
+      "name": "anchor-performance", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false,
+      "steps": [{ "click": "#toc-performance" }]
+    }
+  ]
+}

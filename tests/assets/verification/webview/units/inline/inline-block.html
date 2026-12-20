@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inline blocks and vertical alignment</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .line { width: 600px; margin-bottom: 10px; background: #eee; }
+  .ib { display: inline-block; background: #ccd; padding: 4px; border: 1px solid #000; }
+  .ib-w { display: inline-block; width: 100px; height: 40px; background: #dcc; }
+  .ib-empty { display: inline-block; width: 30px; height: 30px; background: #888; }
+  .ib-hidden { display: inline-block; overflow: hidden; height: 40px; background: #cdc; }
+  .ib-margin { display: inline-block; margin: 10px 20px; background: #ddc; }
+  .shrink { display: inline-block; background: #cce; }
+  .middle { vertical-align: middle; }
+  .top { vertical-align: top; }
+  .bottom { vertical-align: bottom; }
+  .text-top { vertical-align: text-top; }
+  .text-bottom { vertical-align: text-bottom; }
+  .sub { vertical-align: sub; }
+  .super { vertical-align: super; }
+  .up { vertical-align: 10px; }
+  .down { vertical-align: -50%; }
+  .big { font-size: 30px; }
+  .small { font-size: 11px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 9px; font-size: 12px; background: #333; color: #fff; }
+  .tag::before { content: "#"; } .tag::after { content: "!"; }
+</style>
+</head>
+<body>
+  <div class="line">Text <span class="ib">inline block</span> text <span class="ib-w"></span> after.</div>
+  <div class="line">An empty <span class="ib-empty"></span> box sits on the baseline.</div>
+  <div class="line">Hidden overflow <span class="ib-hidden">has its baseline at the bottom</span> edge.</div>
+  <div class="line">Margins <span class="ib-margin">on an inline block</span> push the line.</div>
+  <div class="line"><span class="shrink">Shrink to fit wraps only when the text is longer than the whole width of the line allows it to be, which this text is.</span></div>
+  <div class="line">Aligned <span class="ib-empty middle"></span> middle <span class="ib-empty top"></span> top <span class="ib-empty bottom"></span> bottom.</div>
+  <div class="line">Aligned <span class="ib-empty text-top"></span> text top <span class="ib-empty text-bottom"></span> text bottom.</div>
+  <div class="line">Sub<span class="sub">script</span> and super<span class="super">script</span> text.</div>
+  <div class="line">Shifted <span class="up">up</span> and <span class="down">down</span> spans.</div>
+  <div class="line big">Big <span class="small">small middle</span> <span class="small middle">aligned</span> text.</div>
+  <div class="line">Badges <span class="badge">new</span> <span class="badge">12</span> in a line.</div>
+  <div class="line"><span class="ib">one</span><span class="ib">two</span><span class="ib">three</span><span class="ib">four</span><span class="ib">five</span><span class="ib">six</span><span class="ib">seven</span><span class="ib">eight</span><span class="ib">nine</span><span class="ib">ten</span><span class="ib">eleven</span><span class="ib">twelve</span></div>
+  <div class="line"><span class="tag">generated</span> content in a line.</div>
+  <div class="line"><span class="ib">Two<br>lines</span> baseline is the last line.</div>
+</body>
+</html>

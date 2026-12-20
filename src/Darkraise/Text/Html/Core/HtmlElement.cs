@@ -10,6 +10,17 @@ public class HtmlElement : HtmlNode
 {
     private readonly Dictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
 
+    private HtmlDocumentFragment? _templateContent;
+
+    /// <summary>
+    /// The content of a <c>template</c> element, where the parser puts what the markup holds inside it; null for any
+    /// other element. It is not among the element's children.
+    /// </summary>
+    internal HtmlDocumentFragment? CreatedTemplateContent => _templateContent;
+
+    internal HtmlDocumentFragment? TemplateContent =>
+        _templateContent ??= LocalName == "template" ? new HtmlDocumentFragment(_ownerDocument) : null;
+
     // -------------------------------------------------------------------------
     // Identity
     // -------------------------------------------------------------------------
@@ -122,6 +133,7 @@ public class HtmlElement : HtmlNode
         {
             var attr = new HtmlAttribute(name, value) { OwnerElement = this };
             _attributes[name] = attr;
+            Observer?.AttributeChanged(this, attr.Name, null);
         }
     }
 
@@ -148,6 +160,7 @@ public class HtmlElement : HtmlNode
         {
             attr.OwnerElement = null;
             _attributes.Remove(name);
+            Observer?.AttributeChanged(this, attr.Name, attr.Value);
         }
     }
 
@@ -381,6 +394,8 @@ public class HtmlElement : HtmlNode
 
         if (deep)
         {
+            CopyTemplateContentTo(clone);
+
             // Iterative deep clone to avoid stack overflow on deeply nested trees.
             // Each stack frame tracks: (sourceParent, cloneParent, nextSourceChild).
             var stack = new Stack<(HtmlNode source, HtmlNode cloneParent, HtmlNode? nextChild)>();
@@ -399,6 +414,10 @@ public class HtmlElement : HtmlNode
                     HtmlElement el => el.CloneShallow(),
                     _ => nextChild.Clone(deep: false),
                 };
+                if (nextChild is HtmlElement sourceElement)
+                {
+                    sourceElement.CopyTemplateContentTo((HtmlElement)childClone);
+                }
 
                 cloneParent.AppendChild(childClone);
 
@@ -413,6 +432,14 @@ public class HtmlElement : HtmlNode
         }
 
         return clone;
+    }
+
+    private void CopyTemplateContentTo(HtmlElement clone)
+    {
+        if (_templateContent?.FirstChild is not null)
+        {
+            clone.TemplateContent!.AppendChild(_templateContent.Clone(deep: true));
+        }
     }
 
     private HtmlElement CloneShallow()

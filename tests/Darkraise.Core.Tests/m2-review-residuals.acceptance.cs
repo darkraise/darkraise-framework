@@ -438,7 +438,7 @@ public sealed class M2ReviewResidualsHtmlTests
     {
         Assert.Equal("<html><head></head><body><p>a</p></body></html>", HtmlParser.Parse("<p>a</p>").ToHtml());
         Assert.Equal(
-            "<html><head></head><body><table><tr><td>a</td></tr></table></body></html>",
+            "<html><head></head><body><table><tbody><tr><td>a</td></tr></tbody></table></body></html>",
             HtmlParser.Parse("<table><tr><td>a").ToHtml()
         );
         Assert.Null(HtmlParser.Parse("<frameset></frameset>").Body);

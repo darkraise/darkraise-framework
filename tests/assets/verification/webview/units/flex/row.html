@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flex rows: sizing, alignment, gaps, auto margins, order</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .f { display: flex; width: 600px; margin-bottom: 10px; background: #eee; border: 2px solid #333; padding: 4px; }
+  .f > * { background: #ccd; }
+  .w60 { width: 60px; }
+  .g1 { flex: 1; }
+  .g2 { flex: 2; }
+  .basis { flex: 1 1 100px; }
+  .none { flex: none; }
+  .fixed { flex: 0 0 auto; }
+  .shrink0 { flex-shrink: 0; width: 400px; }
+  .wide { width: 300px; }
+  .min80 { min-width: 80px; }
+  .max120 { max-width: 120px; }
+  .tall { height: 50px; }
+  .between { justify-content: space-between; }
+  .around { justify-content: space-around; }
+  .evenly { justify-content: space-evenly; }
+  .center { justify-content: center; }
+  .end { justify-content: flex-end; }
+  .ac { align-items: center; }
+  .ae { align-items: flex-end; }
+  .as { align-items: flex-start; }
+  .gap { gap: 12px; }
+  .gap-pct { column-gap: 5%; }
+  .ml-auto { margin-left: auto; }
+  .m-auto { margin: auto; }
+  .m10 { margin: 10px 6px; }
+  .o2 { order: 2; }
+  .o-1 { order: -1; }
+  .rev { flex-direction: row-reverse; }
+  .h80 { height: 80px; }
+  .pct { width: 25%; }
+  .bb { box-sizing: border-box; padding: 0 10px; border: 3px solid #000; }
+  .self-end { align-self: flex-end; }
+  .self-center { align-self: center; }
+  .inner { height: 100%; background: #aab; }
+  .long { font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="f"><div>One</div><div>Two words</div><div>Three</div></div>
+  <div class="f"><div class="g1">Grow one</div><div class="g2">Grow two</div><div class="w60">Fixed</div></div>
+  <div class="f"><div class="basis">A</div><div class="basis">Bee</div><div class="basis">Sea sea</div></div>
+  <div class="f"><div class="shrink0">Rigid</div><div class="wide">Shrinks</div><div class="wide">Shrinks too</div></div>
+  <div class="f"><div class="wide min80">Min width</div><div class="wide">Wide</div><div class="wide">Wider</div><div class="wide max120">Max</div></div>
+  <div class="f"><div class="g1 max120">Capped</div><div class="g1">Free</div><div class="g1 min80">Floor</div></div>
+  <div class="f between"><div>Left</div><div>Middle</div><div>Right</div></div>
+  <div class="f around"><div>Left</div><div>Middle</div><div>Right</div></div>
+  <div class="f evenly"><div>Left</div><div>Middle</div><div>Right</div></div>
+  <div class="f center gap"><div>Left</div><div>Middle</div><div>Right</div></div>
+  <div class="f end"><div>Left</div><div>Right</div></div>
+  <div class="f ac"><div class="tall">Tall</div><div>Centred</div><div>Also</div></div>
+  <div class="f ae"><div class="tall">Tall</div><div>Bottom</div></div>
+  <div class="f as"><div class="tall">Tall</div><div>Top</div><div class="self-end">Self end</div><div class="self-center">Self centre</div></div>
+  <div class="f"><div class="tall">Tall</div><div>Stretched</div><div class="h80"><div class="inner">Full</div></div></div>
+  <div class="f gap-pct"><div>A</div><div>B</div><div>C</div></div>
+  <div class="f"><div>Brand</div><div class="ml-auto">Pushed</div><div>Right</div></div>
+  <div class="f h80"><div class="m-auto">Centred by margins</div></div>
+  <div class="f"><div class="m10">Margins</div><div class="m10 g1">Grow with margins</div></div>
+  <div class="f"><div class="o2">First in source</div><div>Second</div><div class="o-1">Third</div></div>
+  <div class="f rev gap"><div>One</div><div>Two</div><div>Three</div></div>
+  <div class="f"><div class="pct">Quarter</div><div class="pct bb">Border box</div><div class="g1">Rest</div></div>
+  <div class="f">Loose text <span>span item</span> more text</div>
+  <div class="f" style="width: 200px"><div class="long">Averyveryverylongunbreakableword</div><div>Short</div></div>
+  <div class="f" style="width: 200px"><div style="flex: 1; min-width: 0" class="long">Averyveryverylongunbreakableword</div><div>Short</div></div>
+  <div class="f" style="width: 300px"><div class="g1">Some text that wraps across lines in a flexible item</div><div class="none">No flex</div></div>
+  <div class="f"><img style="width: 40px; height: 30px"><div>Beside an image</div></div>
+  <span class="f" style="display: inline-flex; width: auto; gap: 6px"><span>Inline</span><span>flex</span></span> after inline flex
+</body>
+</html>

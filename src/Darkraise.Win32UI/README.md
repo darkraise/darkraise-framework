@@ -138,6 +138,32 @@ on `View`.
 `TryCreate` returns null where Direct2D has none. `WithWindowsAudio()` adds MP3 through Media Foundation to an
 `AudioDecoderRegistry`, and `AddWindowsAudio()` registers that registry.
 
+## Web pages
+
+```csharp
+WebView web = View.WebView().Source(path).AutoReload().OnNavigationRequested((_, e) => links.Add(e.Location)).Build();
+web.Loaded += (_, _) =>
+{
+    foreach (PageReportItem item in web.Report.Items)
+        issues.Add($"{item.Kind}: {item.Message}");
+};
+```
+
+**`WebView`** shows a local HTML page through the portable renderer of `Darkraise` (`Darkraise.Css`, `Darkraise.Layout`,
+`Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of CSS with flexbox, grid
+and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the drawn form controls and
+zoom. It runs no script yet.
+
+- It reads local files and `data:` URIs only, never the network, a UNC share or a device. What it blocked, missed or does
+  not support is in `Report`; nothing fails silently.
+- A link that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location` before opening
+  it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- `AutoReload` loads the page again 200 ms after its file, or a local style sheet or image it read, changes, with the
+  scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
+- `Source`, `LoadHtml` and the other members belong to the UI thread.
+
+`samples/Darkraise.WebViewer` is a viewer around it (`darkraise-webview PAGE.html`).
+
 ## Frame timings
 
 ```csharp

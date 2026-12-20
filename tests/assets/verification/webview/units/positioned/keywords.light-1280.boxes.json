@@ -1,0 +1,28 @@
+{
+  "page": "units/positioned/keywords.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,558]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,540]},
+    {"path":"/html[1]/body[1]/section[1]","box":[8,8,300,100]},
+    {"path":"/html[1]/body[1]/section[1]/dialog[1]","box":[122.98,8,70.02,54],"lines":1},
+    {"path":"/html[1]/body[1]/section[2]","box":[8,118,300,100]},
+    {"path":"/html[1]/body[1]/section[2]/div[1]","box":[117.98,118,80.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/section[2]/div[2]","box":[141.98,160,32.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/section[3]","box":[8,228,300,100]},
+    {"path":"/html[1]/body[1]/section[3]/div[1]","box":[8,228,48,32],"lines":2},
+    {"path":"/html[1]/body[1]/section[3]/div[2]","box":[275.98,228,32.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/section[4]","box":[8,338,300,100]},
+    {"path":"/html[1]/body[1]/section[4]/div[1]","box":[258,338,128.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/section[4]/div[2]","box":[258,378,128.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/section[5]","box":[8,448,300,100]},
+    {"path":"/html[1]/body[1]/section[5]/div[1]","box":[8,448,80.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/section[5]/div[2]","box":[8,488,300,40],"lines":2}
+  ],
+  "probes": []
+}

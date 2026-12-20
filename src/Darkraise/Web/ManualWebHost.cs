@@ -1,0 +1,74 @@
+namespace Darkraise.Web;
+
+/// <summary>
+/// A host for tests: the thread that creates it is the owner thread, posts and background work wait in one queue until
+/// <see cref="RunUntilIdle"/> runs them on that thread in order, and the clock moves only through
+/// <see cref="Advance"/>. A test never awaits a page call; it runs the host and then looks at the task:
+/// <c>var load = page.LoadAsync(path); host.RunUntilIdle(); Assert.True(load.IsCompletedSuccessfully);</c>.
+/// </summary>
+public sealed class ManualWebHost : IWebHost
+{
+    private readonly Queue<Action> _queue = new();
+    private readonly int _ownerThread = Environment.CurrentManagedThreadId;
+    private TimeSpan _now;
+
+    /// <inheritdoc/>
+    public TimeSpan Now => _now;
+
+    /// <summary>Gets the number of posts and background work items waiting to run.</summary>
+    public int PendingCount
+    {
+        get
+        {
+            lock (_queue)
+                return _queue.Count;
+        }
+    }
+
+    /// <summary>Moves the clock forward.</summary>
+    /// <param name="time">The time to add; not negative.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="time"/> is negative.</exception>
+    public void Advance(TimeSpan time)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(time, TimeSpan.Zero);
+        _now += time;
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="callback"/> is null.</exception>
+    public void Post(Action callback) => Enqueue(callback);
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="work"/> is null.</exception>
+    public void RunBackground(Action work) => Enqueue(work);
+
+    /// <summary>
+    /// Runs queued posts and background work, and what they queue in turn, until none remain.
+    /// </summary>
+    /// <returns>The number of items run.</returns>
+    /// <exception cref="InvalidOperationException">Called off the thread that created the host.</exception>
+    public int RunUntilIdle()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThread)
+            throw new InvalidOperationException("RunUntilIdle runs on the thread that created the host.");
+        int run = 0;
+        while (true)
+        {
+            Action next;
+            lock (_queue)
+            {
+                if (!_queue.TryDequeue(out next!))
+                    return run;
+            }
+            next();
+            run++;
+        }
+    }
+
+    private void Enqueue(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        lock (_queue)
+            _queue.Enqueue(action);
+    }
+}

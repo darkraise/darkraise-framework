@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sizing keywords on boxes, flex items and grid items</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 300px; margin-bottom: 10px; background: #eee; }
+  .fit { width: fit-content; }
+  .min { width: min-content; }
+  .max { width: max-content; }
+  .box { padding: 4px; border: 1px solid #333; box-sizing: border-box; }
+  .flex { display: flex; }
+  .col { display: flex; flex-direction: column; }
+  .grid { display: grid; }
+  .wide { width: 120px; }
+</style>
+</head>
+<body>
+  <section><div class="fit">ab cd</div><div class="min">ab cde</div><div class="max">ab cd ef gh ij kl mn</div></section>
+  <section><div class="fit">a long text that has to wrap</div><div class="fit box">ab cd</div><div class="min box">ab cde</div></section>
+  <section><div class="fit" style="margin: 0 auto">centred</div><div class="fit" style="margin: 0 100px">ab cd ef</div></section>
+  <section><div style="max-width: max-content">ab cd</div><div style="max-width: min-content">ab cde</div><div style="max-width: fit-content; margin: auto">ab</div></section>
+  <section style="width: 30px"><div style="min-width: max-content">ab cde</div><div style="min-width: min-content">ab cde</div><div class="box" style="min-width: max-content">ab cde</div></section>
+  <section><div class="fit"><div>ab</div><div class="max">ab cd</div><div class="min">ef gh</div></div></section>
+  <section><span style="display: inline-block"><div style="width: 50px; min-width: max-content">ab cd</div></span> <span style="display: inline-block" class="min">ab cde</span></section>
+  <section><div class="flex fit"><div>ab</div><div>cd</div></div><div class="grid fit" style="grid-template-columns: 1fr 1fr"><div>ab</div><div>cdef</div></div></section>
+  <section class="flex wide"><div class="max">ab cd ef</div><div>gh</div></section>
+  <section class="flex wide"><div style="min-width: max-content">ab cd ef</div><div>gh ij</div></section>
+  <section class="flex"><div style="flex: 1; max-width: max-content">ab cd</div><div style="flex: 0 0 min-content">gh ijk</div><div style="flex: 1 1 fit-content">kl</div></section>
+  <section class="flex" style="height: 40px"><div style="height: fit-content">short</div><div style="height: max-content">a</div><div>b</div></section>
+  <section class="col"><div class="fit">ab cd</div><div class="min">ab cde</div><div style="max-width: max-content">ef gh</div><button class="fit">button</button></section>
+  <section class="col wide"><div style="min-width: max-content">ab cd ef gh</div><div>ij</div></section>
+  <section class="grid"><div class="fit">ab cd</div><div class="min">ab cde</div><div style="max-width: max-content">ef gh</div><button class="fit">button</button></section>
+  <section class="grid wide" style="grid-template-columns: 1fr 1fr"><div style="min-width: max-content">ab cd</div><div>ef</div></section>
+  <section class="grid" style="grid-template-columns: auto auto; justify-content: start"><div class="max">ab cd</div><div class="min">ef gh</div></section>
+  <section class="grid" style="grid-template: 60px / 1fr 1fr"><div style="height: fit-content">ab</div><div>cd</div></section>
+  <section class="wide"><fieldset style="margin: 0; padding: 0"><div style="width: 200px">ab</div></fieldset></section>
+  <section><table class="max"><tr><td>ab cd</td><td>ef</td></tr></table></section>
+</body>
+</html>

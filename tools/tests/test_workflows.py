@@ -17,12 +17,12 @@ LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
-    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))"
+    " && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))"
 )
 BENCH_IF = "github.event_name != 'push' && inputs.bench"
 BENCH_REFUSAL_IF = (
@@ -419,6 +419,12 @@ class WorkflowTests(unittest.TestCase):
                 texts = ["\n".join(step) for step in job_steps]
                 checkout = next(text for text in texts if "actions/checkout" in text)
                 self.assertNotRegex(checkout, r"lfs:\s*true")
+                if job == "webview":
+                    # The renderer's tests read only assets committed to git.
+                    text = "\n".join(texts)
+                    for absent in ("git lfs", "lfs-include"):
+                        self.assertNotIn(absent, text)
+                    continue
                 if job == "data-agree":
                     # It only compares the two data jobs' downloaded result folders: no LFS, no .NET, no build.
                     text = "\n".join(texts)
@@ -1496,6 +1502,8 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
     FILTER = "--not-trait Category=Timing --minimum-expected-tests 5821"
+    # The push run's pool leaves the renderer's tests to the webview job; macOS and the aot legs run them.
+    POOL_FILTER = "--not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821"
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -1548,7 +1556,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         jit = self.text(linux, "Framework tests (JIT)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", jit)
         command = self.jit_line(jit, "core-tests")
-        self.assertIn(self.FILTER, command)
+        self.assertIn(self.POOL_FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertIn(f'dotnet {self.DLL} --list-tests json > "$RUNNER_TEMP/core-tests.list.json"', jit)
@@ -1569,7 +1577,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
         native_command = self.flat(native)
         self.assertIn(
-            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.FILTER}'
+            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.POOL_FILTER}'
             ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot"'
             ' --report-trx --report-trx-filename core-tests-aot.trx --journal "$RUNNER_TEMP/core-tests-aot.journal"',
             native_command,
@@ -1606,7 +1614,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         command = self.jit_line(coverage, "core-tests-coverage")
         self.assertIn("--coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml", command)
         self.assertNotIn("--report-trx", command)
-        self.assertIn(self.FILTER, command)
+        self.assertIn(self.POOL_FILTER, command)
         self.assertEqual(self.minimum(coverage), self.minimum(self.text(self.named("aot-framework"), "Framework tests (JIT)")))
         self.assertIn(
             "grep -q 'src/Darkraise/' \"$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml\"",

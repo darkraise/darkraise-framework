@@ -1,0 +1,21 @@
+
+  :root {
+    }
+main:has(> ul li.a, + p):not(:where(#m) div) .c:ft: #e0a84a;
+  }
+
+of .a), *|+ .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { color: red }
+.a, #m { & > li { &:checked , & {} } .b ,
+&] {} > p:nth-last-of-type(-n+3) {} }
+:is(:is(:is(:is(* *) *) *) *) :empty:defined:target:scope {}
+::-webkit-scrollbar, p:first-line, li::marker, input::placeholde… {}
+: 0px sonsolas,cus-within:hover::before { color: red }
+.a, #m { & > li { &:checked + & {} } .b & {} > p:nth-last-of-type(-n+3) {} }
+:is(:is(:is(:is(* *) *) *) *) :empty:defined:target:scope {}
+::-webkit-scrollbar, p:first-line, li::marker, input::placeholde… {}
+: 2pxtions { displa }
+:is(:is(:is(:is(* *) *) *) *) :empty:defined:target:scope {}
+::-webkit-scrollbar, p:first-line, li::t);
+    cursor: pointe; font-size: 14px; }
+  .status.ok { color: #7fc98f; }

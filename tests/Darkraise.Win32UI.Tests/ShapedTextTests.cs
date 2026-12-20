@@ -17,6 +17,16 @@ public sealed class ShapedTextTests
         Assert.Contains(fallback.Runs, run => run.HasColorGlyphs);
     }
 
+    [Fact]
+    public void AFamilyWithoutABoldFaceKeepsItsRegularShapeForEmboldening()
+    {
+        using var simulated = DirectWriteShaper.Shape("ABC", "Lucida Console", 20, 700 << 16, [new(0, 3, 36)]);
+        Assert.NotNull(simulated.Regular);
+        Assert.All(simulated.Regular.Runs, run => Assert.False(run.IsEmboldened));
+        using var bold = DirectWriteShaper.Shape("ABC", "Consolas", 20, 700 << 16, [new(0, 3, 36)]);
+        Assert.Null(bold.Regular);
+    }
+
     [Theory]
     [InlineData(0xd800)]
     [InlineData(0xdc00)]
