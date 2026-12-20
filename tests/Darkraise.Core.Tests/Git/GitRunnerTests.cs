@@ -16,8 +16,7 @@ public sealed class GitRunnerTests : IDisposable
         var home = Path.Combine(_root, "home");
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(home, ".gitconfig"), string.Empty);
-        var git =
-            GitExecutable.ResolveAsync().GetAwaiter().GetResult()
+        var git = GitExecutable.ResolveAsync().GetAwaiter().GetResult()
             ?? throw new InvalidOperationException("git 2.43.1+ is required to run these tests.");
         _runner = new GitRunner(git, new GitRunnerOptions { Isolation = new GitIsolation(home) });
     }
@@ -461,18 +460,13 @@ public sealed class GitRunnerTests : IDisposable
         );
 
         // Under parallel load a killed process takes tens of milliseconds to exit, holding its working directory.
-        Parallel.For(
-            0,
-            96,
-            new ParallelOptions { MaxDegreeOfParallelism = 16 },
-            i =>
-            {
-                var path = Path.Combine(_root, "start" + i);
-                Directory.CreateDirectory(path);
-                Assert.Throws<InvalidOperationException>(() => runner.Start(SlowAlias(path)));
-                Directory.Delete(path);
-            }
-        );
+        Parallel.For(0, 96, new ParallelOptions { MaxDegreeOfParallelism = 16 }, i =>
+        {
+            var path = Path.Combine(_root, "start" + i);
+            Directory.CreateDirectory(path);
+            Assert.Throws<InvalidOperationException>(() => runner.Start(SlowAlias(path)));
+            Directory.Delete(path);
+        });
     }
 
     [Fact]
@@ -525,6 +519,25 @@ public sealed class GitRunnerTests : IDisposable
         Assert.Null(completed.ExitCode);
         Assert.True(containment.Terminated >= 1);
         Assert.Equal(1, containment.Disposed);
+    }
+
+    [Fact]
+    public async Task A_run_with_an_index_file_uses_that_index_and_one_without_uses_the_repository_index()
+    {
+        var repository = await NewRepositoryAsync();
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "a\n");
+        await File.WriteAllTextAsync(Path.Combine(repository, "b.txt"), "b\n");
+        Assert.True((await _runner.RunAsync(new GitInvocation(repository, ["add", "a.txt"]) { IsRead = false })).Success);
+        var copy = Path.Combine(_root, "index.copy");
+        File.Copy(Path.Combine(repository, ".git", "index"), copy);
+
+        var added = await _runner.RunAsync(new GitInvocation(repository, ["add", "b.txt"]) { IsRead = false, IndexFile = copy });
+        var other = await _runner.RunAsync(new GitInvocation(repository, ["ls-files"]) { IndexFile = copy });
+        var real = await _runner.RunAsync(new GitInvocation(repository, ["ls-files"]));
+
+        Assert.True(added.Success, added.StandardError);
+        Assert.Equal("a.txt\nb.txt\n", other.OutputText);
+        Assert.Equal("a.txt\n", real.OutputText);
     }
 
     public void Dispose()

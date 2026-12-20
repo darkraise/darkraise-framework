@@ -46,6 +46,17 @@ public sealed class GitEnvironmentTests
     }
 
     [Fact]
+    public void Apply_replaces_the_inherited_index_file_with_the_named_one()
+    {
+        var environment = Inherited();
+
+        GitEnvironment.Apply(environment, new GitRunnerOptions(), isRead: true, "op-1", indexFile: @"C:\temp\index.copy");
+
+        Assert.Equal(@"C:\temp\index.copy", environment["GIT_INDEX_FILE"]);
+        Assert.False(environment.ContainsKey("GIT_DIR"));
+    }
+
+    [Fact]
     public void Apply_sets_the_baseline_variables()
     {
         var environment = Inherited();
