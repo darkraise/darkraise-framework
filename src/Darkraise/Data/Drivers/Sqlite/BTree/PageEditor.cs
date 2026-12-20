@@ -1,3 +1,6 @@
+// Origin: https://sqlite.org/src/tree?ci=version-3.55.0 src/btree.c (allocateSpace, pageFindSlot, defragmentPage, freeSpace, btreeComputeFreeSpace, rebuildPage, copyNodeContent)
+// Version: SQLite 3.55.0, adapted for Darkraise.Data.
+// Licence: public domain (THIRD-PARTY-NOTICES.md).
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 

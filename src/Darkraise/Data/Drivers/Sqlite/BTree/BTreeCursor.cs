@@ -1,3 +1,6 @@
+// Origin: https://sqlite.org/src/tree?ci=version-3.55.0 src/btree.c (sqlite3BtreeInsert, sqlite3BtreeDelete)
+// Version: SQLite 3.55.0, adapted for Darkraise.Data.
+// Licence: public domain (THIRD-PARTY-NOTICES.md).
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Drivers.Sqlite.Pager;
