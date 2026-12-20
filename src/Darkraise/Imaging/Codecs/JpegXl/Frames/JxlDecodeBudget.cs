@@ -7,10 +7,28 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 internal sealed class JxlDecodeBudget(DecodeLimits limits)
 {
     private long _charged;
+    private long _frameBytes;
+    private int _frames;
 
     public DecodeLimits Limits { get; } = limits ?? throw new ArgumentNullException(nameof(limits));
 
     public long Charged => _charged;
+
+    // What every frame decoded so far yields at the file's bit depth, never given back, against MaxDecompressedBytes
+    // as APNG and animated WebP charge their frames: the charges above follow the buffers held, so without this total
+    // only MaxFrames bounds the work of a small file of many large frames.
+    public void ChargeFrame(long bytes)
+    {
+        if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _frameBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"The JPEG XL frames 0 to {_frames} decode to {_frameBytes + bytes} bytes; the limit is {Limits.MaxDecompressedBytes}."
+            );
+        }
+
+        _frameBytes += bytes;
+        _frames++;
+    }
 
     public void Charge(long bytes, string what)
     {

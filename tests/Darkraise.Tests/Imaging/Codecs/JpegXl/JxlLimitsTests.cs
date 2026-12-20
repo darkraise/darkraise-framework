@@ -346,6 +346,42 @@ public sealed class JxlLimitsTests
         }
     }
 
+    // Every frame decoded adds its planes at the file's bit depth to a total that is never given back, as APNG and WebP
+    // charge theirs, so many frames of a small file are refused although each frame's live buffers fit. The animation's
+    // first frame, shown and byte-aligned, is repeated until that total, not the live buffers, decides the smallest
+    // cap: the file then decodes at exactly the sum of its frames and is refused one byte short.
+    [Fact]
+    public void The_frames_decoded_count_against_the_decompressed_cap_together()
+    {
+        byte[] original = File("synth-animation-loops");
+        var frames = Scan(original).Scan.Frames;
+        Assert.Equal(2, frames.Count);
+        var repeated = new MemoryStream();
+        repeated.Write(original, 0, (int)frames[0].Offset);
+        for (int i = 0; i < 64; i++)
+            repeated.Write(original, (int)frames[0].Offset, (int)(frames[0].End - frames[0].Offset));
+        repeated.Write(original, (int)frames[1].Offset, (int)(frames[1].End - frames[1].Offset));
+        byte[] file = repeated.ToArray();
+        var (scan, image) = Scan(file);
+        Assert.Equal(65, scan.Frames.Count);
+        long total = scan.Frames.Sum(frame => JxlFrameDecoder.DecodedBytes(frame, image));
+
+        Assert.Equal(total, SmallestDecoding(file, nameof(DecodeLimits.MaxDecompressedBytes)));
+        var (error, _) = Decode(file, With(nameof(DecodeLimits.MaxDecompressedBytes), total - 1));
+        Assert.IsType<ImageLimitExceededException>(error);
+        Assert.Contains($"frames 0 to 64 decode to {total} bytes", error.Message);
+    }
+
+    private static (JxlFrameScan Scan, JxlImageMetadata Image) Scan(byte[] file)
+    {
+        var limits = DecodeLimits.Default;
+        var readLimits = new JxlReadLimits(limits.MaxMetadataBytes, limits.MaxItems);
+        using IByteSource source = ByteSource.FromMemory(file);
+        var codestream = JxlCodestream.Open(source, readLimits, CancellationToken.None);
+        var header = JxlHeader.Read(codestream.Length, codestream.Fetch, readLimits, CancellationToken.None);
+        return (JxlFrameScan.Read(codestream, header, limits, CancellationToken.None), header.Codec.Image);
+    }
+
     private static JxlDecodeBudget Budget(long bytes) => new(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
 
     // What reading the hand-built section of that many contexts, each one value 0, charges.

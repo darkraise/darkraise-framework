@@ -159,8 +159,11 @@ decodes only: `Encode` throws `NotSupportedException`.
   cases before writing anything.
 - **Untrusted input:** every image, frame, crop, upsampled and preview size is checked against `DecodeLimits` before
   its planes are requested; planes, reference slots, trees, histograms, the patch dictionary, splines and the Brotli
-  output of `jbrd` and `brob` boxes are charged to `MaxDecompressedBytes` first; `MaxFrames` counts every frame, shown
-  or not; `MaxMetadataBytes` caps ICC, EXIF and XMP. Failures are `MalformedFileException`,
+  output of `jbrd` and `brob` boxes are charged to `MaxDecompressedBytes` first, and charged only while they are held;
+  every frame decoded, shown or not, also adds its size at the file's bit depth (colour and extra channels) to a
+  running total against `MaxDecompressedBytes` that is never given back, as APNG and animated WebP charge their frames,
+  so a long animation can be refused although each frame fits; `MaxFrames` counts every frame, shown or not;
+  `MaxMetadataBytes` caps ICC, EXIF and XMP. Failures are `MalformedFileException`,
   `UnsupportedFormatException` and `ImageLimitExceededException`.
 - **Cancellation:** the token is checked per frame, pass, LF group and AC or modular group, per 65,536 symbols of a
   global stream, per 256 patches or splines, per band of 256 rows and, in the JPEG rebuild, per MCU row and per

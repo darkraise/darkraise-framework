@@ -47,6 +47,7 @@ internal static class JxlFrameDecoder
         JxlJpegData? jpeg = null
     )
     {
+        budget.ChargeFrame(DecodedBytes(frame, codec.Image));
         long carried = budget.Charged - state.KeptBytes(null);
         var decoded = DecodeFrame(codestream, frame, codec, budget, state, jpeg, cancellationToken);
         if (jpeg is null)
@@ -55,6 +56,23 @@ internal static class JxlFrameDecoder
         }
 
         return decoded;
+    }
+
+    // The frame's planes at its upsampled size in whole bytes per sample of the file's bit depth: its colour (one plane
+    // for a gray image) and every extra channel.
+    public static long DecodedBytes(JxlFrame frame, JxlImageMetadata image)
+    {
+        static long SampleBytes(JxlBitDepth depth) => (depth.BitsPerSample + 7) / 8;
+
+        long pixels = frame.Dimensions.XSizeUpsampled * frame.Dimensions.YSizeUpsampled;
+        long colors = image.ColorEncoding.ColorSpace == JxlColorSpace.Gray ? 1 : 3;
+        long sampleBytes = colors * SampleBytes(image.BitDepth);
+        foreach (var extra in image.ExtraChannels)
+        {
+            sampleBytes += SampleBytes(extra.BitDepth);
+        }
+
+        return pixels * sampleBytes;
     }
 
     private static JxlDecodedFrame? DecodeFrame(
