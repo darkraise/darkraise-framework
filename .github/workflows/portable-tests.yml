@@ -337,7 +337,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 226
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 227
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -353,7 +353,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 226
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 227
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix
@@ -600,7 +600,7 @@ jobs:
         if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 960 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 1323 \
             --results-directory "$GITHUB_WORKSPACE/test-results/webview" --report-trx --report-trx-filename webview.trx \
             --journal "$RUNNER_TEMP/webview.journal"
 

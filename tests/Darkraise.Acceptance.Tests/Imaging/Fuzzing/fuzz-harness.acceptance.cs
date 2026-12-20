@@ -74,6 +74,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "html-parse",
         "css-parse",
         "web-layout",
+        "js-parse",
         "text-shaping",
         "text-paragraph",
         "self-test-crash",
@@ -285,15 +286,16 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The web targets instrument the HTML parser, the CSS module and layout; HtmlParseTargetTests,
-            // CssParseTargetTests and WebLayoutTargetTests pin the rest of them.
-            if (id is "html-parse" or "css-parse" or "web-layout")
+            // The web targets instrument the HTML parser, the CSS module, layout and the script front end;
+            // HtmlParseTargetTests, CssParseTargetTests, WebLayoutTargetTests and JsParseTargetTests pin the rest.
+            if (id is "html-parse" or "css-parse" or "web-layout" or "js-parse")
             {
                 Assert.Equal(
                     id switch
                     {
                         "html-parse" => new[] { "Darkraise.Text.Html" },
                         "css-parse" => new[] { "Darkraise.Css" },
+                        "js-parse" => new[] { "Darkraise.Scripting" },
                         _ => new[] { "Darkraise.Layout", "Darkraise.Css" },
                     },
                     prefixes

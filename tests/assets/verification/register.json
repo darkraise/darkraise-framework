@@ -1475,6 +1475,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.js-parse",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/js-parse/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.text-shaping",
       "kind": "corpus",
       "requirementIds": [

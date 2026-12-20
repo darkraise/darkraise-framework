@@ -1,0 +1,52 @@
+namespace Darkraise.Scripting;
+
+/// <summary>What stopped a script.</summary>
+public enum ScriptErrorKind
+{
+    /// <summary>The script is not valid JavaScript, or uses syntax the engine does not support.</summary>
+    Syntax,
+
+    /// <summary>The script passed one of its <see cref="ScriptLimits"/>.</summary>
+    Limit,
+}
+
+/// <summary>An error that stopped a script, with the place in its source where it was found.</summary>
+public sealed class ScriptError
+{
+    /// <summary>Creates an error.</summary>
+    /// <param name="kind">What stopped the script.</param>
+    /// <param name="name">The JavaScript error name, such as <c>SyntaxError</c>.</param>
+    /// <param name="message">The message, as a browser's console words it.</param>
+    /// <param name="line">The 1-based line.</param>
+    /// <param name="column">The 1-based column, in UTF-16 code units.</param>
+    public ScriptError(ScriptErrorKind kind, string name, string message, int line, int column)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentOutOfRangeException.ThrowIfLessThan(line, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(column, 1);
+        Kind = kind;
+        Name = name;
+        Message = message;
+        Line = line;
+        Column = column;
+    }
+
+    /// <summary>Gets what stopped the script.</summary>
+    public ScriptErrorKind Kind { get; }
+
+    /// <summary>Gets the JavaScript error name: <c>SyntaxError</c> for a syntax error, <c>RangeError</c> for a limit.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets the message, without the name.</summary>
+    public string Message { get; }
+
+    /// <summary>Gets the 1-based line where the error was found.</summary>
+    public int Line { get; }
+
+    /// <summary>Gets the 1-based column where the error was found, in UTF-16 code units.</summary>
+    public int Column { get; }
+
+    /// <summary>Returns <c>Name: Message (line:column)</c>.</summary>
+    public override string ToString() => $"{Name}: {Message} ({Line}:{Column})";
+}

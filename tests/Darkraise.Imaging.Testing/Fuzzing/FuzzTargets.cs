@@ -60,6 +60,7 @@ public static class FuzzTargets
         HtmlParseTarget.Target,
         CssParseTarget.Target,
         WebLayoutTarget.Target,
+        JsParseTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
         .. SelfTestTargets.All,

@@ -1,0 +1,744 @@
+namespace Darkraise.Scripting.Parsing;
+
+/// <summary>
+/// A node of the syntax tree, with its place in the source. <see cref="Height"/> is 1 above its tallest child; the
+/// parser refuses a tree taller than <see cref="ScriptLimits.MaxNesting"/>, so every walk over it is bounded.
+/// </summary>
+internal abstract class Node
+{
+    public int Start { get; set; }
+
+    public int End { get; set; }
+
+    public int Line { get; set; }
+
+    public int Column { get; set; }
+
+    public int Height { get; set; }
+
+    public abstract IEnumerable<Node?> Children();
+}
+
+internal abstract class Statement : Node;
+
+internal abstract class Expression : Node;
+
+internal sealed class ScriptProgram(List<Statement> body, bool strict, Scope scope) : Node
+{
+    public List<Statement> Body { get; } = body;
+
+    public bool Strict { get; } = strict;
+
+    public Scope Scope { get; } = scope;
+
+    // `this` appears at the top level, outside every function, or in an arrow function there.
+    public bool UsesThis { get; set; }
+
+    public override IEnumerable<Node?> Children() => Body;
+}
+
+internal enum FunctionKind
+{
+    Normal,
+    Arrow,
+    Method,
+    Getter,
+    Setter,
+    ClassConstructor,
+    DerivedConstructor,
+}
+
+internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isAsync) : Node
+{
+    public Identifier? Name { get; } = name;
+
+    public FunctionKind Kind { get; } = kind;
+
+    public bool IsAsync { get; } = isAsync;
+
+    public bool IsArrow => Kind == FunctionKind.Arrow;
+
+    // Identifiers, patterns, or AssignmentPatterns for those with a default.
+    public List<Expression> Parameters { get; } = [];
+
+    // The rest parameter's target: ...args.
+    public Expression? Rest { get; set; }
+
+    // A block body, or an arrow function's expression body.
+    public BlockStatement? Body { get; set; }
+
+    public Expression? ExpressionBody { get; set; }
+
+    public bool Strict { get; set; }
+
+    // Every parameter is a plain identifier: no default, pattern or rest.
+    public bool HasSimpleParameters { get; set; } = true;
+
+    // Parameters, var declarations, hoisted functions and the body's top-level lexical declarations.
+    public Scope Scope { get; set; } = null!;
+
+    // A named function expression's own name, in a scope between the outer one and Scope.
+    public Scope? NameScope { get; set; }
+
+    // The implicit `arguments` binding, made when a reference to it reaches this function.
+    public Binding? ArgumentsBinding { get; set; }
+
+    public bool UsesThis { get; set; }
+
+    // An arrow function whose body (or a nested arrow's) uses its outer function's `this`.
+    public bool CapturesThis { get; set; }
+
+    public override IEnumerable<Node?> Children()
+    {
+        yield return Name;
+        foreach (Expression parameter in Parameters)
+            yield return parameter;
+        yield return Rest;
+        yield return Body;
+        yield return ExpressionBody;
+    }
+}
+
+internal sealed class ClassNode(Identifier? name, Expression? superClass, Scope scope) : Node
+{
+    public Identifier? Name { get; } = name;
+
+    public Expression? SuperClass { get; } = superClass;
+
+    // Holds the class's inner name binding, when it has a name.
+    public Scope Scope { get; } = scope;
+
+    public Binding? InnerBinding { get; set; }
+
+    public List<ClassMethod> Members { get; } = [];
+
+    public FunctionNode? Constructor { get; set; }
+
+    public override IEnumerable<Node?> Children()
+    {
+        yield return Name;
+        yield return SuperClass;
+        foreach (ClassMethod member in Members)
+            yield return member;
+    }
+}
+
+internal enum MethodKind
+{
+    Method,
+    Getter,
+    Setter,
+    Constructor,
+}
+
+internal sealed class ClassMethod(Expression key, bool computed, bool isStatic, MethodKind kind, FunctionNode function) : Node
+{
+    // Without Computed, a StringLiteral or NumberLiteral.
+    public Expression Key { get; } = key;
+
+    public bool Computed { get; } = computed;
+
+    public bool IsStatic { get; } = isStatic;
+
+    public MethodKind Kind { get; } = kind;
+
+    public FunctionNode Function { get; } = function;
+
+    public override IEnumerable<Node?> Children()
+    {
+        yield return Key;
+        yield return Function;
+    }
+}
+
+// Statements.
+
+internal enum DeclarationKind
+{
+    Var,
+    Let,
+    Const,
+}
+
+internal sealed class VariableDeclaration(DeclarationKind kind, List<VariableDeclarator> declarations) : Statement
+{
+    public DeclarationKind Kind { get; } = kind;
+
+    public List<VariableDeclarator> Declarations { get; } = declarations;
+
+    public override IEnumerable<Node?> Children() => Declarations;
+}
+
+internal sealed class VariableDeclarator(Expression target, Expression? init) : Node
+{
+    public Expression Target { get; } = target;
+
+    public Expression? Init { get; } = init;
+
+    public override IEnumerable<Node?> Children() => [Target, Init];
+}
+
+internal sealed class FunctionDeclaration(FunctionNode function) : Statement
+{
+    public FunctionNode Function { get; } = function;
+
+    public override IEnumerable<Node?> Children() => [Function];
+}
+
+internal sealed class ClassDeclaration(ClassNode @class) : Statement
+{
+    public ClassNode Class { get; } = @class;
+
+    public override IEnumerable<Node?> Children() => [Class];
+}
+
+internal sealed class ExpressionStatement(Expression expression) : Statement
+{
+    public Expression Expression { get; } = expression;
+
+    public override IEnumerable<Node?> Children() => [Expression];
+}
+
+internal sealed class BlockStatement(List<Statement> body, Scope? scope) : Statement
+{
+    public List<Statement> Body { get; } = body;
+
+    // Null when the block declares nothing lexical, and for a function body or catch block, whose declarations are in
+    // the function's or the catch clause's scope.
+    public Scope? Scope { get; } = scope;
+
+    public override IEnumerable<Node?> Children() => Body;
+}
+
+internal sealed class EmptyStatement : Statement
+{
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class DebuggerStatement : Statement
+{
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class IfStatement(Expression test, Statement consequent, Statement? alternate) : Statement
+{
+    public Expression Test { get; } = test;
+
+    public Statement Consequent { get; } = consequent;
+
+    public Statement? Alternate { get; } = alternate;
+
+    public override IEnumerable<Node?> Children() => [Test, Consequent, Alternate];
+}
+
+internal sealed class ForStatement(Node? init, Expression? test, Expression? update, Statement body, Scope? scope) : Statement
+{
+    // A VariableDeclaration or an Expression.
+    public Node? Init { get; } = init;
+
+    public Expression? Test { get; } = test;
+
+    public Expression? Update { get; } = update;
+
+    public Statement Body { get; } = body;
+
+    // The let or const declaration's scope: each iteration gets its own copy of its bindings.
+    public Scope? Scope { get; } = scope;
+
+    public override IEnumerable<Node?> Children() => [Init, Test, Update, Body];
+}
+
+internal sealed class ForInOfStatement(bool isOf, Node left, Expression right, Statement body, Scope? scope) : Statement
+{
+    public bool IsOf { get; } = isOf;
+
+    // A VariableDeclaration with one declarator and no initializer, or an assignment target.
+    public Node Left { get; } = left;
+
+    public Expression Right { get; } = right;
+
+    public Statement Body { get; } = body;
+
+    public Scope? Scope { get; } = scope;
+
+    public override IEnumerable<Node?> Children() => [Left, Right, Body];
+}
+
+internal sealed class WhileStatement(Expression test, Statement body) : Statement
+{
+    public Expression Test { get; } = test;
+
+    public Statement Body { get; } = body;
+
+    public override IEnumerable<Node?> Children() => [Test, Body];
+}
+
+internal sealed class DoWhileStatement(Statement body, Expression test) : Statement
+{
+    public Statement Body { get; } = body;
+
+    public Expression Test { get; } = test;
+
+    public override IEnumerable<Node?> Children() => [Body, Test];
+}
+
+internal sealed class ReturnStatement(Expression? argument) : Statement
+{
+    public Expression? Argument { get; } = argument;
+
+    public override IEnumerable<Node?> Children() => [Argument];
+}
+
+internal sealed class BreakStatement(string? label) : Statement
+{
+    public string? Label { get; } = label;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class ContinueStatement(string? label) : Statement
+{
+    public string? Label { get; } = label;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class ThrowStatement(Expression argument) : Statement
+{
+    public Expression Argument { get; } = argument;
+
+    public override IEnumerable<Node?> Children() => [Argument];
+}
+
+internal sealed class TryStatement(BlockStatement block, CatchClause? handler, BlockStatement? finalizer) : Statement
+{
+    public BlockStatement Block { get; } = block;
+
+    public CatchClause? Handler { get; } = handler;
+
+    public BlockStatement? Finalizer { get; } = finalizer;
+
+    public override IEnumerable<Node?> Children() => [Block, Handler, Finalizer];
+}
+
+internal sealed class CatchClause(Expression? parameter, BlockStatement body, Scope scope) : Node
+{
+    public Expression? Parameter { get; } = parameter;
+
+    public BlockStatement Body { get; } = body;
+
+    // The parameter's bindings and the block's lexical declarations.
+    public Scope Scope { get; } = scope;
+
+    public override IEnumerable<Node?> Children() => [Parameter, Body];
+}
+
+internal sealed class SwitchStatement(Expression discriminant, List<SwitchCase> cases, Scope? scope) : Statement
+{
+    public Expression Discriminant { get; } = discriminant;
+
+    public List<SwitchCase> Cases { get; } = cases;
+
+    public Scope? Scope { get; } = scope;
+
+    public override IEnumerable<Node?> Children()
+    {
+        yield return Discriminant;
+        foreach (SwitchCase @case in Cases)
+            yield return @case;
+    }
+}
+
+internal sealed class SwitchCase(Expression? test, List<Statement> consequent) : Node
+{
+    // Null for default.
+    public Expression? Test { get; } = test;
+
+    public List<Statement> Consequent { get; } = consequent;
+
+    public override IEnumerable<Node?> Children()
+    {
+        yield return Test;
+        foreach (Statement statement in Consequent)
+            yield return statement;
+    }
+}
+
+internal sealed class LabeledStatement(string label, Statement body) : Statement
+{
+    public string Label { get; } = label;
+
+    public Statement Body { get; } = body;
+
+    public override IEnumerable<Node?> Children() => [Body];
+}
+
+// Expressions.
+
+internal sealed class Identifier(string name) : Expression
+{
+    public string Name { get; } = name;
+
+    // What the name resolves to; null for a global looked up when the code runs.
+    public Binding? Binding { get; set; }
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class NumberLiteral(double value) : Expression
+{
+    public double Value { get; } = value;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class StringLiteral(string value) : Expression
+{
+    public string Value { get; } = value;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class BooleanLiteral(bool value) : Expression
+{
+    public bool Value { get; } = value;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class NullLiteral : Expression
+{
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class RegExpLiteral(string pattern, string flags) : Expression
+{
+    public string Pattern { get; } = pattern;
+
+    public string Flags { get; } = flags;
+
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class TemplateLiteral(List<string> quasis, List<Expression> expressions) : Expression
+{
+    // One more than Expressions: the text before, between and after the substitutions.
+    public List<string> Quasis { get; } = quasis;
+
+    public List<Expression> Expressions { get; } = expressions;
+
+    public override IEnumerable<Node?> Children() => Expressions;
+}
+
+internal sealed class ArrayExpression(List<Expression?> elements) : Expression
+{
+    // Null for a hole; a SpreadElement for ...x.
+    public List<Expression?> Elements { get; } = elements;
+
+    public override IEnumerable<Node?> Children() => Elements;
+}
+
+internal enum PropertyKind
+{
+    Init,
+    Get,
+    Set,
+}
+
+internal sealed class Property(Expression key, bool computed, Expression value, PropertyKind kind) : Node
+{
+    // Without Computed, a StringLiteral or NumberLiteral.
+    public Expression Key { get; } = key;
+
+    public bool Computed { get; } = computed;
+
+    public Expression Value { get; } = value;
+
+    public PropertyKind Kind { get; } = kind;
+
+    public bool Shorthand { get; init; }
+
+    public bool Method { get; init; }
+
+    public override IEnumerable<Node?> Children() => [Key, Value];
+}
+
+internal sealed class ObjectExpression(List<Node> properties) : Expression
+{
+    // Property or SpreadElement.
+    public List<Node> Properties { get; } = properties;
+
+    public override IEnumerable<Node?> Children() => Properties;
+}
+
+internal sealed class SpreadElement(Expression argument) : Expression
+{
+    public Expression Argument { get; } = argument;
+
+    public override IEnumerable<Node?> Children() => [Argument];
+}
+
+internal sealed class FunctionExpression(FunctionNode function) : Expression
+{
+    public FunctionNode Function { get; } = function;
+
+    public override IEnumerable<Node?> Children() => [Function];
+}
+
+internal sealed class ClassExpression(ClassNode @class) : Expression
+{
+    public ClassNode Class { get; } = @class;
+
+    public override IEnumerable<Node?> Children() => [Class];
+}
+
+internal sealed class ThisExpression : Expression
+{
+    public override IEnumerable<Node?> Children() => [];
+}
+
+// `super` as the object of a member expression or the callee of a call.
+internal sealed class SuperExpression : Expression
+{
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal sealed class NewTargetExpression : Expression
+{
+    public override IEnumerable<Node?> Children() => [];
+}
+
+internal enum UnaryOperator
+{
+    Minus,
+    Plus,
+    Not,
+    BitwiseNot,
+    Typeof,
+    Void,
+    Delete,
+}
+
+internal sealed class UnaryExpression(UnaryOperator @operator, Expression argument) : Expression
+{
+    public UnaryOperator Operator { get; } = @operator;
+
+    public Expression Argument { get; } = argument;
+
+    public override IEnumerable<Node?> Children() => [Argument];
+}
+
+internal sealed class UpdateExpression(bool increment, bool prefix, Expression argument) : Expression
+{
+    public bool Increment { get; } = increment;
+
+    public bool Prefix { get; } = prefix;
+
+    public Expression Argument { get; } = argument;
+
+    public override IEnumerable<Node?> Children() => [Argument];
+}
+
+internal enum BinaryOperator
+{
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    Exponent,
+    ShiftLeft,
+    ShiftRight,
+    UnsignedShiftRight,
+    BitwiseAnd,
+    BitwiseOr,
+    BitwiseXor,
+    Equal,
+    NotEqual,
+    StrictEqual,
+    StrictNotEqual,
+    Less,
+    Greater,
+    LessEqual,
+    GreaterEqual,
+    In,
+    Instanceof,
+}
+
+internal sealed class BinaryExpression(BinaryOperator @operator, Expression left, Expression right) : Expression
+{
+    public BinaryOperator Operator { get; } = @operator;
+
+    public Expression Left { get; } = left;
+
+    public Expression Right { get; } = right;
+
+    public override IEnumerable<Node?> Children() => [Left, Right];
+}
+
+internal enum LogicalOperator
+{
+    And,
+    Or,
+    Coalesce,
+}
+
+internal sealed class LogicalExpression(LogicalOperator @operator, Expression left, Expression right) : Expression
+{
+    public LogicalOperator Operator { get; } = @operator;
+
+    public Expression Left { get; } = left;
+
+    public Expression Right { get; } = right;
+
+    public override IEnumerable<Node?> Children() => [Left, Right];
+}
+
+internal sealed class AssignmentExpression(BinaryOperator? @operator, Expression target, Expression value) : Expression
+{
+    // Null for plain =; the operator of a compound assignment (+= is Add).
+    public BinaryOperator? Operator { get; } = @operator;
+
+    // An Identifier, a MemberExpression or, for plain =, an ArrayPattern or ObjectPattern.
+    public Expression Target { get; } = target;
+
+    public Expression Value { get; } = value;
+
+    public override IEnumerable<Node?> Children() => [Target, Value];
+}
+
+internal sealed class ConditionalExpression(Expression test, Expression consequent, Expression alternate) : Expression
+{
+    public Expression Test { get; } = test;
+
+    public Expression Consequent { get; } = consequent;
+
+    public Expression Alternate { get; } = alternate;
+
+    public override IEnumerable<Node?> Children() => [Test, Consequent, Alternate];
+}
+
+internal sealed class CallExpression(Expression callee, List<Expression> arguments, bool optional) : Expression
+{
+    public Expression Callee { get; } = callee;
+
+    // SpreadElement for ...x.
+    public List<Expression> Arguments { get; } = arguments;
+
+    // f?.(): short-circuits the enclosing ChainExpression when the callee is null or undefined.
+    public bool Optional { get; } = optional;
+
+    public override IEnumerable<Node?> Children()
+    {
+        yield return Callee;
+        foreach (Expression argument in Arguments)
+            yield return argument;
+    }
+}
+
+internal sealed class NewExpression(Expression callee, List<Expression> arguments) : Expression
+{
+    public Expression Callee { get; } = callee;
+
+    public List<Expression> Arguments { get; } = arguments;
+
+    public override IEnumerable<Node?> Children()
+    {
+        yield return Callee;
+        foreach (Expression argument in Arguments)
+            yield return argument;
+    }
+}
+
+internal sealed class MemberExpression(Expression @object, string? name, Expression? property, bool optional) : Expression
+{
+    public Expression Object { get; } = @object;
+
+    // o.name; null when computed.
+    public string? Name { get; } = name;
+
+    // o[property]; null for o.name.
+    public Expression? Property { get; } = property;
+
+    public bool Computed => Property is not null;
+
+    // o?.x: short-circuits the enclosing ChainExpression when the object is null or undefined.
+    public bool Optional { get; } = optional;
+
+    public override IEnumerable<Node?> Children() => [Object, Property];
+}
+
+// The extent of an optional chain: where a short-circuited ?. lands with undefined.
+internal sealed class ChainExpression(Expression expression) : Expression
+{
+    public Expression Expression { get; } = expression;
+
+    public override IEnumerable<Node?> Children() => [Expression];
+}
+
+internal sealed class SequenceExpression(List<Expression> expressions) : Expression
+{
+    public List<Expression> Expressions { get; } = expressions;
+
+    public override IEnumerable<Node?> Children() => Expressions;
+}
+
+internal sealed class AwaitExpression(Expression argument) : Expression
+{
+    public Expression Argument { get; } = argument;
+
+    public override IEnumerable<Node?> Children() => [Argument];
+}
+
+// Patterns: binding and assignment targets.
+
+internal sealed class ArrayPattern(List<Expression?> elements, Expression? rest) : Expression
+{
+    // Null for a hole; each a target, or an AssignmentPattern for one with a default.
+    public List<Expression?> Elements { get; } = elements;
+
+    public Expression? Rest { get; } = rest;
+
+    public override IEnumerable<Node?> Children()
+    {
+        foreach (Expression? element in Elements)
+            yield return element;
+        yield return Rest;
+    }
+}
+
+internal sealed class PatternProperty(Expression key, bool computed, Expression value, bool shorthand) : Node
+{
+    public Expression Key { get; } = key;
+
+    public bool Computed { get; } = computed;
+
+    public Expression Value { get; } = value;
+
+    public bool Shorthand { get; } = shorthand;
+
+    public override IEnumerable<Node?> Children() => [Key, Value];
+}
+
+internal sealed class ObjectPattern(List<PatternProperty> properties, Expression? rest) : Expression
+{
+    public List<PatternProperty> Properties { get; } = properties;
+
+    public Expression? Rest { get; } = rest;
+
+    public override IEnumerable<Node?> Children()
+    {
+        foreach (PatternProperty property in Properties)
+            yield return property;
+        yield return Rest;
+    }
+}
+
+internal sealed class AssignmentPattern(Expression target, Expression @default) : Expression
+{
+    public Expression Target { get; } = target;
+
+    public Expression Default { get; } = @default;
+
+    public override IEnumerable<Node?> Children() => [Target, Default];
+}

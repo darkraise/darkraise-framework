@@ -1,0 +1,371 @@
+namespace Darkraise.Scripting.Parsing;
+
+/// <summary>
+/// A recursive-descent parser for the plan's ECMAScript 2020 subset (D9): scripts, not modules; no generators,
+/// <c>with</c>, tagged templates, class fields or the syntax after ES2020. It stops at the first error.
+/// </summary>
+/// <remarks>
+/// Binary operators are read by precedence climbing, so one nesting level costs a handful of frames. Every recursive
+/// entry counts against <see cref="ScriptLimits.MaxNesting"/>, and every node's height is checked against the same
+/// cap, so the parser and every later walk over the tree stay within a bounded stack.
+/// </remarks>
+internal sealed partial class Parser
+{
+    private readonly string _source;
+    private readonly Lexer _lexer;
+    private readonly ScriptLimits _limits;
+    private readonly HashSet<Node> _parenthesized = new(ReferenceEqualityComparer.Instance);
+    private Token _token;
+    private Token _previous;
+    private int _depth;
+    private Scope _scope = null!;
+    private FunctionState _function;
+    private bool _allowIn = true;
+
+    // The first `{a = 1}` shorthand initializer not yet taken into a pattern, or -1.
+    private int _shorthandAssign = -1;
+
+    // The labels that apply to the statement being read, when it follows them directly.
+    private List<Label>? _labelChain;
+
+    private Parser(string source, ScriptLimits limits, CancellationToken cancellationToken)
+    {
+        _source = source;
+        _limits = limits;
+        _lexer = new Lexer(source, cancellationToken);
+    }
+
+    private sealed class Label(string name)
+    {
+        public string Name { get; } = name;
+
+        public bool IsLoop { get; set; }
+    }
+
+    // What the code being read may contain; saved and replaced at each function.
+    private struct FunctionState
+    {
+        public FunctionNode? Function;
+        public bool Strict;
+        public bool InAsync;
+        public bool AllowSuperProperty;
+        public bool AllowSuperCall;
+        public bool AllowNewTarget;
+        public bool InIteration;
+        public bool InSwitch;
+        public List<Label>? Labels;
+    }
+
+    public static ScriptProgram Parse(string source, ScriptLimits limits, CancellationToken cancellationToken)
+    {
+        var parser = new Parser(source, limits, cancellationToken);
+        ScriptProgram program = parser.ParseProgram();
+        ScopeResolver.Resolve(program);
+        return program;
+    }
+
+    private ScriptProgram ParseProgram()
+    {
+        _scope = new Scope(ScopeKind.Program, null, null);
+        Next();
+        List<Statement> body = [];
+        ParseDirectivesAndBody(body, TokenKind.EndOfInput, onStrict: null);
+        var program = new ScriptProgram(body, _function.Strict, _scope);
+        program.Start = 0;
+        program.Line = 1;
+        program.Column = 1;
+        program.End = _source.Length;
+        SetHeight(program);
+        return program;
+    }
+
+    // The statements of a program or function body up to `end`, reading its directive prologue: "use strict" makes
+    // the rest strict, and onStrict re-checks what was read before it.
+    private void ParseDirectivesAndBody(List<Statement> body, TokenKind end, Action<int>? onStrict)
+    {
+        bool prologue = true;
+        int octalDirective = -1;
+        while (_token.Kind != end)
+        {
+            if (_token.Kind == TokenKind.EndOfInput)
+                throw Unexpected(_token);
+            Token first = _token;
+            Statement statement = ParseStatementListItem();
+            body.Add(statement);
+            if (!prologue)
+                continue;
+            if (
+                statement is ExpressionStatement { Expression: StringLiteral literal }
+                && first.Kind == TokenKind.String
+                && !_parenthesized.Contains(literal)
+                && literal.End == first.End
+            )
+            {
+                if (first.LegacyOctal && octalDirective < 0)
+                    octalDirective = first.Start;
+                string raw = _source[(first.Start + 1)..(first.End - 1)];
+                if (raw == "use strict" && !_function.Strict)
+                {
+                    if (octalDirective >= 0)
+                        throw Error("Octal escape sequences are not allowed in strict mode.", octalDirective);
+                    _function.Strict = true;
+                    onStrict?.Invoke(first.Start);
+                }
+            }
+            else
+                prologue = false;
+        }
+    }
+
+    // Tokens.
+
+    private void Next()
+    {
+        _previous = _token;
+        _token = _lexer.Next();
+    }
+
+    private Token PeekToken()
+    {
+        Lexer.State state = _lexer.Save();
+        Token next = _lexer.Next();
+        _lexer.Restore(state);
+        return next;
+    }
+
+    private void Expect(TokenKind kind)
+    {
+        if (_token.Kind != kind)
+            throw Unexpected(_token);
+        Next();
+    }
+
+    private bool Eat(TokenKind kind)
+    {
+        if (_token.Kind != kind)
+            return false;
+        Next();
+        return true;
+    }
+
+    private bool IsContextual(string word) => _token.Kind == TokenKind.Identifier && !_token.Escaped && _token.Value == word;
+
+    // A statement ends at ";", or where automatic semicolon insertion puts one: before "}", at the end, or before a
+    // token on a new line.
+    private void ConsumeSemicolon()
+    {
+        if (Eat(TokenKind.Semicolon))
+            return;
+        if (_token.Kind is TokenKind.RightBrace or TokenKind.EndOfInput || _token.NewlineBefore)
+            return;
+        throw Unexpected(_token);
+    }
+
+    private bool CanInsertSemicolon() =>
+        _token.Kind is TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfInput || _token.NewlineBefore;
+
+    // Nesting.
+
+    private void Enter()
+    {
+        if (++_depth > _limits.MaxNesting)
+            throw NestingError(_token.Start);
+    }
+
+    private void Leave() => _depth--;
+
+    private T Finish<T>(T node, in Token start)
+        where T : Node
+    {
+        node.Start = start.Start;
+        node.Line = start.Line;
+        node.Column = start.Column;
+        node.End = Math.Max(_previous.End, start.End);
+        SetHeight(node);
+        return node;
+    }
+
+    // A node made from another, as a pattern is from the expression it was read as.
+    private T FinishLike<T>(T node, Node like)
+        where T : Node
+    {
+        node.Start = like.Start;
+        node.Line = like.Line;
+        node.Column = like.Column;
+        node.End = like.End;
+        SetHeight(node);
+        return node;
+    }
+
+    private void SetHeight(Node node)
+    {
+        int height = 0;
+        foreach (Node? child in node.Children())
+        {
+            if (child is not null && child.Height > height)
+                height = child.Height;
+        }
+        node.Height = height + 1;
+        if (node.Height > _limits.MaxNesting)
+            throw NestingError(node.Start);
+    }
+
+    // Errors.
+
+    private ScriptSyntaxException Error(string message, int offset) => _lexer.Error(message, offset);
+
+    private static ScriptSyntaxException Error(string message, Node node) =>
+        new(ScriptErrorKind.Syntax, message, node.Line, node.Column);
+
+    private ScriptSyntaxException NestingError(int offset)
+    {
+        (int line, int column) = _lexer.PositionOf(offset);
+        return new ScriptSyntaxException(
+            ScriptErrorKind.Limit,
+            $"The script nests deeper than {_limits.MaxNesting} levels",
+            line,
+            column
+        );
+    }
+
+    // V8's wording for the token the grammar did not expect.
+    private ScriptSyntaxException Unexpected(in Token token)
+    {
+        string message = token.Kind switch
+        {
+            TokenKind.EndOfInput => "Unexpected end of input",
+            TokenKind.Identifier when _function.Strict && IsStrictReserved(token.Value!) =>
+                "Unexpected strict mode reserved word",
+            TokenKind.Identifier => $"Unexpected identifier '{token.Value}'",
+            TokenKind.Number => "Unexpected number",
+            TokenKind.String => "Unexpected string",
+            TokenKind.Template => "Unexpected template string",
+            TokenKind.Enum => "Unexpected reserved word",
+            _ => $"Unexpected token '{Text(token)}'",
+        };
+        return Error(message, token.Start);
+    }
+
+    private string Text(in Token token)
+    {
+        int length = Math.Min(token.End - token.Start, 40);
+        return _source.Substring(token.Start, length);
+    }
+
+    private static bool IsStrictReserved(string name) =>
+        name is "implements" or "interface" or "let" or "package" or "private" or "protected" or "public" or "static" or "yield";
+
+    // Scopes and declarations.
+
+    private Scope PushScope(ScopeKind kind)
+    {
+        _scope = new Scope(kind, _scope, _function.Function);
+        return _scope;
+    }
+
+    private void PopScope(Scope scope) => _scope = scope.Parent!;
+
+    // A var declaration, or a function declaration at a function's or the program's top level, hoists to the var
+    // scope; it may not pass a lexical declaration of the same name on its way.
+    private Binding DeclareVar(string name, BindingKind kind, Node at)
+    {
+        Scope scope = _scope;
+        while (!scope.IsVarScope)
+        {
+            Binding? found = scope.Find(name);
+            // Annex B: `catch (e) { var e; }` is allowed when the parameter is a plain identifier.
+            if (found is not null && !(found.Kind == BindingKind.CatchParameter && scope.SimpleCatchParameter))
+                throw Error($"Identifier '{name}' has already been declared", at);
+            scope.AddVarName(name);
+            scope = scope.Parent!;
+        }
+        scope.AddVarName(name);
+        Binding? existing = scope.Find(name);
+        if (existing is null)
+            return scope.Add(name, kind);
+        if (existing.IsLexical)
+            throw Error($"Identifier '{name}' has already been declared", at);
+        if (kind == BindingKind.Function && existing.Kind == BindingKind.Var)
+            existing.Kind = BindingKind.Function;
+        return existing;
+    }
+
+    private Binding DeclareLexical(string name, BindingKind kind, Node at)
+    {
+        if (name == "let" && kind is BindingKind.Let or BindingKind.Const or BindingKind.Class)
+            throw Error("let is disallowed as a lexically bound name", at);
+        Binding? existing = _scope.Find(name);
+        if (existing is not null)
+        {
+            // Annex B: sloppy blocks may declare a function twice.
+            bool sloppyFunctions =
+                !_function.Strict && kind == BindingKind.Function && existing.Kind == BindingKind.Function && !_scope.IsVarScope;
+            if (!sloppyFunctions)
+                throw Error($"Identifier '{name}' has already been declared", at);
+            return existing;
+        }
+        if (_scope.HasVarName(name))
+            throw Error($"Identifier '{name}' has already been declared", at);
+        return _scope.Add(name, kind);
+    }
+
+    // Declares every identifier of a binding pattern.
+    private void DeclarePattern(Expression pattern, BindingKind kind)
+    {
+        switch (pattern)
+        {
+            case Identifier identifier:
+                if (kind is BindingKind.Var)
+                    DeclareVar(identifier.Name, kind, identifier);
+                else
+                    DeclareLexical(identifier.Name, kind, identifier);
+                break;
+            case AssignmentPattern assignment:
+                DeclarePattern(assignment.Target, kind);
+                break;
+            case ArrayPattern array:
+                foreach (Expression? element in array.Elements)
+                {
+                    if (element is not null)
+                        DeclarePattern(element, kind);
+                }
+                if (array.Rest is not null)
+                    DeclarePattern(array.Rest, kind);
+                break;
+            case ObjectPattern obj:
+                foreach (PatternProperty property in obj.Properties)
+                    DeclarePattern(property.Value, kind);
+                if (obj.Rest is not null)
+                    DeclarePattern(obj.Rest, kind);
+                break;
+        }
+    }
+
+    private static void CollectNames(Expression pattern, List<Identifier> names)
+    {
+        switch (pattern)
+        {
+            case Identifier identifier:
+                names.Add(identifier);
+                break;
+            case AssignmentPattern assignment:
+                CollectNames(assignment.Target, names);
+                break;
+            case ArrayPattern array:
+                foreach (Expression? element in array.Elements)
+                {
+                    if (element is not null)
+                        CollectNames(element, names);
+                }
+                if (array.Rest is not null)
+                    CollectNames(array.Rest, names);
+                break;
+            case ObjectPattern obj:
+                foreach (PatternProperty property in obj.Properties)
+                    CollectNames(property.Value, names);
+                if (obj.Rest is not null)
+                    CollectNames(obj.Rest, names);
+                break;
+        }
+    }
+}
