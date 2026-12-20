@@ -36,14 +36,12 @@ internal sealed class OsFileSystem : SqliteFileSystem
 
     public override bool Exists(string path) => File.Exists(path);
 
-    // Only stat: no open, so a FIFO cannot block and a device is never touched. On Windows a UNC or device name
-    // (\\server\share, \\?\, \\.\) is not looked at, since resolving it would reach another machine over SMB.
+    // Only stat: no open, so a FIFO cannot block and a device is never touched. On Windows only a name whose full path
+    // lies on a local drive (X:\..., no further colon, so no stream syntax) is looked at: a UNC or device name in any
+    // spelling would reach another machine over SMB.
     public override bool SuperJournalPresent(string name)
     {
-        if (
-            OperatingSystem.IsWindows()
-            && (name.StartsWith(@"\\", StringComparison.Ordinal) || name.StartsWith("//", StringComparison.Ordinal))
-        )
+        if (OperatingSystem.IsWindows() && !IsLocalDrivePath(name))
             return true;
         try
         {
@@ -99,6 +97,20 @@ internal sealed class OsFileSystem : SqliteFileSystem
     {
         File.Delete(path);
         return true;
+    }
+
+    private static bool IsLocalDrivePath(string name)
+    {
+        string full;
+        try
+        {
+            full = Path.GetFullPath(name);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+        return full.Length >= 3 && char.IsAsciiLetter(full[0]) && full[1] == ':' && full[2] == '\\' && full.IndexOf(':', 2) < 0;
     }
 
     // Walks the path from its root and replaces each component that is a link by its final target, itself resolved,

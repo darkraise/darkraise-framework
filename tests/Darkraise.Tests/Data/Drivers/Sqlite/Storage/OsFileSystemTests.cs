@@ -122,7 +122,19 @@ public sealed class OsFileSystemTests : IDisposable
             Assert.True(OsFileSystem.Instance.SuperJournalPresent(full));
             Assert.True(OsFileSystem.Instance.SuperJournalPresent(folder));
             if (OperatingSystem.IsWindows())
-                Assert.True(OsFileSystem.Instance.SuperJournalPresent(@"\\unreachable.invalid\share\super"));
+            {
+                foreach (
+                    string remote in new[]
+                    {
+                        @"\\unreachable.invalid\share\super",
+                        @"\/unreachable.invalid/share/super",
+                        @"/\unreachable.invalid\share\super",
+                        @"\\?\UNC\unreachable.invalid\share\super",
+                        empty + ":stream",
+                    }
+                )
+                    Assert.True(OsFileSystem.Instance.SuperJournalPresent(remote), remote);
+            }
         }
         finally
         {
