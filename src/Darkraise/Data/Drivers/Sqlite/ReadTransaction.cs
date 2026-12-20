@@ -5,7 +5,7 @@ namespace Darkraise.Data.Drivers.Sqlite;
 
 // A read of the committed database; in rollback mode a commit or spill waits for it to end (D8).
 [Experimental("DRDATA001")]
-internal sealed class ReadTransaction : IDisposable
+internal sealed class ReadTransaction : IDisposable, IPageSource
 {
     private readonly SqliteEngine _engine;
     private int _ended;
@@ -17,6 +17,12 @@ internal sealed class ReadTransaction : IDisposable
     public DatabaseHeader Header => _engine.Store.Header;
 
     public uint PageCount => _engine.Store.PageCount;
+
+    public int UsableSize => _engine.Store.UsableSize;
+
+    public DatabaseLimits Limits => _engine.Store.Limits;
+
+    public uint LockBytePage => _engine.Store.LockBytePage;
 
     public ValueTask<byte[]> GetPageAsync(uint number, CancellationToken cancellationToken)
     {

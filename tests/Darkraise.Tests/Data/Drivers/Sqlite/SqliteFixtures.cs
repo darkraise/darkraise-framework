@@ -107,7 +107,15 @@ internal static class SqliteFixtures
     public static bool HasJournal(string name) => File.Exists(VerificationAssets.Path("sqlite/" + name + "-journal"));
 
     // Every row of a tree in order, each as its values in fixtures.json's form; a table's rows start with the rowid.
-    public static async Task<List<List<string>>> ReadTreeAsync(PageStore store, uint root, int? rowidAlias = null)
+    public static Task<List<List<string>>> ReadTreeAsync(PageStore store, uint root, int? rowidAlias = null) =>
+        ReadTreeAsync(store, root, store.Header.TextEncoding, rowidAlias);
+
+    public static async Task<List<List<string>>> ReadTreeAsync(
+        IPageSource store,
+        uint root,
+        SqliteTextEncoding encoding,
+        int? rowidAlias = null
+    )
     {
         var rows = new List<List<string>>();
         BTreeCursor cursor = await BTreeCursor.OpenAsync(store, root, CancellationToken.None);
@@ -130,7 +138,7 @@ internal static class SqliteFixtures
                 }
                 else
                 {
-                    row.Add(Value(record, i, store.Header.TextEncoding));
+                    row.Add(Value(record, i, encoding));
                 }
             }
             rows.Add(row);

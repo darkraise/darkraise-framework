@@ -9,7 +9,7 @@ namespace Darkraise.Data.Drivers.Sqlite;
 // back from its journal; a failure at the commit point reports the outcome unknown; a rollback that fails, a commit
 // point that fails and a lost lock leave the engine refusing every call, writing nothing more.
 [Experimental("DRDATA001")]
-internal sealed class WriteTransaction : IAsyncDisposable
+internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
 {
     private readonly SqliteEngine _engine;
     private readonly PageWriter _writer;
@@ -35,6 +35,12 @@ internal sealed class WriteTransaction : IAsyncDisposable
     public int PageSize => _writer.PageSize;
 
     public bool IsRollbackOnly => _state == State.RollbackOnly;
+
+    public int UsableSize => _engine.Store.UsableSize;
+
+    public DatabaseLimits Limits => _engine.Store.Limits;
+
+    public uint LockBytePage => _engine.Store.LockBytePage;
 
     public ValueTask<byte[]> GetPageAsync(uint number, CancellationToken cancellationToken)
     {
@@ -66,6 +72,22 @@ internal sealed class WriteTransaction : IAsyncDisposable
                 cancellationToken
             )
             .ConfigureAwait(false);
+    }
+
+    // One change of the trees (an insert, a delete, a tree created or dropped), then a spill point. A failure or a
+    // cancellation inside it leaves the transaction rollback-only (D13), since a tree may be half changed.
+    public async ValueTask ChangeAsync(Func<CancellationToken, ValueTask> change, CancellationToken cancellationToken)
+    {
+        await MutateAsync(
+                async token =>
+                {
+                    await change(token).ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        await SpillIfNeededAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public void Savepoint(string name)

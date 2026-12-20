@@ -91,7 +91,7 @@ Delivers: asked 1 (atomic commit, D5, D6, D8 rollback half, D13) · Changes: `Sq
 - `fuzz.data-sqlite-journal` with journal images.
 - Check: `tools/test.sh --project core "FullyQualifiedName~Darkraise.Tests.Data.Drivers.Sqlite.Pager"`
 
-### Phase 4: writing B-trees
+### Phase 4: writing B-trees (building from cee36f9)
 Delivers: asked 1 (B-trees, record format, D14's measurement) · Changes: `Sqlite/BTree`, `Sqlite/Records` (writer, comparer), `Sqlite/Freelist`
 - Insert and delete in table and index trees with D9's balancing, deletion down to an empty tree, overflow chains written and freed, freelist reuse and growth, the lock-byte page skipped (moved offset in tests; a sparse file past 1 GiB against the reference), tree creation and drop, header fields; the read-write mode of `fuzz.data-sqlite-file`.
 - Reference round trip: the engine writes `sqlite_schema` rows holding the test's `CREATE` text and the trees they name; `sqlite3` runs `PRAGMA integrity_check` and reads the rows back; `sqlite3` then writes to the file and the engine reads that.

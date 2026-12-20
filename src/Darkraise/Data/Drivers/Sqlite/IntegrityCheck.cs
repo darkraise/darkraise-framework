@@ -18,17 +18,20 @@ internal static class IntegrityCheck
     public const int MaxProblems = 100;
 
     public static async ValueTask<IntegrityReport> RunAsync(
-        PageStore store,
+        IPageSource store,
         IReadOnlyDictionary<string, IndexShape> shapes,
         CancellationToken cancellationToken
     )
     {
-        var run = new Run(store, shapes);
+        if (store.PageCount == 0)
+            return new IntegrityReport([], []);
+        DatabaseHeader header = DatabaseHeader.Parse(await store.GetPageAsync(1, cancellationToken).ConfigureAwait(false));
+        var run = new Run(store, header, shapes);
         await run.ExecuteAsync(cancellationToken).ConfigureAwait(false);
         return new IntegrityReport(run.Problems, run.Unchecked);
     }
 
-    private sealed class Run(PageStore store, IReadOnlyDictionary<string, IndexShape> shapes)
+    private sealed class Run(IPageSource store, DatabaseHeader header, IReadOnlyDictionary<string, IndexShape> shapes)
     {
         private readonly BitArray _used = new(checked((int)store.PageCount + 1));
         private readonly int _usable = store.UsableSize;
@@ -39,9 +42,7 @@ internal static class IntegrityCheck
 
         public async ValueTask ExecuteAsync(CancellationToken cancellationToken)
         {
-            if (store.PageCount == 0)
-                return;
-            if (store.Header.IsAutoVacuum)
+            if (header.IsAutoVacuum)
             {
                 for (uint page = 2; page <= store.PageCount; page++)
                 {
@@ -70,7 +71,7 @@ internal static class IntegrityCheck
 
         private async ValueTask CheckFreelistAsync(CancellationToken cancellationToken)
         {
-            uint trunk = store.Header.FirstFreelistTrunk;
+            uint trunk = header.FirstFreelistTrunk;
             long count = 0;
             int maxLeaves = _usable / 4 - 2;
             while (trunk != 0 && Mark(trunk, "the freelist"))
@@ -87,8 +88,8 @@ internal static class IntegrityCheck
                 count += 1 + leaves;
                 trunk = BinaryPrimitives.ReadUInt32BigEndian(data);
             }
-            if (count != store.Header.FreelistCount)
-                Problem($"the freelist holds {count} pages but the header says {store.Header.FreelistCount}");
+            if (count != header.FreelistCount)
+                Problem($"the freelist holds {count} pages but the header says {header.FreelistCount}");
         }
 
         private async ValueTask<List<(string Name, uint Root)>> ReadSchemaAsync(CancellationToken cancellationToken)
@@ -126,7 +127,7 @@ internal static class IntegrityCheck
         }
 
         private string Decode(ReadOnlySpan<byte> text) =>
-            store.Header.TextEncoding switch
+            header.TextEncoding switch
             {
                 SqliteTextEncoding.Utf16Le => Encoding.Unicode.GetString(text),
                 SqliteTextEncoding.Utf16Be => Encoding.BigEndianUnicode.GetString(text),
@@ -239,7 +240,7 @@ internal static class IntegrityCheck
             {
                 if (tree.Previous is { } previous)
                 {
-                    int order = RecordComparer.Compare(previous, record, shape, store.Header.TextEncoding);
+                    int order = RecordComparer.Compare(previous, record, shape, header.TextEncoding);
                     if (order > 0 || order == 0 && previous.Count >= record.Count)
                         Problem($"{tree.Name}: an entry on page {page.Number} is out of order");
                 }

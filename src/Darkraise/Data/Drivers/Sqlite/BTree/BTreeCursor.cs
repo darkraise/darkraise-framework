@@ -13,14 +13,14 @@ internal sealed class BTreeCursor
 {
     public const int MaxDepth = 20;
 
-    private readonly PageStore _store;
+    private readonly IPageSource _store;
     private readonly BTreePage[] _pages = new BTreePage[MaxDepth];
     private readonly int[] _indexes = new int[MaxDepth];
     private int _depth = -1;
     private long _entered;
     private bool _forward = true;
 
-    private BTreeCursor(PageStore store, uint rootPage, bool isTable)
+    private BTreeCursor(IPageSource store, uint rootPage, bool isTable)
     {
         _store = store;
         RootPage = rootPage;
@@ -52,7 +52,7 @@ internal sealed class BTreeCursor
         }
     }
 
-    public static async ValueTask<BTreeCursor> OpenAsync(PageStore store, uint rootPage, CancellationToken cancellationToken)
+    public static async ValueTask<BTreeCursor> OpenAsync(IPageSource store, uint rootPage, CancellationToken cancellationToken)
     {
         BTreePage root = await LoadAsync(store, rootPage, cancellationToken).ConfigureAwait(false);
         return new BTreeCursor(store, rootPage, root.IsTable);
@@ -138,6 +138,80 @@ internal sealed class BTreeCursor
     {
         if (!IsTable)
             throw new InvalidOperationException("A rowid seek needs a table cursor.");
+        await DescendToRowidAsync(rowid, cancellationToken).ConfigureAwait(false);
+        return await SettleAfterSeekAsync(_indexes[_depth], cancellationToken).ConfigureAwait(false) && Rowid == rowid;
+    }
+
+    // Inserts a table row, or replaces the row of the same rowid, through the write transaction the cursor reads;
+    // the cursor rests on no entry afterwards. A failure inside leaves the transaction rollback-only (D13).
+    public async ValueTask InsertAsync(long rowid, byte[] record, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (!IsTable)
+            throw new InvalidOperationException("A rowid insert needs a table cursor.");
+        WriteTransaction transaction = Writable();
+        _depth = -1;
+        await transaction
+            .ChangeAsync(token => InsertRowAsync(transaction, rowid, record, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async ValueTask InsertRowAsync(
+        WriteTransaction transaction,
+        long rowid,
+        byte[] record,
+        CancellationToken cancellationToken
+    )
+    {
+        byte[] cell = await Cells.TableLeafAsync(transaction, rowid, record, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await DescendToRowidAsync(rowid, cancellationToken).ConfigureAwait(false);
+            int index = _indexes[_depth];
+            BTreePage leaf = _pages[_depth];
+            if (index < leaf.CellCount && leaf.ReadCell(index).Rowid == rowid)
+            {
+                await Overflow.FreeAsync(transaction, leaf.ReadCell(index), cancellationToken).ConfigureAwait(false);
+                var editor = await EditAsync(transaction, cancellationToken).ConfigureAwait(false);
+                editor.Drop(index);
+            }
+            await InsertCellAsync(transaction, index, cell, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _depth = -1;
+        }
+    }
+
+    // Places the cell on the page the cursor rests on, at the index.
+    private async ValueTask InsertCellAsync(
+        WriteTransaction transaction,
+        int index,
+        byte[] cell,
+        CancellationToken cancellationToken
+    )
+    {
+        PageEditor editor = await EditAsync(transaction, cancellationToken).ConfigureAwait(false);
+        if (!editor.TryInsert(index, cell))
+            throw new NotSupportedException("A full page needs balancing, which is not written yet.");
+    }
+
+    // The page the cursor rests on made writable, in place of the copy it read.
+    private async ValueTask<PageEditor> EditAsync(WriteTransaction transaction, CancellationToken cancellationToken)
+    {
+        uint number = _pages[_depth].Number;
+        byte[] data = await transaction.GetWritablePageAsync(number, cancellationToken).ConfigureAwait(false);
+        _pages[_depth] = BTreePage.Parse(number, data, _store.UsableSize);
+        return new PageEditor(_pages[_depth]);
+    }
+
+    private WriteTransaction Writable() =>
+        _store as WriteTransaction ?? throw new InvalidOperationException("The cursor does not read a write transaction.");
+
+    // Descends to the leaf where the rowid is or would be; the leaf's index is the first cell not below it, which may be
+    // past the last cell.
+    private async ValueTask DescendToRowidAsync(long rowid, CancellationToken cancellationToken)
+    {
         await ResetAsync(forward: true, cancellationToken).ConfigureAwait(false);
         while (true)
         {
@@ -152,9 +226,9 @@ internal sealed class BTreeCursor
                 else
                     high = middle;
             }
-            if (page.IsLeaf)
-                return await SettleAfterSeekAsync(low, cancellationToken).ConfigureAwait(false) && Rowid == rowid;
             _indexes[_depth] = low;
+            if (page.IsLeaf)
+                return;
             await PushAsync(page.Child(low), cancellationToken).ConfigureAwait(false);
         }
     }
@@ -213,7 +287,7 @@ internal sealed class BTreeCursor
         return RecordView.Parse(payload, _store.Limits);
     }
 
-    private static async ValueTask<BTreePage> LoadAsync(PageStore store, uint number, CancellationToken cancellationToken)
+    private static async ValueTask<BTreePage> LoadAsync(IPageSource store, uint number, CancellationToken cancellationToken)
     {
         byte[] data = await store.GetPageAsync(number, cancellationToken).ConfigureAwait(false);
         return BTreePage.Parse(number, data, store.UsableSize);

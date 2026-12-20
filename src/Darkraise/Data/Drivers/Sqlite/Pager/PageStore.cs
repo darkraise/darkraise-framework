@@ -7,7 +7,7 @@ namespace Darkraise.Data.Drivers.Sqlite.Pager;
 // is never changed afterwards: a write transaction (PageWriter) changes copies and Commit puts them in place. An empty
 // file is a database with no pages whose page 1 exists only in memory, as SQLite treats it until the first commit.
 [Experimental("DRDATA001")]
-internal sealed class PageStore
+internal sealed class PageStore : IPageSource
 {
     private readonly SqliteFile _file;
     private readonly PageCache _cache;

@@ -12,7 +12,7 @@ internal static class Payload
         cell.HasOverflow ? (cell.PayloadSize - cell.LocalSize + usableSize - 5) / (usableSize - 4) : 0;
 
     public static async ValueTask<byte[]> ReadAsync(
-        PageStore store,
+        IPageSource store,
         BTreePage page,
         Cell cell,
         CancellationToken cancellationToken
