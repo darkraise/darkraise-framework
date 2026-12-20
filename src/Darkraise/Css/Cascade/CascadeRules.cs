@@ -39,6 +39,17 @@ internal sealed class DeclarationBlock(IReadOnlyList<CascadeDeclaration> items)
     internal bool HasImportant { get; } = items.Any(d => d.Important);
 
     internal bool HasNormal { get; } = items.Any(d => !d.Important);
+
+    // Whether a declaration sets content, itself, through all, or once its var() is substituted.
+    internal bool SetsContent { get; } =
+        items.Any(d =>
+            d.Parsed.Status switch
+            {
+                CssDeclarationStatus.Valid => d.Parsed.Values.Any(v => v.Property.Name == "content"),
+                CssDeclarationStatus.NeedsSubstitution => d.Parsed.Property!.Longhands.Any(l => l.Name == "content"),
+                _ => false,
+            }
+        );
 }
 
 /// <summary>One complex selector of a style rule with its block: a rule of several selectors is several of these.</summary>
@@ -110,6 +121,7 @@ internal sealed class CascadeRuleSet
     private readonly Dictionary<string, List<CascadeRule>> _byType = new(StringComparer.Ordinal);
     private readonly List<CascadeRule> _universal = [];
     private readonly Dictionary<CssPseudoElement, List<CascadeRule>> _pseudo = [];
+    private readonly Dictionary<CssPseudoElement, List<CascadeRule>> _pseudoContent = [];
     private readonly Dictionary<string, CssKeyframes> _keyframes = new(StringComparer.Ordinal);
     private readonly List<CssFontFace> _fontFaces = [];
     private int _order;
@@ -167,6 +179,10 @@ internal sealed class CascadeRuleSet
     internal IReadOnlyList<CascadeRule> PseudoRules(CssPseudoElement pseudo) =>
         _pseudo.TryGetValue(pseudo, out List<CascadeRule>? rules) ? rules : [];
 
+    // The rules of a pseudo-element that set content.
+    internal IReadOnlyList<CascadeRule> PseudoContentRules(CssPseudoElement pseudo) =>
+        _pseudoContent.TryGetValue(pseudo, out List<CascadeRule>? rules) ? rules : [];
+
     private void AddClasses(string classes, List<CascadeRule> into)
     {
         // A class written twice adds its rules once; the set holds buckets, so its size is bounded by the sheets.
@@ -202,6 +218,8 @@ internal sealed class CascadeRuleSet
             if (!_pseudo.TryGetValue(selector.PseudoElement, out List<CascadeRule>? list))
                 _pseudo[selector.PseudoElement] = list = [];
             list.Add(rule);
+            if (block.SetsContent)
+                Bucket(_pseudoContent, selector.PseudoElement).Add(rule);
             return;
         }
         SimpleSelector[] last = selector.Compounds[^1];
@@ -215,7 +233,8 @@ internal sealed class CascadeRuleSet
             _universal.Add(rule);
     }
 
-    private static List<CascadeRule> Bucket(Dictionary<string, List<CascadeRule>> buckets, string key)
+    private static List<CascadeRule> Bucket<TKey>(Dictionary<TKey, List<CascadeRule>> buckets, TKey key)
+        where TKey : notnull
     {
         if (!buckets.TryGetValue(key, out List<CascadeRule>? list))
             buckets[key] = list = [];

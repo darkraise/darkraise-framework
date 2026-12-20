@@ -190,6 +190,30 @@ public sealed class StyleEngine : IDisposable
     internal ComputedStyle? StyleOf(HtmlElement element) =>
         _styles.TryGetValue(element, out ElementStyle? data) ? data.Style : null;
 
+    // Whether the element's ::before or ::after can generate a box. Their content's initial normal computes to none and
+    // is not inherited, so one needs a matching rule that sets content, or a keyframe that may.
+    internal bool MayGenerateContent(HtmlElement element, CssPseudoElement pseudo)
+    {
+        Update();
+        if (_rules!.Keyframes.Count > 0)
+            return true;
+        IReadOnlyList<CascadeRule> rules = _rules.PseudoContentRules(pseudo);
+        if (rules.Count == 0)
+            return false;
+        SelectorMatcher.Enter();
+        try
+        {
+            foreach (CascadeRule rule in rules)
+                if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
+                    return true;
+        }
+        finally
+        {
+            SelectorMatcher.Exit();
+        }
+        return false;
+    }
+
     /// <summary>Stops following the document's changes.</summary>
     public void Dispose()
     {

@@ -23,11 +23,13 @@ public sealed class WebLayoutBudgetTests
         HtmlDocument document = HtmlDocument.Parse(
             File.ReadAllText(RepositoryFiles.Path("tests/assets/verification/webview/pages/dense-2000.html"))
         );
-        // The first pass adds the box font's sheet and warms the code up.
+        // The first pass adds the box font's sheet. The untimed passes take the code past the JIT's tiering (30 calls, then
+        // a background recompile), so that the timed ones measure optimized code, as the NativeAOT viewer runs.
         _ = WebUnitLayout.LoadDocument(document);
         ITextMeasurer measurer = WebUnitLayout.Measurer();
+        const int WarmUp = 40;
         var runs = new List<double>();
-        for (int run = 0; run < 12; run++)
+        for (int run = 0; run < WarmUp + 10; run++)
         {
             long start = Stopwatch.GetTimestamp();
             using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 1280, ViewportHeight = 800 });
@@ -35,7 +37,7 @@ public sealed class WebLayoutBudgetTests
             runs.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }
 
-        double median = runs.Skip(2).Order().ElementAt(5);
+        double median = runs.Skip(WarmUp).Order().ElementAt(5);
         Assert.True(
             median <= 30,
             $"median {median:F1} ms; runs {string.Join(", ", runs.Select(r => r.ToString("F1", CultureInfo.InvariantCulture)))}"

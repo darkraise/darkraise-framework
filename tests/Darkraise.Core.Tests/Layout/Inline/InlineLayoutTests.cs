@@ -130,6 +130,19 @@ public sealed class InlineLayoutTests
         Assert.Equal(16, BoxOf(layout, document.GetElementById("c")!).Height);
     }
 
+    // A ::before or ::after has a box only where a rule that sets content matches it, through var() too.
+    [Fact]
+    public void Generated_content_needs_a_rule_that_sets_content()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>*::before,*::after{box-sizing:border-box} .v{--t:'ab'} .v::before{content:var(--t)} .n::after{color:red}</style>"
+                + "<body style='margin:0'><div id=v class=v></div><div id=n class=n></div>"
+        );
+        LayoutBox generated = Assert.Single(BoxOf(layout, document.GetElementById("v")!).Children);
+        Assert.Equal("ab", Assert.Single(generated.Children).Text);
+        Assert.Empty(BoxOf(layout, document.GetElementById("n")!).Children);
+    }
+
     // Chrome: the items at x 0 and 26 with their 10 px gap, the cells at 0 and 16.
     [Theory]
     [InlineData("display:flex;gap:10px", "", 26)]

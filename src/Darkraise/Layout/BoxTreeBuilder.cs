@@ -11,8 +11,6 @@ namespace Darkraise.Layout;
 /// <summary>Builds the box tree of a styled document (CSS Display 3 §2, CSS 2.1 §9.2).</summary>
 internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
 {
-    private readonly bool _hasBefore = styles.Rules.PseudoRules(CssPseudoElement.Before).Count > 0;
-    private readonly bool _hasAfter = styles.Rules.PseudoRules(CssPseudoElement.After).Count > 0;
     private readonly List<LayoutIssue> _issues = [];
 
     // The list-item counters in scope, innermost last; the first is the document's own.
@@ -77,7 +75,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         int depth
     )
     {
-        if (_hasBefore)
+        if (styles.MayGenerateContent(element, CssPseudoElement.Before))
             AddGenerated(element, "::before", into, decorations);
         for (HtmlNode? node = element.FirstChild; node is not null; node = node.NextSibling)
         {
@@ -101,7 +99,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
                     break;
             }
         }
-        if (_hasAfter)
+        if (styles.MayGenerateContent(element, CssPseudoElement.After))
             AddGenerated(element, "::after", into, decorations);
     }
 
