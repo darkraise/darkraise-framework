@@ -6,7 +6,7 @@
                                            or structure differ from fixtures.json, or the committed file's do
 
 --out DIR names another folder than the committed one. Writing the committed folder also writes the seeds of the
-data-sqlite-file fuzz target (fuzz/data-sqlite-file/seeds): selector byte 0, then a fixture under 300 KB. fixtures.json holds the SQLite version that wrote the files,
+data-sqlite-file and data-sqlite-journal fuzz targets (write_seeds). fixtures.json holds the SQLite version that wrote the files,
 what each covers, its structure (page size, page count, freelist count, encoding, reserved bytes, schema format,
 auto-vacuum, schema rows, whether a journal or WAL is beside it) and its rows, all read back by Python, never by the
 engine. A file with no schema yet has its text encoding unset (0), which SQLite reads as UTF-8. Bytes are not compared: they follow the SQLite build.
@@ -26,12 +26,14 @@ import random
 import shutil
 import sqlite3
 import struct
+import subprocess
 import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 FIXTURES = os.path.join(ROOT, "tests", "assets", "verification", "sqlite")
 SEEDS = os.path.join(ROOT, "tests", "assets", "verification", "fuzz", "data-sqlite-file", "seeds")
+JOURNAL_SEEDS = os.path.join(ROOT, "tests", "assets", "verification", "fuzz", "data-sqlite-journal", "seeds")
 SEED_MAX_BYTES = 300_000
 INLINE = 64
 
@@ -258,6 +260,160 @@ def build_empty(path):
     connection.close()
 
 
+JOURNAL_MAGIC = bytes.fromhex("d9d505f920a163d7")
+
+# Run in a child process, which os._exit ends in the middle of its last transaction, so the journal stays hot. argv:
+# the database, the journal mode, then each transaction's statements separated by ";"; every transaction but the last
+# commits.
+CRASH_SCRIPT = r"""
+import os, sqlite3, sys
+path, mode, transactions = sys.argv[1], sys.argv[2], sys.argv[3:]
+connection = sqlite3.connect(path, isolation_level=None)
+connection.execute("PRAGMA journal_mode=%s" % mode)
+connection.execute("PRAGMA cache_size=8")
+for number, statements in enumerate(transactions):
+    connection.execute("BEGIN")
+    for statement in statements.split(";"):
+        connection.execute(statement)
+    if number < len(transactions) - 1:
+        connection.execute("COMMIT")
+os._exit(0)
+"""
+
+
+def build_journal_base(path, rows=60):
+    """A 1,024-byte-page table, committed, for the journal fixtures to change."""
+    connection = connect(path, 1024)
+    connection.execute("CREATE TABLE t(id INTEGER PRIMARY KEY, n INTEGER, v BLOB)")
+    rng = random.Random(37)
+    connection.execute("BEGIN")
+    for i in range(rows):
+        connection.execute("INSERT INTO t(n, v) VALUES (?, ?)", (i, bytes(rng.randrange(256) for _ in range(120))))
+    connection.execute("COMMIT")
+    connection.close()
+
+
+def crash(path, mode, *transactions):
+    subprocess.run([sys.executable, "-c", CRASH_SCRIPT, path, mode, *transactions], check=True)
+    with open(path + "-journal", "rb") as handle:
+        if handle.read(1) in (b"", b"\0"):
+            raise SystemExit("%s: the crashed transaction left no hot journal" % path)
+
+
+def segments(path):
+    """The journal's segment headers that carry the magic, as (offset, record count)."""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    found, offset = [], 0
+    while offset + 28 <= len(data) and data[offset : offset + 8] == JOURNAL_MAGIC:
+        records, _, _, sector, page_size = struct.unpack_from(">IIIII", data, offset + 8)
+        found.append((offset, records))
+        offset = (offset + sector + records * (page_size + 8) + sector - 1) // sector * sector
+    return found
+
+
+def build_hot_spilled(path):
+    """A transaction that spilled pages into the database, ended by os._exit: a hot journal of several segments."""
+    build_journal_base(path)
+    crash(
+        path,
+        "DELETE",
+        "WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 200) "
+        "INSERT INTO t(n, v) SELECT i, zeroblob(300) FROM c;UPDATE t SET n = n + 1 WHERE id % 3 = 0",
+    )
+    if len(segments(path + "-journal")) < 2:
+        raise SystemExit("%s: the journal has fewer than two segments" % path)
+
+
+def build_stale_persist(path):
+    """A PERSIST transaction that rewrote every page committed, then a shorter one spilled and ended by os._exit: the
+    hot journal's segments lie over the start of the committed transaction's longer, stale ones."""
+    build_journal_base(path, rows=400)
+    crash(path, "PERSIST", "UPDATE t SET n = n + 1, v = zeroblob(130)", "UPDATE t SET n = n - 1 WHERE id <= 120")
+    if os.path.getsize(path + "-journal") <= sum(r for _, r in segments(path + "-journal")) * 1032 + 4096:
+        raise SystemExit("%s: the stale transaction's journal is not longer than the hot one" % path)
+
+
+def build_zero_length_journal(path):
+    """An empty journal beside the database: not hot."""
+    build_journal_base(path)
+    open(path + "-journal", "wb").close()
+
+
+def build_zeroed_header(path):
+    """A PERSIST journal left by a commit: its header zeroed, its records still there; not hot."""
+    build_journal_base(path)
+    connection = sqlite3.connect(path, isolation_level=None)
+    connection.execute("PRAGMA journal_mode=PERSIST")
+    connection.execute("UPDATE t SET n = -n")
+    connection.close()
+    with open(path + "-journal", "rb") as handle:
+        data = handle.read()
+    if len(data) <= 28 or any(data[:28]):
+        raise SystemExit("%s: the PERSIST journal's header is not zeroed" % path)
+
+
+def unfinalized(path):
+    """The database after a committed PERSIST transaction, with that transaction's journal header written back, as a
+    crash between the database's sync and the journal's finalization leaves them: rolling it back restores the state
+    before the transaction. The zeroed nonce is found from the first record's checksum."""
+    build_journal_base(path)
+    with sqlite3.connect(path) as probe:
+        before_pages = probe.execute("PRAGMA page_count").fetchone()[0]
+    connection = sqlite3.connect(path, isolation_level=None)
+    connection.execute("PRAGMA journal_mode=PERSIST")
+    connection.execute("UPDATE t SET n = n * 10, v = zeroblob(200) WHERE id <= 30")
+    connection.close()
+    with open(path + "-journal", "rb") as handle:
+        data = bytearray(handle.read())
+    page_size = 1024
+    record = page_size + 8
+    for sector in (4096, 512, 1024, 2048, 8192, 16384, 32768, 65536):
+        nonces = set()
+        count = (len(data) - sector) // record
+        for i in range(count):
+            at = sector + i * record
+            page = struct.unpack_from(">I", data, at)[0]
+            content = data[at + 4 : at + 4 + page_size]
+            checksum = struct.unpack_from(">I", data, at + 4 + page_size)[0]
+            if not 1 <= page <= before_pages:
+                nonces.add(None)
+                break
+            nonces.add((checksum - sum(content[j] for j in range(page_size - 200, 0, -200))) & 0xFFFFFFFF)
+        if count > 0 and len(nonces) == 1 and None not in nonces:
+            break
+    else:
+        raise SystemExit("%s: no sector size fits the PERSIST journal" % path)
+    data[:28] = JOURNAL_MAGIC + struct.pack(">IIIII", count, nonces.pop(), before_pages, sector, page_size)
+    return data, sector
+
+
+def super_journal_record(name, sector, offset):
+    """pager.c writeSuperJournal: page number PAGER_SJ_PGNO, the name, its length, its checksum and the magic, at the
+    sector after the records."""
+    raw = name.encode("utf-8")
+    start = (offset + sector - 1) // sector * sector
+    lock_page = 0x40000000 // 1024 + 1
+    body = struct.pack(">I", lock_page) + raw + struct.pack(">II", len(raw), sum(raw) & 0xFFFFFFFF) + JOURNAL_MAGIC
+    return start, body
+
+
+def build_super_journal(path, present):
+    """A hot journal naming a super-journal: rolled back when the super-journal exists and is not empty, finalized as
+    committed when it does not."""
+    data, sector = unfinalized(path)
+    name = os.path.basename(path) + "-super"
+    start, body = super_journal_record(name, sector, len(data))
+    data.extend(bytes(start - len(data)))
+    data.extend(body)
+    with open(path + "-journal", "wb") as handle:
+        handle.write(data)
+    if present:
+        # SQLite lists its child journals, each ending in a zero byte; an empty file reads as no super-journal.
+        with open(os.path.join(os.path.dirname(path), name), "wb") as handle:
+            handle.write(os.path.basename(path).encode("utf-8") + b"-journal\0")
+
+
 # name: (builder, what it covers, the shape of each index tree the engine is told, keyed by its sqlite_schema name, as
 # (collation, descending) per column; a WITHOUT ROWID table's tree goes by the table's name)
 FIXTURES_TABLE = {
@@ -275,7 +431,16 @@ FIXTURES_TABLE = {
     "auto-vacuum.db": (build_auto_vacuum, "full auto-vacuum with pointer-map pages", {}),
     "legacy-format.db": (build_legacy, "schema format 1: DESC ignored, no serial types 8 and 9", {"t_n": [("BINARY", False)]}),
     "empty.db": (build_empty, "no table: page 1 alone", {}),
+    "hot-spilled.db": (build_hot_spilled, "a hot journal of several segments from a spilled transaction ended by os._exit", {}),
+    "stale-persist.db": (build_stale_persist, "a hot PERSIST journal before a larger committed transaction's stale segments", {}),
+    "zero-length-journal.db": (build_zero_length_journal, "an empty journal: not hot", {}),
+    "zeroed-header-journal.db": (build_zeroed_header, "a PERSIST journal with its header zeroed: not hot", {}),
+    "super-journal-present.db": (lambda p: build_super_journal(p, True), "a hot journal naming a super-journal that exists: rolled back", {}),
+    "super-journal-missing.db": (lambda p: build_super_journal(p, False), "a hot journal naming a super-journal that is gone: finalized, not rolled back", {}),
 }
+
+# Files beside a fixture that its journal names, copied with it.
+COMPANIONS = {"super-journal-present.db": ["super-journal-present.db-super"]}
 
 # Fixtures whose index entries Python lists in B-tree order: index name -> (table, the ORDER BY giving that order)
 INDEX_ORDERS = {
@@ -330,8 +495,15 @@ def describe(path, index_orders=None):
                 has[key] = exists
             if exists:
                 shutil.copyfile(path + suffix, copy + suffix)
+        for companion in COMPANIONS.get(os.path.basename(path), []):
+            shutil.copyfile(os.path.join(os.path.dirname(path), companion), os.path.join(folder, companion))
         result = header(copy)
-        connection = sqlite3.connect("file:%s?mode=ro" % copy, uri=True, isolation_level=None)
+        # A hot journal is rolled back only through a writable connection, and a super-journal's name is relative to
+        # the working directory.
+        mode = "rw" if has["journal"] or has["wal"] else "ro"
+        cwd = os.getcwd()
+        os.chdir(folder)
+        connection = sqlite3.connect("file:%s?mode=%s" % (copy, mode), uri=True, isolation_level=None)
         connection.text_factory = lambda raw: raw.decode("utf-8", "surrogatepass")
         try:
             result["pageCount"] = connection.execute("PRAGMA page_count").fetchone()[0]
@@ -369,6 +541,7 @@ def describe(path, index_orders=None):
                 result["indexEntries"] = indexes
         finally:
             connection.close()
+            os.chdir(cwd)
         return result
     finally:
         shutil.rmtree(folder)
@@ -379,11 +552,13 @@ def write(out):
     entries = {}
     for name, (build, covers, shapes) in FIXTURES_TABLE.items():
         path = os.path.join(out, name)
-        for suffix in ("", "-journal", "-wal"):
-            if os.path.exists(path + suffix):
-                os.remove(path + suffix)
+        for stale in [path + suffix for suffix in ("", "-journal", "-wal")] + [os.path.join(out, c) for c in COMPANIONS.get(name, [])]:
+            if os.path.exists(stale):
+                os.remove(stale)
         build(path)
         entry = {"covers": covers}
+        if name in COMPANIONS:
+            entry["companions"] = COMPANIONS[name]
         if shapes:
             entry["indexShapes"] = {index: [{"collation": c, "descending": d} for c, d in shape] for index, shape in shapes.items()}
         entry.update(describe(path, INDEX_ORDERS.get(name)))
@@ -420,7 +595,7 @@ def dump(document):
 
 def facts(entry):
     """What Python read back: the entry without what the generator states."""
-    return {key: value for key, value in entry.items() if key not in ("covers", "indexShapes")}
+    return {key: value for key, value in entry.items() if key not in ("covers", "indexShapes", "companions")}
 
 
 def check(out):
@@ -468,16 +643,29 @@ def main(argv):
 
 
 def write_seeds(out):
-    """The data-sqlite-file target's seeds: selector byte 0 (the read-only mode) and each fixture under 300 KB."""
-    os.makedirs(SEEDS, exist_ok=True)
-    for name in os.listdir(SEEDS):
-        os.remove(os.path.join(SEEDS, name))
+    """The fuzz targets' seeds. data-sqlite-file: selector byte 0 (the read-only mode) and each fixture under 300 KB
+    without a journal. data-sqlite-journal: selector byte 0 (a rollback journal), the database's length as four bytes
+    big-endian, the database, then its journal, for each fixture with a journal."""
+    targets = ((SEEDS, False), (JOURNAL_SEEDS, True))
+    for folder, _ in targets:
+        os.makedirs(folder, exist_ok=True)
+        for name in os.listdir(folder):
+            os.remove(os.path.join(folder, name))
     for name in FIXTURES_TABLE:
-        with open(os.path.join(out, name), "rb") as handle:
+        path = os.path.join(out, name)
+        with open(path, "rb") as handle:
             data = handle.read()
-        if len(data) <= SEED_MAX_BYTES:
-            with open(os.path.join(SEEDS, os.path.splitext(name)[0] + "-s0"), "wb") as handle:
-                handle.write(b"\x00" + data)
+        journal = path + "-journal"
+        if os.path.exists(journal):
+            with open(journal, "rb") as handle:
+                seed = b"\x00" + struct.pack(">I", len(data)) + data + handle.read()
+            folder = JOURNAL_SEEDS
+        else:
+            seed = b"\x00" + data
+            folder = SEEDS
+        if len(seed) <= SEED_MAX_BYTES:
+            with open(os.path.join(folder, os.path.splitext(name)[0] + "-s0"), "wb") as handle:
+                handle.write(seed)
 
 
 if __name__ == "__main__":

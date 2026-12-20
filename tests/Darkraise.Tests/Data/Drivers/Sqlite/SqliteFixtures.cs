@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Darkraise.Data.Drivers.Sqlite;
 using Darkraise.Data.Drivers.Sqlite.BTree;
 using Darkraise.Data.Drivers.Sqlite.Pager;
 using Darkraise.Data.Drivers.Sqlite.Records;
@@ -77,7 +78,33 @@ internal static class SqliteFixtures
         }
     }
 
-    public static Task<Opened> OpenAsync(string name) => OpenAsync(Bytes(name));
+    // A fixture with a journal opens through the engine, writable, so its hot journal is rolled back as native SQLite
+    // rolls it back; the files its journal names are placed beside it under their own names.
+    public static async Task<Opened> OpenAsync(string name)
+    {
+        if (!HasJournal(name))
+            return await OpenAsync(Bytes(name));
+        FaultFileSystem fs = FileSystem(name);
+        SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", new SqliteEngineOptions(), CancellationToken.None);
+        return new Opened(db, db.Engine.Store);
+    }
+
+    // The fixture as "db", its journal as "db-journal" and the files its journal names under their own names.
+    public static FaultFileSystem FileSystem(string name)
+    {
+        var fs = new FaultFileSystem();
+        fs.AddFile("db", Bytes(name));
+        if (HasJournal(name))
+            fs.AddFile("db-journal", Bytes(name + "-journal"));
+        if (Entry(name).TryGetProperty("companions", out JsonElement companions))
+        {
+            foreach (JsonElement companion in companions.EnumerateArray())
+                fs.AddFile(companion.GetString()!, Bytes(companion.GetString()!));
+        }
+        return fs;
+    }
+
+    public static bool HasJournal(string name) => File.Exists(VerificationAssets.Path("sqlite/" + name + "-journal"));
 
     // Every row of a tree in order, each as its values in fixtures.json's form; a table's rows start with the rowid.
     public static async Task<List<List<string>>> ReadTreeAsync(PageStore store, uint root, int? rowidAlias = null)
@@ -165,10 +192,10 @@ internal static class SqliteFixtures
     public static void WriteUInt32(byte[] image, int offset, uint value) =>
         BinaryPrimitives.WriteUInt32BigEndian(image.AsSpan(offset), value);
 
-    public sealed class Opened(StorageLease lease, PageStore store) : IDisposable
+    public sealed class Opened(IDisposable owner, PageStore store) : IDisposable
     {
         public PageStore Store { get; } = store;
 
-        public void Dispose() => lease.Dispose();
+        public void Dispose() => owner.Dispose();
     }
 }

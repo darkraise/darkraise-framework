@@ -4,19 +4,20 @@ using Darkraise.Imaging.Testing.Fuzzing;
 
 namespace Darkraise.Tests.Data.Drivers.Sqlite.Malformed;
 
-// D11: the data-sqlite-file target is registered, ends only in DatabaseException, and passes on every seed.
+// D11: the data-sqlite-file and data-sqlite-journal targets are registered, end only in DatabaseException, and pass on
+// every seed.
 public sealed class FuzzSeedTests
 {
-    private const string Id = "data-sqlite-file";
-
-    [Fact]
-    public void Seeds_run_clean()
+    [Theory]
+    [InlineData("data-sqlite-file", 10)]
+    [InlineData("data-sqlite-journal", 6)]
+    public void Seeds_run_clean(string id, int minimum)
     {
-        FuzzTarget target = FuzzTargets.Find(Id) ?? throw new InvalidOperationException($"no fuzz target {Id}");
+        FuzzTarget target = FuzzTargets.Find(id) ?? throw new InvalidOperationException($"no fuzz target {id}");
         Assert.True(target.Expected!(new DatabaseProtocolException("x")));
         Assert.False(target.Expected!(new InvalidOperationException()));
 
-        string root = VerificationAssets.Path($"fuzz/{Id}");
+        string root = VerificationAssets.Path($"fuzz/{id}");
         byte[][] seeds =
         [
             .. new[] { "corpus", "repros", "seeds" }
@@ -26,7 +27,7 @@ public sealed class FuzzSeedTests
                 .Order(StringComparer.Ordinal)
                 .Select(File.ReadAllBytes),
         ];
-        Assert.True(seeds.Length >= 10);
+        Assert.True(seeds.Length >= minimum);
         using var oracle = new FuzzOracle();
         foreach (byte[] seed in seeds)
         {
@@ -38,10 +39,12 @@ public sealed class FuzzSeedTests
         }
     }
 
-    [Fact]
-    public void Registered()
+    [Theory]
+    [InlineData("data-sqlite-file")]
+    [InlineData("data-sqlite-journal")]
+    public void Registered(string id)
     {
-        Assert.Contains(Id, FuzzTargets.All.Select(t => t.Id));
-        Assert.Contains($"fuzz.{Id}", VerificationAssets.Locate().Register.Assets.Select(a => a.Id));
+        Assert.Contains(id, FuzzTargets.All.Select(t => t.Id));
+        Assert.Contains($"fuzz.{id}", VerificationAssets.Locate().Register.Assets.Select(a => a.Id));
     }
 }

@@ -226,6 +226,38 @@ public sealed class CommitTests
     }
 
     [Fact]
+    public async Task The_stale_header_guard_zeroes_the_segment_header_of_a_longer_journal_the_engine_left()
+    {
+        FaultFileSystem fs = Fixture();
+        // A spilled PERSIST transaction: pages 2 to 4 in the first segment, page 1 in a second one at the slot.
+        int slot = (int)RollbackJournal.Align(512 + 3 * Record);
+        using (SqliteDatabase db = await OpenAsync(fs, Options(JournalMode.Persist, cachePages: 2)))
+        {
+            await using WriteTransaction tx = await db.BeginWriteAsync(None);
+            for (uint page = 2; page <= 4; page++)
+                await MarkAsync(tx, page, 0xAA);
+            await tx.CommitAsync(None);
+        }
+        byte[] magic = [0xD9, 0xD5, 0x05, 0xF9, 0x20, 0xA1, 0x63, 0xD7];
+        Assert.Equal(magic, fs.ReadFile("db-journal")!.AsSpan(slot, 8).ToArray());
+        using SqliteDatabase again = await OpenAsync(fs, Options(JournalMode.Persist));
+        int start = fs.Operations;
+
+        // Pages 2 and 3, then page 1 at the commit: three records end where the old second segment began.
+        await using (WriteTransaction tx = await again.BeginWriteAsync(None))
+        {
+            await MarkAsync(tx, 2, 0x22);
+            await MarkAsync(tx, 3, 0x33);
+            await tx.CommitAsync(None);
+        }
+
+        List<string> trace = TraceFrom(fs, start);
+        int guard = trace.IndexOf("Write db-journal @" + slot + "+8");
+        Assert.True(guard >= 0 && guard < trace.IndexOf("Sync db-journal"), string.Join('\n', trace));
+        Assert.Equal(new byte[8], fs.ReadFile("db-journal")!.AsSpan(slot, 8).ToArray());
+    }
+
+    [Fact]
     public async Task The_stale_header_guard_leaves_a_slot_without_the_magic()
     {
         FaultFileSystem fs = Fixture();

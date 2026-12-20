@@ -193,7 +193,7 @@ internal sealed class WriteTransaction : IAsyncDisposable
         }
         catch (Exception e)
         {
-            _state = State.RollbackOnly;
+            MarkRollbackOnly();
             throw Wrap(e);
         }
     }
@@ -214,7 +214,7 @@ internal sealed class WriteTransaction : IAsyncDisposable
         }
         catch
         {
-            _state = State.RollbackOnly;
+            MarkRollbackOnly();
             throw;
         }
         if (!exclusive)
@@ -229,7 +229,7 @@ internal sealed class WriteTransaction : IAsyncDisposable
         }
         catch
         {
-            _state = State.RollbackOnly;
+            MarkRollbackOnly();
             throw;
         }
         try
@@ -240,7 +240,7 @@ internal sealed class WriteTransaction : IAsyncDisposable
         catch (Exception e)
         {
             await RollBackAfterFailureAsync().ConfigureAwait(false);
-            _state = State.RollbackOnly;
+            MarkRollbackOnly();
             throw Wrap(e);
         }
     }
@@ -289,6 +289,14 @@ internal sealed class WriteTransaction : IAsyncDisposable
         _engine.Storage.ThrowIfFailed();
         if (_state == State.RollbackOnly)
             throw StorageErrors.RollbackOnly();
+    }
+
+    // A failure that already ended the transaction (a lost engine, a rollback after a failed check) keeps it ended, so
+    // a later RollbackAsync does not leave the write gate a second time.
+    private void MarkRollbackOnly()
+    {
+        if (_state == State.Active)
+            _state = State.RollbackOnly;
     }
 
     private void End()

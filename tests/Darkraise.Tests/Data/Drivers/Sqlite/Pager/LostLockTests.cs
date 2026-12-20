@@ -93,4 +93,52 @@ public sealed class LostLockTests
         Assert.False(Writes(fs, start));
         await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await db.BeginWriteAsync(None));
     }
+
+    [Fact]
+    public async Task Locks_lost_before_a_spill_fail_it_and_nothing_more_is_written()
+    {
+        FaultFileSystem fs = Fixture(scope: LockScope.Process);
+        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using WriteTransaction tx = await db.BeginWriteAsync(None);
+        await MarkAsync(tx, 2, 0x22);
+        await MarkAsync(tx, 3, 0x33);
+        (await tx.GetWritablePageAsync(4, None))[100] = 0x44;
+        fs.DropLocks("db");
+        using IDisposable native = fs.HoldExternalLock("db", LockOffset + 1, 1, shared: false);
+        int start = fs.Operations;
+
+        await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await tx.SpillIfNeededAsync(None));
+
+        await tx.RollbackAsync(None);
+        Assert.False(Writes(fs, start));
+        await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await db.BeginWriteAsync(None));
+    }
+
+    [Fact]
+    public async Task A_check_that_ended_the_transaction_before_a_spill_leaves_the_next_writer_s_hold_alone()
+    {
+        FaultFileSystem fs = Fixture();
+        byte[] before = fs.ReadFile("db")!;
+        using SqliteDatabase db = await OpenAsync(
+            fs,
+            Options(cachePages: 2) with
+            {
+                BusyTimeout = TimeSpan.FromMilliseconds(50),
+            }
+        );
+        WriteTransaction tx = await db.BeginWriteAsync(None);
+        await MarkAsync(tx, 2, 0x22);
+        await MarkAsync(tx, 3, 0x33);
+        (await tx.GetWritablePageAsync(4, None))[100] = 0x44;
+        // The spill's first operation is D2's read of the change counter.
+        fs.Fail(fs.Operations, FaultKind.IoError);
+
+        await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await tx.SpillIfNeededAsync(None));
+
+        Assert.Equal(before, fs.ReadFile("db"));
+        await using WriteTransaction next = await db.BeginWriteAsync(None);
+        await tx.RollbackAsync(None);
+        await tx.DisposeAsync();
+        await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await db.BeginWriteAsync(None));
+    }
 }

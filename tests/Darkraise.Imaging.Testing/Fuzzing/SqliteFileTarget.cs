@@ -73,8 +73,14 @@ public static class SqliteFileTarget
         using SqliteFile file = await fs.OpenAsync("db", SqliteOpenMode.ReadOnly, token);
         PageStore store = await PageStore.OpenAsync(file, Options(), 4096, token);
         context.MarkIdentifyDone();
+        await WalkAsync(store, 8L * Math.Max(image.Length, 4096), token);
+    }
+
+    // Every tree sqlite_schema names, forwards with each value taken and backwards, while the budget of payload bytes
+    // lasts; then the integrity check with each index tree given a BINARY shape.
+    internal static async ValueTask WalkAsync(PageStore store, long budget, CancellationToken token)
+    {
         var shapes = new Dictionary<string, IndexShape>(StringComparer.Ordinal);
-        long budget = 8L * Math.Max(image.Length, 4096);
         var roots = new List<uint> { 1 };
         BTreeCursor schema = await BTreeCursor.OpenAsync(store, 1, token);
         for (bool more = schema.IsTable && await schema.FirstAsync(token); more; more = await schema.NextAsync(token))

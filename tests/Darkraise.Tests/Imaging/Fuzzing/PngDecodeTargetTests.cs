@@ -57,6 +57,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "data-sqlserver-tokens",
         "data-sqlserver-values",
         "data-sqlite-file",
+        "data-sqlite-journal",
         "games-ktex-decode",
         "games-ktex-file",
         "games-zl-unpack",
