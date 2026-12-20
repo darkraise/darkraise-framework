@@ -9,7 +9,7 @@ namespace Darkraise.Data.Drivers.Sqlite.BTree;
 // down through. Descent stops at 20 levels, and the pages entered since the last positioning or change of direction
 // cannot outnumber the file's pages, so a malformed tree that reaches a page twice fails instead of running on.
 [Experimental("DRDATA001")]
-internal sealed class BTreeCursor
+internal sealed partial class BTreeCursor
 {
     public const int MaxDepth = 20;
 
@@ -180,6 +180,7 @@ internal sealed class BTreeCursor
         finally
         {
             _depth = -1;
+            Array.Clear(_overflow);
         }
     }
 
@@ -192,8 +193,10 @@ internal sealed class BTreeCursor
     )
     {
         PageEditor editor = await EditAsync(transaction, cancellationToken).ConfigureAwait(false);
-        if (!editor.TryInsert(index, cell))
-            throw new NotSupportedException("A full page needs balancing, which is not written yet.");
+        if (editor.TryInsert(index, cell))
+            return;
+        _overflow[_depth] = [(index, cell)];
+        await BalanceAsync(transaction, cancellationToken).ConfigureAwait(false);
     }
 
     // The page the cursor rests on made writable, in place of the copy it read.

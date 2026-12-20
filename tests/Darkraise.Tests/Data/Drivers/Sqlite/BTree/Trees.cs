@@ -11,12 +11,12 @@ internal static class Trees
 {
     public static readonly DatabaseLimits Limits = new();
 
-    public static SqliteValue Text(string value) => SqliteValue.Text(Encoding.UTF8.GetBytes(value));
+    public static SqliteValue Utf8(string value) => SqliteValue.Text(Encoding.UTF8.GetBytes(value));
 
     public static byte[] Record(params SqliteValue[] values) => RecordWriter.Write(values, 4, Limits);
 
     // A row of a table whose record holds the rowid and a text, as ReadTreeAsync reads it back.
-    public static byte[] Row(long rowid, string text) => Record(SqliteValue.FromInt64(rowid), Text(text));
+    public static byte[] Row(long rowid, string text) => Record(SqliteValue.FromInt64(rowid), Utf8(text));
 
     public static List<string> Expected(long rowid, string text) =>
         [Integer(rowid), Integer(rowid), text.Length > 64 ? Long(text) : "text:" + text];

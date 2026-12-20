@@ -32,6 +32,61 @@ internal sealed class PageEditor(BTreePage page)
         return BTreePage.Parse(number, data, usableSize);
     }
 
+    // Writes the cells as the page's whole content, packed at its end in order (btree.c rebuildPage), keeping page 1's
+    // database header; an interior page gets the right child.
+    public static BTreePage Rebuild(
+        uint number,
+        byte[] data,
+        int usableSize,
+        byte type,
+        IReadOnlyList<byte[]> cells,
+        int first,
+        int count,
+        uint rightChild
+    )
+    {
+        BTreePage page = Initialize(number, data, usableSize, type);
+        int header = page.HeaderOffset;
+        if (!page.IsLeaf)
+            BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(header + 8), rightChild);
+        int pointer = page.CellPointerOffset;
+        int pointerEnd = pointer + 2 * count;
+        int top = usableSize;
+        for (int i = first; i < first + count; i++)
+        {
+            byte[] cell = cells[i];
+            int space = Space(cell.Length);
+            top -= space;
+            if (top < pointerEnd)
+                throw SqliteFormat.Malformed("balanced cells do not fit their page");
+            cell.CopyTo(data.AsSpan(top));
+            data.AsSpan(top + cell.Length, space - cell.Length).Clear();
+            Write16(data, pointer, top);
+            pointer += 2;
+        }
+        Write16(data, header + 3, count);
+        Write16(data, header + 5, top);
+        data.AsSpan(pointer, top - pointer).Clear();
+        return BTreePage.Parse(number, data, usableSize);
+    }
+
+    // Copies a page's header, cell pointers and content into another page, which may be page 1 or come from it: the
+    // content keeps its offsets and the header moves to the target's place (btree.c copyNodeContent). The caller makes
+    // sure the content starts past the target's header and pointers.
+    public static BTreePage CopyContent(BTreePage from, uint toNumber, byte[] to)
+    {
+        int toHeader = toNumber == 1 ? Pager.DatabaseHeader.Size : 0;
+        int content = from.CellContentStart;
+        int headerLength = from.CellPointerEnd - from.HeaderOffset;
+        if (toHeader + headerLength > content)
+            throw SqliteFormat.Malformed("a B-tree page's content does not fit its new place");
+        byte[] source = from.Data;
+        source.AsSpan(content, from.UsableSize - content).CopyTo(to.AsSpan(content));
+        source.AsSpan(from.HeaderOffset, headerLength).CopyTo(to.AsSpan(toHeader));
+        to.AsSpan(toHeader + headerLength, content - toHeader - headerLength).Clear();
+        return BTreePage.Parse(toNumber, to, from.UsableSize);
+    }
+
     public int FreeSpace()
     {
         int top = Page.CellContentStart;
@@ -68,12 +123,12 @@ internal sealed class PageEditor(BTreePage page)
     // Places the cell at the index and returns true, or returns false, changing nothing, when the page lacks room.
     public bool TryInsert(int index, ReadOnlySpan<byte> cell)
     {
-        if (cell.Length < 4)
-            throw new ArgumentException("A cell takes at least four bytes.", nameof(cell));
-        if (cell.Length + 2 > FreeSpace())
+        int space = Space(cell.Length);
+        if (space + 2 > FreeSpace())
             return false;
-        int offset = Allocate(cell.Length);
+        int offset = Allocate(space);
         cell.CopyTo(_data.AsSpan(offset));
+        _data.AsSpan(offset + cell.Length, space - cell.Length).Clear();
         int pointers = Page.CellPointerOffset;
         int count = Page.CellCount;
         _data.AsSpan(pointers + 2 * index, 2 * (count - index)).CopyTo(_data.AsSpan(pointers + 2 * index + 2));
