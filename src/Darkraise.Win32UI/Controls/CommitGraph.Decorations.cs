@@ -19,9 +19,9 @@ public sealed record CommitGraphBadge(string Text, Color Color, string? ToolTip,
 public readonly record struct AvatarLook(string Initials, string IdentityKey);
 
 /// <summary>
-/// Per-row decorations a host supplies after the rows exist: author avatars, a trailing badge, and the date's text and
-/// tool tip. All are asked for at paint time, for painted rows only (the date's tool tip under the pointer only); call
-/// <see cref="InvalidateDecorations"/> when their answers change.
+/// Per-row decorations a host supplies after the rows exist: author avatars, a trailing badge, the ref badges' icons, and
+/// the date's text and tool tip. All are asked for at paint time, for painted rows only (the date's tool tip under the
+/// pointer only); call <see cref="InvalidateDecorations"/> when their answers change.
 /// </summary>
 public sealed partial class CommitGraph
 {
@@ -30,6 +30,7 @@ public sealed partial class CommitGraph
     private Func<CommitGraphRow, ImageSource?>? _avatarSource;
     private Func<CommitGraphRow, AvatarLook>? _avatarLookFor;
     private Func<CommitGraphRow, CommitGraphBadge?>? _badge;
+    private Func<RefBadgeKind, IconKind?>? _badgeIconFor;
     private Tooltip? _badgeTooltip;
     private int _badgeTooltipRow = -1;
 
@@ -78,8 +79,24 @@ public sealed partial class CommitGraph
     }
 
     /// <summary>
-    /// Repaints the visible rows so <see cref="AvatarSource"/>, <see cref="AvatarLookFor"/>, <see cref="Badge"/> and
-    /// <see cref="DateFormatter"/> are asked again, and <see cref="DateTooltipFor"/> for the date under the pointer.
+    /// The icon of a ref badge, by its kind. A null result, or a hook that throws, draws no icon, and the badge is
+    /// narrower by the icon and its gap. Null (the default) draws a check on the current branch, a cloud on a remote
+    /// branch, a tag, an archive box on a stash and a folder on a worktree, and nothing on a local branch or HEAD.
+    /// </summary>
+    public Func<RefBadgeKind, IconKind?>? BadgeIconFor
+    {
+        get => _badgeIconFor;
+        set
+        {
+            _badgeIconFor = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Repaints the visible rows so <see cref="AvatarSource"/>, <see cref="AvatarLookFor"/>, <see cref="Badge"/>,
+    /// <see cref="BadgeIconFor"/> and <see cref="DateFormatter"/> are asked again, and <see cref="DateTooltipFor"/> for
+    /// the date under the pointer.
     /// </summary>
     public void InvalidateDecorations() => Invalidate();
 
@@ -145,6 +162,8 @@ public sealed partial class CommitGraph
         ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, AvatarRadius, fill);
         ThemeRenderer.DrawText(ctx, text, color, x, y, AvatarSize, AvatarSize, size, tokens.FontWeightBold, hAlign: 1, vAlign: 1);
     }
+
+    private IconKind? BadgeIcon(RefBadgeKind kind) => _badgeIconFor is null ? DefaultBadgeIcon(kind) : Ask(_badgeIconFor, kind);
 
     // Paints the row's trailing badge right-aligned at `right` and returns where the ref badges and subject must stop.
     private float PaintTrailingBadge(

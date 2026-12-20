@@ -464,7 +464,8 @@ public sealed partial class CommitGraph : Control
             textLeft,
             subjectRight,
             badge => ThemeRenderer.MeasureText(ctx, badge.Text, fontSize, BadgeWeight(tokens, badge)).Width,
-            _minSubjectEms * fontSize
+            _minSubjectEms * fontSize,
+            BadgeIcon
         );
         foreach (var placement in placements)
             PaintBadge(ctx, tokens, placement, top, fontSize);
@@ -579,7 +580,7 @@ public sealed partial class CommitGraph : Control
         }
 
         var x = placement.X + BadgePadding;
-        if (IconFor(badge.Kind) is { } icon)
+        if (BadgeIcon(badge.Kind) is { } icon)
         {
             ListBoxItemContext.DrawIcon(ctx, icon, x, y + (BadgeHeight - BadgeIconSize) / 2f, BadgeIconSize, textColor);
             x += BadgeIconSize + BadgeIconGap;
@@ -597,17 +598,6 @@ public sealed partial class CommitGraph : Control
             vAlign: 1
         );
     }
-
-    private static IconKind? IconFor(RefBadgeKind kind) =>
-        kind switch
-        {
-            RefBadgeKind.CurrentBranch => IconKind.Check,
-            RefBadgeKind.RemoteBranch => IconKind.Cloud,
-            RefBadgeKind.Tag => IconKind.Tag,
-            RefBadgeKind.Stash => IconKind.Archive,
-            RefBadgeKind.Worktree => IconKind.Folder,
-            _ => null,
-        };
 
     private void PaintSubject(
         IDrawingContext ctx,

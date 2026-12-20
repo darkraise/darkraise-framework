@@ -59,6 +59,16 @@ internal static class CommitGraphDemos
         graph.InvalidateDecorations();
         """;
 
+    private const string BadgeIconsCode = """
+        // One icon per kind of ref badge; null draws none. Without the hook the graph uses its own icons.
+        graph.BadgeIconFor = kind => kind switch
+        {
+            RefBadgeKind.LocalBranch or RefBadgeKind.CurrentBranch => IconKind.GitBranch,
+            RefBadgeKind.Tag => IconKind.Bookmark,
+            _ => null,
+        };
+        """;
+
     private const string FlatCode = """
         var graph = new CommitGraph
         {
@@ -92,6 +102,7 @@ internal static class CommitGraphDemos
                 BuildPalette(),
                 BuildDecorations(),
                 BuildPeopleAndDates(),
+                BuildBadgeIcons(),
                 BuildStashes(),
                 BuildFlat()
             )
@@ -317,6 +328,23 @@ internal static class CommitGraphDemos
             later,
             note
         );
+    }
+
+    private static Control BuildBadgeIcons()
+    {
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            Rows = Rows(),
+            BadgeIconFor = kind =>
+                kind switch
+                {
+                    RefBadgeKind.LocalBranch or RefBadgeKind.CurrentBranch => IconKind.GitBranch,
+                    RefBadgeKind.Tag => IconKind.Bookmark,
+                    _ => null,
+                },
+        };
+        return Section("Ref badge icons (BadgeIconFor)", BadgeIconsCode, graph);
     }
 
     private static string InitialsOf(string name) =>

@@ -69,6 +69,20 @@ public class MergePanesNavigationTests
     }
 
     [Fact]
+    public void TheNavigationIcons_AreChevrons_UntilTheHostSetsThem()
+    {
+        var panes = MergePanesTests.Panes();
+        Assert.Equal((IconKind.ChevronUp, IconKind.ChevronDown), (panes.PreviousConflictIcon, panes.NextConflictIcon));
+        Assert.Equal((IconKind.ChevronUp, IconKind.ChevronDown), (panes.PreviousButton.Icon, panes.NextButton.Icon));
+
+        panes.PreviousConflictIcon = IconKind.ArrowUp;
+        panes.NextConflictIcon = IconKind.ArrowDown;
+
+        Assert.Equal((IconKind.ArrowUp, IconKind.ArrowDown), (panes.PreviousConflictIcon, panes.NextConflictIcon));
+        Assert.Equal((IconKind.ArrowUp, IconKind.ArrowDown), (panes.PreviousButton.Icon, panes.NextButton.Icon));
+    }
+
+    [Fact]
     public void SettingTheCurrentConflict_ScrollsEveryPaneToIt_WithOneLineOfContext()
     {
         var panes = MergePanesTests.Panes(Long());

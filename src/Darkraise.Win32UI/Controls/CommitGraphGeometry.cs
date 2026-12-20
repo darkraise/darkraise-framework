@@ -128,16 +128,23 @@ internal static class CommitGraphGeometry
         : columns.DateX >= textLeft ? columns.DateX - ColumnGap
         : columns.DateRight;
 
-    public static bool HasIcon(RefBadgeKind kind) =>
-        kind
-            is RefBadgeKind.CurrentBranch
-                or RefBadgeKind.RemoteBranch
-                or RefBadgeKind.Tag
-                or RefBadgeKind.Stash
-                or RefBadgeKind.Worktree;
+    public static IconKind? DefaultBadgeIcon(RefBadgeKind kind) =>
+        kind switch
+        {
+            RefBadgeKind.CurrentBranch => IconKind.Check,
+            RefBadgeKind.RemoteBranch => IconKind.Cloud,
+            RefBadgeKind.Tag => IconKind.Tag,
+            RefBadgeKind.Stash => IconKind.Archive,
+            RefBadgeKind.Worktree => IconKind.Folder,
+            _ => null,
+        };
 
-    public static float BadgeWidth(RefBadge badge, float textWidth) =>
-        BadgePadding * 2f + textWidth + (HasIcon(badge.Kind) ? BadgeIconSize + BadgeIconGap : 0f);
+    // `iconFor` is the resolver the badge is painted with; null is DefaultBadgeIcon.
+    public static bool HasIcon(RefBadgeKind kind, Func<RefBadgeKind, IconKind?>? iconFor = null) =>
+        (iconFor ?? DefaultBadgeIcon)(kind) is not null;
+
+    public static float BadgeWidth(RefBadge badge, float textWidth, Func<RefBadgeKind, IconKind?>? iconFor = null) =>
+        BadgePadding * 2f + textWidth + (HasIcon(badge.Kind, iconFor) ? BadgeIconSize + BadgeIconGap : 0f);
 
     // Badges are laid out left to right and stop at the first one that does not fit whole, leaving `reserve` pixels
     // before `right` free for the subject.
@@ -146,14 +153,15 @@ internal static class CommitGraphGeometry
         float left,
         float right,
         Func<RefBadge, float> measureText,
-        float reserve = 0f
+        float reserve = 0f,
+        Func<RefBadgeKind, IconKind?>? iconFor = null
     )
     {
         var placements = new List<BadgePlacement>(badges.Count);
         var x = left;
         foreach (var badge in badges)
         {
-            var width = BadgeWidth(badge, measureText(badge));
+            var width = BadgeWidth(badge, measureText(badge), iconFor);
             if (x + width > right - reserve)
                 break;
             placements.Add(new BadgePlacement(badge, x, width));

@@ -32,6 +32,20 @@ public sealed partial class MergePanes
     private readonly List<Tooltip> _tips = [];
     private bool _syncingScroll;
 
+    /// <summary>The icon of the button that goes to the previous conflict. Default <see cref="IconKind.ChevronUp"/>.</summary>
+    public IconKind PreviousConflictIcon
+    {
+        get => _previous.Icon.GetValueOrDefault();
+        set => _previous.Icon = value;
+    }
+
+    /// <summary>The icon of the button that goes to the next conflict. Default <see cref="IconKind.ChevronDown"/>.</summary>
+    public IconKind NextConflictIcon
+    {
+        get => _next.Icon.GetValueOrDefault();
+        set => _next.Icon = value;
+    }
+
     internal Label CounterLabel => _counter;
 
     internal Button PreviousButton => _previous;

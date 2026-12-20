@@ -60,6 +60,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `CommitGraph.DateFormatter` (null by default): the text of the date column, for an age or another format. With
   `MeasureColumns` the column fits the wider of it and the default format; `InvalidateDecorations` asks for it again.
 - `CommitGraph.DateTooltipFor` (null by default): the text of a tooltip over a row's date, opened after the ordinary dwell.
+- `CommitGraph.BadgeIconFor` (null by default): the icon of a ref badge by its kind; a null result draws none, and the
+  badge's width follows.
+- `Icon.PathDataOf(kind)`: the path data an icon is drawn from, for a caller that checks whether two icons look the same.
+- `MergePanes.PreviousConflictIcon` and `NextConflictIcon` (`ChevronUp` and `ChevronDown` by default): the icons of the
+  two conflict navigation buttons.
 - `WindowDialog.ShowTitleBar` (default true): false removes the caption strip with its close button, for a palette. The
   body starts at the top edge, the dialog measures shorter by the strip and nothing at its top drags the window; the
   title still names the window. After a change on an open dialog, `ResizeToContent` fits the window.
