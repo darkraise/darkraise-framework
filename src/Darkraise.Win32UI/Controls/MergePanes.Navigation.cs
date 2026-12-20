@@ -141,7 +141,7 @@ public sealed partial class MergePanes
             }
             if (keyCode == VirtualKeys.Space)
             {
-                _ = ToggleTickAsync(CurrentConflict, theirs: ReferenceEquals(pane, _theirs));
+                TickTask = ToggleTickAsync(CurrentConflict, theirs: ReferenceEquals(pane, _theirs));
                 return true;
             }
         }
