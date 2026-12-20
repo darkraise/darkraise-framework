@@ -78,9 +78,10 @@ class WebviewJobTests(unittest.TestCase):
 
     def test_the_pool_and_the_shards_leave_the_webview_tests_out(self):
         pool = named(self.portable["aot-framework"])
-        for name in ("Framework tests (JIT)", "Framework tests (linux-x64)", "Framework coverage"):
+        coverage = named(self.portable["framework-coverage"])
+        for job, name in ((pool, "Framework tests (JIT)"), (pool, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
             with self.subTest(step=name):
-                self.assertIn("--not-trait Category=Timing --not-trait Category=Webview ", flat(pool[name][1]))
+                self.assertIn("--not-trait Category=Timing --not-trait Category=Webview ", flat(job[name][1]))
         shard = "\n".join(next(step for step in steps(self.portable["test"]) if step[0].startswith("      - name: Test (")))
         self.assertEqual(2, shard.count('--filter-not-trait "Category=Webview"'))
 
