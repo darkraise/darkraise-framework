@@ -20,6 +20,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
     private readonly List<TimeSpan> _retryDelays = [];
     private readonly bool _retries;
     private int _operations;
+    private int _temporaries;
 
     public FaultFileSystem(LockScope lockScope = LockScope.Handle, bool retriesTransientErrors = false)
     {
@@ -37,6 +38,16 @@ internal sealed class FaultFileSystem : SqliteFileSystem
         {
             lock (_gate)
                 return _operations;
+        }
+    }
+
+    // Every write, truncate, create, delete and sync so far, in order; reads, opens and lengths are not listed.
+    public IReadOnlyList<FileOperation> Trace
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _log];
         }
     }
 
@@ -141,13 +152,13 @@ internal sealed class FaultFileSystem : SqliteFileSystem
                     break;
                 if (presentInFlight is null && op.Index >= inFlightFrom)
                     presentInFlight = [.. current.Keys];
-                if (op.Kind == OperationKind.Sync)
+                if (op.Kind == FileOperationKind.Sync)
                 {
                     durable[op.Path] = current[op.Path].Clone();
                     pending.Remove(op.Path);
                     continue;
                 }
-                if (op.Kind == OperationKind.Delete && op.Index >= inFlightFrom)
+                if (op.Kind == FileOperationKind.Delete && op.Index >= inFlightFrom)
                     durableAtDelete.TryAdd(op.Path, durable.TryGetValue(op.Path, out FileState? kept) ? kept.Clone() : null);
                 Apply(current, op, keepSectors: null);
                 if (!pending.TryGetValue(op.Path, out List<FileOperation>? list))
@@ -160,7 +171,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
             var files = durable.ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
             foreach (FileOperation op in pending.Values.SelectMany(list => list).OrderBy(op => op.Index))
             {
-                bool directory = op.Kind is OperationKind.Create or OperationKind.Delete;
+                bool directory = op.Kind is FileOperationKind.Create or FileOperationKind.Delete;
                 if (directory && op.Index < inFlightFrom)
                 {
                     Apply(files, op, keepSectors: null);
@@ -174,7 +185,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
                     case LossPattern.DropUnsynced:
                         break;
                     default:
-                        int choice = random.Next(op.Kind == OperationKind.Write ? 3 : 2);
+                        int choice = random.Next(op.Kind == FileOperationKind.Write ? 3 : 2);
                         if (choice == 0)
                             Apply(files, op, keepSectors: null);
                         else if (choice == 2)
@@ -212,9 +223,22 @@ internal sealed class FaultFileSystem : SqliteFileSystem
                 if (mode != SqliteOpenMode.ReadWriteCreate)
                     throw new FileNotFoundException("No such file.", path);
                 _files[path] = inode = new Inode(new FileState([]));
-                Log(OperationKind.Create, path, 0, null);
+                Log(FileOperationKind.Create, path, 0, null);
             }
-            return new MemoryFile(this, path, inode, mode == SqliteOpenMode.ReadOnly);
+            return new MemoryFile(this, path, inode, mode == SqliteOpenMode.ReadOnly, deleteOnClose: false);
+        }
+    }
+
+    public override ValueTask<SqliteFile> OpenTemporaryAsync(CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            string path = "temporary-" + _temporaries++;
+            Begin(cancellationToken);
+            var inode = new Inode(new FileState([]));
+            _files[path] = inode;
+            Log(FileOperationKind.Create, path, 0, null);
+            return new(new MemoryFile(this, path, inode, readOnly: false, deleteOnClose: true));
         }
     }
 
@@ -224,7 +248,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
         {
             Begin();
             if (_files.Remove(path))
-                Log(OperationKind.Delete, path, 0, null);
+                Log(FileOperationKind.Delete, path, 0, null);
             return true;
         }
     }
@@ -265,24 +289,24 @@ internal sealed class FaultFileSystem : SqliteFileSystem
         return index;
     }
 
-    private void Log(OperationKind kind, string path, long offset, byte[]? data) =>
+    private void Log(FileOperationKind kind, string path, long offset, byte[]? data) =>
         _log.Add(new FileOperation(_operations - 1, kind, path, offset, data));
 
     private static void Apply(Dictionary<string, FileState> files, FileOperation op, Random? keepSectors)
     {
         switch (op.Kind)
         {
-            case OperationKind.Create:
+            case FileOperationKind.Create:
                 files[op.Path] = new FileState([]);
                 break;
-            case OperationKind.Delete:
+            case FileOperationKind.Delete:
                 files.Remove(op.Path);
                 break;
-            case OperationKind.Truncate:
+            case FileOperationKind.Truncate:
                 if (files.TryGetValue(op.Path, out FileState? truncated))
                     truncated.SetLength(op.Offset);
                 break;
-            case OperationKind.Write:
+            case FileOperationKind.Write:
                 if (!files.TryGetValue(op.Path, out FileState? written))
                     break;
                 if (keepSectors is null)
@@ -303,16 +327,8 @@ internal sealed class FaultFileSystem : SqliteFileSystem
         }
     }
 
-    private enum OperationKind
-    {
-        Create,
-        Write,
-        Truncate,
-        Sync,
-        Delete,
-    }
-
-    private sealed record FileOperation(int Index, OperationKind Kind, string Path, long Offset, byte[]? Data);
+    // Offset is a truncate's new length; Data is a write's bytes.
+    public sealed record FileOperation(int Index, FileOperationKind Kind, string Path, long Offset, byte[]? Data);
 
     private sealed record Fault(int Operation, FaultKind Kind, int Repeat);
 
@@ -370,7 +386,8 @@ internal sealed class FaultFileSystem : SqliteFileSystem
         public List<LockEntry> Locks { get; } = [];
     }
 
-    private sealed class MemoryFile(FaultFileSystem fileSystem, string path, Inode inode, bool readOnly) : SqliteFile(fileSystem)
+    private sealed class MemoryFile(FaultFileSystem fileSystem, string path, Inode inode, bool readOnly, bool deleteOnClose)
+        : SqliteFile(fileSystem)
     {
         private bool _disposed;
 
@@ -392,7 +409,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
                 Writable();
                 fileSystem.Begin(cancellationToken);
                 Live().Write(offset, buffer.Span);
-                fileSystem.Log(OperationKind.Write, path, offset, buffer.ToArray());
+                fileSystem.Log(FileOperationKind.Write, path, offset, buffer.ToArray());
             }
             return ValueTask.CompletedTask;
         }
@@ -412,7 +429,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
             {
                 fileSystem.Begin(cancellationToken);
                 Live();
-                fileSystem.Log(OperationKind.Sync, path, 0, null);
+                fileSystem.Log(FileOperationKind.Sync, path, 0, null);
             }
             return ValueTask.CompletedTask;
         }
@@ -457,6 +474,12 @@ internal sealed class FaultFileSystem : SqliteFileSystem
                 _disposed = true;
                 bool perHandle = fileSystem.LockScope == LockScope.Handle;
                 inode.Locks.RemoveAll(other => perHandle ? ReferenceEquals(other.Owner, this) : other.Owner is MemoryFile);
+                // Numbered without Begin: a close never fails or cancels.
+                if (deleteOnClose && fileSystem._files.Remove(path))
+                {
+                    fileSystem._operations++;
+                    fileSystem.Log(FileOperationKind.Delete, path, 0, null);
+                }
             }
         }
 
@@ -467,7 +490,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
                 Writable();
                 fileSystem.Begin();
                 Live().SetLength(length);
-                fileSystem.Log(OperationKind.Truncate, path, length, null);
+                fileSystem.Log(FileOperationKind.Truncate, path, length, null);
                 return true;
             }
         }

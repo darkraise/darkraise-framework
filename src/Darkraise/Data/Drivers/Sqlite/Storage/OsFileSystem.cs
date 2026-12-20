@@ -50,6 +50,21 @@ internal sealed class OsFileSystem : SqliteFileSystem
         return new OsFile(this, stream);
     }
 
+    public override ValueTask<SqliteFile> OpenTemporaryAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string path = Path.Combine(Path.GetTempPath(), "darkraise-sqlite-" + Guid.NewGuid().ToString("N") + ".tmp");
+        var stream = new FileStream(
+            path,
+            FileMode.CreateNew,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: 0,
+            FileOptions.Asynchronous | FileOptions.DeleteOnClose
+        );
+        return new(new OsFile(this, stream));
+    }
+
     protected override bool DeleteCore(string path)
     {
         File.Delete(path);

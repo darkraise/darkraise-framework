@@ -1,0 +1,308 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers.Sqlite.Pager;
+using Darkraise.Data.Drivers.Sqlite.Storage;
+
+namespace Darkraise.Data.Drivers.Sqlite;
+
+// The one write transaction of an engine at a time, at the page level. It sorts failures as D13 says: a failed or
+// cancelled change leaves it rollback-only; an I/O error or a lost lock in a spill or before the commit point rolls it
+// back from its journal; a failure at the commit point reports the outcome unknown; a rollback that fails, a commit
+// point that fails and a lost lock leave the engine refusing every call, writing nothing more.
+[Experimental("DRDATA001")]
+internal sealed class WriteTransaction : IAsyncDisposable
+{
+    private readonly SqliteEngine _engine;
+    private readonly PageWriter _writer;
+    private State _state;
+    private bool _rolledBack;
+    private bool _spillGivenUp;
+
+    internal WriteTransaction(SqliteEngine engine, PageWriter writer)
+    {
+        _engine = engine;
+        _writer = writer;
+    }
+
+    private enum State
+    {
+        Active,
+        RollbackOnly,
+        Ended,
+    }
+
+    public uint PageCount => _writer.PageCount;
+
+    public int PageSize => _writer.PageSize;
+
+    public bool IsRollbackOnly => _state == State.RollbackOnly;
+
+    public ValueTask<byte[]> GetPageAsync(uint number, CancellationToken cancellationToken)
+    {
+        ThrowIfNotActive();
+        return ReadAsync(number, cancellationToken);
+    }
+
+    // The page to change in place; call it before every change (PageWriter.GetWritableAsync).
+    public async ValueTask<byte[]> GetWritablePageAsync(uint number, CancellationToken cancellationToken)
+    {
+        byte[] page = await MutateAsync(token => _writer.GetWritableAsync(number, token), cancellationToken)
+            .ConfigureAwait(false);
+        await SpillIfNeededAsync(cancellationToken).ConfigureAwait(false);
+        return page;
+    }
+
+    public async ValueTask<uint> AllocatePageAsync(CancellationToken cancellationToken)
+    {
+        uint number = await MutateAsync(_writer.AllocateAsync, cancellationToken).ConfigureAwait(false);
+        await SpillIfNeededAsync(cancellationToken).ConfigureAwait(false);
+        return number;
+    }
+
+    public async ValueTask SetPageCountAsync(uint count, CancellationToken cancellationToken)
+    {
+        ThrowIfNotActive();
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _writer.PageCount);
+        await MutateAsync(
+                async token =>
+                {
+                    await _writer.SetPageCountAsync(count, token).ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    public void Savepoint(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ThrowIfNotActive();
+        _writer.OpenSavepoint(name);
+    }
+
+    public async ValueTask RollbackToAsync(string name, CancellationToken cancellationToken)
+    {
+        ThrowIfNotActive();
+        if (!_writer.HasSavepoint(name))
+            throw new InvalidOperationException("No savepoint of that name is open.");
+        await MutateAsync(
+                async token =>
+                {
+                    await _writer.RollbackToAsync(name, token).ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    public void Release(string name)
+    {
+        ThrowIfNotActive();
+        if (!_writer.HasSavepoint(name))
+            throw new InvalidOperationException("No savepoint of that name is open.");
+        _writer.Release(name);
+    }
+
+    public async ValueTask CommitAsync(CancellationToken cancellationToken)
+    {
+        ThrowIfNotActive();
+        if (!_writer.HasChanges)
+        {
+            End();
+            return;
+        }
+        // A busy or cancelled wait leaves the transaction open, to commit again or roll back (D8).
+        if (!await _engine.Gate.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false))
+            throw StorageErrors.Busy();
+        await CheckBeforeWriteAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            await _writer.PrepareCommitAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            await RollBackAfterFailureAsync().ConfigureAwait(false);
+            End();
+            throw Wrap(e);
+        }
+        try
+        {
+            await _writer.FinalizeAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            _engine.Refuse(StorageErrors.CommitOutcomeUnknown);
+            End();
+            throw StorageErrors.OutcomeUnknown(e);
+        }
+        _writer.Publish();
+        _engine.Storage.ExpectChangeCounter(_writer.NewChangeCounter);
+        End();
+    }
+
+    public async ValueTask RollbackAsync(CancellationToken cancellationToken)
+    {
+        if (_state == State.Ended)
+            return;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_rolledBack || _engine.Storage.IsFailed)
+        {
+            End();
+            return;
+        }
+        try
+        {
+            await _writer.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            _engine.Refuse(StorageErrors.RollbackFailed);
+            End();
+            throw Wrap(e);
+        }
+        End();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (DatabaseException)
+        {
+            // The engine refuses every call after a failed rollback; the next open recovers from the journal.
+        }
+    }
+
+    private async ValueTask<byte[]> ReadAsync(uint number, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _writer.GetPageAsync(number, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw StorageErrors.Io(e);
+        }
+    }
+
+    private async ValueTask<T> MutateAsync<T>(Func<CancellationToken, ValueTask<T>> change, CancellationToken cancellationToken)
+    {
+        ThrowIfNotActive();
+        try
+        {
+            return await change(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            _state = State.RollbackOnly;
+            throw Wrap(e);
+        }
+    }
+
+    // A spill needs the exclusive state (D8); when readers outlast the busy timeout the pages stay in memory, and this
+    // transaction tries no more spills. A spill's failure rolls the transaction back as a commit's would (D13).
+    private async ValueTask SpillIfNeededAsync(CancellationToken cancellationToken)
+    {
+        if (_spillGivenUp || _writer.DirtyPages <= _engine.Store.Options.PageCachePages)
+            return;
+        bool exclusive;
+        try
+        {
+            exclusive = await _engine.Gate.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _state = State.RollbackOnly;
+            throw;
+        }
+        if (!exclusive)
+        {
+            _spillGivenUp = true;
+            return;
+        }
+        try
+        {
+            await CheckBeforeWriteAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            _state = State.RollbackOnly;
+            throw;
+        }
+        try
+        {
+            if (await _writer.SpillAsync(CancellationToken.None).ConfigureAwait(false))
+                _engine.Storage.ExpectChangeCounter(_writer.NewChangeCounter);
+        }
+        catch (Exception e)
+        {
+            await RollBackAfterFailureAsync().ConfigureAwait(false);
+            _state = State.RollbackOnly;
+            throw Wrap(e);
+        }
+    }
+
+    // D2's checks; a lost engine writes nothing more, so the transaction ends unwritten. Any other failure here, before
+    // the first write, rolls the transaction back.
+    private async ValueTask CheckBeforeWriteAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _engine.CheckBeforeWriteAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseConnectionException) when (_engine.Storage.IsFailed)
+        {
+            _engine.Journal.Abandon();
+            End();
+            throw;
+        }
+        catch (DatabaseConnectionException)
+        {
+            await RollBackAfterFailureAsync().ConfigureAwait(false);
+            End();
+            throw;
+        }
+    }
+
+    private async ValueTask RollBackAfterFailureAsync()
+    {
+        _rolledBack = true;
+        try
+        {
+            await _writer.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            _engine.Store.ClearCache();
+        }
+        catch (Exception)
+        {
+            _engine.Journal.Abandon();
+            _engine.Refuse(StorageErrors.RollbackFailed);
+        }
+    }
+
+    private void ThrowIfNotActive()
+    {
+        if (_state == State.Ended)
+            throw new InvalidOperationException("The transaction has ended.");
+        _engine.Storage.ThrowIfFailed();
+        if (_state == State.RollbackOnly)
+            throw StorageErrors.RollbackOnly();
+    }
+
+    private void End()
+    {
+        if (_state == State.Ended)
+            return;
+        _state = State.Ended;
+        if (_engine.Journal.IsActive)
+            _engine.Journal.Abandon();
+        _writer.Dispose();
+        _engine.Gate.ExitWrite();
+    }
+
+    private static Exception Wrap(Exception e) => e is IOException or UnauthorizedAccessException ? StorageErrors.Io(e) : e;
+}

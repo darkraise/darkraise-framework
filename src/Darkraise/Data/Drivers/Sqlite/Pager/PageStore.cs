@@ -3,9 +3,9 @@ using Darkraise.Data.Drivers.Sqlite.Storage;
 
 namespace Darkraise.Data.Drivers.Sqlite.Pager;
 
-// The read path of the pager: the checked header, the page count, and pages through a bounded cache. A page handed out
-// is never changed afterwards. An empty file is a database with no pages whose page 1 exists only in memory, as SQLite
-// treats it until the first commit.
+// The pager's committed state: the checked header, the page count, and pages through a bounded cache. A page handed out
+// is never changed afterwards: a write transaction (PageWriter) changes copies and Commit puts them in place. An empty
+// file is a database with no pages whose page 1 exists only in memory, as SQLite treats it until the first commit.
 [Experimental("DRDATA001")]
 internal sealed class PageStore
 {
@@ -21,9 +21,11 @@ internal sealed class PageStore
         _cache = new PageCache(options.PageCachePages);
     }
 
-    public DatabaseHeader Header { get; }
+    public SqliteFile File => _file;
 
-    public uint PageCount { get; }
+    public DatabaseHeader Header { get; private set; }
+
+    public uint PageCount { get; private set; }
 
     public PagerOptions Options { get; }
 
@@ -83,7 +85,33 @@ internal sealed class PageStore
         return ReadPageAsync(number, cancellationToken);
     }
 
-    private async ValueTask<byte[]> ReadPageAsync(uint number, CancellationToken cancellationToken)
+    // The page as the file holds it now, past the committed page count too, through no cache: a spilled transaction's
+    // writer reads its own pages so.
+    public ValueTask<byte[]> ReadUncachedAsync(uint number, CancellationToken cancellationToken) =>
+        ReadPageAsync(number, cache: false, cancellationToken);
+
+    public void Invalidate(uint number) => _cache.Remove(number);
+
+    public void ClearCache() => _cache.Clear();
+
+    // A commit's pages replace the cached ones; page 1 carries the new header. A truncation drops the whole cache.
+    public void Commit(IReadOnlyDictionary<uint, byte[]> pages, uint pageCount)
+    {
+        if (pageCount < PageCount)
+            _cache.Clear();
+        foreach ((uint number, byte[] data) in pages)
+        {
+            if (number <= pageCount)
+                _cache.Add(number, data);
+        }
+        Header = DatabaseHeader.Parse(pages[1]);
+        PageCount = pageCount;
+    }
+
+    private ValueTask<byte[]> ReadPageAsync(uint number, CancellationToken cancellationToken) =>
+        ReadPageAsync(number, cache: true, cancellationToken);
+
+    private async ValueTask<byte[]> ReadPageAsync(uint number, bool cache, CancellationToken cancellationToken)
     {
         byte[] data = new byte[PageSize];
         long offset = (long)(number - 1) * PageSize;
@@ -98,11 +126,12 @@ internal sealed class PageStore
         }
         // A page past the end of a file shorter than its header says reads as zeros, as SQLite reads it.
         data.AsSpan(read).Clear();
-        _cache.Add(number, data);
+        if (cache)
+            _cache.Add(number, data);
         return data;
     }
 
-    private byte[] NewPageOne()
+    public byte[] NewPageOne()
     {
         byte[] data = new byte[PageSize];
         Header.WriteTo(data);

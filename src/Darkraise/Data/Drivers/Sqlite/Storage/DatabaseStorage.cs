@@ -10,7 +10,7 @@ namespace Darkraise.Data.Drivers.Sqlite.Storage;
 // handle's locks (D3). A storage that failed (lost locks, a change made elsewhere) refuses every call and every new
 // open until its last lease is disposed.
 [Experimental("DRDATA001")]
-internal sealed class DatabaseStorage
+internal sealed class DatabaseStorage : IDisposable
 {
     private const int ChangeCounterOffset = 24;
 
@@ -20,7 +20,9 @@ internal sealed class DatabaseStorage
     private readonly RegistryKey _key;
     private readonly DatabaseLocks _locks;
     private readonly bool _unwritable;
-    private readonly uint _changeCounter;
+    private readonly SemaphoreSlim _engineGate = new(1, 1);
+    private uint _changeCounter;
+    private IDisposable? _engine;
     private int _readWrite;
     private int _readOnly;
     private volatile string? _failure;
@@ -41,6 +43,8 @@ internal sealed class DatabaseStorage
     public SqliteFile File { get; }
 
     public bool IsReadOnly => File.IsReadOnly;
+
+    public bool IsFailed => _failure is not null;
 
     public static async ValueTask<StorageLease> OpenAsync(
         SqliteFileSystem fileSystem,
@@ -121,6 +125,29 @@ internal sealed class DatabaseStorage
             throw Fail(StorageErrors.ChangedElsewhere);
     }
 
+    // The engine built over this storage once, by the first open, and disposed with the file at the last close.
+    public async ValueTask<T> GetEngineAsync<T>(Func<CancellationToken, ValueTask<T>> create, CancellationToken cancellationToken)
+        where T : class, IDisposable
+    {
+        await _engineGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfFailed();
+            return (T)(_engine ??= await create(cancellationToken).ConfigureAwait(false));
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    // The change counter the engine wrote; D2's check compares the file's with it.
+    public void ExpectChangeCounter(uint counter) => _changeCounter = counter;
+
+    // After a hot journal's rollback the file holds its counter from before the rolled-back transaction.
+    public async ValueTask RefreshChangeCounterAsync(CancellationToken cancellationToken) =>
+        _changeCounter = await ReadChangeCounterAsync(File, cancellationToken).ConfigureAwait(false);
+
     public void ThrowIfFailed()
     {
         if (_failure is { } reason)
@@ -146,8 +173,16 @@ internal sealed class DatabaseStorage
             if (_readOnly + _readWrite > 0)
                 return;
             Entries.Remove(_key);
-            File.Dispose();
+            Dispose();
         }
+    }
+
+    // Called once, by the last lease's Leave.
+    public void Dispose()
+    {
+        _engine?.Dispose();
+        _engineGate.Dispose();
+        File.Dispose();
     }
 
     private StorageLease Join(bool readOnly)

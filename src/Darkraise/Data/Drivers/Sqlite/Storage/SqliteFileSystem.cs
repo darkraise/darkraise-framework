@@ -27,6 +27,9 @@ internal abstract class SqliteFileSystem
     public ValueTask<SqliteFile> OpenAsync(string path, SqliteOpenMode mode, CancellationToken cancellationToken) =>
         RetryAsync(() => OpenCore(path, mode), cancellationToken);
 
+    // A scratch file only this engine reads, deleted when it is disposed: the sub-journal past its memory budget.
+    public abstract ValueTask<SqliteFile> OpenTemporaryAsync(CancellationToken cancellationToken);
+
     public async ValueTask DeleteAsync(string path, CancellationToken cancellationToken) =>
         await RetryAsync(() => DeleteCore(path), cancellationToken).ConfigureAwait(false);
 

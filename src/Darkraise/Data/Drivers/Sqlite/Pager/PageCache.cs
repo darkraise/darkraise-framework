@@ -56,6 +56,15 @@ internal sealed class PageCache(int capacity)
         }
     }
 
+    public void Remove(uint number)
+    {
+        lock (_gate)
+        {
+            if (_pages.Remove(number, out var node))
+                _order.Remove(node);
+        }
+    }
+
     public void Clear()
     {
         lock (_gate)
