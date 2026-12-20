@@ -47,7 +47,8 @@ internal static class JxlFrameDecoder
         JxlJpegData? jpeg = null
     )
     {
-        budget.ChargeFrame(DecodedBytes(frame, codec.Image));
+        RefuseWhatIsNotBuilt(frame.Header, codec.Image);
+        budget.ChargeFrame(DecodedBytes(frame, codec));
         long carried = budget.Charged - state.KeptBytes(null);
         var decoded = DecodeFrame(codestream, frame, codec, budget, state, jpeg, cancellationToken);
         if (jpeg is null)
@@ -58,13 +59,22 @@ internal static class JxlFrameDecoder
         return decoded;
     }
 
-    // The frame's planes at its upsampled size in whole bytes per sample of the file's bit depth: its colour (one plane
-    // for a gray image) and every extra channel.
-    public static long DecodedBytes(JxlFrame frame, JxlImageMetadata image)
+    // The frame's planes in whole bytes per sample of the file's bit depth: its colour (one plane for a gray image) and
+    // every extra channel, at its upsampled size or, when it is blended, at the image's if that is larger, since a
+    // blended frame comes out the image's size however small its crop; long.MaxValue when that passes a long, as limits
+    // raised far past their defaults allow.
+    public static long DecodedBytes(JxlFrame frame, JxlCodecMetadata codec)
     {
         static long SampleBytes(JxlBitDepth depth) => (depth.BitsPerSample + 7) / 8;
 
+        var image = codec.Image;
         long pixels = frame.Dimensions.XSizeUpsampled * frame.Dimensions.YSizeUpsampled;
+        if (JxlBlendingStage.Needed(frame.Header))
+        {
+            var (width, height) = JxlFrameHeader.DefaultSize(codec, frame.Header.IsPreview);
+            pixels = Math.Max(pixels, width * height);
+        }
+
         long colors = image.ColorEncoding.ColorSpace == JxlColorSpace.Gray ? 1 : 3;
         long sampleBytes = colors * SampleBytes(image.BitDepth);
         foreach (var extra in image.ExtraChannels)
@@ -72,7 +82,8 @@ internal static class JxlFrameDecoder
             sampleBytes += SampleBytes(extra.BitDepth);
         }
 
-        return pixels * sampleBytes;
+        Int128 bytes = (Int128)pixels * sampleBytes;
+        return bytes > long.MaxValue ? long.MaxValue : (long)bytes;
     }
 
     private static JxlDecodedFrame? DecodeFrame(
@@ -92,7 +103,6 @@ internal static class JxlFrameDecoder
             JxlJpegFrame.InitOutput(jpeg, header, dimensions, codec.Image, budget);
         }
 
-        RefuseWhatIsNotBuilt(header, codec.Image);
         state.Index = state.Index.Next(header);
         float[][]?[] dcFrames = state.DcFrames;
         var sections = new Sections(codestream, frame);

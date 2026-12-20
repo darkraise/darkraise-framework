@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
@@ -362,24 +363,81 @@ public sealed class JxlLimitsTests
             repeated.Write(original, (int)frames[0].Offset, (int)(frames[0].End - frames[0].Offset));
         repeated.Write(original, (int)frames[1].Offset, (int)(frames[1].End - frames[1].Offset));
         byte[] file = repeated.ToArray();
-        var (scan, image) = Scan(file);
+        var (scan, codec) = Scan(file);
         Assert.Equal(65, scan.Frames.Count);
-        long total = scan.Frames.Sum(frame => JxlFrameDecoder.DecodedBytes(frame, image));
+        long total = scan.Frames.Sum(frame => JxlFrameDecoder.DecodedBytes(frame, codec));
 
         Assert.Equal(total, SmallestDecoding(file, nameof(DecodeLimits.MaxDecompressedBytes)));
         var (error, _) = Decode(file, With(nameof(DecodeLimits.MaxDecompressedBytes), total - 1));
         Assert.IsType<ImageLimitExceededException>(error);
-        Assert.Contains($"frames 0 to 64 decode to {total} bytes", error.Message);
+        Assert.Contains($"needs {total} bytes for its first 65 frames", error.Message);
+        using var sink = new BufferSink();
+        var request = new DecodeRequest { Frame = 64, Limits = With(nameof(DecodeLimits.MaxDecompressedBytes), total - 1) };
+        Assert.Throws<ImageLimitExceededException>(() =>
+            new JpegXlCodec().Decode(ByteSource.FromMemory(file), request, sink, CancellationToken.None)
+        );
     }
 
-    private static (JxlFrameScan Scan, JxlImageMetadata Image) Scan(byte[] file)
+    // Each frame is charged for the planes it decodes, counted from them: those returned (colour, one for gray, and
+    // every extra channel), a blended frame at the image's size. An LF frame keeps colour planes alone, three even for gray, and is charged at their size as
+    // a frame of every channel.
+    [Theory]
+    [InlineData("synth-mc-gray8")]
+    [InlineData("synth-mc-rgb16")]
+    [InlineData("synth-float32")]
+    [InlineData("synth-depth-thermal")]
+    [InlineData("synth-vardct-gray")]
+    [InlineData("synth-vardct-gray-alpha-plain")]
+    [InlineData("synth-upsampling-8")]
+    [InlineData("synth-lf-frame-2")]
+    [InlineData("synth-lf-frame-gray")]
+    [InlineData("synth-crop-empty-canvas")]
+    public void A_frame_is_charged_for_the_planes_it_decodes(string caseId)
+    {
+        DecodeLimits limits = DecodeLimits.Default;
+        var readLimits = new JxlReadLimits(limits.MaxMetadataBytes, limits.MaxItems);
+        using IByteSource source = ByteSource.FromMemory(File(caseId));
+        var codestream = JxlCodestream.Open(source, readLimits, CancellationToken.None);
+        var header = JxlHeader.Read(codestream.Length, codestream.Fetch, readLimits, CancellationToken.None);
+        var codec = header.Codec;
+        var image = codec.Image;
+        var scan = JxlFrameScan.Read(codestream, header, limits, CancellationToken.None);
+        var budget = new JxlDecodeBudget(limits);
+        var state = new JxlDecoderState();
+        if (scan.Preview is { } preview)
+            state.Index = state.Index.Next(preview.Header);
+        long colorBytes = (image.BitDepth.BitsPerSample + 7) / 8;
+        long extraBytes = image.ExtraChannels.Sum(extra => (long)(extra.BitDepth.BitsPerSample + 7) / 8);
+
+        foreach (var frame in scan.Frames)
+        {
+            var decoded = JxlFrameDecoder.Decode(codestream, frame, header.Codec, budget, state, CancellationToken.None);
+            long expected;
+            if (decoded is not null)
+            {
+                Assert.Equal(image.ExtraChannels.Count, decoded.Extra.Length);
+                expected = (long)decoded.Width * decoded.Height * ((decoded.Color.Length * colorBytes) + extraBytes);
+            }
+            else
+            {
+                Assert.True(frame.Header.DcLevel > 0, "a frame not returned that is no LF frame");
+                float[][] planes = state.DcFrames[frame.Header.DcLevel - 1]!;
+                long colors = image.ColorEncoding.ColorSpace == JxlColorSpace.Gray ? 1 : 3;
+                expected = planes[0].Length * ((colors * colorBytes) + extraBytes);
+            }
+
+            Assert.Equal(expected, JxlFrameDecoder.DecodedBytes(frame, codec));
+        }
+    }
+
+    private static (JxlFrameScan Scan, JxlCodecMetadata Codec) Scan(byte[] file)
     {
         var limits = DecodeLimits.Default;
         var readLimits = new JxlReadLimits(limits.MaxMetadataBytes, limits.MaxItems);
         using IByteSource source = ByteSource.FromMemory(file);
         var codestream = JxlCodestream.Open(source, readLimits, CancellationToken.None);
         var header = JxlHeader.Read(codestream.Length, codestream.Fetch, readLimits, CancellationToken.None);
-        return (JxlFrameScan.Read(codestream, header, limits, CancellationToken.None), header.Codec.Image);
+        return (JxlFrameScan.Read(codestream, header, limits, CancellationToken.None), header.Codec);
     }
 
     private static JxlDecodeBudget Budget(long bytes) => new(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
