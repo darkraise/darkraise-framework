@@ -8,11 +8,14 @@ using Darkraise.Data.Drivers.Sqlite.Storage;
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
-/// The <c>data-sqlite-file</c> target: a selector byte, then a database image held in memory. Every selector runs the
+/// The <c>data-sqlite-file</c> target: a selector byte, then a database image held in memory. An even selector runs the
 /// read-only mode: the header and page count, a walk of <c>sqlite_schema</c> and of every tree it names forwards (each
 /// record read and each value taken) and backwards, then the integrity check with each index tree given a BINARY
 /// shape. The walk reads records until it has read eight times the image's size, so a malformed file whose cells share
-/// one overflow chain costs work in proportion to its size; the integrity check reads each chain once by itself.
+/// one overflow chain costs work in proportion to its size; the integrity check reads each chain once by itself. An odd
+/// selector runs the read-write mode: the engine opens the image writable and, in one write transaction, gives each of
+/// the first four trees <c>sqlite_schema</c> names (and <c>sqlite_schema</c> itself) a small entry and one with an
+/// overflow chain, deletes its first entry, and commits, so the write path meets fuzzed pages.
 /// </summary>
 public static class SqliteFileTarget
 {
@@ -61,8 +64,59 @@ public static class SqliteFileTarget
     {
         if (input.Length < 1 || input.Length - 1 > MaxInputBytes)
             return;
-        // Every read of the in-memory file completes at once, so the awaits below finish on the oracle's thread.
-        ReadOnlyAsync(input[1..], context).AsTask().GetAwaiter().GetResult();
+        // Every operation of the in-memory file completes at once, so the awaits below finish on the oracle's thread.
+        if ((input.Span[0] & 1) == 0)
+            ReadOnlyAsync(input[1..], context).AsTask().GetAwaiter().GetResult();
+        else
+            ReadWriteAsync(input[1..], context).AsTask().GetAwaiter().GetResult();
+    }
+
+    private static async ValueTask ReadWriteAsync(ReadOnlyMemory<byte> image, FuzzContext context)
+    {
+        CancellationToken token = context.CancellationToken;
+        var fs = new FaultFileSystem();
+        fs.AddFile("db", image.Span);
+        PagerOptions pager = Options();
+        var options = new SqliteEngineOptions { PageCachePages = pager.PageCachePages, Limits = pager.Limits };
+        using SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", options, token);
+        context.MarkIdentifyDone();
+        await using WriteTransaction write = await db.BeginWriteAsync(token);
+        var roots = new List<uint> { 1 };
+        BTreeCursor schema = await BTreeCursor.OpenAsync(write, 1, token);
+        for (
+            bool more = schema.IsTable && await schema.FirstAsync(token);
+            more && roots.Count < 5;
+            more = await schema.NextAsync(token)
+        )
+        {
+            RecordView row = await schema.ReadRecordAsync(token);
+            if (row.Count >= 4 && row.Kind(3) == SqliteValueKind.Integer && row.GetInt64(3) is >= 2 and <= uint.MaxValue)
+                roots.Add((uint)row.GetInt64(3));
+        }
+        byte[] small = RecordWriter.Write([SqliteValue.Text("fuzz"u8.ToArray()), SqliteValue.FromInt64(1)], 4, pager.Limits);
+        byte[] large = RecordWriter.Write(
+            [SqliteValue.Blob(new byte[3 * write.PageSize]), SqliteValue.FromInt64(2)],
+            4,
+            pager.Limits
+        );
+        foreach (uint root in roots.Distinct())
+        {
+            BTreeCursor cursor = await BTreeCursor.OpenAsync(write, root, token);
+            if (cursor.IsTable)
+            {
+                long next = await cursor.LastAsync(token) && cursor.Rowid < long.MaxValue - 1 ? cursor.Rowid + 1 : 1;
+                await cursor.InsertAsync(next, small, token);
+                await cursor.InsertAsync(next + 1, large, token);
+            }
+            else
+            {
+                await cursor.InsertAsync(small, IndexShape.Binary, SqliteTextEncoding.Utf8, token);
+                await cursor.InsertAsync(large, IndexShape.Binary, SqliteTextEncoding.Utf8, token);
+            }
+            if (await cursor.FirstAsync(token))
+                await cursor.DeleteAsync(token);
+        }
+        await write.CommitAsync(token);
     }
 
     private static async ValueTask ReadOnlyAsync(ReadOnlyMemory<byte> image, FuzzContext context)

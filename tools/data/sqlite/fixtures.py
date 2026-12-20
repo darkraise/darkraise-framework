@@ -643,8 +643,8 @@ def main(argv):
 
 
 def write_seeds(out):
-    """The fuzz targets' seeds. data-sqlite-file: selector byte 0 (the read-only mode) and each fixture under 300 KB
-    without a journal. data-sqlite-journal: selector byte 0 (a rollback journal), the database's length as four bytes
+    """The fuzz targets' seeds. data-sqlite-file: each fixture under 300 KB without a journal, once behind selector byte 0
+    (the read-only mode, -s0) and once behind 1 (the read-write mode, -s1). data-sqlite-journal: selector byte 0 (a rollback journal), the database's length as four bytes
     big-endian, the database, then its journal, for each fixture with a journal."""
     targets = ((SEEDS, False), (JOURNAL_SEEDS, True))
     for folder, _ in targets:
@@ -666,6 +666,9 @@ def write_seeds(out):
         if len(seed) <= SEED_MAX_BYTES:
             with open(os.path.join(folder, os.path.splitext(name)[0] + "-s0"), "wb") as handle:
                 handle.write(seed)
+            if folder == SEEDS:
+                with open(os.path.join(folder, os.path.splitext(name)[0] + "-s1"), "wb") as handle:
+                    handle.write(b"\x01" + data)
 
 
 if __name__ == "__main__":
