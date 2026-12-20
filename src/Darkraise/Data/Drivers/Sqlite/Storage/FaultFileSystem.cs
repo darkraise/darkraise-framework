@@ -70,6 +70,12 @@ internal sealed class FaultFileSystem : SqliteFileSystem
             return _files.ContainsKey(path);
     }
 
+    public override bool SuperJournalPresent(string name)
+    {
+        lock (_gate)
+            return _files.TryGetValue(name, out Inode? inode) && inode.State.Length > 0;
+    }
+
     // A file present before the first operation, as durable as if it had been synced.
     public void AddFile(string path, ReadOnlySpan<byte> content)
     {

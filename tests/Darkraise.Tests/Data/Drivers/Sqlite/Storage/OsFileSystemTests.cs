@@ -104,4 +104,29 @@ public sealed class OsFileSystemTests : IDisposable
         }
         Assert.Subset(before.ToHashSet(), Directory.GetFiles(Path.GetTempPath(), "darkraise-sqlite-*.tmp").ToHashSet());
     }
+
+    [Fact]
+    public void A_super_journal_counts_as_present_when_it_is_a_non_empty_file_or_no_regular_file()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "darkraise-super-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string empty = Path.Combine(folder, "empty");
+            string full = Path.Combine(folder, "full");
+            File.WriteAllBytes(empty, []);
+            File.WriteAllBytes(full, [1]);
+
+            Assert.False(OsFileSystem.Instance.SuperJournalPresent(empty));
+            Assert.False(OsFileSystem.Instance.SuperJournalPresent(Path.Combine(folder, "missing")));
+            Assert.True(OsFileSystem.Instance.SuperJournalPresent(full));
+            Assert.True(OsFileSystem.Instance.SuperJournalPresent(folder));
+            if (OperatingSystem.IsWindows())
+                Assert.True(OsFileSystem.Instance.SuperJournalPresent(@"\\unreachable.invalid\share\super"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

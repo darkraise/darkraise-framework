@@ -36,6 +36,28 @@ internal sealed class OsFileSystem : SqliteFileSystem
 
     public override bool Exists(string path) => File.Exists(path);
 
+    // Only stat: no open, so a FIFO cannot block and a device is never touched. On Windows a UNC or device name
+    // (\\server\share, \\?\, \\.\) is not looked at, since resolving it would reach another machine over SMB.
+    public override bool SuperJournalPresent(string name)
+    {
+        if (
+            OperatingSystem.IsWindows()
+            && (name.StartsWith(@"\\", StringComparison.Ordinal) || name.StartsWith("//", StringComparison.Ordinal))
+        )
+            return true;
+        try
+        {
+            if (Directory.Exists(name))
+                return true;
+            var file = new FileInfo(name);
+            return file.Exists && (file.Length > 0 || (file.Attributes & FileAttributes.Device) != 0);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return true;
+        }
+    }
+
     protected override SqliteFile OpenCore(string path, SqliteOpenMode mode)
     {
         FileShare share = mode != SqliteOpenMode.ReadOnly && LockScope == LockScope.None ? FileShare.None : FileShare.ReadWrite;

@@ -191,28 +191,10 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
         _file ??= await fileSystem.OpenAsync(Path, SqliteOpenMode.ReadWrite, cancellationToken).ConfigureAwait(false);
         long length = await _file.GetLengthAsync(cancellationToken).ConfigureAwait(false);
         string superJournal = await ReadSuperJournalAsync(_file, length, cancellationToken).ConfigureAwait(false);
-        if (superJournal.Length == 0 || await ExistsNonEmptyAsync(superJournal, cancellationToken).ConfigureAwait(false))
+        if (superJournal.Length == 0 || fileSystem.SuperJournalPresent(superJournal))
             await PlayBackAsync(database, length, lockOffset, cancellationToken).ConfigureAwait(false);
         _length = length;
         await FinalizeAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    // SQLite's unix VFS counts an empty file as absent when it looks for a super-journal (unixAccess).
-    private async ValueTask<bool> ExistsNonEmptyAsync(string name, CancellationToken cancellationToken)
-    {
-        if (!fileSystem.Exists(name))
-            return false;
-        try
-        {
-            using SqliteFile file = await fileSystem
-                .OpenAsync(name, SqliteOpenMode.ReadOnly, cancellationToken)
-                .ConfigureAwait(false);
-            return await file.GetLengthAsync(cancellationToken).ConfigureAwait(false) > 0;
-        }
-        catch (FileNotFoundException)
-        {
-            return false;
-        }
     }
 
     private async ValueTask PlayBackAsync(SqliteFile database, long length, long lockOffset, CancellationToken cancellationToken)

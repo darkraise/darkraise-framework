@@ -22,6 +22,12 @@ internal abstract class SqliteFileSystem
 
     public abstract bool Exists(string path);
 
+    // Whether the super-journal a hot journal names is there (D5), as SQLite's unixAccess answers it: a regular file
+    // counts only when it is not empty, anything else that exists counts. The name comes from an untrusted file, so it
+    // is never opened; a name the system will not look at safely, or cannot, counts as present, and the journal is
+    // rolled back, as SQLite rolls back when it cannot trust the name.
+    public abstract bool SuperJournalPresent(string name);
+
     protected virtual bool RetriesTransientErrors => false;
 
     public ValueTask<SqliteFile> OpenAsync(string path, SqliteOpenMode mode, CancellationToken cancellationToken) =>
