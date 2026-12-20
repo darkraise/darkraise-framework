@@ -410,9 +410,10 @@ class PngBenchBuildTests(unittest.TestCase):
 def gif_bench_tools():
     if not all(shutil.which(tool) for tool in ("cc", "curl", "dotnet", "sha256sum")):
         return False
-    probe = subprocess.run(["curl", "-fsSI", "--max-time", "20", "https://download.netsurf-browser.org/libs/releases/"],
-                           capture_output=True, timeout=60)
-    return probe.returncode == 0
+    # The libnsgif and libnsbmp archives come from NetSurf's host or, when it does not answer, a mirror.
+    hosts = ("https://download.netsurf-browser.org/libs/releases/", "https://distfiles.gentoo.org/distfiles/")
+    return any(subprocess.run(["curl", "-fsSI", "--max-time", "20", host], capture_output=True, timeout=60).returncode == 0
+               for host in hosts)
 
 
 class GifBenchBuildTests(unittest.TestCase):
