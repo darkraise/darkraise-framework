@@ -45,17 +45,12 @@ internal sealed class WriteTransaction : IAsyncDisposable
     // The page to change in place; call it before every change (PageWriter.GetWritableAsync).
     public async ValueTask<byte[]> GetWritablePageAsync(uint number, CancellationToken cancellationToken)
     {
-        byte[] page = await MutateAsync(token => _writer.GetWritableAsync(number, token), cancellationToken)
-            .ConfigureAwait(false);
-        await SpillIfNeededAsync(cancellationToken).ConfigureAwait(false);
-        return page;
+        return await MutateAsync(token => _writer.GetWritableAsync(number, token), cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<uint> AllocatePageAsync(CancellationToken cancellationToken)
     {
-        uint number = await MutateAsync(_writer.AllocateAsync, cancellationToken).ConfigureAwait(false);
-        await SpillIfNeededAsync(cancellationToken).ConfigureAwait(false);
-        return number;
+        return await MutateAsync(_writer.AllocateAsync, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask SetPageCountAsync(uint count, CancellationToken cancellationToken)
@@ -203,10 +198,13 @@ internal sealed class WriteTransaction : IAsyncDisposable
         }
     }
 
-    // A spill needs the exclusive state (D8); when readers outlast the busy timeout the pages stay in memory, and this
-    // transaction tries no more spills. A spill's failure rolls the transaction back as a commit's would (D13).
-    private async ValueTask SpillIfNeededAsync(CancellationToken cancellationToken)
+    // Spills the changed pages when they outgrow the cache. Called between changes, never inside one: a page returned
+    // before it is fetched again before its next change, since a spill writes it and lets it go. A spill needs the
+    // exclusive state (D8); when readers outlast the busy timeout the pages stay in memory, and this transaction tries
+    // no more spills. A spill's failure rolls the transaction back as a commit's would (D13).
+    public async ValueTask SpillIfNeededAsync(CancellationToken cancellationToken)
     {
+        ThrowIfNotActive();
         if (_spillGivenUp || _writer.DirtyPages <= _engine.Store.Options.PageCachePages)
             return;
         bool exclusive;

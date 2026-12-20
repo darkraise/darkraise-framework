@@ -88,4 +88,20 @@ public sealed class OsFileSystemTests : IDisposable
 
         Assert.Equal(expected, OsFileSystem.Instance.LockScope);
     }
+
+    [Fact]
+    public async Task A_temporary_file_reads_back_and_leaves_nothing_named_behind()
+    {
+        string[] before = Directory.GetFiles(Path.GetTempPath(), "darkraise-sqlite-*.tmp");
+        using (SqliteFile file = await OsFileSystem.Instance.OpenTemporaryAsync(None))
+        {
+            await file.WriteAsync(0, new byte[] { 1, 2, 3 }, None);
+            byte[] buffer = new byte[3];
+            Assert.Equal(3, await file.ReadAsync(0, buffer, None));
+            Assert.Equal(new byte[] { 1, 2, 3 }, buffer);
+            if (!OperatingSystem.IsWindows())
+                Assert.Subset(before.ToHashSet(), Directory.GetFiles(Path.GetTempPath(), "darkraise-sqlite-*.tmp").ToHashSet());
+        }
+        Assert.Subset(before.ToHashSet(), Directory.GetFiles(Path.GetTempPath(), "darkraise-sqlite-*.tmp").ToHashSet());
+    }
 }

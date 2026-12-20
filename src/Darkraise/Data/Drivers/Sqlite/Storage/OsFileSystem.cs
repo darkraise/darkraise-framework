@@ -54,14 +54,22 @@ internal sealed class OsFileSystem : SqliteFileSystem
     {
         cancellationToken.ThrowIfCancellationRequested();
         string path = Path.Combine(Path.GetTempPath(), "darkraise-sqlite-" + Guid.NewGuid().ToString("N") + ".tmp");
-        var stream = new FileStream(
-            path,
-            FileMode.CreateNew,
-            FileAccess.ReadWrite,
-            FileShare.None,
-            bufferSize: 0,
-            FileOptions.Asynchronous | FileOptions.DeleteOnClose
-        );
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            BufferSize = 0,
+            Options = FileOptions.Asynchronous,
+        };
+        // The file holds database pages: readable by its owner only, and on Unix unlinked at once, as SQLite does.
+        if (OperatingSystem.IsWindows())
+            options.Options |= FileOptions.DeleteOnClose;
+        else
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var stream = new FileStream(path, options);
+        if (!OperatingSystem.IsWindows())
+            File.Delete(path);
         return new(new OsFile(this, stream));
     }
 

@@ -23,11 +23,12 @@ internal static class Pagers
     public static Task<SqliteDatabase> OpenAsync(SqliteFileSystem fs, SqliteEngineOptions? options = null) =>
         SqliteDatabase.OpenAsync(fs, "db", options ?? Options(), None).AsTask();
 
-    // Fills a page past its first 100 bytes, which on page 1 hold the database header.
+    // Fills a page past its first 100 bytes, which on page 1 hold the database header, then reaches a spill point.
     public static async Task MarkAsync(WriteTransaction transaction, uint page, byte mark)
     {
         byte[] data = await transaction.GetWritablePageAsync(page, None);
         data.AsSpan(DatabaseHeader.Size).Fill(mark);
+        await transaction.SpillIfNeededAsync(None);
     }
 
     public static byte Mark(byte[] image, int pageSize, uint page) => image[(page - 1) * pageSize + DatabaseHeader.Size];
