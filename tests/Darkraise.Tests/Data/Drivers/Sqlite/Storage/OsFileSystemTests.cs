@@ -1,0 +1,91 @@
+using Darkraise.Data.Drivers.Sqlite.Storage;
+
+namespace Darkraise.Tests.Data.Drivers.Sqlite.Storage;
+
+// D2's registry key and D12's real file system, without the reference tool.
+public sealed class OsFileSystemTests : IDisposable
+{
+    private static readonly CancellationToken None = CancellationToken.None;
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "sqlite-os-" + Guid.NewGuid().ToString("N"));
+
+    public OsFileSystemTests() => Directory.CreateDirectory(_folder);
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public async Task A_file_reached_through_a_linked_folder_and_a_linked_file_has_one_storage()
+    {
+        string real = Path.Combine(_folder, "real");
+        Directory.CreateDirectory(real);
+        string path = Path.Combine(real, "test.db");
+        await File.WriteAllBytesAsync(path, new byte[100]);
+        string folderLink = Path.Combine(_folder, "linked");
+        string fileLink = Path.Combine(_folder, "file.db");
+        try
+        {
+            Directory.CreateSymbolicLink(folderLink, real);
+            File.CreateSymbolicLink(fileLink, Path.Combine("linked", "test.db"));
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            Assert.Skip("this account cannot create symbolic links: " + e.Message);
+        }
+
+        using StorageLease direct = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, path, new StorageOptions(), None);
+        using StorageLease viaFolder = await DatabaseStorage.OpenAsync(
+            OsFileSystem.Instance,
+            Path.Combine(folderLink, "test.db"),
+            new StorageOptions(),
+            None
+        );
+        using StorageLease viaFile = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, fileLink, new StorageOptions(), None);
+
+        Assert.Same(direct.Storage, viaFolder.Storage);
+        Assert.Same(direct.Storage, viaFile.Storage);
+        Assert.Equal(OsFileSystem.Instance.Canonicalize(path), direct.Storage.Path);
+    }
+
+    [Fact]
+    public void A_missing_file_keeps_its_name_under_a_resolved_folder()
+    {
+        string path = Path.Combine(_folder, "missing.db");
+
+        Assert.Equal(
+            Path.Combine(OsFileSystem.Instance.Canonicalize(_folder), "missing.db"),
+            OsFileSystem.Instance.Canonicalize(path)
+        );
+    }
+
+    [Fact]
+    public async Task Reads_writes_truncates_and_syncs_reach_the_file()
+    {
+        string path = Path.Combine(_folder, "file.bin");
+
+        using (SqliteFile file = await OsFileSystem.Instance.OpenAsync(path, SqliteOpenMode.ReadWriteCreate, None))
+        {
+            await file.WriteAsync(2, new byte[] { 7, 8, 9 }, None);
+            await file.SyncAsync(None);
+            await file.TruncateAsync(4, None);
+            byte[] buffer = new byte[8];
+            Assert.Equal(4, await file.ReadAsync(0, buffer, None));
+            Assert.Equal(4, await file.GetLengthAsync(None));
+        }
+
+        Assert.Equal(new byte[] { 0, 0, 7, 8 }, await File.ReadAllBytesAsync(path));
+        await OsFileSystem.Instance.DeleteAsync(path, None);
+        Assert.False(OsFileSystem.Instance.Exists(path));
+        await OsFileSystem.Instance.DeleteAsync(path, None);
+    }
+
+    [Fact]
+    public void The_lock_scope_follows_the_system()
+    {
+        LockScope expected =
+            OperatingSystem.IsWindows() ? LockScope.Handle
+            : OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? LockScope.None
+            : LockScope.Process;
+
+        Assert.Equal(expected, OsFileSystem.Instance.LockScope);
+    }
+}

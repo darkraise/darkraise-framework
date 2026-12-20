@@ -1624,6 +1624,28 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.data-sqlite-file",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlite-file/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-sqlite-journal",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlite-journal/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.games-ktex-decode",
       "kind": "corpus",
       "requirementIds": [

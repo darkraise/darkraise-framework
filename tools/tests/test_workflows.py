@@ -1837,6 +1837,15 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             self.text(named, "Summary"),
         )
 
+    def test_the_windows_job_runs_the_sqlite_engine_tests_against_the_reference_tool(self):
+        windows = self.named("windows", "ci.yml")
+        self.assertEqual(windows["Build"][0] + 1, windows["SQLite engine tests"][0])
+        step = self.text(windows, "SQLite engine tests")
+        self.assertIn('DARKRAISE_SQLITE3="$(python tools/data/sqlite_reference.py fetch)"', step)
+        self.assertIn('"FullyQualifiedName~Darkraise.Tests.Data.Drivers.Sqlite"', step)
+        self.assertIn("--exclude-trait Category=SqliteFaults", step)
+        self.assertIn('--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"', self.text(windows, "Summary"))
+
     def test_the_windows_job_runs_both_core_hosts(self):
         windows = self.named("windows", "ci.yml")
         core = self.text(windows, "Core tests")

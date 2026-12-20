@@ -1,0 +1,127 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.Versioning;
+
+namespace Darkraise.Data.Drivers.Sqlite.Storage;
+
+// The real file system. Every handle is opened FileShare.ReadWrite, which native SQLite needs on Windows (measured: under
+// Read a native write fails, under None every native open fails), except a read-write handle on macOS, which takes
+// FileShare.None: the only lock the BCL offers there, advisory and ignored by native SQLite (D4).
+[Experimental("DRDATA001")]
+internal sealed class OsFileSystem : SqliteFileSystem
+{
+    private const int MaxLinkDepth = 40;
+
+    public static OsFileSystem Instance { get; } = new();
+
+    private OsFileSystem() { }
+
+    public override LockScope LockScope =>
+        !CanLock ? LockScope.None
+        : OperatingSystem.IsWindows() ? LockScope.Handle
+        : LockScope.Process;
+
+    public override StringComparer PathComparer =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    protected override bool RetriesTransientErrors => OperatingSystem.IsWindows();
+
+    [UnsupportedOSPlatformGuard("ios")]
+    [UnsupportedOSPlatformGuard("macos")]
+    [UnsupportedOSPlatformGuard("tvos")]
+    [UnsupportedOSPlatformGuard("freebsd")]
+    internal static bool CanLock =>
+        !(OperatingSystem.IsIOS() || OperatingSystem.IsMacOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsFreeBSD());
+
+    public override string Canonicalize(string path) => Resolve(Path.GetFullPath(path), 0);
+
+    public override bool Exists(string path) => File.Exists(path);
+
+    protected override SqliteFile OpenCore(string path, SqliteOpenMode mode)
+    {
+        FileShare share = mode != SqliteOpenMode.ReadOnly && LockScope == LockScope.None ? FileShare.None : FileShare.ReadWrite;
+        var stream = new FileStream(
+            path,
+            mode == SqliteOpenMode.ReadWriteCreate ? FileMode.OpenOrCreate : FileMode.Open,
+            mode == SqliteOpenMode.ReadOnly ? FileAccess.Read : FileAccess.ReadWrite,
+            share,
+            bufferSize: 0,
+            FileOptions.Asynchronous
+        );
+        return new OsFile(this, stream);
+    }
+
+    protected override bool DeleteCore(string path)
+    {
+        File.Delete(path);
+        return true;
+    }
+
+    // Walks the path from its root and replaces each component that is a link by its final target, itself resolved,
+    // so that two paths reaching one file through different links give one key.
+    private static string Resolve(string full, int depth)
+    {
+        string root = Path.GetPathRoot(full) ?? string.Empty;
+        string current = root;
+        foreach (string part in full[root.Length..].Split(Separators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string next = Path.Combine(current, part);
+            FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+            if (
+                info.LinkTarget is not null
+                && depth < MaxLinkDepth
+                && info.ResolveLinkTarget(returnFinalTarget: true) is { } target
+            )
+                next = Resolve(target.FullName, depth + 1);
+            current = next;
+        }
+        return current;
+    }
+
+    private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+
+    private sealed class OsFile(OsFileSystem fileSystem, FileStream stream) : SqliteFile(fileSystem)
+    {
+        public override bool IsReadOnly => !stream.CanWrite;
+
+        public override ValueTask<int> ReadAsync(long offset, Memory<byte> buffer, CancellationToken cancellationToken) =>
+            RandomAccess.ReadAsync(stream.SafeFileHandle, buffer, offset, cancellationToken);
+
+        public override ValueTask WriteAsync(long offset, ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken) =>
+            RandomAccess.WriteAsync(stream.SafeFileHandle, buffer, offset, cancellationToken);
+
+        public override ValueTask<long> GetLengthAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(RandomAccess.GetLength(stream.SafeFileHandle));
+        }
+
+        public override ValueTask SyncAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            stream.Flush(flushToDisk: true);
+            return ValueTask.CompletedTask;
+        }
+
+        public override void Lock(long offset, long length)
+        {
+            if (!CanLock)
+                throw new PlatformNotSupportedException();
+            stream.Lock(offset, length);
+        }
+
+        public override void Unlock(long offset, long length)
+        {
+            if (!CanLock)
+                throw new PlatformNotSupportedException();
+            stream.Unlock(offset, length);
+        }
+
+        public override void Dispose() => stream.Dispose();
+
+        protected override bool TruncateCore(long length)
+        {
+            RandomAccess.SetLength(stream.SafeFileHandle, length);
+            return true;
+        }
+    }
+}

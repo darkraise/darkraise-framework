@@ -160,6 +160,17 @@ jobs:
         id: build
         run: dotnet build "Darkraise Framework.slnx" --no-restore -c Release
 
+      # The SQLite engine's tests against the pinned reference sqlite3, in a step of their own so that their result
+      # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only.
+      - name: SQLite engine tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          DARKRAISE_SQLITE3="$(python tools/data/sqlite_reference.py fetch)"
+          export DARKRAISE_SQLITE3
+          tools/test.sh --project core --no-build -c Release "FullyQualifiedName~Darkraise.Tests.Data.Drivers.Sqlite" --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/sqlite"
+
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       - name: Core tests
@@ -398,6 +409,7 @@ jobs:
           suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
           suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
           suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
+          if [ -d "$GITHUB_WORKSPACE/test-results/sqlite" ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data-aot-no-server" ]; then suites+=(--suite data-aot-no-server="$GITHUB_WORKSPACE/test-results/data-aot-no-server"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data" ]; then suites+=(--suite data="$GITHUB_WORKSPACE/test-results/data"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data-aot" ]; then suites+=(--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"); fi
