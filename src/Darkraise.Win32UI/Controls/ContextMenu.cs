@@ -63,6 +63,11 @@ public class ContextMenu : IDisposable
             Trigger = trigger,
             FadesOut = FadesOut,
         };
+        if (HwndFreeOpenForTest)
+        {
+            OpenedAtForTest = (screenX, screenY);
+            return;
+        }
         _popup.Show(screenX, screenY);
     }
 
@@ -71,8 +76,27 @@ public class ContextMenu : IDisposable
     /// </summary>
     public void Show(IntPtr parentHwnd, Control? trigger = null)
     {
-        InputState.GetCursorPos(out var pt);
+        var pt = PointerPosition();
         Show(parentHwnd, pt.X, pt.Y, trigger);
+    }
+
+    /// <summary>
+    /// Pointer invocation (a right-click): open the menu at the current cursor position, owned by
+    /// <paramref name="trigger"/>'s window. Esc-close returns focus to <paramref name="trigger"/>.
+    /// </summary>
+    public void ShowAtPointer(Control trigger)
+    {
+        ArgumentNullException.ThrowIfNull(trigger);
+        var window = trigger.OwnerWindow ?? trigger.FindOwnerWindow();
+        Show(window?.Handle ?? IntPtr.Zero, trigger);
+    }
+
+    private POINT PointerPosition()
+    {
+        if (PointerPositionForTest is { } pointer)
+            return pointer();
+        InputState.GetCursorPos(out var pt);
+        return pt;
     }
 
     /// <summary>
@@ -179,4 +203,12 @@ public class ContextMenu : IDisposable
     }
 
     internal MenuPopup? PopupForTest => _popup;
+
+    // Replaces the cursor, which a test cannot place.
+    internal Func<POINT>? PointerPositionForTest { get; set; }
+
+    // Opens build the popup but create no popup window; OpenedAtForTest is where it would have opened.
+    internal bool HwndFreeOpenForTest { get; set; }
+
+    internal (int X, int Y)? OpenedAtForTest { get; private set; }
 }
