@@ -480,6 +480,7 @@ public sealed class JpegXlCodec : IImageCodec
         var scan = JxlFrameScan.Read(codestream, header, limits, cancellationToken);
         byte[]? exif = null,
             xmp = null;
+        long kept = header.Icc?.Length ?? 0;
         bool jbrd = false;
         foreach (var box in codestream.Boxes)
         {
@@ -487,20 +488,25 @@ public sealed class JpegXlCodec : IImageCodec
             switch (box.Type)
             {
                 case JxlBoxes.Exif when exif is null:
+                    Keep(box, box.PayloadSize, limits, ref kept);
                     exif = ExifBlock(Payload(source, box.PayloadOffset, box.PayloadSize, limits), box.Offset);
                     break;
                 case JxlBoxes.Xml when xmp is null:
+                    Keep(box, box.PayloadSize, limits, ref kept);
                     xmp = Payload(source, box.PayloadOffset, box.PayloadSize, limits);
                     break;
                 case JxlBoxes.Brob when box.PayloadSize >= 4:
                     uint inner = BinaryPrimitives.ReadUInt32BigEndian(Payload(source, box.PayloadOffset, 4, limits));
                     if (inner == JxlBoxes.Exif && exif is null)
                     {
-                        exif = ExifBlock(Inflate(source, box, limits), box.Offset);
+                        byte[] payload = Inflate(source, box, limits, limits.MaxMetadataBytes - kept);
+                        Keep(box, payload.Length, limits, ref kept);
+                        exif = ExifBlock(payload, box.Offset);
                     }
                     else if (inner == JxlBoxes.Xml && xmp is null)
                     {
-                        xmp = Inflate(source, box, limits);
+                        xmp = Inflate(source, box, limits, limits.MaxMetadataBytes - kept);
+                        Keep(box, xmp.Length, limits, ref kept);
                     }
 
                     break;
@@ -511,6 +517,20 @@ public sealed class JpegXlCodec : IImageCodec
         }
 
         return new JxlFile(codestream, header, scan, exif, xmp, jbrd);
+    }
+
+    // The ICC profile, EXIF and XMP a decode keeps are charged together against MaxMetadataBytes, each before it is
+    // allocated (an inflated block as it grows), as the other codecs charge them.
+    private static void Keep(JxlBox box, long length, DecodeLimits limits, ref long kept)
+    {
+        if (length > limits.MaxMetadataBytes - kept)
+        {
+            throw new ImageLimitExceededException(
+                $"The JPEG XL box at {box.Offset} brings the file's metadata to {kept + length} bytes, over the MaxMetadataBytes limit of {limits.MaxMetadataBytes}."
+            );
+        }
+
+        kept += length;
     }
 
     private static byte[] Payload(IByteSource source, long offset, long length, DecodeLimits limits)
@@ -531,7 +551,8 @@ public sealed class JpegXlCodec : IImageCodec
         return bytes;
     }
 
-    // The whole payload of the first box of the type, inflated when it is a brob box; null when there is none.
+    // The whole payload of the first box of the type, inflated when it is a brob box; null when there is none. Read
+    // charged the block already: this copy only feeds the rebuilt segment.
     private static byte[]? MetadataBox(IByteSource source, IReadOnlyList<JxlBox> boxes, uint type, DecodeLimits limits)
     {
         foreach (var box in boxes)
@@ -547,7 +568,7 @@ public sealed class JpegXlCodec : IImageCodec
                 && BinaryPrimitives.ReadUInt32BigEndian(Payload(source, box.PayloadOffset, 4, limits)) == type
             )
             {
-                return Inflate(source, box, limits);
+                return Inflate(source, box, limits, limits.MaxMetadataBytes);
             }
         }
 
@@ -571,8 +592,8 @@ public sealed class JpegXlCodec : IImageCodec
         return payload[(int)(4 + skip)..];
     }
 
-    // A brob box's payload after its inner type, Brotli-compressed, inflated no further than MaxMetadataBytes.
-    private static byte[] Inflate(IByteSource source, JxlBox box, DecodeLimits limits)
+    // A brob box's payload after its inner type, Brotli-compressed, inflated no further than room bytes.
+    private static byte[] Inflate(IByteSource source, JxlBox box, DecodeLimits limits, long room)
     {
         byte[] compressed = Payload(source, box.PayloadOffset + 4, box.PayloadSize - 4, limits);
         try
@@ -584,10 +605,10 @@ public sealed class JpegXlCodec : IImageCodec
             int read;
             while ((read = brotli.Read(buffer)) > 0)
             {
-                if (output.Length + read > limits.MaxMetadataBytes)
+                if (output.Length + read > room)
                 {
                     throw new ImageLimitExceededException(
-                        $"The JPEG XL brob box at {box.Offset} inflates past the MaxMetadataBytes limit of {limits.MaxMetadataBytes}."
+                        $"The JPEG XL brob box at {box.Offset} inflates past the {room} bytes left under the MaxMetadataBytes limit of {limits.MaxMetadataBytes}."
                     );
                 }
 

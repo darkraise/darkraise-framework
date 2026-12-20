@@ -165,7 +165,7 @@ decodes only: `Encode` throws `NotSupportedException`.
   that is larger, in whole bytes per sample of the file's bit depth, one colour plane for gray and three otherwise, plus every extra channel, as APNG and animated WebP charge
   their frames: a long animation, or a still composed of many layers, can be refused although each frame fits;
   `MaxFrames` counts every frame, shown or not;
-  `MaxMetadataBytes` caps ICC, EXIF and XMP, and the ICC profile's encoded size and entropy-code tables too: the
+  `MaxMetadataBytes` caps ICC, EXIF and XMP together, and the ICC profile's encoded size and entropy-code tables: the
   tables of a profile of a few kilobytes take up to about five times its size, so a cap of a few kilobytes can refuse
   a smaller profile (the metadata module's `MaxBlockBytes` does the same). Failures are `MalformedFileException`,
   `UnsupportedFormatException` and `ImageLimitExceededException`.

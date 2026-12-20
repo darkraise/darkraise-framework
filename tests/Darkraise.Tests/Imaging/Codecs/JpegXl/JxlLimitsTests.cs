@@ -472,6 +472,39 @@ public sealed class JxlLimitsTests
         codec.Identify(source, With(cap, smallest), CancellationToken.None);
     }
 
+    // The ICC profile, EXIF and XMP a decode keeps count against MaxMetadataBytes together: synth-brob's Brotli-compressed
+    // Exif and xml boxes each fit under a cap their sum does not, and the file goes through at the sum and not below it.
+    [Fact]
+    public void The_metadata_blocks_kept_count_against_the_cap_together()
+    {
+        byte[] file = File("synth-brob");
+        var readLimits = new JxlReadLimits(DecodeLimits.Default.MaxMetadataBytes, DecodeLimits.Default.MaxItems);
+        using IByteSource source = ByteSource.FromMemory(file);
+        var codestream = JxlCodestream.Open(source, readLimits, CancellationToken.None);
+        long icc = JxlHeader.Read(codestream.Length, codestream.Fetch, readLimits, CancellationToken.None).Icc?.Length ?? 0;
+        long[] blocks =
+        [
+            .. codestream
+                .Boxes.Where(box => box.Type == JxlBoxes.Brob)
+                .Select(box => Inflated(file.AsSpan((int)box.PayloadOffset + 4, (int)box.PayloadSize - 4))),
+        ];
+
+        Assert.Equal(2, blocks.Length);
+        Assert.Equal(icc + blocks.Sum(), SmallestDecoding(file, nameof(DecodeLimits.MaxMetadataBytes)));
+        Assert.True(Math.Max(icc, blocks.Max()) < icc + blocks.Sum() - 1);
+
+        static long Inflated(ReadOnlySpan<byte> compressed)
+        {
+            using var brotli = new System.IO.Compression.BrotliStream(
+                new MemoryStream(compressed.ToArray()),
+                System.IO.Compression.CompressionMode.Decompress
+            );
+            using var output = new MemoryStream();
+            brotli.CopyTo(output);
+            return output.Length;
+        }
+    }
+
     private static byte[] File(string id)
     {
         var (corpus, row) = JxlCorpus.Find(id);
