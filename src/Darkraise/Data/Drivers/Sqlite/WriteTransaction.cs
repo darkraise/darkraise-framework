@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers.Sqlite.BTree;
 using Darkraise.Data.Drivers.Sqlite.Pager;
 using Darkraise.Data.Drivers.Sqlite.Storage;
 
@@ -88,6 +90,54 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
             )
             .ConfigureAwait(false);
         await SpillIfNeededAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<uint> CreateTableAsync(CancellationToken cancellationToken) =>
+        await CreateTreeAsync(BTreePage.TableLeaf, cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<uint> CreateIndexAsync(CancellationToken cancellationToken) =>
+        await CreateTreeAsync(BTreePage.IndexLeaf, cancellationToken).ConfigureAwait(false);
+
+    // Frees every page of the tree; the caller removes its sqlite_schema row. Page 1, sqlite_schema's root, stays.
+    public async ValueTask DropTreeAsync(uint root, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(root, 2u);
+        ThrowIfNotActive();
+        await ChangeAsync(token => TreePages.DropAsync(this, root, token), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<DatabaseHeader> ReadHeaderAsync(CancellationToken cancellationToken) =>
+        DatabaseHeader.Parse(await GetPageAsync(1, cancellationToken).ConfigureAwait(false));
+
+    public async ValueTask SetHeaderFieldAsync(HeaderField field, uint value, CancellationToken cancellationToken)
+    {
+        if (field == HeaderField.SchemaFormat)
+            ArgumentOutOfRangeException.ThrowIfNotEqual(value is >= 1 and <= 4, true, nameof(value));
+        if (field == HeaderField.TextEncoding)
+            ArgumentOutOfRangeException.ThrowIfNotEqual(value is >= 1 and <= 3, true, nameof(value));
+        if (!Enum.IsDefined(field))
+            throw new ArgumentOutOfRangeException(nameof(field));
+        ThrowIfNotActive();
+        await ChangeAsync(
+                async token =>
+                {
+                    byte[] one = await GetWritablePageAsync(1, token).ConfigureAwait(false);
+                    BinaryPrimitives.WriteUInt32BigEndian(one.AsSpan((int)field), value);
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    private async ValueTask<uint> CreateTreeAsync(byte type, CancellationToken cancellationToken)
+    {
+        uint root = 0;
+        await ChangeAsync(
+                async token => root = await TreePages.CreateAsync(this, type, token).ConfigureAwait(false),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return root;
     }
 
     public void Savepoint(string name)
