@@ -1,0 +1,310 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers.Sqlite.Pager;
+using Darkraise.Data.Drivers.Sqlite.Records;
+
+namespace Darkraise.Data.Drivers.Sqlite.BTree;
+
+// A position in one table or index tree. A table cursor rests on leaf cells; an index cursor also rests on interior
+// cells, which are entries between their children. Each frame's index is the cell it rests on, or the child it went
+// down through. Descent stops at 20 levels, and the pages entered since the last positioning or change of direction
+// cannot outnumber the file's pages, so a malformed tree that reaches a page twice fails instead of running on.
+[Experimental("DRDATA001")]
+internal sealed class BTreeCursor
+{
+    public const int MaxDepth = 20;
+
+    private readonly PageStore _store;
+    private readonly BTreePage[] _pages = new BTreePage[MaxDepth];
+    private readonly int[] _indexes = new int[MaxDepth];
+    private int _depth = -1;
+    private long _entered;
+    private bool _forward = true;
+
+    private BTreeCursor(PageStore store, uint rootPage, bool isTable)
+    {
+        _store = store;
+        RootPage = rootPage;
+        IsTable = isTable;
+    }
+
+    public uint RootPage { get; }
+
+    public bool IsTable { get; }
+
+    public bool IsValid => _depth >= 0;
+
+    public Cell CurrentCell
+    {
+        get
+        {
+            ThrowIfInvalid();
+            return _pages[_depth].ReadCell(_indexes[_depth]);
+        }
+    }
+
+    public long Rowid
+    {
+        get
+        {
+            if (!IsTable)
+                throw new InvalidOperationException("An index cursor has no rowid.");
+            return CurrentCell.Rowid;
+        }
+    }
+
+    public static async ValueTask<BTreeCursor> OpenAsync(PageStore store, uint rootPage, CancellationToken cancellationToken)
+    {
+        BTreePage root = await LoadAsync(store, rootPage, cancellationToken).ConfigureAwait(false);
+        return new BTreeCursor(store, rootPage, root.IsTable);
+    }
+
+    public async ValueTask<bool> FirstAsync(CancellationToken cancellationToken)
+    {
+        await ResetAsync(forward: true, cancellationToken).ConfigureAwait(false);
+        await DescendLeftmostAsync(cancellationToken).ConfigureAwait(false);
+        return SettleOnLeaf(_pages[_depth].CellCount > 0 ? 0 : -1);
+    }
+
+    public async ValueTask<bool> LastAsync(CancellationToken cancellationToken)
+    {
+        await ResetAsync(forward: false, cancellationToken).ConfigureAwait(false);
+        await DescendRightmostAsync(cancellationToken).ConfigureAwait(false);
+        return SettleOnLeaf(_pages[_depth].CellCount - 1);
+    }
+
+    public async ValueTask<bool> NextAsync(CancellationToken cancellationToken)
+    {
+        if (!IsValid)
+            return false;
+        Turn(forward: true);
+        BTreePage page = _pages[_depth];
+        if (!page.IsLeaf)
+        {
+            _indexes[_depth]++;
+            await PushAsync(page.Child(_indexes[_depth]), cancellationToken).ConfigureAwait(false);
+            await DescendLeftmostAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        if (++_indexes[_depth] < page.CellCount)
+            return true;
+        while (--_depth >= 0)
+        {
+            BTreePage parent = _pages[_depth];
+            int child = _indexes[_depth];
+            if (child >= parent.CellCount)
+                continue;
+            if (!IsTable)
+                return true;
+            _indexes[_depth] = child + 1;
+            await PushAsync(parent.Child(child + 1), cancellationToken).ConfigureAwait(false);
+            await DescendLeftmostAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        return false;
+    }
+
+    public async ValueTask<bool> PreviousAsync(CancellationToken cancellationToken)
+    {
+        if (!IsValid)
+            return false;
+        Turn(forward: false);
+        BTreePage page = _pages[_depth];
+        if (!page.IsLeaf)
+        {
+            await PushAsync(page.Child(_indexes[_depth]), cancellationToken).ConfigureAwait(false);
+            await DescendRightmostAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        if (--_indexes[_depth] >= 0)
+            return true;
+        while (--_depth >= 0)
+        {
+            BTreePage parent = _pages[_depth];
+            int child = _indexes[_depth];
+            if (child == 0)
+                continue;
+            _indexes[_depth] = child - 1;
+            if (!IsTable)
+                return true;
+            await PushAsync(parent.Child(child - 1), cancellationToken).ConfigureAwait(false);
+            await DescendRightmostAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        return false;
+    }
+
+    // Rests on the row with this rowid and returns true, or on the next larger one (invalid when there is none).
+    public async ValueTask<bool> SeekAsync(long rowid, CancellationToken cancellationToken)
+    {
+        if (!IsTable)
+            throw new InvalidOperationException("A rowid seek needs a table cursor.");
+        await ResetAsync(forward: true, cancellationToken).ConfigureAwait(false);
+        while (true)
+        {
+            BTreePage page = _pages[_depth];
+            int low = 0;
+            int high = page.CellCount;
+            while (low < high)
+            {
+                int middle = (low + high) >>> 1;
+                if (page.ReadCell(middle).Rowid < rowid)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+            if (page.IsLeaf)
+                return await SettleAfterSeekAsync(low, cancellationToken).ConfigureAwait(false) && Rowid == rowid;
+            _indexes[_depth] = low;
+            await PushAsync(page.Child(low), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // Rests on the first entry not less than the key, comparing the columns the key holds, and returns whether that
+    // entry's first columns equal it; invalid when every entry is less.
+    public async ValueTask<bool> SeekAsync(
+        RecordView key,
+        IndexShape shape,
+        SqliteTextEncoding encoding,
+        CancellationToken cancellationToken
+    )
+    {
+        if (IsTable)
+            throw new InvalidOperationException("A key seek needs an index cursor.");
+        await ResetAsync(forward: true, cancellationToken).ConfigureAwait(false);
+        while (true)
+        {
+            BTreePage page = _pages[_depth];
+            int low = 0;
+            int high = page.CellCount;
+            while (low < high)
+            {
+                int middle = (low + high) >>> 1;
+                RecordView entry = await ReadRecordAsync(page, middle, cancellationToken).ConfigureAwait(false);
+                if (RecordComparer.Compare(entry, key, shape, encoding) < 0)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+            if (page.IsLeaf)
+            {
+                if (!await SettleAfterSeekAsync(low, cancellationToken).ConfigureAwait(false))
+                    return false;
+                RecordView found = await ReadRecordAsync(cancellationToken).ConfigureAwait(false);
+                return RecordComparer.Compare(found, key, shape, encoding) == 0;
+            }
+            _indexes[_depth] = low;
+            await PushAsync(page.Child(low), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // The record of the entry the cursor rests on, its overflow read now.
+    public ValueTask<RecordView> ReadRecordAsync(CancellationToken cancellationToken)
+    {
+        ThrowIfInvalid();
+        if (IsTable && !_pages[_depth].IsLeaf)
+            throw new InvalidOperationException("A table cursor rests only on leaf cells.");
+        return ReadRecordAsync(_pages[_depth], _indexes[_depth], cancellationToken);
+    }
+
+    private async ValueTask<RecordView> ReadRecordAsync(BTreePage page, int index, CancellationToken cancellationToken)
+    {
+        Cell cell = page.ReadCell(index);
+        byte[] payload = await Payload.ReadAsync(_store, page, cell, cancellationToken).ConfigureAwait(false);
+        return RecordView.Parse(payload, _store.Limits);
+    }
+
+    private static async ValueTask<BTreePage> LoadAsync(PageStore store, uint number, CancellationToken cancellationToken)
+    {
+        byte[] data = await store.GetPageAsync(number, cancellationToken).ConfigureAwait(false);
+        return BTreePage.Parse(number, data, store.UsableSize);
+    }
+
+    private async ValueTask ResetAsync(bool forward, CancellationToken cancellationToken)
+    {
+        _depth = -1;
+        _entered = 0;
+        _forward = forward;
+        BTreePage root = await LoadAsync(_store, RootPage, cancellationToken).ConfigureAwait(false);
+        if (root.IsTable != IsTable)
+            throw SqliteFormat.Malformed("a B-tree mixes table and index pages");
+        // Only page 1 may be an interior page without cells, briefly, as SQLite balances it.
+        if (!root.IsLeaf && root.CellCount == 0 && RootPage != 1)
+            throw SqliteFormat.Malformed("a B-tree page holds no cell");
+        _depth = 0;
+        _pages[0] = root;
+        _indexes[0] = 0;
+    }
+
+    private async ValueTask PushAsync(uint number, CancellationToken cancellationToken)
+    {
+        if (_depth + 1 >= MaxDepth)
+            throw SqliteFormat.Malformed("a B-tree is deeper than 20 levels");
+        if (++_entered > _store.PageCount)
+            throw SqliteFormat.Malformed("a B-tree reaches a page twice");
+        BTreePage page = await LoadAsync(_store, number, cancellationToken).ConfigureAwait(false);
+        if (page.IsTable != IsTable)
+            throw SqliteFormat.Malformed("a B-tree mixes table and index pages");
+        if (page.CellCount == 0)
+            throw SqliteFormat.Malformed("a B-tree page holds no cell");
+        _depth++;
+        _pages[_depth] = page;
+        _indexes[_depth] = 0;
+    }
+
+    private async ValueTask DescendLeftmostAsync(CancellationToken cancellationToken)
+    {
+        while (!_pages[_depth].IsLeaf)
+        {
+            _indexes[_depth] = 0;
+            await PushAsync(_pages[_depth].Child(0), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask DescendRightmostAsync(CancellationToken cancellationToken)
+    {
+        while (!_pages[_depth].IsLeaf)
+        {
+            int last = _pages[_depth].CellCount;
+            _indexes[_depth] = last;
+            await PushAsync(_pages[_depth].Child(last), cancellationToken).ConfigureAwait(false);
+        }
+        _indexes[_depth] = _pages[_depth].CellCount - 1;
+    }
+
+    // Only an empty root leaf leaves a first or last move with no cell.
+    private bool SettleOnLeaf(int index)
+    {
+        if (index < 0)
+        {
+            _depth = -1;
+            return false;
+        }
+        _indexes[_depth] = index;
+        return true;
+    }
+
+    private async ValueTask<bool> SettleAfterSeekAsync(int index, CancellationToken cancellationToken)
+    {
+        int count = _pages[_depth].CellCount;
+        if (count == 0)
+            return SettleOnLeaf(-1);
+        if (index < count)
+            return SettleOnLeaf(index);
+        _indexes[_depth] = count - 1;
+        return await NextAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private void Turn(bool forward)
+    {
+        if (_forward == forward)
+            return;
+        _forward = forward;
+        _entered = 0;
+    }
+
+    private void ThrowIfInvalid()
+    {
+        if (!IsValid)
+            throw new InvalidOperationException("The cursor rests on no entry.");
+    }
+}
