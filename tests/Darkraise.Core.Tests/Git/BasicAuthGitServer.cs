@@ -52,6 +52,11 @@ internal sealed class BasicAuthGitServer : IAsyncDisposable
             {
                 return;
             }
+            // A listener stopped between two accepts refuses the next one as not listening before it looks at the token.
+            catch (InvalidOperationException) when (_stop.IsCancellationRequested)
+            {
+                return;
+            }
             _ = Task.Run(() => ServeAsync(client));
         }
     }

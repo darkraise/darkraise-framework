@@ -344,7 +344,7 @@ internal sealed class JxlVarDctFrame
             JxlCheckpoints.Check(JxlCheckpoint.Pass, pass, cancellationToken);
             uint usedOrders = reader.ReadU32(Order0, Order1, Order2, Order3);
             _orders[pass] = _budget.Allocate<int>(JxlCoeffOrder.Size(UsedAcs), "coefficient orders");
-            JxlCoeffOrder.Decode(reader, usedOrders, UsedAcs, _orders[pass]);
+            JxlCoeffOrder.Decode(reader, usedOrders, UsedAcs, _orders[pass], _budget);
             _codes[pass] = JxlEntropyCode.Read(
                 reader,
                 _numHistograms * BlockContext.NumAcContexts,

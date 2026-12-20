@@ -756,8 +756,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("dotnet-version: 10.0.x", dotnet)
         tools = [t for t in texts if "tools/ci-tool-check.sh" in t]
         self.assertEqual(len(tools), 1)
-        self.assertIn("tools/ci-tool-check.sh clang", tools[0])
+        self.assertIn("tools/ci-tool-check.sh clang git-lfs", tools[0])
         self.assertIn("if: matrix.rid == 'linux-arm64'", tools[0])
+        lfs = next(i for i, t in enumerate(texts) if "git lfs pull" in t)
+        self.assertNotIn("\n        if:", texts[lfs])
+        self.assertIn("git lfs install --local --skip-smudge", texts[lfs])
+        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", texts[lfs])
+        self.assertLess(lfs, next(i for i, t in enumerate(texts) if "name: Framework tests (${{ matrix.rid }})" in t))
 
         publish = next(t for t in texts if "id: publish\n" in t + "\n")
         self.assertIn("timeout-minutes: 15", publish)
@@ -1599,18 +1604,18 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertNotIn("cmp ", agree)
 
     def test_the_pool_measures_coverage_outside_the_compared_runs(self):
-        linux = self.named("aot-framework")
-        self.assertIn("Framework coverage", linux)
-        at = linux["Framework coverage"][0]
-        self.assertGreater(at, linux["Framework runs agree"][0])
-        self.assertLess(at, linux["Rebuild reports from journals"][0])
-        coverage = self.text(linux, "Framework coverage")
+        self.assertNotIn("Framework coverage", self.named("aot-framework"))
+        pool = self.named("framework-coverage")
+        self.assertLess(pool["Build"][0], pool["Framework coverage"][0])
+        self.assertIn("        id: core-tests", self.text(pool, "Build"))
+        self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2", self.text(pool, "Build"))
+        coverage = self.text(pool, "Framework coverage")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", coverage)
         command = self.jit_line(coverage, "core-tests-coverage")
         self.assertIn("--coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml", command)
         self.assertNotIn("--report-trx", command)
         self.assertIn(self.POOL_FILTER, command)
-        self.assertEqual(self.minimum(coverage), self.minimum(self.text(linux, "Framework tests (JIT)")))
+        self.assertEqual(self.minimum(coverage), self.minimum(self.text(self.named("aot-framework"), "Framework tests (JIT)")))
         self.assertIn(
             "grep -q 'src/Darkraise/' \"$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml\"",
             coverage,
@@ -1618,7 +1623,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml"):
             for job, body in jobs(read(name)).items():
                 for step_name, (_, step) in DatabaseServersTests.named_steps(body).items():
-                    if (name, job, step_name) != ("portable-tests.yml", "aot-framework", "Framework coverage"):
+                    if (name, job, step_name) != ("portable-tests.yml", "framework-coverage", "Framework coverage"):
                         self.assertNotIn("--coverage", "\n".join(step), f"{name} {job} {step_name}")
 
     EMPTY_TRX = "<TestRun><Results /></TestRun>"
@@ -1812,7 +1817,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         run = self.text(named, "Framework tests (${{ matrix.rid }})")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}", run)
-        self.assertIn("        timeout-minutes: 10", run)
+        self.assertIn("        timeout-minutes: 15", run)
         self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}"', run)
         self.assertIn(
             f'"$RUNNER_TEMP/core-tests-${{{{ matrix.rid }}}}/${{{{ matrix.tests_exe }}}}" {self.FILTER}'

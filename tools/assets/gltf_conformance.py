@@ -390,8 +390,6 @@ def counts(document):
     high = [float("-inf")] * 3
     for mesh in document.get("meshes", []):
         for primitive in mesh["primitives"]:
-            if primitive.get("targets"):
-                notes.add("SkippedMorphTargets")
             mode = primitive.get("mode", 4)
             if mode < 4:
                 notes.add("SkippedPrimitive")
@@ -415,14 +413,22 @@ def counts(document):
                 high[axis] = max(high[axis], position["max"][axis])
     if document.get("cameras"):
         notes.add("SkippedCamera")
-    # Skins and clips load; a channel is not played when it moves morph target weights or a node given as a matrix.
+    # Skins, clips and morph targets load; a channel is not played when its path is unknown, when it moves the weights
+    # of a node whose mesh has no morph target, or when it moves a node given as a matrix.
     nodes = document.get("nodes", [])
+    meshes = document.get("meshes", [])
     for animation in document.get("animations", []):
         for channel in animation.get("channels", []):
             target = channel.get("target", {})
             if "node" not in target:
                 continue
-            if target.get("path") not in ("translation", "rotation", "scale") or "matrix" in nodes[target["node"]]:
+            node = nodes[target["node"]]
+            path = target.get("path")
+            if path == "weights":
+                mesh = meshes[node["mesh"]] if "mesh" in node else None
+                if mesh is None or not mesh["primitives"][0].get("targets"):
+                    notes.add("SkippedAnimation")
+            elif path not in ("translation", "rotation", "scale") or "matrix" in node:
                 notes.add("SkippedAnimation")
     return {
         "nodes": len(document.get("nodes", [])),

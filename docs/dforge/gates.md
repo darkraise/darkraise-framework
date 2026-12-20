@@ -212,15 +212,17 @@ Tier: branch
 Budget: 720s
 Paths: src/Darkraise.Win32UI/* src/Darkraise/* src/Darkraise.Win32UI.Generators/* tests/Darkraise.Win32UI.Scenes/*
   tools/scenes/* tools/scenes.sh .github/workflows/ci.yml Directory.Build.props tests/Directory.Build.props global.json
-Applies: changes under `src/Darkraise.Win32UI/` outside `src/Darkraise.Win32UI/Imaging/`, under `src/Darkraise/`
-  outside `src/Darkraise/Imaging/` and `src/Darkraise/Data/`, under `src/Darkraise.Win32UI.Generators/`,
-  `tests/Darkraise.Win32UI.Scenes/` or `tools/scenes/`, and to `tools/scenes.sh`, `.github/workflows/ci.yml`,
-  `Directory.Build.props`, `tests/Directory.Build.props` or `global.json`
+Applies: changes under `src/Darkraise.Win32UI/`, under `src/Darkraise/` outside `src/Darkraise/Data/`, under
+  `src/Darkraise.Win32UI.Generators/`, `tests/Darkraise.Win32UI.Scenes/` or `tools/scenes/`, and to `tools/scenes.sh`,
+  `.github/workflows/ci.yml`, `Directory.Build.props`, `tests/Directory.Build.props` or `global.json`
 Why: framework R6 and framework R7, no merge makes a fixed scene slower than its ceiling; a push only reports the verdict
   (gate 5 is green over a ceiling), so the gate dispatches; hosted runners' timings vary, so one over report is
   dispatched once more, and `scene budgets: over twice` is final for that commit: the gate is not run on it again
   without the owner's ruling (`tests/Darkraise.Win32UI.Scenes/README.md` §Budgets). The gate has no `Known-flaky`
-  line, so the runner adds no rerun of its own.
+  line, so the runner adds no rerun of its own. Data is left out because no Win32UI or scene file names a namespace
+  that reaches it (`tools/tests/test_scene_budgets_gate.py`); the image engine is not left out since 2026-12-19, by
+  the owner's ruling, because Win32UI's drawing code reaches it (`Graphics/ImageSource` through the clipboard's PNG
+  encoder).
 
 ## 14. Last sweep green
 Command: `python3 tools/gates/sweep_green.py`

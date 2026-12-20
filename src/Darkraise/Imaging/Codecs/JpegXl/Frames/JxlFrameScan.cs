@@ -100,7 +100,7 @@ internal sealed record JxlFrameScan(JxlFrame? Preview, IReadOnlyList<JxlFrame> F
         var header = JxlFrameHeader.Read(JxlFields.Reading(reader), codec, isPreview);
         var dimensions = header.Dimensions(codec);
         CheckSize(limits, dimensions.XSizeUpsampledPadded, dimensions.YSizeUpsampledPadded);
-        var toc = JxlToc.Read(reader, JxlToc.Entries(dimensions, header.Passes.NumPasses));
+        var toc = JxlToc.Read(reader, JxlToc.Entries(dimensions, header.Passes.NumPasses), new JxlDecodeBudget(limits));
         if (
             header.Encoding == JxlFrameEncoding.VarDct
             && !header.ChromaSubsampling.Is444

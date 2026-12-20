@@ -7,8 +7,28 @@ namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 internal sealed class JxlDecodeBudget(DecodeLimits limits)
 {
     private long _charged;
+    private long _frameBytes;
+    private int _frames;
 
     public DecodeLimits Limits { get; } = limits ?? throw new ArgumentNullException(nameof(limits));
+
+    public long Charged => _charged;
+
+    // What every frame decoded so far yields at the file's bit depth, never given back, against MaxDecompressedBytes
+    // as APNG and animated WebP charge their frames. It is a total of its own beside the live charges above, which
+    // follow the buffers held: without it only MaxFrames bounds the work of a small file of many large frames.
+    public void ChargeFrame(long bytes)
+    {
+        if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _frameBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"The JPEG XL decode needs {(Int128)_frameBytes + bytes} bytes for its first {_frames + 1} frames, layers and frames not shown included; the limit is {Limits.MaxDecompressedBytes}."
+            );
+        }
+
+        _frameBytes += bytes;
+        _frames++;
+    }
 
     public void Charge(long bytes, string what)
     {
@@ -27,9 +47,14 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
     public void Release<T>(T[] buffer)
         where T : unmanaged
     {
-        long bytes = (long)buffer.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>();
-        _charged -= Math.Min(bytes, _charged);
+        Release((long)buffer.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
     }
+
+    public void Release(long bytes) => _charged -= Math.Clamp(bytes, 0, _charged);
+
+    // Replaces the running total with what the decode still holds, counted by the caller: at a frame's end, so what
+    // the frame charged and did not give back one by one does not pile up across an animation's frames.
+    public void Settle(long bytes) => _charged = Math.Max(0, bytes);
 
     // A zeroed array of count elements, charged first.
     public T[] Allocate<T>(long count, string what)

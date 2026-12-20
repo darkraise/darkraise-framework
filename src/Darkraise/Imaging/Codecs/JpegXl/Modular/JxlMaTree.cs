@@ -42,8 +42,9 @@ internal readonly record struct JxlTreeNode(
     public bool IsLeaf => Property < 0;
 }
 
-// A tree with its histograms: the leaves' contexts select the code's clusters.
-internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
+// A tree with its histograms: the leaves' contexts select the code's clusters. ChargedBytes is what its nodes and
+// histograms took from the budget, given back when a group's own tree is done with.
+internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code, long ChargedBytes)
 {
     public const int MaxTreeSize = 1 << 22;
 
@@ -62,6 +63,7 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
     // ValidateTree.
     public static JxlMaTree Read(JxlBitReader reader, long sizeLimit, JxlDecodeBudget budget, CancellationToken cancellationToken)
     {
+        long before = budget.Charged;
         var nodes = DecodeTree(reader, Math.Min(sizeLimit, MaxTreeSize), budget, cancellationToken);
         int leaves = (nodes.Length + 1) / 2;
         var code = JxlEntropyCode.Read(
@@ -70,7 +72,7 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
             long.MaxValue,
             charge: bytes => budget.Charge(bytes, "MA tree histograms")
         );
-        return new JxlMaTree(nodes, code);
+        return new JxlMaTree(nodes, code, budget.Charged - before);
     }
 
     private static JxlTreeNode[] DecodeTree(
@@ -80,12 +82,14 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
         CancellationToken cancellationToken
     )
     {
+        long before = budget.Charged;
         var code = JxlEntropyCode.Read(
             reader,
             NumTreeContexts,
             long.MaxValue,
             charge: bytes => budget.Charge(bytes, "MA tree histograms")
         );
+        long codeBytes = budget.Charged - before;
         if (code.DegenerateSymbol(code.Cluster(PropertyContext)) > 0)
         {
             throw new MalformedFileException("A JPEG XL MA tree never ends: its property histogram gives one split.");
@@ -170,8 +174,11 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code)
         }
 
         decoder.CheckFinalState();
+        long spare = (long)(nodes.Length - count) * NodeBytes;
         Array.Resize(ref nodes, count);
         Validate(nodes);
+        // The tree's own code and the unused capacity are not kept past the tree.
+        budget.Release(codeBytes + spare);
         return nodes;
     }
 

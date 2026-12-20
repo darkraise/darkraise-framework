@@ -375,7 +375,7 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         self.assertIn("build-server shutdown", text)
 
     def test_a15_setup_and_link_tools(self):
-        """A15: no LFS, actions/setup-dotnet@v4 with 10.0.x (not the composite), clang checked on linux-arm64."""
+        """A15: no LFS at checkout, actions/setup-dotnet@v4 with 10.0.x (not the composite), clang checked on linux-arm64."""
         steps = self.job["steps"]
         checkout = next(s for s in steps if s.get("uses", "").startswith("actions/checkout"))
         self.assertFalse(checkout.get("with", {}).get("lfs", False))

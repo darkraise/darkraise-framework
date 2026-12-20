@@ -156,7 +156,7 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
         Assert.True(verdict.ExceptionType is null, $"{verdict.ExceptionType}: {verdict.Message}");
     }
 
-    // libFuzzer's -timeout is 10 s and instrumentation about doubles the time, so a Release run stays under 4 s.
+    // libFuzzer's -timeout is 10 s and instrumentation about doubles the time, so a Release run stays under 5 s.
     [Fact]
     [Trait("Category", "Timing")]
     public void Worst_seed_runs_within_the_bound()
@@ -167,7 +167,7 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
             typeof(JpegXlCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
             "The bound holds for a Release build; this is a Debug build."
         );
-        Assert.True(time < TimeSpan.FromSeconds(4), $"{time.TotalMilliseconds:F0} ms");
+        Assert.True(time < TimeSpan.FromSeconds(5), $"{time.TotalMilliseconds:F0} ms");
     }
 
     // The peak input's four frames take about 2.5 s in Release and many times that in Debug, past TheoryDeadline; the

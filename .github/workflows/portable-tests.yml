@@ -33,8 +33,9 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes; the corpus job runs only from a corpus
-  # dispatch. Tool tests run with .NET installed: several of them skip without it.
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes except aot-framework (15) and
+  # serving-memory (60); the corpus job runs only from a corpus dispatch. Tool tests run with .NET installed: several
+  # of them skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
@@ -402,7 +403,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -476,16 +477,6 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
         run: python3 tools/ci-journal-outcomes.py "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal"
 
-      # Coverage instruments the JIT host only, in a run of its own so the compared runs stay uninstrumented.
-      - name: Framework coverage
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        timeout-minutes: 10
-        run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
-            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
-            --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
-          grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
-
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; the rebuilt
       # report shows how far it got. A failed rebuild never fails the job, so the red step stays the run's own.
       - name: Rebuild reports from journals
@@ -510,6 +501,66 @@ jobs:
           if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
           if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
           python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # Coverage instruments the JIT host only, in a job of its own: the compared runs of aot-framework stay uninstrumented,
+  # and beside the NativeAOT publish a third run of the suite does not fit that job's bound.
+  framework-coverage:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        id: core-tests
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+
+      - name: Framework coverage
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
+            --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
+          grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
 
       - name: Shut down the build server
         if: always()

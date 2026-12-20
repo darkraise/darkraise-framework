@@ -253,7 +253,7 @@ public class DebounceDispatcherTests
         await clock.AdvanceWhenArmedAsync(TimeSpan.FromMilliseconds(10));
         cts.Cancel();
 
-        Assert.Equal(0, clock.Armed);
+        await clock.WaitUntilDisarmedAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Bounded(t1));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Bounded(t2));
 

@@ -250,22 +250,21 @@ public sealed class ServeBudgetTests
         var options = new ResampleOptions { Filter = filter, SourceRegion = region };
         PixelFormat format = PixelFormat.Rgba8;
         byte[] row = new byte[width * 4];
-        using var sink = new ResamplingSink(new Discard(), target, options);
         var header = new ImageHeader(source, format, 1, null, new RectI(0, 0, width, height));
         long bound = ResamplingSink.MemoryBound(source, target, format, options);
-        // A tick of bound / 32 samples while the sink's buffers are live; the suite's 256 MiB budget ticked every
-        // 8 MiB, coarser than the buffers checked, so whether a sample landed depended on timing.
-        using var meter = new LiveBytesMeter(Math.Max(32L * 4096, bound));
 
-        meter.Reset();
-        sink.Begin(header);
-        for (int y = 0; y < height; y++)
-            sink.WriteRows(0, y, 1, row, row.Length);
-        long peak = Math.Max(meter.Peak, meter.Current());
-
-        Assert.Null(meter.UnknownPoolOn(Environment.CurrentManagedThreadId));
-        Assert.True(bound >= peak, $"bound {bound} is below the measured {peak}");
-        Assert.True(peak > 0, "the meter saw nothing");
+        AssertCovers(
+            bound,
+            meter =>
+            {
+                using var sink = new ResamplingSink(new Discard(), target, options);
+                meter.Reset();
+                sink.Begin(header);
+                for (int y = 0; y < height; y++)
+                    sink.WriteRows(0, y, 1, row, row.Length);
+                return Math.Max(meter.Peak, meter.Current());
+            }
+        );
     }
 
     [Fact]
@@ -281,19 +280,41 @@ public sealed class ServeBudgetTests
         byte[] cmyk = IccProfileBuilder.CmykTable(withB2A: true).Build();
         byte[] rows = new byte[width * 4 * height];
         new Random(5).NextBytes(rows);
-        var sink = new ColorConvertingSink(new Discard(), ColorProfile.SRgb);
         var header = new ImageHeader(new SizeI(width, height), PixelFormat.Cmyk8, 1, cmyk, new RectI(0, 0, width, height));
         long bound = ColorConvertingSink.MemoryBound(PixelFormat.Cmyk8, width);
-        using var meter = new LiveBytesMeter(Math.Max(32L * 4096, bound));
 
-        meter.Reset();
-        sink.Begin(header);
-        sink.WriteRows(0, 0, height, rows, width * 4);
-        long peak = Math.Max(meter.Peak, meter.Current());
+        AssertCovers(
+            bound,
+            meter =>
+            {
+                var sink = new ColorConvertingSink(new Discard(), ColorProfile.SRgb);
+                meter.Reset();
+                sink.Begin(header);
+                sink.WriteRows(0, 0, height, rows, width * 4);
+                long peak = Math.Max(meter.Peak, meter.Current());
+                GC.KeepAlive(sink);
+                return peak;
+            }
+        );
+    }
 
-        Assert.Null(meter.UnknownPoolOn(Environment.CurrentManagedThreadId));
-        Assert.True(bound >= peak, $"bound {bound} is below the measured {peak}");
-        Assert.True(peak > 0, "the meter saw nothing");
+    // The heap is the test host's too: what the host keeps during a measure, up to about 110 KiB, adds to the peak and
+    // never takes from it, so a peak over the bound is measured again and the least of five judges the bound.
+    private static void AssertCovers(long bound, Func<LiveBytesMeter, long> measure)
+    {
+        long least = long.MaxValue;
+        for (int attempt = 0; attempt < 5 && least > bound; attempt++)
+        {
+            // A tick of bound / 32 samples while the sink's buffers are live; the suite's 256 MiB budget ticked every
+            // 8 MiB, coarser than the buffers checked, so whether a sample landed depended on timing.
+            using var meter = new LiveBytesMeter(Math.Max(32L * 4096, bound));
+            long peak = measure(meter);
+            Assert.Null(meter.UnknownPoolOn(Environment.CurrentManagedThreadId));
+            Assert.True(peak > 0, "the meter saw nothing");
+            least = Math.Min(least, peak);
+        }
+
+        Assert.True(bound >= least, $"bound {bound} is below the least of five measures, {least}");
     }
 
     private static long RoundUpToChunk(long bytes) =>

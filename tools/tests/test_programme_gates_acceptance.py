@@ -912,7 +912,7 @@ class SceneBudgetsAcceptance(SceneBudgetsCase):
 
 # ---------------------------------------------------------------- A17
 
-IMAGING_ROOTS = ("Darkraise.Imaging", "Darkraise.Data", "Darkraise.Win32UI.Imaging")
+EXCLUDED_ROOTS = ("Darkraise.Data",)
 NAMESPACE_DECLARATION = re.compile(r"(?m)^\s*namespace\s+([A-Za-z_][\w.]*)\s*[;{]")
 QUALIFIED_NAME = re.compile(r"\bDarkraise(?:\.[A-Za-z_]\w*)+")
 
@@ -941,9 +941,9 @@ def names_a_root(text, roots):
 class NamespaceGuardAcceptance(unittest.TestCase):
     def test_a17_no_win32ui_or_scene_file_names_a_namespace_that_reaches_the_excluded_code(self):
         core = os.path.join(ROOT, "src", "Darkraise")
-        skip = {os.path.join(core, "Imaging"), os.path.join(core, "Data")}
+        skip = {os.path.join(core, "Data")}
         candidates = [(path, read_text(path)) for path in cs_files(core, skip)]
-        roots = set(IMAGING_ROOTS)
+        roots = set(EXCLUDED_ROOTS)
         grew = True
         while grew:
             grew = False
@@ -954,16 +954,12 @@ class NamespaceGuardAcceptance(unittest.TestCase):
                     if not in_roots(namespace, roots):
                         roots.add(namespace)
                         grew = True
-        self.assertTrue(roots > set(IMAGING_ROOTS), "the fixed point added no namespace: the scan found nothing")
-        self.assertIn("Darkraise.IO", roots)
+        self.assertTrue(roots > set(EXCLUDED_ROOTS), "the fixed point added no namespace: the scan found nothing")
+        self.assertIn("Darkraise.Jobs.Storage.Database", roots)
 
         win32 = os.path.join(ROOT, "src", "Darkraise.Win32UI")
         scenes = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes")
-        # Controls/Web holds the WebView and Builder/WebViewBuilder.cs its builder; they draw pages whose images the
-        # engine decodes, and no fixed scene shows one (webview plan, decision 9).
-        excluded = {os.path.join(win32, "Imaging"), os.path.join(win32, "Controls", "Web")}
-        builder = os.path.join(win32, "Builder", "WebViewBuilder.cs")
-        scanned = [p for p in cs_files(win32, excluded) if p != builder] + list(cs_files(scenes))
+        scanned = list(cs_files(win32)) + list(cs_files(scenes))
         self.assertGreater(len(scanned), 100)
         self.assertTrue(any(p.startswith(scenes) for p in scanned))
         offenders = []

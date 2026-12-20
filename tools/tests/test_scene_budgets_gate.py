@@ -24,7 +24,7 @@ k=$(wc -l < "$log" | tr -d ' ')
 exit "$(cat "$dir/rc-$k.txt" 2>/dev/null || echo 0)"
 """
 
-EXCLUDED_ROOTS = ("Darkraise.Imaging", "Darkraise.Data", "Darkraise.Win32UI.Imaging")
+EXCLUDED_ROOTS = ("Darkraise.Data",)
 NAME = re.compile(r"Darkraise(?:\.\w+)+")
 NAMESPACE = re.compile(r"^\s*namespace\s+([\w.]+)", re.MULTILINE)
 
@@ -53,7 +53,7 @@ def named_members(text, members):
 def reaching_files(root):
     """(the namespaces that reach the excluded code, {path: names} for each Win32UI or scene file naming one)."""
     members = set(EXCLUDED_ROOTS)
-    sources = cs_files(root / "src/Darkraise", ("Imaging", "Data"))
+    sources = cs_files(root / "src/Darkraise", ("Data",))
     core = [(path, path.read_text(encoding="utf-8", errors="replace")) for path in sources]
     grown = True
     while grown:
@@ -64,14 +64,7 @@ def reaching_files(root):
                 members.add(declared.group(1))
                 grown = True
     reaching = {}
-    win32 = root / "src/Darkraise.Win32UI"
-    # The WebView and its builder draw pages whose images the engine decodes; no fixed scene shows one (webview plan,
-    # decision 9).
-    checked = [
-        path
-        for path in cs_files(win32, ("Imaging",))
-        if not path.relative_to(win32).as_posix().startswith(("Controls/Web/", "Builder/WebViewBuilder.cs"))
-    ]
+    checked = cs_files(root / "src/Darkraise.Win32UI", ())
     checked += cs_files(root / "tests/Darkraise.Win32UI.Scenes", ())
     for path in checked:
         names = named_members(path.read_text(encoding="utf-8", errors="replace"), members)
@@ -246,24 +239,24 @@ class WindowsBashTests(unittest.TestCase):
 
 class ExcludedFoldersGuardTests(unittest.TestCase):
     def test_guard_reports_a_reaching_file(self):
-        reached = {"tests/Darkraise.Win32UI.Scenes/S.cs": ["Darkraise.IO"]}
-        for using, expected in (("using Darkraise.IO;\n", reached), ("", {})):
+        reached = {"tests/Darkraise.Win32UI.Scenes/S.cs": ["Darkraise.Jobs.Storage.Database"]}
+        for using, expected in (("using Darkraise.Jobs.Storage.Database;\n", reached), ("", {})):
             with self.subTest(using=using), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                (root / "src/Darkraise/IO").mkdir(parents=True)
-                core = "using Darkraise.Imaging;\nnamespace Darkraise.IO;\n"
-                (root / "src/Darkraise/IO/A.cs").write_text(core, encoding="utf-8")
+                (root / "src/Darkraise/Jobs").mkdir(parents=True)
+                core = "using Darkraise.Data;\nnamespace Darkraise.Jobs.Storage.Database;\n"
+                (root / "src/Darkraise/Jobs/A.cs").write_text(core, encoding="utf-8")
                 (root / "tests/Darkraise.Win32UI.Scenes").mkdir(parents=True)
                 scene = root / "tests/Darkraise.Win32UI.Scenes/S.cs"
                 scene.write_text(using + "namespace Scenes;\n", encoding="utf-8")
                 members, reaching = reaching_files(root)
-                self.assertIn("Darkraise.IO", members)
+                self.assertIn("Darkraise.Jobs.Storage.Database", members)
                 self.assertEqual(reaching, expected)
 
     def test_scenes_reach_no_excluded_namespace(self):
         members, reaching = reaching_files(ROOT)
         self.assertEqual(reaching, {})
-        self.assertIn("Darkraise.IO", members)
+        self.assertIn("Darkraise.Jobs.Storage.Database", members)
 
 
 if __name__ == "__main__":

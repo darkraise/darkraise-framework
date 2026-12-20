@@ -34,6 +34,9 @@ internal static class JxlFrameDecoder
     // The frame's pixels, or null for a frame that is not shown: an LF frame, whose planes are kept in the state's
     // DcFrames[level - 1] for the frames that use them, and a reference-only frame, kept in its reference slot. With
     // jpeg, the frame fills its components and quantisation tables instead and is not rendered (null).
+    // Once the frame is decoded the budget holds what it held before besides the kept planes, plus the planes that
+    // survive the frame (those returned and those kept for later frames). With jpeg nothing is settled: the components
+    // it filled stay charged for the rebuild.
     public static JxlDecodedFrame? Decode(
         JxlCodestream codestream,
         JxlFrame frame,
@@ -44,6 +47,55 @@ internal static class JxlFrameDecoder
         JxlJpegData? jpeg = null
     )
     {
+        RefuseWhatIsNotBuilt(frame.Header, codec.Image);
+        budget.ChargeFrame(DecodedBytes(frame, codec));
+        long carried = budget.Charged - state.KeptBytes(null);
+        var decoded = DecodeFrame(codestream, frame, codec, budget, state, jpeg, cancellationToken);
+        if (jpeg is null)
+        {
+            budget.Settle(Math.Max(0, carried) + state.KeptBytes(decoded));
+        }
+
+        return decoded;
+    }
+
+    // The frame's planes in whole bytes per sample of the file's bit depth: its colour (one plane for a gray image) and
+    // every extra channel, at its upsampled size or, when it is blended, at the image's if that is larger, since a
+    // blended frame comes out the image's size however small its crop; long.MaxValue when that passes a long, as limits
+    // raised far past their defaults allow.
+    public static long DecodedBytes(JxlFrame frame, JxlCodecMetadata codec)
+    {
+        static long SampleBytes(JxlBitDepth depth) => (depth.BitsPerSample + 7) / 8;
+
+        var image = codec.Image;
+        long pixels = frame.Dimensions.XSizeUpsampled * frame.Dimensions.YSizeUpsampled;
+        if (JxlBlendingStage.Needed(frame.Header))
+        {
+            var (width, height) = JxlFrameHeader.DefaultSize(codec, frame.Header.IsPreview);
+            pixels = Math.Max(pixels, width * height);
+        }
+
+        long colors = image.ColorEncoding.ColorSpace == JxlColorSpace.Gray ? 1 : 3;
+        long sampleBytes = colors * SampleBytes(image.BitDepth);
+        foreach (var extra in image.ExtraChannels)
+        {
+            sampleBytes += SampleBytes(extra.BitDepth);
+        }
+
+        Int128 bytes = (Int128)pixels * sampleBytes;
+        return bytes > long.MaxValue ? long.MaxValue : (long)bytes;
+    }
+
+    private static JxlDecodedFrame? DecodeFrame(
+        JxlCodestream codestream,
+        JxlFrame frame,
+        JxlCodecMetadata codec,
+        JxlDecodeBudget budget,
+        JxlDecoderState state,
+        JxlJpegData? jpeg,
+        CancellationToken cancellationToken
+    )
+    {
         var header = frame.Header;
         var dimensions = frame.Dimensions;
         if (jpeg is not null)
@@ -51,7 +103,6 @@ internal static class JxlFrameDecoder
             JxlJpegFrame.InitOutput(jpeg, header, dimensions, codec.Image, budget);
         }
 
-        RefuseWhatIsNotBuilt(header, codec.Image);
         state.Index = state.Index.Next(header);
         float[][]?[] dcFrames = state.DcFrames;
         var sections = new Sections(codestream, frame);
@@ -750,4 +801,40 @@ internal sealed class JxlDecoderState
     public JxlReferenceFrame?[] References { get; } = new JxlReferenceFrame?[JxlFrameDecoder.ReferenceSlots];
 
     public JxlFrameIndex Index { get; set; }
+
+    // The bytes of the distinct planes the state keeps, with a decoded frame's own.
+    public long KeptBytes(JxlDecodedFrame? decoded)
+    {
+        var planes = new HashSet<float[]>(ReferenceEqualityComparer.Instance);
+        foreach (var slot in References)
+        {
+            if (slot is not null)
+            {
+                planes.UnionWith(slot.Color);
+                planes.UnionWith(slot.Extra);
+            }
+        }
+
+        foreach (var dc in DcFrames)
+        {
+            if (dc is not null)
+            {
+                planes.UnionWith(dc);
+            }
+        }
+
+        if (decoded is not null)
+        {
+            planes.UnionWith(decoded.Color);
+            planes.UnionWith(decoded.Extra);
+        }
+
+        long bytes = 0;
+        foreach (float[] plane in planes)
+        {
+            bytes += (long)plane.Length * sizeof(float);
+        }
+
+        return bytes;
+    }
 }

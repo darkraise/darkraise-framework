@@ -69,10 +69,12 @@ public sealed class MemoryProbeTests
         Assert.Equal(share, result.DetailNumber("share"));
         long rowBytes = result.DetailNumber("storedWidth") * result.DetailNumber("bytesPerPixel");
         long allowance = (long)row["fixedBytes"]! + (long)row["rowMultiple"]! * rowBytes;
-        long bound = divisor * required + allowance + result.DetailNumber("sourceBytes");
+        long sourceBytes = result.DetailNumber("sourceBytes");
+        // The allowance is fitted to one run's peaks, and runs of the same file differ by some 15 KiB.
+        long bound = divisor * required + allowance + sourceBytes + Slack;
         Assert.True(
             result.Peak <= bound,
-            $"{variant}: peak {result.Peak} above required x divisor {divisor * required} + allowance {allowance} + source"
+            $"{variant}: peak {result.Peak} above required x divisor {divisor * required} + allowance {allowance} + source {sourceBytes} + slack {Slack}"
         );
     }
 

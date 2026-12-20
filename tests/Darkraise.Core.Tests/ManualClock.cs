@@ -140,6 +140,19 @@ internal sealed class ManualClock : TimeProvider
         Advance(duration);
     }
 
+    // Task.Delay arms its timer before it registers its token, so a cancellation between the two disposes the timer on
+    // the delaying thread, some time after Cancel has returned.
+    public async Task WaitUntilDisarmedAsync()
+    {
+        var waited = Stopwatch.StartNew();
+        while (Armed > 0)
+        {
+            if (waited.Elapsed > TimeSpan.FromSeconds(30))
+                throw new TimeoutException($"{Armed} timers are still armed.");
+            await Task.Delay(1);
+        }
+    }
+
     // A thread started with flow suppressed inherits no context. Not Task.Run: waiting on it can run the delegate inline
     // on this thread, where suppressed flow makes Capture return null.
     private static ExecutionContext CaptureCleanContext()

@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Frames;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
@@ -82,13 +83,18 @@ internal static class JxlCoeffOrder
     }
 
     // DecodeCoeffOrders: the orders of usedOrders read as permutations of the natural order, the other used ones
-    // natural; an order no used strategy needs is read and dropped.
-    public static void Decode(JxlBitReader reader, uint usedOrders, uint usedAcs, int[] order)
+    // natural; an order no used strategy needs is read and dropped. The histograms are charged to budget.
+    public static void Decode(JxlBitReader reader, uint usedOrders, uint usedAcs, int[] order, JxlDecodeBudget budget)
     {
         JxlEntropyDecoder? decoder = null;
         if (usedOrders != 0)
         {
-            decoder = JxlEntropyDecoder.Read(reader, JxlPermutation.Contexts, long.MaxValue);
+            decoder = JxlEntropyDecoder.Read(
+                reader,
+                JxlPermutation.Contexts,
+                long.MaxValue,
+                bytes => budget.Charge(bytes, "coefficient order histograms")
+            );
         }
 
         uint orderMask = 0;
