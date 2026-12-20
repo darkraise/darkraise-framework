@@ -34,9 +34,6 @@ public sealed record DecodeLimits
     /// The most metadata bytes (ICC, EXIF, XMP and IPTC together) a decode holds from one file. Only the blocks the codec
     /// keeps are charged, so a skipped block costs nothing; an ICC profile is charged at its assembled size and IPTC at the
     /// concatenated size of its segments. Going over refuses the file with <see cref="ImageLimitExceededException"/>.
-    /// A JPEG XL ICC profile is entropy-coded: its encoded size and its code's tables must each fit under this cap too,
-    /// and the tables of a profile of a few kilobytes take up to about five times its size, so a cap of a few kilobytes
-    /// can refuse a profile smaller than the cap.
     /// </summary>
     public long MaxMetadataBytes { get; init; } = 16_777_216;
 
