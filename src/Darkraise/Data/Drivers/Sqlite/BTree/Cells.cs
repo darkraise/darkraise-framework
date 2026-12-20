@@ -30,4 +30,25 @@ internal static class Cells
         }
         return cell;
     }
+
+    // An index leaf cell; an interior cell is the same with its left child's number in front.
+    public static async ValueTask<byte[]> IndexLeafAsync(
+        WriteTransaction transaction,
+        byte[] key,
+        CancellationToken cancellationToken
+    )
+    {
+        int local = BTreePage.LocalPayload(key.Length, table: false, transaction.UsableSize);
+        int head = Varint.Length(key.Length);
+        bool overflow = local < key.Length;
+        byte[] cell = new byte[head + local + (overflow ? 4 : 0)];
+        Varint.Write(cell, key.Length);
+        key.AsSpan(0, local).CopyTo(cell.AsSpan(head));
+        if (overflow)
+        {
+            uint first = await Overflow.WriteAsync(transaction, key.AsMemory(local), cancellationToken).ConfigureAwait(false);
+            BinaryPrimitives.WriteUInt32BigEndian(cell.AsSpan(head + local), first);
+        }
+        return cell;
+    }
 }

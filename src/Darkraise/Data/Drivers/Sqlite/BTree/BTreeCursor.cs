@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Drivers.Sqlite.Pager;
 using Darkraise.Data.Drivers.Sqlite.Records;
@@ -154,6 +155,153 @@ internal sealed partial class BTreeCursor
         await transaction
             .ChangeAsync(token => InsertRowAsync(transaction, rowid, record, token), cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    // Inserts an index entry in the shape's order, or replaces an entry that compares equal on every column, wherever
+    // it is, keeping an interior entry's child; the cursor rests on no entry afterwards.
+    public async ValueTask InsertAsync(
+        byte[] key,
+        IndexShape shape,
+        SqliteTextEncoding encoding,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(shape);
+        if (IsTable)
+            throw new InvalidOperationException("A key insert needs an index cursor.");
+        RecordView parsed = RecordView.Parse(key, _store.Limits);
+        WriteTransaction transaction = Writable();
+        _depth = -1;
+        await transaction
+            .ChangeAsync(token => InsertEntryAsync(transaction, key, parsed, shape, encoding, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    // Deletes the entry the cursor rests on and balances (btree.c sqlite3BtreeDelete): an interior entry is replaced by
+    // the largest entry of its left subtree, moved up from its leaf. The cursor rests on no entry afterwards.
+    public async ValueTask DeleteAsync(CancellationToken cancellationToken)
+    {
+        ThrowIfInvalid();
+        WriteTransaction transaction = Writable();
+        await transaction.ChangeAsync(token => DeleteCurrentAsync(transaction, token), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask DeleteCurrentAsync(WriteTransaction transaction, CancellationToken cancellationToken)
+    {
+        try
+        {
+            int cellDepth = _depth;
+            int cellIndex = _indexes[cellDepth];
+            BTreePage page = _pages[cellDepth];
+            Cell cell = page.ReadCell(cellIndex);
+            bool interior = !page.IsLeaf;
+            if (interior)
+                await PreviousAsync(cancellationToken).ConfigureAwait(false);
+            await Overflow.FreeAsync(transaction, cell, cancellationToken).ConfigureAwait(false);
+            int leafDepth = _depth;
+            _depth = cellDepth;
+            PageEditor editor = await EditAsync(transaction, cancellationToken).ConfigureAwait(false);
+            editor.Drop(cellIndex);
+            if (interior)
+            {
+                _depth = leafDepth;
+                PageEditor leaf = await EditAsync(transaction, cancellationToken).ConfigureAwait(false);
+                int last = leaf.Page.CellCount - 1;
+                Cell moved = leaf.Page.ReadCell(last);
+                byte[] replacement = new byte[4 + moved.Size];
+                BinaryPrimitives.WriteUInt32BigEndian(replacement, _pages[cellDepth + 1].Number);
+                leaf.Page.Data.AsSpan(leaf.Page.CellOffset(last), moved.Size).CopyTo(replacement.AsSpan(4));
+                if (!editor.TryInsert(cellIndex, replacement))
+                    _overflow[cellDepth] = [(cellIndex, replacement)];
+                leaf.Drop(last);
+            }
+            await BalanceAsync(transaction, cancellationToken).ConfigureAwait(false);
+            if (_depth > cellDepth)
+            {
+                _depth = cellDepth;
+                await BalanceAsync(transaction, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _depth = -1;
+            Array.Clear(_overflow);
+        }
+    }
+
+    private async ValueTask InsertEntryAsync(
+        WriteTransaction transaction,
+        byte[] key,
+        RecordView parsed,
+        IndexShape shape,
+        SqliteTextEncoding encoding,
+        CancellationToken cancellationToken
+    )
+    {
+        byte[] cell = await Cells.IndexLeafAsync(transaction, key, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            bool found = await DescendToKeyAsync(parsed, shape, encoding, cancellationToken).ConfigureAwait(false);
+            int index = _indexes[_depth];
+            BTreePage page = _pages[_depth];
+            if (found)
+            {
+                Cell old = page.ReadCell(index);
+                await Overflow.FreeAsync(transaction, old, cancellationToken).ConfigureAwait(false);
+                if (!page.IsLeaf)
+                {
+                    byte[] interior = new byte[4 + cell.Length];
+                    BinaryPrimitives.WriteUInt32BigEndian(interior, old.LeftChild);
+                    cell.CopyTo(interior, 4);
+                    cell = interior;
+                }
+                PageEditor editor = await EditAsync(transaction, cancellationToken).ConfigureAwait(false);
+                editor.Drop(index);
+            }
+            await InsertCellAsync(transaction, index, cell, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _depth = -1;
+            Array.Clear(_overflow);
+        }
+    }
+
+    // Descends to the entry equal to the key on every column and returns true, or to the leaf where it would go.
+    private async ValueTask<bool> DescendToKeyAsync(
+        RecordView key,
+        IndexShape shape,
+        SqliteTextEncoding encoding,
+        CancellationToken cancellationToken
+    )
+    {
+        await ResetAsync(forward: true, cancellationToken).ConfigureAwait(false);
+        while (true)
+        {
+            BTreePage page = _pages[_depth];
+            int low = 0;
+            int high = page.CellCount;
+            while (low < high)
+            {
+                int middle = (low + high) >>> 1;
+                RecordView entry = await ReadRecordAsync(page, middle, cancellationToken).ConfigureAwait(false);
+                if (RecordComparer.Compare(entry, key, shape, encoding) < 0)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+            _indexes[_depth] = low;
+            if (low < page.CellCount)
+            {
+                RecordView entry = await ReadRecordAsync(page, low, cancellationToken).ConfigureAwait(false);
+                if (entry.Count == key.Count && RecordComparer.Compare(entry, key, shape, encoding) == 0)
+                    return true;
+            }
+            if (page.IsLeaf)
+                return false;
+            await PushAsync(page.Child(low), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask InsertRowAsync(

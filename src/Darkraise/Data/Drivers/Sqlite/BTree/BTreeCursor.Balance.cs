@@ -104,14 +104,26 @@ internal sealed partial class BTreeCursor
         int usable = _store.UsableSize;
         int parentDepth = _depth - 1;
         bool isRoot = parentDepth == 0;
-        if (_overflow[parentDepth] is { Count: > 0 })
-            throw new InvalidOperationException("A parent with overflow cells is balanced before its children.");
         BTreePage parent = await WritableAsync(transaction, _pages[parentDepth].Number, cancellationToken).ConfigureAwait(false);
         _pages[parentDepth] = parent;
         int parentIndex = _indexes[parentDepth];
 
+        // The parent may hold one overflow cell, the interior cell a delete put back in place of the one it removed;
+        // it counts among the parent's cells at its index and is always one of the dividers balanced here.
+        List<(int Index, byte[] Cell)>? parentOverflow = _overflow[parentDepth];
+        if (parentOverflow is { Count: > 1 })
+            throw new InvalidOperationException("A parent holds more than one overflow cell.");
+        int overflowAt = parentOverflow is [(int at, _)] ? at : -1;
+        int dividers = parent.CellCount + (overflowAt >= 0 ? 1 : 0);
+        byte[] DividerAt(int index)
+        {
+            if (index == overflowAt)
+                return parentOverflow![0].Cell;
+            int real = overflowAt >= 0 && index > overflowAt ? index - 1 : index;
+            return parent.Data.AsSpan(parent.CellOffset(real), parent.ReadCell(real).Size).ToArray();
+        }
+
         // The siblings: the cursor's page and its neighbours, three when the parent has two dividers or more.
-        int dividers = parent.CellCount;
         int first;
         int oldCount;
         if (dividers < 2)
@@ -127,12 +139,19 @@ internal sealed partial class BTreeCursor
                 : parentIndex - 1;
             oldCount = Siblings;
         }
+        if (overflowAt >= 0 && (overflowAt < first || overflowAt > first + oldCount - 2))
+            throw new InvalidOperationException("A parent's overflow cell is not among the dividers balanced.");
         var oldPages = new BTreePage[oldCount];
         var oldNumbers = new uint[oldCount];
         var dividerCells = new byte[oldCount - 1][];
         for (int i = 0; i < oldCount; i++)
         {
-            uint number = parent.Child(first + i);
+            if (i < oldCount - 1)
+                dividerCells[i] = DividerAt(first + i);
+            uint number =
+                first + i == dividers
+                    ? parent.RightChild
+                    : BinaryPrimitives.ReadUInt32BigEndian(i < oldCount - 1 ? dividerCells[i] : DividerAt(first + i));
             if (number < 2 || Array.IndexOf(oldNumbers, number, 0, i) >= 0)
                 throw SqliteFormat.Malformed("a B-tree reaches a page twice");
             oldNumbers[i] = number;
@@ -140,15 +159,11 @@ internal sealed partial class BTreeCursor
                 first + i == parentIndex
                     ? _pages[_depth]
                     : await LoadAsync(_store, number, cancellationToken).ConfigureAwait(false);
-            if (i < oldCount - 1)
-            {
-                Cell cell = parent.ReadCell(first + i);
-                dividerCells[i] = parent.Data.AsSpan(parent.CellOffset(first + i), cell.Size).ToArray();
-            }
         }
         var parentEditor = new PageEditor(parent);
-        for (int i = 0; i < oldCount - 1; i++)
+        for (int i = 0; i < oldCount - 1 - (overflowAt >= 0 ? 1 : 0); i++)
             parentEditor.Drop(first);
+        _overflow[parentDepth] = null;
 
         // Every cell in order, copied: a table's leaves hold no divider, every other level holds each divider between
         // its siblings' cells, a leaf divider without its child number, an interior one taking the left page's right
