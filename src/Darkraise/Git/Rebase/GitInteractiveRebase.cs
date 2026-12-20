@@ -15,15 +15,13 @@ public static class GitInteractiveRebase
         string upstream,
         bool autoStash,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, StartArguments(upstream, autoStash), cancellationToken);
+
+    // The command StartAsync runs.
+    public static IReadOnlyList<string> StartArguments(string upstream, bool autoStash)
     {
         ArgumentException.ThrowIfNullOrEmpty(upstream);
-        return RunAsync(
-            runner,
-            layout,
-            ["rebase", "--interactive", autoStash ? "--autostash" : "--no-autostash", "--end-of-options", upstream],
-            cancellationToken
-        );
+        return ["rebase", "--interactive", autoStash ? "--autostash" : "--no-autostash", "--end-of-options", upstream];
     }
 
     // Resumes after a stop (a conflict the host resolved, an "edit" or "break" item). The rest of the to-do list may
@@ -45,7 +43,7 @@ public static class GitInteractiveRebase
     private static async Task<GitOperationResult> RunAsync(
         GitRunner runner,
         RepositoryLayout layout,
-        string[] arguments,
+        IReadOnlyList<string> arguments,
         CancellationToken cancellationToken
     )
     {

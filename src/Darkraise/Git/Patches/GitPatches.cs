@@ -36,26 +36,15 @@ public static class GitPatches
                 throw new ArgumentException($"'{sha}' is not a full commit id.", nameof(shas));
         }
 
-        // With one revision format-patch means "everything since it", hence --max-count; --no-walk=unsorted writes
-        // the revisions in the reverse of the order they were read, hence the reversed input.
-        var commits = shas.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        // --no-walk=unsorted writes the revisions in the reverse of the order they were read, hence the reversed input.
+        var commits = Distinct(shas);
         var input = new StringBuilder();
         for (var i = commits.Length - 1; i >= 0; i--)
             input.Append(commits[i]).Append('\n');
         var directory = Path.GetFullPath(outputDirectory, layout.CommandDirectory);
         var run = await runner
             .RunAsync(
-                new GitInvocation(
-                    layout.CommandDirectory,
-                    [
-                        "format-patch",
-                        "-o",
-                        directory,
-                        "--max-count=" + commits.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        "--stdin",
-                        "--no-walk=unsorted",
-                    ]
-                )
+                new GitInvocation(layout.CommandDirectory, FormatArguments(shas, directory))
                 {
                     StandardInput = Encoding.UTF8.GetBytes(input.ToString()),
                 },
@@ -71,6 +60,28 @@ public static class GitPatches
             : [];
         return (GitOperationResult.From(run), files);
     }
+
+    // The command FormatAsync runs, with outputDirectory as given (FormatAsync passes it as a full path). The commits
+    // go to git on stdin, so the arguments carry only their count; FormatAsync also checks that each is a full id.
+    public static IReadOnlyList<string> FormatArguments(IReadOnlyList<string> shas, string outputDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(shas);
+        ArgumentException.ThrowIfNullOrEmpty(outputDirectory);
+        if (shas.Count == 0)
+            throw new ArgumentException("At least one commit is required.", nameof(shas));
+        // With one revision format-patch means "everything since it", hence --max-count.
+        return
+        [
+            "format-patch",
+            "-o",
+            outputDirectory,
+            "--max-count=" + Distinct(shas).Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "--stdin",
+            "--no-walk=unsorted",
+        ];
+    }
+
+    private static string[] Distinct(IReadOnlyList<string> shas) => shas.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     // check: report whether the patch applies, changing nothing. threeWay: fall back to a three-way merge, which
     // updates the index too and leaves conflicts as unmerged entries. Otherwise the patch changes the work tree only.
@@ -88,12 +99,7 @@ public static class GitPatches
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentException.ThrowIfNullOrEmpty(patchPath);
 
-        var arguments = new List<string> { "apply" };
-        if (check)
-            arguments.Add("--check");
-        if (threeWay)
-            arguments.Add("--3way");
-        arguments.AddRange(["--end-of-options", Path.GetFullPath(patchPath, layout.CommandDirectory)]);
+        var arguments = ApplyArguments(Path.GetFullPath(patchPath, layout.CommandDirectory), check, threeWay);
         var run = await runner
             .RunAsync(new GitInvocation(layout.CommandDirectory, arguments) { IsRead = check }, cancellationToken)
             .ConfigureAwait(false);
@@ -101,5 +107,18 @@ public static class GitPatches
         if (run.Success && threeWay && run.StandardError.Contains("' with conflicts.", StringComparison.Ordinal))
             return new GitOperationResult(run, GitErrorKind.Conflict);
         return GitOperationResult.From(run);
+    }
+
+    // The command ApplyAsync runs, with patchPath as given (ApplyAsync passes it as a full path).
+    public static IReadOnlyList<string> ApplyArguments(string patchPath, bool check, bool threeWay)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(patchPath);
+        var arguments = new List<string> { "apply" };
+        if (check)
+            arguments.Add("--check");
+        if (threeWay)
+            arguments.Add("--3way");
+        arguments.AddRange(["--end-of-options", patchPath]);
+        return arguments;
     }
 }

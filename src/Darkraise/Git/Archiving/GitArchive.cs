@@ -24,11 +24,7 @@ public static class GitArchive
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
-        ArgumentException.ThrowIfNullOrEmpty(revision);
-        ArgumentException.ThrowIfNullOrEmpty(outputPath);
-        ArgumentNullException.ThrowIfNull(format);
-        if (!Formats.Contains(format))
-            throw new ArgumentException($"'{format}' is not one of {string.Join(", ", Formats)}.", nameof(format));
+        _ = CreateArguments(revision, outputPath, format);
 
         var output = Path.GetFullPath(outputPath, layout.CommandDirectory);
         var temporary = Path.Combine(Path.GetDirectoryName(output)!, $".{Path.GetFileName(output)}.{Guid.NewGuid():N}.tmp");
@@ -37,10 +33,7 @@ public static class GitArchive
         {
             var run = await runner
                 .RunAsync(
-                    new GitInvocation(
-                        layout.CommandDirectory,
-                        ["archive", "--format=" + format, "-o", temporary, "--end-of-options", revision]
-                    ),
+                    new GitInvocation(layout.CommandDirectory, CreateArguments(revision, temporary, format)),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -73,5 +66,17 @@ public static class GitArchive
                 }
             }
         }
+    }
+
+    // The command CreateAsync runs for outputPath as given, except that CreateAsync passes the temporary file beside
+    // outputPath as -o (see above); it throws for the same values.
+    public static IReadOnlyList<string> CreateArguments(string revision, string outputPath, string format)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(revision);
+        ArgumentException.ThrowIfNullOrEmpty(outputPath);
+        ArgumentNullException.ThrowIfNull(format);
+        if (!Formats.Contains(format))
+            throw new ArgumentException($"'{format}' is not one of {string.Join(", ", Formats)}.", nameof(format));
+        return ["archive", "--format=" + format, "-o", outputPath, "--end-of-options", revision];
     }
 }

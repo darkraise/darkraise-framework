@@ -96,6 +96,42 @@ public static partial class GitFlow
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
+        ThrowIfInvalid(config);
+
+        if (!await BranchExistsAsync(runner, layout, config.Main, cancellationToken).ConfigureAwait(false))
+            return Refusal($"The main branch '{config.Main}' does not exist.");
+        var developExists = await BranchExistsAsync(runner, layout, config.Develop, cancellationToken).ConfigureAwait(false);
+
+        GitOperationResult? last = null;
+        foreach (var command in InitCommands(config, developExists))
+        {
+            last = await WriteAsync(runner, layout, command, null, cancellationToken).ConfigureAwait(false);
+            if (!last.Success)
+                return last;
+        }
+        return last!;
+    }
+
+    // The writes InitAsync runs, in order: the six keys, then the develop branch from main unless developExists.
+    public static IReadOnlyList<IReadOnlyList<string>> InitCommands(FlowConfig config, bool developExists)
+    {
+        ThrowIfInvalid(config);
+        var commands = new List<IReadOnlyList<string>>
+        {
+            new[] { "config", "--local", "gitflow.branch.master", config.Main },
+            new[] { "config", "--local", "gitflow.branch.develop", config.Develop },
+            new[] { "config", "--local", "gitflow.prefix.feature", config.FeaturePrefix },
+            new[] { "config", "--local", "gitflow.prefix.release", config.ReleasePrefix },
+            new[] { "config", "--local", "gitflow.prefix.hotfix", config.HotfixPrefix },
+            new[] { "config", "--local", "gitflow.prefix.versiontag", config.VersionTagPrefix },
+        };
+        if (!developExists)
+            commands.Add(["branch", "--end-of-options", config.Develop, config.Main]);
+        return commands;
+    }
+
+    private static void ThrowIfInvalid(FlowConfig config)
+    {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentException.ThrowIfNullOrEmpty(config.Main);
         ArgumentException.ThrowIfNullOrEmpty(config.Develop);
@@ -107,40 +143,6 @@ public static partial class GitFlow
         ArgumentNullException.ThrowIfNull(config.VersionTagPrefix);
         if (config.Main == config.Develop)
             throw new ArgumentException("The main and develop branches must differ.", nameof(config));
-
-        if (!await BranchExistsAsync(runner, layout, config.Main, cancellationToken).ConfigureAwait(false))
-            return Refusal($"The main branch '{config.Main}' does not exist.");
-
-        (string Key, string Value)[] settings =
-        [
-            ("gitflow.branch.master", config.Main),
-            ("gitflow.branch.develop", config.Develop),
-            ("gitflow.prefix.feature", config.FeaturePrefix),
-            ("gitflow.prefix.release", config.ReleasePrefix),
-            ("gitflow.prefix.hotfix", config.HotfixPrefix),
-            ("gitflow.prefix.versiontag", config.VersionTagPrefix),
-        ];
-        GitOperationResult? last = null;
-        foreach (var (key, value) in settings)
-        {
-            last = await WriteAsync(runner, layout, ["config", "--local", key, value], null, cancellationToken)
-                .ConfigureAwait(false);
-            if (!last.Success)
-                return last;
-        }
-
-        if (!await BranchExistsAsync(runner, layout, config.Develop, cancellationToken).ConfigureAwait(false))
-        {
-            last = await WriteAsync(
-                    runner,
-                    layout,
-                    ["branch", "--end-of-options", config.Develop, config.Main],
-                    null,
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-        }
-        return last!;
     }
 
     private static async Task<bool> BranchExistsAsync(

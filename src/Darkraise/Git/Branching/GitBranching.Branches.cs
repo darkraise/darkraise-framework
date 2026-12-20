@@ -16,15 +16,16 @@ public static partial class GitBranching
         string startPoint,
         bool checkout,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, CreateBranchArguments(name, startPoint, checkout), cancellationToken);
+
+    // The command CreateBranchAsync runs.
+    public static IReadOnlyList<string> CreateBranchArguments(string name, string startPoint, bool checkout)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentException.ThrowIfNullOrEmpty(startPoint);
-
-        string[] arguments = checkout
+        return checkout
             ? ["switch", "--no-guess", "-c", name, "--no-track", "--end-of-options", startPoint]
             : ["branch", "--no-track", "--end-of-options", name, startPoint];
-        return WriteAsync(runner, layout, arguments, cancellationToken);
     }
 
     public static Task<GitOperationResult> RenameBranchAsync(
@@ -33,11 +34,14 @@ public static partial class GitBranching
         string oldName,
         string newName,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, RenameBranchArguments(oldName, newName), cancellationToken);
+
+    // The command RenameBranchAsync runs.
+    public static IReadOnlyList<string> RenameBranchArguments(string oldName, string newName)
     {
         ArgumentException.ThrowIfNullOrEmpty(oldName);
         ArgumentException.ThrowIfNullOrEmpty(newName);
-        return WriteAsync(runner, layout, ["branch", "-m", "--end-of-options", oldName, newName], cancellationToken);
+        return ["branch", "-m", "--end-of-options", oldName, newName];
     }
 
     // DeletedTip is the commit the branch pointed at, from git's own "Deleted branch <name> (was <sha>)." line, so the
@@ -50,16 +54,16 @@ public static partial class GitBranching
         CancellationToken cancellationToken = default
     )
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
-
-        var result = await WriteAsync(
-                runner,
-                layout,
-                ["-c", "core.abbrev=no", "branch", force ? "-D" : "-d", "--end-of-options", name],
-                cancellationToken
-            )
+        var result = await WriteAsync(runner, layout, DeleteBranchArguments(name, force), cancellationToken)
             .ConfigureAwait(false);
         return (result, result.Success ? DeletedTip(result.Run.OutputText) : null);
+    }
+
+    // The command DeleteBranchAsync runs, its "-c core.abbrev=no" included.
+    public static IReadOnlyList<string> DeleteBranchArguments(string name, bool force)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return ["-c", "core.abbrev=no", "branch", force ? "-D" : "-d", "--end-of-options", name];
     }
 
     internal static string? DeletedTip(string output)
@@ -78,11 +82,14 @@ public static partial class GitBranching
         string remote,
         string branch,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, DeleteRemoteBranchArguments(remote, branch), cancellationToken);
+
+    // The command DeleteRemoteBranchAsync runs.
+    public static IReadOnlyList<string> DeleteRemoteBranchArguments(string remote, string branch)
     {
         ArgumentException.ThrowIfNullOrEmpty(remote);
         ArgumentException.ThrowIfNullOrEmpty(branch);
-        return WriteAsync(runner, layout, ["push", "--end-of-options", remote, ":refs/heads/" + branch], cancellationToken);
+        return ["push", "--end-of-options", remote, ":refs/heads/" + branch];
     }
 
     // upstream is a remote-tracking or local branch ("origin/main"); null removes the branch's upstream.
@@ -92,15 +99,17 @@ public static partial class GitBranching
         string branch,
         string? upstream,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, SetUpstreamArguments(branch, upstream), cancellationToken);
+
+    // The command SetUpstreamAsync runs.
+    public static IReadOnlyList<string> SetUpstreamArguments(string branch, string? upstream)
     {
         ArgumentException.ThrowIfNullOrEmpty(branch);
         if (upstream is not null)
             ArgumentException.ThrowIfNullOrEmpty(upstream);
 
-        string[] arguments = upstream is null
+        return upstream is null
             ? ["branch", "--unset-upstream", "--end-of-options", branch]
             : ["branch", "--set-upstream-to=" + upstream, "--end-of-options", branch];
-        return WriteAsync(runner, layout, arguments, cancellationToken);
     }
 }
