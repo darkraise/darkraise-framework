@@ -219,7 +219,7 @@ internal sealed class FaultFileSystem : SqliteFileSystem
         return result;
     }
 
-    protected override SqliteFile OpenCore(string path, SqliteOpenMode mode)
+    protected override SqliteFile OpenCore(string path, SqliteOpenMode mode, bool exclusive)
     {
         lock (_gate)
         {

@@ -4,19 +4,23 @@ using System.Runtime.Versioning;
 namespace Darkraise.Data.Drivers.Sqlite.Storage;
 
 // The real file system. Every handle is opened FileShare.ReadWrite, which native SQLite needs on Windows (measured: under
-// Read a native write fails, under None every native open fails), except a read-write handle on macOS, which takes
-// FileShare.None: the only lock the BCL offers there, advisory and ignored by native SQLite (D4).
+// Read a native write fails, under None every native open fails), except the database's read-write handle where the
+// system has no byte-range locks (macOS), which takes FileShare.None: the only lock the BCL offers there, advisory and
+// ignored by native SQLite (D4).
 [Experimental("DRDATA001")]
 internal sealed class OsFileSystem : SqliteFileSystem
 {
     private const int MaxLinkDepth = 40;
 
-    public static OsFileSystem Instance { get; } = new();
+    public static OsFileSystem Instance { get; } = new(CanLock);
 
-    private OsFileSystem() { }
+    private readonly bool _rangeLocks;
+
+    // Tests pass false to run a system with byte-range locks as macOS runs.
+    internal OsFileSystem(bool rangeLocks) => _rangeLocks = rangeLocks;
 
     public override LockScope LockScope =>
-        !CanLock ? LockScope.None
+        !_rangeLocks ? LockScope.None
         : OperatingSystem.IsWindows() ? LockScope.Handle
         : LockScope.Process;
 
@@ -56,9 +60,9 @@ internal sealed class OsFileSystem : SqliteFileSystem
         }
     }
 
-    protected override SqliteFile OpenCore(string path, SqliteOpenMode mode)
+    protected override SqliteFile OpenCore(string path, SqliteOpenMode mode, bool exclusive)
     {
-        FileShare share = mode != SqliteOpenMode.ReadOnly && LockScope == LockScope.None ? FileShare.None : FileShare.ReadWrite;
+        FileShare share = exclusive && mode != SqliteOpenMode.ReadOnly ? FileShare.None : FileShare.ReadWrite;
         var stream = new FileStream(
             path,
             mode == SqliteOpenMode.ReadWriteCreate ? FileMode.OpenOrCreate : FileMode.Open,

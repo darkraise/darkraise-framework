@@ -1,3 +1,4 @@
+using Darkraise.Data.Drivers.Sqlite;
 using Darkraise.Data.Drivers.Sqlite.Storage;
 
 namespace Darkraise.Tests.Data.Drivers.Sqlite.Storage;
@@ -54,6 +55,31 @@ public sealed class OsFileSystemTests : IDisposable
         Assert.Same(direct.Storage, viaFolder.Storage);
         Assert.Same(direct.Storage, viaFile.Storage);
         Assert.Equal(OsFileSystem.Instance.Canonicalize(path), direct.Storage.Path);
+    }
+
+    // macOS (D4): the database file is held for the process alone, and D2's checks still reach the journal and the log.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Without_byte_range_locks_the_database_file_is_held_exclusively_and_commits_work(bool wal)
+    {
+        var system = new OsFileSystem(rangeLocks: false);
+        string path = Path.Combine(_folder, "exclusive.db");
+        for (byte round = 1; round <= 2; round++)
+        {
+            await using SqliteDatabase db = await SqliteDatabase.OpenAsync(system, path, new SqliteEngineOptions(), None);
+            if (wal)
+                await db.SwitchToWalAsync(None);
+            for (int commit = 0; commit < 2; commit++)
+            {
+                await using WriteTransaction tx = await db.BeginWriteAsync(None);
+                (await tx.GetWritablePageAsync(1, None))[63]++;
+                await tx.CommitAsync(None);
+            }
+            Assert.Throws<IOException>(() => File.OpenRead(path).Dispose());
+            using ReadTransaction read = await db.BeginReadAsync(None);
+            Assert.Equal(2u * round, read.Header.UserVersion);
+        }
     }
 
     [Fact]

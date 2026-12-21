@@ -30,8 +30,13 @@ internal abstract class SqliteFileSystem
 
     protected virtual bool RetriesTransientErrors => false;
 
+    // The database file, which a system without byte-range locks opens for itself alone (D4).
+    public ValueTask<SqliteFile> OpenDatabaseAsync(string path, SqliteOpenMode mode, CancellationToken cancellationToken) =>
+        RetryAsync(() => OpenCore(path, mode, exclusive: LockScope == LockScope.None), cancellationToken);
+
+    // Any other file, such as a journal or a log: always shared, because D2's checks open it again through its path.
     public ValueTask<SqliteFile> OpenAsync(string path, SqliteOpenMode mode, CancellationToken cancellationToken) =>
-        RetryAsync(() => OpenCore(path, mode), cancellationToken);
+        RetryAsync(() => OpenCore(path, mode, exclusive: false), cancellationToken);
 
     // A scratch file only this engine reads, deleted when it is disposed: the sub-journal past its memory budget.
     public abstract ValueTask<SqliteFile> OpenTemporaryAsync(CancellationToken cancellationToken);
@@ -54,7 +59,7 @@ internal abstract class SqliteFileSystem
         }
     }
 
-    protected abstract SqliteFile OpenCore(string path, SqliteOpenMode mode);
+    protected abstract SqliteFile OpenCore(string path, SqliteOpenMode mode, bool exclusive);
 
     // Returns true so that RetryAsync has a value to carry; a missing file is not an error.
     protected abstract bool DeleteCore(string path);

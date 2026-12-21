@@ -252,7 +252,7 @@ internal sealed class DatabaseStorage : IAsyncDisposable
                 try
                 {
                     SqliteOpenMode mode = exists ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate;
-                    file = await fileSystem.OpenAsync(key.Path, mode, cancellationToken).ConfigureAwait(false);
+                    file = await fileSystem.OpenDatabaseAsync(key.Path, mode, cancellationToken).ConfigureAwait(false);
                 }
                 catch (UnauthorizedAccessException) when (exists)
                 {
