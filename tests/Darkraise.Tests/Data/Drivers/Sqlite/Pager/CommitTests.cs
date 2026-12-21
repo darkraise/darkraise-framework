@@ -302,6 +302,43 @@ public sealed class CommitTests
         Assert.Empty(crashed.ReadFile("db-journal")!);
     }
 
+    [Theory]
+    [MemberData(nameof(CrashCases))]
+    public async Task A_crash_at_any_operation_of_a_shrinking_commit_keeps_the_dropped_pages_until_it_commits(
+        int modeValue,
+        int patternValue
+    )
+    {
+        var mode = (JournalMode)modeValue;
+        FaultFileSystem fs = Fixture();
+        int start;
+        byte[] before;
+        using (SqliteDatabase db = await OpenAsync(fs, Options(mode)))
+        {
+            await using (WriteTransaction first = await db.BeginWriteAsync(None))
+            {
+                await MarkAsync(first, 5, 0x55);
+                await first.CommitAsync(None);
+            }
+            before = fs.ReadFile("db")!;
+            start = fs.Operations;
+            await using WriteTransaction tx = await db.BeginWriteAsync(None);
+            await MarkAsync(tx, 8, 0x88);
+            await tx.SetPageCountAsync(4, None);
+            await tx.CommitAsync(None);
+        }
+        byte[] after = fs.ReadFile("db")!;
+        Assert.Equal(4 * PageSize, after.Length);
+
+        for (int at = start; at <= fs.Operations; at++)
+        {
+            FaultFileSystem crashed = fs.Crash(at, (LossPattern)patternValue, seed: at, inFlightFrom: start);
+            using (await OpenAsync(crashed, Options(mode))) { }
+            byte[] image = crashed.ReadFile("db")!;
+            Assert.True(image.AsSpan().SequenceEqual(before) || image.AsSpan().SequenceEqual(after), $"crash at {at}");
+        }
+    }
+
     public static TheoryData<int, int> CrashCases()
     {
         var data = new TheoryData<int, int>();

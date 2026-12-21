@@ -112,11 +112,17 @@ internal sealed class PageWriter : IDisposable
         return number;
     }
 
-    // Shrinks the database; the file is truncated at the commit.
+    // Shrinks the database; the file is truncated at the commit, before its commit point, so every dropped page the
+    // file held is journaled first: a rollback has to write it back.
     public async ValueTask SetPageCountAsync(uint count, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, PageCount);
         await EnsureJournalAsync(cancellationToken).ConfigureAwait(false);
+        for (uint number = count + 1; number <= Math.Min(PageCount, _originalPageCount); number++)
+        {
+            if (number != _store.LockBytePage)
+                await GetWritableAsync(number, cancellationToken).ConfigureAwait(false);
+        }
         foreach (uint number in _dirty.Keys.Where(n => n > count).Order().ToArray())
         {
             await SubJournalIfNeededAsync(number, _dirty[number], cancellationToken).ConfigureAwait(false);
