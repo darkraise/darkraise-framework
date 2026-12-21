@@ -54,13 +54,16 @@ the scope list, whose items these are:
 - One part at a time, in the roadmap's order, each cut from `master` after the one before it has landed; no stacked
   parts — there is one worktree, every part touches the `remote` CI job, the README and the fuzz register, and the
   owner's rule is to merge finished work before a new branch.
+- Each part's first push builds the servers and downloads the audit tools anew, about 100 seconds and several
+  outside hosts — a new branch cannot read another's CI cache, and `master` never runs the `remote` job. Part 3 decides whether
+  the images go into a registry (old row 32).
 - A part may be built as an auto run, which never pushes or merges. Its CI runs and its landing are attended.
 - Every part's panel takes the `risk` lens — the module handles keys, passwords and bytes from strangers.
 - The finished RM0 work is replayed onto the new `master` history, never merged from the old one (see Found).
 - ML-KEM-768's fallback brings a hand-written Keccak (SHA-3, SHAKE) with it, inside ask 3 — the spike found that macOS
   has neither, and the owner chose "a managed ML-KEM-768 fallback from the start".
-- Not carried from the register: row 25 (closed), rows 29 and 30 (settled by ruling), row 27 (measured on the old
-  `master`; part 1 measures again), and row 28's mutation check (dforge 6 has none; A2 to A8 are themselves tests that
+- Not carried from the register: row 25 (closed), rows 29 and 30 (settled by ruling), row 27 (the full core suite
+  runs on CI by today's rules, not on this host), and row 28's mutation check (dforge 6 has none; A2 to A8 are themselves tests that
   must report a planted fault).
 
 ## Not doing
@@ -81,8 +84,8 @@ the scope list, whose items these are:
   `38788a539`. A plain merge would bring some 5,700 old commits back beside their rewritten copies.
 - **`master` moved on.** Against `origin/master` (`db408f9eb`, 2026-12-21, its nightly green) 11 files conflict. Gates 11
   to 18 are taken, so "Remote review" cannot stay gate 11. The one Linux job is now some twenty parallel jobs, most of
-  them bounded at 12 minutes, so the Remote steps have no job to sit in; `aot-framework` used 882 of its 900 seconds in
-  a green run. Acceptance files moved to `tests/Darkraise.Acceptance.Tests`.
+  them bounded at 12 minutes, so the Remote steps have no job to sit in; `aot-framework` took up to 882 of its 900
+  seconds in green runs. Acceptance files moved to `tests/Darkraise.Acceptance.Tests`.
 - **The spike's verdicts** (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`): X25519, Ed25519 and ML-KEM-768 pass
   for vectors, emitted code and cost. ChaCha20-Poly1305 misses its bar in the default NativeAOT build (1.354 against
   1.5) and passes under the JIT and with `x86-64-v3`.

@@ -2,7 +2,7 @@
 
 **Asked:** 1. The module's architecture, shared contracts and guard rules, as built, on today's `master` 2. The SSH test servers in CI, the shape of the behaviour suite and the Remote gates, as built, on today's `master`
 **Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 1 of 12
-**Panel:** -
+**Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 12 confirmed and fixed, 0 refuted
 **Approved:** -
 **Closed:** -
 
@@ -18,7 +18,7 @@
   `CLAUDE.md`, `gates.md`, one register row, `CheckRegistry.cs`, the AOT README and four Python tests. The four data
   guard files the branch edits did not change on `master`.
 - `master` split the one Linux job into some twenty. The Remote steps sat between `Build` and `Test` of a job that is
-  gone. Its last green run used 882 of `aot-framework`'s 900 seconds.
+  gone. `aot-framework` took 678 to 882 of its 900 seconds in six green push runs.
 - Gates 11 to 18 are taken on `master`, and every gate there now carries `Tier`, `Budget` and often `Paths` and `CI`.
 - Acceptance files left `tests/Darkraise.Tests` for `tests/Darkraise.Acceptance.Tests`, which sees the first one's
   internals.
@@ -36,14 +36,18 @@
   `test_gates_manifest.py`, `test_data_gates_acceptance.py` and `test_testing_framework_acceptance.py`. Phases 3 and 4
   put the Remote parts back as commits of their own, so each can be read. Until then some Remote tool tests are red.
 - D4: "Remote review" becomes gate 19, with `Evidence: review`, `Tier: branch` and `Budget: 1s` as gates 7 to 9 have
-  theirs, and `Paths` naming the two Remote folders. The Remote clauses of gates 2, 4, 5, 7 and 8 go into `master`'s wording. No gate is renumbered.
+  theirs, and `Paths` naming the two Remote folders. The Remote clauses of gates 2, 4, 5, 7 and 8 go into `master`'s wording, and the preamble's "gates (7, 8 and 9)" gains 19. No gate is renumbered.
 - D5: The Remote steps get one job, `remote`, on `ubuntu-24.04`, bounded at 15 minutes, with
   `if: ${{ inputs.remote && inputs.only == '' }}`. It builds and publishes `darkraise-core-tests` itself, before the
   servers start, as the data jobs do. `aot-framework` has no room, and artifacts between jobs would add a second way to
   fail. The step names, ids, artifact names and suites of the old plan's contract C6 stay.
 - D6: The other programmes' framework steps change in three ways only: `--not-trait Category=RemoteServer`, the raised
-  floor, and the `platform:` line the test servers spec asks for (§3.8).
-- D7: Floors: `--minimum-expected-checks` 182 becomes 184 (two `Remote` checks). `--minimum-expected-tests` 5821 becomes
+  floor, and the `platform:` line the test servers spec asks for (§3.8). The server-less Remote tests stay in them, so
+  that a change on any branch that breaks them shows there; A6 limits what they cost. The new job's own steps are called
+  `Build the Remote tests`, `Publish the Remote tests` and `Rebuild the Remote reports from their journals`, because
+  `test_push_run_split.py` allows one job for each of `aot-framework`'s names.
+- D7: Floors: `--minimum-expected-checks` 226 becomes 228 (two `Remote` checks; `AotWorkflowTests` holds it to the
+  registry's count). `--minimum-expected-tests` 5821 becomes
   5821 plus the Remote tests without a server, 94 when last counted; phase 4 counts them again from `--list-tests json`.
   `test_a20_the_minimum_is_the_recorded_slice_count` reads the number from row 5 of
   `docs/dforge/registers/2026-11-30-testing-framework.md` ("framework-host minimum is …"), so the row changes with it.
@@ -62,8 +66,9 @@
 1. Land this foundation on `master` before part 2 starts? — recommended: yes, once its report is clean, because your rule
    is to merge finished work before a new branch, and the gap to `master` grows daily. It replaces the open 5.x choice
    between keeping the branch and merging it into `feat/remote`.
-2. Push `feat/remote-rm0` for CI during Verify, with one push per correction? — recommended: yes; it is the standing
-   exception for `feat/**`, and the servers can only run there.
+2. Push `feat/remote-rm0` for CI during Verify, with one push per correction, and dispatch the Windows, arm64 and macOS
+   legs once on it? — recommended: yes; pushing is the standing exception for `feat/**`, the servers can only run there,
+   and the dispatch keeps an untried step from first running on `master`.
 3. Delete the old-history branches once this has landed (`auto/remote-test-servers`, `feat/remote` and `origin/feat/remote`)?
    — recommended: yes, and keep `feat/remote-spike` until part 2 has read its code.
 
@@ -80,49 +85,59 @@ Delivers: asked 1, 2 · Changes: branch `feat/remote-rm0`, no file · about 1 KB
   `git rev-list --count 5e166392d..auto/remote-test-servers`.
 
 ### Phase 2: Merge today's master
-Delivers: asked 1, 2 · Changes: the merge, `CheckRegistry.cs`, `tests/Darkraise.AotTests/README.md`, `CLAUDE.md`, the acceptance file's folder · about 40 KB to read
+Delivers: asked 1, 2 · Changes: the merge, `CheckRegistry.cs`, `tests/Darkraise.AotTests/README.md`, `CLAUDE.md`, the acceptance file's folder · about 70 KB to read
 - `git fetch`, then merge `origin/master`. The seven files of D3 take its side whole. Keep both sides in
   `CheckRegistry.cs` and in `CLAUDE.md` (`master`'s text, plus the Remote commands, the module, the test entries, the
-  worktree rule and the server tests gotcha); the README says 184; the testing-framework register row takes `master`'s.
+  worktree rule and the server tests gotcha); the AOT README's example says 228 (its 182 is
+  stale); the testing-framework register row takes `master`'s.
 - Move `tests/Darkraise.Tests/Remote/remote-module.acceptance.cs` to `tests/Darkraise.Acceptance.Tests/Remote/`. Its
-  `Tests` assembly becomes the one of `RemoteGuardRules`, where the fixtures stay; its path to itself and the folder it
-  scans for the README sample follow; the project silences `DRREMOTE001`; `a9_…` goes (D8).
+  `Tests` assembly becomes the one of `RemoteGuardRules`, where the fixtures stay. Its path to itself follows the move;
+  the folder it scans for the README sample does not, since `TerminalChannelSample.cs` stays. The project silences
+  `DRREMOTE001`; `a9_…` goes (D8).
 - Build `Darkraise.Acceptance.Tests` and `Darkraise.Core.Tests` in the background with a time limit: the first build
   after the merge is a full one.
-- Check: `tools/test.sh --project core --no-build --timeout 300 'Darkraise.Tests.Remote'` passes with only the server
-  rows skipped, and
+- Check: `tools/test.sh --project core --no-build --timeout 300 'Darkraise.Tests.Remote|RemoteModuleAcceptanceTests'`
+  passes with only the server rows skipped, and runs the moved file's tests: without the second name the script
+  leaves the acceptance host out and says so. And
   `git diff --diff-filter=A --name-only 5e166392d auto/remote-test-servers | while read -r f; do [ -e "$f" ] || echo "$f"; done`
   names the moved acceptance file alone.
 
 ### Phase 3: The gates
 Delivers: asked 2 · Changes: `docs/dforge/gates.md`, `test_gates_manifest.py`, `test_data_gates_acceptance.py`, `test_remote_gates_acceptance.py` · about 60 KB to read
+- First run this phase's check and phase 4's at the merge commit, where the files they read are `master`'s, and write
+  the failures in the Log: that is the host's baseline for both.
 - Put back the Remote preamble line and clauses, and gate 19 (D4), from
   `git diff 5e166392d auto/remote-test-servers -- docs/dforge/gates.md`. Gate 5's clause names the `remote` job.
 - The manifest tests expect 19 gates, "Remote review" last, and leave the `remote ` prefix out as they do `data ` and
   `framework `.
 - Say gate 19 where the text says gate 11: `src/Darkraise/Remote/README.md`, and in the two Remote specs a dated note.
-- Check: `python -m unittest discover -s tools/tests -p "test_*gates*.py"` shows no failure that the same command does
-  not show at `origin/master`.
+- Check: `python -m unittest discover -s tools/tests -p "test_*gates*.py"` shows no failure outside the baseline.
 
 ### Phase 4: The remote job
-Delivers: asked 2 · Changes: `portable-tests.yml`, `ci.yml`, `test_workflows.py`, `test_testing_framework_acceptance.py`, the testing-framework register's row 5 · about 70 KB to read
+Delivers: asked 2 · Changes: `portable-tests.yml`, `ci.yml`, `test_workflows.py`, `test_testing_framework_acceptance.py`, `test_nightly_sweep.py`, `test_verification_speed_qa_acceptance.py`, the testing-framework register's row 5 · about 75 KB to read
 - Tests first: rewrite the Remote tests of `test_workflows.py` for the `remote` job and see them fail.
 - Write the job (D5): host steps as `webview` has them; build; publish; tools with their cache; servers with theirs;
   offers; client audit; both artifacts; the JIT run and the NativeAOT run, each with a minimum of 4 and the three
   servers required; `Remote runs agree`; reports rebuilt from journals; stop; summary.
+- `test_nightly_sweep.py` gets `remote` in its `DEFAULTS`, false; the evaluator of
+  `test_verification_speed_qa_acceptance.py` learns `startsWith(github.ref_name, …)` with a ref that is not a Remote one.
 - `ci.yml` passes `remote: ${{ startsWith(github.ref_name, 'feat/remote') }}`. Add the input, the trait and the floors
   (D6, D7) in both workflows and in the tests that pin them.
 - Check: `python -m unittest discover -s tools/tests -p "test_workflows.py"` and the same with
-  `test_testing_framework_acceptance.py` and `test_remote_client_swap.py` show no failure beyond the POSIX-only ones
-  they show at `origin/master`.
+  `test_testing_framework_acceptance.py`, `test_nightly_sweep.py`, `test_push_run_split.py` and
+  `test_remote_client_swap.py`, side by side, show no failure outside the baseline.
+  `test_verification_speed_qa_acceptance.py` needs `yaml`, which this host lacks: the `tools` job proves it.
 
 ### Phase 5: The acceptance tests and the documents
 Delivers: asked 2 · Changes: `test_remote_test_servers_qa_acceptance.py`, `CLAUDE.md`, the test servers spec and note · about 55 KB to read
-- Point A16, A17's workflow checks and A22 at the `remote` job (D9). Tests that read a recorded run keep the old job's
+- Point A16, A17's workflow checks and A22 at the `remote` job (D9), and A18 at the manifest as it is now: 19 gates,
+  "Remote review" as 19, `Evidence: review` and its `Tier`. Tests that read a recorded run keep the old job's
   name, since that is what ran.
 - `CLAUDE.md`'s CI section describes the job; the sizes and floors are the counted ones. A dated note in the test
   servers spec's §3.7 says that the steps moved to a job of their own.
-- Check: `python -m unittest discover -s tools/tests -p "test_remote_*.py"` passes.
+- Check: `python -m unittest discover -s tools/tests -p "test_remote_*.py"` passes but for
+  `test_a1_up_exits_2_before_building_or_starting_when_a_rule_is_broken`, which fails on this CRLF checkout before the
+  work too.
 
 ## Sessions
 
@@ -131,7 +146,8 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
 ## Acceptance
 
 - A1 (asked 1): the contracts, guards and README sample pass on the merged tree — push-run jobs `test (1/4)` to
-  `(4/4)`, `aot-framework` (JIT and NativeAOT, `Framework runs agree`) and `aot-app` with 184 checks.
+  `(4/4)`, `aot-framework` (JIT and NativeAOT, `Framework runs agree`) and `aot-app` with 228 checks — and the same tests on Windows, arm64 and
+  macOS — gate 10's dispatch.
 - A2 (asked 2): the three servers start in CI, are proved by key and by password, offer what
   `tools/remote/offers.json` records, and the client audit is clean — `remote` job, steps `Start remote servers`,
   `Remote offers`, `Remote client audit`.
@@ -141,25 +157,32 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   `test_gates_manifest`, `test_remote_gates_acceptance`.
 - A5 (asked 1, 2): nothing was lost and nothing old came back — phase 1's `--is-ancestor` check and phase 2's file
   check, run again at the head.
-- A6 (asked 2): other branches do not pay for it — `test_remote_runs_only_on_remote_refs`, and `publish.yml` passes no
-  `remote`.
+- A6 (asked 1, 2): other branches do not pay for it — `test_remote_runs_only_on_remote_refs`, `publish.yml` passes no
+  `remote`, and the server-less `Darkraise.Tests.Remote` tests take at most 10 s of summed test time in each of
+  `core-tests.trx` and `core-tests-aot.trx` with `aot-framework` green; the report gives both times. Over the limit, the
+  5 s wait of `remote-test-servers.acceptance.cs` is shortened, never tagged `Category=Timing`.
 
 ## Gates
 
 - 1 Branch contains master: `git merge-base --is-ancestor origin/master HEAD` — budget 5 s (local `master` is behind it)
 - 2 No new project: gate 2's command with `diff --strip-trailing-cr`, since this checkout has CRLF files — budget 5 s
-- 3 Conformance pending: `python tools/gates/conformance_pending.py` — budget 30 s
-- 12 Ratchet held: `python tools/gates/ratchet_held.py` — budget 5 s
+- 3 Conformance pending: `GATES_BASE=origin/master python tools/gates/conformance_pending.py` — budget 30 s
+- 12 Ratchet held: `GATES_BASE=origin/master python tools/gates/ratchet_held.py` — budget 5 s
 - 14 Last sweep green: `python tools/gates/sweep_green.py` — budget 10 s
 - 13 Scene budgets: `python tools/gates/scene_budgets.py`, after the push — budget 720 s
+- 10 The legs a push does not run, once, after the push run is green and in the background: `tools/ci-dispatch.sh
+  --expect-step "Framework tests (win-x64)" --expect-step "Framework tests (linux-arm64)" --expect-step "Framework tests
+  (osx-arm64)" aot=true macos=true` — budget 2700 s; the job `portable / macos` must be `success` by its name too
 - 8 Documentation and 19 Remote review: judged by the reviewer
 - On CI: gates 5, 15 and 16, by the push run of `feat/remote-rm0` (`tools/ci-wait.sh --event push`, in the background
   with a limit of 45 minutes)
-- Not called for: 4, 6 and 10 (nightly), 7 (no parser), 9, 11, 17, 18
-- Known: none on CI, the push run of `8cee944fa` and the nightly of `db408f9eb` are green. On this host the tool tests
-  have POSIX-only failures, and the full core suite is not a local gate.
+- Not called for: 4 and 6 (nightly), 7 (no parser), 9, 11, 17, 18
+- Known: none on CI, the push run of `8cee944fa` and the nightly of `db408f9eb` are green. On this host: the baseline
+  phase 3 writes in the Log, and the CRLF failure phase 5 names. The full core suite is not a local gate.
 
 ## Log
 
 - 2026-12-22, planning: the replay and the merge were rehearsed with `git replay --ref-action=print` and
   `git merge-tree`; no branch moved.
+- 2026-12-22, panel: findings in `evidence/panel-findings.md`; all twelve confirmed (F2 and F4 lowered to Medium), each
+  fixed as the judge worded it; it asked for no further round.
