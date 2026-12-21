@@ -75,6 +75,7 @@ public sealed class WorkTests
         "a.isPrototypeOf(p);"
     )]
     [InlineData(LongText, "s.indexOf('x');")]
+    [InlineData("var t = '$&'; for (let i = 0; i < 15; i++) t += t; t[0]; var s = 'ab'.repeat(1000);", "s.replaceAll('', t);")]
     [InlineData(LongText, "s.indexOf(s.slice(0, 1 << 19) + 'x');")]
     [InlineData(LongText, "s.lastIndexOf('x' + s.slice(0, 1 << 19));")]
     [InlineData(LongText, "s.includes('ab'.repeat(15) + 'x');")]

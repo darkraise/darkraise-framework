@@ -383,11 +383,14 @@ internal sealed partial class Realm
     // the checked Append, so a template that repeats $` cannot outgrow the string cap unseen.
     private static void Substitute(StringBuilder result, string text, string matched, int position, string template)
     {
+        // The scan is charged too: a template of empty substitutions appends nothing at each match.
+        Heap.StepText(template.Length);
         int literal = 0;
         for (int i = 0; i + 1 < template.Length; i++)
         {
             if (template[i] != '$' || template[i + 1] is not ('$' or '&' or '`' or '\''))
                 continue;
+            Heap.Step();
             Append(result, template.AsSpan(literal, i - literal));
             int after = Math.Min(position + matched.Length, text.Length);
             Append(
