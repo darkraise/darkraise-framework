@@ -1,6 +1,10 @@
 # Remote module: programme and architecture — design
 
 **Written 2026-12-07.** Remote programme epic 1 (`docs/dforge/registers/2026-12-07-remote.md`, row 1).
+**Tracking since 2026-12-22:** `docs/dforge/work/2026-12-22-0433-remote-module/design.md` (dforge 6) replaces the
+register and orders the remaining work in parts; its "Old rows" says which part a "row n" of this document means. The
+requirements, the architecture and the rules below still hold.
+
 darkraise-framework at `5e166392d`. Research: `docs/dforge/notes/2026-12-07-remote-research/report.md` and the four
 note files beside it.
 

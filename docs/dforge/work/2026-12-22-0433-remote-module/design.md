@@ -1,0 +1,162 @@
+# Remote module — programme design
+
+**Status:** partly planned — 1 of 12 parts
+
+The Remote programme's one live tracker since 2026-12-22 (dforge 6). It replaces the epic register
+`docs/dforge/registers/2026-12-07-remote.md`, which stays as history. The architecture is not repeated here:
+`docs/dforge/specs/2026-12-07-remote-module-design.md` ("the spec") stays the reference for the requirements R1 to R28,
+the layer table, the contracts and the rules. Where it says "row n", read the part named under "Old rows".
+
+## Asked
+
+The owner, 2026-12-07: "I want to build and polish the Remote module in framework, which will build the remote client,
+network polishment in framework constraints: native, high performance, public API for consumer apps"; then "proceed" on
+the scope list, whose items these are:
+
+1. The module's architecture, shared contracts and guard rules (R1 to R5, R8)
+2. Real SSH servers in CI, the shape of the behaviour suite and the Remote gates (R6, R26)
+3. The cryptography .NET 10 lacks (R9)
+4. SSH transport (R10)
+5. Host trust (R11)
+6. Authentication (R12)
+7. Channels and the terminal endpoint (R13)
+8. SFTP (R14)
+9. Forwarding (R15)
+10. Reaching the host: jump hosts, proxies, agent forwarding, reconnect (R16)
+11. The `~/.ssh/config` parser (R17)
+12. Telnet and raw TCP (R18)
+13. Modern authentication: certificates, PuTTY keys, security keys (R19)
+14. The `Legacy` profile for old network gear (R20)
+15. Serial ports, Windows half (R21)
+16. Pageant, Windows half (R22)
+17. Secret storage (R23)
+18. High performance, measured against OpenSSH's own client (R7, R24)
+19. A NativeAOT sample app on the public API (R25)
+20. A stable, documented public API (R27)
+21. "Network polishment": a review of the existing `src/Darkraise/Net` (R28)
+
+## Ways
+
+- One plan holding every remaining epic as a phase, as the data and media programmes did under dforge 6.3: works, but
+  dforge 6.16 has a form made for it.
+- One plan per old register row (19 more): each with its own review, approval and landing. Several rows are useless
+  alone, for example a transport that cannot log in.
+- **Picked:** this design with a roadmap of 12 parts. A part groups the rows that are useful only together or that
+  change the same code; each part has its own plan, report and landing.
+
+## Decided
+
+- The spec, the three old plans, the notes and the reviews stay where they are — source comments, tests and `gates.md`
+  name their paths, and dforge 6 moves nothing of the old layout.
+- Every part is planned and built in this worktree, `../darkraise-framework-remote`, on a branch `feat/remote-<slug>` —
+  the owner's rule in `CLAUDE.md` wins over dforge's `.claude/worktrees` and `dforge/<piece>` branches, and CI starts
+  the SSH servers only for branches named `feat/remote*`.
+- One part at a time, in the roadmap's order, each cut from `master` after the one before it has landed; no stacked
+  parts — there is one worktree, every part touches the `remote` CI job, the README and the fuzz register, and the
+  owner's rule is to merge finished work before a new branch.
+- A part may be built as an auto run, which never pushes or merges. Its CI runs and its landing are attended.
+- Every part's panel takes the `risk` lens — the module handles keys, passwords and bytes from strangers.
+- The finished RM0 work is replayed onto the new `master` history, never merged from the old one (see Found).
+- ML-KEM-768's fallback brings a hand-written Keccak (SHA-3, SHAKE) with it, inside ask 3 — the spike found that macOS
+  has neither, and the owner chose "a managed ML-KEM-768 fallback from the start".
+- Not carried from the register: row 25 (closed), rows 29 and 30 (settled by ruling), row 27 (measured on the old
+  `master`; part 1 measures again), and row 28's mutation check (dforge 6 has none; A2 to A8 are themselves tests that
+  must report a planted fault).
+
+## Not doing
+
+- The spec's non-goals (§3.3): an X server, RDP, VNC, Mosh, SCP, FTP, an SSH server, any user interface, dependency
+  injection registration.
+- A remote persistence helper (old row 23) — a second programme, by the owner's 2026-12-07 answer.
+- darkminal's adoption (old row 24) — darkminal's own roadmap.
+
+## Found
+
+- **State on 2026-12-22.** Three epics are built: the architecture (merged into `feat/remote`), the cryptography spike
+  (kept on `feat/remote-spike`), and the test servers (`auto/remote-test-servers` at `babac2599`, 12 of 12 tasks, final
+  review clean, 19 acceptance statements passed and 3 left as demos). None of it is on `master`; gates 1, 5 and 6 were
+  deferred to the landing.
+- **`master`'s history was rewritten** after this branch was cut: the `Claude-Session:` lines left the commit messages
+  from 2026-07-24 on, and the files did not change. The branch's base `5e166392d` has a twin with the same tree,
+  `38788a539`. A plain merge would bring some 5,700 old commits back beside their rewritten copies.
+- **`master` moved on.** Against `origin/master` (`db408f9eb`, 2026-12-21, its nightly green) 11 files conflict. Gates 11
+  to 18 are taken, so "Remote review" cannot stay gate 11. The one Linux job is now some twenty parallel jobs, most of
+  them bounded at 12 minutes, so the Remote steps have no job to sit in; `aot-framework` used 882 of its 900 seconds in
+  a green run. Acceptance files moved to `tests/Darkraise.Acceptance.Tests`.
+- **The spike's verdicts** (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`): X25519, Ed25519 and ML-KEM-768 pass
+  for vectors, emitted code and cost. ChaCha20-Poly1305 misses its bar in the default NativeAOT build (1.354 against
+  1.5) and passes under the JIT and with `x86-64-v3`.
+- **The servers' offers** (`docs/dforge/notes/2026-12-09-remote-test-servers.md`): Dropbear is reachable under `Modern`
+  only with ChaCha20-Poly1305 and strict key exchange. Of the hosted runners only Windows has a platform `MLKem`.
+
+## Open
+
+Each is settled when the part named is planned; the recommendation stands until then.
+
+- R7(a) for ChaCha20 in the default NativeAOT build (part 2). Recommended: leave the bar as it is and let part 5
+  measure it. The row is reported, not gated, and `Modern` puts AES-GCM first where the processor has AES.
+- `RemoteEndpoint` has get-only `Host` and `Port` where spec §4.3 shows a positional record (old row 26, part 3).
+  Recommended: accept it. `with` cannot bypass the validation, and adding `init` later breaks nobody.
+- Whether `publish.yml` and the Windows and macOS jobs run the server tests (old rows 31 and 32, part 3).
+- What a peer's data beyond its window does, and an open when the sum of windows is at its cap (part 4).
+- The remote file-system abstraction, and whether Win32UI's file dialogs can browse it (part 5).
+- Windows credential storage was never researched (part 10 starts with it).
+
+## Roadmap
+
+| Part | Asks | Areas it changes | Depends on | Folder |
+|---|---|---|---|---|
+| 1 Land the finished foundation | 1, 2 | the branch's history, `gates.md`, the workflows and their tests, `CLAUDE.md` | - | `docs/dforge/work/2026-12-22-0434-remote-land-foundation` |
+| 2 Cryptography kernels | 3 | `Remote/Cryptography`, `Core.Tests/Remote`, `AotTests`, `SimdGuard`'s list, Wycheproof assets | 1 | |
+| 3 SSH transport and host trust | 4, 5 | `Remote` root, `Connections`, `Ssh/Transport`, `Ssh/Keys`, `Ssh/KnownHosts`, `Darkraise.Remote.Testing`, fuzz targets, the `remote` CI job | 2 | |
+| 4 Login, channels and the terminal | 6, 7, 18 | `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Channels`, `Ssh`, benchmark rows | 3 | |
+| 5 SFTP | 8, 18 | `Sftp`, benchmark rows | 4 | |
+| 6 Forwarding, jump hosts and ssh_config | 9, 10, 11 | `Ssh/Forwarding`, `Ssh/Configuration`, `Connections`, `Ssh` | 4 | |
+| 7 Telnet and raw TCP | 12 | `Telnet` | 3 | |
+| 8 Modern authentication | 13 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication` | 4 | |
+| 9 Legacy profile | 14 | `Ssh/Transport`, `tools/remote` servers | 4 | |
+| 10 Windows half | 15, 16, 17 | `Darkraise.Win32UI/Remote`, the secret store's interface in core | 4 | |
+| 11 Performance, sample and stable API | 18, 19, 20 | benchmark rows, `samples`, the public API, the README | 5, 6, 7, 8, 9, 10 | |
+| 12 Review of `src/Darkraise/Net` | 21 | `src/Darkraise/Net` | 11 | |
+
+After part 4 the module is a usable SSH client; parts 5 to 10 may then change places on the owner's word.
+
+## What each part starts from
+
+**Part 2, kernels.** The spike's section 5: the 26-bit field for a default NativeAOT build (its Ed25519 cost is not
+measured yet); Poly1305 on 26-bit limbs, two blocks at a time in 128-bit vectors; `BigMul` as the form of a wide
+product. Each kernel is proved as spec §4.5 says, by every one of the four proofs that exists for it and at least two.
+The ML-KEM cross-check against `MLKem` runs on the Windows legs only. The vector Poly1305 has no AEAD vector and no
+rejection case yet; arm64 was never run. The spike's code is on `feat/remote-spike`: keep that branch until this part is
+built, and read from it, since it is throwaway code on the old history. The new tests must not add to `aot-framework`'s
+time: it is at its bound.
+
+**Part 3, transport and host trust.** Adds `RemoteLimits`, the direct route, host key parsing and signatures, the packet
+seam and both scripted peers, the transport's zero-allocation test (R7(b)) and what the connection and timeout
+exceptions carry. Handed on by the test servers: put the module's client in place of OpenSSH's in the client audit and
+in gate 5's clause, compared exactly with `Modern`, compression list included, before the first push
+(`test_remote_client_swap.py` is red from the first file under `Ssh`); delete the identification probe and its test;
+grant `Darkraise.Remote.Testing` the internals; raise the Remote suites' minimum of 4. Give `RemoteFuzzRule.Unclassified`
+its list for child namespaces that parse nothing (old row 28).
+
+**Part 4, login, channels and the terminal.** The secret type, the password and keyboard-interactive callbacks, OpenSSH
+and PEM key files with bcrypt-pbkdf, the OpenSSH agent. R7(b) as a gating test, R7(c) as a reported row. Leaves room for
+a persistence helper (R13).
+
+**Part 5, SFTP.** R7(a) with both ciphers, client and reference timed in one job, because the hosted runner's processor
+changes between runs.
+
+**Part 6, forwarding, jump hosts and ssh_config.** One SOCKS5 listener and one SOCKS5 client; the resolver from
+`ssh_config` data needs the jump and proxy routes, so it comes last. Fixes the security-relevant set of directives.
+
+**Part 9, legacy.** Its algorithm list comes from servers it actually tests, which it adds to `tools/remote`.
+
+**Part 10, Windows half.** Review holds its rules, since the guards scan `Darkraise.dll` only.
+
+**Part 11.** Removes `[Experimental("DRREMOTE001")]`; the sample checks itself against a server in CI.
+
+## Old rows
+
+Register row to part: 1, 2 and 3 → 1 (built, landing) · 4 → 2 · 5, 6, 26, 28, 31, 32 → 3 · 7, 8 → 4 · 9 → 5 · 10, 11,
+12 → 6 · 13 → 7 · 14 → 8 · 15 → 9 · 16, 17, 18 → 10 · 19, 20, 21 → 11 · 22 → 12 · 23, 24 → Not doing · 25, 27, 29, 30 →
+Decided.

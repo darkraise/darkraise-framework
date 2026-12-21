@@ -1,5 +1,8 @@
 # Remote test servers Implementation Plan
 
+**Built 2026-12-09** under dforge 5: all 12 tasks, final review clean at `babac2599`. It is not landed; what is left is
+`docs/dforge/work/2026-12-22-0434-remote-land-foundation/plan.md`. Do not run this plan again.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: dforge:executing-plans. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give the Remote programme three real SSH servers started by one command in the Linux CI job, the shape of its behaviour suite with the first test, the pinned audit tools with the record of what each server offers, and the Remote gates.
