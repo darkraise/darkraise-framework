@@ -91,12 +91,12 @@ public class ContextMenu : IDisposable
         Show(window?.Handle ?? IntPtr.Zero, trigger);
     }
 
-    private POINT PointerPosition()
+    private (int X, int Y) PointerPosition()
     {
         if (PointerPositionForTest is { } pointer)
             return pointer();
         InputState.GetCursorPos(out var pt);
-        return pt;
+        return (pt.X, pt.Y);
     }
 
     /// <summary>
@@ -205,7 +205,7 @@ public class ContextMenu : IDisposable
     internal MenuPopup? PopupForTest => _popup;
 
     // Replaces the cursor, which a test cannot place.
-    internal Func<POINT>? PointerPositionForTest { get; set; }
+    internal Func<(int X, int Y)>? PointerPositionForTest { get; set; }
 
     // Opens build the popup but create no popup window; OpenedAtForTest is where it would have opened.
     internal bool HwndFreeOpenForTest { get; set; }
