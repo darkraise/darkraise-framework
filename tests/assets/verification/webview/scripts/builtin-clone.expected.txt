@@ -1,0 +1,17 @@
+true [1, "two", null, undefined, -0, NaN, <1 holes>, true] 8 true false true true true
+1 true true true object 5 x false
+RangeError bad true RangeError string ["cause", "message", "stack"]
+false true Object {x: 1} false
+{g: "read", hiddenNot: 2} [2, 4, 6] text 5 null undefined
+[1, 2, extra: "kept"] {a: 1} [<3 holes>]
+!DataCloneError
+!DataCloneError
+!DataCloneError
+!DataCloneError
+!DataCloneError
+!DataCloneError
+{}
+!DataCloneError
+DataCloneError 25 [object DOMException] true
+!TypeError structuredClone
+2202

@@ -62,6 +62,23 @@ public sealed class ScriptMemoryTests
     [InlineData("function f() { /* a comment that makes the text of this function longer */ } for (;;) f.toString();")]
     [InlineData("for (;;) Object.getOwnPropertyDescriptor([1], 0);")]
     [InlineData("Array.from({ length: 1e9 });")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; for (;;) s.toUpperCase();")]
+    [InlineData("var s = 'é'; for (let i = 0; i < 16; i++) s += s; for (;;) s.toUpperCase();")]
+    [InlineData("var s = 'é'; for (let i = 0; i < 16; i++) s += s; for (;;) s.normalize('NFD');")]
+    [InlineData("var s = 'é'; for (let i = 0; i < 16; i++) s += s; for (;;) s.localeCompare(s + 'x');")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; for (;;) s.split('');")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; for (;;) s.replaceAll('x', 'yy');")]
+    [InlineData("for (;;) 'ab'.repeat(1000);")]
+    [InlineData("for (;;) 'x'.padStart(1000);")]
+    [InlineData("for (;;) (255.5).toString(2);")]
+    [InlineData("for (;;) (1 / 3).toFixed(20);")]
+    [InlineData("for (;;) String(1.5);")]
+    [InlineData("for (;;) encodeURIComponent('é ü');")]
+    [InlineData("a = Array(2000).fill('abcdefgh'); for (;;) JSON.stringify(a);")]
+    [InlineData("var t = JSON.stringify(Array(2000).fill({ a: 1 })); for (;;) JSON.parse(t);")]
+    [InlineData("a = Array(2000).fill(1); for (;;) structuredClone(a);")]
+    [InlineData("for (let i = 0; ; i++) new Set([i, i + 1]);")]
+    [InlineData("var m = new Map(); for (let i = 0; ; i++) m.set(i, i);")]
     public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
     {
         var lines = new List<string>();
@@ -151,6 +168,15 @@ public sealed class ScriptMemoryTests
         "(function () { arguments[Symbol.iterator].held = []; })(); delete Array.prototype.values; delete Array.prototype[Symbol.iterator];",
         "(function () { const { held } = arguments[Symbol.iterator]; for (let i = 0; i < 2000; i++) held[held.length] = { i }; })();"
     )]
+    [InlineData("var held = new Map(), n = 0", "for (let i = 0; i < 2000; i++) held.set(n++, { i });")]
+    [InlineData("var held = new Set(), n = 0", "for (let i = 0; i < 2000; i++) held.add('item number ' + n++);")]
+    [InlineData(
+        "var held = new WeakMap(), keys = []",
+        "for (let i = 0; i < 2000; i++) { const k = {}; keys.push(k); held.set(k, [i]); }"
+    )]
+    [InlineData("var held = []", "held.push(JSON.parse('[' + '1,'.repeat(2000) + '1]'));")]
+    [InlineData("var held = [], n = 0", "for (let i = 0; i < 2000; i++) held.push(Symbol.for('a registered key ' + n++));")]
+    [InlineData("var held = [], m = new Map()", "for (let i = 0; i < 2000; i++) { m.set(i, { i }); held.push(m.values()); }")]
     public void Scripts_that_hold_too_much_stop_the_engine(string first, string task)
     {
         var engine = new ScriptEngine(Options(live: 4 * MiB));

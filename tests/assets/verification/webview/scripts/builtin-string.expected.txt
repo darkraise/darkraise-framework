@@ -1,0 +1,48 @@
+ 1.5 null undefined Symbol(s) 1,2,3 [object Object] !TypeError
+object 2 b ["0", "1"] abc true ab !TypeError
+HiA￿  3 !RangeError !RangeError !RangeError
+a\n2b\tx x1y2z a-b+c
+16 H ! undefined o "" 55357 NaN 128512 56832 undefined
+4 -1 0 16 4 4 -1 16 -1 0
+true false true true true true false true
+wörld 😀! 😀! lo, wörld  "" llo He Hel 😀 llo, wörld 😀! ""
+["a", "😀", "b"] [120, 55296, 121] a ab1null2 
+pad| x  ﻿| | x| true trimEnd
+005 5aba abc    abc x x  | abcabcabc "" !RangeError !RangeError ""
+a,b,c ["a", "b"] ["a", "b", "c"] ["abc"] [] [] [""] ["a", "b", ""] ["a", "b", ""]
+a!b.c a!b!c aaaaaa a[a|c|$|$1|$<n>]c abc -a-b-c-
+a<b1abcb>cb a1c3 undefined aa x
+STRASSE FIX Ǆ ʼN Ϊ́ i̇stanbul οδυσσευς σ ας. àéî õü ǆ ÀÉÎ Ǆ SS 𐐀𐐁 abc
+false true true 1 3 1 3
+!RangeError 2 abc true
+false true "a�b" 2
+  space _under -dash ! ~ 😀 $ 10 9 a10 a9 ae æ apple Apple äpple b B banana eclair Eclair éclair n ñ o ø ss ß zebra Zebra Ω я 中
+  space _under -dash ! ~ 😀 $ 9 10 a9 a10 ae æ apple Apple äpple b B banana eclair Eclair éclair n ñ o ø ss ß zebra Zebra Ω я 中
+  space _under -dash ! ~ 😀 $ 10 9 a10 a9 ae æ Apple apple äpple B b banana Eclair eclair éclair n ñ o ø ss ß Zebra zebra Ω я 中
+-1 -1 -1 -1 -1 -1
+-1 0 0 -1 -1 -1
+1 0 0 1 1 1
+-1 0 -1 0 -1 -1
+1 0 1 0 1 1
+-1 -1 -1 -1 1 -1
+-1 -1 -1 -1 -1 -1
+0 0 0 0 0 0
+-1 0 -1 0 -1 -1
+-1 -1 -1 -1 -1 0
+-1 -1 -1 -1 -1 0
+-1 1 !RangeError
+at 1 !TypeError "2"
+charAt 1 !TypeError "2"
+concat 1 !TypeError "121"
+includes 1 !TypeError true
+indexOf 1 !TypeError 0
+padStart 1 !TypeError "12"
+repeat 1 !TypeError "12"
+replace 2 !TypeError "undefined2"
+slice 2 !TypeError "2"
+split 2 !TypeError ["", "2"]
+trim 0 !TypeError "12"
+toUpperCase 0 !TypeError "12"
+localeCompare 1 !TypeError 1
+normalize 0 !TypeError !RangeError
+TRUE bj 3

@@ -28,8 +28,7 @@ internal static class NumberFormatter
             return ((int)value).ToString(CultureInfo.InvariantCulture);
 
         // The shortest digits that round-trip, then the spec's layout of them.
-        string roundTrip = Math.Abs(value).ToString("R", CultureInfo.InvariantCulture);
-        (string digits, int n) = Decompose(roundTrip);
+        (string digits, int n) = ShortestDigits(Math.Abs(value));
         var builder = new StringBuilder(32);
         if (value < 0)
             builder.Append('-');
@@ -56,6 +55,11 @@ internal static class NumberFormatter
         }
         return builder.ToString();
     }
+
+    // The shortest digits that give back a positive finite value, and the position n of the decimal point: the value is
+    // 0.d1d2...dk × 10^n.
+    public static (string Digits, int N) ShortestDigits(double value) =>
+        Decompose(value.ToString("R", CultureInfo.InvariantCulture));
 
     // .NET's round-trip text ("123.45", "1.2345E-07", "1E+21") as significant digits and the position n of the decimal
     // point: the value is 0.d1d2...dk × 10^n.

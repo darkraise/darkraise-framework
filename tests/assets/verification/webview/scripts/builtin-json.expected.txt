@@ -1,0 +1,114 @@
+"{"a":1,"b":[true,false,null],"c":{"d":"eé\n"}}"
+"[]"
+"{}"
+"42"
+""x""
+"0"
+"1000"
+"-0.015"
+"0.1"
+"{"__proto__":1,"a":2}"
+"[1,[2,[3,[4]]]]"
+""😀/\b\f\r\t\"\\""
+"{"":""}"
+"" !SyntaxError
+" " !SyntaxError
+"{" !SyntaxError
+"[1,]" !SyntaxError
+"{a:1}" !SyntaxError
+"{'a':1}" !SyntaxError
+"01" !SyntaxError
+"1." !SyntaxError
+".5" !SyntaxError
+"+1" !SyntaxError
+"-" !SyntaxError
+"1e" !SyntaxError
+"NaN" !SyntaxError
+"undefined" !SyntaxError
+"tru" !SyntaxError
+"\"\t\"" !SyntaxError
+"\"\\x\"" !SyntaxError
+"\"\\u12\"" !SyntaxError
+"\"abc" !SyntaxError
+"[1 2]" !SyntaxError
+"{\"a\" 1}" !SyntaxError
+"{\"a\":1 \"b\":2}" !SyntaxError
+"1 2" !SyntaxError
+"[" !SyntaxError
+"nul" !SyntaxError
+null true 1 7 1,b,a true
+{a: [10, {b: 20}], d: {e: null}} 0=1@array b=2@object 1=object@array a=array@object c=3@object e=null@object d=object@object =object@object
+[1, <1 holes>, 3] {a: 1, extra: 9} |5
+{"s":"text \"quoted\" \\ \n\t\u0001\u001f\ud800😀","n":[0,0,1.5,null,null,-1e+21],"b":[true,false],"z":null,"nested":{"arr":[null,null,null],"empty":{},"list":[]}}
+{
+  "s": "text \"quoted\" \\ \n\t\u0001\u001f\ud800😀",
+  "n": [
+    0,
+    0,
+    1.5,
+    null,
+    null,
+    -1e+21
+  ],
+  "b": [
+    true,
+    false
+  ],
+  "z": null,
+  "nested": {
+    "arr": [
+      null,
+      null,
+      null
+    ],
+    "empty": {},
+    "list": []
+  }
+}
+{
+--"s": "text \"quoted\" \\ \n\t\u0001\u001f\ud800😀",
+--"n": [
+----0,
+----0,
+----1.5,
+----null,
+----null,
+-----1e+21
+--],
+--"b": [
+----true,
+----false
+--],
+--"z": null,
+--"nested": {
+----"arr": [
+------null,
+------null,
+------null
+----],
+----"empty": {},
+----"list": []
+--}
+} true {
+abcdefghij"a": []
+}
+undefined undefined undefined null "x" "s" 3 false "t" [
+ 1
+]
+{"b":1,"c":[{"b":4}],"a":{"b":2,"c":3}} {"1":"one"}
+{"a":101,"c":{"d":102}} {"wrapped":5}
+{"x":"toJSON(x)","y":["toJSON(0)"]} "toJSON()" {"toJSON":5} {"b":1}
+[1,2] {"own":2} [null,1] {"g":"got"}
+{"k":{},"s":{}} [1,2,null] "  "
+TypeError Converting circular structure to JSON
+    --> starting at object with constructor 'Object'
+    |     property 'a' -> object with constructor 'Object'
+    |     property 'b' -> object with constructor 'Array'
+    |     index 1 -> object with constructor 'Object'
+    --- property 'back' closes the circle
+TypeError Converting circular structure to JSON
+    --> starting at object with constructor 'Array'
+    --- index 0 closes the circle
+{"a":{"x":1},"b":{"x":1},"c":[{"x":1},{"x":1}]}
+1 !RangeError !Rang
+402 c [object JSON] 2 3

@@ -1,0 +1,20 @@
+desc undefined true Symbol(desc) Symbol(desc) object desc true true
+!TypeError !TypeError !TypeError !TypeError !TypeError !TypeError
+true app undefined !TypeError undefined true
+[object Symbol] true Symbol 0 1 symbol Symbol.iterator Symbol(Symbol.hasInstance)
+desc,app {"plain":3} plain 2
+Error 1 Error message why Error: message true true [object Error] ["stack", "message", "cause"] true
+TypeError 1 TypeError message why TypeError: message true true [object Error] ["stack", "message", "cause"] true
+RangeError 1 RangeError message why RangeError: message true true [object Error] ["stack", "message", "cause"] true
+SyntaxError 1 SyntaxError message why SyntaxError: message true true [object Error] ["stack", "message", "cause"] true
+ReferenceError 1 ReferenceError message why ReferenceError: message true true [object Error] ["stack", "message", "cause"] true
+EvalError 1 EvalError message why EvalError: message true true [object Error] ["stack", "message", "cause"] true
+URIError 1 URIError message why URIError: message true true [object Error] ["stack", "message", "cause"] true
+true called ["stack", "message"] ["stack"] "" 42 obj
+string Error: called true false false
+replaced [] function 10
+string 0 !TypeError
+TypeError string TypeError: Cannot read properties of null (reading 'x') ["stack", "message"]
+AppError: failed 7 true true AppError: failed ["name", "code"] [object Error]
+N: M Error only only !TypeError
+Error "" TypeError true ["constructor", "message", "name"]

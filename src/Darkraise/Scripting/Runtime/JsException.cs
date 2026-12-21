@@ -46,6 +46,8 @@ internal sealed class JsException : Exception
 
     public static JsException Syntax(string message) => new(ErrorType.SyntaxError, message);
 
+    public static JsException Uri(string message) => new(ErrorType.UriError, message);
+
     public void Materialize(JsValue value)
     {
         _value = value;

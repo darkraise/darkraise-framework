@@ -58,12 +58,25 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 - A string joined from others is a `JsRope`: it keeps its parts until something reads its text, so a page built with
   `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
   while its `next` is the built-in one.
-- Built-ins so far: `Object`, `Function`, `Array`, the `Error` family with `toString`, `Symbol` with `iterator`,
-  `toPrimitive`, `hasInstance`, `species` and `toStringTag`, the iterators of arrays, `arguments` and strings,
-  `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. `Object` and `Array` have every function of ES2020 and the
-  later `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn` and
-  `Object.groupBy`; `Symbol.isConcatSpreadable`, `Array.fromAsync` and `__defineGetter__` with its kin are left out.
-  `Function` and `new Function` refuse code from strings.
+- Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
+  `WeakMap`, the `Error` family, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
+  `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
+  pages use: `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn`,
+  `Object.groupBy`, `Map.groupBy`, `replaceAll`, `isWellFormed`, `toWellFormed`, `Math.f16round` and the set methods
+  (`union`, `intersection` and the others). Left out: `Symbol.isConcatSpreadable`, `Array.fromAsync`,
+  `__defineGetter__` with its kin, `WeakSet`, the HTML methods of strings; `match`, `matchAll`, `search` and patterns in
+  `replace` and `split` come with `RegExp`. `Function` and `new Function` refuse code from strings. Errors have V8's
+  `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
+- Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
+  (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
+  (`SpecialCasing.g.cs`), `normalize` gives NFC and NFD from core's Unicode data (the compatibility forms are the
+  canonical ones), and `localeCompare` compares as ICU's en-US collation at three levels, with the `numeric`,
+  `sensitivity`, `ignorePunctuation` and `caseFirst` options (`CollationTable.g.cs`, for the Latin, Greek and Cyrillic
+  letters, punctuation and common symbols; other characters by code point). `node tools/webview/text_tables.mjs`
+  writes both tables from Node (`--check` compares).
+- `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
+  copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers) and keeps shared values
+  shared; anything else is a `DataCloneError`.
 - `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
   through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
@@ -97,6 +110,9 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   root in `Realm.Trace`, must report everything it holds, or it is held uncounted.
 - What a built-in holds only while it runs, such as the array `map` is filling, is counted against the task but not seen by
   the walk, so for that time a script can hold up to `MaxTaskAllocation` more than `MaxLiveBytes`.
+- `JSON.parse` and its reviver keep their own stacks, so data of any depth reads. `JSON.stringify` and `structuredClone`
+  recurse to a depth of 256 (`Maximum call stack size exceeded`) and throw a `TypeError` on a cycle; V8's
+  `structuredClone` keeps cycles.
 - A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that
   makes a string calls `Heap.Allocate` first: that is what keeps one instruction from outrunning the caps.
 

@@ -110,6 +110,22 @@ internal static class ScriptingChecks
         context.Require(result.Succeeded, $"the class script failed: {result.Error}");
         context.Require(lines is ["4! 3 3 1 true 3 2"], $"the class script printed [{string.Join(" / ", lines)}]");
 
+        lines.Clear();
+        result = engine.Evaluate(
+            """
+            const data = JSON.parse(`{"items":[{"name":"éclair","price":2.5},{"name":"Apple","price":10},{"name":"banana","price":0.125}]}`);
+            const names = data.items.map((i) => i.name).sort((a, b) => a.localeCompare(b));
+            const totals = new Map(data.items.map((i) => [i.name.toUpperCase(), (i.price * 3).toFixed(2)]));
+            const copy = structuredClone({ set: new Set(names), at: totals });
+            console.log(names.join(), [...totals.values()].join(), copy.set.size, copy.at.get("ÉCLAIR"), (1234.5).toLocaleString(), (255).toString(16), "e\u0301".normalize().length, Math.max(...data.items.map((i) => i.price)), JSON.stringify({ k: [1, "x"] }, null, 1).length);
+            """
+        );
+        context.Require(result.Succeeded, $"the data script failed: {result.Error}");
+        context.Require(
+            lines is ["Apple,banana,éclair 7.50,30.00,0.38 3 7.50 1,234.5 ff 1 10 25"],
+            $"the data script printed [{string.Join(" / ", lines)}]"
+        );
+
         var capped = new ScriptEngine(
             new ScriptEngineOptions
             {

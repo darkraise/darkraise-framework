@@ -1,0 +1,30 @@
+5 one string one object undefined nan zero true false
+true true false 5 ["1", "[object Object]", "NaN", "0", "true"] ["one", "object", "nan", "zero", "t"] ["1:one", "[object Object]:object", "NaN:nan", "0:zero", "true:t"]
+["1:uno", "[object Object]:object", "NaN:nan", "0:zero", "true:t"] true entries [object Map] [object Map Iterator] [object Map Iterator]
+1=uno:true:T [object Object]=object:true:T NaN=nan:true:T 0=zero:true:T true=t:true:T 1 undefined
+acda ["c", "d", "a"]
+51 34 1,2,4,5,7
+{value: "x", done: false} {value: undefined, done: true} 1
+5 {value: 991, done: false} 991,993,995,997,999
+{value: undefined, done: true}
+4 ["h", "e", "l", "o"] true true true ["h", "e", "l", "o", 0] true true ["h", "h"]
+true false 4 [object Set] 2 0 0 0
+!TypeError !TypeError !TypeError !TypeError !TypeError !TypeError
+!TypeError !TypeError !TypeError !TypeError
+0 0 2 1 true 11 17
+a,b 4 true [object Map] LoggedMap
+2 true
+!TypeError closed
+["odd", "even"] [1, 3, 5] 0 !TypeError
+1 true false 2 true false false undefined false false
+!TypeError !TypeError !TypeError !TypeError !TypeError !TypeError
+[object WeakMap] 0 constructor,delete,get,has,set !TypeError false undefined
+union 1 [1, 3, 5, 7, 9] [3, 5, 9, 1, 7] [1, 3, 5, 7, 11]
+intersection 1 [3, 5] [3, 5] [5]
+difference 1 [1, 7] [9] [1, 3, 7]
+symmetricDifference 1 [1, 7, 9] [9, 1, 7] [1, 3, 7, 11]
+isSubsetOf 1 false false false
+isSupersetOf 1 false false false
+isDisjointFrom 1 false false false
+[1, 3, 5, 7, 20] [1] false true [0]
+!TypeError !TypeError !RangeError !TypeError !TypeError

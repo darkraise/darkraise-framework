@@ -56,6 +56,7 @@ internal sealed partial class Realm
         symbol.Add("hasInstance", JsValue.From(SymbolHasInstance), PropertyFlags.None);
         symbol.Add("species", JsValue.From(SymbolSpecies), PropertyFlags.None);
         symbol.Add("toStringTag", JsValue.From(SymbolToStringTag), PropertyFlags.None);
+        AddSymbolRegistry(symbol);
     }
 
     private void AddIteratorPrototype(JsObject prototype, string tag)

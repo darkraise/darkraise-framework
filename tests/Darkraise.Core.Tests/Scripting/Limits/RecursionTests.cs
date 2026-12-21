@@ -41,6 +41,13 @@ public sealed class RecursionTests
     [InlineData("const o = { toString() { n++; return [{ toString: o.toString }].join(); } }; `${o}`;")]
     [InlineData("const o = { get x() { n++; return Object.assign({}, o); } }; o.x;")]
     [InlineData("const f = () => { n++; return Object.groupBy([1], f); }; f();")]
+    [InlineData("const o = { toJSON() { n++; return JSON.stringify([o]); } }; JSON.stringify(o);")]
+    [InlineData("const f = (k, v) => { n++; return JSON.parse('[1]', f); }; JSON.parse('[1]', f);")]
+    [InlineData("const f = () => { n++; new Map([[1, 1]]).forEach(f); }; f();")]
+    [InlineData("const o = { get x() { n++; return structuredClone(o); } }; o.x;")]
+    [InlineData("const f = () => { n++; return 'a'.replace('a', f); }; f();")]
+    [InlineData("const o = { [Symbol.iterator]() { n++; return new Set(o)[Symbol.iterator](); } }; new Set(o);")]
+    [InlineData("const o = { get size() { n++; return new Set().union(o).size; }, has() {}, keys() {} }; o.size;")]
     public void Recursion_through_built_ins_ends_in_a_range_error(string source)
     {
         List<string> lines = OnSmallStack(() =>
@@ -57,11 +64,27 @@ public sealed class RecursionTests
     [InlineData(
         "const a = []; a.toLocaleString = () => a.join.call([a]); a.push(a); a.toLocaleString(); throw new RangeError();"
     )]
+    [InlineData("let a = []; for (let i = 0; i < 20000; i++) a = [a]; JSON.stringify(a);")]
+    [InlineData("let o = {}; for (let i = 0; i < 20000; i++) o = { o }; structuredClone(o);")]
+    [InlineData("let a = []; for (let i = 0; i < 300; i++) a = [a]; JSON.stringify(a);")]
     public void Nested_data_ends_in_a_range_error(string source)
     {
         Assert.Equal(
             ["RangeError", "1,2"],
             OnSmallStack(() => Js.Lines($"try {{ {source} }} catch (e) {{ console.log(e.name); }} console.log([1, 2].join());"))
+        );
+    }
+
+    // D10: a cycle in the data is a TypeError, as JSON.stringify's is in V8; structuredClone keeps no cycle.
+    [Theory]
+    [InlineData("const a = { b: [] }; a.b.push(a); JSON.stringify(a);")]
+    [InlineData("const a = { b: [] }; a.b.push(a); structuredClone(a);")]
+    [InlineData("const m = new Map(); m.set('self', m); structuredClone(m);")]
+    public void Cycles_in_data_are_type_errors(string source)
+    {
+        Assert.Equal(
+            ["TypeError", "1,2"],
+            Js.Lines($"try {{ {source} }} catch (e) {{ console.log(e.name); }} console.log([1, 2].join());")
         );
     }
 

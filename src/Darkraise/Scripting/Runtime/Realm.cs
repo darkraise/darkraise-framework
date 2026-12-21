@@ -96,6 +96,10 @@ internal sealed partial class Realm
         tracer.Visit(_arrayConstructor);
         tracer.Visit(FunctionHasInstance);
         tracer.Visit(ArrayValues);
+        tracer.Visit(_stackGetter);
+        tracer.Visit(_stackSetter);
+        TraceRegistry(tracer);
+        TraceCollections(tracer);
         Interpreter.Trace(tracer);
     }
 
@@ -104,6 +108,7 @@ internal sealed partial class Realm
     public JsError CreateError(ErrorType type, string message, SourcePosition position)
     {
         var error = new JsError(ErrorPrototype(type)) { Position = position };
+        AddStackTo(error);
         error.Add("message", message, PropertyFlags.Hidden);
         return error;
     }

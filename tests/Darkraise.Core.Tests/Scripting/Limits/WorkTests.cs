@@ -6,6 +6,7 @@ namespace Darkraise.Tests.Scripting.Limits;
 [Trait("Category", "Webview")]
 public sealed class WorkTests
 {
+    private const string LongText = "var s = 'ab'; for (let i = 0; i < 20; i++) s += s; s[0];";
     private const string Elements = "var a = []; for (let i = 0; i < 5000; i++) a[i] = i; var count = (...r) => r.length;";
 
     [Theory]
@@ -73,6 +74,37 @@ public sealed class WorkTests
         "var a = Object.freeze([1]), p = {}; for (let i = 0; i < 5000; i++) p = { __proto__: p };",
         "a.isPrototypeOf(p);"
     )]
+    [InlineData(LongText, "s.indexOf('x');")]
+    [InlineData(LongText, "s.indexOf(s.slice(0, 1 << 19) + 'x');")]
+    [InlineData(LongText, "s.lastIndexOf('x' + s.slice(0, 1 << 19));")]
+    [InlineData(LongText, "s.includes('ab'.repeat(15) + 'x');")]
+    [InlineData(LongText, "s.split('ab'.repeat(15) + 'x');")]
+    [InlineData("var s = 'a'; for (let i = 0; i < 20; i++) s += s;", "s.indexOf(s.slice(0, 1 << 19) + 'b');")]
+    [InlineData("var s = 'a'; for (let i = 0; i < 20; i++) s += s;", "s.lastIndexOf('b' + s.slice(0, 1 << 19));")]
+    [InlineData("var m = '\\u0301\\u0316'; for (let i = 0; i < 18; i++) m += m; var s = 'a' + m; s[0];", "s.normalize();")]
+    [InlineData(LongText, "s.lastIndexOf('x');")]
+    [InlineData(LongText, "s.split('a');")]
+    [InlineData(LongText, "s.toUpperCase();")]
+    [InlineData(LongText, "s.trim();")]
+    [InlineData(LongText, "s.replaceAll('a', 'b');")]
+    [InlineData(LongText, "s.localeCompare(s + 'x');")]
+    [InlineData(LongText, "s.normalize('NFD');")]
+    [InlineData(LongText, "s.padEnd(s.length * 2);")]
+    [InlineData(LongText, "s.repeat(2);")]
+    [InlineData(LongText, "encodeURIComponent(s);")]
+    [InlineData(LongText, "JSON.stringify(s);")]
+    [InlineData(LongText, "parseFloat(s);")]
+    [InlineData(Elements, "new Map(a.entries());")]
+    [InlineData(Elements, "new Set(a);")]
+    [InlineData(Elements, "new Set(a).union(a.slice(0, 1) && new Set(a));")]
+    [InlineData(Elements, "JSON.stringify(a);")]
+    [InlineData(Elements, "structuredClone(a);")]
+    [InlineData(Elements, "Math.max(...a);")]
+    [InlineData(Elements, "String.fromCharCode(...a);")]
+    [InlineData("var m = new Map(); for (let i = 0; i < 5000; i++) m.set(i, i);", "m.forEach(Object);")]
+    [InlineData("var m = new Map(); for (let i = 0; i < 5000; i++) m.set(i, i);", "[...m];")]
+    [InlineData("var t = JSON.stringify(Array.from({ length: 5000 }, (_, i) => ({ i })));", "JSON.parse(t);")]
+    [InlineData("var t = JSON.stringify(Array.from({ length: 5000 }, (_, i) => i));", "JSON.parse(t, (k, v) => v);")]
     public void Work_over_large_data_reads_the_clock(string setup, string work)
     {
         var now = TimeSpan.Zero;

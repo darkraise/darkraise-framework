@@ -16,6 +16,12 @@ internal sealed partial class Realm
         AddArray();
         AddIteration();
         AddErrors();
+        AddNumber();
+        AddString();
+        AddMath();
+        AddJson();
+        AddCollections();
+        AddStructuredClone();
         AddConsole();
     }
 
@@ -53,6 +59,7 @@ internal sealed partial class Realm
             if (error is null)
             {
                 error = constructor;
+                AddStack(error);
                 Method(prototype, "toString", 0, static (realm, self, _) => ErrorToString(realm, self));
             }
             else
@@ -66,6 +73,7 @@ internal sealed partial class Realm
         {
             Position = realm.Interpreter.CurrentPosition,
         };
+        realm.AddStackTo(error);
         JsValue message = Argument(arguments, 0);
         if (!message.IsUndefined)
             error.Add("message", Operations.ToString(realm, message), PropertyFlags.Hidden);
