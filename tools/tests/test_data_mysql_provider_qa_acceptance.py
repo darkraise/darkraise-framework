@@ -41,6 +41,8 @@ SS = (
     node("Darkraise_Data_Providers_SqlServer_SqlServerProvider___ctor"),
 )
 
+LITE = (node("Darkraise_Data_Drivers_Sqlite_SqliteEngine__CreateAsync"),)
+
 
 class MapCheck(unittest.TestCase):
     """A32: the map check passes only for the right three builds."""
@@ -48,13 +50,14 @@ class MapCheck(unittest.TestCase):
     def run_check(self, default, postgres, mysql, sizes=(300, 100, 100)):
         with tempfile.TemporaryDirectory() as folder:
             args = [sys.executable, MAP_CHECK]
-            # map_check.py checks a SQL Server build too: every case gets a clean one, and the SQL Server controls in the
-            # default map, so it still tests only PostgreSQL and MySQL.
+            # map_check.py checks a SQL Server and a SQLite build too: every case gets clean ones, and their controls in
+            # the default map, so it still tests only PostgreSQL and MySQL.
             builds = (
-                ("default", default + SS, sizes[0]),
+                ("default", default + SS + LITE, sizes[0]),
                 ("postgres", postgres, sizes[1]),
                 ("mysql", mysql, sizes[2]),
                 ("sqlserver", COMMON + SS, 100),
+                ("sqlite", COMMON + LITE, 100),
             )
             for name, nodes, size in builds:
                 map_path = os.path.join(folder, name + ".map")

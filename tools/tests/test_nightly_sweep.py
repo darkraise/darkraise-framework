@@ -121,7 +121,7 @@ class NightlySweepTests(unittest.TestCase):
             self.assertEqual(["corpus"], inner(event, {"corpus": True, "sweep": True}), event)
             self.assertEqual(["aot-app"], inner(event, {"aot": True, "sweep": True}), event)
         push = inner("push", {})
-        self.assertTrue({"tools", "test", "aot-app", "aot-framework", "data-jit", "data-aot", "data-agree", "data-selection", "data-sample"} <= set(push))
+        self.assertTrue({"tools", "test", "aot-app", "aot-framework", "data-jit", "data-aot", "data-agree", "data-selection", "data-sample", "sqlite-reference"} <= set(push))
         self.assertNotIn("corpus", push)
         self.assertEqual(sorted(push + ["corpus"]), inner("workflow_dispatch", {"corpus": True}))
         self.assertEqual(push, inner("workflow_dispatch", {"aot": True}))
