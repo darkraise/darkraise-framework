@@ -1,3 +1,4 @@
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Sqlite;
 using Darkraise.Data.Drivers.Sqlite.Pager;
 using Darkraise.Data.Drivers.Sqlite.Storage;
@@ -66,6 +67,39 @@ public sealed class SpillTests
         Assert.True(trace.IndexOf("Sync db") < trace.IndexOf("Truncate db-journal 0"), string.Join('\n', trace));
         using ReadTransaction read = await db.BeginReadAsync(None);
         Assert.Equal(before.AsSpan(PageSize, PageSize).ToArray(), await read.GetPageAsync(2, None));
+    }
+
+    // Page 1 is spilled with the new change counter, which the rollback takes out of the file again.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_next_transaction_works_after_a_spill_of_page_1_was_rolled_back(bool commitFails)
+    {
+        FaultFileSystem fs = Fixture();
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using (WriteTransaction tx = await db.BeginWriteAsync(None))
+        {
+            for (uint page = 1; page <= 4; page++)
+                await MarkAsync(tx, page, 0xEE);
+            if (commitFails)
+            {
+                fs.Fail(fs.Operations, FaultKind.IoError);
+                var failed = await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await tx.CommitAsync(None));
+                Assert.False(failed.OutcomeUnknown);
+            }
+            else
+            {
+                await tx.RollbackAsync(None);
+            }
+        }
+
+        await using (WriteTransaction next = await db.BeginWriteAsync(None))
+        {
+            await MarkAsync(next, 2, 0x22);
+            await next.CommitAsync(None);
+        }
+
+        Assert.Equal(0x22, Mark(fs.ReadFile("db")!, PageSize, 2));
     }
 
     [Theory]

@@ -234,7 +234,7 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
         }
         try
         {
-            await _writer.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            await RollBackPagesAsync().ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -353,12 +353,20 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
         }
     }
 
+    // With the original pages the file has its change counter back, which a spill of page 1 had moved.
+    private async ValueTask RollBackPagesAsync()
+    {
+        await _writer.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        if (_writer.WritesDatabase)
+            _engine.Storage.ExpectChangeCounter(_engine.Store.Header.ChangeCounter);
+    }
+
     private async ValueTask RollBackAfterFailureAsync()
     {
         _rolledBack = true;
         try
         {
-            await _writer.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            await RollBackPagesAsync().ConfigureAwait(false);
             _engine.Store.ClearCache();
         }
         catch (Exception)
