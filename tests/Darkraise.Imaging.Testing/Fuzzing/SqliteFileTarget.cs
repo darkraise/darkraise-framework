@@ -132,7 +132,7 @@ public static class SqliteFileTarget
 
     // Every tree sqlite_schema names, forwards with each value taken and backwards, while the budget of payload bytes
     // lasts; then the integrity check with each index tree given a BINARY shape.
-    internal static async ValueTask WalkAsync(PageStore store, long budget, CancellationToken token)
+    internal static async ValueTask WalkAsync(IPageSource store, long budget, CancellationToken token)
     {
         var shapes = new Dictionary<string, IndexShape>(StringComparer.Ordinal);
         var roots = new List<uint> { 1 };
