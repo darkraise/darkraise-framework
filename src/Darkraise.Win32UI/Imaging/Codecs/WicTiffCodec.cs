@@ -1,7 +1,11 @@
+using System.Buffers.Binary;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Tiff;
+using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Win32UI.Imaging.Codecs;
 
@@ -26,7 +30,81 @@ public sealed class WicTiffCodec : WicCodec
     /// <inheritdoc />
     public override bool Sniff(ReadOnlySpan<byte> header) => header.StartsWith("II*\0"u8) || header.StartsWith("MM\0*"u8);
 
-    private protected override byte[] EncodeFrame(WicEncoder encoder, ReadOnlySpan<byte> pixels, PixelBuffer frame, EncoderOptions options)
+    private protected override ImageMetadata ReadBlocks(byte[] file, WicImage image) => ReadTiffBlocks(file);
+
+    // WIC serialises a TIFF's EXIF as a bare directory with no header, and what else it hands over differs between
+    // Windows builds, so a TIFF's blocks are read from the file itself. Best-effort: a file the module cannot read has
+    // no blocks, because metadata never fails a decode.
+    internal static ImageMetadata ReadTiffBlocks(ReadOnlyMemory<byte> file)
+    {
+        try
+        {
+            using IByteSource source = ByteSource.FromMemory(file);
+            ImageMetadata blocks = MetadataReader.Read(source).ToBlocks();
+            return new ImageMetadata(
+                Exif: HoldsMetadata(blocks.Exif) ? blocks.Exif : null,
+                Xmp: blocks.Xmp,
+                Iptc: WithoutPadding(blocks.Iptc)
+            );
+        }
+        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException or UnsupportedFormatException)
+        {
+            return new ImageMetadata();
+        }
+    }
+
+    // The image's directory is EXIF's IFD0, so every TIFF has one; the resolution WIC writes into each file is not
+    // metadata by itself.
+    private static bool HoldsMetadata(byte[]? block)
+    {
+        if (block is null || MetadataReader.Parse(new ImageMetadata(Exif: block)).Exif is not { } exif)
+            return false;
+        return exif.ExifIfd is not null
+            || exif.Gps is not null
+            || exif.Interop is not null
+            || exif.Ifd0.Entries.Any(entry =>
+                entry.Tag is not (ExifTags.XResolution or ExifTags.YResolution or ExifTags.ResolutionUnit)
+            );
+    }
+
+    // Tag 33723 is an array of LONGs, so writers pad the IIM with up to three zeros. They are cut only when the data
+    // sets end cleanly right before them.
+    private static byte[]? WithoutPadding(byte[]? iim)
+    {
+        if (iim is null)
+            return null;
+        ReadOnlySpan<byte> bytes = iim;
+        int end = 0;
+        while (end < bytes.Length && bytes[end] == 0x1C)
+        {
+            if (bytes.Length - end < 5)
+                return iim;
+            uint length = BinaryPrimitives.ReadUInt16BigEndian(bytes[(end + 3)..]);
+            int start = end + 5;
+            if ((length & 0x8000) != 0)
+            {
+                int lengthBytes = (int)(length & 0x7FFF);
+                if (lengthBytes is 0 or > 4 || bytes.Length - start < lengthBytes)
+                    return iim;
+                length = 0;
+                foreach (byte part in bytes.Slice(start, lengthBytes))
+                    length = (length << 8) | part;
+                start += lengthBytes;
+            }
+            if (length > bytes.Length - start)
+                return iim;
+            end = start + (int)length;
+        }
+        ReadOnlySpan<byte> rest = bytes[end..];
+        return end > 0 && rest.Length is > 0 and < 4 && !rest.ContainsAnyExcept((byte)0) ? iim[..end] : iim;
+    }
+
+    private protected override byte[] EncodeFrame(
+        WicEncoder encoder,
+        ReadOnlySpan<byte> pixels,
+        PixelBuffer frame,
+        EncoderOptions options
+    )
     {
         TiffCompression compression = (options as TiffEncoderOptions ?? new TiffEncoderOptions()).Compression;
         ImageMetadata? metadata = options.Metadata;
