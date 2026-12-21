@@ -25,7 +25,12 @@ public sealed class WicJpegCodec : WicCodec
     /// <inheritdoc />
     public override bool Sniff(ReadOnlySpan<byte> header) => header.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]);
 
-    private protected override byte[] EncodeFrame(WicEncoder encoder, ReadOnlySpan<byte> pixels, PixelBuffer frame, EncoderOptions options)
+    private protected override byte[] EncodeFrame(
+        WicEncoder encoder,
+        ReadOnlySpan<byte> pixels,
+        PixelBuffer frame,
+        EncoderOptions options
+    )
     {
         var jpeg = options as JpegEncoderOptions ?? new JpegEncoderOptions();
         ImageMetadata? metadata = options.Metadata;
@@ -38,6 +43,7 @@ public sealed class WicJpegCodec : WicCodec
             Math.Clamp(jpeg.Quality / 100f, 0.01f, 1.0f),
             jpeg.Subsampling,
             null,
+            metadata?.Exif is not null,
             metadata?.Exif,
             metadata?.Xmp,
             metadata?.Iptc
