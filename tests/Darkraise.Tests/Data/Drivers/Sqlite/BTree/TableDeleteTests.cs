@@ -20,7 +20,7 @@ public sealed class TableDeleteTests
     public async Task Rows_deleted_down_to_an_empty_tree_free_every_page_they_held(string fixture)
     {
         FaultFileSystem fs = Fixture(fixture);
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
@@ -45,7 +45,7 @@ public sealed class TableDeleteTests
             await tx.CommitAsync(None);
         }
 
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         Assert.Empty(await ReadAsync(reopened.Store, TableRoot));
         Assert.True(reopened.Store.Header.FreelistCount > 0);
         await AssertSoundAsync(reopened.Store, fixture);
@@ -54,7 +54,7 @@ public sealed class TableDeleteTests
     [Fact]
     public async Task Freed_pages_are_taken_again_before_the_file_grows()
     {
-        using SqliteDatabase db = await OpenAsync(Fixture("page-512.db"));
+        await using SqliteDatabase db = await OpenAsync(Fixture("page-512.db"));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(tx, 4, None);
         for (long rowid = 1; rowid <= 2_000; rowid++)
@@ -77,7 +77,7 @@ public sealed class TableDeleteTests
     [Fact]
     public async Task Rows_deleted_in_random_order_beside_inserts_read_back()
     {
-        using SqliteDatabase db = await OpenAsync(Fixture("page-1024.db"));
+        await using SqliteDatabase db = await OpenAsync(Fixture("page-1024.db"));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(tx, 4, None);
         var random = new Random(11);

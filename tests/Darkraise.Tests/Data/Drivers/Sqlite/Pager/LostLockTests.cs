@@ -18,7 +18,7 @@ public sealed class LostLockTests
     public async Task Locks_another_process_took_after_they_were_dropped_fail_the_commit_and_nothing_more_is_written()
     {
         FaultFileSystem fs = Fixture(scope: LockScope.Process);
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0x22);
         fs.DropLocks("db");
@@ -37,7 +37,7 @@ public sealed class LostLockTests
     public async Task A_change_counter_another_process_wrote_fails_the_next_transaction()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         using (SqliteFile other = await fs.OpenAsync("db", SqliteOpenMode.ReadWrite, None))
         {
             byte[] counter = new byte[4];
@@ -53,7 +53,7 @@ public sealed class LostLockTests
     public async Task The_engine_s_own_commits_keep_the_change_counter_check_passing()
     {
         FaultFileSystem fs = Fixture(scope: LockScope.Process);
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
         for (int round = 0; round < 3; round++)
         {
             await using WriteTransaction tx = await db.BeginWriteAsync(None);
@@ -70,7 +70,7 @@ public sealed class LostLockTests
     public async Task A_spilled_journal_deleted_or_truncated_before_the_commit_marks_the_engine_lost(bool delete)
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         for (uint page = 2; page <= 4; page++)
             await MarkAsync(tx, page, 0xEE);
@@ -98,7 +98,7 @@ public sealed class LostLockTests
     public async Task Locks_lost_before_a_spill_fail_it_and_nothing_more_is_written()
     {
         FaultFileSystem fs = Fixture(scope: LockScope.Process);
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0x22);
         await MarkAsync(tx, 3, 0x33);
@@ -119,7 +119,7 @@ public sealed class LostLockTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(
+        await using SqliteDatabase db = await OpenAsync(
             fs,
             Options(cachePages: 2) with
             {

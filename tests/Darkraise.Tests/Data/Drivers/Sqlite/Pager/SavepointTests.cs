@@ -15,7 +15,7 @@ public sealed class SavepointTests
     public async Task Rollback_to_restores_the_pages_changed_inside_and_keeps_the_savepoint_open()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0x20);
         byte original3 = await MarkOfAsync(tx, 3);
@@ -41,7 +41,7 @@ public sealed class SavepointTests
     public async Task A_released_inner_savepoint_keeps_its_changes_until_the_outer_one_rolls_back()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 4, 0x40);
 
@@ -65,7 +65,7 @@ public sealed class SavepointTests
     public async Task Rolling_back_an_outer_savepoint_closes_the_inner_ones()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         tx.Savepoint("outer");
         await MarkAsync(tx, 2, 0x21);
@@ -82,7 +82,7 @@ public sealed class SavepointTests
     public async Task Rollback_to_restores_the_page_count_and_the_pages_a_truncation_dropped()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         uint grown = await tx.AllocatePageAsync(None);
         await MarkAsync(tx, grown, 0x70);
@@ -108,7 +108,7 @@ public sealed class SavepointTests
     public async Task The_sub_journal_moves_to_a_temporary_file_past_its_memory_budget()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options() with { SubJournalMemoryBytes = PageSize });
+        await using SqliteDatabase db = await OpenAsync(fs, Options() with { SubJournalMemoryBytes = PageSize });
         int start = fs.Operations;
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
@@ -133,7 +133,7 @@ public sealed class SavepointTests
     public async Task A_savepoint_after_a_spill_restores_the_spilled_pages()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         for (uint page = 2; page <= 5; page++)
             await MarkAsync(tx, page, (byte)page);

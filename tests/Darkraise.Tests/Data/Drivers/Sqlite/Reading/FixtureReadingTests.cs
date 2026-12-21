@@ -18,7 +18,7 @@ public sealed class FixtureReadingTests
     public async Task The_header_reads_as_python_read_it(string name)
     {
         JsonElement entry = SqliteFixtures.Entry(name);
-        using var opened = await SqliteFixtures.OpenAsync(name);
+        await using var opened = await SqliteFixtures.OpenAsync(name);
         DatabaseHeader header = opened.Store.Header;
 
         Assert.Equal(entry.GetProperty("pageSize").GetInt32(), header.PageSize);
@@ -42,7 +42,7 @@ public sealed class FixtureReadingTests
     public async Task The_schema_rows_read_as_python_read_them(string name)
     {
         JsonElement entry = SqliteFixtures.Entry(name);
-        using var opened = await SqliteFixtures.OpenAsync(name);
+        await using var opened = await SqliteFixtures.OpenAsync(name);
         var expected = entry
             .GetProperty("schema")
             .EnumerateArray()
@@ -69,7 +69,7 @@ public sealed class FixtureReadingTests
     public async Task Every_table_reads_cell_for_cell(string name)
     {
         JsonElement entry = SqliteFixtures.Entry(name);
-        using var opened = await SqliteFixtures.OpenAsync(name);
+        await using var opened = await SqliteFixtures.OpenAsync(name);
         Dictionary<string, uint> roots = RootPages(entry);
 
         foreach (JsonProperty table in entry.GetProperty("tables").EnumerateObject())
@@ -88,7 +88,7 @@ public sealed class FixtureReadingTests
         JsonElement entry = SqliteFixtures.Entry(name);
         if (!entry.TryGetProperty("indexEntries", out JsonElement indexes))
             return;
-        using var opened = await SqliteFixtures.OpenAsync(name);
+        await using var opened = await SqliteFixtures.OpenAsync(name);
         Dictionary<string, uint> roots = RootPages(entry);
 
         foreach (JsonProperty index in indexes.EnumerateObject())
@@ -103,7 +103,7 @@ public sealed class FixtureReadingTests
     public async Task Every_fixture_passes_the_integrity_check_with_its_index_shapes(string name)
     {
         JsonElement entry = SqliteFixtures.Entry(name);
-        using var opened = await SqliteFixtures.OpenAsync(name);
+        await using var opened = await SqliteFixtures.OpenAsync(name);
         Dictionary<string, IndexShape> shapes = SqliteFixtures.Shapes(name);
 
         IntegrityReport report = await IntegrityCheck.RunAsync(opened.Store, shapes, None);
@@ -125,7 +125,7 @@ public sealed class FixtureReadingTests
     [Fact]
     public async Task An_index_told_no_shape_is_listed_unchecked_never_sound_by_default()
     {
-        using var opened = await SqliteFixtures.OpenAsync("indexes.db");
+        await using var opened = await SqliteFixtures.OpenAsync("indexes.db");
 
         IntegrityReport report = await IntegrityCheck.RunAsync(opened.Store, new Dictionary<string, IndexShape>(), None);
 
@@ -136,7 +136,7 @@ public sealed class FixtureReadingTests
     [Fact]
     public async Task An_index_checked_against_the_wrong_shape_is_out_of_order()
     {
-        using var opened = await SqliteFixtures.OpenAsync("indexes.db");
+        await using var opened = await SqliteFixtures.OpenAsync("indexes.db");
         var wrong = new Dictionary<string, IndexShape>
         {
             ["i_desc"] = new([new IndexColumn(SqliteCollation.Binary, Descending: false)]),
@@ -155,7 +155,7 @@ public sealed class FixtureReadingTests
     [InlineData("overflow.db")]
     public async Task A_table_reads_backwards_as_it_reads_forwards(string name)
     {
-        using var opened = await SqliteFixtures.OpenAsync(name);
+        await using var opened = await SqliteFixtures.OpenAsync(name);
         uint root = RootPages(SqliteFixtures.Entry(name))["t"];
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
         var forward = new List<long>();
@@ -173,7 +173,7 @@ public sealed class FixtureReadingTests
     [Fact]
     public async Task An_index_reads_backwards_through_its_interior_entries()
     {
-        using var opened = await SqliteFixtures.OpenAsync("indexes.db");
+        await using var opened = await SqliteFixtures.OpenAsync("indexes.db");
         uint root = RootPages(SqliteFixtures.Entry("indexes.db"))["i_pair"];
         var forward = await SqliteFixtures.ReadTreeAsync(opened.Store, root);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
@@ -195,7 +195,7 @@ public sealed class FixtureReadingTests
     [Fact]
     public async Task A_rowid_seek_finds_each_row_and_lands_after_a_missing_one()
     {
-        using var opened = await SqliteFixtures.OpenAsync("page-512.db");
+        await using var opened = await SqliteFixtures.OpenAsync("page-512.db");
         uint root = RootPages(SqliteFixtures.Entry("page-512.db"))["t"];
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
         var rowids = new List<long>();
@@ -221,7 +221,7 @@ public sealed class FixtureReadingTests
     [Fact]
     public async Task A_rowid_seek_past_the_largest_leaves_the_cursor_invalid()
     {
-        using var opened = await SqliteFixtures.OpenAsync("overflow.db");
+        await using var opened = await SqliteFixtures.OpenAsync("overflow.db");
         uint root = RootPages(SqliteFixtures.Entry("overflow.db"))["t"];
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
 
@@ -240,7 +240,7 @@ public sealed class FixtureReadingTests
     [InlineData("overflow.db", "t_tag")]
     public async Task A_key_seek_finds_every_entry_of_an_index(string name, string index)
     {
-        using var opened = await SqliteFixtures.OpenAsync(name);
+        await using var opened = await SqliteFixtures.OpenAsync(name);
         uint root = RootPages(SqliteFixtures.Entry(name))[index];
         IndexShape shape = SqliteFixtures.Shapes(name)[index];
         var encoding = opened.Store.Header.TextEncoding;
@@ -264,7 +264,7 @@ public sealed class FixtureReadingTests
     [Fact]
     public async Task A_zero_length_file_is_a_database_with_an_empty_schema()
     {
-        using var opened = await SqliteFixtures.OpenAsync([]);
+        await using var opened = await SqliteFixtures.OpenAsync([]);
 
         Assert.Equal(0u, opened.Store.PageCount);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, 1, None);
@@ -276,7 +276,7 @@ public sealed class FixtureReadingTests
     [Fact]
     public async Task The_page_cache_holds_no_more_pages_than_its_bound()
     {
-        using var opened = await SqliteFixtures.OpenAsync(
+        await using var opened = await SqliteFixtures.OpenAsync(
             SqliteFixtures.Bytes("freelist.db"),
             new PagerOptions { PageCachePages = 8 }
         );

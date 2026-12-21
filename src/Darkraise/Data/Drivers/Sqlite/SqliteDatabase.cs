@@ -6,7 +6,7 @@ namespace Darkraise.Data.Drivers.Sqlite;
 // One connection's handle on the engine of a database file; the engine, shared by every handle of the process on that
 // file, closes with the last handle (D1).
 [Experimental("DRDATA001")]
-internal sealed class SqliteDatabase : IDisposable
+internal sealed class SqliteDatabase : IAsyncDisposable
 {
     private readonly StorageLease _lease;
 
@@ -45,7 +45,7 @@ internal sealed class SqliteDatabase : IDisposable
         }
         catch
         {
-            lease.Dispose();
+            await lease.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }
@@ -60,5 +60,5 @@ internal sealed class SqliteDatabase : IDisposable
         return Engine.BeginWriteAsync(cancellationToken);
     }
 
-    public void Dispose() => _lease.Dispose();
+    public ValueTask DisposeAsync() => _lease.DisposeAsync();
 }

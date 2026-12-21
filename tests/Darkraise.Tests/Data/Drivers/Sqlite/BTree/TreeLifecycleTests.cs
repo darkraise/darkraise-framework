@@ -17,7 +17,7 @@ public sealed class TreeLifecycleTests
     {
         var fs = new FaultFileSystem();
         fs.AddFile("db", []);
-        using (SqliteDatabase db = await OpenAsync(fs))
+        await using (SqliteDatabase db = await OpenAsync(fs))
         {
             await using WriteTransaction tx = await db.BeginWriteAsync(None);
             uint table = await tx.CreateTableAsync(None);
@@ -43,7 +43,7 @@ public sealed class TreeLifecycleTests
         }
 
         byte[] image = fs.ReadFile("db")!;
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(image);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(image);
         Assert.Equal(image.Length, (int)reopened.Store.PageCount * 4096);
         Assert.Equal(4u, reopened.Store.Header.SchemaFormat);
         Assert.Equal(SqliteTextEncoding.Utf8, reopened.Store.Header.TextEncoding);
@@ -63,7 +63,7 @@ public sealed class TreeLifecycleTests
     public async Task Dropped_trees_free_every_page_their_overflow_included()
     {
         FaultFileSystem fs = Fixture("overflow.db");
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
             await tx.DropTreeAsync(3, None);
@@ -75,7 +75,7 @@ public sealed class TreeLifecycleTests
             await tx.CommitAsync(None);
         }
 
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         Assert.Equal(reopened.Store.PageCount - 1, reopened.Store.Header.FreelistCount);
         await AssertSoundAsync(reopened.Store, "overflow.db");
     }
@@ -83,7 +83,7 @@ public sealed class TreeLifecycleTests
     [Fact]
     public async Task A_new_tree_takes_a_freed_page()
     {
-        using SqliteDatabase db = await OpenAsync(Fixture("page-4096.db"));
+        await using SqliteDatabase db = await OpenAsync(Fixture("page-4096.db"));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         uint pages = tx.PageCount;
 
@@ -98,7 +98,7 @@ public sealed class TreeLifecycleTests
     [Fact]
     public async Task Sqlite_schema_cannot_be_dropped()
     {
-        using SqliteDatabase db = await OpenAsync(Fixture());
+        await using SqliteDatabase db = await OpenAsync(Fixture());
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => tx.DropTreeAsync(1, None).AsTask());
@@ -109,7 +109,7 @@ public sealed class TreeLifecycleTests
     public async Task Header_fields_are_written_and_read_back()
     {
         FaultFileSystem fs = Fixture();
-        using (SqliteDatabase db = await OpenAsync(fs))
+        await using (SqliteDatabase db = await OpenAsync(fs))
         {
             await using WriteTransaction tx = await db.BeginWriteAsync(None);
             await tx.SetHeaderFieldAsync(HeaderField.SchemaCookie, 41, None);

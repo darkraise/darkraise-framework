@@ -27,7 +27,7 @@ public sealed class ConcurrencyTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         using ReadTransaction first = await db.BeginReadAsync(None);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0xEE);
@@ -42,7 +42,7 @@ public sealed class ConcurrencyTests
     public async Task A_commit_waits_for_the_readers_and_holds_new_ones_back_until_it_is_done()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         ReadTransaction reader = await db.BeginReadAsync(None);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0xEE);
@@ -64,7 +64,7 @@ public sealed class ConcurrencyTests
     public async Task A_commit_that_readers_outlast_fails_as_busy_and_commits_when_retried()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options() with { BusyTimeout = Short });
+        await using SqliteDatabase db = await OpenAsync(fs, Options() with { BusyTimeout = Short });
         ReadTransaction reader = await db.BeginReadAsync(None);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0xEE);
@@ -86,7 +86,7 @@ public sealed class ConcurrencyTests
     public async Task A_cancelled_commit_wait_leaves_the_transaction_open()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         ReadTransaction reader = await db.BeginReadAsync(None);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0xEE);
@@ -106,7 +106,7 @@ public sealed class ConcurrencyTests
     public async Task A_second_writer_waits_for_the_first_and_fails_as_busy_after_the_timeout()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options() with { BusyTimeout = Short });
+        await using SqliteDatabase db = await OpenAsync(fs, Options() with { BusyTimeout = Short });
         WriteTransaction first = await db.BeginWriteAsync(None);
 
         var busy = await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await db.BeginWriteAsync(None));

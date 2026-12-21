@@ -15,7 +15,7 @@ public sealed class SpillTests
     public async Task A_spill_makes_the_journal_durable_starts_a_new_segment_and_writes_pages_without_a_database_sync()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0x22);
         await MarkAsync(tx, 3, 0x33);
@@ -49,7 +49,7 @@ public sealed class SpillTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         for (uint page = 2; page <= 5; page++)
             await MarkAsync(tx, page, 0xEE);
@@ -84,7 +84,7 @@ public sealed class SpillTests
         FaultFileSystem fs = Fixture();
         byte[] before;
         int start;
-        using (SqliteDatabase db = await OpenAsync(fs, Options(mode, cachePages: 2)))
+        await using (SqliteDatabase db = await OpenAsync(fs, Options(mode, cachePages: 2)))
         {
             await using (WriteTransaction first = await db.BeginWriteAsync(None))
             {
@@ -106,7 +106,7 @@ public sealed class SpillTests
         for (int at = start; at <= end; at++)
         {
             FaultFileSystem crashed = fs.Crash(at, pattern, seed: at, inFlightFrom: start);
-            using (await OpenAsync(crashed, Options(mode))) { }
+            await using (await OpenAsync(crashed, Options(mode))) { }
             byte[] image = crashed.ReadFile("db")!;
             if (at == end)
                 Assert.Equal(after, image);
@@ -120,7 +120,7 @@ public sealed class SpillTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(
+        await using SqliteDatabase db = await OpenAsync(
             fs,
             Options(cachePages: 2) with
             {
@@ -145,7 +145,7 @@ public sealed class SpillTests
     public async Task New_readers_wait_while_a_transaction_holds_its_spilled_pages_in_the_file()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(
+        await using SqliteDatabase db = await OpenAsync(
             fs,
             Options(cachePages: 2) with
             {

@@ -22,7 +22,7 @@ public sealed class MalformedJournalTests
         var fs = new FaultFileSystem();
         fs.AddFile("db", SqliteFixtures.Bytes(Fixture));
         fs.AddFile("db-journal", journal);
-        using (await SqliteDatabase.OpenAsync(fs, "db", new SqliteEngineOptions(), None)) { }
+        await using (await SqliteDatabase.OpenAsync(fs, "db", new SqliteEngineOptions(), None)) { }
         return fs;
     }
 

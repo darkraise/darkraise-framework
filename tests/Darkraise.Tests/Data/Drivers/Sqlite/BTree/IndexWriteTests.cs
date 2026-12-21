@@ -30,7 +30,7 @@ public sealed class IndexWriteTests
     public async Task Inserted_and_deleted_entries_leave_the_model_in_order(string fixture, string index, int seed)
     {
         FaultFileSystem fs = Fixture(fixture);
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         IndexShape shape = SqliteFixtures.Shapes(fixture)[index];
         uint root = RootOf(fixture, index);
         var random = new Random(seed);
@@ -63,7 +63,7 @@ public sealed class IndexWriteTests
             await tx.CommitAsync(None);
         }
 
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         Assert.Equal(model, await EntriesAsync(await BTreeCursor.OpenAsync(reopened.Store, root, None)));
         await AssertSoundAsync(reopened.Store, fixture);
     }
@@ -72,7 +72,7 @@ public sealed class IndexWriteTests
     public async Task Every_entry_deleted_leaves_an_empty_root_and_every_page_free()
     {
         FaultFileSystem fs = Fixture("indexes.db");
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         IndexShape shape = SqliteFixtures.Shapes("indexes.db")["i_binary"];
         uint root = RootOf("indexes.db", "i_binary");
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
@@ -93,7 +93,7 @@ public sealed class IndexWriteTests
     [Fact]
     public async Task An_entry_inserted_again_replaces_its_equal_entry()
     {
-        using SqliteDatabase db = await OpenAsync(Fixture("indexes.db"));
+        await using SqliteDatabase db = await OpenAsync(Fixture("indexes.db"));
         IndexShape shape = SqliteFixtures.Shapes("indexes.db")["i_nocase"];
         uint root = RootOf("indexes.db", "i_nocase");
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
@@ -118,7 +118,7 @@ public sealed class IndexWriteTests
     [InlineData(23)]
     public async Task Small_interior_entries_replaced_by_large_ones_balance(int seed)
     {
-        using SqliteDatabase db = await OpenAsync(Fixture("page-512.db"));
+        await using SqliteDatabase db = await OpenAsync(Fixture("page-512.db"));
         IndexShape shape = SqliteFixtures.Shapes("page-512.db")["t_b"];
         uint root = RootOf("page-512.db", "t_b");
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
@@ -167,7 +167,7 @@ public sealed class IndexWriteTests
     [InlineData(40)]
     public async Task An_interior_entry_replaced_by_a_larger_one_overflows_its_page(int tinyEntries)
     {
-        using SqliteDatabase db = await OpenAsync(Fixture("page-512.db"));
+        await using SqliteDatabase db = await OpenAsync(Fixture("page-512.db"));
         uint root = RootOf("page-512.db", "t_b");
         IndexShape shape = IndexShape.Binary;
         await using WriteTransaction tx = await db.BeginWriteAsync(None);

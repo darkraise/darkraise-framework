@@ -10,7 +10,7 @@ namespace Darkraise.Data.Drivers.Sqlite.Storage;
 // handle's locks (D3). A storage that failed (lost locks, a change made elsewhere) refuses every call and every new
 // open until its last lease is disposed.
 [Experimental("DRDATA001")]
-internal sealed class DatabaseStorage : IDisposable
+internal sealed class DatabaseStorage : IAsyncDisposable
 {
     private const int ChangeCounterOffset = 24;
 
@@ -22,7 +22,7 @@ internal sealed class DatabaseStorage : IDisposable
     private readonly bool _unwritable;
     private readonly SemaphoreSlim _engineGate = new(1, 1);
     private uint _changeCounter;
-    private IDisposable? _engine;
+    private IAsyncDisposable? _engine;
     private int _readWrite;
     private int _readOnly;
     private volatile string? _failure;
@@ -56,7 +56,7 @@ internal sealed class DatabaseStorage : IDisposable
         var key = new RegistryKey(fileSystem, fileSystem.Canonicalize(path));
         while (true)
         {
-            Task? opening = null;
+            Task? pending = null;
             TaskCompletionSource? mine = null;
             lock (Gate)
             {
@@ -64,17 +64,17 @@ internal sealed class DatabaseStorage : IDisposable
                 {
                     if (entry.Storage is { } shared)
                         return shared.Join(options.ReadOnly);
-                    opening = entry.Opening!.Task;
+                    pending = entry.Pending!.Task;
                 }
                 else
                 {
                     mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    Entries[key] = new Entry { Opening = mine };
+                    Entries[key] = new Entry { Pending = mine };
                 }
             }
-            if (opening is not null)
+            if (pending is not null)
             {
-                await opening.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -125,9 +125,9 @@ internal sealed class DatabaseStorage : IDisposable
             throw Fail(StorageErrors.ChangedElsewhere);
     }
 
-    // The engine built over this storage once, by the first open, and disposed with the file at the last close.
+    // The engine built over this storage once, by the first open, and closed before the file at the last close.
     public async ValueTask<T> GetEngineAsync<T>(Func<CancellationToken, ValueTask<T>> create, CancellationToken cancellationToken)
-        where T : class, IDisposable
+        where T : class, IAsyncDisposable
     {
         await _engineGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -162,8 +162,11 @@ internal sealed class DatabaseStorage : IDisposable
         return StorageErrors.Failed(_failure);
     }
 
-    internal void Leave(bool readOnly)
+    // The last lease closes the engine, whose own last work may take a while (a checkpoint), and then the file. An open
+    // of the path meanwhile waits for that, so the process never has two handles on it.
+    internal async ValueTask LeaveAsync(bool readOnly)
     {
+        TaskCompletionSource closing;
         lock (Gate)
         {
             if (readOnly)
@@ -172,17 +175,34 @@ internal sealed class DatabaseStorage : IDisposable
                 _readWrite--;
             if (_readOnly + _readWrite > 0)
                 return;
-            Entries.Remove(_key);
-            Dispose();
+            closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Entries[_key] = new Entry { Pending = closing };
+        }
+        try
+        {
+            await DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (Gate)
+                Entries.Remove(_key);
+            closing.SetResult();
         }
     }
 
-    // Called once, by the last lease's Leave.
-    public void Dispose()
+    // Called once, by the last lease's LeaveAsync.
+    public async ValueTask DisposeAsync()
     {
-        _engine?.Dispose();
-        _engineGate.Dispose();
-        File.Dispose();
+        try
+        {
+            if (_engine is not null)
+                await _engine.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _engineGate.Dispose();
+            File.Dispose();
+        }
     }
 
     private StorageLease Join(bool readOnly)
@@ -275,7 +295,8 @@ internal sealed class DatabaseStorage : IDisposable
 
     private sealed class Entry
     {
-        public TaskCompletionSource? Opening { get; init; }
+        // The path is being opened, or closed by its last lease.
+        public TaskCompletionSource? Pending { get; init; }
 
         public DatabaseStorage? Storage { get; init; }
     }

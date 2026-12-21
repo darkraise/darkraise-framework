@@ -45,7 +45,7 @@ public sealed class SpeedTests : IDisposable
             async () =>
             {
                 Fresh(template, path);
-                using SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None);
+                await using SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None);
                 long start = Stopwatch.GetTimestamp();
                 await using WriteTransaction tx = await db.BeginWriteAsync(None);
                 BTreeCursor cursor = await BTreeCursor.OpenAsync(tx, 2, None);
@@ -95,7 +95,7 @@ public sealed class SpeedTests : IDisposable
         double engine = await MedianAsync(
             async () =>
             {
-                using SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None);
+                await using SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None);
                 long start = Stopwatch.GetTimestamp();
                 using ReadTransaction tx = await db.BeginReadAsync(None);
                 BTreeCursor cursor = await BTreeCursor.OpenAsync(tx, 2, None);

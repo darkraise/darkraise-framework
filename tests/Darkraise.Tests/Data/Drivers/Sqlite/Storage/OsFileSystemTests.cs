@@ -32,14 +32,24 @@ public sealed class OsFileSystemTests : IDisposable
             Assert.Skip("this account cannot create symbolic links: " + e.Message);
         }
 
-        using StorageLease direct = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, path, new StorageOptions(), None);
-        using StorageLease viaFolder = await DatabaseStorage.OpenAsync(
+        await using StorageLease direct = await DatabaseStorage.OpenAsync(
+            OsFileSystem.Instance,
+            path,
+            new StorageOptions(),
+            None
+        );
+        await using StorageLease viaFolder = await DatabaseStorage.OpenAsync(
             OsFileSystem.Instance,
             Path.Combine(folderLink, "test.db"),
             new StorageOptions(),
             None
         );
-        using StorageLease viaFile = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, fileLink, new StorageOptions(), None);
+        await using StorageLease viaFile = await DatabaseStorage.OpenAsync(
+            OsFileSystem.Instance,
+            fileLink,
+            new StorageOptions(),
+            None
+        );
 
         Assert.Same(direct.Storage, viaFolder.Storage);
         Assert.Same(direct.Storage, viaFile.Storage);

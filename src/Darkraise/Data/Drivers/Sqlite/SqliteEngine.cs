@@ -8,7 +8,7 @@ namespace Darkraise.Data.Drivers.Sqlite;
 // rollback journal and the in-process gate. Building it rolls a hot journal back first (D5); a read-only storage
 // refuses one (D3).
 [Experimental("DRDATA001")]
-internal sealed class SqliteEngine : IDisposable
+internal sealed class SqliteEngine : IAsyncDisposable
 {
     private SqliteEngine(DatabaseStorage storage, PageStore store, RollbackJournal journal, SqliteEngineOptions options)
     {
@@ -126,7 +126,11 @@ internal sealed class SqliteEngine : IDisposable
         Storage.Fail(reason);
     }
 
-    public void Dispose() => Journal.Dispose();
+    public ValueTask DisposeAsync()
+    {
+        Journal.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     private async ValueTask EnsureLocksAsync(CancellationToken cancellationToken)
     {

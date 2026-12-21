@@ -18,7 +18,7 @@ public sealed class ReadAheadTests
     {
         FaultFileSystem fs = await MarkedFileAsync();
         byte[] image = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         using ReadTransaction tx = await db.BeginReadAsync(None);
 
         await tx.GetPageAsync(2, None);
@@ -35,7 +35,7 @@ public sealed class ReadAheadTests
     public async Task A_read_ahead_stops_at_the_committed_page_count()
     {
         FaultFileSystem fs = await MarkedFileAsync();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         using ReadTransaction tx = await db.BeginReadAsync(None);
 
         await tx.GetPageAsync(Pages - 2, None);
@@ -51,7 +51,7 @@ public sealed class ReadAheadTests
     public async Task Spilled_pages_a_read_ahead_brings_in_hold_what_the_transaction_ends_with(bool commit)
     {
         FaultFileSystem fs = await MarkedFileAsync();
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 8));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 8));
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
             for (uint page = 30; page <= Pages; page++)
@@ -78,7 +78,7 @@ public sealed class ReadAheadTests
     private static async Task<FaultFileSystem> MarkedFileAsync()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         while (tx.PageCount < Pages)
             await tx.AllocatePageAsync(None);

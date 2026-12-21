@@ -4,7 +4,7 @@ namespace Darkraise.Data.Drivers.Sqlite.Storage;
 
 // One connection's hold on a shared DatabaseStorage; the storage closes when its last lease is disposed.
 [Experimental("DRDATA001")]
-internal sealed class StorageLease(DatabaseStorage storage, bool isReadOnly) : IDisposable
+internal sealed class StorageLease(DatabaseStorage storage, bool isReadOnly) : IAsyncDisposable
 {
     private int _disposed;
 
@@ -12,9 +12,9 @@ internal sealed class StorageLease(DatabaseStorage storage, bool isReadOnly) : I
 
     public bool IsReadOnly { get; } = isReadOnly;
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            Storage.Leave(IsReadOnly);
+            await Storage.LeaveAsync(IsReadOnly).ConfigureAwait(false);
     }
 }

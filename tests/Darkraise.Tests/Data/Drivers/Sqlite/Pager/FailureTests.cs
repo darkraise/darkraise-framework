@@ -16,7 +16,7 @@ public sealed class FailureTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
             fs.Fail(fs.Operations, FaultKind.IoError);
@@ -43,7 +43,7 @@ public sealed class FailureTests
     public async Task A_cancelled_change_leaves_the_transaction_rollback_only()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         await MarkAsync(tx, 2, 0x22);
         using var cancel = new CancellationTokenSource();
@@ -78,7 +78,7 @@ public sealed class FailureTests
     {
         FaultFileSystem fs = Fixture();
         (SqliteDatabase db, WriteTransaction tx) = await PrepareAsync(fs, options);
-        using (db)
+        await using (db)
         {
             int start = fs.Operations;
             await tx.CommitAsync(None);
@@ -111,7 +111,7 @@ public sealed class FailureTests
             byte[] before = fs.ReadFile("db")!;
             Assert.Equal(run.Start, fs.Operations);
             fs.Fail(at, FaultKind.IoError);
-            using (db)
+            await using (db)
             {
                 if (at == run.Delete)
                 {
@@ -135,7 +135,7 @@ public sealed class FailureTests
                 await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await db.BeginReadAsync(None));
             }
             int written = fs.Operations;
-            using (await OpenAsync(fs, options)) { }
+            await using (await OpenAsync(fs, options)) { }
             byte[] image = fs.ReadFile("db")!;
             Assert.True(
                 image.AsSpan().SequenceEqual(before) || Mark(image, PageSize, 2) == 0x22 && Mark(image, PageSize, 3) == 0x33,
@@ -150,7 +150,7 @@ public sealed class FailureTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using (SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2)))
+        await using (SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2)))
         {
             WriteTransaction tx = await db.BeginWriteAsync(None);
             for (uint page = 2; page <= 5; page++)
@@ -163,7 +163,7 @@ public sealed class FailureTests
             await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await db.BeginReadAsync(None));
             await tx.DisposeAsync();
         }
-        using (await OpenAsync(fs)) { }
+        await using (await OpenAsync(fs)) { }
         Assert.Equal(before, fs.ReadFile("db"));
     }
 
@@ -173,7 +173,7 @@ public sealed class FailureTests
         int spillWrite;
         {
             FaultFileSystem dry = Fixture();
-            using SqliteDatabase db = await OpenAsync(dry, Options(cachePages: 2));
+            await using SqliteDatabase db = await OpenAsync(dry, Options(cachePages: 2));
             await using WriteTransaction tx = await db.BeginWriteAsync(None);
             await MarkAsync(tx, 2, 0x22);
             await MarkAsync(tx, 3, 0x33);
@@ -183,7 +183,7 @@ public sealed class FailureTests
         }
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase engine = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase engine = await OpenAsync(fs, Options(cachePages: 2));
         await using WriteTransaction transaction = await engine.BeginWriteAsync(None);
         await MarkAsync(transaction, 2, 0x22);
         await MarkAsync(transaction, 3, 0x33);

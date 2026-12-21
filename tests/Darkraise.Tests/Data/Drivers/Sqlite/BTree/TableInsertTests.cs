@@ -18,7 +18,7 @@ public sealed class TableInsertTests
     public async Task Rows_read_back_in_rowid_order_through_the_transaction_and_after_the_commit()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         long[] rowids = [5, -3, 100, 0, long.MaxValue, long.MinValue];
         List<List<string>> expected = [.. rowids.Order().Select(r => Expected(r, "row " + r))];
 
@@ -40,14 +40,14 @@ public sealed class TableInsertTests
             Assert.Equal(expected, await ReadAsync(read, EmptyRoot));
             await AssertSoundAsync(read);
         }
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         Assert.Equal(expected, await ReadAsync(reopened.Store, EmptyRoot));
     }
 
     [Fact]
     public async Task A_rowid_inserted_again_replaces_its_row()
     {
-        using SqliteDatabase db = await OpenAsync(Fixture());
+        await using SqliteDatabase db = await OpenAsync(Fixture());
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(tx, EmptyRoot, None);
 
@@ -68,7 +68,7 @@ public sealed class TableInsertTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
@@ -85,7 +85,7 @@ public sealed class TableInsertTests
     [Fact]
     public async Task A_cursor_over_a_read_transaction_refuses_an_insert()
     {
-        using SqliteDatabase db = await OpenAsync(Fixture());
+        await using SqliteDatabase db = await OpenAsync(Fixture());
         using ReadTransaction read = await db.BeginReadAsync(None);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(read, EmptyRoot, None);
 
@@ -102,7 +102,7 @@ public sealed class TableInsertTests
     public async Task A_large_record_writes_an_overflow_chain_that_reads_back(int recordSize, int overflowPages)
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         byte[] record = BlobRecord(recordSize);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -130,7 +130,7 @@ public sealed class TableInsertTests
     public async Task A_long_overflow_chain_spills_between_its_pages_and_reads_back()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
         byte[] record = BlobRecord(60_000);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -145,7 +145,7 @@ public sealed class TableInsertTests
 
         // A commit alone syncs the journal three times; every spill adds its own syncs.
         Assert.True(fs.Trace.Count(op => op.Kind == FileOperationKind.Sync && op.Path == "db-journal") > 3);
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         BTreeCursor reader = await BTreeCursor.OpenAsync(reopened.Store, EmptyRoot, None);
         Assert.True(await reader.SeekAsync(1, None));
         Assert.Equal(record, await PayloadAsync(reader));

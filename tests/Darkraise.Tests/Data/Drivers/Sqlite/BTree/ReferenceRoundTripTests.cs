@@ -50,7 +50,7 @@ public sealed class ReferenceRoundTripTests : IDisposable
         var options = new SqliteEngineOptions { NewPageSize = pageSize, JournalMode = (JournalMode)modeValue };
         var model = new Model(pageSize);
 
-        using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, options, None))
+        await using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, options, None))
         {
             await using (WriteTransaction tx = await db.BeginWriteAsync(None))
             {
@@ -96,7 +96,7 @@ public sealed class ReferenceRoundTripTests : IDisposable
 
         Sql(path, "INSERT INTO t(b, c) VALUES ('Written By Sqlite', zeroblob(5000)); INSERT INTO kv VALUES ('zzz', 7, 'n');");
 
-        using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, options, None))
+        await using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, options, None))
         using (ReadTransaction read = await db.BeginReadAsync(None))
         {
             IntegrityReport report = await IntegrityCheck.RunAsync(read, Shapes, None);

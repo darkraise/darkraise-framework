@@ -20,7 +20,7 @@ public sealed class CommitTests
     {
         var mode = (JournalMode)modeValue;
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options(mode));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(mode));
         int start = fs.Operations;
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -62,7 +62,7 @@ public sealed class CommitTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
@@ -85,7 +85,7 @@ public sealed class CommitTests
     public async Task A_transaction_that_changes_nothing_writes_nothing()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         int start = fs.Operations;
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -101,7 +101,7 @@ public sealed class CommitTests
     public async Task A_new_file_is_written_at_its_first_commit()
     {
         var fs = new FaultFileSystem();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
@@ -127,7 +127,7 @@ public sealed class CommitTests
     public async Task The_file_grows_with_allocated_pages_and_shrinks_at_the_commit_of_a_lower_page_count()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
@@ -160,7 +160,7 @@ public sealed class CommitTests
     public async Task Allocation_skips_the_lock_byte_page()
     {
         FaultFileSystem fs = Fixture();
-        using SqliteDatabase db = await OpenAsync(fs, Options() with { LockOffset = 10 * PageSize });
+        await using SqliteDatabase db = await OpenAsync(fs, Options() with { LockOffset = 10 * PageSize });
 
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         Assert.Equal(10u, await tx.AllocatePageAsync(None));
@@ -177,7 +177,7 @@ public sealed class CommitTests
     {
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         int start = fs.Operations;
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -208,7 +208,7 @@ public sealed class CommitTests
         left.AsSpan(512, slot - 512).Fill(0x5A);
         new byte[] { 0xD9, 0xD5, 0x05, 0xF9, 0x20, 0xA1, 0x63, 0xD7 }.CopyTo(left, slot);
         fs.AddFile("db-journal", left);
-        using SqliteDatabase db = await OpenAsync(fs, Options(JournalMode.Persist));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(JournalMode.Persist));
         int start = fs.Operations;
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -231,7 +231,7 @@ public sealed class CommitTests
         FaultFileSystem fs = Fixture();
         // A spilled PERSIST transaction: pages 2 to 4 in the first segment, page 1 in a second one at the slot.
         int slot = (int)RollbackJournal.Align(512 + 3 * Record);
-        using (SqliteDatabase db = await OpenAsync(fs, Options(JournalMode.Persist, cachePages: 2)))
+        await using (SqliteDatabase db = await OpenAsync(fs, Options(JournalMode.Persist, cachePages: 2)))
         {
             await using WriteTransaction tx = await db.BeginWriteAsync(None);
             for (uint page = 2; page <= 4; page++)
@@ -240,7 +240,7 @@ public sealed class CommitTests
         }
         byte[] magic = [0xD9, 0xD5, 0x05, 0xF9, 0x20, 0xA1, 0x63, 0xD7];
         Assert.Equal(magic, fs.ReadFile("db-journal")!.AsSpan(slot, 8).ToArray());
-        using SqliteDatabase again = await OpenAsync(fs, Options(JournalMode.Persist));
+        await using SqliteDatabase again = await OpenAsync(fs, Options(JournalMode.Persist));
         int start = fs.Operations;
 
         // Pages 2 and 3, then page 1 at the commit: three records end where the old second segment began.
@@ -265,7 +265,7 @@ public sealed class CommitTests
         byte[] left = new byte[slot + 64];
         left.AsSpan(512).Fill(0x5A);
         fs.AddFile("db-journal", left);
-        using SqliteDatabase db = await OpenAsync(fs, Options(JournalMode.Persist));
+        await using SqliteDatabase db = await OpenAsync(fs, Options(JournalMode.Persist));
         int start = fs.Operations;
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -283,7 +283,7 @@ public sealed class CommitTests
         FaultFileSystem fs = Fixture();
         byte[] before = fs.ReadFile("db")!;
         int start;
-        using (SqliteDatabase db = await OpenAsync(fs))
+        await using (SqliteDatabase db = await OpenAsync(fs))
         {
             start = fs.Operations;
             await using WriteTransaction tx = await db.BeginWriteAsync(None);
@@ -296,7 +296,7 @@ public sealed class CommitTests
         Assert.NotEqual(before, crashed.ReadFile("db"));
 
         await Assert.ThrowsAsync<DatabaseProtocolException>(() => OpenAsync(crashed, Options() with { ReadOnly = true }));
-        using (await OpenAsync(crashed)) { }
+        await using (await OpenAsync(crashed)) { }
 
         Assert.Equal(before, crashed.ReadFile("db"));
         Assert.Empty(crashed.ReadFile("db-journal")!);
@@ -313,7 +313,7 @@ public sealed class CommitTests
         FaultFileSystem fs = Fixture();
         int start;
         byte[] before;
-        using (SqliteDatabase db = await OpenAsync(fs, Options(mode)))
+        await using (SqliteDatabase db = await OpenAsync(fs, Options(mode)))
         {
             await using (WriteTransaction first = await db.BeginWriteAsync(None))
             {
@@ -333,7 +333,7 @@ public sealed class CommitTests
         for (int at = start; at <= fs.Operations; at++)
         {
             FaultFileSystem crashed = fs.Crash(at, (LossPattern)patternValue, seed: at, inFlightFrom: start);
-            using (await OpenAsync(crashed, Options(mode))) { }
+            await using (await OpenAsync(crashed, Options(mode))) { }
             byte[] image = crashed.ReadFile("db")!;
             Assert.True(image.AsSpan().SequenceEqual(before) || image.AsSpan().SequenceEqual(after), $"crash at {at}");
         }
@@ -363,7 +363,7 @@ public sealed class CommitTests
         FaultFileSystem fs = Fixture();
         int start;
         byte[] before;
-        using (SqliteDatabase db = await OpenAsync(fs, Options(mode)))
+        await using (SqliteDatabase db = await OpenAsync(fs, Options(mode)))
         {
             await using (WriteTransaction first = await db.BeginWriteAsync(None))
             {
@@ -386,7 +386,7 @@ public sealed class CommitTests
         for (int at = start; at <= end; at++)
         {
             FaultFileSystem crashed = fs.Crash(at, pattern, seed: at, inFlightFrom: start);
-            using (await OpenAsync(crashed, Options(mode))) { }
+            await using (await OpenAsync(crashed, Options(mode))) { }
             byte[] image = crashed.ReadFile("db")!;
             if (at == end)
                 Assert.Equal(after, image);

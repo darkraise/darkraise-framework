@@ -23,7 +23,7 @@ public sealed class MalformedFileTests
         byte[] image = SqliteFixtures.Bytes("empty.db")[..length];
         if (length == 0)
         {
-            using var empty = await SqliteFixtures.OpenAsync(image);
+            await using var empty = await SqliteFixtures.OpenAsync(image);
             Assert.Equal(0u, empty.Store.PageCount);
             return;
         }
@@ -63,7 +63,7 @@ public sealed class MalformedFileTests
         SqliteFixtures.WriteUInt32(image, 28, 1_000_000);
         SqliteFixtures.WriteUInt32(image, 92, SqliteFixtures.ReadUInt32(image, 24) + 1);
 
-        using var opened = await SqliteFixtures.OpenAsync(image);
+        await using var opened = await SqliteFixtures.OpenAsync(image);
 
         Assert.Equal((uint)(image.Length / 4096), opened.Store.PageCount);
     }
@@ -71,7 +71,7 @@ public sealed class MalformedFileTests
     [Fact]
     public async Task A_root_page_past_the_end_is_refused()
     {
-        using var opened = await SqliteFixtures.OpenAsync("page-512.db");
+        await using var opened = await SqliteFixtures.OpenAsync("page-512.db");
 
         await Assert.ThrowsAsync<DatabaseProtocolException>(() => BTreeCursor.OpenAsync(opened.Store, 1_000, None).AsTask());
     }
@@ -105,7 +105,7 @@ public sealed class MalformedFileTests
     {
         byte[] image = SqliteFixtures.Bytes("overflow.db");
         uint first;
-        using (var opened = await SqliteFixtures.OpenAsync(image))
+        await using (var opened = await SqliteFixtures.OpenAsync(image))
             first = await FirstOverflowPageAsync(opened.Store, "overflow.db", "t", minimumPages: 3);
         SqliteFixtures.WriteUInt32(image, (int)(first - 1) * 1024, first);
 
@@ -118,7 +118,7 @@ public sealed class MalformedFileTests
     {
         byte[] image = SqliteFixtures.Bytes("overflow.db");
         uint first;
-        using (var opened = await SqliteFixtures.OpenAsync(image))
+        await using (var opened = await SqliteFixtures.OpenAsync(image))
             first = await FirstOverflowPageAsync(opened.Store, "overflow.db", "t", minimumPages: 3);
         SqliteFixtures.WriteUInt32(image, (int)(first - 1) * 1024, 0);
 
@@ -136,7 +136,7 @@ public sealed class MalformedFileTests
         // The root's right child is the root itself.
         SqliteFixtures.WriteUInt32(image, header + 8, root);
 
-        using var opened = await SqliteFixtures.OpenAsync(image);
+        await using var opened = await SqliteFixtures.OpenAsync(image);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
         var error = await Assert.ThrowsAsync<DatabaseProtocolException>(() => cursor.LastAsync(None).AsTask());
         Assert.Contains("deeper than 20", error.Message, StringComparison.Ordinal);
@@ -149,7 +149,7 @@ public sealed class MalformedFileTests
         byte[] image = SqliteFixtures.Bytes("page-512.db");
         uint root = RootPages(SqliteFixtures.Entry("page-512.db"))["t"];
         int header = (int)(root - 1) * 512;
-        using (var opened = await SqliteFixtures.OpenAsync(image))
+        await using (var opened = await SqliteFixtures.OpenAsync(image))
         {
             // Every child of the root points at its first child, so a forward scan enters that page once per cell.
             var page = BTreePage.Parse(root, await opened.Store.GetPageAsync(root, None), 512);
@@ -159,7 +159,7 @@ public sealed class MalformedFileTests
             SqliteFixtures.WriteUInt32(image, header + 8, firstChild);
         }
 
-        using var cut = await SqliteFixtures.OpenAsync(image);
+        await using var cut = await SqliteFixtures.OpenAsync(image);
         IntegrityReport report = await IntegrityCheck.RunAsync(cut.Store, SqliteFixtures.Shapes("page-512.db"), None);
         Assert.Contains(report.Problems, p => p.Contains("used twice", StringComparison.Ordinal));
     }
@@ -188,7 +188,7 @@ public sealed class MalformedFileTests
     public async Task A_row_larger_than_the_limit_is_refused_before_it_is_read()
     {
         var options = new PagerOptions { Limits = new DatabaseLimits { MaxRowBytes = 50_000 } };
-        using var opened = await SqliteFixtures.OpenAsync(SqliteFixtures.Bytes("overflow.db"), options);
+        await using var opened = await SqliteFixtures.OpenAsync(SqliteFixtures.Bytes("overflow.db"), options);
         uint root = RootPages(SqliteFixtures.Entry("overflow.db"))["t"];
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
 
@@ -202,7 +202,7 @@ public sealed class MalformedFileTests
     public async Task A_value_larger_than_the_limit_is_refused()
     {
         var options = new PagerOptions { Limits = new DatabaseLimits { MaxFieldBytes = 1_000 } };
-        using var opened = await SqliteFixtures.OpenAsync(SqliteFixtures.Bytes("overflow.db"), options);
+        await using var opened = await SqliteFixtures.OpenAsync(SqliteFixtures.Bytes("overflow.db"), options);
         uint root = RootPages(SqliteFixtures.Entry("overflow.db"))["t"];
         BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
 
@@ -263,7 +263,7 @@ public sealed class MalformedFileTests
             }
             try
             {
-                using var opened = await SqliteFixtures.OpenAsync(image, options);
+                await using var opened = await SqliteFixtures.OpenAsync(image, options);
                 await WalkEverythingAsync(opened.Store);
                 await IntegrityCheck.RunAsync(opened.Store, shapes, None);
             }
@@ -300,7 +300,7 @@ public sealed class MalformedFileTests
     private static async Task<(byte[] Image, uint Leaf)> WithFirstLeafAsync(string name, string table)
     {
         byte[] image = SqliteFixtures.Bytes(name);
-        using var opened = await SqliteFixtures.OpenAsync(image);
+        await using var opened = await SqliteFixtures.OpenAsync(image);
         uint root = RootPages(SqliteFixtures.Entry(name))[table];
         uint page = root;
         while (true)
@@ -326,14 +326,14 @@ public sealed class MalformedFileTests
 
     private static async Task AssertScanFailsAsync(byte[] image, string table, string name = "page-512.db")
     {
-        using var opened = await SqliteFixtures.OpenAsync(image);
+        await using var opened = await SqliteFixtures.OpenAsync(image);
         uint root = RootPages(SqliteFixtures.Entry(name))[table];
         await Assert.ThrowsAsync<DatabaseProtocolException>(() => SqliteFixtures.ReadTreeAsync(opened.Store, root, 0));
     }
 
     private static async Task AssertReportedAsync(byte[] image, string name = "page-512.db")
     {
-        using var opened = await SqliteFixtures.OpenAsync(image);
+        await using var opened = await SqliteFixtures.OpenAsync(image);
         IntegrityReport report = await IntegrityCheck.RunAsync(opened.Store, SqliteFixtures.Shapes(name), None);
         Assert.False(report.IsSound);
     }

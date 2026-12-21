@@ -70,7 +70,7 @@ public static class SqliteJournalTarget
             PageCachePages = pager.PageCachePages,
             Limits = pager.Limits,
         };
-        using SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", options, token);
+        await using SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", options, token);
         context.MarkIdentifyDone();
         using (ReadTransaction read = await db.BeginReadAsync(token))
             await SqliteFileTarget.WalkAsync(read.Store, 8L * Math.Max(database.Length + journal.Length, 4096), token);

@@ -78,7 +78,7 @@ public static class SqliteFileTarget
         fs.AddFile("db", image.Span);
         PagerOptions pager = Options();
         var options = new SqliteEngineOptions { PageCachePages = pager.PageCachePages, Limits = pager.Limits };
-        using SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", options, token);
+        await using SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", options, token);
         context.MarkIdentifyDone();
         await using WriteTransaction write = await db.BeginWriteAsync(token);
         var roots = new List<uint> { 1 };

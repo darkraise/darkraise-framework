@@ -24,14 +24,14 @@ public sealed class DatabaseStorageTests
     {
         FaultFileSystem fs = Database(Scope(perProcess));
 
-        using (StorageLease first = await DatabaseStorage.OpenAsync(fs, "db", Writable, None))
-        using (StorageLease second = await DatabaseStorage.OpenAsync(fs, "db", Writable, None))
+        await using (StorageLease first = await DatabaseStorage.OpenAsync(fs, "db", Writable, None))
+        await using (StorageLease second = await DatabaseStorage.OpenAsync(fs, "db", Writable, None))
         {
             Assert.Same(first.Storage, second.Storage);
             Assert.False(first.IsReadOnly);
             foreach ((long offset, long length) in Ranges)
                 Assert.Throws<InvalidOperationException>(() => fs.HoldExternalLock("db", offset, length, shared: true));
-            first.Dispose();
+            await first.DisposeAsync();
             Assert.Throws<InvalidOperationException>(() => fs.HoldExternalLock("db", Shared, 510, shared: true));
         }
 
@@ -44,7 +44,7 @@ public sealed class DatabaseStorageTests
     {
         FaultFileSystem fs = Database(LockScope.Handle);
 
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable with { LockOffset = 4096 }, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable with { LockOffset = 4096 }, None);
 
         fs.HoldExternalLock("db", Pending, 512, shared: false).Dispose();
         Assert.Throws<InvalidOperationException>(() => fs.HoldExternalLock("db", 4096 + 2, 510, shared: true));
@@ -73,7 +73,7 @@ public sealed class DatabaseStorageTests
         IDisposable writer = fs.HoldExternalLock("db", Reserved, 1, shared: false);
         _ = Task.Delay(100).ContinueWith(_ => writer.Dispose(), TaskScheduler.Default);
 
-        using StorageLease lease = await DatabaseStorage.OpenAsync(
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(
             fs,
             "db",
             Writable with
@@ -98,15 +98,15 @@ public sealed class DatabaseStorageTests
 
         Assert.Single(leases.Select(lease => lease.Storage).Distinct());
         foreach (StorageLease lease in leases)
-            lease.Dispose();
+            await lease.DisposeAsync();
         fs.HoldExternalLock("db", Shared, 510, shared: false).Dispose();
     }
 
     [Fact]
     public async Task Each_file_system_has_its_own_storage_for_a_path()
     {
-        using StorageLease one = await DatabaseStorage.OpenAsync(Database(LockScope.Handle), "db", Writable, None);
-        using StorageLease two = await DatabaseStorage.OpenAsync(Database(LockScope.Handle), "db", Writable, None);
+        await using StorageLease one = await DatabaseStorage.OpenAsync(Database(LockScope.Handle), "db", Writable, None);
+        await using StorageLease two = await DatabaseStorage.OpenAsync(Database(LockScope.Handle), "db", Writable, None);
 
         Assert.NotSame(one.Storage, two.Storage);
     }
@@ -119,7 +119,7 @@ public sealed class DatabaseStorageTests
         DatabaseConnectionException error = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
             await DatabaseStorage.OpenAsync(fs, "db", ReadOnly, None)
         );
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
 
         Assert.False(error.IsTransient);
         Assert.Equal([], fs.ReadFile("db")!);
@@ -132,7 +132,7 @@ public sealed class DatabaseStorageTests
     {
         FaultFileSystem fs = Database(Scope(perProcess: shared));
 
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", ReadOnly, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", ReadOnly, None);
 
         Assert.True(lease.IsReadOnly);
         Assert.Throws<InvalidOperationException>(() => fs.HoldExternalLock("db", Reserved, 1, shared: false));
@@ -146,13 +146,40 @@ public sealed class DatabaseStorageTests
     public async Task A_read_only_open_joins_a_writable_storage_read_only()
     {
         FaultFileSystem fs = Database(LockScope.Process);
-        using StorageLease writable = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease writable = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
 
-        using StorageLease readOnly = await DatabaseStorage.OpenAsync(fs, "db", ReadOnly, None);
+        await using StorageLease readOnly = await DatabaseStorage.OpenAsync(fs, "db", ReadOnly, None);
 
         Assert.Same(writable.Storage, readOnly.Storage);
         Assert.True(readOnly.IsReadOnly);
         Assert.False(writable.IsReadOnly);
+    }
+
+    [Fact]
+    public async Task An_open_while_the_last_lease_closes_its_engine_waits_and_gets_a_new_storage()
+    {
+        FaultFileSystem fs = Database(LockScope.Process);
+        StorageLease last = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        var engine = new SlowEngine();
+        await last.Storage.GetEngineAsync(_ => new ValueTask<SlowEngine>(engine), None);
+
+        Task close = last.DisposeAsync().AsTask();
+        Task<StorageLease> open = DatabaseStorage.OpenAsync(fs, "db", Writable, None).AsTask();
+        await Task.Delay(20);
+        Assert.False(close.IsCompleted);
+        Assert.False(open.IsCompleted);
+
+        engine.Closed.SetResult();
+        await close;
+        await using StorageLease reopened = await open;
+        Assert.NotSame(last.Storage, reopened.Storage);
+    }
+
+    private sealed class SlowEngine : IAsyncDisposable
+    {
+        public TaskCompletionSource Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask DisposeAsync() => new(Closed.Task);
     }
 
     [Fact]
@@ -164,8 +191,8 @@ public sealed class DatabaseStorageTests
         DatabaseConnectionException error = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
             await DatabaseStorage.OpenAsync(fs, "db", Writable, None)
         );
-        readOnly.Dispose();
-        using StorageLease writable = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await readOnly.DisposeAsync();
+        await using StorageLease writable = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
 
         Assert.False(error.IsTransient);
         Assert.Contains("read-only in this process", error.Message, StringComparison.Ordinal);
@@ -177,7 +204,7 @@ public sealed class DatabaseStorageTests
     public async Task The_checks_pass_while_nothing_else_touched_the_file(bool perProcess)
     {
         FaultFileSystem fs = Database(Scope(perProcess));
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
 
         await lease.Storage.EnsureLocksAsync(None);
         await lease.Storage.EnsureLocksAsync(None);
@@ -205,12 +232,12 @@ public sealed class DatabaseStorageTests
         Assert.False(error.IsTransient);
         Assert.Contains("changed by another process", error.Message, StringComparison.Ordinal);
         Assert.Equal(error.Message, again.Message);
-        first.Dispose();
+        await first.DisposeAsync();
         await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
             await DatabaseStorage.OpenAsync(fs, "db", ReadOnly, None)
         );
-        second.Dispose();
-        using StorageLease reopened = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await second.DisposeAsync();
+        await using StorageLease reopened = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
         await reopened.Storage.EnsureLocksAsync(None);
     }
 
@@ -218,7 +245,7 @@ public sealed class DatabaseStorageTests
     public async Task A_lock_another_process_took_after_the_drop_marks_the_storage_lost()
     {
         FaultFileSystem fs = Database(LockScope.Process);
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
         fs.DropLocks("db");
         using IDisposable reader = fs.HoldExternalLock("db", Shared, 510, shared: true);
 
@@ -235,7 +262,7 @@ public sealed class DatabaseStorageTests
     public async Task Per_handle_locks_survive_another_handle_closing()
     {
         FaultFileSystem fs = Database(LockScope.Handle);
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
 
         (await fs.OpenAsync("db", SqliteOpenMode.ReadOnly, None)).Dispose();
 
@@ -253,7 +280,7 @@ public sealed class DatabaseStorageTests
         DatabaseConnectionException error = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
             await DatabaseStorage.OpenAsync(fs, "db", Writable, None)
         );
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
 
         Assert.True(error.IsTransient);
     }
@@ -267,7 +294,7 @@ public sealed class DatabaseStorageTests
         DatabaseConnectionException error = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
             await DatabaseStorage.OpenAsync(fs, "db", Writable, None)
         );
-        using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
 
         Assert.False(error.IsTransient);
         Assert.IsType<IOException>(error.InnerException);

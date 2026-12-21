@@ -20,7 +20,7 @@ public sealed class LockBytePageTests
         var fs = new FaultFileSystem();
         fs.AddFile("db", []);
         var options = new SqliteEngineOptions { NewPageSize = PageSize, LockOffset = (LockPage - 1) * PageSize };
-        using SqliteDatabase db = await OpenAsync(fs, options);
+        await using SqliteDatabase db = await OpenAsync(fs, options);
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
         {
@@ -64,7 +64,7 @@ public sealed class LockBytePageTests
             );
             Assert.True(created.ExitCode == 0, created.Error);
 
-            using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None))
+            await using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None))
             {
                 await using WriteTransaction tx = await db.BeginWriteAsync(None);
                 uint before = tx.PageCount;

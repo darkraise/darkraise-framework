@@ -22,7 +22,7 @@ public sealed class RetryTests
     public async Task A_journal_open_retries_a_sharing_violation()
     {
         FaultFileSystem fs = Retrying();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         fs.Fail(fs.Operations, FaultKind.SharingViolation, repeat: 3);
 
@@ -40,7 +40,7 @@ public sealed class RetryTests
     public async Task Spent_retries_fail_the_change()
     {
         FaultFileSystem fs = Retrying();
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         fs.Fail(fs.Operations, FaultKind.SharingViolation, repeat: SqliteFileSystem.TransientRetries + 1);
 
@@ -57,7 +57,7 @@ public sealed class RetryTests
         int delete;
         {
             FaultFileSystem dry = Retrying();
-            using SqliteDatabase db = await OpenAsync(dry, Options(JournalMode.Delete));
+            await using SqliteDatabase db = await OpenAsync(dry, Options(JournalMode.Delete));
             await using WriteTransaction tx = await db.BeginWriteAsync(None);
             await MarkAsync(tx, 2, 0x22);
             await tx.CommitAsync(None);
@@ -66,7 +66,7 @@ public sealed class RetryTests
         var warnings = new List<string>();
         FaultFileSystem fs = Retrying();
         fs.Fail(delete, FaultKind.SharingViolation, repeat: SqliteFileSystem.TransientRetries + 1);
-        using SqliteDatabase engine = await OpenAsync(fs, Options(JournalMode.Delete) with { Warning = warnings.Add });
+        await using SqliteDatabase engine = await OpenAsync(fs, Options(JournalMode.Delete) with { Warning = warnings.Add });
 
         await using (WriteTransaction tx = await engine.BeginWriteAsync(None))
         {

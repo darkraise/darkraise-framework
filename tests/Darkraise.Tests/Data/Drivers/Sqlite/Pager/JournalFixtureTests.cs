@@ -24,7 +24,7 @@ public sealed class JournalFixtureTests
         FaultFileSystem fs = SqliteFixtures.FileSystem(name);
         byte[] original = SqliteFixtures.Bytes(name);
 
-        using (SqliteDatabase db = await OpenAsync(fs))
+        await using (SqliteDatabase db = await OpenAsync(fs))
         {
             Assert.False(await RollbackJournal.IsHotAsync(fs, "db-journal", None));
             var report = await IntegrityCheck.RunAsync(db.Engine.Store, SqliteFixtures.Shapes(name), None);
@@ -40,7 +40,7 @@ public sealed class JournalFixtureTests
     public async Task A_cold_journal_costs_no_write_at_open(string name)
     {
         FaultFileSystem fs = SqliteFixtures.FileSystem(name);
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         Assert.Equal(Cold.Contains(name), fs.Trace.Count == 0);
     }
 
@@ -61,7 +61,7 @@ public sealed class JournalFixtureTests
         fs.AddFile("db-journal", SqliteFixtures.Bytes("super-journal-present.db-journal"));
         fs.AddFile("super-journal-present.db-super", []);
 
-        using (await OpenAsync(fs)) { }
+        await using (await OpenAsync(fs)) { }
 
         Assert.Equal(SqliteFixtures.Bytes("super-journal-present.db"), fs.ReadFile("db"));
     }

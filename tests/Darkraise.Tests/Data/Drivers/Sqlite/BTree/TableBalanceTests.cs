@@ -21,7 +21,7 @@ public sealed class TableBalanceTests
     public async Task Appended_rows_split_leaves_and_interior_pages(string fixture, int rows)
     {
         FaultFileSystem fs = Fixture(fixture);
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         var expected = new List<List<string>>();
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -38,7 +38,7 @@ public sealed class TableBalanceTests
             await tx.CommitAsync(None);
         }
 
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         Assert.Equal(expected, await ReadAsync(reopened.Store, EmptyRoot));
         await AssertSoundAsync(reopened.Store, fixture);
         Assert.True(await DepthAsync(reopened.Store, EmptyRoot) >= 2);
@@ -51,7 +51,7 @@ public sealed class TableBalanceTests
     public async Task Rows_in_random_order_and_sizes_with_overflow_and_replacements_read_back(string fixture, int seed)
     {
         FaultFileSystem fs = Fixture(fixture);
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         var random = new Random(seed);
         var rows = new SortedDictionary<long, string>();
 
@@ -72,7 +72,7 @@ public sealed class TableBalanceTests
             await tx.CommitAsync(None);
         }
 
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         Assert.Equal([.. rows.Select(r => Expected(r.Key, r.Value))], await ReadAsync(reopened.Store, EmptyRoot));
         await AssertSoundAsync(reopened.Store, fixture);
     }
@@ -83,7 +83,7 @@ public sealed class TableBalanceTests
     public async Task A_tree_rooted_on_page_1_grows_below_the_database_header()
     {
         FaultFileSystem fs = Fixture("empty.db");
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         var expected = new List<List<string>>();
 
         await using (WriteTransaction tx = await db.BeginWriteAsync(None))
@@ -100,7 +100,7 @@ public sealed class TableBalanceTests
             await tx.CommitAsync(None);
         }
 
-        using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
+        await using SqliteFixtures.Opened reopened = await SqliteFixtures.OpenAsync(fs.ReadFile("db")!);
         Assert.Equal(400, (await ReadAsync(reopened.Store, 1)).Count);
         await AssertSoundAsync(reopened.Store, "empty.db");
         Assert.True(await DepthAsync(reopened.Store, 1) >= 2);
@@ -110,7 +110,7 @@ public sealed class TableBalanceTests
     public async Task Rows_inserted_between_the_rows_of_a_full_tree_read_back()
     {
         FaultFileSystem fs = Fixture("page-512.db");
-        using SqliteDatabase db = await OpenAsync(fs);
+        await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
         BTreeCursor cursor = await BTreeCursor.OpenAsync(tx, EmptyRoot, None);
         for (long rowid = 0; rowid < 1_000; rowid += 2)

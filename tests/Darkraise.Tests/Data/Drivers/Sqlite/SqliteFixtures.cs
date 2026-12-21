@@ -73,7 +73,7 @@ internal static class SqliteFixtures
         }
         catch
         {
-            lease.Dispose();
+            await lease.DisposeAsync();
             throw;
         }
     }
@@ -200,10 +200,10 @@ internal static class SqliteFixtures
     public static void WriteUInt32(byte[] image, int offset, uint value) =>
         BinaryPrimitives.WriteUInt32BigEndian(image.AsSpan(offset), value);
 
-    public sealed class Opened(IDisposable owner, PageStore store) : IDisposable
+    public sealed class Opened(IAsyncDisposable owner, PageStore store) : IAsyncDisposable
     {
         public PageStore Store { get; } = store;
 
-        public void Dispose() => owner.Dispose();
+        public ValueTask DisposeAsync() => owner.DisposeAsync();
     }
 }

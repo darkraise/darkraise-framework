@@ -30,7 +30,7 @@ public sealed class NativeLockTests : IDisposable
         Locking();
         ReferenceSqlite.Create(_path);
 
-        using (await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, Writable, None))
+        await using (await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, Writable, None))
         {
             Assert.True(ReferenceSqlite.Run(_path, "SELECT count(*) FROM t;").IsLocked);
             Assert.True(ReferenceSqlite.Run(_path, "INSERT INTO t VALUES (2);").IsLocked);
@@ -79,7 +79,7 @@ public sealed class NativeLockTests : IDisposable
         ReferenceSqlite.Held reader = ReferenceSqlite.Hold(_path, "BEGIN; SELECT count(*) FROM t;");
         _ = Task.Delay(300).ContinueWith(_ => reader.Dispose(), TaskScheduler.Default);
 
-        using StorageLease lease = await DatabaseStorage.OpenAsync(
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(
             OsFileSystem.Instance,
             _path,
             Writable with
@@ -109,7 +109,7 @@ public sealed class NativeLockTests : IDisposable
             return;
         }
 
-        using StorageLease lease = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, ReadOnly, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, ReadOnly, None);
         Assert.True(lease.IsReadOnly);
         Assert.Equal("1", ReferenceSqlite.Run(_path, "SELECT count(*) FROM t;").Output);
         Assert.True(ReferenceSqlite.Run(_path, "INSERT INTO t VALUES (2);").IsLocked);
@@ -121,7 +121,7 @@ public sealed class NativeLockTests : IDisposable
         Locking();
         ReferenceSqlite.Create(_path);
 
-        using StorageLease lease = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, ReadOnly, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, ReadOnly, None);
 
         Assert.True(ReferenceSqlite.Run(_path, "INSERT INTO t VALUES (2);").IsLocked);
     }
@@ -145,8 +145,8 @@ public sealed class NativeLockTests : IDisposable
         );
         Assert.False(error.IsTransient);
         await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await lease.Storage.EnsureLocksAsync(None));
-        lease.Dispose();
-        using StorageLease reopened = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, Writable, None);
+        await lease.DisposeAsync();
+        await using StorageLease reopened = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, Writable, None);
         await reopened.Storage.EnsureLocksAsync(None);
     }
 
@@ -156,7 +156,7 @@ public sealed class NativeLockTests : IDisposable
         Locking();
         Assert.SkipUnless(OsFileSystem.Instance.LockScope == LockScope.Handle, "per-handle locks only");
         ReferenceSqlite.Create(_path);
-        using StorageLease lease = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, Writable, None);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, Writable, None);
 
         File.Copy(_path, _path + ".copy");
 
