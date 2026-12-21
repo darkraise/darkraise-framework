@@ -1,5 +1,7 @@
 using Darkraise.Scripting;
+using Darkraise.Scripting.Compiling;
 using Darkraise.Scripting.Parsing;
+using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -19,6 +21,57 @@ internal static class ScriptingChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Scripting/Parsing", "Scripts parse with scopes, early errors, positions and the nesting cap", Parse));
+        checks.Add(new("Scripting/Compiling", "Scripts compile to bytecode with registers, environments and globals", Compile));
+        checks.Add(new("Scripting/Runtime", "Scripts run: closures, prototypes, exceptions, for-in and the deadline", Run));
+    }
+
+    private static void Compile(CheckContext context)
+    {
+        ParseResult parsed = ScriptParser.Parse(
+            "var a = 1; let b = 2; function f(x) { let y = x; return () => y + a; } { let c = 3; }"
+        );
+        ProgramCode program = Compiler.Compile(parsed.Program!, new ScriptSource("x"));
+        context.Require(program.VarNames.SequenceEqual(["a"]), $"var names [{string.Join(", ", program.VarNames)}]");
+        context.Require(program.LexicalNames is [("b", false)], "the program's let binding is not global lexical");
+        FunctionTemplate f = program.Functions.Single().Function;
+        context.Require(f.Environments.Length == 1, $"f pushes {f.Environments.Length} environments, not 1 for y");
+        context.Require(f.ParameterCount == 1 && f.Functions.Length == 1, "f's parameter or arrow is missing");
+        context.Require(program.Code.Environments.Length == 0, "the block's uncaptured binding went into an environment");
+    }
+
+    private static void Run(CheckContext context)
+    {
+        var lines = new List<string>();
+        var engine = new ScriptEngine(new ScriptEngineOptions { Console = (_, text) => lines.Add(text) });
+        ScriptResult result = engine.Evaluate(
+            """
+            function Counter(start) { this.n = start; }
+            Counter.prototype.next = function () { return ++this.n; };
+            const fns = [];
+            for (let i = 0; i < 3; i++) fns[i] = () => i;
+            let keys = '';
+            for (const k in { b: 1, 2: 0, a: 1 }) keys += k;
+            let order = '';
+            try { try { null.x; } finally { order += 'f'; } } catch (e) { order += e.name; }
+            console.log(new Counter(4).next(), fns[2](), keys, order, `t${1 + 1}`, 0.1 + 0.2, 2 ** 31 | 0);
+            """
+        );
+        context.Require(result.Succeeded, $"the script failed: {result.Error}");
+        context.Require(
+            lines is ["5 2 2ba fTypeError t2 0.30000000000000004 -2147483648"],
+            $"it printed [{string.Join(" / ", lines)}]"
+        );
+
+        ScriptError? error = engine.Evaluate("let o;\no.p").Error;
+        context.Require(
+            error is { Kind: ScriptErrorKind.Exception, Name: "TypeError", Line: 2, Column: 3 },
+            $"the read gave {error}"
+        );
+
+        TimeSpan now = TimeSpan.Zero;
+        var timed = new ScriptEngine(new ScriptEngineOptions { Clock = () => now += TimeSpan.FromMilliseconds(400) });
+        ScriptError? timeout = timed.Evaluate("for (;;) {}").Error;
+        context.Require(timeout?.Kind == ScriptErrorKind.Timeout, $"the endless loop gave {timeout}");
     }
 
     private static void Parse(CheckContext context)

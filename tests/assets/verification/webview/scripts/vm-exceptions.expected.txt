@@ -1,0 +1,26 @@
+tcf
+finally runs
+try
+finally
+22
+inner finally; outer catch TypeError inner
+swallowed
+7
+string text
+TypeError Cannot read properties of null (reading 'x')
+TypeError Cannot set properties of undefined (setting 'x')
+ReferenceError notDefined is not defined
+TypeError o.f is not a function
+TypeError (void 0) is not a function
+TypeError
+TypeError Assignment to constant variable.
+sloppy creates 1
+ReferenceError alsoUndeclared is not defined
+TypeError
+TypeError
+RangeError range true true true called
+true RangeError: range Error: m Error
+root true true false
+SyntaxError deep
+301
+uncaught: RangeError

@@ -1,0 +1,200 @@
+using Darkraise.Scripting.Compiling;
+
+namespace Darkraise.Scripting.Runtime;
+
+/// <summary>
+/// One global environment: the intrinsic objects, the global object, the global lexical bindings shared by every
+/// script, the well-known symbols, and the interpreter that runs code in it.
+/// </summary>
+internal sealed partial class Realm
+{
+    // Strings longer than 2^26 code units are refused (D10).
+    public const int MaxStringLength = 1 << 26;
+
+    private readonly Dictionary<string, GlobalLexical> _lexicals = new(StringComparer.Ordinal);
+    private readonly JsObject[] _errorPrototypes = new JsObject[Enum.GetValues<ErrorType>().Length];
+
+    public Realm(ScriptLimits limits, Func<TimeSpan> clock, Action<ScriptConsoleLevel, string>? console)
+    {
+        Limits = limits;
+        Clock = clock;
+        Console = console;
+        ObjectPrototype = new JsObject(null);
+        FunctionPrototype = new NativeFunction(this, ObjectPrototype);
+        ArrayPrototype = new JsArray(ObjectPrototype);
+        StringPrototype = new JsPrimitiveObject(ObjectPrototype, "");
+        NumberPrototype = new JsPrimitiveObject(ObjectPrototype, 0);
+        BooleanPrototype = new JsPrimitiveObject(ObjectPrototype, false);
+        SymbolPrototype = new JsObject(ObjectPrototype);
+        GlobalObject = new JsObject(ObjectPrototype);
+        Interpreter = new Interpreter(this);
+        AddIntrinsics();
+    }
+
+    public ScriptLimits Limits { get; }
+
+    public Func<TimeSpan> Clock { get; }
+
+    public Action<ScriptConsoleLevel, string>? Console { get; }
+
+    public Interpreter Interpreter { get; }
+
+    public JsObject ObjectPrototype { get; }
+
+    public JsObject FunctionPrototype { get; }
+
+    public JsObject ArrayPrototype { get; }
+
+    public JsObject StringPrototype { get; }
+
+    public JsObject NumberPrototype { get; }
+
+    public JsObject BooleanPrototype { get; }
+
+    public JsObject SymbolPrototype { get; }
+
+    public JsObject GlobalObject { get; }
+
+    public JsSymbol SymbolIterator { get; } = new("Symbol.iterator");
+
+    public JsSymbol SymbolToPrimitive { get; } = new("Symbol.toPrimitive");
+
+    public JsSymbol SymbolHasInstance { get; } = new("Symbol.hasInstance");
+
+    public JsSymbol SymbolToStringTag { get; } = new("Symbol.toStringTag");
+
+    public JsObject ErrorPrototype(ErrorType type) => _errorPrototypes[(int)type];
+
+    // Errors.
+
+    public JsError CreateError(ErrorType type, string message, SourcePosition position)
+    {
+        var error = new JsError(ErrorPrototype(type)) { Position = position };
+        error.Add("message", message, PropertyFlags.Hidden);
+        return error;
+    }
+
+    // Makes the error object of a pending exception, placed where the interpreter is.
+    public JsValue Materialize(JsException exception)
+    {
+        if (exception.IsPending)
+        {
+            SourcePosition position = Interpreter.CurrentPosition;
+            exception.Materialize(CreateError(exception.PendingType, exception.Message, position).AsValue());
+            if (!exception.Position.IsKnown)
+                exception.Position = position;
+        }
+        return exception.Value;
+    }
+
+    // Global bindings.
+
+    private sealed class GlobalLexical(bool isConst)
+    {
+        public JsValue Value = JsValue.Empty;
+        public readonly bool IsConst = isConst;
+    }
+
+    // GlobalDeclarationInstantiation: refuses a name declared twice across scripts, then makes the bindings.
+    public void DeclareGlobals(ProgramCode program)
+    {
+        foreach ((string name, _) in program.LexicalNames)
+        {
+            if (_lexicals.ContainsKey(name))
+                throw JsException.Syntax($"Identifier '{name}' has already been declared");
+            if (GlobalObject.TryGetOwnProperty(name, out PropertyDescriptor existing) && !existing.Configurable)
+                throw JsException.Syntax($"Identifier '{name}' has already been declared");
+        }
+        foreach (string name in program.VarNames.Concat(program.Functions.Select(f => f.Name)))
+        {
+            if (_lexicals.ContainsKey(name))
+                throw JsException.Syntax($"Identifier '{name}' has already been declared");
+        }
+        foreach ((string name, bool isConst) in program.LexicalNames)
+            _lexicals[name] = new GlobalLexical(isConst);
+        foreach ((string name, FunctionTemplate template) in program.Functions)
+        {
+            var function = new ScriptFunction(this, template, null);
+            if (!GlobalObject.TryGetOwnProperty(name, out PropertyDescriptor existing) || existing.Configurable)
+            {
+                GlobalObject.DefineOwnProperty(
+                    name,
+                    PropertyDescriptor.Data(function.AsValue(), PropertyFlags.Writable | PropertyFlags.Enumerable)
+                );
+            }
+            else
+                GlobalObject.Set(name, function.AsValue(), GlobalObject.AsValue());
+        }
+        foreach (string name in program.VarNames)
+        {
+            if (!GlobalObject.HasOwnProperty(name))
+            {
+                GlobalObject.DefineOwnProperty(
+                    name,
+                    PropertyDescriptor.Data(JsValue.Undefined, PropertyFlags.Writable | PropertyFlags.Enumerable)
+                );
+            }
+        }
+    }
+
+    public JsValue GetGlobal(string name)
+    {
+        if (_lexicals.TryGetValue(name, out GlobalLexical? lexical))
+            return lexical.Value.IsEmpty ? throw DeadZone(name) : lexical.Value;
+        if (GlobalObject.TryGetOwnProperty(name, out PropertyDescriptor own) && !own.IsAccessor)
+            return own.Value;
+        if (!GlobalObject.HasProperty(name))
+            throw JsException.Reference($"{name} is not defined");
+        return GlobalObject.Get(name);
+    }
+
+    public string TypeofGlobal(string name)
+    {
+        if (_lexicals.TryGetValue(name, out GlobalLexical? lexical))
+            return lexical.Value.IsEmpty ? throw DeadZone(name) : Operations.TypeOf(lexical.Value);
+        return GlobalObject.HasProperty(name) ? Operations.TypeOf(GlobalObject.Get(name)) : "undefined";
+    }
+
+    public void SetGlobal(string name, JsValue value, bool strict)
+    {
+        if (_lexicals.TryGetValue(name, out GlobalLexical? lexical))
+        {
+            if (lexical.Value.IsEmpty)
+                throw DeadZone(name);
+            if (lexical.IsConst)
+                throw JsException.Type("Assignment to constant variable.");
+            lexical.Value = value;
+            return;
+        }
+        if (strict && !GlobalObject.HasProperty(name))
+            throw JsException.Reference($"{name} is not defined");
+        if (!GlobalObject.Set(name, value, GlobalObject.AsValue()) && strict)
+            throw JsException.Type($"Cannot assign to read only property '{name}' of object '#<Object>'");
+    }
+
+    public void InitializeGlobalLexical(string name, JsValue value) => _lexicals[name].Value = value;
+
+    public bool DeleteGlobal(string name) => !_lexicals.ContainsKey(name) && GlobalObject.Delete(name);
+
+    public static JsException DeadZone(string name) => JsException.Reference($"Cannot access '{name}' before initialization");
+
+    // Microtasks: promise jobs, run in order after each task.
+
+    public Queue<Action> Microtasks { get; } = new();
+
+    public JsValue DrainMicrotasks()
+    {
+        while (Microtasks.TryDequeue(out Action? job))
+            job();
+        return JsValue.Undefined;
+    }
+
+    // Helpers for built-ins.
+
+    public NativeFunction Method(JsObject target, string name, int length, NativeCall call)
+    {
+        var function = new NativeFunction(this, name, length, call);
+        target.Add(name, function.AsValue(), PropertyFlags.Hidden);
+        return function;
+    }
+}

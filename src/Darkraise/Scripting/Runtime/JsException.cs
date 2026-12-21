@@ -1,0 +1,101 @@
+namespace Darkraise.Scripting.Runtime;
+
+internal enum ErrorType
+{
+    Error,
+    TypeError,
+    RangeError,
+    ReferenceError,
+    SyntaxError,
+    EvalError,
+    UriError,
+}
+
+/// <summary>
+/// A JavaScript exception in flight. Code without a realm at hand throws a pending one (a type and a message); the
+/// interpreter makes the error object, with the place it was thrown, when it catches it.
+/// </summary>
+internal sealed class JsException : Exception
+{
+    private JsValue _value;
+
+    public JsException(JsValue value)
+        : base("A script threw a value.") => _value = value;
+
+    private JsException(ErrorType type, string message)
+        : base(message)
+    {
+        PendingType = type;
+        IsPending = true;
+    }
+
+    public bool IsPending { get; private set; }
+
+    public ErrorType PendingType { get; }
+
+    // Where the exception was thrown, set by the interpreter frame it first passes.
+    public SourcePosition Position { get; set; }
+
+    public JsValue Value => IsPending ? throw new InvalidOperationException("The error object is not made yet.") : _value;
+
+    public static JsException Type(string message) => new(ErrorType.TypeError, message);
+
+    public static JsException Range(string message) => new(ErrorType.RangeError, message);
+
+    public static JsException Reference(string message) => new(ErrorType.ReferenceError, message);
+
+    public static JsException Syntax(string message) => new(ErrorType.SyntaxError, message);
+
+    public void Materialize(JsValue value)
+    {
+        _value = value;
+        IsPending = false;
+    }
+}
+
+/// <summary>
+/// Thrown when a task passes its deadline: no <c>catch</c> or <c>finally</c> of the script sees it, and the engine ends
+/// the task and reports it.
+/// </summary>
+internal sealed class ScriptDeadlineException(SourcePosition position) : Exception("The script ran past its deadline.")
+{
+    // Where the script was when its time ran out.
+    public SourcePosition Position { get; } = position;
+}
+
+/// <summary>A script's source with its line starts, to turn an offset into a 1-based line and column.</summary>
+internal sealed class ScriptSource(string text)
+{
+    private int[]? _lineStarts;
+
+    public string Text { get; } = text;
+
+    public (int Line, int Column) Locate(int offset)
+    {
+        _lineStarts ??= LineStarts(Text);
+        int line = Array.BinarySearch(_lineStarts, offset);
+        if (line < 0)
+            line = ~line - 1;
+        return (line + 1, offset - _lineStarts[line] + 1);
+    }
+
+    private static int[] LineStarts(string text)
+    {
+        var starts = new List<int> { 0 };
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+                continue;
+            if (c is '\n' or '\r' or '\u2028' or '\u2029')
+                starts.Add(i + 1);
+        }
+        return [.. starts];
+    }
+}
+
+/// <summary>An offset in a script's source.</summary>
+internal readonly record struct SourcePosition(ScriptSource? Source, int Offset)
+{
+    public bool IsKnown => Source is not null;
+}

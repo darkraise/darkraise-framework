@@ -1,0 +1,109 @@
+namespace Darkraise.Scripting.Compiling;
+
+/// <summary>
+/// Builds a function's instruction stream: operands, jump labels, the operand stack's depth (to size the frame) and the
+/// source position of each instruction.
+/// </summary>
+internal sealed class Emitter
+{
+    private readonly List<int> _code = [];
+    private readonly List<int> _positionPcs = [];
+    private readonly List<int> _positionOffsets = [];
+    private int _position = -1;
+
+    public int Depth { get; set; }
+
+    public int MaxDepth { get; private set; }
+
+    public int Pc => _code.Count;
+
+    public sealed class Label
+    {
+        public int Target = -1;
+        public int Depth = -1;
+        public readonly List<int> Patches = [];
+    }
+
+    // The source offset of the instructions that follow.
+    public void At(int offset)
+    {
+        if (offset == _position)
+            return;
+        _position = offset;
+        if (_positionPcs.Count > 0 && _positionPcs[^1] == _code.Count)
+        {
+            _positionOffsets[^1] = offset;
+            return;
+        }
+        _positionPcs.Add(_code.Count);
+        _positionOffsets.Add(offset);
+    }
+
+    public void Emit(OpCode op, int stackDelta)
+    {
+        _code.Add((int)op);
+        Adjust(stackDelta);
+    }
+
+    public void Emit(OpCode op, int stackDelta, int a)
+    {
+        _code.Add((int)op);
+        _code.Add(a);
+        Adjust(stackDelta);
+    }
+
+    public void Emit(OpCode op, int stackDelta, int a, int b)
+    {
+        _code.Add((int)op);
+        _code.Add(a);
+        _code.Add(b);
+        Adjust(stackDelta);
+    }
+
+    public void Emit(OpCode op, int stackDelta, int a, int b, int c)
+    {
+        _code.Add((int)op);
+        _code.Add(a);
+        _code.Add(b);
+        _code.Add(c);
+        Adjust(stackDelta);
+    }
+
+    // A jump instruction whose first operand is the label; the depth after the instruction is the label's.
+    public void Jump(OpCode op, int stackDelta, Label label, int jumpDepthDelta = 0, params ReadOnlySpan<int> more)
+    {
+        _code.Add((int)op);
+        label.Patches.Add(_code.Count);
+        _code.Add(label.Target);
+        foreach (int operand in more)
+            _code.Add(operand);
+        int jumpDepth = Depth + jumpDepthDelta;
+        if (label.Depth < 0)
+            label.Depth = jumpDepth;
+        Adjust(stackDelta);
+    }
+
+    public void Mark(Label label)
+    {
+        label.Target = _code.Count;
+        foreach (int patch in label.Patches)
+            _code[patch] = label.Target;
+        if (label.Depth >= 0)
+            Depth = label.Depth;
+        else
+            label.Depth = Depth;
+    }
+
+    public int[] ToCode() => [.. _code];
+
+    public int[] PositionPcs => [.. _positionPcs];
+
+    public int[] PositionOffsets => [.. _positionOffsets];
+
+    private void Adjust(int delta)
+    {
+        Depth += delta;
+        if (Depth > MaxDepth)
+            MaxDepth = Depth;
+    }
+}

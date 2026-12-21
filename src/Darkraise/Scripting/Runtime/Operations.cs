@@ -1,0 +1,361 @@
+namespace Darkraise.Scripting.Runtime;
+
+/// <summary>The abstract operations of ECMAScript the interpreter and built-ins share: conversions, comparison, operators.</summary>
+internal static class Operations
+{
+    // Type conversion.
+
+    public static bool ToBoolean(JsValue value) =>
+        value.Tag switch
+        {
+            JsTag.Boolean => value.Number != 0,
+            JsTag.Number => !(value.Number == 0 || double.IsNaN(value.Number)),
+            JsTag.String => value.AsStringUnchecked.Length != 0,
+            JsTag.Symbol or JsTag.Object => true,
+            _ => false,
+        };
+
+    public static double ToNumber(Realm realm, JsValue value) =>
+        value.Tag switch
+        {
+            JsTag.Number => value.Number,
+            JsTag.Boolean => value.Number,
+            JsTag.String => NumberFormatter.Parse(value.AsStringUnchecked),
+            JsTag.Null => 0,
+            JsTag.Symbol => throw JsException.Type("Cannot convert a Symbol value to a number"),
+            JsTag.Object => ToNumber(realm, ToPrimitive(realm, value, PreferredType.Number)),
+            _ => double.NaN,
+        };
+
+    public static string ToString(Realm realm, JsValue value) =>
+        value.Tag switch
+        {
+            JsTag.String => value.AsStringUnchecked,
+            JsTag.Number => NumberFormatter.ToString(value.Number),
+            JsTag.Boolean => value.Number != 0 ? "true" : "false",
+            JsTag.Null => "null",
+            JsTag.Symbol => throw JsException.Type("Cannot convert a Symbol value to a string"),
+            JsTag.Object => ToString(realm, ToPrimitive(realm, value, PreferredType.String)),
+            _ => "undefined",
+        };
+
+    public static PropertyKey ToPropertyKey(Realm realm, JsValue value)
+    {
+        switch (value.Tag)
+        {
+            case JsTag.String:
+                return new PropertyKey(value.AsStringUnchecked);
+            case JsTag.Symbol:
+                return new PropertyKey((JsSymbol)value.Ref!);
+            case JsTag.Number:
+                double number = value.Number;
+                if (number >= 0 && number < uint.MaxValue && number == (uint)number)
+                    return new PropertyKey(NumberFormatter.ToString((uint)number));
+                return new PropertyKey(NumberFormatter.ToString(number));
+            case JsTag.Object:
+                return ToPropertyKey(realm, ToPrimitive(realm, value, PreferredType.String));
+            default:
+                return new PropertyKey(ToString(realm, value));
+        }
+    }
+
+    public static JsObject ToObject(Realm realm, JsValue value)
+    {
+        switch (value.Tag)
+        {
+            case JsTag.Object:
+                return value.AsObject;
+            case JsTag.Undefined or JsTag.Null:
+                throw JsException.Type($"Cannot convert undefined or null to object");
+            case JsTag.String:
+                return new JsPrimitiveObject(realm.StringPrototype, value);
+            case JsTag.Number:
+                return new JsPrimitiveObject(realm.NumberPrototype, value);
+            case JsTag.Boolean:
+                return new JsPrimitiveObject(realm.BooleanPrototype, value);
+            default:
+                return new JsPrimitiveObject(realm.SymbolPrototype, value);
+        }
+    }
+
+    public enum PreferredType
+    {
+        Default,
+        Number,
+        String,
+    }
+
+    public static JsValue ToPrimitive(Realm realm, JsValue value, PreferredType hint = PreferredType.Default)
+    {
+        if (value.Tag != JsTag.Object)
+            return value;
+        JsObject obj = value.AsObject;
+        JsValue exotic = obj.Get(realm.SymbolToPrimitive, value);
+        if (!exotic.IsNullish)
+        {
+            if (exotic.ObjectOrNull is not JsFunction function)
+                throw JsException.Type("Symbol.toPrimitive is not a function");
+            string hintName = hint switch
+            {
+                PreferredType.Number => "number",
+                PreferredType.String => "string",
+                _ => "default",
+            };
+            JsValue result = function.Call(value, [hintName]);
+            if (result.IsObject)
+                throw JsException.Type("Cannot convert object to primitive value");
+            return result;
+        }
+        string first = hint == PreferredType.String ? "toString" : "valueOf";
+        string second = hint == PreferredType.String ? "valueOf" : "toString";
+        foreach (string name in (ReadOnlySpan<string>)[first, second])
+        {
+            if (obj.Get(name, value).ObjectOrNull is JsFunction method)
+            {
+                JsValue result = method.Call(value, []);
+                if (!result.IsObject)
+                    return result;
+            }
+        }
+        throw JsException.Type("Cannot convert object to primitive value");
+    }
+
+    public static int ToInt32(double value)
+    {
+        if (value is >= int.MinValue and <= int.MaxValue)
+            return (int)value;
+        if (!double.IsFinite(value))
+            return 0;
+        double truncated = Math.Truncate(value) % 4294967296.0;
+        if (truncated < 0)
+            truncated += 4294967296.0;
+        return (int)(uint)truncated;
+    }
+
+    public static uint ToUint32(double value) => (uint)ToInt32(value);
+
+    public static double ToIntegerOrInfinity(double value) =>
+        double.IsNaN(value) ? 0
+        : double.IsInfinity(value) ? value
+        : Math.Truncate(value) + 0.0;
+
+    // Equality.
+
+    public static bool StrictEquals(JsValue a, JsValue b)
+    {
+        if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
+            return a.Number == b.Number;
+        if (a.Tag != b.Tag)
+            return false;
+        return a.Tag switch
+        {
+            JsTag.Boolean => a.Number == b.Number,
+            JsTag.String => string.Equals(a.AsStringUnchecked, b.AsStringUnchecked, StringComparison.Ordinal),
+            JsTag.Symbol or JsTag.Object => ReferenceEquals(a.Ref, b.Ref),
+            _ => true,
+        };
+    }
+
+    public static bool LooseEquals(Realm realm, JsValue a, JsValue b)
+    {
+        while (true)
+        {
+            if (a.Tag == b.Tag)
+                return StrictEquals(a, b);
+            if (a.IsNullish && b.IsNullish)
+                return true;
+            if (a.IsNullish || b.IsNullish)
+                return false;
+            switch (a.Tag, b.Tag)
+            {
+                case (JsTag.Number, JsTag.String):
+                    return a.Number == NumberFormatter.Parse(b.AsStringUnchecked);
+                case (JsTag.String, JsTag.Number):
+                    return NumberFormatter.Parse(a.AsStringUnchecked) == b.Number;
+            }
+            if (a.Tag == JsTag.Boolean)
+            {
+                a = a.Number;
+                continue;
+            }
+            if (b.Tag == JsTag.Boolean)
+            {
+                b = b.Number;
+                continue;
+            }
+            if (a.Tag == JsTag.Object && b.Tag is JsTag.Number or JsTag.String or JsTag.Symbol)
+            {
+                a = ToPrimitive(realm, a);
+                continue;
+            }
+            if (b.Tag == JsTag.Object && a.Tag is JsTag.Number or JsTag.String or JsTag.Symbol)
+            {
+                b = ToPrimitive(realm, b);
+                continue;
+            }
+            return false;
+        }
+    }
+
+    public static bool SameValue(JsValue a, JsValue b) => a.Equals(b);
+
+    public static bool SameValueZero(JsValue a, JsValue b) =>
+        a.Tag == JsTag.Number && b.Tag == JsTag.Number
+            ? a.Number == b.Number || (double.IsNaN(a.Number) && double.IsNaN(b.Number))
+            : StrictEquals(a, b);
+
+    // Operators.
+
+    public static JsValue Add(Realm realm, JsValue a, JsValue b)
+    {
+        if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
+            return a.Number + b.Number;
+        if (a.Tag == JsTag.String && b.Tag == JsTag.String)
+            return Concat(a.AsStringUnchecked, b.AsStringUnchecked);
+        a = ToPrimitive(realm, a);
+        b = ToPrimitive(realm, b);
+        if (a.Tag == JsTag.String || b.Tag == JsTag.String)
+            return Concat(ToString(realm, a), ToString(realm, b));
+        return ToNumber(realm, a) + ToNumber(realm, b);
+    }
+
+    public static string Concat(string a, string b)
+    {
+        if ((long)a.Length + b.Length > Realm.MaxStringLength)
+            throw JsException.Range("Invalid string length");
+        return string.Concat(a, b);
+    }
+
+    public static double Exponent(double x, double y)
+    {
+        if (double.IsNaN(y))
+            return double.NaN;
+        if (y == 0)
+            return 1;
+        if ((x == 1 || x == -1) && double.IsInfinity(y))
+            return double.NaN;
+        return Math.Pow(x, y);
+    }
+
+    // IsLessThan: true, false, or null for undefined (a NaN on either side).
+    public static bool? LessThan(Realm realm, JsValue a, JsValue b, bool leftFirst)
+    {
+        JsValue px;
+        JsValue py;
+        if (leftFirst)
+        {
+            px = ToPrimitive(realm, a, PreferredType.Number);
+            py = ToPrimitive(realm, b, PreferredType.Number);
+        }
+        else
+        {
+            py = ToPrimitive(realm, b, PreferredType.Number);
+            px = ToPrimitive(realm, a, PreferredType.Number);
+        }
+        if (px.Tag == JsTag.String && py.Tag == JsTag.String)
+            return string.CompareOrdinal(px.AsStringUnchecked, py.AsStringUnchecked) < 0;
+        double nx = ToNumber(realm, px);
+        double ny = ToNumber(realm, py);
+        if (double.IsNaN(nx) || double.IsNaN(ny))
+            return null;
+        return nx < ny;
+    }
+
+    public static string TypeOf(JsValue value) =>
+        value.Tag switch
+        {
+            JsTag.Null => "object",
+            JsTag.Boolean => "boolean",
+            JsTag.Number => "number",
+            JsTag.String => "string",
+            JsTag.Symbol => "symbol",
+            JsTag.Object => value.AsObject.IsCallable ? "function" : "object",
+            _ => "undefined",
+        };
+
+    public static bool InstanceOf(Realm realm, JsValue value, JsValue target)
+    {
+        if (target.ObjectOrNull is not { } constructor)
+            throw JsException.Type("Right-hand side of 'instanceof' is not callable");
+        JsValue hasInstance = constructor.Get(realm.SymbolHasInstance, target);
+        if (!hasInstance.IsNullish)
+        {
+            if (hasInstance.ObjectOrNull is not JsFunction method)
+                throw JsException.Type("Symbol.hasInstance is not a function");
+            return ToBoolean(method.Call(target, [value]));
+        }
+        if (constructor is not JsFunction)
+            throw JsException.Type("Right-hand side of 'instanceof' is not callable");
+        return OrdinaryHasInstance(constructor, value);
+    }
+
+    public static bool OrdinaryHasInstance(JsObject constructor, JsValue value)
+    {
+        if (value.ObjectOrNull is not { } obj)
+            return false;
+        if (constructor.Get("prototype").ObjectOrNull is not { } prototype)
+            throw JsException.Type("Function has non-object prototype in instanceof check");
+        for (JsObject? p = obj.Prototype; p is not null; p = p.Prototype)
+        {
+            if (ReferenceEquals(p, prototype))
+                return true;
+        }
+        return false;
+    }
+
+    // Property access on any value, with a primitive's prototype standing in for an object.
+
+    public static JsValue GetValue(Realm realm, JsValue target, in PropertyKey key)
+    {
+        switch (target.Tag)
+        {
+            case JsTag.Object:
+                return target.AsObject.Get(key, target);
+            case JsTag.String:
+                string text = target.AsStringUnchecked;
+                if (!key.IsSymbol)
+                {
+                    if (key.Name == "length")
+                        return text.Length;
+                    if (key.TryGetIndex(out uint index))
+                        return index < text.Length ? text[(int)index].ToString() : JsValue.Undefined;
+                }
+                return realm.StringPrototype.Get(key, target);
+            case JsTag.Number:
+                return realm.NumberPrototype.Get(key, target);
+            case JsTag.Boolean:
+                return realm.BooleanPrototype.Get(key, target);
+            case JsTag.Symbol:
+                return realm.SymbolPrototype.Get(key, target);
+            default:
+                throw JsException.Type(
+                    $"Cannot read properties of {(target.IsNull ? "null" : "undefined")} (reading '{KeyText(key)}')"
+                );
+        }
+    }
+
+    public static void SetValue(Realm realm, JsValue target, in PropertyKey key, JsValue value, bool strict)
+    {
+        JsObject obj;
+        switch (target.Tag)
+        {
+            case JsTag.Object:
+                obj = target.AsObject;
+                break;
+            case JsTag.Undefined or JsTag.Null:
+                throw JsException.Type(
+                    $"Cannot set properties of {(target.IsNull ? "null" : "undefined")} (setting '{KeyText(key)}')"
+                );
+            default:
+                obj = ToObject(realm, target);
+                break;
+        }
+        if (obj.Set(key, value, target) || !strict)
+            return;
+        if (target.Tag != JsTag.Object)
+            throw JsException.Type($"Cannot create property '{KeyText(key)}' on {TypeOf(target)} '{ToString(realm, target)}'");
+        throw JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object");
+    }
+
+    public static string KeyText(in PropertyKey key) => key.IsSymbol ? key.Symbol.ToString() : key.Name;
+}

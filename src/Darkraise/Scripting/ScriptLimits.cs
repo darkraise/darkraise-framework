@@ -2,7 +2,7 @@ namespace Darkraise.Scripting;
 
 /// <summary>
 /// The caps a script is held to. A script past a cap is refused with a <see cref="ScriptError"/> of kind
-/// <see cref="ScriptErrorKind.Limit"/>; no cap throws.
+/// <see cref="ScriptErrorKind.Limit"/>, or <see cref="ScriptErrorKind.Timeout"/> past its time; no cap throws.
 /// </summary>
 public sealed class ScriptLimits
 {
@@ -36,6 +36,23 @@ public sealed class ScriptLimits
         }
     }
 
+    /// <summary>
+    /// Gets how long one task (a script, a callback, a microtask checkpoint) may run before it is ended, with no
+    /// <c>catch</c> or <c>finally</c> of the script running. The engine reads its clock every 4,096 instructions.
+    /// Defaults to one second.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set to zero or less.</exception>
+    public TimeSpan TaskTimeout
+    {
+        get => _taskTimeout;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            _taskTimeout = value;
+        }
+    }
+
+    private readonly TimeSpan _taskTimeout = TimeSpan.FromSeconds(1);
     private readonly int _maxSourceLength = 16 * 1024 * 1024;
     private readonly int _maxNesting = 128;
 

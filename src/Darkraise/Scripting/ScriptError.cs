@@ -8,6 +8,12 @@ public enum ScriptErrorKind
 
     /// <summary>The script passed one of its <see cref="ScriptLimits"/>.</summary>
     Limit,
+
+    /// <summary>The script threw an exception that no <c>catch</c> handled.</summary>
+    Exception,
+
+    /// <summary>The task ran past its <see cref="ScriptLimits.TaskTimeout"/> and was ended.</summary>
+    Timeout,
 }
 
 /// <summary>An error that stopped a script, with the place in its source where it was found.</summary>
@@ -35,7 +41,11 @@ public sealed class ScriptError
     /// <summary>Gets what stopped the script.</summary>
     public ScriptErrorKind Kind { get; }
 
-    /// <summary>Gets the JavaScript error name: <c>SyntaxError</c> for a syntax error, <c>RangeError</c> for a limit.</summary>
+    /// <summary>
+    /// Gets the JavaScript error name: <c>SyntaxError</c> for a syntax error, <c>RangeError</c> for a limit, the thrown
+    /// error's <c>name</c> for an exception (empty when the script threw something else), <c>TimeoutError</c> for a
+    /// timeout.
+    /// </summary>
     public string Name { get; }
 
     /// <summary>Gets the message, without the name.</summary>

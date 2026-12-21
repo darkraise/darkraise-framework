@@ -1,0 +1,19 @@
+2|10|z|a|dynamic|quoted key|1.5|
+3 4 ten two float
+0|2|10|z|a|dynamic|quoted key|1.5|added|
+hi derived hi base false true
+[object Object] [object Object] [object Object]
+3 false undefined undefined
+6 false 6
+2 1 undefined false
+1000001 far undefined
+0 undefined
+5 16 true 5 undefined false
+deep deep
+5 e undefined 3 undefined
+3 1 1 undefined
+true
+c true
+undefined false
+object 3 s object true
+3 false 2 2 2
