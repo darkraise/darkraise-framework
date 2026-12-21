@@ -65,11 +65,13 @@ page shows what D3 renders: an animation's end state, a transition's new value.
 
 ## Scripts
 
-`scripts/<name>.js` are the engine's differential scripts (milestone B); `scripts/prelude.js` runs before each and
-defines `fmt(x)`, a number at 12 significant digits. `tools/webview/js_expected.mjs` runs each in Node with `TZ=UTC`
-and an en-US locale and writes `<name>.expected.txt`: one line per `console.log` call, its arguments through
-`String()` joined by a space, and `uncaught: <name>` for an uncaught exception or unhandled rejection. The context holds
-the ECMAScript built-ins, `console.log` and `structuredClone` alone.
+`scripts/<name>.js` are the engine's differential scripts (milestone B): `vm-*` and `lang-*` for the language,
+`builtin-*` for the built-ins. `scripts/prelude.js` runs before each and defines `fmt(x)`, a number at 12 significant
+digits, `show(v)`, a value with its structure, and `attempt(f)`, what a call gives or the name of what it throws.
+`tools/webview/js_expected.mjs` runs each in Node with `TZ=UTC` and an en-US locale and writes `<name>.expected.txt`:
+one line per `console.log` call, its arguments through `String()` joined by a space, and `uncaught: <name>` for an
+uncaught exception or unhandled rejection. The context holds the ECMAScript built-ins, `console.log` and
+`structuredClone` alone.
 
 ## Regenerating
 

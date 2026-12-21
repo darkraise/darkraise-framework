@@ -19,15 +19,10 @@ internal sealed partial class Realm
         Method(IteratorPrototype, SymbolIterator, "[Symbol.iterator]", 0, static (_, self, _) => self);
         AddIteratorPrototype(ArrayIteratorPrototype, "Array Iterator");
         AddIteratorPrototype(StringIteratorPrototype, "String Iterator");
-        ArrayValues = Method(
-                ArrayPrototype,
-                "values",
-                0,
-                static (realm, self, _) =>
-                    new ArrayIterator(realm.ArrayIteratorPrototype, Operations.ToObject(realm, self)).AsValue()
-            )
-            .AsValue();
+        ArrayValues = ArrayIteration("values", IterationKind.Values).AsValue();
         ArrayPrototype.Add(SymbolIterator, ArrayValues, PropertyFlags.Hidden);
+        ArrayIteration("keys", IterationKind.Keys);
+        ArrayIteration("entries", IterationKind.Entries);
         Method(
             StringPrototype,
             SymbolIterator,
@@ -39,6 +34,9 @@ internal sealed partial class Realm
                     : new StringIterator(realm.StringIteratorPrototype, Operations.ToString(realm, self)).AsValue()
         );
     }
+
+    private NativeFunction ArrayIteration(string name, IterationKind kind) =>
+        ArrayMethod(name, 0, (realm, array, _) => new ArrayIterator(realm, array, kind).AsValue());
 
     private void AddSymbol()
     {
@@ -56,6 +54,7 @@ internal sealed partial class Realm
         symbol.Add("iterator", JsValue.From(SymbolIterator), PropertyFlags.None);
         symbol.Add("toPrimitive", JsValue.From(SymbolToPrimitive), PropertyFlags.None);
         symbol.Add("hasInstance", JsValue.From(SymbolHasInstance), PropertyFlags.None);
+        symbol.Add("species", JsValue.From(SymbolSpecies), PropertyFlags.None);
         symbol.Add("toStringTag", JsValue.From(SymbolToStringTag), PropertyFlags.None);
     }
 

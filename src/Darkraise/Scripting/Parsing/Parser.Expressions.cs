@@ -752,7 +752,7 @@ internal sealed partial class Parser
                 PropertyKind.Set => FunctionKind.Setter,
                 _ => FunctionKind.Method,
             };
-            FunctionNode method = ParseMethod(keyToken, functionKind, isAsync, allowSuperCall: false);
+            FunctionNode method = ParseMethod(start, functionKind, isAsync, allowSuperCall: false);
             Expression value = FinishLike(new FunctionExpression(method), method);
             return Finish(new Property(key, computed, value, kind) { Method = kind == PropertyKind.Init }, start);
         }

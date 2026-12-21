@@ -17,6 +17,9 @@ internal sealed class JsArray : JsObject
     private uint _length;
     private bool _lengthWritable = true;
 
+    // The attributes of every dense element: sealing or freezing an array takes some away and keeps it dense.
+    private PropertyFlags _elementFlags = PropertyFlags.Default;
+
     public JsArray(JsObject prototype, int capacity = 0)
         : base(prototype)
     {
@@ -37,7 +40,19 @@ internal sealed class JsArray : JsObject
 
     public uint Length => _length;
 
-    public bool IsDense => _dense is not null;
+    // How many elements the dense list has, holes included; none once the array is sparse.
+    public int DenseCount => _count;
+
+    public override bool MayHaveIndices => _dense is null || _count > 0 || base.MayHaveIndices;
+
+    // Whether elements can be appended, removed and moved in the dense list itself: nothing else would see each step.
+    private bool IsPlain =>
+        _dense is not null
+        && _count == _length
+        && _elementFlags == PropertyFlags.Default
+        && _lengthWritable
+        && Extensible
+        && !InheritsIndices;
 
     // The elements of an array the interpreter made and no script has seen: a literal's or a call's arguments.
     public ReadOnlySpan<JsValue> DenseElements => _dense.AsSpan(0, _count);
@@ -68,7 +83,7 @@ internal sealed class JsArray : JsObject
     // or it appends to an extensible array with a writable length.
     public bool TrySetDense(uint index, JsValue value)
     {
-        if (_dense is null)
+        if (_dense is null || (_elementFlags & PropertyFlags.Writable) == 0)
             return false;
         if (index < (uint)_count && !_dense[index].IsEmpty)
         {
@@ -76,6 +91,47 @@ internal sealed class JsArray : JsObject
             return true;
         }
         return false;
+    }
+
+    // Defines an element with the default attributes when it lands in the dense list or right behind it; false leaves
+    // the definition to DefineOwnProperty.
+    public bool TryDefineDense(uint index, JsValue value)
+    {
+        if (_dense is null || index > (uint)_count || !Extensible || (index >= _length && !_lengthWritable))
+            return false;
+        if (index == (uint)_count)
+        {
+            EnsureCapacity(_count + 1);
+            _count++;
+            _length = Math.Max(_length, (uint)_count);
+        }
+        _dense[index] = value;
+        return true;
+    }
+
+    // Assigns an element as Set does, when no prototype can have a say in it; false leaves it to Set.
+    public bool TrySetElement(uint index, JsValue value) =>
+        TrySetDense(index, value) || (index <= (uint)_count && !InheritsIndices && TryDefineDense(index, value));
+
+    // Removes and inserts elements, moving those behind them; false for an array that needs each step done apart.
+    public bool TrySplice(uint start, uint deleteCount, ReadOnlySpan<JsValue> items)
+    {
+        if (!IsPlain)
+            return false;
+        int from = (int)(start + deleteCount);
+        int moved = _count - from;
+        int count = (int)start + items.Length + moved;
+        // Moving sixteen elements takes about as long as an instruction.
+        Heap.Step(1 + (moved >> 4));
+        EnsureCapacity(count);
+        if (moved > 0 && deleteCount != items.Length)
+            Array.Copy(_dense!, from, _dense!, count - moved, moved);
+        items.CopyTo(_dense.AsSpan((int)start));
+        if (count < _count)
+            Array.Clear(_dense!, count, _count - count);
+        _count = count;
+        _length = (uint)count;
+        return true;
     }
 
     // Adds an element, or a hole for an Empty value, to an array no script has seen.
@@ -86,16 +142,6 @@ internal sealed class JsArray : JsObject
         _length++;
     }
 
-    public void Push(JsValue value)
-    {
-        if (_dense is not null && _count == _length && Extensible && _lengthWritable)
-        {
-            Append(value);
-            return;
-        }
-        DefineOwnProperty(new PropertyKey(NumberFormatter.ToString(_length)), PropertyDescriptor.Data(value));
-    }
-
     public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
     {
         if (!key.IsSymbol)
@@ -104,7 +150,7 @@ internal sealed class JsArray : JsObject
             {
                 if (index < (uint)_count && !_dense[index].IsEmpty)
                 {
-                    descriptor = PropertyDescriptor.Data(_dense[index]);
+                    descriptor = PropertyDescriptor.Data(_dense[index], _elementFlags);
                     return true;
                 }
                 descriptor = default;
@@ -132,6 +178,17 @@ internal sealed class JsArray : JsObject
         if (_dense is not null)
         {
             bool present = index < (uint)_count && !_dense[index].IsEmpty;
+            if (present && _elementFlags != PropertyFlags.Default)
+            {
+                var element = new PropertyMap.Slot { Value = _dense[index], Flags = _elementFlags };
+                if (!Apply(ref element, descriptor))
+                    return false;
+                if (element.Flags == _elementFlags)
+                {
+                    _dense[index] = element.Value;
+                    return true;
+                }
+            }
             bool plain = IsPlainData(descriptor, present);
             if (plain && (present || (Extensible && index < (ulong)_count + DenseGap)))
             {
@@ -171,8 +228,10 @@ internal sealed class JsArray : JsObject
                 return false;
             if (_dense is not null && key.TryGetIndex(out uint index))
             {
-                if (index < (uint)_count)
+                if (index < (uint)_count && !_dense[index].IsEmpty)
                 {
+                    if ((_elementFlags & PropertyFlags.Configurable) == 0)
+                        return false;
                     _dense[index] = JsValue.Empty;
                     if (index == (uint)_count - 1)
                     {
@@ -223,9 +282,10 @@ internal sealed class JsArray : JsObject
             return false;
         if ((descriptor.Fields & DescriptorFields.Enumerable) != 0 && descriptor.Enumerable)
             return false;
+        bool done = true;
         if ((descriptor.Fields & DescriptorFields.Value) != 0)
         {
-            double number = descriptor.Value.Tag == JsTag.Number ? descriptor.Value.Number : double.NaN;
+            double number = descriptor.Value.IsObject ? double.NaN : Operations.PrimitiveToNumber(descriptor.Value);
             if (number != Math.Floor(number) || number is < 0 or > uint.MaxValue)
                 throw JsException.Range("Invalid array length");
             uint length = (uint)number;
@@ -233,7 +293,7 @@ internal sealed class JsArray : JsObject
             {
                 if (!_lengthWritable)
                     return false;
-                Truncate(length);
+                done = Truncate(length);
             }
         }
         if ((descriptor.Fields & DescriptorFields.Writable) != 0)
@@ -242,30 +302,73 @@ internal sealed class JsArray : JsObject
                 return false;
             _lengthWritable = descriptor.Writable;
         }
-        return true;
+        return done;
     }
 
-    private void Truncate(uint length)
+    // Sets the length and deletes the elements past it, the last first; false when one cannot be deleted, which then
+    // stays the last.
+    private bool Truncate(uint length)
     {
+        uint kept = length;
         if (_dense is not null)
         {
             if (length < (uint)_count)
             {
-                Array.Clear(_dense, (int)length, _count - (int)length);
-                _count = (int)length;
+                if ((_elementFlags & PropertyFlags.Configurable) == 0)
+                {
+                    int last = _count;
+                    while (last > length && _dense[last - 1].IsEmpty)
+                        last--;
+                    kept = (uint)last;
+                }
+                Array.Clear(_dense, (int)kept, _count - (int)kept);
+                _count = (int)kept;
             }
         }
         else if (length < _length)
         {
             var keys = new List<PropertyKey>();
             base.CollectOwnKeys(keys);
-            foreach (PropertyKey key in keys)
+            for (int i = keys.Count - 1; i >= 0; i--)
             {
-                if (key.TryGetIndex(out uint index) && index >= length)
-                    base.Delete(key);
+                if (!keys[i].TryGetIndex(out uint index))
+                    continue;
+                if (index < length)
+                    break;
+                if (!base.Delete(keys[i]))
+                {
+                    kept = index + 1;
+                    break;
+                }
             }
         }
-        _length = length;
+        _length = kept;
+        return kept == length;
+    }
+
+    public override void Restrict(bool freeze)
+    {
+        base.Restrict(freeze);
+        if (_dense is not null)
+            _elementFlags &= freeze ? PropertyFlags.Enumerable : ~PropertyFlags.Configurable;
+        if (freeze)
+            _lengthWritable = false;
+    }
+
+    public override bool IsRestricted(bool frozen)
+    {
+        if (!base.IsRestricted(frozen) || (frozen && _lengthWritable))
+            return false;
+        PropertyFlags lacking = frozen ? PropertyFlags.Configurable | PropertyFlags.Writable : PropertyFlags.Configurable;
+        if (_dense is null || (_elementFlags & lacking) == 0)
+            return true;
+        Heap.Step(_count);
+        for (int i = 0; i < _count; i++)
+        {
+            if (!_dense[i].IsEmpty)
+                return false;
+        }
+        return true;
     }
 
     private void MakeSparse()
@@ -276,9 +379,10 @@ internal sealed class JsArray : JsObject
         for (int i = 0; i < _count; i++)
         {
             if (!dense[i].IsEmpty)
-                Add(NumberFormatter.ToString((uint)i), dense[i]);
+                Add(NumberFormatter.ToString((uint)i), dense[i], _elementFlags);
         }
         _count = 0;
+        _elementFlags = PropertyFlags.Default;
     }
 
     private void EnsureCapacity(int capacity)

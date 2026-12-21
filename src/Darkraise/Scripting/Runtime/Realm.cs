@@ -19,7 +19,7 @@ internal sealed partial class Realm
         Limits = limits;
         Clock = clock;
         Console = console;
-        ObjectPrototype = new JsObject(null);
+        ObjectPrototype = new JsObject(null) { HasFixedPrototype = true };
         FunctionPrototype = new NativeFunction(this, ObjectPrototype);
         ArrayPrototype = new JsArray(ObjectPrototype);
         StringPrototype = new JsPrimitiveObject(ObjectPrototype, "");
@@ -69,6 +69,8 @@ internal sealed partial class Realm
 
     public JsSymbol SymbolToStringTag { get; } = new("Symbol.toStringTag");
 
+    public JsSymbol SymbolSpecies { get; } = new("Symbol.species");
+
     public JsObject ErrorPrototype(ErrorType type) => _errorPrototypes[(int)type];
 
     // Visits everything the engine's scripts can reach: the globals, the intrinsics and the running frames.
@@ -91,6 +93,8 @@ internal sealed partial class Realm
             tracer.Visit(prototype);
         // Built-ins the realm hands out itself, which a script may have deleted from where it finds them.
         tracer.Visit(_objectConstructor);
+        tracer.Visit(_arrayConstructor);
+        tracer.Visit(FunctionHasInstance);
         tracer.Visit(ArrayValues);
         Interpreter.Trace(tracer);
     }
@@ -230,6 +234,14 @@ internal sealed partial class Realm
         target.Add(key, function.AsValue(), PropertyFlags.Hidden);
         return function;
     }
+
+    public void Accessor(JsObject target, in PropertyKey key, string name, NativeCall getter, NativeCall? setter = null) =>
+        target.AddAccessor(
+            key,
+            new NativeFunction(this, $"get {name}", 0, getter),
+            setter is null ? null : new NativeFunction(this, $"set {name}", 1, setter),
+            PropertyFlags.Configurable
+        );
 
     // What a built-in constructor's object inherits from: the prototype of new.target, so a class can extend it.
     public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback) =>

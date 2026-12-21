@@ -50,6 +50,18 @@ public sealed class ScriptMemoryTests
     [InlineData("for (let i = 0; i < 5000; i++) a['k' + i] = i; for (;;) ({ ...a });")]
     [InlineData("for (let i = 0; i < 5000; i++) a['k' + i] = i; for (;;) for (const k in a) ;")]
     [InlineData("var s = 'x'; for (let i = 0; i < 20; i++) s += s; for (const k in s) ;")]
+    [InlineData("for (;;) a.push(1);")]
+    [InlineData("for (;;) a.unshift(1, 2, 3, 4, 5, 6, 7, 8);")]
+    [InlineData("a = Array(2000).fill('abcdefgh'); for (;;) a.join('');")]
+    [InlineData("a = Array(2000).fill(12345); for (;;) a.toSorted();")]
+    [InlineData("a = Array(2000).fill(1); for (;;) a.concat(a);")]
+    [InlineData("a = Array(2000).fill(1); for (;;) Object.entries(a);")]
+    [InlineData("a = Array(2000).fill(1); for (;;) (() => 1).apply(null, a);")]
+    [InlineData("a = Array(2000).fill(1); for (;;) (() => 1).bind(null, ...a);")]
+    [InlineData("for (;;) a.entries();")]
+    [InlineData("function f() { /* a comment that makes the text of this function longer */ } for (;;) f.toString();")]
+    [InlineData("for (;;) Object.getOwnPropertyDescriptor([1], 0);")]
+    [InlineData("Array.from({ length: 1e9 });")]
     public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
     {
         var lines = new List<string>();
@@ -124,6 +136,8 @@ public sealed class ScriptMemoryTests
     [InlineData("var held = '', n = 0", "for (let i = 0; i < 2000; i++) held += 'a row of the text, number ' + n++;")]
     [InlineData("let held = [], n = 0", "for (let i = 0; i < 2000; i++) held[held.length] = 'item ' + n++;")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held[held.length] = [i][Symbol.iterator]();")]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push((() => 1).bind({ i }, [i], i, i));")]
+    [InlineData("var held = []", "held.push(Object.freeze(Array.from({ length: 2000 }, (_, i) => i)));")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held[held.length] = { get [Symbol('s' + i)]() { return i; } };")]
     [InlineData(
         "var held = [], n = 0",

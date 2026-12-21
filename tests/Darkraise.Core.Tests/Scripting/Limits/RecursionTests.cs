@@ -34,12 +34,55 @@ public sealed class RecursionTests
     [InlineData("const o = { [Symbol.hasInstance]() { n++; return 1 instanceof o; } }; 1 instanceof o;")]
     [InlineData("class A { static get p() { n++; return new (class extends A.p {})(); } } A.p;")]
     [InlineData("const o = { get x() { n++; return { ...this }; } }; o.x;")]
+    [InlineData("const f = () => { n++; [1].map(f); }; f();")]
+    [InlineData("const f = () => { n++; return [2, 1].sort(f); }; f();")]
+    [InlineData("const f = () => { n++; return Array.from([1], f); }; f();")]
+    [InlineData("const f = () => { n++; return [1].flatMap(f); }; f();")]
+    [InlineData("const o = { toString() { n++; return [{ toString: o.toString }].join(); } }; `${o}`;")]
+    [InlineData("const o = { get x() { n++; return Object.assign({}, o); } }; o.x;")]
+    [InlineData("const f = () => { n++; return Object.groupBy([1], f); }; f();")]
     public void Recursion_through_built_ins_ends_in_a_range_error(string source)
     {
         List<string> lines = OnSmallStack(() =>
             Js.Lines($"var n = 0; try {{ {source} }} catch (e) {{ console.log(e.name, n > 20 && n <= 64); }}")
         );
         Assert.Equal(["RangeError true"], lines);
+    }
+
+    // Data nested without end recurses in the built-in itself.
+    [Theory]
+    [InlineData("let a = []; for (let i = 0; i < 20000; i++) a = [a]; `${a}`;")]
+    [InlineData("let a = []; for (let i = 0; i < 20000; i++) a = [a]; a.flat(Infinity);")]
+    [InlineData("const a = [1]; a.push(a); a.flat(Infinity);")]
+    [InlineData(
+        "const a = []; a.toLocaleString = () => a.join.call([a]); a.push(a); a.toLocaleString(); throw new RangeError();"
+    )]
+    public void Nested_data_ends_in_a_range_error(string source)
+    {
+        Assert.Equal(
+            ["RangeError", "1,2"],
+            OnSmallStack(() => Js.Lines($"try {{ {source} }} catch (e) {{ console.log(e.name); }} console.log([1, 2].join());"))
+        );
+    }
+
+    [Fact]
+    public void Bindings_and_forwarded_calls_do_not_nest()
+    {
+        Assert.Equal(
+            "1 390 7",
+            OnSmallStack(() =>
+                Js.Output(
+                    """
+                    let one = () => 1;
+                    for (let i = 0; i < 20000; i++) one = one.bind();
+                    function down(n) { return n ? down.apply(null, [n - 1]) + 1 : 0; }
+                    let through = Function.prototype.call, seven = () => 7;
+                    for (let i = 0; i < 1000; i++) through = through.bind(Function.prototype.call);
+                    console.log(one(), down(390), through(seven));
+                    """
+                )
+            )
+        );
     }
 
     [Fact]

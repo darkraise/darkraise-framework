@@ -7,8 +7,16 @@ internal abstract class JsIterator(JsObject prototype) : JsObject(prototype)
     public abstract bool MoveNext(Realm realm, out JsValue value);
 }
 
+/// <summary>What an iterator gives for each element.</summary>
+internal enum IterationKind
+{
+    Values,
+    Keys,
+    Entries,
+}
+
 /// <summary>The iterator of an array or an array-like object: its length is read again at each step.</summary>
-internal sealed class ArrayIterator(JsObject prototype, JsObject target) : JsIterator(prototype)
+internal sealed class ArrayIterator(Realm realm, JsObject target, IterationKind kind) : JsIterator(realm.ArrayIteratorPrototype)
 {
     private JsObject? _target = target;
     private long _index;
@@ -25,8 +33,15 @@ internal sealed class ArrayIterator(JsObject prototype, JsObject target) : JsIte
             return false;
         }
         long index = _index++;
+        if (kind == IterationKind.Keys)
+        {
+            value = index;
+            return true;
+        }
         if (array is null || !array.TryGetDense((uint)index, out value))
             value = _target.Get(new PropertyKey(NumberFormatter.ToString(index)));
+        if (kind == IterationKind.Entries)
+            value = new JsArray(realm.ArrayPrototype, [index, value]).AsValue();
         return true;
     }
 
@@ -67,6 +82,9 @@ internal enum IterableUse
     Pattern,
     Literal,
     Call,
+
+    // The argument of a built-in.
+    Argument,
 }
 
 /// <summary>
@@ -101,21 +119,50 @@ internal sealed class IteratorRecord : HeapItem
         JsValue method = Operations.GetValue(realm, iterable, realm.SymbolIterator);
         if (method.ObjectOrNull is not JsFunction function)
             throw NotIterable(iterable, text, use);
-        if (function.Call(iterable, []).ObjectOrNull is not { } iterator)
+        return From(realm, iterable, function);
+    }
+
+    // The same with the Symbol.iterator method at hand.
+    public static IteratorRecord From(Realm realm, JsValue iterable, JsFunction method)
+    {
+        if (method.Call(iterable, []).ObjectOrNull is not { } iterator)
             throw JsException.Type("Result of the Symbol.iterator method is not an object");
         return new IteratorRecord(realm, iterator, iterator.Get("next"));
     }
 
-    private static JsException NotIterable(JsValue value, string? text, IterableUse use)
+    public static JsException NotIterable(JsValue value, string? text, IterableUse use)
     {
-        if (value.IsNullish && text is null)
+        if (use == IterableUse.Argument || (value.IsNullish && text is null))
         {
-            string name = value.IsNull ? "object null" : "undefined";
-            return JsException.Type($"{name} is not iterable (cannot read property Symbol(Symbol.iterator))");
+            return JsException.Type(
+                $"{Operations.DescribeTyped(value)} is not iterable (cannot read property Symbol(Symbol.iterator))"
+            );
         }
         return use == IterableUse.Call
             ? JsException.Type("Spread syntax requires ...iterable[Symbol.iterator] to be a function")
             : JsException.Type($"{text ?? Operations.Describe(value)} is not iterable");
+    }
+
+    // Passes every value to a built-in's step; one that throws closes the iterator, as leaving a for...of loop does.
+    public void ForEach(Action<JsValue> step)
+    {
+        JsException thrown;
+        try
+        {
+            while (MoveNext(out JsValue value))
+            {
+                Heap.Step();
+                step(value);
+            }
+            return;
+        }
+        catch (JsException exception)
+        {
+            thrown = exception;
+        }
+        // Not in the catch block, which would keep the native stack below it until it ends.
+        CloseQuietly();
+        throw thrown;
     }
 
     public bool MoveNext(out JsValue value)

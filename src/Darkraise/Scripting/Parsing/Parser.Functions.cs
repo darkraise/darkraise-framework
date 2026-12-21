@@ -48,16 +48,17 @@ internal sealed partial class Parser
     {
         if (_token.Kind != TokenKind.LeftParen)
             throw Unexpected(_token);
+        int parameters = _token.Start;
         var function = new FunctionNode(null, kind, isAsync);
         ParseFunctionRest(function, start, allowSuperProperty: true, allowSuperCall);
         if (kind == FunctionKind.Getter && (function.Parameters.Count != 0 || function.Rest is not null))
-            throw Error("Getter must not have any formal parameters.", function);
+            throw Error("Getter must not have any formal parameters.", parameters);
         if (kind == FunctionKind.Setter)
         {
             if (function.Rest is not null)
-                throw Error("Setter function argument must not be a rest parameter", function);
+                throw Error("Setter function argument must not be a rest parameter", parameters);
             if (function.Parameters.Count != 1)
-                throw Error("Setter must have exactly one formal parameter.", function);
+                throw Error("Setter must have exactly one formal parameter.", parameters);
         }
         return function;
     }
@@ -290,6 +291,8 @@ internal sealed partial class Parser
             isStatic = true;
             Next();
         }
+        // The function's text has its modifiers but not `static`.
+        Token functionStart = _token;
         bool isAsync = false;
         MethodKind kind = MethodKind.Method;
         if (_token.Kind == TokenKind.Identifier && !_token.Escaped && _token.Value is "get" or "set" or "async")
@@ -333,7 +336,7 @@ internal sealed partial class Parser
         if (isStatic && keyName == "prototype")
             throw Error("Classes may not have a static property named 'prototype'", key);
 
-        FunctionNode function = ParseMethod(start, functionKind, isAsync, allowSuperCall);
+        FunctionNode function = ParseMethod(functionStart, functionKind, isAsync, allowSuperCall);
         if (kind == MethodKind.Constructor)
             node.Constructor = function;
         node.Members.Add(Finish(new ClassMethod(key, computed, isStatic, kind, function), start));

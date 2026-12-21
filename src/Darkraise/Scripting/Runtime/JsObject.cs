@@ -16,6 +16,9 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
 
     public bool Extensible { get; set; } = true;
 
+    // Object.prototype's prototype cannot be set.
+    public bool HasFixedPrototype { get; init; }
+
     public PropertyMap Properties => _properties ??= new PropertyMap();
 
     // The tag Object.prototype.toString shows when the object has no Symbol.toStringTag.
@@ -97,7 +100,7 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
     {
         if (ReferenceEquals(prototype, Prototype))
             return true;
-        if (!Extensible)
+        if (!Extensible || HasFixedPrototype)
             return false;
         int hops = 0;
         for (JsObject? p = prototype; p is not null; p = p.Next(ref hops))
@@ -107,6 +110,55 @@ internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
         }
         Prototype = prototype;
         return true;
+    }
+
+    // SetIntegrityLevel: no new properties, none configurable and, frozen, no data property writable.
+    public virtual void Restrict(bool freeze)
+    {
+        Extensible = false;
+        if (_properties is null)
+            return;
+        Heap.Step(_properties.SlotCount);
+        for (int i = 0; i < _properties.SlotCount; i++)
+        {
+            ref PropertyMap.Slot slot = ref _properties.At(i);
+            slot.Flags &=
+                freeze && (slot.Flags & PropertyFlags.Accessor) == 0 ? PropertyFlags.Enumerable : ~PropertyFlags.Configurable;
+        }
+    }
+
+    // TestIntegrityLevel: whether the object is sealed, or frozen.
+    public virtual bool IsRestricted(bool frozen)
+    {
+        if (Extensible)
+            return false;
+        if (_properties is null)
+            return true;
+        Heap.Step(_properties.SlotCount);
+        for (int i = 0; i < _properties.SlotCount; i++)
+        {
+            ref PropertyMap.Slot slot = ref _properties.At(i);
+            if (!slot.Removed && (slot.Flags & (frozen ? PropertyFlags.Hidden : PropertyFlags.Configurable)) != 0)
+                return false;
+        }
+        return true;
+    }
+
+    // Whether the object may have properties an array index names, for an array whose prototypes include it.
+    public virtual bool MayHaveIndices => _properties?.HasIndexKeys == true;
+
+    protected bool InheritsIndices
+    {
+        get
+        {
+            int hops = 0;
+            for (JsObject? p = Next(ref hops); p is not null; p = p.Next(ref hops))
+            {
+                if (p.MayHaveIndices)
+                    return true;
+            }
+            return false;
+        }
     }
 
     // Adds a property known to be absent, as built-ins and literals do.
@@ -352,6 +404,8 @@ internal sealed class JsPrimitiveObject(JsObject prototype, JsValue primitive) :
 
     private string? Text => Primitive.Tag == JsTag.String ? Primitive.AsStringUnchecked : null;
 
+    public override bool MayHaveIndices => Primitive.Tag == JsTag.String && Primitive.StringLength > 0 || base.MayHaveIndices;
+
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
@@ -378,17 +432,19 @@ internal sealed class JsPrimitiveObject(JsObject prototype, JsValue primitive) :
 
     public override bool DefineOwnProperty(in PropertyKey key, in PropertyDescriptor descriptor)
     {
-        if (Text is { } text && (key.TryGetIndex(out uint index) && index < text.Length || !key.IsSymbol && key.Name == "length"))
-            return false;
-        return base.DefineOwnProperty(key, descriptor);
+        if (!IsTextProperty(key))
+            return base.DefineOwnProperty(key, descriptor);
+        // Nothing of the text can change: only a definition that says what is so already is accepted.
+        TryGetOwnProperty(key, out PropertyDescriptor own);
+        var slot = new PropertyMap.Slot { Value = own.Value, Flags = own.Flags };
+        return Apply(ref slot, descriptor);
     }
 
-    public override bool Delete(in PropertyKey key)
-    {
-        if (Text is { } text && (key.TryGetIndex(out uint index) && index < text.Length || !key.IsSymbol && key.Name == "length"))
-            return false;
-        return base.Delete(key);
-    }
+    public override bool Delete(in PropertyKey key) => !IsTextProperty(key) && base.Delete(key);
+
+    private bool IsTextProperty(in PropertyKey key) =>
+        Primitive.Tag == JsTag.String
+        && (key.TryGetIndex(out uint index) ? index < Primitive.StringLength : !key.IsSymbol && key.Name == "length");
 
     public override void CollectOwnKeys(List<PropertyKey> keys)
     {

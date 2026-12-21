@@ -1,0 +1,50 @@
+["1", "2", "shown", "b", "a"] ["one", "two", "s", 1, 2] [["1", "one"], ["2", "two"], ["shown", "s"], ["b", 1], ["a", 2]]
+["1", "2", "hidden", "shown", "b", "a"] 1
+["0", "1"] [["0", 7], ["2", 8]] [] ["0", "1", "length"]
+keys 1 !TypeError !TypeError
+values 1 !TypeError !TypeError
+entries 1 !TypeError !TypeError
+getOwnPropertyNames 1 !TypeError !TypeError
+getPrototypeOf 1 !TypeError !TypeError
+assign 2 !TypeError !TypeError
+fromEntries 1 !TypeError !TypeError
+{value: 1, writable: false, enumerable: false, configurable: false} !TypeError !TypeError
+true !TypeError
+!TypeError !TypeError
+5 6
+6 !TypeError
+6 set {get: fn get, set: fn set, enumerable: false, configurable: true}
+{get: undefined, set: fn set, enumerable: false, configurable: true} undefined
+{value: 3, writable: false, enumerable: false, configurable: true} undefined
+!TypeError !TypeError
+!TypeError !TypeError {a: 4}
+{p: 1, q: 2} {p: {value: 1, writable: false, enumerable: true, configurable: false}, q: {get: fn get, set: undefined, enumerable: true, configurable: false}}
+true !TypeError 2 "c" !TypeError ["0", "1", "2", "length"]
+!TypeError []
+preventExtensions false false false
+2 !TypeError 2 true {g: 2}
+!TypeError true
+seal false true false
+2 !TypeError 2 !TypeError {a: 2, g: 2}
+!TypeError true
+freeze false true true
+!TypeError !TypeError 2 !TypeError {a: 1, g: 2}
+!TypeError true
+[3, 3, 3] true true false 5 undefined
+false true false
+true true true false
+true true false undefined
+1 false !TypeError 1
+null !TypeError !TypeError
+!TypeError !TypeError null !TypeError !TypeError 1
+!TypeError true
+{0: "x", 1: "y", a: 1, b: 3, c: 3} true
+!TypeError !TypeError [4, 2, 5]
+{a: 1, b: [2], c: 3} {x: 1, y: 2} !TypeError !TypeError
+{0: ["pear"], 2: ["fig"], 3: ["kiwi"], long: ["apple"]} null !TypeError !TypeError
+!TypeError !RangeError 2
+true false true true false true
+true false true true false true
+[object Array] [object Null] [object Function] [object Error] [object Tag]
+[object Number] [object Boolean] [object String] [object Object] mine !TypeError
+object true {} {} 2 Object 1

@@ -1,0 +1,26 @@
+13 26 0 0 1
+NaN !TypeError !TypeError !RangeError
+object object number null undefined string
+true x+y
+true 7 11 15
+!TypeError !TypeError !TypeError
+300 300 150
+103 106 107 bound sum 0 0 bound sum
+[1, "a", "b", "c"] bound bound three 1 0 bound  ["length", "name"]
+{x: 5, y: 6, made: true} true true undefined false {} !TypeError
+9 true true 1 !TypeError
+"bound " 1 !TypeError true true
+109 7 7 8
+function sum(...n) { let t = this === undefined || this === globalThis ? 0 : this.start; for (const v of n) t += v; return t; }
+(a , b)=>a+b class A { m( ) {} } function  (){ }
+method( a ) { return a }
+"quoted key"() {}
+[`com${"puted"}`]() {}
+function () {}
+() => 0
+get acc() { return 1 } set acc(v) {} get acc set acc
+make() { return 1 } get g() { return 2 } class WithStatics { static make() { return 1 } static get g() { return 2 } constructor() { this.a = 1 } }
+function push() { [native code] } function () { [native code] } function () { [native code] } function Object() { [native code] } !TypeError
+true false true true
+!TypeError !TypeError false !TypeError true
+function undefined true 0

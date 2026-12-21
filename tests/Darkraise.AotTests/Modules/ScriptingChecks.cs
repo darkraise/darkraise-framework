@@ -25,7 +25,7 @@ internal static class ScriptingChecks
         checks.Add(
             new(
                 "Scripting/Runtime",
-                "Scripts run: closures, classes, iteration, exceptions, the deadline and the memory caps",
+                "Scripts run: closures, classes, iteration, exceptions, built-ins, the deadline and the memory caps",
                 Run
             )
         );
@@ -72,6 +72,22 @@ internal static class ScriptingChecks
         context.Require(
             error is { Kind: ScriptErrorKind.Exception, Name: "TypeError", Line: 2, Column: 3 },
             $"the read gave {error}"
+        );
+
+        lines.Clear();
+        result = engine.Evaluate(
+            """
+            const rows = [{ n: 3, k: 'c' }, { n: 1, k: 'a' }, { n: 2, k: 'b' }];
+            const text = rows.toSorted((x, y) => x.n - y.n).map(({ k }, i) => `${k}${i}`).join('');
+            const groups = Object.entries(Object.groupBy(rows, (r) => (r.n > 1 ? 'many' : 'one'))).map(([k, v]) => k + v.length);
+            const tied = function (...n) { return this.start + n.reduce((s, v) => s + v, 0); }.bind({ start: 10 }, 1);
+            console.log(text, groups, tied.apply(null, [2, 3]), Object.isFrozen(Object.freeze(rows)), [[1, [2]], 3].flat(Infinity));
+            """
+        );
+        context.Require(result.Succeeded, $"the built-ins' script failed: {result.Error}");
+        context.Require(
+            lines is ["a0b1c2 many2,one1 16 true 1,2,3"],
+            $"the built-ins' script printed [{string.Join(" / ", lines)}]"
         );
 
         lines.Clear();

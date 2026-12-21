@@ -58,10 +58,17 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 - A string joined from others is a `JsRope`: it keeps its parts until something reads its text, so a page built with
   `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
   while its `next` is the built-in one.
-- Built-ins so far: `Object` (`hasOwnProperty`, `toString`, `valueOf`), `Function` (which refuses code from strings),
-  `Array` (`values`), the `Error` family with `toString`, `Symbol` with `iterator`, `toPrimitive`, `hasInstance` and
-  `toStringTag`, the iterators of arrays, `arguments` and strings, `globalThis`, `NaN`, `Infinity`, `undefined` and
-  `console`.
+- Built-ins so far: `Object`, `Function`, `Array`, the `Error` family with `toString`, `Symbol` with `iterator`,
+  `toPrimitive`, `hasInstance`, `species` and `toStringTag`, the iterators of arrays, `arguments` and strings,
+  `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. `Object` and `Array` have every function of ES2020 and the
+  later `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn` and
+  `Object.groupBy`; `Symbol.isConcatSpreadable`, `Array.fromAsync` and `__defineGetter__` with its kin are left out.
+  `Function` and `new Function` refuse code from strings.
+- `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
+  through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.
+- `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
+  the same questions in the same order as V8, so a function that is no real comparison, `(a, b) => a > b`, leaves a
+  short list as Chrome does; on a longer one the order can differ.
 - Not yet: `async` functions, `await` and regular expressions; such a script is refused with a `SyntaxError` saying so.
   `arguments` is never mapped to the parameters.
 
@@ -88,6 +95,8 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   (objects, environments, ropes, iterators) counts itself when it is made, and element and property storage as it
   grows, on the heap of the task the thread runs. `Trace` visits what an item refers to; a new kind of item, and a new
   root in `Realm.Trace`, must report everything it holds, or it is held uncounted.
+- What a built-in holds only while it runs, such as the array `map` is filling, is counted against the task but not seen by
+  the walk, so for that time a script can hold up to `MaxTaskAllocation` more than `MaxLiveBytes`.
 - A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that
   makes a string calls `Heap.Allocate` first: that is what keeps one instruction from outrunning the caps.
 

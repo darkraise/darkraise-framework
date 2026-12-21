@@ -6,6 +6,8 @@ namespace Darkraise.Tests.Scripting.Limits;
 [Trait("Category", "Webview")]
 public sealed class WorkTests
 {
+    private const string Elements = "var a = []; for (let i = 0; i < 5000; i++) a[i] = i; var count = (...r) => r.length;";
+
     [Theory]
     [InlineData("var o = {}; for (let i = 0; i < 5000; i++) o['k' + i] = i;", "for (const k in o) break;")]
     [InlineData(
@@ -35,6 +37,41 @@ public sealed class WorkTests
     [InlineData(
         "var s = 'ab'; for (let i = 0; i < 15; i++) s += s; var o = {}; for (let i = 0; i < 20; i++) o[i + s] = i;",
         "for (let i = 0; i < 64; i++) { o.x = 1; delete o.x; }"
+    )]
+    [InlineData(Elements, "a.slice();")]
+    [InlineData(Elements, "a.concat(a);")]
+    [InlineData(Elements, "a.indexOf(-1);")]
+    [InlineData(Elements, "a.lastIndexOf(-1);")]
+    [InlineData(Elements, "a.includes(-1);")]
+    [InlineData(Elements, "a.fill(0);")]
+    [InlineData(Elements, "a.reverse();")]
+    [InlineData(Elements, "a.copyWithin(1, 0);")]
+    [InlineData(Elements, "Array.prototype.splice.call({ length: 5000 }, 0, 4000);")]
+    [InlineData(Elements, "a.sort();")]
+    [InlineData(Elements, "a.toSorted();")]
+    [InlineData(Elements, "a.toReversed();")]
+    [InlineData(Elements, "a.toSpliced(1, 1);")]
+    [InlineData(Elements, "a.with(0, 1);")]
+    [InlineData(Elements, "a.flat();")]
+    [InlineData(Elements, "a.join();")]
+    [InlineData(Elements, "a.map(Object);")]
+    [InlineData(Elements, "a.reduce(Object);")]
+    [InlineData(Elements, "Array.from(a);")]
+    [InlineData(Elements, "Array.from({ length: 5000 });")]
+    [InlineData(Elements, "count.apply(null, a);")]
+    [InlineData(Elements, "Object.keys(a);")]
+    [InlineData(Elements, "Object.entries(a);")]
+    [InlineData(Elements, "Object.assign({}, a);")]
+    [InlineData(Elements, "Object.getOwnPropertyDescriptors(a);")]
+    [InlineData(Elements, "Object.groupBy(a, Object);")]
+    [InlineData("var a = new Array(1e9);", "a.forEach(Object);")]
+    [InlineData("var a = { length: 2 ** 53 - 1 };", "Array.prototype.pop.call(a); Array.prototype.indexOf.call(a, 1);")]
+    [InlineData("var a = Array.from({ length: 50000 }, () => 1);", "a.unshift(a.shift());")]
+    [InlineData("var o = {}; for (let i = 0; i < 5000; i++) o['k' + i] = i; Object.freeze(o);", "Object.isFrozen(o);")]
+    [InlineData("var o = {}; for (let i = 0; i < 5000; i++) o['k' + i] = i;", "Object.seal(o);")]
+    [InlineData(
+        "var a = Object.freeze([1]), p = {}; for (let i = 0; i < 5000; i++) p = { __proto__: p };",
+        "a.isPrototypeOf(p);"
     )]
     public void Work_over_large_data_reads_the_clock(string setup, string work)
     {

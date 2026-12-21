@@ -12,16 +12,62 @@ internal sealed partial class Interpreter
 
     // Calls.
 
-    private static JsValue CallBuiltIn(
+    // Calls what is not itself a script's function: gives the frame to enter when a script's function is behind `call`,
+    // `apply` or a binding, else the built-in's result.
+    private Frame? CallOther(
         JsValue callee,
         JsValue thisValue,
         ReadOnlySpan<JsValue> arguments,
         FunctionTemplate t,
-        int text
-    ) =>
-        callee.ObjectOrNull is JsFunction function
-            ? function.Call(thisValue, arguments)
-            : throw JsException.Type($"{TextAt(t, text)} is not a function");
+        int text,
+        out JsValue result
+    )
+    {
+        if (callee.ObjectOrNull is not JsFunction function)
+            throw JsException.Type($"{TextAt(t, text)} is not a function");
+        result = default;
+        if (function.IsForwarder)
+        {
+            function = Forward(function, ref thisValue, ref arguments);
+            if (function is ScriptFunction script)
+                return NewFrame(script, thisValue, arguments, null);
+        }
+        result = function.Call(thisValue, arguments);
+        return null;
+    }
+
+    // Follows `call`, `apply` and bound functions to the function they run, its `this` and its arguments.
+    private JsFunction Forward(JsFunction function, ref JsValue thisValue, ref ReadOnlySpan<JsValue> arguments)
+    {
+        while (function.IsForwarder)
+        {
+            Step();
+            if (function is BoundFunction bound)
+            {
+                function = bound.Forward(ref thisValue, ref arguments);
+                continue;
+            }
+            var method = (NativeFunction)function;
+            function =
+                thisValue.ObjectOrNull as JsFunction
+                ?? throw JsException.Type(
+                    $"Function.prototype.{method.Name} was called on {Operations.Describe(thisValue)}, which is {Operations.TypeOf(thisValue)} and not a function"
+                );
+            thisValue = arguments.Length > 0 ? arguments[0] : JsValue.Undefined;
+            if (method.Forwarding == Forwarding.Apply)
+                arguments = arguments.Length > 1 ? Realm.ArgumentList(_realm, arguments[1]) : [];
+            else
+                arguments = arguments.Length > 1 ? arguments[1..] : [];
+        }
+        return function;
+    }
+
+    public JsValue CallForwarded(JsFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments)
+    {
+        EnsureStack();
+        function = Forward(function, ref thisValue, ref arguments);
+        return function.Call(thisValue, arguments);
+    }
 
     private static JsFunction ConstructorAt(JsValue value, FunctionTemplate t, int text) =>
         value.ObjectOrNull is JsFunction { IsConstructor: true } constructor

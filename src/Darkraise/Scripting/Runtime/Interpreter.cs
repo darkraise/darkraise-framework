@@ -165,7 +165,8 @@ internal sealed partial class Interpreter(Realm realm)
         return construct(_realm, arguments, newTarget);
     }
 
-    private static void EnsureStack()
+    // For a built-in that recurses over a script's data.
+    public static void EnsureStack()
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw JsException.Range("Maximum call stack size exceeded");
@@ -820,7 +821,11 @@ internal sealed partial class Interpreter(Realm realm)
                         callee = NewFrame(function, s[sp + 1], arguments, null);
                         goto EnterCallee;
                     }
-                    s[sp] = CallBuiltIn(s[sp], s[sp + 1], arguments, t, text);
+                    if (CallOther(s[sp], s[sp + 1], arguments, t, text, out s[sp]) is { } forwarded)
+                    {
+                        callee = forwarded;
+                        goto EnterCallee;
+                    }
                     sp++;
                     break;
                 }
@@ -834,7 +839,11 @@ internal sealed partial class Interpreter(Realm realm)
                         callee = NewFrame(function, s[sp + 1], arguments, null);
                         goto EnterCallee;
                     }
-                    s[sp] = CallBuiltIn(s[sp], s[sp + 1], arguments, t, text);
+                    if (CallOther(s[sp], s[sp + 1], arguments, t, text, out s[sp]) is { } forwarded)
+                    {
+                        callee = forwarded;
+                        goto EnterCallee;
+                    }
                     sp++;
                     break;
                 }
@@ -846,6 +855,8 @@ internal sealed partial class Interpreter(Realm realm)
                     sp -= count + 1;
                     JsFunction constructor = ConstructorAt(s[sp], t, text);
                     ReadOnlySpan<JsValue> arguments = s.AsSpan(sp + 1, count);
+                    if (constructor is BoundFunction bound)
+                        constructor = bound.Forward(ref arguments);
                     if (constructor is ScriptFunction function)
                     {
                         callee = NewConstructFrame(function, arguments, function);
@@ -860,6 +871,8 @@ internal sealed partial class Interpreter(Realm realm)
                     sp -= 2;
                     JsFunction constructor = ConstructorAt(s[sp], t, text);
                     ReadOnlySpan<JsValue> arguments = ((JsArray)s[sp + 1].AsObject).DenseElements;
+                    if (constructor is BoundFunction bound)
+                        constructor = bound.Forward(ref arguments);
                     if (constructor is ScriptFunction function)
                     {
                         callee = NewConstructFrame(function, arguments, function);
@@ -1109,7 +1122,7 @@ internal sealed partial class Interpreter(Realm realm)
         if (obj.Delete(key))
             return JsValue.True;
         if (strict)
-            throw JsException.Type($"Cannot delete property '{Operations.KeyText(key)}' of {Operations.Describe(target)}");
+            throw Operations.RefusedDeletion(obj, key);
         return JsValue.False;
     }
 

@@ -13,12 +13,15 @@ internal abstract class JsFunction(Realm realm, JsObject? prototype) : JsObject(
 
     public abstract bool IsConstructor { get; }
 
+    // A function that only passes its call on to another: Function.prototype.call and apply, and bound functions.
+    public virtual bool IsForwarder => false;
+
     public abstract JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments);
 
     public abstract JsValue Construct(ReadOnlySpan<JsValue> arguments, JsObject newTarget);
 
     // The length and name properties every function has, in V8's order.
-    protected void AddLengthAndName(int length, string name)
+    protected void AddLengthAndName(double length, JsValue name)
     {
         Add("length", length, PropertyFlags.Configurable);
         Add("name", name, PropertyFlags.Configurable);
@@ -81,6 +84,7 @@ internal sealed class NativeFunction : JsFunction
     {
         _call = call;
         _construct = construct;
+        Name = name;
         AddLengthAndName(length, name);
     }
 
@@ -88,7 +92,14 @@ internal sealed class NativeFunction : JsFunction
     internal NativeFunction(Realm realm, JsObject objectPrototype)
         : base(realm, objectPrototype) => _call = static (_, _, _) => JsValue.Undefined;
 
+    // Its own name, whatever a script makes of the `name` property.
+    public string Name { get; } = "";
+
     public override bool IsConstructor => _construct is not null;
+
+    public override bool IsForwarder => Forwarding != Forwarding.None;
+
+    public Forwarding Forwarding { get; init; }
 
     // The built-in iterators' next(), which the interpreter may skip and step the iterator itself.
     public bool IsIteratorNext { get; init; }
@@ -98,8 +109,87 @@ internal sealed class NativeFunction : JsFunction
 
     public override JsValue Construct(ReadOnlySpan<JsValue> arguments, JsObject newTarget) =>
         _construct is null
-            ? throw JsException.Type($"{Get("name")} is not a constructor")
+            ? throw JsException.Type($"{Name} is not a constructor")
             : Realm.Interpreter.ConstructNative(_construct, arguments, newTarget);
+}
+
+/// <summary>How a built-in passes a call on to the function it is called on.</summary>
+internal enum Forwarding
+{
+    None,
+
+    // Function.prototype.call: the first argument is `this`, the others are the arguments.
+    Call,
+
+    // Function.prototype.apply: the second argument lists the arguments.
+    Apply,
+}
+
+/// <summary>
+/// A function made by <c>bind</c>. Binding a bound function binds the function it runs, with the arguments of both, so
+/// a chain of them is never followed.
+/// </summary>
+internal sealed class BoundFunction : JsFunction
+{
+    private readonly JsValue _this;
+    private readonly JsValue[] _arguments;
+
+    public BoundFunction(JsFunction target, JsValue thisValue, ReadOnlySpan<JsValue> arguments, double length, JsValue name)
+        : base(target.Realm, target.Prototype)
+    {
+        var bound = target as BoundFunction;
+        Target = bound?.Target ?? target;
+        _this = bound?._this ?? thisValue;
+        _arguments = Join(bound?._arguments, arguments);
+        AddLengthAndName(length, name);
+    }
+
+    public JsFunction Target { get; }
+
+    public override bool IsConstructor => Target.IsConstructor;
+
+    public override bool IsForwarder => true;
+
+    // Turns a call of this function into one of its target.
+    public JsFunction Forward(ref JsValue thisValue, ref ReadOnlySpan<JsValue> arguments)
+    {
+        thisValue = _this;
+        return Forward(ref arguments);
+    }
+
+    public JsFunction Forward(ref ReadOnlySpan<JsValue> arguments)
+    {
+        if (_arguments.Length > 0)
+            arguments = arguments.Length == 0 ? _arguments : Join(_arguments, arguments);
+        return Target;
+    }
+
+    public override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments) =>
+        Realm.Interpreter.CallForwarded(this, thisValue, arguments);
+
+    public override JsValue Construct(ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        JsFunction target = Forward(ref arguments);
+        return target.Construct(arguments, ReferenceEquals(newTarget, this) ? target : newTarget);
+    }
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Add((long)_arguments.Length * Heap.ValueBytes);
+        tracer.Visit(Target);
+        tracer.Visit(_this);
+        foreach (ref readonly JsValue argument in _arguments.AsSpan())
+            tracer.Visit(argument);
+    }
+
+    private static JsValue[] Join(ReadOnlySpan<JsValue> first, ReadOnlySpan<JsValue> second)
+    {
+        if (first.Length + second.Length == 0)
+            return [];
+        Heap.Allocate((first.Length + (long)second.Length) * Heap.ValueBytes);
+        return [.. first, .. second];
+    }
 }
 
 /// <summary>The bindings of a scope that inner functions capture, kept past the frame that made them.</summary>

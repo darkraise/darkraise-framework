@@ -16,6 +16,9 @@ internal static class Operations
         };
 
     public static double ToNumber(Realm realm, JsValue value) =>
+        PrimitiveToNumber(value.Tag == JsTag.Object ? ToPrimitive(realm, value, PreferredType.Number) : value);
+
+    public static double PrimitiveToNumber(JsValue value) =>
         value.Tag switch
         {
             JsTag.Number => value.Number,
@@ -23,7 +26,6 @@ internal static class Operations
             JsTag.String => ParseNumber(value),
             JsTag.Null => 0,
             JsTag.Symbol => throw JsException.Type("Cannot convert a Symbol value to a number"),
-            JsTag.Object => ToNumber(realm, ToPrimitive(realm, value, PreferredType.Number)),
             _ => double.NaN,
         };
 
@@ -308,8 +310,11 @@ internal static class Operations
     public static bool InstanceOf(Realm realm, JsValue value, JsValue target)
     {
         if (target.ObjectOrNull is not { } constructor)
-            throw JsException.Type("Right-hand side of 'instanceof' is not callable");
+            throw JsException.Type("Right-hand side of 'instanceof' is not an object");
         JsValue hasInstance = constructor.Get(realm.SymbolHasInstance, target);
+        // What every function inherits, without calling it.
+        if (ReferenceEquals(hasInstance.Ref, realm.FunctionHasInstance))
+            return OrdinaryHasInstance(realm, constructor, value);
         if (!hasInstance.IsNullish)
         {
             if (hasInstance.ObjectOrNull is not JsFunction method)
@@ -318,15 +323,20 @@ internal static class Operations
         }
         if (constructor is not JsFunction)
             throw JsException.Type("Right-hand side of 'instanceof' is not callable");
-        return OrdinaryHasInstance(constructor, value);
+        return OrdinaryHasInstance(realm, constructor, value);
     }
 
-    public static bool OrdinaryHasInstance(JsObject constructor, JsValue value)
+    public static bool OrdinaryHasInstance(Realm realm, JsObject constructor, JsValue value)
     {
+        if (constructor is not JsFunction)
+            return false;
+        if (constructor is BoundFunction bound)
+            return InstanceOf(realm, value, bound.Target.AsValue());
         if (value.ObjectOrNull is not { } obj)
             return false;
-        if (constructor.Get("prototype").ObjectOrNull is not { } prototype)
-            throw JsException.Type("Function has non-object prototype in instanceof check");
+        JsValue inherited = constructor.Get("prototype");
+        if (inherited.ObjectOrNull is not { } prototype)
+            throw JsException.Type($"Function has non-object prototype '{Describe(inherited)}' in instanceof check");
         int hops = 0;
         for (JsObject? p = obj.Prototype; p is not null; p = p.Next(ref hops))
         {
@@ -389,20 +399,32 @@ internal static class Operations
         throw RefusedAssignment(obj, key);
     }
 
-    private static JsException RefusedAssignment(JsObject obj, in PropertyKey key)
+    public static JsException RefusedAssignment(JsObject obj, in PropertyKey key)
     {
-        string name = Describe(obj.AsValue());
+        string name = DescribeOwner(obj);
         int hops = 0;
         for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
         {
             if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
                 continue;
+            if (descriptor.Writable)
+            {
+                // An array's length, which stopped at an element that cannot be deleted, or an inherited property.
+                if (ReferenceEquals(o, obj) && obj is JsArray array)
+                    return RefusedDeletion(obj, NumberFormatter.ToString(array.Length - 1));
+                break;
+            }
             return descriptor.IsAccessor
                 ? JsException.Type($"Cannot set property {KeyText(key)} of {name} which has only a getter")
                 : JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object '{name}'");
         }
         return JsException.Type($"Cannot add property {KeyText(key)}, object is not extensible");
     }
+
+    public static JsException RefusedDeletion(JsObject obj, in PropertyKey key) =>
+        JsException.Type($"Cannot delete property '{KeyText(key)}' of {DescribeOwner(obj)}");
+
+    private static string DescribeOwner(JsObject obj) => obj is JsArray ? "[object Array]" : Describe(obj.AsValue());
 
     // LengthOfArrayLike: at most 2^53 - 1.
     public static long LengthOf(Realm realm, JsObject obj)
@@ -434,6 +456,16 @@ internal static class Operations
         value.ObjectOrNull is not { } obj ? Shortened(value.ToString())
         : obj is JsFunction ? "function"
         : $"#<{ConstructorName(obj) ?? obj.Class}>";
+
+    // A value as the errors of built-ins show what they were given: its type, and a primitive's text.
+    public static string DescribeTyped(JsValue value) =>
+        value.Tag switch
+        {
+            JsTag.Undefined => "undefined",
+            JsTag.Symbol or JsTag.Object => TypeOf(value),
+            JsTag.String => $"string \"{Describe(value)}\"",
+            _ => $"{TypeOf(value)} {Describe(value)}",
+        };
 
     private static string? ConstructorName(JsObject obj)
     {

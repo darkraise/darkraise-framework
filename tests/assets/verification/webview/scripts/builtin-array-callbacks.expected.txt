@@ -1,0 +1,43 @@
+[[10, 0, 3, "t"], [30, 2, 3, "t"]] undefined
+[0, 6, <1 holes>, 24] [6, 8] false true false true
+undefined 2 6 3 undefined -1
+43 568 865 81 !TypeError 4 undefined
+forEach 1 !TypeError !TypeError !RangeError
+map 1 !TypeError !TypeError !RangeError
+filter 1 !TypeError !TypeError !RangeError
+some 1 !TypeError !TypeError !RangeError
+every 1 !TypeError !TypeError !RangeError
+find 1 !TypeError !TypeError !RangeError
+findIndex 1 !TypeError !TypeError !RangeError
+findLast 1 !TypeError !TypeError !RangeError
+findLastIndex 1 !TypeError !TypeError !RangeError
+reduce 1 !TypeError !TypeError !RangeError
+reduceRight 1 !TypeError !TypeError !RangeError
+flatMap 1 !TypeError !TypeError !RangeError
+sort 1 !TypeError !TypeError !RangeError
+toSorted 1 !TypeError !TypeError !RangeError
+[1, 2, 3] [1, 2, 3, 10, 20, 30]
+[1, 2, <2 holes>] [1, 2]
+134 [1]
+[1, 100, 20, 3] [1, 3, 20, 100] ["C", "a", "b", "e", "é", undefined, <1 holes>] [[4], 5, "n", null, true]
+["bob", "eve", "dan", "ann", "cat"] ["eve", "dan", "cat", "bob", "ann"]
+[1, 2, 3, 4, 5] 24,52,54,14,12,34,32
+[5, 1, 4, 2, 3] [1, 2, 3, 4, 5] [4, 3, 2, 1] [1, 2, 3] [1, 2, 3]
+true 0,0 100,941
+!Error [3, 1, 2] {0: "a", 1: "b", length: 3} !TypeError
+["k184", "k185", "k186", "k187", "k188", "k189", "k19", "k190", "k191", "k192"]
+true 3 3 4 4 true true
+map true 4 number
+filter true 4 number
+slice true 4 number
+splice true 4 number
+concat true 1 function
+flat true 0 undefined
+flatMap true 0 undefined
+false false
+false true true
+{0: 2, 1: 4, made: 2} {0: 1, 1: 2, made: 0} !TypeError [1, 2]
+{0: "a", 1: "b", arg: 2, length: 2} {0: 1, length: 1} [1]
+[0, 2, 4, 6, 8] true !RangeError closed
+2 1<3,0<2 true,true 3,3,3
+10 0,1,2
