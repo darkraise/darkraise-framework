@@ -37,6 +37,12 @@ internal sealed class PageCache(int capacity)
         }
     }
 
+    public bool Contains(uint number)
+    {
+        lock (_gate)
+            return _pages.ContainsKey(number);
+    }
+
     public void Add(uint number, byte[] data)
     {
         lock (_gate)

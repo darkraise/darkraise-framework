@@ -76,21 +76,30 @@ internal sealed partial class BTreeCursor
         return SettleOnLeaf(_pages[_depth].CellCount - 1);
     }
 
-    public async ValueTask<bool> NextAsync(CancellationToken cancellationToken)
+    // A step inside a leaf completes at once; only a step that leaves its page awaits.
+    public ValueTask<bool> NextAsync(CancellationToken cancellationToken)
     {
         if (!IsValid)
-            return false;
+            return new(false);
         Turn(forward: true);
         BTreePage page = _pages[_depth];
         if (!page.IsLeaf)
-        {
-            _indexes[_depth]++;
-            await PushAsync(page.Child(_indexes[_depth]), cancellationToken).ConfigureAwait(false);
-            await DescendLeftmostAsync(cancellationToken).ConfigureAwait(false);
-            return true;
-        }
+            return NextFromInteriorAsync(page, cancellationToken);
         if (++_indexes[_depth] < page.CellCount)
-            return true;
+            return new(true);
+        return NextFromParentAsync(cancellationToken);
+    }
+
+    private async ValueTask<bool> NextFromInteriorAsync(BTreePage page, CancellationToken cancellationToken)
+    {
+        _indexes[_depth]++;
+        await PushAsync(page.Child(_indexes[_depth]), cancellationToken).ConfigureAwait(false);
+        await DescendLeftmostAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async ValueTask<bool> NextFromParentAsync(CancellationToken cancellationToken)
+    {
         while (--_depth >= 0)
         {
             BTreePage parent = _pages[_depth];
@@ -107,20 +116,28 @@ internal sealed partial class BTreeCursor
         return false;
     }
 
-    public async ValueTask<bool> PreviousAsync(CancellationToken cancellationToken)
+    public ValueTask<bool> PreviousAsync(CancellationToken cancellationToken)
     {
         if (!IsValid)
-            return false;
+            return new(false);
         Turn(forward: false);
         BTreePage page = _pages[_depth];
         if (!page.IsLeaf)
-        {
-            await PushAsync(page.Child(_indexes[_depth]), cancellationToken).ConfigureAwait(false);
-            await DescendRightmostAsync(cancellationToken).ConfigureAwait(false);
-            return true;
-        }
+            return PreviousFromInteriorAsync(page, cancellationToken);
         if (--_indexes[_depth] >= 0)
-            return true;
+            return new(true);
+        return PreviousFromParentAsync(cancellationToken);
+    }
+
+    private async ValueTask<bool> PreviousFromInteriorAsync(BTreePage page, CancellationToken cancellationToken)
+    {
+        await PushAsync(page.Child(_indexes[_depth]), cancellationToken).ConfigureAwait(false);
+        await DescendRightmostAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async ValueTask<bool> PreviousFromParentAsync(CancellationToken cancellationToken)
+    {
         while (--_depth >= 0)
         {
             BTreePage parent = _pages[_depth];
@@ -434,9 +451,25 @@ internal sealed partial class BTreeCursor
         return ReadRecordAsync(_pages[_depth], _indexes[_depth], cancellationToken);
     }
 
-    private async ValueTask<RecordView> ReadRecordAsync(BTreePage page, int index, CancellationToken cancellationToken)
+    // A payload held on its page is parsed where it lies; only one with an overflow chain is copied out.
+    private ValueTask<RecordView> ReadRecordAsync(BTreePage page, int index, CancellationToken cancellationToken)
     {
-        Cell cell = page.ReadCell(index);
+        try
+        {
+            Cell cell = page.ReadCell(index);
+            if (cell.HasOverflow)
+                return ReadOverflowRecordAsync(page, cell, cancellationToken);
+            Payload.Check(_store, cell);
+            return new(RecordView.Parse(page.Data, cell.PayloadOffset, cell.LocalSize, _store.Limits));
+        }
+        catch (DatabaseException e)
+        {
+            return ValueTask.FromException<RecordView>(e);
+        }
+    }
+
+    private async ValueTask<RecordView> ReadOverflowRecordAsync(BTreePage page, Cell cell, CancellationToken cancellationToken)
+    {
         byte[] payload = await Payload.ReadAsync(_store, page, cell, cancellationToken).ConfigureAwait(false);
         return RecordView.Parse(payload, _store.Limits);
     }

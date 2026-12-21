@@ -4,7 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Data.Drivers.Sqlite.Records;
 
 // One record (fileformat2 §2.1): a header of serial types, then the values. Text stays bytes in the database's encoding.
-// Parse checks every length against the payload and the limits before anything is read.
+// Parse checks every length against the payload and the limits before anything is read. A record read from a page
+// shares the page's bytes: it is valid until the transaction's next change of that page.
 [Experimental("DRDATA001")]
 internal sealed class RecordView
 {
@@ -12,43 +13,53 @@ internal sealed class RecordView
     public const int MaxHeaderBytes = 98_307;
 
     private readonly byte[] _payload;
-    private readonly long[] _types;
-    private readonly int[] _offsets;
+    private readonly int _start;
+    private readonly Column[] _columns;
 
-    private RecordView(byte[] payload, long[] types, int[] offsets)
+    private RecordView(byte[] payload, int start, Column[] columns)
     {
         _payload = payload;
-        _types = types;
-        _offsets = offsets;
+        _start = start;
+        _columns = columns;
     }
 
-    public int Count => _types.Length;
+    public int Count => _columns.Length;
 
-    public static RecordView Parse(byte[] payload, DatabaseLimits limits)
+    public static RecordView Parse(byte[] payload, DatabaseLimits limits) => Parse(payload, 0, payload.Length, limits);
+
+    // The record held by payload[start .. start + length]. The header is read twice, once to count the columns and once
+    // to fill them, so the record allocates only itself and its column array.
+    public static RecordView Parse(byte[] payload, int start, int length, DatabaseLimits limits)
     {
-        int read = Varint.Read(payload, out long headerSize);
-        if (read == 0 || headerSize < read || headerSize > payload.Length || headerSize > MaxHeaderBytes)
+        ReadOnlySpan<byte> bytes = payload.AsSpan(start, length);
+        int read = Varint.Read(bytes, out long headerSize);
+        if (read == 0 || headerSize < read || headerSize > length || headerSize > MaxHeaderBytes)
             throw SqliteFormat.Malformed("a record header overruns its record");
-        var types = new List<long>();
-        var offsets = new List<int>();
-        int position = read;
+        ReadOnlySpan<byte> header = bytes[read..(int)headerSize];
+        int count = 0;
         long valueOffset = headerSize;
-        while (position < headerSize)
+        for (int position = 0; position < header.Length; count++)
         {
-            int length = Varint.Read(payload.AsSpan(position, (int)headerSize - position), out long type);
-            if (length == 0 || type is 10 or 11 || type < 0)
+            int size = Varint.Read(header[position..], out long type);
+            if (size == 0 || type is 10 or 11 || type < 0)
                 throw SqliteFormat.Malformed("a record header holds an invalid serial type");
-            position += length;
-            long size = ValueSize(type);
-            if (size > limits.MaxFieldBytes)
+            position += size;
+            long valueSize = ValueSize(type);
+            if (valueSize > limits.MaxFieldBytes)
                 throw SqliteFormat.TooLarge("a value");
-            types.Add(type);
-            offsets.Add((int)valueOffset);
-            valueOffset += size;
-            if (valueOffset > payload.Length)
+            valueOffset += valueSize;
+            if (valueOffset > length)
                 throw SqliteFormat.Malformed("a record's values overrun its record");
         }
-        return new RecordView(payload, [.. types], [.. offsets]);
+        var columns = count == 0 ? [] : new Column[count];
+        valueOffset = headerSize;
+        for (int i = 0, position = 0; i < count; i++)
+        {
+            position += Varint.Read(header[position..], out long type);
+            columns[i] = new Column(type, (int)valueOffset);
+            valueOffset += ValueSize(type);
+        }
+        return new RecordView(payload, start, columns);
     }
 
     public static long ValueSize(long serialType) =>
@@ -64,11 +75,11 @@ internal sealed class RecordView
             _ => (serialType - 12) / 2,
         };
 
-    public long SerialType(int index) => _types[index];
+    public long SerialType(int index) => _columns[index].Type;
 
     // A real whose bits are NaN reads as NULL, as SQLite reads it.
     public SqliteValueKind Kind(int index) =>
-        _types[index] switch
+        _columns[index].Type switch
         {
             0 => SqliteValueKind.Null,
             7 => double.IsNaN(ReadDouble(index)) ? SqliteValueKind.Null : SqliteValueKind.Real,
@@ -80,7 +91,7 @@ internal sealed class RecordView
     public long GetInt64(int index)
     {
         ReadOnlySpan<byte> bytes = Bytes(index);
-        return _types[index] switch
+        return _columns[index].Type switch
         {
             1 => (sbyte)bytes[0],
             2 => BinaryPrimitives.ReadInt16BigEndian(bytes),
@@ -96,7 +107,13 @@ internal sealed class RecordView
     public double GetDouble(int index) => ReadDouble(index);
 
     // The value's bytes: text in the database's encoding, a blob as stored, an integer or real big-endian.
-    public ReadOnlySpan<byte> Bytes(int index) => _payload.AsSpan(_offsets[index], (int)ValueSize(_types[index]));
+    public ReadOnlySpan<byte> Bytes(int index)
+    {
+        Column column = _columns[index];
+        return _payload.AsSpan(_start + column.Offset, (int)ValueSize(column.Type));
+    }
 
     private double ReadDouble(int index) => BinaryPrimitives.ReadDoubleBigEndian(Bytes(index));
+
+    private readonly record struct Column(long Type, int Offset);
 }

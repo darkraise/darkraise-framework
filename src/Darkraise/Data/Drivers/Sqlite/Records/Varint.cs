@@ -12,6 +12,11 @@ internal static class Varint
     // The bytes read, or 0 when the span ends first.
     public static int Read(ReadOnlySpan<byte> source, out long value)
     {
+        if (source.Length > 0 && source[0] < 0x80)
+        {
+            value = source[0];
+            return 1;
+        }
         ulong result = 0;
         for (int i = 0; i < MaxLength - 1; i++)
         {

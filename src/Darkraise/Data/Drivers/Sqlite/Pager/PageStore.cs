@@ -11,6 +11,7 @@ internal sealed class PageStore : IPageSource
 {
     private readonly SqliteFile _file;
     private readonly PageCache _cache;
+    private uint _lastMiss;
 
     private PageStore(SqliteFile file, DatabaseHeader header, uint pageCount, PagerOptions options)
     {
@@ -20,6 +21,8 @@ internal sealed class PageStore : IPageSource
         Options = options;
         _cache = new PageCache(options.PageCachePages);
     }
+
+    public const int ReadAheadBytes = 128 * 1024;
 
     public SqliteFile File => _file;
 
@@ -108,8 +111,45 @@ internal sealed class PageStore : IPageSource
         PageCount = pageCount;
     }
 
-    private ValueTask<byte[]> ReadPageAsync(uint number, CancellationToken cancellationToken) =>
-        ReadPageAsync(number, cache: true, cancellationToken);
+    // A miss right after the last one reads ahead: the pages that follow, up to ReadAheadBytes, come in one read, so a
+    // scan of pages laid out in order pays one read call for many pages. Only absent pages enter the cache, and only
+    // pages of the committed database: while a spilled transaction's pages are in the file, the exclusive state keeps
+    // every reader out (D8) and its writer reads those pages uncached, and its end drops the cache unless it commits
+    // them.
+    private ValueTask<byte[]> ReadPageAsync(uint number, CancellationToken cancellationToken)
+    {
+        uint previous = _lastMiss;
+        _lastMiss = number;
+        uint run = Math.Min((uint)Math.Max(1, ReadAheadBytes / PageSize), PageCount - number + 1);
+        if (number != previous + 1 || run < 2)
+            return ReadPageAsync(number, cache: true, cancellationToken);
+        return ReadRunAsync(number, run, cancellationToken);
+    }
+
+    private async ValueTask<byte[]> ReadRunAsync(uint number, uint run, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[run * PageSize];
+        int read;
+        try
+        {
+            read = await ReadFullyAsync(_file, (long)(number - 1) * PageSize, buffer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException e)
+        {
+            throw StorageErrors.Io(e);
+        }
+        buffer.AsSpan(read).Clear();
+        byte[] first = buffer.AsSpan(0, PageSize).ToArray();
+        _cache.Add(number, first);
+        for (uint i = 1; i < run; i++)
+        {
+            uint page = number + i;
+            if (!_cache.Contains(page))
+                _cache.Add(page, buffer.AsSpan((int)(i * PageSize), PageSize).ToArray());
+        }
+        _lastMiss = number + run - 1;
+        return first;
+    }
 
     private async ValueTask<byte[]> ReadPageAsync(uint number, bool cache, CancellationToken cancellationToken)
     {
