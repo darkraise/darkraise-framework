@@ -594,6 +594,9 @@ internal sealed class OrderedTable : HeapItem
 
     public void Clear()
     {
+        // Nothing to clear: an iterator on this store goes on from where it is either way.
+        if (Store.Used == 0)
+            return;
         var next = new TableStore(0, HasValues);
         Store.Retire(next, moved: null);
         Store = next;
@@ -605,6 +608,7 @@ internal sealed class OrderedTable : HeapItem
         Heap.Step(Store.Used);
         Heap.Allocate((long)capacity * (HasValues ? 2 : 1) * Heap.ValueBytes);
         var next = new TableStore(capacity, HasValues);
+        Heap.Allocate(Heap.HeaderBytes + sizeof(int) * (Store.Used + 1L));
         var moved = new int[Store.Used + 1];
         for (int i = 0; i < Store.Used; i++)
         {
@@ -658,15 +662,31 @@ internal sealed class OrderedTable : HeapItem
 }
 
 /// <summary>One generation of a table's entries; once retired, only where its entries went.</summary>
-internal sealed class TableStore(int capacity, bool withValues)
+internal sealed class TableStore : HeapItem
 {
-    public JsValue[]? Keys = new JsValue[capacity];
-    public JsValue[]? Values = withValues ? new JsValue[capacity] : null;
+    private const int Bytes = 64;
+
+    public TableStore(int capacity, bool withValues)
+        : base(Bytes)
+    {
+        Keys = new JsValue[capacity];
+        Values = withValues ? new JsValue[capacity] : null;
+    }
+
+    public JsValue[]? Keys;
+    public JsValue[]? Values;
     public int Used;
 
     // The store that replaced this one, and the new position of each old one (null: the table was cleared).
     public TableStore? Successor;
     public int[]? Moved;
+
+    // The store itself and, once retired, where its entries went; the table counts the entries of its current store.
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(Bytes + sizeof(int) * (Moved?.Length ?? 0L));
+        tracer.Visit(Successor);
+    }
 
     public void Retire(TableStore successor, int[]? moved)
     {
@@ -732,8 +752,11 @@ internal sealed class TableIterator(JsObject prototype, OrderedTable table, Iter
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        if (!_done)
-            tracer.Visit(table);
+        if (_done)
+            return;
+        tracer.Visit(table);
+        // The retired stores between the iterator and the table, which it holds until its next step.
+        tracer.Visit(_cursor.Store);
     }
 }
 

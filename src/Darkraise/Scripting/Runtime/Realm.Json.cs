@@ -470,6 +470,9 @@ internal sealed partial class Realm
 /// <summary>JSON.parse's reader: values nest through a stack of open containers, never through recursion.</summary>
 internal sealed class JsonParser(Realm realm, string text)
 {
+    // An open container: its frame, its list or object, and its place on the stack.
+    private const int OpenBytes = 96;
+
     private int _position;
 
     private sealed class Open
@@ -495,6 +498,7 @@ internal sealed class JsonParser(Realm realm, string text)
                     value = new JsObject(realm.ObjectPrototype).AsValue();
                 else
                 {
+                    Heap.Allocate(OpenBytes);
                     var open = new Open { Object = new JsObject(realm.ObjectPrototype) };
                     open.Key = PropertyName();
                     stack.Add(open);
@@ -509,6 +513,7 @@ internal sealed class JsonParser(Realm realm, string text)
                     value = new JsArray(realm.ArrayPrototype).AsValue();
                 else
                 {
+                    Heap.Allocate(OpenBytes);
                     stack.Add(new Open { Items = [] });
                     continue;
                 }
@@ -543,6 +548,7 @@ internal sealed class JsonParser(Realm realm, string text)
                 }
                 else
                 {
+                    Heap.Allocate(Heap.ValueBytes);
                     top.Items!.Add(value);
                     if (TryTake(','))
                         break;

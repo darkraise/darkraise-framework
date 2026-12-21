@@ -212,6 +212,7 @@ internal sealed partial class Realm
             char c = text[i];
             if (char.IsAsciiLetterOrDigit(c) || kept.Contains(c))
             {
+                Heap.Allocate(sizeof(char));
                 result.Append(c);
                 continue;
             }
@@ -223,10 +224,13 @@ internal sealed partial class Realm
             else
                 codePoint = c;
             int count = new Rune(codePoint).EncodeToUtf8(bytes);
+            if (result.Length + 3L * count > MaxStringLength)
+                throw JsException.Range("Invalid string length");
+            Heap.Allocate(6L * count);
             foreach (byte b in bytes[..count])
                 result.Append('%').Append(b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
         }
-        Heap.Allocate(Heap.StringBytes(result.Length));
+        Heap.Allocate(Heap.HeaderBytes);
         return result.ToString();
     }
 

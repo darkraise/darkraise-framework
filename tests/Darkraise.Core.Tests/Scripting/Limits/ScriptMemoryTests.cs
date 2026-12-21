@@ -79,6 +79,12 @@ public sealed class ScriptMemoryTests
     [InlineData("a = Array(2000).fill(1); for (;;) structuredClone(a);")]
     [InlineData("for (let i = 0; ; i++) new Set([i, i + 1]);")]
     [InlineData("var m = new Map(); for (let i = 0; ; i++) m.set(i, i);")]
+    [InlineData(
+        "var s = 'x'; for (let i = 0; i < 16; i++) s += s; 'x'.replace('x', '$`$`'); s.replace('x', '$`'); for (;;) (s + 'x').replace('x', '$`'.repeat(64));"
+    )]
+    [InlineData("var s = 'é'; for (let i = 0; i < 16; i++) s += s; for (;;) encodeURIComponent(s);")]
+    [InlineData("for (;;) JSON.parse('['.repeat(5000) + ']'.repeat(5000));")]
+    [InlineData("const m = new Map(), it = m.keys(); for (;;) { m.set(1, 1); m.clear(); }")]
     public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
     {
         var lines = new List<string>();
@@ -177,6 +183,7 @@ public sealed class ScriptMemoryTests
     [InlineData("var held = []", "held.push(JSON.parse('[' + '1,'.repeat(2000) + '1]'));")]
     [InlineData("var held = [], n = 0", "for (let i = 0; i < 2000; i++) held.push(Symbol.for('a registered key ' + n++));")]
     [InlineData("var held = [], m = new Map()", "for (let i = 0; i < 2000; i++) { m.set(i, { i }); held.push(m.values()); }")]
+    [InlineData("var m = new Map(), held = m.keys()", "for (let i = 0; i < 2000; i++) { m.set(i, i); m.clear(); }")]
     public void Scripts_that_hold_too_much_stop_the_engine(string first, string task)
     {
         var engine = new ScriptEngine(Options(live: 4 * MiB));

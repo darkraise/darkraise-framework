@@ -356,17 +356,17 @@ internal sealed partial class Realm
         {
             Heap.Step();
             Append(result, text.AsSpan(end, at - end));
-            string piece = replacer is not null
-                ? Operations.ToString(realm, replacer.Call(JsValue.Undefined, [search, at, text]))
-                : Substitution(text, search, at, template!);
-            Append(result, piece);
+            if (replacer is not null)
+                Append(result, Operations.ToString(realm, replacer.Call(JsValue.Undefined, [search, at, text])));
+            else
+                Substitute(result, text, search, at, template!);
             end = at + search.Length;
             if (!all || at + step > text.Length)
                 break;
             at = finder.IndexOf(text, at + step);
         }
         Append(result, text.AsSpan(end));
-        Heap.Allocate(Heap.StringBytes(result.Length));
+        Heap.Allocate(Heap.HeaderBytes);
         return result.ToString();
     }
 
@@ -375,51 +375,35 @@ internal sealed partial class Realm
         if (result.Length + (long)part.Length > MaxStringLength)
             throw JsException.Range("Invalid string length");
         Heap.StepText(part.Length);
+        Heap.Allocate(2L * part.Length);
         result.Append(part);
     }
 
-    // GetSubstitution without captures: $$, $&, $` and $'; anything else stays as written.
-    private static string Substitution(string text, string matched, int position, string template)
+    // GetSubstitution without captures: $$, $&, $` and $'; anything else stays as written. Each piece goes through
+    // the checked Append, so a template that repeats $` cannot outgrow the string cap unseen.
+    private static void Substitute(StringBuilder result, string text, string matched, int position, string template)
     {
-        if (!template.Contains('$'))
-            return template;
-        var result = new StringBuilder();
-        for (int i = 0; i < template.Length; i++)
+        int literal = 0;
+        for (int i = 0; i + 1 < template.Length; i++)
         {
-            char c = template[i];
-            if (c != '$' || i + 1 == template.Length)
-            {
-                result.Append(c);
+            if (template[i] != '$' || template[i + 1] is not ('$' or '&' or '`' or '\''))
                 continue;
-            }
-            switch (template[i + 1])
-            {
-                case '$':
-                    result.Append('$');
-                    i++;
-                    break;
-                case '&':
-                    result.Append(matched);
-                    i++;
-                    break;
-                case '`':
-                    result.Append(text, 0, position);
-                    i++;
-                    break;
-                case '\'':
-                    result.Append(
-                        text,
-                        Math.Min(position + matched.Length, text.Length),
-                        Math.Max(text.Length - position - matched.Length, 0)
-                    );
-                    i++;
-                    break;
-                default:
-                    result.Append(c);
-                    break;
-            }
+            Append(result, template.AsSpan(literal, i - literal));
+            int after = Math.Min(position + matched.Length, text.Length);
+            Append(
+                result,
+                template[i + 1] switch
+                {
+                    '$' => "$",
+                    '&' => matched,
+                    '`' => text.AsSpan(0, position),
+                    _ => text.AsSpan(after),
+                }
+            );
+            i++;
+            literal = i + 1;
         }
-        return result.ToString();
+        Append(result, template.AsSpan(literal));
     }
 
     private static JsValue Split(Realm realm, string text, ReadOnlySpan<JsValue> arguments)
