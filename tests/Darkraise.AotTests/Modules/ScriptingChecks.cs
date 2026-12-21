@@ -22,7 +22,13 @@ internal static class ScriptingChecks
     {
         checks.Add(new("Scripting/Parsing", "Scripts parse with scopes, early errors, positions and the nesting cap", Parse));
         checks.Add(new("Scripting/Compiling", "Scripts compile to bytecode with registers, environments and globals", Compile));
-        checks.Add(new("Scripting/Runtime", "Scripts run: closures, prototypes, exceptions, for-in and the deadline", Run));
+        checks.Add(
+            new(
+                "Scripting/Runtime",
+                "Scripts run: closures, classes, iteration, exceptions, the deadline and the memory caps",
+                Run
+            )
+        );
     }
 
     private static void Compile(CheckContext context)
@@ -67,6 +73,39 @@ internal static class ScriptingChecks
             error is { Kind: ScriptErrorKind.Exception, Name: "TypeError", Line: 2, Column: 3 },
             $"the read gave {error}"
         );
+
+        lines.Clear();
+        result = engine.Evaluate(
+            """
+            class Shape { constructor(...sides) { this.sides = sides; } get count() { return this.sides.length; } }
+            class Square extends Shape { constructor(side) { super(...[side, side], side, side); } get count() { return `${super.count}!`; } }
+            const { sides: [first, ...others], count } = new Square(3);
+            const range = {
+              [Symbol.iterator]() {
+                let i = 0;
+                return { next: () => ({ done: i === 3, value: i++ }), return() { closed = true; return {}; } };
+              },
+            };
+            let closed = false, sum = 0;
+            for (const n of range) { if (n === 2) break; sum += n; }
+            console.log(count, first, others.length, sum, closed, [...range].length, { ...{ a: 1 }, b: 2 }.b);
+            """
+        );
+        context.Require(result.Succeeded, $"the class script failed: {result.Error}");
+        context.Require(lines is ["4! 3 3 1 true 3 2"], $"the class script printed [{string.Join(" / ", lines)}]");
+
+        var capped = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Clock = () => TimeSpan.Zero,
+                Limits = new ScriptLimits { MaxTaskAllocation = 4 << 20, MaxLiveBytes = 8 << 20 },
+            }
+        );
+        ScriptError? burst = capped.Evaluate("var held = []; for (;;) ({});").Error;
+        context.Require(burst?.Kind == ScriptErrorKind.Limit && capped.StoppedBy is null, $"the endless allocation gave {burst}");
+        for (int i = 0; i < 100 && capped.StoppedBy is null; i++)
+            capped.Evaluate("for (let i = 0; i < 5000; i++) held[held.length] = { i };");
+        context.Require(capped.StoppedBy?.Kind == ScriptErrorKind.Limit, "the growing heap did not stop the engine");
 
         TimeSpan now = TimeSpan.Zero;
         var timed = new ScriptEngine(new ScriptEngineOptions { Clock = () => now += TimeSpan.FromMilliseconds(400) });

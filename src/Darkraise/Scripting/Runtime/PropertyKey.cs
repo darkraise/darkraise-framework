@@ -5,7 +5,11 @@ internal sealed class JsSymbol(string? description)
 {
     public string? Description { get; } = description;
 
-    public override string ToString() => $"Symbol({Description})";
+    public override string ToString()
+    {
+        Heap.Allocate(Heap.StringBytes(Description?.Length ?? 0));
+        return $"Symbol({Description})";
+    }
 }
 
 /// <summary>A property key: a string or a symbol.</summary>
@@ -26,6 +30,9 @@ internal readonly struct PropertyKey : IEquatable<PropertyKey>
     public static implicit operator PropertyKey(string name) => new(name);
 
     public static implicit operator PropertyKey(JsSymbol symbol) => new(symbol);
+
+    // The string or the symbol.
+    public object Reference => _value;
 
     public JsValue ToValue() => _value is JsSymbol symbol ? JsValue.From(symbol) : JsValue.FromString((string)_value);
 
@@ -115,6 +122,23 @@ internal struct PropertyDescriptor
             Setter = setter,
             Flags = (flags & ~PropertyFlags.Writable) | PropertyFlags.Accessor,
             Fields = DescriptorFields.Get | DescriptorFields.Set | DescriptorFields.Enumerable | DescriptorFields.Configurable,
+        };
+
+    // Sets the getter or the setter and leaves the other as it is, as a literal's or a class's accessor does.
+    public static PropertyDescriptor GetterOnly(JsObject getter, PropertyFlags flags) =>
+        new()
+        {
+            Getter = getter,
+            Flags = (flags & ~PropertyFlags.Writable) | PropertyFlags.Accessor,
+            Fields = DescriptorFields.Get | DescriptorFields.Enumerable | DescriptorFields.Configurable,
+        };
+
+    public static PropertyDescriptor SetterOnly(JsObject setter, PropertyFlags flags) =>
+        new()
+        {
+            Setter = setter,
+            Flags = (flags & ~PropertyFlags.Writable) | PropertyFlags.Accessor,
+            Fields = DescriptorFields.Set | DescriptorFields.Enumerable | DescriptorFields.Configurable,
         };
 
     // Changes the value only: what assignment to an existing data property does.

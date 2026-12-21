@@ -3,9 +3,12 @@ namespace Darkraise.Scripting.Runtime;
 /// <summary>
 /// An array: elements in a dense list with holes, or, once an index lands far past the end or an element gets
 /// attributes or accessors, in the ordinary property map (sparse). <c>length</c> is always one past the last index.
+/// A dense array holds at most <see cref="MaxElements"/>; growing past them is a <c>RangeError</c>.
 /// </summary>
 internal sealed class JsArray : JsObject
 {
+    public const int MaxElements = 1 << 24;
+
     // An index this far past the dense end turns the array sparse.
     private const int DenseGap = 1024;
 
@@ -15,11 +18,16 @@ internal sealed class JsArray : JsObject
     private bool _lengthWritable = true;
 
     public JsArray(JsObject prototype, int capacity = 0)
-        : base(prototype) => _dense = capacity == 0 ? [] : new JsValue[capacity];
+        : base(prototype)
+    {
+        Heap.Allocate((long)capacity * Heap.ValueBytes);
+        _dense = capacity == 0 ? [] : new JsValue[capacity];
+    }
 
     public JsArray(JsObject prototype, JsValue[] elements)
         : base(prototype)
     {
+        Heap.Allocate((long)elements.Length * Heap.ValueBytes);
         _dense = elements;
         _count = elements.Length;
         _length = (uint)elements.Length;
@@ -30,6 +38,19 @@ internal sealed class JsArray : JsObject
     public uint Length => _length;
 
     public bool IsDense => _dense is not null;
+
+    // The elements of an array the interpreter made and no script has seen: a literal's or a call's arguments.
+    public ReadOnlySpan<JsValue> DenseElements => _dense.AsSpan(0, _count);
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        if (_dense is null)
+            return;
+        tracer.Add(Heap.HeaderBytes + (long)_dense.Length * Heap.ValueBytes);
+        for (int i = 0; i < _count; i++)
+            tracer.Visit(_dense[i]);
+    }
 
     // Fast paths for the interpreter: a present dense element.
     public bool TryGetDense(uint index, out JsValue value)
@@ -57,13 +78,19 @@ internal sealed class JsArray : JsObject
         return false;
     }
 
+    // Adds an element, or a hole for an Empty value, to an array no script has seen.
+    public void Append(JsValue value)
+    {
+        EnsureCapacity(_count + 1);
+        _dense![_count++] = value;
+        _length++;
+    }
+
     public void Push(JsValue value)
     {
         if (_dense is not null && _count == _length && Extensible && _lengthWritable)
         {
-            EnsureCapacity(_count + 1);
-            _dense[_count++] = value;
-            _length++;
+            Append(value);
             return;
         }
         DefineOwnProperty(new PropertyKey(NumberFormatter.ToString(_length)), PropertyDescriptor.Data(value));
@@ -244,6 +271,7 @@ internal sealed class JsArray : JsObject
     private void MakeSparse()
     {
         JsValue[] dense = _dense!;
+        Heap.Step(_count);
         _dense = null;
         for (int i = 0; i < _count; i++)
         {
@@ -257,6 +285,10 @@ internal sealed class JsArray : JsObject
     {
         if (capacity <= _dense!.Length)
             return;
-        Array.Resize(ref _dense, Math.Max(capacity, Math.Max(8, _dense.Length * 2)));
+        if (capacity > MaxElements)
+            throw JsException.Range("Invalid array length");
+        int size = Math.Min(Math.Max(capacity, Math.Max(8, _dense.Length * 2)), MaxElements);
+        Heap.Allocate((long)size * Heap.ValueBytes);
+        Array.Resize(ref _dense, size);
     }
 }

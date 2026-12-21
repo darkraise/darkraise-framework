@@ -1,0 +1,229 @@
+using System.Text;
+using Darkraise.Scripting.Compiling;
+
+namespace Darkraise.Scripting.Runtime;
+
+// What the instructions for calls, classes, patterns, spreads and templates do.
+internal sealed partial class Interpreter
+{
+    // A constant the compiler left out is -1.
+    private static string? TextAt(FunctionTemplate t, int constant) =>
+        constant < 0 ? null : t.Constants[constant].AsStringUnchecked;
+
+    // Calls.
+
+    private static JsValue CallBuiltIn(
+        JsValue callee,
+        JsValue thisValue,
+        ReadOnlySpan<JsValue> arguments,
+        FunctionTemplate t,
+        int text
+    ) =>
+        callee.ObjectOrNull is JsFunction function
+            ? function.Call(thisValue, arguments)
+            : throw JsException.Type($"{TextAt(t, text)} is not a function");
+
+    private static JsFunction ConstructorAt(JsValue value, FunctionTemplate t, int text) =>
+        value.ObjectOrNull is JsFunction { IsConstructor: true } constructor
+            ? constructor
+            : throw JsException.Type($"{TextAt(t, text)} is not a constructor");
+
+    private JsFunction SuperConstructorAt(JsValue value, FunctionTemplate t, int className)
+    {
+        if (value.ObjectOrNull is JsFunction { IsConstructor: true } constructor)
+            return constructor;
+        // A class that extends null inherits from Function.prototype.
+        string parent = ReferenceEquals(value.Ref, _realm.FunctionPrototype) ? "null" : Operations.Describe(value);
+        string name = TextAt(t, className) is { Length: > 0 } text ? text : "anonymous class";
+        throw JsException.Type($"Super constructor {parent} of {name} is not a constructor");
+    }
+
+    // Classes.
+
+    private static JsException UnboundThis() =>
+        JsException.Reference(
+            "Must call super constructor in derived class before accessing 'this' or returning from derived constructor"
+        );
+
+    private static JsException BoundThis() => JsException.Reference("Super constructor may only be called once");
+
+    private static JsValue DerivedResult(JsValue value, JsValue self)
+    {
+        if (value.IsObject)
+            return value;
+        if (!value.IsUndefined)
+            throw JsException.Type("Derived constructors may only return object or undefined");
+        return self.IsEmpty ? throw UnboundThis() : self;
+    }
+
+    // Makes a class's constructor and its prototype, the constructor's home object; a null superclass is `extends null`.
+    private ScriptFunction DefineClass(FunctionTemplate template, Environment? environment, JsValue? superclass)
+    {
+        JsObject? parentPrototype = _realm.ObjectPrototype;
+        JsObject parentConstructor = _realm.FunctionPrototype;
+        if (superclass is { } value)
+        {
+            parentPrototype = null;
+            if (!value.IsNull)
+            {
+                if (value.ObjectOrNull is not JsFunction { IsConstructor: true } parent)
+                    throw JsException.Type($"Class extends value {Operations.Describe(value)} is not a constructor or null");
+                JsValue inherited = parent.Get("prototype");
+                if (inherited is { IsObject: false, IsNull: false })
+                {
+                    throw JsException.Type(
+                        $"Class extends value does not have valid prototype property {Operations.Describe(inherited)}"
+                    );
+                }
+                parentPrototype = inherited.ObjectOrNull;
+                parentConstructor = parent;
+            }
+        }
+        var prototype = new JsObject(parentPrototype);
+        var constructor = new ScriptFunction(_realm, template, environment) { HomeObject = prototype };
+        constructor.SetPrototype(parentConstructor);
+        constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
+        prototype.Add("constructor", constructor.AsValue(), PropertyFlags.Hidden);
+        return constructor;
+    }
+
+    private static string Prefix(MemberFlags flags) =>
+        (flags & (MemberFlags.Getter | MemberFlags.Setter)) switch
+        {
+            MemberFlags.Getter => "get ",
+            MemberFlags.Setter => "set ",
+            _ => "",
+        };
+
+    private static void DefineMember(JsObject target, in PropertyKey key, ScriptFunction function, MemberFlags flags)
+    {
+        function.HomeObject = target;
+        PropertyFlags attributes = PropertyFlags.Hidden;
+        if ((flags & MemberFlags.Enumerable) != 0)
+            attributes |= PropertyFlags.Enumerable;
+        PropertyDescriptor descriptor = (flags & (MemberFlags.Getter | MemberFlags.Setter)) switch
+        {
+            MemberFlags.Getter => PropertyDescriptor.GetterOnly(function, attributes),
+            MemberFlags.Setter => PropertyDescriptor.SetterOnly(function, attributes),
+            _ => PropertyDescriptor.Data(function.AsValue(), attributes),
+        };
+        if (!target.DefineOwnProperty(key, descriptor))
+            throw JsException.Type($"Cannot redefine property: {Operations.KeyText(key)}");
+    }
+
+    // SetFunctionName: a computed key names the function; a class with its own static `name` keeps it.
+    private static void NameFunction(JsObject function, in PropertyKey key, string prefix)
+    {
+        if (function.TryGetOwnProperty("name", out PropertyDescriptor own) && !(own.Value.IsString && !own.IsAccessor))
+            return;
+        JsValue name =
+            !key.IsSymbol ? key.Name
+            : key.Symbol.Description is { } description ? Operations.Concat(Operations.Concat("[", description), "]")
+            : "";
+        function.DefineOwnProperty("name", PropertyDescriptor.Data(Operations.Concat(prefix, name), PropertyFlags.Configurable));
+    }
+
+    private JsValue GetSuper(Frame f, JsValue self, JsValue key)
+    {
+        PropertyKey name = Operations.ToPropertyKey(_realm, key);
+        return f.Function!.HomeObject!.Prototype is { } parent
+            ? parent.Get(name, self)
+            : throw JsException.Type($"Cannot read properties of null (reading '{Operations.KeyText(name)}')");
+    }
+
+    private void SetSuper(Frame f, JsValue self, JsValue key, JsValue value)
+    {
+        PropertyKey name = Operations.ToPropertyKey(_realm, key);
+        if (f.Function!.HomeObject!.Prototype is not { } parent)
+            throw JsException.Type($"Cannot set properties of null (setting '{Operations.KeyText(name)}')");
+        if (!parent.Set(name, value, self) && f.Template.Strict)
+            throw JsException.Type($"Cannot assign to read only property '{Operations.KeyText(name)}' of object");
+    }
+
+    // Patterns and spreads.
+
+    private static IteratorRecord IteratorAt(JsValue[] s, int register) => (IteratorRecord)s[register].Ref!;
+
+    private void Spread(JsArray array, JsValue iterable, string? text, IterableUse use) =>
+        AppendAll(array, IteratorRecord.From(_realm, iterable, text, use));
+
+    private JsArray Rest(IteratorRecord iterator)
+    {
+        var rest = new JsArray(_realm.ArrayPrototype);
+        AppendAll(rest, iterator);
+        return rest;
+    }
+
+    private void AppendAll(JsArray array, IteratorRecord iterator)
+    {
+        while (iterator.MoveNext(out JsValue value))
+        {
+            Step();
+            array.Append(value);
+        }
+    }
+
+    private JsValue ObjectRest(JsValue source, ReadOnlySpan<JsValue> keys)
+    {
+        var excluded = new HashSet<PropertyKey>();
+        foreach (JsValue key in keys)
+            excluded.Add(Operations.ToPropertyKey(_realm, key));
+        var rest = new JsObject(_realm.ObjectPrototype);
+        Operations.CopyProperties(_realm, rest, source, excluded);
+        return rest.AsValue();
+    }
+
+    // `text` is what is destructured as the source shows it, or one of the compiler's PatternText values.
+    private static JsException CannotDestructure(JsValue value, int text, int key, FunctionTemplate t)
+    {
+        string kind = value.IsNull ? "null" : "undefined";
+        string? property = TextAt(t, key);
+        if (text == PatternText.Nested && property is not null)
+            return JsException.Type($"Cannot read properties of {kind} (reading '{property}')");
+        string source = TextAt(t, text) ?? kind;
+        return JsException.Type(
+            property is null
+                ? $"Cannot destructure '{source}' as it is {kind}."
+                : $"Cannot destructure property '{property}' of '{source}' as it is {kind}."
+        );
+    }
+
+    // Templates.
+
+    // Joins a template's parts. A part that makes up most of a long text is joined, not copied, so a page that grows
+    // its text with `${html}<li>…` copies each row once, as `html += …` does.
+    private JsValue Concatenate(Span<JsValue> parts)
+    {
+        long length = 0;
+        int longest = 0;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            parts[i] = Operations.ToStringValue(_realm, parts[i]);
+            length += parts[i].StringLength;
+            if (length > Realm.MaxStringLength)
+                throw JsException.Range("Invalid string length");
+            if (parts[i].StringLength > parts[longest].StringLength)
+                longest = i;
+        }
+        if (parts.Length > 1 && parts[longest].StringLength is >= JsRope.MinLength and var most && most > length / 2)
+        {
+            JsValue head = Operations.Concat(Copied(parts[..longest]), parts[longest]);
+            return Operations.Concat(head, Copied(parts[(longest + 1)..]));
+        }
+        return Copied(parts);
+    }
+
+    private static JsValue Copied(ReadOnlySpan<JsValue> parts)
+    {
+        if (parts.Length == 1)
+            return parts[0];
+        int length = 0;
+        foreach (JsValue part in parts)
+            length += part.StringLength;
+        Heap.Allocate(Heap.StringBytes(length));
+        var text = new StringBuilder(length);
+        foreach (JsValue part in parts)
+            text.Append(part.AsStringUnchecked);
+        return text.ToString();
+    }
+}

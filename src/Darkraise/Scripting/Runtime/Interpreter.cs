@@ -1,4 +1,4 @@
-using System.Text;
+using System.Runtime.CompilerServices;
 using Darkraise.Scripting.Compiling;
 
 namespace Darkraise.Scripting.Runtime;
@@ -6,12 +6,18 @@ namespace Darkraise.Scripting.Runtime;
 /// <summary>A function's activation: its registers and operand stack, environment, handlers and caller.</summary>
 internal sealed class Frame
 {
+    private const int CountedFrom = 256;
+
     public Frame(FunctionTemplate template, ScriptFunction? function, Environment? environment)
     {
         Template = template;
         Function = function;
         Environment = environment;
-        Slots = new JsValue[template.RegisterCount + template.MaxStack];
+        int size = template.RegisterCount + template.MaxStack;
+        // Ordinary frames are few at a time and die young; only one a script made huge counts as its memory.
+        if (size > CountedFrom)
+            Heap.Allocate((long)size * Heap.ValueBytes);
+        Slots = new JsValue[size];
         Sp = template.RegisterCount;
     }
 
@@ -62,10 +68,9 @@ internal sealed class Frame
 /// <see cref="MaxNativeReentry"/> deep. Every <see cref="StepsPerCheck"/> instructions it reads the clock and ends the
 /// task past its deadline.
 /// </summary>
-internal sealed class Interpreter(Realm realm)
+internal sealed partial class Interpreter(Realm realm)
 {
     public const int StepsPerCheck = 4096;
-    public const int MaxCallDepth = 400;
     public const int MaxNativeReentry = 64;
 
     private readonly Realm _realm = realm;
@@ -81,18 +86,48 @@ internal sealed class Interpreter(Realm realm)
 
     public bool IsRunning => _reentry > 0;
 
-    public void CheckDeadline()
+    // Measures the heap when enough was allocated since the last time, then reads the clock.
+    private void Check()
     {
         _budget = StepsPerCheck;
-        if (_realm.Clock() >= Deadline)
-            throw new ScriptDeadlineException(CurrentPosition);
+        if (_realm.Heap.MeasureDue)
+            _realm.Heap.Measure();
+        if (_realm.Clock() < Deadline)
+            return;
+        throw new ScriptStoppedException(
+            ScriptErrorKind.Timeout,
+            $"The script ran longer than {_realm.Limits.TaskTimeout.TotalMilliseconds:0} ms",
+            CurrentPosition
+        );
     }
 
-    // Counts a step of a native built-in's loop over its input.
-    public void Step()
+    // Makes the next instruction or step check.
+    public void RequestCheck() => _budget = 0;
+
+    // Counts steps of a native built-in's loop over its input.
+    public void Step(int count = 1)
     {
-        if (--_budget <= 0)
-            CheckDeadline();
+        _budget -= count;
+        if (_budget <= 0)
+            Check();
+    }
+
+    // The frames of this loop and of the ones it is nested in.
+    public void Trace(HeapTracer tracer)
+    {
+        for (Frame? f = _current; f is not null; f = f.Caller)
+        {
+            tracer.Add((f.Slots.Length + (f.Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
+            tracer.Visit(f.Function);
+            tracer.Visit(f.Environment);
+            tracer.Visit(f.This);
+            tracer.Visit(f.NewTarget);
+            // The whole operand stack: the running frame's depth is in a local of Execute.
+            foreach (ref readonly JsValue slot in f.Slots.AsSpan())
+                tracer.Visit(slot);
+            foreach (ref readonly JsValue argument in f.Arguments.AsSpan())
+                tracer.Visit(argument);
+        }
     }
 
     public JsValue RunProgram(FunctionTemplate code)
@@ -132,26 +167,37 @@ internal sealed class Interpreter(Realm realm)
 
     private static void EnsureStack()
     {
-        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw JsException.Range("Maximum call stack size exceeded");
     }
 
     private void PushFrameCount()
     {
-        if (_frames >= MaxCallDepth)
+        if (_frames >= _realm.Limits.MaxCallDepth)
             throw JsException.Range("Maximum call stack size exceeded");
         _frames++;
     }
 
     private Frame NewFrame(ScriptFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        PushFrameCount();
         FunctionTemplate template = function.Template;
+        if (template.IsClassConstructor && newTarget is null)
+        {
+            throw JsException.Type(
+                template.Name.Length == 0
+                    ? "Class constructors cannot be invoked without 'new'"
+                    : $"Class constructor {template.Name} cannot be invoked without 'new'"
+            );
+        }
+        PushFrameCount();
         var frame = new Frame(template, function, function.Environment) { NewTarget = newTarget };
         int count = Math.Min(arguments.Length, template.ParameterCount);
         arguments[..count].CopyTo(frame.Slots);
         if (template.NeedsArguments)
+        {
+            Heap.Allocate((long)arguments.Length * Heap.ValueBytes);
             frame.Arguments = arguments.ToArray();
+        }
         if (!template.IsArrow)
         {
             frame.This =
@@ -165,15 +211,18 @@ internal sealed class Interpreter(Realm realm)
 
     private Frame NewConstructFrame(ScriptFunction function, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
     {
-        JsObject prototype = newTarget.Get("prototype").ObjectOrNull ?? function.Realm.ObjectPrototype;
-        Frame frame = NewFrame(function, new JsObject(prototype).AsValue(), arguments, newTarget);
+        // A derived constructor's `this` is what super() returns.
+        JsValue self = function.Template.IsDerivedConstructor
+            ? JsValue.Empty
+            : new JsObject(Realm.PrototypeFor(newTarget, function.Realm.ObjectPrototype)).AsValue();
+        Frame frame = NewFrame(function, self, arguments, newTarget);
         frame.IsConstruct = true;
         return frame;
     }
 
     private JsValue Run(Frame entry)
     {
-        if (_reentry >= MaxNativeReentry)
+        if (_reentry >= MaxNativeReentry || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             _frames--;
             throw JsException.Range("Maximum call stack size exceeded");
@@ -181,12 +230,14 @@ internal sealed class Interpreter(Realm realm)
         _reentry++;
         Frame? saved = _current;
         int savedFrames = _frames - 1;
-        entry.Caller = null;
+        // Never returned to; the heap walk follows it to the frames outside this loop.
+        entry.Caller = saved;
         _current = entry;
         try
         {
             while (true)
             {
+                JsException thrown;
                 try
                 {
                     return Execute(entry);
@@ -194,9 +245,12 @@ internal sealed class Interpreter(Realm realm)
                 catch (JsException exception)
                 {
                     // Not a filter: a nested loop's finally block must restore the current frame first.
-                    if (!Unwind(exception, entry))
-                        throw;
+                    thrown = exception;
                 }
+                // After the catch block, not in it: a throw inside one keeps the native stack of the loop it came
+                // from, and sixty-four nested loops unwinding would overflow a small stack.
+                if (!Unwind(thrown, entry))
+                    throw thrown;
             }
         }
         finally
@@ -246,8 +300,9 @@ internal sealed class Interpreter(Realm realm)
 
         while (true)
         {
+            Frame callee;
             if (--_budget <= 0)
-                CheckDeadline();
+                Check();
             f.Pc = pc;
             switch ((OpCode)code[pc++])
             {
@@ -401,6 +456,28 @@ internal sealed class Interpreter(Realm realm)
                 case OpCode.LoadGlobalObject:
                     s[sp++] = realm.GlobalObject.AsValue();
                     break;
+                case OpCode.CheckThis:
+                    if (s[sp - 1].IsEmpty)
+                        throw UnboundThis();
+                    break;
+                case OpCode.BindThis:
+                    if (!f.This.IsEmpty)
+                        throw BoundThis();
+                    f.This = s[sp - 1];
+                    break;
+                case OpCode.BindThisEnv:
+                {
+                    ref JsValue bound = ref EnvironmentAt(f, code[pc]).Slots[code[pc + 1]];
+                    if (!bound.IsEmpty)
+                        throw BoundThis();
+                    bound = s[sp - 1];
+                    pc += 2;
+                    break;
+                }
+                case OpCode.DerivedResult:
+                    s[sp - 2] = DerivedResult(s[sp - 2], s[sp - 1]);
+                    sp--;
+                    break;
                 case OpCode.CreateArguments:
                     s[sp++] = CreateArguments(f).AsValue();
                     break;
@@ -429,9 +506,68 @@ internal sealed class Interpreter(Realm realm)
                     s[sp - 2].AsObject.CreateDataProperty(t.Keys[code[pc++]], s[sp - 1]);
                     sp--;
                     break;
+                case OpCode.ArrayAppend:
+                    ((JsArray)s[sp - 2].AsObject).Append(s[sp - 1]);
+                    sp--;
+                    break;
+                case OpCode.ArraySpread:
+                    Spread((JsArray)s[sp - 2].AsObject, s[sp - 1], TextAt(t, code[pc]), (IterableUse)code[pc + 1]);
+                    pc += 2;
+                    sp--;
+                    break;
                 case OpCode.DefineComputed:
-                    s[sp - 3].AsObject.CreateDataProperty(Operations.ToPropertyKey(realm, s[sp - 2]), s[sp - 1]);
+                {
+                    PropertyKey key = Operations.ToPropertyKey(realm, s[sp - 2]);
+                    if (code[pc++] != 0)
+                        NameFunction(s[sp - 1].AsObject, key, "");
+                    s[sp - 3].AsObject.CreateDataProperty(key, s[sp - 1]);
                     sp -= 2;
+                    break;
+                }
+                case OpCode.DefineMember:
+                {
+                    var flags = (MemberFlags)code[pc];
+                    JsValue target = s[sp - ((flags & MemberFlags.Static) != 0 ? 3 : 2)];
+                    DefineMember(target.AsObject, t.Keys[code[pc + 1]], (ScriptFunction)s[sp - 1].AsObject, flags);
+                    pc += 2;
+                    sp--;
+                    break;
+                }
+                case OpCode.DefineMemberComputed:
+                {
+                    var flags = (MemberFlags)code[pc++];
+                    JsValue target = s[sp - ((flags & MemberFlags.Static) != 0 ? 4 : 3)];
+                    PropertyKey key = Operations.ToPropertyKey(realm, s[sp - 2]);
+                    var function = (ScriptFunction)s[sp - 1].AsObject;
+                    NameFunction(function, key, Prefix(flags));
+                    DefineMember(target.AsObject, key, function, flags);
+                    sp -= 2;
+                    break;
+                }
+                case OpCode.DefineClass:
+                {
+                    JsValue? superclass = code[pc + 1] != 0 ? s[--sp] : default(JsValue?);
+                    ScriptFunction constructor = DefineClass(t.Functions[code[pc]], f.Environment, superclass);
+                    s[sp++] = constructor.AsValue();
+                    s[sp++] = constructor.HomeObject!.AsValue();
+                    pc += 2;
+                    break;
+                }
+                case OpCode.CopyProperties:
+                    Operations.CopyProperties(realm, s[sp - 2].AsObject, s[sp - 1]);
+                    sp--;
+                    break;
+                case OpCode.ObjectRest:
+                {
+                    int count = code[pc++];
+                    sp -= count;
+                    s[sp - 1] = ObjectRest(s[sp - 1], s.AsSpan(sp, count));
+                    break;
+                }
+                case OpCode.CheckObject:
+                    if (s[sp - 1].IsNullish)
+                        throw CannotDestructure(s[sp - 1], code[pc], code[pc + 1], t);
+                    pc += 2;
                     break;
                 case OpCode.SetPrototypeField:
                 {
@@ -478,6 +614,15 @@ internal sealed class Interpreter(Realm realm)
                     s[sp - 1] = target;
                     break;
                 }
+                case OpCode.GetSuper:
+                    s[sp - 2] = GetSuper(f, s[sp - 2], s[sp - 1]);
+                    sp--;
+                    break;
+                case OpCode.SetSuper:
+                    SetSuper(f, s[sp - 3], s[sp - 2], s[sp - 1]);
+                    s[sp - 3] = s[sp - 1];
+                    sp -= 2;
+                    break;
                 case OpCode.DeleteNamed:
                     s[sp - 1] = Delete(s[sp - 1], t.Keys[code[pc++]], t.Strict);
                     break;
@@ -569,7 +714,7 @@ internal sealed class Interpreter(Realm realm)
                     if (s[sp - 1].ObjectOrNull is not { } target)
                     {
                         throw JsException.Type(
-                            $"Cannot use 'in' operator to search for '{Describe(s[sp - 2])}' in {Describe(s[sp - 1])}"
+                            $"Cannot use 'in' operator to search for '{Operations.Describe(s[sp - 2])}' in {Operations.Describe(s[sp - 1])}"
                         );
                     }
                     s[sp - 2] = target.HasProperty(Operations.ToPropertyKey(realm, s[sp - 2]));
@@ -668,28 +813,29 @@ internal sealed class Interpreter(Realm realm)
                     int count = code[pc];
                     int text = code[pc + 1];
                     pc += 2;
-                    int bottom = sp - count - 2;
-                    JsValue callee = s[bottom];
-                    if (callee.Ref is ScriptFunction function && callee.Tag == JsTag.Object)
+                    sp -= count + 2;
+                    ReadOnlySpan<JsValue> arguments = s.AsSpan(sp + 2, count);
+                    if (s[sp].Tag == JsTag.Object && s[sp].Ref is ScriptFunction function)
                     {
-                        Frame frame = NewFrame(function, s[bottom + 1], s.AsSpan(bottom + 2, count), null);
-                        f.Sp = bottom;
-                        f.Pc = pc;
-                        frame.Caller = f;
-                        f = frame;
-                        _current = f;
-                        t = f.Template;
-                        code = t.Code;
-                        s = f.Slots;
-                        pc = 0;
-                        sp = f.Sp;
-                        break;
+                        callee = NewFrame(function, s[sp + 1], arguments, null);
+                        goto EnterCallee;
                     }
-                    if (callee.Ref is not JsFunction native || callee.Tag != JsTag.Object)
-                        throw JsException.Type($"{t.Constants[text].AsStringUnchecked} is not a function");
-                    JsValue result = native.Call(s[bottom + 1], s.AsSpan(bottom + 2, count));
-                    s[bottom] = result;
-                    sp = bottom + 1;
+                    s[sp] = CallBuiltIn(s[sp], s[sp + 1], arguments, t, text);
+                    sp++;
+                    break;
+                }
+                case OpCode.CallSpread:
+                {
+                    int text = code[pc++];
+                    sp -= 3;
+                    ReadOnlySpan<JsValue> arguments = ((JsArray)s[sp + 2].AsObject).DenseElements;
+                    if (s[sp].Tag == JsTag.Object && s[sp].Ref is ScriptFunction function)
+                    {
+                        callee = NewFrame(function, s[sp + 1], arguments, null);
+                        goto EnterCallee;
+                    }
+                    s[sp] = CallBuiltIn(s[sp], s[sp + 1], arguments, t, text);
+                    sp++;
                     break;
                 }
                 case OpCode.New:
@@ -697,32 +843,74 @@ internal sealed class Interpreter(Realm realm)
                     int count = code[pc];
                     int text = code[pc + 1];
                     pc += 2;
-                    int bottom = sp - count - 1;
-                    JsValue callee = s[bottom];
-                    if (callee.ObjectOrNull is not JsFunction { IsConstructor: true } constructor)
-                        throw JsException.Type($"{t.Constants[text].AsStringUnchecked} is not a constructor");
+                    sp -= count + 1;
+                    JsFunction constructor = ConstructorAt(s[sp], t, text);
+                    ReadOnlySpan<JsValue> arguments = s.AsSpan(sp + 1, count);
                     if (constructor is ScriptFunction function)
                     {
-                        Frame frame = NewConstructFrame(function, s.AsSpan(bottom + 1, count), function);
-                        f.Sp = bottom;
-                        f.Pc = pc;
-                        frame.Caller = f;
-                        f = frame;
-                        _current = f;
-                        t = f.Template;
-                        code = t.Code;
-                        s = f.Slots;
-                        pc = 0;
-                        sp = f.Sp;
-                        break;
+                        callee = NewConstructFrame(function, arguments, function);
+                        goto EnterCallee;
                     }
-                    s[bottom] = constructor.Construct(s.AsSpan(bottom + 1, count), constructor);
-                    sp = bottom + 1;
+                    s[sp++] = constructor.Construct(arguments, constructor);
+                    break;
+                }
+                case OpCode.NewSpread:
+                {
+                    int text = code[pc++];
+                    sp -= 2;
+                    JsFunction constructor = ConstructorAt(s[sp], t, text);
+                    ReadOnlySpan<JsValue> arguments = ((JsArray)s[sp + 1].AsObject).DenseElements;
+                    if (constructor is ScriptFunction function)
+                    {
+                        callee = NewConstructFrame(function, arguments, function);
+                        goto EnterCallee;
+                    }
+                    s[sp++] = constructor.Construct(arguments, constructor);
+                    break;
+                }
+                case OpCode.SuperConstructor:
+                    s[sp - 1] = s[sp - 1].AsObject.Prototype is { } parent ? parent.AsValue() : JsValue.Null;
+                    break;
+                case OpCode.SuperCall:
+                {
+                    int count = code[pc];
+                    int name = code[pc + 1];
+                    pc += 2;
+                    sp -= count + 2;
+                    JsFunction constructor = SuperConstructorAt(s[sp], t, name);
+                    ReadOnlySpan<JsValue> arguments = s.AsSpan(sp + 2, count);
+                    if (constructor is ScriptFunction function)
+                    {
+                        callee = NewConstructFrame(function, arguments, s[sp + 1].AsObject);
+                        goto EnterCallee;
+                    }
+                    s[sp] = constructor.Construct(arguments, s[sp + 1].AsObject);
+                    sp++;
+                    break;
+                }
+                case OpCode.SuperCallSpread:
+                {
+                    int name = code[pc++];
+                    sp -= 3;
+                    JsFunction constructor = SuperConstructorAt(s[sp], t, name);
+                    ReadOnlySpan<JsValue> arguments = ((JsArray)s[sp + 2].AsObject).DenseElements;
+                    if (constructor is ScriptFunction function)
+                    {
+                        callee = NewConstructFrame(function, arguments, s[sp + 1].AsObject);
+                        goto EnterCallee;
+                    }
+                    s[sp] = constructor.Construct(arguments, s[sp + 1].AsObject);
+                    sp++;
                     break;
                 }
                 case OpCode.Closure:
-                    s[sp++] = new ScriptFunction(realm, t.Functions[code[pc++]], f.Environment).AsValue();
+                {
+                    var function = new ScriptFunction(realm, t.Functions[code[pc++]], f.Environment);
+                    if (function.Template.IsArrow)
+                        function.HomeObject = f.Function?.HomeObject;
+                    s[sp++] = function.AsValue();
                     break;
+                }
                 case OpCode.Return:
                 case OpCode.ReturnUndefined:
                 {
@@ -747,6 +935,8 @@ internal sealed class Interpreter(Realm realm)
                 // Exceptions.
                 case OpCode.Throw:
                     throw new JsException(s[--sp]);
+                case OpCode.ThrowReference:
+                    throw JsException.Reference(t.Constants[code[pc]].AsStringUnchecked);
                 case OpCode.EnterTry:
                     f.PushHandler(code[pc++], sp);
                     break;
@@ -778,9 +968,52 @@ internal sealed class Interpreter(Realm realm)
                     break;
                 }
 
+                // Iteration.
+                case OpCode.GetIterator:
+                    s[sp - 1] = JsValue.Internal(
+                        IteratorRecord.From(realm, s[sp - 1], TextAt(t, code[pc]), (IterableUse)code[pc + 1])
+                    );
+                    pc += 2;
+                    break;
+                case OpCode.IteratorNext:
+                    if (IteratorAt(s, code[pc + 1]).MoveNext(out s[sp]))
+                    {
+                        sp++;
+                        pc += 2;
+                    }
+                    else
+                        pc = code[pc];
+                    break;
+                case OpCode.IteratorStep:
+                    IteratorAt(s, code[pc++]).MoveNext(out s[sp++]);
+                    break;
+                case OpCode.IteratorRest:
+                    s[sp++] = Rest(IteratorAt(s, code[pc++])).AsValue();
+                    break;
+                case OpCode.IteratorClose:
+                    IteratorAt(s, code[pc++]).Close();
+                    break;
+                case OpCode.IteratorCloseQuietly:
+                    IteratorAt(s, code[pc++]).CloseQuietly();
+                    break;
+
                 default:
                     throw new InvalidOperationException($"Unknown instruction {code[pc - 1]} at {pc - 1}.");
             }
+            continue;
+
+            // Its result lands on the caller's stack, whose operands were popped.
+            EnterCallee:
+            f.Sp = sp;
+            f.Pc = pc;
+            callee.Caller = f;
+            f = callee;
+            _current = f;
+            t = f.Template;
+            code = t.Code;
+            s = f.Slots;
+            pc = 0;
+            sp = f.Sp;
         }
     }
 
@@ -843,7 +1076,7 @@ internal sealed class Interpreter(Realm realm)
         if (target.IsNullish)
         {
             throw JsException.Type(
-                $"Cannot read properties of {(target.IsNull ? "null" : "undefined")} (reading '{Describe(key)}')"
+                $"Cannot read properties of {(target.IsNull ? "null" : "undefined")} (reading '{Operations.Describe(key)}')"
             );
         }
         PropertyKey propertyKey = Operations.ToPropertyKey(_realm, key);
@@ -864,7 +1097,7 @@ internal sealed class Interpreter(Realm realm)
         if (target.IsNullish)
         {
             throw JsException.Type(
-                $"Cannot set properties of {(target.IsNull ? "null" : "undefined")} (setting '{Describe(key)}')"
+                $"Cannot set properties of {(target.IsNull ? "null" : "undefined")} (setting '{Operations.Describe(key)}')"
             );
         }
         Operations.SetValue(_realm, target, Operations.ToPropertyKey(_realm, key), value, strict);
@@ -876,20 +1109,8 @@ internal sealed class Interpreter(Realm realm)
         if (obj.Delete(key))
             return JsValue.True;
         if (strict)
-            throw JsException.Type($"Cannot delete property '{Operations.KeyText(key)}' of {Describe(target)}");
+            throw JsException.Type($"Cannot delete property '{Operations.KeyText(key)}' of {Operations.Describe(target)}");
         return JsValue.False;
-    }
-
-    private JsValue Concatenate(ReadOnlySpan<JsValue> parts)
-    {
-        var builder = new StringBuilder();
-        foreach (JsValue part in parts)
-        {
-            builder.Append(Operations.ToString(_realm, part));
-            if (builder.Length > Realm.MaxStringLength)
-                throw JsException.Range("Invalid string length");
-        }
-        return builder.ToString();
     }
 
     private JsArguments CreateArguments(Frame f)
@@ -899,47 +1120,46 @@ internal sealed class Interpreter(Realm realm)
         for (int i = 0; i < values.Length; i++)
             arguments.Add(NumberFormatter.ToString((uint)i), values[i]);
         arguments.Add("length", values.Length, PropertyFlags.Hidden);
+        arguments.Add(_realm.SymbolIterator, _realm.ArrayValues, PropertyFlags.Hidden);
         if (!f.Template.Strict)
             arguments.Add("callee", f.Function!.AsValue(), PropertyFlags.Hidden);
         return arguments;
     }
-
-    // A value as an error message shows it, without running script.
-    private static string Describe(JsValue value) =>
-        value.Tag switch
-        {
-            JsTag.String => value.AsStringUnchecked,
-            JsTag.Object => value.AsObject is JsFunction ? "function" : $"#<{value.AsObject.Class}>",
-            _ => value.ToString(),
-        };
 }
 
 /// <summary>
 /// The keys a for-in loop visits: the enumerable string keys of the object and its prototypes, each once, read when the
 /// loop starts; a key deleted before its turn is skipped.
 /// </summary>
-internal sealed class ForInIterator
+internal sealed class ForInIterator : HeapItem
 {
+    private const int Bytes = 40 + Heap.HeaderBytes;
+    private const int SeenKeyBytes = 48;
+
     private readonly JsObject? _target;
     private readonly List<string> _keys = [];
     private int _next;
 
     public ForInIterator(Realm realm, JsValue value)
+        : base(Bytes)
     {
         if (value.IsNullish)
             return;
         _target = Operations.ToObject(realm, value);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var own = new List<PropertyKey>();
-        for (JsObject? o = _target; o is not null; o = o.Prototype)
+        int hops = 0;
+        for (JsObject? o = _target; o is not null; o = o.Next(ref hops))
         {
             own.Clear();
             o.CollectOwnKeys(own);
             foreach (PropertyKey key in own)
             {
+                realm.Interpreter.Step();
+                // The key's entries in the set and in the list.
+                Heap.Allocate(SeenKeyBytes);
                 if (key.IsSymbol || !seen.Add(key.Name))
                     continue;
-                realm.Interpreter.Step();
                 if (o.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
                     _keys.Add(key.Name);
             }
@@ -956,5 +1176,13 @@ internal sealed class ForInIterator
         }
         key = "";
         return false;
+    }
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(Bytes + (long)_keys.Capacity * IntPtr.Size);
+        tracer.Visit(_target);
+        foreach (string key in _keys)
+            tracer.VisitReference(key);
     }
 }

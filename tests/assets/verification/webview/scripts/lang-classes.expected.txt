@@ -1,0 +1,35 @@
+(2,4) 3 0 point computed 1 five function
+9 0 false true
+3(1,2) 6 true true made point
+x|y|z| Point Point3 2 3 true
+15 Q object 0
+Named Own Own Prop key1 short arrow1
+[] true
+true
+call TypeError: Class constructor Point cannot be invoked without 'new'
+not a constructor TypeError: Class extends value 5 is not a constructor or null
+own name ReferenceError: Cannot access 'A' before initialization
+this first ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor
+no super ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor
+super twice ReferenceError: Super constructor may only be called once
+return 1 TypeError: Derived constructors may only return object or undefined
+return object other
+base return 1 kept
+method TypeError: p.plus is not a constructor
+getter only TypeError
+strict undefined
+const name TypeError: Assignment to constant variable.
+prototype TypeError
+7 Late (7,7)7
+Kid (7,7)7
+16
+2
+hi child! 3base+4base 2 base
+hi borrower!
+delete super ReferenceError: Unsupported reference to 'super'
+true true Fault oops! oops!! Fault: oops!
+4 4 true true
+ok object true
+static
+extends null TypeError: Super constructor null of Nothing is not a constructor
+uncaught: Fault

@@ -9,11 +9,23 @@ namespace Darkraise.Scripting.Runtime;
 internal sealed class PropertyMap
 {
     private const int IndexedFrom = 8;
+    private const int InitialSlots = 4;
 
-    private Slot[] _slots = new Slot[4];
+    // The map itself, a slot, and a slot's entry in the index.
+    private const int MapBytes = 56 + Heap.HeaderBytes;
+    private const int SlotBytes = 56;
+    private const int IndexBytes = 40;
+
+    private Slot[] _slots;
     private int _count;
     private int _removed;
     private Dictionary<PropertyKey, int>? _index;
+
+    public PropertyMap()
+    {
+        Heap.Allocate(MapBytes + InitialSlots * SlotBytes);
+        _slots = new Slot[InitialSlots];
+    }
 
     public struct Slot
     {
@@ -26,6 +38,9 @@ internal sealed class PropertyMap
     }
 
     public int Count => _count - _removed;
+
+    // The slots a walk over the map reads, those of removed properties included.
+    public int SlotCount => _count;
 
     // Whether any key may be an array index, which then comes first in key order.
     public bool HasIndexKeys { get; private set; }
@@ -88,6 +103,21 @@ internal sealed class PropertyMap
         }
     }
 
+    public void Trace(HeapTracer tracer)
+    {
+        tracer.Add(MapBytes + (long)_slots.Length * (_index is null ? SlotBytes : SlotBytes + IndexBytes));
+        for (int i = 0; i < _count; i++)
+        {
+            ref Slot slot = ref _slots[i];
+            // The keys of a small map are names in the script; those of a large one are often made by it.
+            if (_index is not null)
+                tracer.VisitReference(slot.Key.Reference);
+            tracer.Visit(slot.Value);
+            tracer.Visit(slot.Getter);
+            tracer.Visit(slot.Setter);
+        }
+    }
+
     private void Grow()
     {
         if (_removed * 2 >= _count)
@@ -96,6 +126,7 @@ internal sealed class PropertyMap
             if (_count < _slots.Length)
                 return;
         }
+        Heap.Allocate(2L * _slots.Length * (_index is null ? SlotBytes : SlotBytes + IndexBytes));
         Array.Resize(ref _slots, _slots.Length * 2);
     }
 
@@ -116,6 +147,7 @@ internal sealed class PropertyMap
 
     private void BuildIndex()
     {
+        Heap.Allocate(2L * _count * IndexBytes);
         _index = new Dictionary<PropertyKey, int>(_count * 2);
         for (int i = 0; i < _count; i++)
         {

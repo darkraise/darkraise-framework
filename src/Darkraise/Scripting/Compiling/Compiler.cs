@@ -56,9 +56,16 @@ internal sealed partial class Compiler
         public int CompletionRegister = -1;
         public bool NeedsArguments;
 
-        // Where this function keeps `this` and new.target for the arrow functions inside it that capture them.
+        // Where this function keeps `this`, new.target and, for super(), itself for the arrow functions inside it that
+        // capture them.
         public Location? ThisLocation;
         public Location? NewTargetLocation;
+        public Location? CalleeLocation;
+
+        // A class constructor's class, for messages.
+        public string ClassName = "";
+
+        private readonly Stack<int> _freeRegisters = new();
 
         // An optional chain being compiled: where a short-circuit lands, and the depth there.
         public Emitter.Label? ChainEnd;
@@ -66,7 +73,14 @@ internal sealed partial class Compiler
 
         public bool IsArrow => Node?.IsArrow == true;
 
+        public bool IsDerived => Node?.Kind == FunctionKind.DerivedConstructor;
+
         public int NewRegister() => RegisterCount++;
+
+        // A register for a value the compiler keeps for a while, used again once it is released.
+        public int TakeRegister() => _freeRegisters.TryPop(out int register) ? register : NewRegister();
+
+        public void ReleaseRegister(int register) => _freeRegisters.Push(register);
     }
 
     private abstract class Control(int environmentDepth)
@@ -138,7 +152,7 @@ internal sealed partial class Compiler
             _source.Text.Length,
             length: 0,
             parameterCount: 0,
-            isArrow: false,
+            FunctionKind.Normal,
             isConstructor: false
         );
         return new ProgramCode
@@ -157,7 +171,7 @@ internal sealed partial class Compiler
         int end,
         int length,
         int parameterCount,
-        bool isArrow,
+        FunctionKind kind,
         bool isConstructor
     ) =>
         new()
@@ -171,8 +185,10 @@ internal sealed partial class Compiler
             RegisterCount = f.RegisterCount,
             MaxStack = f.Code.MaxDepth + 1,
             Strict = f.Strict,
-            IsArrow = isArrow,
+            IsArrow = kind == FunctionKind.Arrow,
             IsConstructor = isConstructor,
+            IsClassConstructor = kind is FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor,
+            IsDerivedConstructor = kind == FunctionKind.DerivedConstructor,
             NeedsArguments = f.NeedsArguments,
             Code = f.Code.ToCode(),
             Constants = [.. f.Constants],
@@ -185,32 +201,25 @@ internal sealed partial class Compiler
 
     // Functions.
 
-    private FunctionTemplate CompileFunction(FunctionNode node, string name)
+    // A class's constructor has the whole class as its text.
+    private FunctionTemplate CompileFunction(FunctionNode node, string name, ClassNode? @class = null)
     {
         if (node.IsAsync)
             throw Unsupported("Async functions are not supported yet", node);
-        if (
-            node.Kind
-            is FunctionKind.ClassConstructor
-                or FunctionKind.DerivedConstructor
-                or FunctionKind.Getter
-                or FunctionKind.Setter
-        )
-            throw Unsupported("Classes, getters and setters are not supported yet", node);
 
         FunctionBuilder outer = _f;
         int environmentBase = _environments.Count;
-        var f = new FunctionBuilder(node, outer, node.Strict);
+        var f = new FunctionBuilder(node, outer, node.Strict) { ClassName = @class is null ? "" : name };
         _f = f;
 
         int parameterCount = node.Parameters.Count;
         f.RegisterCount = parameterCount;
         int length = 0;
-        while (length < parameterCount && node.Parameters[length] is Identifier)
+        while (length < parameterCount && node.Parameters[length] is not AssignmentPattern)
             length++;
 
-        // The function's environment holds its captured bindings, its own name when captured, and `this` and
-        // new.target when an arrow function inside captures them.
+        // The function's environment holds its captured bindings, its own name when captured, and `this`, new.target
+        // and, for a derived constructor's super(), the function, when an arrow function inside captures them.
         var captured = new List<Binding>();
         foreach (Binding binding in node.Scope.Bindings)
         {
@@ -229,15 +238,29 @@ internal sealed partial class Compiler
                 f.Locations[binding] = new Location(LocationKind.Environment, Allocate(environment, binding), index);
             if (captureThis)
             {
-                f.ThisLocation = new Location(LocationKind.Environment, Allocate(environment, JsValue.Undefined), index);
-                f.NewTargetLocation = new Location(LocationKind.Environment, Allocate(environment, JsValue.Undefined), index);
+                Location Place() => new(LocationKind.Environment, Allocate(environment, JsValue.Undefined), index);
+                f.ThisLocation = f.IsDerived
+                    ? new Location(LocationKind.Environment, Allocate(environment, JsValue.Empty), index)
+                    : Place();
+                f.NewTargetLocation = Place();
+                if (f.IsDerived)
+                    f.CalleeLocation = Place();
             }
             EmitPushEnvironment(environment);
         }
         if (captureThis)
         {
-            Code.Emit(OpCode.LoadThis, 1);
-            EmitStore(f.ThisLocation!.Value);
+            // A derived constructor's `this` is bound by super().
+            if (f.CalleeLocation is { } callee)
+            {
+                Code.Emit(OpCode.LoadCallee, 1);
+                EmitStore(callee);
+            }
+            else
+            {
+                Code.Emit(OpCode.LoadThis, 1);
+                EmitStore(f.ThisLocation!.Value);
+            }
             Code.Emit(OpCode.LoadNewTarget, 1);
             EmitStore(f.NewTargetLocation!.Value);
         }
@@ -272,31 +295,20 @@ internal sealed partial class Compiler
                 parameter = assignment.Target;
                 defaultValue = assignment.Default;
             }
-            if (parameter is not Identifier identifier)
-                throw Unsupported("Destructuring is not supported yet", parameter);
-            Location target = f.Locations[identifier.Binding!];
+            var identifier = parameter as Identifier;
             // A register parameter is read where it arrives; an earlier duplicate name (sloppy code) is shadowed.
-            if (target.Kind == LocationKind.Register && defaultValue is null)
+            if (identifier is not null && defaultValue is null && f.Locations[identifier.Binding!].Kind == LocationKind.Register)
                 continue;
             Code.Emit(OpCode.LoadLocal, 1, i);
             if (defaultValue is not null)
-            {
-                var done = new Emitter.Label();
-                Code.Emit(OpCode.Dup, 1);
-                Code.Jump(OpCode.JumpIfNotUndefined, -1, done, -1);
-                Code.Emit(OpCode.Pop, -1);
-                CompileExpression(defaultValue, identifier.Name);
-                Code.Mark(done);
-            }
-            EmitStore(target);
+                CompileDefault(defaultValue, identifier?.Name);
+            CompileBinding(parameter, initialize: true);
         }
         if (node.Rest is not null)
         {
-            if (node.Rest is not Identifier rest)
-                throw Unsupported("Destructuring is not supported yet", node.Rest);
             f.NeedsArguments = true;
             Code.Emit(OpCode.CreateRest, 1, parameterCount);
-            EmitStore(f.Locations[rest.Binding!]);
+            CompileBinding(node.Rest, initialize: true);
         }
         if (node.ArgumentsBinding is { } arguments)
         {
@@ -315,14 +327,21 @@ internal sealed partial class Compiler
         {
             foreach (Statement statement in node.Body!.Body)
                 CompileStatement(statement);
-            Code.Emit(OpCode.ReturnUndefined, 0);
+            if (f.IsDerived)
+            {
+                Code.Emit(OpCode.PushUndefined, 1);
+                EmitReturn(_environments.Count);
+            }
+            else
+                Code.Emit(OpCode.ReturnUndefined, 0);
         }
 
         while (_environments.Count > environmentBase)
             _environments.RemoveAt(_environments.Count - 1);
         _f = outer;
-        bool isConstructor = node.Kind == FunctionKind.Normal && !node.IsAsync;
-        return Finish(f, name, node.Start, node.End, length, parameterCount, node.IsArrow, isConstructor);
+        bool isConstructor = node.Kind is FunctionKind.Normal or FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor;
+        Node text = @class is null ? node : @class;
+        return Finish(f, name, text.Start, text.End, length, parameterCount, node.Kind, isConstructor);
     }
 
     // Whether an arrow function inside this one (through other arrows only) reads `this` or new.target.
@@ -571,13 +590,17 @@ internal sealed partial class Compiler
     private static ScriptSyntaxException Unsupported(string message, Node node) =>
         new(ScriptErrorKind.Syntax, message, node.Line, node.Column);
 
-    // The text of a callee for "… is not a function", as the source shows it.
-    private int CalleeText(Expression callee)
+    // Where V8 reports an error of an expression's value: a member at its property.
+    private static int SourceOffset(Expression expression) =>
+        expression is MemberExpression member ? NameOffset(member) : expression.Start;
+
+    // The text of an expression as the source shows it, for messages such as "… is not a function".
+    private int SourceText(Expression expression)
     {
         // V8 shows a parenthesized callee with its parentheses.
         string source = _source.Text;
-        int start = callee.Start;
-        int end = callee.End;
+        int start = expression.Start;
+        int end = expression.End;
         int before = start - 1;
         while (before >= 0 && char.IsWhiteSpace(source[before]))
             before--;

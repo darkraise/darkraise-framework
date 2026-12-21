@@ -1,0 +1,90 @@
+namespace Darkraise.Scripting.Runtime;
+
+// The iteration protocol's intrinsics: Symbol with the well-known symbols, the iterator prototypes, and the iterators
+// of arrays, `arguments` and strings.
+internal sealed partial class Realm
+{
+    public JsObject IteratorPrototype { get; }
+
+    public JsObject ArrayIteratorPrototype { get; }
+
+    public JsObject StringIteratorPrototype { get; }
+
+    // Array.prototype.values, which an arguments object shares.
+    public JsValue ArrayValues { get; private set; }
+
+    private void AddIteration()
+    {
+        AddSymbol();
+        Method(IteratorPrototype, SymbolIterator, "[Symbol.iterator]", 0, static (_, self, _) => self);
+        AddIteratorPrototype(ArrayIteratorPrototype, "Array Iterator");
+        AddIteratorPrototype(StringIteratorPrototype, "String Iterator");
+        ArrayValues = Method(
+                ArrayPrototype,
+                "values",
+                0,
+                static (realm, self, _) =>
+                    new ArrayIterator(realm.ArrayIteratorPrototype, Operations.ToObject(realm, self)).AsValue()
+            )
+            .AsValue();
+        ArrayPrototype.Add(SymbolIterator, ArrayValues, PropertyFlags.Hidden);
+        Method(
+            StringPrototype,
+            SymbolIterator,
+            "[Symbol.iterator]",
+            0,
+            static (realm, self, _) =>
+                self.IsNullish
+                    ? throw JsException.Type("String.prototype[Symbol.iterator] called on null or undefined")
+                    : new StringIterator(realm.StringIteratorPrototype, Operations.ToString(realm, self)).AsValue()
+        );
+    }
+
+    private void AddSymbol()
+    {
+        NativeFunction symbol = Constructor(
+            "Symbol",
+            0,
+            SymbolPrototype,
+            static (realm, _, arguments) =>
+            {
+                JsValue description = Argument(arguments, 0);
+                return JsValue.From(new JsSymbol(description.IsUndefined ? null : Operations.ToString(realm, description)));
+            },
+            construct: null
+        );
+        symbol.Add("iterator", JsValue.From(SymbolIterator), PropertyFlags.None);
+        symbol.Add("toPrimitive", JsValue.From(SymbolToPrimitive), PropertyFlags.None);
+        symbol.Add("hasInstance", JsValue.From(SymbolHasInstance), PropertyFlags.None);
+        symbol.Add("toStringTag", JsValue.From(SymbolToStringTag), PropertyFlags.None);
+    }
+
+    private void AddIteratorPrototype(JsObject prototype, string tag)
+    {
+        var next = new NativeFunction(
+            this,
+            "next",
+            0,
+            static (realm, self, _) =>
+            {
+                if (self.ObjectOrNull is not JsIterator iterator)
+                    throw JsException.Type($"next method called on incompatible receiver {Operations.Describe(self)}");
+                bool found = iterator.MoveNext(realm, out JsValue value);
+                return realm.IteratorResult(value, done: !found);
+            }
+        )
+        {
+            IsIteratorNext = true,
+        };
+        prototype.Add("next", next.AsValue(), PropertyFlags.Hidden);
+        prototype.Add(SymbolToStringTag, tag, PropertyFlags.Configurable);
+    }
+
+    public JsValue IteratorResult(JsValue value, bool done)
+    {
+        var result = new JsObject(ObjectPrototype);
+        result.Add("value", value);
+        result.Add("done", done);
+        return result.AsValue();
+    }
+}

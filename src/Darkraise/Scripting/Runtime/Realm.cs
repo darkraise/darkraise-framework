@@ -26,8 +26,12 @@ internal sealed partial class Realm
         NumberPrototype = new JsPrimitiveObject(ObjectPrototype, 0);
         BooleanPrototype = new JsPrimitiveObject(ObjectPrototype, false);
         SymbolPrototype = new JsObject(ObjectPrototype);
+        IteratorPrototype = new JsObject(ObjectPrototype);
+        ArrayIteratorPrototype = new JsObject(IteratorPrototype);
+        StringIteratorPrototype = new JsObject(IteratorPrototype);
         GlobalObject = new JsObject(ObjectPrototype);
         Interpreter = new Interpreter(this);
+        Heap = new Heap(this);
         AddIntrinsics();
     }
 
@@ -38,6 +42,8 @@ internal sealed partial class Realm
     public Action<ScriptConsoleLevel, string>? Console { get; }
 
     public Interpreter Interpreter { get; }
+
+    public Heap Heap { get; }
 
     public JsObject ObjectPrototype { get; }
 
@@ -64,6 +70,25 @@ internal sealed partial class Realm
     public JsSymbol SymbolToStringTag { get; } = new("Symbol.toStringTag");
 
     public JsObject ErrorPrototype(ErrorType type) => _errorPrototypes[(int)type];
+
+    // Visits everything the engine's scripts can reach: the globals, the intrinsics and the running frames.
+    public void Trace(HeapTracer tracer)
+    {
+        tracer.Visit(GlobalObject);
+        foreach (GlobalLexical lexical in _lexicals.Values)
+            tracer.Visit(lexical.Value);
+        tracer.Visit(FunctionPrototype);
+        tracer.Visit(ArrayPrototype);
+        tracer.Visit(StringPrototype);
+        tracer.Visit(NumberPrototype);
+        tracer.Visit(BooleanPrototype);
+        tracer.Visit(SymbolPrototype);
+        tracer.Visit(ArrayIteratorPrototype);
+        tracer.Visit(StringIteratorPrototype);
+        foreach (JsObject prototype in _errorPrototypes)
+            tracer.Visit(prototype);
+        Interpreter.Trace(tracer);
+    }
 
     // Errors.
 
@@ -191,10 +216,17 @@ internal sealed partial class Realm
 
     // Helpers for built-ins.
 
-    public NativeFunction Method(JsObject target, string name, int length, NativeCall call)
+    public NativeFunction Method(JsObject target, string name, int length, NativeCall call) =>
+        Method(target, name, name, length, call);
+
+    public NativeFunction Method(JsObject target, in PropertyKey key, string name, int length, NativeCall call)
     {
         var function = new NativeFunction(this, name, length, call);
-        target.Add(name, function.AsValue(), PropertyFlags.Hidden);
+        target.Add(key, function.AsValue(), PropertyFlags.Hidden);
         return function;
     }
+
+    // What a built-in constructor's object inherits from: the prototype of new.target, so a class can extend it.
+    public static JsObject PrototypeFor(JsObject? newTarget, JsObject fallback) =>
+        newTarget?.Get("prototype").ObjectOrNull ?? fallback;
 }

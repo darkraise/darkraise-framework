@@ -49,14 +49,26 @@ internal enum OpCode
     LoadNewTarget, // → new.target
     LoadCallee, // → the running function
     LoadGlobalObject, // → globalThis
+    CheckThis, // this → this (throws while a derived constructor has not called super())
+    BindThis, // object → object, now the frame's `this` (throws when it is bound already)
+    BindThisEnv, // [hops, slot] object → object, the same for a `this` that arrow functions capture
+    DerivedResult, // value this → what a derived constructor returns
     CreateArguments, // → arguments
     CreateRest, // [first] → array
 
     // Objects.
     NewObject, // → object
     NewArray, // [count] elements… → array (an Empty element is a hole)
+    ArrayAppend, // array value → array (Empty adds a hole)
+    ArraySpread, // [text, use] array iterable → array
     DefineField, // [key] object value → object
-    DefineComputed, // object key value → object
+    DefineComputed, // [named] object key value → object (named: the key names an anonymous function)
+    DefineMember, // [flags, key] target… function → target… (a method or accessor; MemberFlags picks the target)
+    DefineMemberComputed, // [flags] target… key function → target…
+    DefineClass, // [function, extends] (superclass, when it extends one) → constructor prototype
+    CopyProperties, // object source → object (the source's own enumerable properties)
+    ObjectRest, // [count] source keys… → object (the source's properties but those keys)
+    CheckObject, // [text, key] value → value (throws when null or undefined cannot be destructured)
     SetPrototypeField, // object value → object (`__proto__: value` in a literal)
     GetNamed, // [key] object → value
     GetElement, // object key → value
@@ -64,6 +76,8 @@ internal enum OpCode
     SetElement, // object key value → value
     GetMethod, // [key] object → function object
     GetMethodElement, // object key → function object
+    GetSuper, // this key → value
+    SetSuper, // this key value → value
     DeleteNamed, // [key] object → boolean
     DeleteElement, // object key → boolean
     ToPropertyKey, // value → key
@@ -111,13 +125,19 @@ internal enum OpCode
     JumpIfNotUndefined, // [target] value →
     OptionalJump, // [target, depth, pop] jumps, dropping pop values, when the value depth below the top is nullish
     Call, // [count, text] function this arguments… → result
+    CallSpread, // [text] function this array → result
     New, // [count, text] constructor arguments… → object
+    NewSpread, // [text] constructor array → object
+    SuperConstructor, // function → its prototype, the class it extends
+    SuperCall, // [count, class name] constructor newTarget arguments… → object
+    SuperCallSpread, // [class name] constructor newTarget array → object
     Closure, // [function] → function
     Return, // value →
     ReturnUndefined,
 
     // Exceptions and finally blocks.
     Throw, // value →
+    ThrowReference, // [message] → (throws a ReferenceError)
     EnterTry, // [handler] (the handler gets the exception on the stack)
     LeaveTry,
     Gosub, // [target] → return address
@@ -125,5 +145,28 @@ internal enum OpCode
 
     // for-in.
     ForInStart, // object → iterator
-    ForInNext, // [register, exit] → key, or jumps to exit when done
+    ForInNext, // [exit, register] → key, or jumps to exit when done
+
+    // Iteration: the iterator is kept in a register.
+    GetIterator, // [text, use] iterable → iterator
+    IteratorNext, // [exit, register] → value, or jumps to exit when done
+    IteratorStep, // [register] → value, or undefined when done
+    IteratorRest, // [register] → array of the values left
+    IteratorClose, // [register] (calls return() unless done)
+    IteratorCloseQuietly, // [register] (the same, as an exception leaves: errors of return() are dropped)
+}
+
+/// <summary>What a class's or an object literal's member is, for <see cref="OpCode.DefineMember"/>.</summary>
+[Flags]
+internal enum MemberFlags
+{
+    None = 0,
+    Getter = 1,
+    Setter = 2,
+
+    // On the class itself, not on its prototype.
+    Static = 4,
+
+    // An object literal's members are enumerable, a class's are not.
+    Enumerable = 8,
 }

@@ -45,9 +45,10 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
     // Referenced from a function other than the one that declares it, so it outlives its frame.
     public bool Captured { get; set; }
 
-    // Let, const and class bindings, and function declarations in a block: in their temporal dead zone until declared.
+    // Let, const and class bindings, a class's name inside it, and function declarations in a block: in their temporal
+    // dead zone until declared.
     public bool IsLexical =>
-        Kind is BindingKind.Let or BindingKind.Const or BindingKind.Class
+        Kind is BindingKind.Let or BindingKind.Const or BindingKind.Class or BindingKind.ClassName
         || (Kind == BindingKind.Function && Scope.Kind is ScopeKind.Block or ScopeKind.Catch);
 
     public override string ToString() => $"{Kind} {Name}";

@@ -1,8 +1,9 @@
 namespace Darkraise.Scripting;
 
 /// <summary>
-/// The caps a script is held to. A script past a cap is refused with a <see cref="ScriptError"/> of kind
-/// <see cref="ScriptErrorKind.Limit"/>, or <see cref="ScriptErrorKind.Timeout"/> past its time; no cap throws.
+/// The caps a script is held to. A script past a cap is refused or ended with a <see cref="ScriptError"/> of kind
+/// <see cref="ScriptErrorKind.Limit"/>, or <see cref="ScriptErrorKind.Timeout"/> past its time; past
+/// <see cref="MaxCallDepth"/> the script itself gets a <c>RangeError</c> it can catch. No cap throws.
 /// </summary>
 public sealed class ScriptLimits
 {
@@ -52,13 +53,60 @@ public sealed class ScriptLimits
         }
     }
 
+    /// <summary>
+    /// Gets the most function calls inside each other, the script's own top level counted as one. A deeper call throws a
+    /// <c>RangeError</c> in the script. Defaults to 400.
+    /// </summary>
+    /// <remarks>
+    /// A built-in that calls back into script (a getter, a conversion, an iterator's <c>next</c>) also counts against a
+    /// fixed cap of 64 such calls inside each other.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">When set below 1 or above 10,000.</exception>
+    public int MaxCallDepth
+    {
+        get => _maxCallDepth;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 10_000);
+            _maxCallDepth = AtLeastOne(value);
+        }
+    }
+
+    /// <summary>
+    /// Gets the most bytes one task may allocate before it is ended, with no <c>catch</c> or <c>finally</c> of the
+    /// script running. The objects, elements, closures and strings a script makes are counted at their estimated size,
+    /// whether or not they are still in use. Defaults to 256 MiB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
+    public long MaxTaskAllocation
+    {
+        get => _maxTaskAllocation;
+        init => _maxTaskAllocation = AtLeastOne(value);
+    }
+
+    /// <summary>
+    /// Gets the most bytes everything the scripts can still reach may take. It is measured each time an eighth of the
+    /// cap has been allocated; past it the task ends and the engine runs nothing more
+    /// (<see cref="ScriptEngine.StoppedBy"/>). Defaults to 512 MiB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
+    public long MaxLiveBytes
+    {
+        get => _maxLiveBytes;
+        init => _maxLiveBytes = AtLeastOne(value);
+    }
+
     private readonly TimeSpan _taskTimeout = TimeSpan.FromSeconds(1);
     private readonly int _maxSourceLength = 16 * 1024 * 1024;
     private readonly int _maxNesting = 128;
+    private readonly int _maxCallDepth = 400;
+    private readonly long _maxTaskAllocation = 256L * 1024 * 1024;
+    private readonly long _maxLiveBytes = 512L * 1024 * 1024;
 
-    private static int AtLeastOne(int value)
+    private static T AtLeastOne<T>(T value)
+        where T : System.Numerics.INumber<T>
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, T.One);
         return value;
     }
 }

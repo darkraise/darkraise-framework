@@ -30,7 +30,8 @@ string where = $"{error!.Message} at {error.Line}:{error.Column}";
 `ScriptEngine` holds one global environment; `Evaluate` parses, compiles and runs a classic script in it as one task
 and returns the value of the last expression statement it ran, or a `ScriptError`: a syntax error before anything
 runs (`Syntax`), an exception no `catch` handled (`Exception`, with the error's `name`, `message` and the place it was
-made), or the end of its time (`Timeout`). Scripts evaluated one after another share their globals.
+made), the end of its time (`Timeout`) or of its memory (`Limit`). Scripts evaluated one after another share their
+globals.
 
 ```csharp
 var lines = new List<string>();
@@ -46,32 +47,49 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   that has any, and a captured `let` of a `for` loop gets a fresh environment per iteration. Program-level `var` and
   function declarations are properties of the global object; program-level `let`, `const` and `class` share one
   global lexical environment across scripts. A `finally` block is a subroutine that normal exits, jumps out and
-  exceptions call.
+  exceptions call. `for...of` and array patterns step an iterator kept in a register and close it on every way out
+  but its own end.
 - `Scripting/Runtime` (internal) holds the values and the interpreter: `JsObject` keeps own properties in insertion
   order (array indices first), `JsArray` is dense with holes and turns sparse for a far index or an element with
-  attributes, `ScriptFunction` is compiled code with the environment it closes over, `NativeFunction` a built-in.
-  Calls from script to script push heap frames in one dispatch loop; a built-in calling back into script nests the
+  attributes, `ScriptFunction` is compiled code with the environment it closes over and, for a method, the object it was
+  defined on (where `super.x` starts), `NativeFunction` a built-in. Calls from script to script, `new` and `super()`
+  push heap frames in one dispatch loop; a built-in, a getter or a script's iterator calling back into script nests the
   loop. Errors come from `JsException`, pending until the interpreter places them.
+- A string joined from others is a `JsRope`: it keeps its parts until something reads its text, so a page built with
+  `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
+  while its `next` is the built-in one.
 - Built-ins so far: `Object` (`hasOwnProperty`, `toString`, `valueOf`), `Function` (which refuses code from strings),
-  `Array`, the `Error` family with `toString`, `globalThis`, `NaN`, `Infinity`, `undefined` and `console`.
-- Not yet: classes, getters and setters, destructuring, spread, `for...of`, `async`, regular expressions; such a
-  script is refused with a `SyntaxError` saying so. `arguments` is never mapped to the parameters.
+  `Array` (`values`), the `Error` family with `toString`, `Symbol` with `iterator`, `toPrimitive`, `hasInstance` and
+  `toStringTag`, the iterators of arrays, `arguments` and strings, `globalThis`, `NaN`, `Infinity`, `undefined` and
+  `console`.
+- Not yet: `async` functions, `await` and regular expressions; such a script is refused with a `SyntaxError` saying so.
+  `arguments` is never mapped to the parameters.
 
 ## Limits
 
-`ScriptLimits` caps untrusted scripts; a script past a cap is refused whole with a `ScriptError` of kind `Limit`
-(`RangeError`), and no cap throws.
+`ScriptLimits` caps untrusted scripts, and no cap throws. A script too long or too deeply nested is refused whole, and
+one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`); one past its time gives `Timeout`.
 
 | Cap | Default | Counts |
 |---|---|---|
 | `MaxSourceLength` | 16,777,216 characters | the script's length |
 | `MaxNesting` | 128 levels | the parser's recursion and the syntax tree's height |
 | `TaskTimeout` | 1 second | one task's time on the engine's clock, read every 4,096 instructions |
+| `MaxTaskAllocation` | 256 MiB | what one task allocates, still in use or not |
+| `MaxLiveBytes` | 512 MiB | what the scripts can still reach, measured after each eighth of the cap allocated |
+| `MaxCallDepth` | 400 calls | functions running inside each other, the script's top level included |
 
-Two caps are fixed: 400 frames of script calls, and 64 levels of a built-in calling back into script; past either a
-script gets a catchable `RangeError` (`Maximum call stack size exceeded`). A task past its time is ended with no
-`catch` or `finally` of the script running, and comes back as a `Timeout` error; the engine stays usable. Strings are
-capped at 2^26 code units (`RangeError: Invalid string length`).
+- A task past its time or a memory cap is ended with no `catch` or `finally` of the script running, and the engine
+  stays usable; past `MaxLiveBytes` it is stopped for good: `StoppedBy` holds the error and every later task gives it.
+- A script sees the other caps as a `RangeError` it can catch: `MaxCallDepth` and 64 levels of a built-in calling back
+  into script (`Maximum call stack size exceeded`), strings of 2^26 code units (`Invalid string length`) and dense
+  arrays of 2^24 elements (`Invalid array length`).
+- Memory is counted by `Heap` at an estimated size, within a fifth of .NET's own on ordinary data. Every `HeapItem`
+  (objects, environments, ropes, iterators) counts itself when it is made, and element and property storage as it
+  grows, on the heap of the task the thread runs. `Trace` visits what an item refers to; a new kind of item, and a new
+  root in `Realm.Trace`, must report everything it holds, or it is held uncounted.
+- A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that
+  makes a string calls `Heap.Allocate` first: that is what keeps one instruction from outrunning the caps.
 
 Because the tree's height is capped, every walk over it (scopes, the compiler) recurses at most 128 levels: a nested
 function costs four or five levels, a left-to-right chain such as `a + b + c` or `a.b.c` one level per link, while

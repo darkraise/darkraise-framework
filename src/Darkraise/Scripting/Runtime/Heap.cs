@@ -1,0 +1,164 @@
+namespace Darkraise.Scripting.Runtime;
+
+/// <summary>
+/// Something script values refer to: counted when it is made, and visited when the live heap is measured.
+/// </summary>
+internal abstract class HeapItem
+{
+    // The measurement that last reached this item.
+    internal int Mark;
+
+    protected HeapItem(long bytes) => Heap.Allocate(bytes);
+
+    // Adds the item's size and visits what it refers to.
+    internal abstract void Trace(HeapTracer tracer);
+}
+
+/// <summary>
+/// The memory of one engine's scripts, held to <see cref="ScriptLimits.MaxTaskAllocation"/> and
+/// <see cref="ScriptLimits.MaxLiveBytes"/>. What a task makes is counted before it is made, at its estimated size in a
+/// 64-bit process; each time an eighth of the live cap has been allocated, the interpreter's next check walks what the
+/// scripts can still reach. The .NET collector frees the rest.
+/// </summary>
+internal sealed class Heap(Realm realm)
+{
+    public const int ObjectBytes = 64;
+    public const int ValueBytes = 24;
+
+    // An array's header, a list's or a dictionary's.
+    public const int HeaderBytes = 24;
+
+    // The heap of the task this thread runs, so an object needs no reference to its engine to be counted.
+    [ThreadStatic]
+    private static Heap? t_current;
+
+    private readonly long _measureEvery = Math.Max(realm.Limits.MaxLiveBytes / 8, 1);
+    private long _taskBytes;
+    private long _unmeasuredBytes;
+    private int _mark;
+
+    public bool MeasureDue => _unmeasuredBytes >= _measureEvery;
+
+    // Starts a task; Leave takes back what it returns.
+    public Heap? Enter()
+    {
+        Heap? outer = t_current;
+        t_current = this;
+        _taskBytes = 0;
+        return outer;
+    }
+
+    public static void Leave(Heap? outer) => t_current = outer;
+
+    // Counts bytes about to be allocated; a task past its cap ends here. Outside a task nothing is counted.
+    public static void Allocate(long bytes) => t_current?.Count(bytes);
+
+    // Counts steps of a loop over an object's own data against the running task's time.
+    public static void Step(int count = 1) => t_current?.Interpreter.Step(count);
+
+    // An operation that reads a whole string takes a step for every 256 characters.
+    public static void StepText(int length)
+    {
+        if (length >= 256)
+            Step(length >> 8);
+    }
+
+    public static long StringBytes(long length) => HeaderBytes + 2 * length;
+
+    private Interpreter Interpreter => realm.Interpreter;
+
+    private void Count(long bytes)
+    {
+        _taskBytes += bytes;
+        if (_taskBytes > realm.Limits.MaxTaskAllocation)
+        {
+            throw new ScriptStoppedException(
+                ScriptErrorKind.Limit,
+                $"The script allocated more than {Megabytes(realm.Limits.MaxTaskAllocation)} in one task",
+                Interpreter.CurrentPosition
+            );
+        }
+        _unmeasuredBytes += bytes;
+        if (MeasureDue)
+            Interpreter.RequestCheck();
+    }
+
+    // Walks what the scripts reach from their globals and running frames, and stops the engine past the live cap. It
+    // ends as soon as the cap is passed, so it takes no longer than walking the cap, and it is not cut short by the
+    // task's deadline: a script whose every task timed out in here would never be measured.
+    public void Measure()
+    {
+        _unmeasuredBytes = 0;
+        if (LiveBytes(realm.Limits.MaxLiveBytes) <= realm.Limits.MaxLiveBytes)
+            return;
+        throw new ScriptStoppedException(
+            ScriptErrorKind.Limit,
+            $"The scripts hold more than {Megabytes(realm.Limits.MaxLiveBytes)}",
+            Interpreter.CurrentPosition
+        )
+        {
+            StopsEngine = true,
+        };
+    }
+
+    // The estimated size of everything reachable, or some size past the cap once it is passed.
+    public long LiveBytes(long cap = long.MaxValue)
+    {
+        var tracer = new HeapTracer(++_mark);
+        realm.Trace(tracer);
+        return tracer.Run(cap);
+    }
+
+    private static string Megabytes(long bytes) => bytes % (1024 * 1024) == 0 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes} bytes";
+}
+
+/// <summary>
+/// One walk over the live heap: each item once, through a list of pending items rather than by recursion. A string of
+/// up to 32 characters is counted at each place that holds it, a longer one once.
+/// </summary>
+internal sealed class HeapTracer(int mark)
+{
+    private const int SharedStringLength = 32;
+
+    private readonly Stack<HeapItem> _pending = new();
+    private readonly HashSet<string> _strings = new(ReferenceEqualityComparer.Instance);
+    private long _bytes;
+
+    public void Add(long bytes) => _bytes += bytes;
+
+    public void Visit(HeapItem? item)
+    {
+        if (item is null || item.Mark == mark)
+            return;
+        item.Mark = mark;
+        _pending.Push(item);
+    }
+
+    public void Visit(in JsValue value) => VisitReference(value.Ref);
+
+    public void VisitReference(object? reference)
+    {
+        switch (reference)
+        {
+            case null:
+                return;
+            case string text:
+                if (text.Length <= SharedStringLength || _strings.Add(text))
+                    _bytes += Heap.StringBytes(text.Length);
+                return;
+            case JsSymbol symbol:
+                VisitReference(symbol.Description);
+                return;
+            case HeapItem item:
+                Visit(item);
+                return;
+        }
+    }
+
+    public long Run(long cap)
+    {
+        while (_bytes <= cap && _pending.TryPop(out HeapItem? item))
+            item.Trace(this);
+        return _bytes;
+    }
+}

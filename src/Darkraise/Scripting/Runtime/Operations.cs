@@ -10,7 +10,7 @@ internal static class Operations
         {
             JsTag.Boolean => value.Number != 0,
             JsTag.Number => !(value.Number == 0 || double.IsNaN(value.Number)),
-            JsTag.String => value.AsStringUnchecked.Length != 0,
+            JsTag.String => value.StringLength != 0,
             JsTag.Symbol or JsTag.Object => true,
             _ => false,
         };
@@ -20,12 +20,18 @@ internal static class Operations
         {
             JsTag.Number => value.Number,
             JsTag.Boolean => value.Number,
-            JsTag.String => NumberFormatter.Parse(value.AsStringUnchecked),
+            JsTag.String => ParseNumber(value),
             JsTag.Null => 0,
             JsTag.Symbol => throw JsException.Type("Cannot convert a Symbol value to a number"),
             JsTag.Object => ToNumber(realm, ToPrimitive(realm, value, PreferredType.Number)),
             _ => double.NaN,
         };
+
+    private static double ParseNumber(JsValue text)
+    {
+        Heap.StepText(text.StringLength);
+        return NumberFormatter.Parse(text.AsStringUnchecked);
+    }
 
     public static string ToString(Realm realm, JsValue value) =>
         value.Tag switch
@@ -44,6 +50,7 @@ internal static class Operations
         switch (value.Tag)
         {
             case JsTag.String:
+                Heap.StepText(value.StringLength);
                 return new PropertyKey(value.AsStringUnchecked);
             case JsTag.Symbol:
                 return new PropertyKey((JsSymbol)value.Ref!);
@@ -150,10 +157,20 @@ internal static class Operations
         return a.Tag switch
         {
             JsTag.Boolean => a.Number == b.Number,
-            JsTag.String => string.Equals(a.AsStringUnchecked, b.AsStringUnchecked, StringComparison.Ordinal),
+            JsTag.String => StringEquals(a, b),
             JsTag.Symbol or JsTag.Object => ReferenceEquals(a.Ref, b.Ref),
             _ => true,
         };
+    }
+
+    private static bool StringEquals(JsValue a, JsValue b)
+    {
+        if (ReferenceEquals(a.Ref, b.Ref))
+            return true;
+        if (a.StringLength != b.StringLength)
+            return false;
+        Heap.StepText(a.StringLength);
+        return string.Equals(a.AsStringUnchecked, b.AsStringUnchecked, StringComparison.Ordinal);
     }
 
     public static bool LooseEquals(Realm realm, JsValue a, JsValue b)
@@ -169,9 +186,9 @@ internal static class Operations
             switch (a.Tag, b.Tag)
             {
                 case (JsTag.Number, JsTag.String):
-                    return a.Number == NumberFormatter.Parse(b.AsStringUnchecked);
+                    return a.Number == ParseNumber(b);
                 case (JsTag.String, JsTag.Number):
-                    return NumberFormatter.Parse(a.AsStringUnchecked) == b.Number;
+                    return ParseNumber(a) == b.Number;
             }
             if (a.Tag == JsTag.Boolean)
             {
@@ -211,19 +228,31 @@ internal static class Operations
         if (a.Tag == JsTag.Number && b.Tag == JsTag.Number)
             return a.Number + b.Number;
         if (a.Tag == JsTag.String && b.Tag == JsTag.String)
-            return Concat(a.AsStringUnchecked, b.AsStringUnchecked);
+            return Concat(a, b);
         a = ToPrimitive(realm, a);
         b = ToPrimitive(realm, b);
         if (a.Tag == JsTag.String || b.Tag == JsTag.String)
-            return Concat(ToString(realm, a), ToString(realm, b));
+            return Concat(ToStringValue(realm, a), ToStringValue(realm, b));
         return ToNumber(realm, a) + ToNumber(realm, b);
     }
 
-    public static string Concat(string a, string b)
+    // ToString that keeps a joined string in its parts.
+    public static JsValue ToStringValue(Realm realm, JsValue value) => value.Tag == JsTag.String ? value : ToString(realm, value);
+
+    // Joins two strings.
+    public static JsValue Concat(JsValue a, JsValue b)
     {
-        if ((long)a.Length + b.Length > Realm.MaxStringLength)
+        if (a.StringLength == 0)
+            return b;
+        if (b.StringLength == 0)
+            return a;
+        long length = (long)a.StringLength + b.StringLength;
+        if (length > Realm.MaxStringLength)
             throw JsException.Range("Invalid string length");
-        return string.Concat(a, b);
+        if (length >= JsRope.MinLength)
+            return JsValue.From(new JsRope(a, b, (int)length));
+        Heap.Allocate(Heap.StringBytes(length));
+        return string.Concat(a.AsStringUnchecked, b.AsStringUnchecked);
     }
 
     public static double Exponent(double x, double y)
@@ -253,7 +282,10 @@ internal static class Operations
             px = ToPrimitive(realm, a, PreferredType.Number);
         }
         if (px.Tag == JsTag.String && py.Tag == JsTag.String)
+        {
+            Heap.StepText(Math.Min(px.StringLength, py.StringLength));
             return string.CompareOrdinal(px.AsStringUnchecked, py.AsStringUnchecked) < 0;
+        }
         double nx = ToNumber(realm, px);
         double ny = ToNumber(realm, py);
         if (double.IsNaN(nx) || double.IsNaN(ny))
@@ -295,7 +327,8 @@ internal static class Operations
             return false;
         if (constructor.Get("prototype").ObjectOrNull is not { } prototype)
             throw JsException.Type("Function has non-object prototype in instanceof check");
-        for (JsObject? p = obj.Prototype; p is not null; p = p.Prototype)
+        int hops = 0;
+        for (JsObject? p = obj.Prototype; p is not null; p = p.Next(ref hops))
         {
             if (ReferenceEquals(p, prototype))
                 return true;
@@ -312,13 +345,12 @@ internal static class Operations
             case JsTag.Object:
                 return target.AsObject.Get(key, target);
             case JsTag.String:
-                string text = target.AsStringUnchecked;
                 if (!key.IsSymbol)
                 {
                     if (key.Name == "length")
-                        return text.Length;
+                        return target.StringLength;
                     if (key.TryGetIndex(out uint index))
-                        return index < text.Length ? text[(int)index].ToString() : JsValue.Undefined;
+                        return index < target.StringLength ? target.AsStringUnchecked[(int)index].ToString() : JsValue.Undefined;
                 }
                 return realm.StringPrototype.Get(key, target);
             case JsTag.Number:
@@ -353,9 +385,76 @@ internal static class Operations
         if (obj.Set(key, value, target) || !strict)
             return;
         if (target.Tag != JsTag.Object)
-            throw JsException.Type($"Cannot create property '{KeyText(key)}' on {TypeOf(target)} '{ToString(realm, target)}'");
-        throw JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object");
+            throw JsException.Type($"Cannot create property '{KeyText(key)}' on {TypeOf(target)} '{Describe(target)}'");
+        throw RefusedAssignment(obj, key);
     }
 
-    public static string KeyText(in PropertyKey key) => key.IsSymbol ? key.Symbol.ToString() : key.Name;
+    private static JsException RefusedAssignment(JsObject obj, in PropertyKey key)
+    {
+        string name = Describe(obj.AsValue());
+        int hops = 0;
+        for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
+        {
+            if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
+                continue;
+            return descriptor.IsAccessor
+                ? JsException.Type($"Cannot set property {KeyText(key)} of {name} which has only a getter")
+                : JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of object '{name}'");
+        }
+        return JsException.Type($"Cannot add property {KeyText(key)}, object is not extensible");
+    }
+
+    // LengthOfArrayLike: at most 2^53 - 1.
+    public static long LengthOf(Realm realm, JsObject obj)
+    {
+        double length = ToIntegerOrInfinity(ToNumber(realm, obj.Get("length")));
+        return (long)Math.Clamp(length, 0, 9007199254740991);
+    }
+
+    // CopyDataProperties: the source's own enumerable properties, read through its getters, but the excluded ones.
+    public static void CopyProperties(Realm realm, JsObject target, JsValue source, HashSet<PropertyKey>? excluded = null)
+    {
+        if (source.IsNullish)
+            return;
+        JsObject from = ToObject(realm, source);
+        var keys = new List<PropertyKey>();
+        from.CollectOwnKeys(keys);
+        foreach (PropertyKey key in keys)
+        {
+            Heap.Step();
+            if (excluded?.Contains(key) == true)
+                continue;
+            if (from.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
+                target.CreateDataProperty(key, from.Get(key));
+        }
+    }
+
+    // A value as an error message shows it, without running script: an object by its constructor's name.
+    public static string Describe(JsValue value) =>
+        value.ObjectOrNull is not { } obj ? Shortened(value.ToString())
+        : obj is JsFunction ? "function"
+        : $"#<{ConstructorName(obj) ?? obj.Class}>";
+
+    private static string? ConstructorName(JsObject obj)
+    {
+        int hops = 0;
+        for (JsObject? o = obj; o is not null; o = o.Next(ref hops))
+        {
+            if (!o.TryGetOwnProperty("constructor", out PropertyDescriptor constructor))
+                continue;
+            return
+                constructor.Value.ObjectOrNull is JsFunction function
+                && function.TryGetOwnProperty("name", out PropertyDescriptor name)
+                && name.Value.IsString
+                && name.Value.StringLength is > 0 and <= 80
+                ? name.Value.AsStringUnchecked
+                : null;
+        }
+        return null;
+    }
+
+    public static string KeyText(in PropertyKey key) => Shortened(key.IsSymbol ? key.Symbol.ToString() : key.Name);
+
+    // A message shows the start of a long text, so making one stays cheap whatever the script passes.
+    private static string Shortened(string text) => text.Length <= 200 ? text : $"{text.AsSpan(0, 200)}…";
 }

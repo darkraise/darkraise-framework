@@ -11,8 +11,10 @@ namespace Darkraise.Scripting;
 /// </summary>
 /// <remarks>
 /// Each call to <see cref="Evaluate"/> or <see cref="RunMicrotasks"/> is a task held to
-/// <see cref="ScriptLimits.TaskTimeout"/> by the clock of <see cref="ScriptEngineOptions.Clock"/>. A script that throws,
-/// runs too long or is refused comes back as a <see cref="ScriptError"/>; the engine stays usable.
+/// <see cref="ScriptLimits.TaskTimeout"/> by the clock of <see cref="ScriptEngineOptions.Clock"/> and to
+/// <see cref="ScriptLimits.MaxTaskAllocation"/>. A script that throws, runs or allocates too much or is refused comes
+/// back as a <see cref="ScriptError"/>, and the engine stays usable, but for one that holds more than
+/// <see cref="ScriptLimits.MaxLiveBytes"/>: it stops the engine (<see cref="StoppedBy"/>).
 /// </remarks>
 public sealed class ScriptEngine
 {
@@ -31,11 +33,17 @@ public sealed class ScriptEngine
     /// <summary>Gets the caps scripts are held to.</summary>
     public ScriptLimits Limits { get; }
 
+    /// <summary>
+    /// Gets the error that stopped the engine for good, because its scripts held more than
+    /// <see cref="ScriptLimits.MaxLiveBytes"/>, or null while it runs scripts. Every later task gives this error.
+    /// </summary>
+    public ScriptError? StoppedBy { get; private set; }
+
     internal Realm Realm => _realm;
 
     /// <summary>
     /// Runs a classic script and returns the value of the last expression statement it ran, or the error that stopped
-    /// it: a syntax error before anything runs, an uncaught exception, or the end of its time.
+    /// it: a syntax error before anything runs, an uncaught exception, or the end of its time or memory.
     /// </summary>
     /// <param name="source">The script's text.</param>
     /// <param name="cancellationToken">Cancels reading the script; once it runs, only its deadline stops it.</param>
@@ -44,6 +52,8 @@ public sealed class ScriptEngine
     public ScriptResult Evaluate(string source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
+        if (StoppedBy is not null)
+            return new ScriptResult(JsValue.Undefined, StoppedBy);
         ParseResult parsed = ScriptParser.Parse(source, Limits, cancellationToken);
         if (parsed.Error is { } syntaxError)
             return new ScriptResult(JsValue.Undefined, syntaxError);
@@ -67,12 +77,46 @@ public sealed class ScriptEngine
     /// <returns>The error that ended a job, or null.</returns>
     public ScriptError? RunMicrotasks() => _realm.Microtasks.Count == 0 ? null : RunTask(_realm.DrainMicrotasks).Error;
 
-    // A task: the outermost one sets the deadline; a deadline passed inside a nested one ends the outermost.
+    // A task: the outermost one sets the deadline and counts the memory; a limit passed inside a nested one ends the
+    // outermost.
     internal ScriptResult RunTask(Func<JsValue> body)
     {
+        if (StoppedBy is not null)
+            return new ScriptResult(JsValue.Undefined, StoppedBy);
         bool outermost = _tasks++ == 0;
+        Heap? outer = null;
         if (outermost)
+        {
             _realm.Interpreter.Deadline = _realm.Clock() + Limits.TaskTimeout;
+            outer = _realm.Heap.Enter();
+        }
+        try
+        {
+            return RunBody(body);
+        }
+        catch (ScriptStoppedException e) when (outermost)
+        {
+            (int line, int column) = Locate(e.Position);
+            string name = e.Kind == ScriptErrorKind.Timeout ? "TimeoutError" : "RangeError";
+            var error = new ScriptError(e.Kind, name, e.Message, line, column);
+            if (e.StopsEngine)
+                StoppedBy = error;
+            return new ScriptResult(JsValue.Undefined, error);
+        }
+        finally
+        {
+            _tasks--;
+            if (outermost)
+            {
+                _realm.Interpreter.Deadline = TimeSpan.MaxValue;
+                Heap.Leave(outer);
+            }
+        }
+    }
+
+    // Apart from RunTask's own handler, because making the error's object can itself pass the memory cap.
+    private ScriptResult RunBody(Func<JsValue> body)
+    {
         try
         {
             return new ScriptResult(body(), null);
@@ -80,20 +124,6 @@ public sealed class ScriptEngine
         catch (JsException e)
         {
             return new ScriptResult(JsValue.Undefined, ErrorOf(e));
-        }
-        catch (ScriptDeadlineException e) when (outermost)
-        {
-            (int line, int column) = Locate(e.Position);
-            string message = $"The script ran longer than {Limits.TaskTimeout.TotalMilliseconds:0} ms";
-            return new ScriptResult(
-                JsValue.Undefined,
-                new ScriptError(ScriptErrorKind.Timeout, "TimeoutError", message, line, column)
-            );
-        }
-        finally
-        {
-            if (--_tasks == 0)
-                _realm.Interpreter.Deadline = TimeSpan.MaxValue;
         }
     }
 

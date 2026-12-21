@@ -30,6 +30,12 @@ internal sealed class FunctionTemplate
 
     public bool IsConstructor { get; init; }
 
+    // A class's constructor, which only `new` and `super()` call.
+    public bool IsClassConstructor { get; init; }
+
+    // The constructor of a class that extends another: `this` is unbound until super() returns.
+    public bool IsDerivedConstructor { get; init; }
+
     // The frame keeps every argument, for `arguments` or a rest parameter.
     public bool NeedsArguments { get; init; }
 

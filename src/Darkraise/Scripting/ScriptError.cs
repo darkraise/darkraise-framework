@@ -6,7 +6,7 @@ public enum ScriptErrorKind
     /// <summary>The script is not valid JavaScript, or uses syntax the engine does not support.</summary>
     Syntax,
 
-    /// <summary>The script passed one of its <see cref="ScriptLimits"/>.</summary>
+    /// <summary>The script passed one of its <see cref="ScriptLimits"/>: its length, its nesting or its memory.</summary>
     Limit,
 
     /// <summary>The script threw an exception that no <c>catch</c> handled.</summary>

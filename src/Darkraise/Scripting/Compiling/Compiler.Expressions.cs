@@ -26,7 +26,7 @@ internal sealed partial class Compiler
         }
     }
 
-    // Leaves the expression's value on the stack. An anonymous function takes `name` as its name.
+    // Leaves the expression's value on the stack. An anonymous function or class takes `name` as its name.
     private void CompileExpression(Expression expression, string? name = null)
     {
         switch (expression)
@@ -47,10 +47,10 @@ internal sealed partial class Compiler
                 CompileIdentifier(identifier);
                 return;
             case ThisExpression:
-                CompileThis(OpCode.LoadThis, f => f.ThisLocation);
+                CompileThis();
                 return;
             case NewTargetExpression:
-                CompileThis(OpCode.LoadNewTarget, f => f.NewTargetLocation);
+                CompileNewTarget();
                 return;
             case TemplateLiteral template:
                 CompileTemplate(template);
@@ -84,10 +84,10 @@ internal sealed partial class Compiler
                 var otherwise = new Emitter.Label();
                 var end = new Emitter.Label();
                 CompileCondition(conditional.Test, otherwise, jumpIf: false);
-                CompileExpression(conditional.Consequent, name);
+                CompileExpression(conditional.Consequent);
                 Code.Jump(OpCode.Jump, 0, end);
                 Code.Mark(otherwise);
-                CompileExpression(conditional.Alternate, name);
+                CompileExpression(conditional.Alternate);
                 Code.Mark(end);
                 return;
             case SequenceExpression sequence:
@@ -105,18 +105,16 @@ internal sealed partial class Compiler
                 CompileNew(newExpression);
                 return;
             case ChainExpression chain:
-                CompileChain(chain);
+                CompileChain(() => CompileExpression(chain.Expression), values: 1);
                 return;
             case RegExpLiteral:
                 throw Unsupported("Regular expressions are not supported yet", expression);
-            case ClassExpression:
-                throw Unsupported("Classes are not supported yet", expression);
+            case ClassExpression classExpression:
+                Code.At(classExpression.Start);
+                CompileClass(classExpression.Class, name);
+                return;
             case AwaitExpression:
                 throw Unsupported("await is not supported yet", expression);
-            case SpreadElement:
-                throw Unsupported("Spread is not supported yet", expression);
-            case SuperExpression:
-                throw Unsupported("super is not supported yet", expression);
             default:
                 throw Unsupported($"{expression.GetType().Name} is not supported yet", expression);
         }
@@ -132,26 +130,6 @@ internal sealed partial class Compiler
         }
         Code.At(identifier.Start);
         EmitLoad(LocationOf(identifier.Binding, identifier.Name), identifier.Binding, identifier.Name);
-    }
-
-    // `this` and new.target: the frame's own, or, in an arrow function, its outer function's from the environment.
-    private void CompileThis(OpCode own, Func<FunctionBuilder, Location?> captured)
-    {
-        FunctionBuilder f = _f;
-        if (!f.IsArrow)
-        {
-            Code.Emit(f.Node is null && own == OpCode.LoadThis ? OpCode.LoadGlobalObject : own, 1);
-            return;
-        }
-        while (f.IsArrow)
-            f = f.Parent!;
-        if (f.Node is null)
-        {
-            Code.Emit(own == OpCode.LoadThis ? OpCode.LoadGlobalObject : OpCode.PushUndefined, 1);
-            return;
-        }
-        Location location = captured(f) ?? throw new InvalidOperationException("`this` was not captured.");
-        Code.Emit(OpCode.LoadEnv, 1, _environments.Count - 1 - location.Environment, location.Index);
     }
 
     private void CompileTemplate(TemplateLiteral template)
@@ -174,29 +152,32 @@ internal sealed partial class Compiler
         Code.Emit(OpCode.TemplateConcat, 1 - count, count);
     }
 
-    private void CompileArray(ArrayExpression array)
-    {
-        foreach (Expression? element in array.Elements)
-        {
-            if (element is null)
-                Code.Emit(OpCode.PushEmpty, 1);
-            else
-                CompileExpression(element);
-        }
-        Code.Emit(OpCode.NewArray, 1 - array.Elements.Count, array.Elements.Count);
-    }
-
     private void CompileObject(ObjectExpression obj)
     {
         Code.Emit(OpCode.NewObject, 1);
         foreach (Node node in obj.Properties)
         {
-            if (node is not Property property)
-                throw Unsupported("Spread is not supported yet", node);
-            if (property.Kind != PropertyKind.Init)
-                throw Unsupported("Getters and setters are not supported yet", property);
+            if (node is SpreadElement spread)
+            {
+                CompileExpression(spread.Argument);
+                Code.At(spread.Start);
+                Code.Emit(OpCode.CopyProperties, -1);
+                continue;
+            }
+            var property = (Property)node;
+            if (property.Method || property.Kind != PropertyKind.Init)
+            {
+                MemberFlags flags = property.Kind switch
+                {
+                    PropertyKind.Get => MemberFlags.Getter | MemberFlags.Enumerable,
+                    PropertyKind.Set => MemberFlags.Setter | MemberFlags.Enumerable,
+                    _ => MemberFlags.Enumerable,
+                };
+                CompileMember(property.Key, property.Computed, ((FunctionExpression)property.Value).Function, flags);
+                continue;
+            }
             string? key = property.Computed ? null : StaticKey(property.Key);
-            if (key == "__proto__" && !property.Shorthand && !property.Method)
+            if (key == "__proto__" && !property.Shorthand)
             {
                 CompileExpression(property.Value);
                 Code.Emit(OpCode.SetPrototypeField, -1);
@@ -211,7 +192,8 @@ internal sealed partial class Compiler
             CompileExpression(property.Key);
             Code.Emit(OpCode.ToPropertyKey, 0);
             CompileExpression(property.Value);
-            Code.Emit(OpCode.DefineComputed, -2);
+            bool anonymous = property.Value is FunctionExpression { Function.Name: null } or ClassExpression { Class.Name: null };
+            Code.Emit(OpCode.DefineComputed, -2, anonymous ? 1 : 0);
         }
     }
 
@@ -263,7 +245,11 @@ internal sealed partial class Compiler
     {
         switch (argument)
         {
-            case MemberExpression { Object: not SuperExpression } member:
+            case MemberExpression { Object: SuperExpression }:
+                Code.At(argument.Start);
+                Code.Emit(OpCode.ThrowReference, 1, StringConstant("Unsupported reference to 'super'"));
+                return;
+            case MemberExpression member:
                 CompileExpression(member.Object);
                 if (member.Optional)
                     EmitOptionalJump(0);
@@ -380,49 +366,30 @@ internal sealed partial class Compiler
                 EmitStore(location, initialize: false, identifier.Binding);
                 return;
             }
-            case MemberExpression { Object: not SuperExpression } member:
+            case MemberExpression member:
             {
-                CompileExpression(member.Object);
-                if (member.Computed)
+                CompileReference(member);
+                if (assignment.Operator is { } op)
                 {
-                    CompileExpression(member.Property!);
-                    if (assignment.Operator is { } op)
-                    {
-                        Code.Emit(OpCode.Dup2, 2);
-                        Code.At(member.Property!.Start);
-                        Code.Emit(OpCode.GetElement, -1);
-                        CompileExpression(assignment.Value);
-                        Code.At(assignment.Start);
-                        Code.Emit(BinaryOpCode(op), -1);
-                    }
-                    else
-                        CompileExpression(assignment.Value);
-                    Code.At(member.Property!.Start);
-                    Code.Emit(OpCode.SetElement, -2);
+                    EmitReferenceCopy(member);
+                    EmitMemberLoad(member);
+                    CompileExpression(assignment.Value);
+                    Code.At(assignment.Start);
+                    Code.Emit(BinaryOpCode(op), -1);
                 }
                 else
-                {
-                    int key = KeyIndex(member.Name!);
-                    if (assignment.Operator is { } op)
-                    {
-                        Code.Emit(OpCode.Dup, 1);
-                        Code.At(NameOffset(member));
-                        Code.Emit(OpCode.GetNamed, 0, key);
-                        CompileExpression(assignment.Value);
-                        Code.At(assignment.Start);
-                        Code.Emit(BinaryOpCode(op), -1);
-                    }
-                    else
-                        CompileExpression(assignment.Value);
-                    Code.At(NameOffset(member));
-                    Code.Emit(OpCode.SetNamed, -1, key);
-                }
+                    CompileExpression(assignment.Value);
+                EmitMemberStore(member);
                 if (!valueNeeded)
                     Code.Emit(OpCode.Pop, -1);
                 return;
             }
             default:
-                throw Unsupported("Destructuring is not supported yet", assignment.Target);
+                CompileExpression(assignment.Value);
+                if (valueNeeded)
+                    Code.Emit(OpCode.Dup, 1);
+                CompileBinding(assignment.Target, initialize: false, assignment.Value);
+                return;
         }
     }
 
@@ -446,39 +413,19 @@ internal sealed partial class Compiler
                 EmitStore(location, initialize: false, identifier.Binding);
                 return;
             }
-            case MemberExpression { Object: not SuperExpression } member:
+            case MemberExpression member:
             {
-                CompileExpression(member.Object);
-                if (member.Computed)
+                CompileReference(member);
+                EmitReferenceCopy(member);
+                EmitMemberLoad(member);
+                Code.Emit(OpCode.ToNumber, 0);
+                if (keepOld)
                 {
-                    CompileExpression(member.Property!);
-                    Code.Emit(OpCode.Dup2, 2);
-                    Code.At(member.Property!.Start);
-                    Code.Emit(OpCode.GetElement, -1);
-                    Code.Emit(OpCode.ToNumber, 0);
-                    if (keepOld)
-                    {
-                        Code.Emit(OpCode.Dup, 1);
-                        Code.Emit(OpCode.Rot4, 0);
-                    }
-                    Code.Emit(step, 0);
-                    Code.Emit(OpCode.SetElement, -2);
-                }
-                else
-                {
-                    int key = KeyIndex(member.Name!);
                     Code.Emit(OpCode.Dup, 1);
-                    Code.At(NameOffset(member));
-                    Code.Emit(OpCode.GetNamed, 0, key);
-                    Code.Emit(OpCode.ToNumber, 0);
-                    if (keepOld)
-                    {
-                        Code.Emit(OpCode.Dup, 1);
-                        Code.Emit(OpCode.Rot3, 0);
-                    }
-                    Code.Emit(step, 0);
-                    Code.Emit(OpCode.SetNamed, -1, key);
+                    Code.Emit(KeyIsOnStack(member) ? OpCode.Rot4 : OpCode.Rot3, 0);
                 }
+                Code.Emit(step, 0);
+                EmitMemberStore(member);
                 // The stack holds the old value under the new one, or the new one alone.
                 if (keepOld || !valueNeeded)
                     Code.Emit(OpCode.Pop, -1);
@@ -498,21 +445,64 @@ internal sealed partial class Compiler
     private void CompileMember(MemberExpression member)
     {
         if (member.Object is SuperExpression)
-            throw Unsupported("super is not supported yet", member);
+        {
+            CompileReference(member);
+            EmitMemberLoad(member);
+            return;
+        }
         CompileExpression(member.Object);
         if (member.Optional)
             EmitOptionalJump(0);
         if (member.Computed)
-        {
             CompileExpression(member.Property!);
-            Code.At(member.Property!.Start);
-            Code.Emit(OpCode.GetElement, -1);
-        }
+        EmitMemberLoad(member);
+    }
+
+    // A member as a reference: its object and, when computed, its key. `super.x` has `this` and the key.
+    private void CompileReference(MemberExpression member)
+    {
+        if (member.Object is SuperExpression)
+            CompileThis();
         else
-        {
-            Code.At(NameOffset(member));
+            CompileExpression(member.Object);
+        if (member.Computed)
+            CompileExpression(member.Property!);
+        else if (member.Object is SuperExpression)
+            EmitString(member.Name!);
+    }
+
+    private static bool KeyIsOnStack(MemberExpression member) => member.Computed || member.Object is SuperExpression;
+
+    private void EmitReferenceCopy(MemberExpression member)
+    {
+        if (KeyIsOnStack(member))
+            Code.Emit(OpCode.Dup2, 2);
+        else
+            Code.Emit(OpCode.Dup, 1);
+    }
+
+    // reference → value
+    private void EmitMemberLoad(MemberExpression member)
+    {
+        Code.At(NameOffset(member));
+        if (member.Object is SuperExpression)
+            Code.Emit(OpCode.GetSuper, -1);
+        else if (member.Computed)
+            Code.Emit(OpCode.GetElement, -1);
+        else
             Code.Emit(OpCode.GetNamed, 0, KeyIndex(member.Name!));
-        }
+    }
+
+    // reference value → value
+    private void EmitMemberStore(MemberExpression member)
+    {
+        Code.At(NameOffset(member));
+        if (member.Object is SuperExpression)
+            Code.Emit(OpCode.SetSuper, -2);
+        else if (member.Computed)
+            Code.Emit(OpCode.SetElement, -2);
+        else
+            Code.Emit(OpCode.SetNamed, -1, KeyIndex(member.Name!));
     }
 
     private void EmitOptionalJump(int depth)
@@ -524,10 +514,35 @@ internal sealed partial class Compiler
 
     private void CompileCall(CallExpression call)
     {
-        // Leaves the function, then `this`.
-        switch (call.Callee)
+        if (call.Callee is SuperExpression)
         {
-            case MemberExpression { Object: not SuperExpression } member:
+            CompileSuperCall(call);
+            return;
+        }
+        CompileCallee(call.Callee);
+        if (call.Optional)
+            EmitOptionalJump(1);
+        bool spread = CompileArguments(call.Arguments);
+        Code.At(call.Callee is MemberExpression callee ? NameOffset(callee) : call.Start);
+        int text = SourceText(call.Callee);
+        if (spread)
+            Code.Emit(OpCode.CallSpread, -2, text);
+        else
+            Code.Emit(OpCode.Call, -call.Arguments.Count - 1, call.Arguments.Count, text);
+    }
+
+    // Leaves the function, then the `this` it is called with.
+    private void CompileCallee(Expression callee)
+    {
+        switch (callee)
+        {
+            case MemberExpression { Object: SuperExpression } member:
+                CompileThis();
+                CompileReference(member);
+                EmitMemberLoad(member);
+                Code.Emit(OpCode.Swap, 0);
+                break;
+            case MemberExpression member:
                 CompileExpression(member.Object);
                 if (member.Optional)
                     EmitOptionalJump(0);
@@ -543,37 +558,31 @@ internal sealed partial class Compiler
                     Code.Emit(OpCode.GetMethod, 1, KeyIndex(member.Name!));
                 }
                 break;
+            case ChainExpression chain:
+                // (a?.b)() calls b on a, as a.b() does.
+                CompileChain(() => CompileCallee(chain.Expression), values: 2);
+                break;
             default:
-                CompileExpression(call.Callee);
+                CompileExpression(callee);
                 Code.Emit(OpCode.PushUndefined, 1);
                 break;
         }
-        if (call.Optional)
-            EmitOptionalJump(1);
-        foreach (Expression argument in call.Arguments)
-        {
-            if (argument is SpreadElement)
-                throw Unsupported("Spread is not supported yet", argument);
-            CompileExpression(argument);
-        }
-        Code.At(call.Callee is MemberExpression callee ? NameOffset(callee) : call.Start);
-        Code.Emit(OpCode.Call, -call.Arguments.Count - 1, call.Arguments.Count, CalleeText(call.Callee));
     }
 
     private void CompileNew(NewExpression expression)
     {
         CompileExpression(expression.Callee);
-        foreach (Expression argument in expression.Arguments)
-        {
-            if (argument is SpreadElement)
-                throw Unsupported("Spread is not supported yet", argument);
-            CompileExpression(argument);
-        }
+        bool spread = CompileArguments(expression.Arguments);
         Code.At(expression.Start);
-        Code.Emit(OpCode.New, -expression.Arguments.Count, expression.Arguments.Count, CalleeText(expression.Callee));
+        int text = SourceText(expression.Callee);
+        if (spread)
+            Code.Emit(OpCode.NewSpread, -1, text);
+        else
+            Code.Emit(OpCode.New, -expression.Arguments.Count, expression.Arguments.Count, text);
     }
 
-    private void CompileChain(ChainExpression chain)
+    // `compile` leaves that many values; a short-circuit in it leaves as many undefined ones.
+    private void CompileChain(Action compile, int values)
     {
         Emitter.Label? outerEnd = _f.ChainEnd;
         int outerDepth = _f.ChainDepth;
@@ -581,12 +590,13 @@ internal sealed partial class Compiler
         var done = new Emitter.Label();
         _f.ChainEnd = end;
         _f.ChainDepth = Code.Depth;
-        CompileExpression(chain.Expression);
+        compile();
         _f.ChainEnd = outerEnd;
         _f.ChainDepth = outerDepth;
         Code.Jump(OpCode.Jump, 0, done);
         Code.Mark(end);
-        Code.Emit(OpCode.PushUndefined, 1);
+        for (int i = 0; i < values; i++)
+            Code.Emit(OpCode.PushUndefined, 1);
         Code.Mark(done);
     }
 }

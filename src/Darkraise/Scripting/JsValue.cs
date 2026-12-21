@@ -98,7 +98,10 @@ public readonly struct JsValue : IEquatable<JsValue>
 
     internal JsObject? ObjectOrNull => Tag == JsTag.Object ? (JsObject)Ref! : null;
 
-    internal string AsStringUnchecked => (string)Ref!;
+    // A string's text; a joined string is put together here.
+    internal string AsStringUnchecked => Ref as string ?? ((JsRope)Ref!).Text;
+
+    internal int StringLength => Ref is string text ? text.Length : ((JsRope)Ref!).Length;
 
     /// <summary>Makes a number.</summary>
     public static JsValue FromNumber(double value) => new(JsTag.Number, value, null);
@@ -115,6 +118,8 @@ public readonly struct JsValue : IEquatable<JsValue>
     }
 
     internal static JsValue From(JsObject value) => new(JsTag.Object, 0, value);
+
+    internal static JsValue From(JsRope value) => new(JsTag.String, 0, value);
 
     internal static JsValue From(JsSymbol value) => new(JsTag.Symbol, 0, value);
 
@@ -142,7 +147,7 @@ public readonly struct JsValue : IEquatable<JsValue>
     /// <summary>Returns the string.</summary>
     /// <exception cref="InvalidOperationException">When the value is not a string.</exception>
     public string AsString() =>
-        Tag == JsTag.String ? (string)Ref! : throw new InvalidOperationException($"The value is {Kind}, not a string.");
+        Tag == JsTag.String ? AsStringUnchecked : throw new InvalidOperationException($"The value is {Kind}, not a string.");
 
     /// <summary>
     /// Returns the value as JavaScript's <c>String()</c> gives a primitive; an object is shown as
@@ -154,7 +159,7 @@ public readonly struct JsValue : IEquatable<JsValue>
             JsTag.Null => "null",
             JsTag.Boolean => Number != 0 ? "true" : "false",
             JsTag.Number => NumberFormatter.ToString(Number),
-            JsTag.String => (string)Ref!,
+            JsTag.String => AsStringUnchecked,
             JsTag.Symbol => ((JsSymbol)Ref!).ToString(),
             JsTag.Object => Ref is JsFunction ? "[object Function]" : "[object Object]",
             _ => "undefined",
@@ -169,7 +174,7 @@ public readonly struct JsValue : IEquatable<JsValue>
         {
             JsTag.Boolean => Number == other.Number,
             JsTag.Number => Number.Equals(other.Number) && double.IsNegative(Number) == double.IsNegative(other.Number),
-            JsTag.String => string.Equals((string)Ref!, (string)other.Ref!, StringComparison.Ordinal),
+            JsTag.String => string.Equals(AsStringUnchecked, other.AsStringUnchecked, StringComparison.Ordinal),
             JsTag.Symbol or JsTag.Object => ReferenceEquals(Ref, other.Ref),
             _ => true,
         };
@@ -183,7 +188,7 @@ public readonly struct JsValue : IEquatable<JsValue>
         Tag switch
         {
             JsTag.Boolean or JsTag.Number => HashCode.Combine(Kind, Number),
-            JsTag.String => HashCode.Combine(Kind, StringComparer.Ordinal.GetHashCode((string)Ref!)),
+            JsTag.String => HashCode.Combine(Kind, StringComparer.Ordinal.GetHashCode(AsStringUnchecked)),
             JsTag.Symbol or JsTag.Object => HashCode.Combine(
                 Kind,
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Ref!)

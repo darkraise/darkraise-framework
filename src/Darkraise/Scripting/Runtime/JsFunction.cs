@@ -34,7 +34,8 @@ internal sealed class ScriptFunction : JsFunction
         Template = template;
         Environment = environment;
         AddLengthAndName(template.Length, template.Name);
-        if (template.IsConstructor)
+        // A class's prototype is made with the class.
+        if (template.IsConstructor && !template.IsClassConstructor)
         {
             var prototype = new JsObject(realm.ObjectPrototype);
             prototype.Add("constructor", AsValue(), PropertyFlags.Hidden);
@@ -46,7 +47,17 @@ internal sealed class ScriptFunction : JsFunction
 
     public Environment? Environment { get; }
 
+    // The object a method was defined on, where `super.x` starts looking; an arrow function has its outer function's.
+    public JsObject? HomeObject { get; set; }
+
     public override bool IsConstructor => Template.IsConstructor;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Visit(Environment);
+        tracer.Visit(HomeObject);
+    }
 
     public override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments) =>
         Realm.Interpreter.Call(this, thisValue, arguments);
@@ -79,6 +90,9 @@ internal sealed class NativeFunction : JsFunction
 
     public override bool IsConstructor => _construct is not null;
 
+    // The built-in iterators' next(), which the interpreter may skip and step the iterator itself.
+    public bool IsIteratorNext { get; init; }
+
     public override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments) =>
         Realm.Interpreter.CallNative(_call, thisValue, arguments);
 
@@ -89,9 +103,19 @@ internal sealed class NativeFunction : JsFunction
 }
 
 /// <summary>The bindings of a scope that inner functions capture, kept past the frame that made them.</summary>
-internal sealed class Environment(JsValue[] slots, Environment? parent)
+internal sealed class Environment(JsValue[] slots, Environment? parent) : HeapItem(Bytes + (long)slots.Length * Heap.ValueBytes)
 {
+    private const int Bytes = 40 + Heap.HeaderBytes;
+
     public JsValue[] Slots { get; } = slots;
 
     public Environment? Parent { get; } = parent;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(Bytes + (long)Slots.Length * Heap.ValueBytes);
+        tracer.Visit(Parent);
+        foreach (ref readonly JsValue slot in Slots.AsSpan())
+            tracer.Visit(slot);
+    }
 }

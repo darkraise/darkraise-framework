@@ -5,8 +5,11 @@ namespace Darkraise.Scripting.Runtime;
 /// string wrappers) override the own-property operations; <see cref="Get(in PropertyKey, JsValue)"/>,
 /// <see cref="Set"/> and <see cref="HasProperty"/> walk the prototype chain through them.
 /// </summary>
-internal class JsObject(JsObject? prototype)
+internal class JsObject(JsObject? prototype) : HeapItem(Heap.ObjectBytes)
 {
+    // An index in a list, then its key: a string of up to ten digits.
+    private const int IndexKeyBytes = 2 * sizeof(uint) + Heap.HeaderBytes + 20;
+
     private PropertyMap? _properties;
 
     public JsObject? Prototype { get; private set; } = prototype;
@@ -21,6 +24,13 @@ internal class JsObject(JsObject? prototype)
     public virtual bool IsCallable => false;
 
     public JsValue AsValue() => JsValue.From(this);
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(Heap.ObjectBytes);
+        tracer.Visit(Prototype);
+        _properties?.Trace(tracer);
+    }
 
     // Own properties.
 
@@ -89,7 +99,8 @@ internal class JsObject(JsObject? prototype)
             return true;
         if (!Extensible)
             return false;
-        for (JsObject? p = prototype; p is not null; p = p.Prototype)
+        int hops = 0;
+        for (JsObject? p = prototype; p is not null; p = p.Next(ref hops))
         {
             if (ReferenceEquals(p, this))
                 return false;
@@ -107,11 +118,21 @@ internal class JsObject(JsObject? prototype)
 
     // Inherited operations.
 
+    // The prototype, for a walk up the chain. A script can make a chain of any length, so past the few levels of an
+    // ordinary one each level counts as a step.
+    public JsObject? Next(ref int hops)
+    {
+        if (++hops > 32)
+            Heap.Step();
+        return Prototype;
+    }
+
     public JsValue Get(in PropertyKey key) => Get(key, AsValue());
 
     public JsValue Get(in PropertyKey key, JsValue receiver)
     {
-        for (JsObject? o = this; o is not null; o = o.Prototype)
+        int hops = 0;
+        for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
             if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
                 continue;
@@ -126,7 +147,8 @@ internal class JsObject(JsObject? prototype)
     public bool Set(in PropertyKey key, JsValue value, JsValue receiver)
     {
         JsObject? owner = null;
-        for (JsObject? o = this; o is not null; o = o.Prototype)
+        int hops = 0;
+        for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
             if (!o.TryGetOwnProperty(key, out PropertyDescriptor descriptor))
                 continue;
@@ -157,7 +179,8 @@ internal class JsObject(JsObject? prototype)
 
     public bool HasProperty(in PropertyKey key)
     {
-        for (JsObject? o = this; o is not null; o = o.Prototype)
+        int hops = 0;
+        for (JsObject? o = this; o is not null; o = o.Next(ref hops))
         {
             if (o.TryGetOwnProperty(key, out _))
                 return true;
@@ -174,17 +197,26 @@ internal class JsObject(JsObject? prototype)
     // Orders the ordinary keys with an exotic object's own index keys (ascending) and leading strings first.
     protected void OrderKeys(List<PropertyKey> keys, IEnumerable<uint> exoticIndices, string[]? leadingStrings)
     {
-        var all = new List<PropertyKey>();
+        int count = _properties?.Count ?? 0;
+        Heap.Step(_properties?.SlotCount ?? 0);
+        Heap.Allocate(2L * count * IntPtr.Size);
+        var all = new List<PropertyKey>(count);
         _properties?.CollectKeys(all);
         List<uint>? indices = null;
         foreach (uint index in exoticIndices)
+        {
+            Heap.Step();
+            Heap.Allocate(IndexKeyBytes);
             (indices ??= []).Add(index);
+        }
         if (_properties?.HasIndexKeys == true)
         {
             foreach (PropertyKey key in all)
             {
-                if (key.TryGetIndex(out uint index))
-                    (indices ??= []).Add(index);
+                if (!key.TryGetIndex(out uint index))
+                    continue;
+                Heap.Allocate(IndexKeyBytes);
+                (indices ??= []).Add(index);
             }
         }
         if (indices is not null)
@@ -319,6 +351,12 @@ internal sealed class JsPrimitiveObject(JsObject prototype, JsValue primitive) :
         };
 
     private string? Text => Primitive.Tag == JsTag.String ? Primitive.AsStringUnchecked : null;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Visit(Primitive);
+    }
 
     public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
     {

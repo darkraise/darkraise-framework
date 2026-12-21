@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Darkraise.Scripting.Runtime;
 
 // The intrinsics the interpreter itself needs: the prototypes, Object, Function, Array, the Error family, the global
@@ -17,11 +15,12 @@ internal sealed partial class Realm
         AddObject();
         AddFunction();
         AddArray();
+        AddIteration();
         AddErrors();
         AddConsole();
     }
 
-    private NativeFunction Constructor(string name, int length, JsObject prototype, NativeCall call, NativeConstruct construct)
+    private NativeFunction Constructor(string name, int length, JsObject prototype, NativeCall call, NativeConstruct? construct)
     {
         var constructor = new NativeFunction(this, name, length, call, construct);
         constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
@@ -33,14 +32,20 @@ internal sealed partial class Realm
     private static JsValue Argument(ReadOnlySpan<JsValue> arguments, int index) =>
         index < arguments.Length ? arguments[index] : JsValue.Undefined;
 
+    // %Object%: called for a class that extends it, it makes an object of that class.
+    private NativeFunction? _objectConstructor;
+
     private void AddObject()
     {
-        Constructor(
+        _objectConstructor = Constructor(
             "Object",
             1,
             ObjectPrototype,
             static (realm, _, arguments) => ObjectFrom(realm, Argument(arguments, 0)),
-            static (realm, arguments, _) => ObjectFrom(realm, Argument(arguments, 0))
+            static (realm, arguments, newTarget) =>
+                ReferenceEquals(newTarget, realm._objectConstructor)
+                    ? ObjectFrom(realm, Argument(arguments, 0))
+                    : new JsObject(PrototypeFor(newTarget, realm.ObjectPrototype)).AsValue()
         );
         Method(
             ObjectPrototype,
@@ -59,7 +64,7 @@ internal sealed partial class Realm
     private static JsValue ObjectFrom(Realm realm, JsValue value) =>
         value.IsNullish ? new JsObject(realm.ObjectPrototype).AsValue() : Operations.ToObject(realm, value).AsValue();
 
-    public static string ObjectToString(Realm realm, JsValue self)
+    private static JsValue ObjectToString(Realm realm, JsValue self)
     {
         if (self.IsUndefined)
             return "[object Undefined]";
@@ -67,7 +72,7 @@ internal sealed partial class Realm
             return "[object Null]";
         JsObject obj = Operations.ToObject(realm, self);
         JsValue tag = obj.Get(realm.SymbolToStringTag, self);
-        return $"[object {(tag.IsString ? tag.AsStringUnchecked : obj.Class)}]";
+        return Operations.Concat(Operations.Concat("[object ", tag.IsString ? tag : obj.Class), "]");
     }
 
     private void AddFunction()
@@ -85,19 +90,20 @@ internal sealed partial class Realm
             "Array",
             1,
             ArrayPrototype,
-            static (realm, _, arguments) => NewArray(realm, arguments),
-            static (realm, arguments, _) => NewArray(realm, arguments)
+            static (realm, _, arguments) => NewArray(realm, arguments, null),
+            static (realm, arguments, newTarget) => NewArray(realm, arguments, newTarget)
         );
     }
 
-    private static JsValue NewArray(Realm realm, ReadOnlySpan<JsValue> arguments)
+    private static JsValue NewArray(Realm realm, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
+        JsObject prototype = PrototypeFor(newTarget, realm.ArrayPrototype);
         if (arguments.Length != 1 || !arguments[0].IsNumber)
-            return new JsArray(realm.ArrayPrototype, arguments.ToArray()).AsValue();
+            return new JsArray(prototype, arguments.ToArray()).AsValue();
         double length = arguments[0].Number;
         if (length != Operations.ToUint32(length))
             throw JsException.Range("Invalid array length");
-        var array = new JsArray(realm.ArrayPrototype);
+        var array = new JsArray(prototype);
         array.DefineOwnProperty("length", PropertyDescriptor.ValueOnly(length));
         return array.AsValue();
     }
@@ -133,8 +139,10 @@ internal sealed partial class Realm
 
     private static JsValue NewError(Realm realm, ErrorType type, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        JsObject prototype = newTarget?.Get("prototype").ObjectOrNull ?? realm.ErrorPrototype(type);
-        var error = new JsError(prototype) { Position = realm.Interpreter.CurrentPosition };
+        var error = new JsError(PrototypeFor(newTarget, realm.ErrorPrototype(type)))
+        {
+            Position = realm.Interpreter.CurrentPosition,
+        };
         JsValue message = Argument(arguments, 0);
         if (!message.IsUndefined)
             error.Add("message", Operations.ToString(realm, message), PropertyFlags.Hidden);
@@ -143,17 +151,17 @@ internal sealed partial class Realm
         return error.AsValue();
     }
 
-    public static string ErrorToString(Realm realm, JsValue self)
+    private static JsValue ErrorToString(Realm realm, JsValue self)
     {
         if (self.ObjectOrNull is not { } obj)
             throw JsException.Type("Error.prototype.toString requires that 'this' be an Object");
         JsValue name = obj.Get("name", self);
         JsValue message = obj.Get("message", self);
-        string nameText = name.IsUndefined ? "Error" : Operations.ToString(realm, name);
-        string messageText = message.IsUndefined ? "" : Operations.ToString(realm, message);
-        if (nameText.Length == 0)
-            return messageText;
-        return messageText.Length == 0 ? nameText : $"{nameText}: {messageText}";
+        JsValue nameText = name.IsUndefined ? "Error" : Operations.ToStringValue(realm, name);
+        JsValue messageText = message.IsUndefined ? "" : Operations.ToStringValue(realm, message);
+        if (nameText.StringLength == 0 || messageText.StringLength == 0)
+            return Operations.Concat(nameText, messageText);
+        return Operations.Concat(Operations.Concat(nameText, ": "), messageText);
     }
 
     private void AddConsole()
@@ -171,18 +179,18 @@ internal sealed partial class Realm
                 {
                     if (realm.Console is null)
                         return JsValue.Undefined;
-                    var text = new StringBuilder();
+                    JsValue text = "";
                     for (int i = 0; i < arguments.Length; i++)
                     {
                         if (i > 0)
-                            text.Append(' ');
-                        text.Append(
-                            arguments[i].Tag == JsTag.Symbol ? arguments[i].ToString() : Operations.ToString(realm, arguments[i])
+                            text = Operations.Concat(text, " ");
+                        JsValue argument = arguments[i];
+                        text = Operations.Concat(
+                            text,
+                            argument.Tag == JsTag.Symbol ? argument.ToString() : Operations.ToStringValue(realm, argument)
                         );
-                        if (text.Length > MaxStringLength)
-                            throw JsException.Range("Invalid string length");
                     }
-                    realm.Console(captured, text.ToString());
+                    realm.Console(captured, text.AsStringUnchecked);
                     return JsValue.Undefined;
                 }
             );

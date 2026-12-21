@@ -1,0 +1,210 @@
+using Darkraise.Scripting;
+using Darkraise.Tests.Scripting.Vm;
+
+namespace Darkraise.Tests.Scripting.Limits;
+
+// D10: what a task allocates and what the scripts hold are capped. The clock stands still, so only memory ends a task.
+[Trait("Category", "Webview")]
+public sealed class ScriptMemoryTests
+{
+    private const long MiB = 1024 * 1024;
+
+    private static ScriptEngineOptions Options(long task = 256 * MiB, long live = 512 * MiB, List<string>? lines = null) =>
+        new()
+        {
+            Clock = () => TimeSpan.Zero,
+            Limits = new ScriptLimits { MaxTaskAllocation = task, MaxLiveBytes = live },
+            Console = (_, text) => lines?.Add(text),
+        };
+
+    [Fact]
+    public void Defaults_are_the_plans()
+    {
+        Assert.Equal(256 * MiB, ScriptLimits.Default.MaxTaskAllocation);
+        Assert.Equal(512 * MiB, ScriptLimits.Default.MaxLiveBytes);
+        Assert.Equal(400, ScriptLimits.Default.MaxCallDepth);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxTaskAllocation = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxLiveBytes = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxCallDepth = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ScriptLimits { MaxCallDepth = 10_001 });
+    }
+
+    // Each kind of thing a script can make without end.
+    [Theory]
+    [InlineData("for (;;) a[a.length] = {};")]
+    [InlineData("for (;;) ({ x: 1 });")]
+    [InlineData("for (;;) [1, 2, 3];")]
+    [InlineData("for (;;) a = [...a, 1, 2, 3];")]
+    [InlineData("for (;;) () => a;")]
+    [InlineData("for (let i = 0; ; i++) { const k = i; a[0] = () => k; }")]
+    [InlineData("for (let i = 0; ; i++) a['k' + i] = i;")]
+    [InlineData("for (;;) { class A { m() {} } }")]
+    [InlineData("for (;;) (function () { return arguments; })(1, 2, 3);")]
+    [InlineData("for (;;) ((...r) => r)(1, 2, 3);")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; for (;;) (s + 'y')[0];")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; for (;;) `${s}${s}`;")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; const e = new Error(s); for (;;) `${e}`[0];")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; const o = { [Symbol.toStringTag]: s }; for (;;) `${o}`[0];")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; for (;;) (class { static get [s]() {} });")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 16; i++) s += s; s = Symbol(s); for (;;) try { null[s]; } catch (e) {}")]
+    [InlineData("for (let i = 0; i < 5000; i++) a['k' + i] = i; for (;;) ({ ...a });")]
+    [InlineData("for (let i = 0; i < 5000; i++) a['k' + i] = i; for (;;) for (const k in a) ;")]
+    [InlineData("var s = 'x'; for (let i = 0; i < 20; i++) s += s; for (const k in s) ;")]
+    public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
+    {
+        var lines = new List<string>();
+        var engine = new ScriptEngine(Options(task: 8 * MiB, lines: lines));
+        ScriptError? error = engine
+            .Evaluate(
+                $"var a = [];\ntry {{ {loop} }} catch (e) {{ console.log('caught'); }} finally {{ console.log('finally'); }}"
+            )
+            .Error;
+        Assert.Equal((ScriptErrorKind.Limit, "RangeError", 2), (error?.Kind, error?.Name, error?.Line));
+        Assert.Equal("The script allocated more than 8 MiB in one task", error!.Message);
+        Assert.Empty(lines);
+
+        // The next task starts from nothing, on the same globals.
+        Assert.Null(engine.StoppedBy);
+        Assert.Equal("object", engine.Evaluate("for (let i = 0; i < 100; i++) ({ i }); typeof a").Value.ToString());
+    }
+
+    [Fact]
+    public void A_function_with_a_huge_frame_counts_as_memory()
+    {
+        string names = string.Join(", ", Enumerable.Range(0, 20_000).Select(i => $"v{i}"));
+        ScriptError error = Js.Error(
+            $"function f(n) {{ var {names}; return n ? f(n - 1) : 0; }} f(300);",
+            Options(task: 32 * MiB)
+        );
+        Assert.Equal(ScriptErrorKind.Limit, error.Kind);
+    }
+
+    [Fact]
+    public void Text_built_row_by_row_is_not_copied_at_every_row()
+    {
+        // 20,000 rows of 200 characters: copied at each step they would take 80 GB.
+        const string Rows = "const cell = '<td>0123456789</td>'.length; let row = 'x'; while (row.length < 200) row += 'x';";
+        Assert.Equal(
+            "4000000 x 4000000",
+            Js.Output(
+                Rows
+                    + "let a = '', b = ''; for (let i = 0; i < 20000; i++) { a += row; b = `${b}${row}`; } console.log(a.length, a[3999999], b.length);",
+                Options(task: 64 * MiB)
+            )
+        );
+    }
+
+    [Fact]
+    public void Joined_text_reads_as_one_string()
+    {
+        Assert.Equal(
+            "true true 1024 abcabc true 512",
+            Js.Output(
+                """
+                let left = 'abcd', right = '';
+                for (let i = 0; i < 8; i++) left += left;
+                for (let i = 0; i < 1024; i++) right += 'abcd'[i % 4];
+                const keyed = { [left]: 1 };
+                let both = (left + right), half = both;
+                console.log(left === right, both < both + 'a', both.length / 2, `${both[0]}${both[1]}${both[2]}${half[2044]}${half[2045]}${half[2046]}`, right in keyed, (left + 1 + right).length - both.length + 511);
+                """
+            )
+        );
+    }
+
+    // What the scripts still hold stops the engine for good, wherever they hold it.
+    [Theory]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held[held.length] = { i };")]
+    [InlineData("var held = {}, n = 0", "for (let i = 0; i < 2000; i++) held['key number ' + n++] = i;")]
+    [InlineData("var held = null", "for (let i = 0; i < 2000; i++) { const before = held; held = () => before; }")]
+    [InlineData(
+        "var held = null",
+        "class N { constructor(next) { this.next = next; } } for (let i = 0; i < 2000; i++) held = new N(held);"
+    )]
+    [InlineData("var held = '', n = 0", "for (let i = 0; i < 2000; i++) held += 'a row of the text, number ' + n++;")]
+    [InlineData("let held = [], n = 0", "for (let i = 0; i < 2000; i++) held[held.length] = 'item ' + n++;")]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held[held.length] = [i][Symbol.iterator]();")]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held[held.length] = { get [Symbol('s' + i)]() { return i; } };")]
+    public void Scripts_that_hold_too_much_stop_the_engine(string first, string task)
+    {
+        var engine = new ScriptEngine(Options(live: 4 * MiB));
+        Assert.Null(engine.Evaluate(first).Error);
+        ScriptError? error = null;
+        for (int i = 0; i < 1000 && error is null; i++)
+            error = engine.Evaluate($"{{ {task} }}").Error;
+        Assert.Equal((ScriptErrorKind.Limit, "RangeError"), (error?.Kind, error?.Name));
+        Assert.Equal("The scripts hold more than 4 MiB", error!.Message);
+
+        Assert.Same(error, engine.StoppedBy);
+        Assert.Same(error, engine.Evaluate("1").Error);
+        Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB, 6 * MiB);
+    }
+
+    [Fact]
+    public void What_only_running_functions_hold_is_measured()
+    {
+        const string Source = """
+            function hold(depth) {
+              const mine = [];
+              for (let i = 0; i < 1000; i++) mine[i] = { i };
+              return depth ? hold(depth - 1) + mine.length : 0;
+            }
+            """;
+        var engine = new ScriptEngine(Options(live: 4 * MiB));
+        Assert.True(engine.Evaluate(Source + "hold(5)").Succeeded);
+        Assert.Equal(ScriptErrorKind.Limit, engine.Evaluate("hold(50)").Error?.Kind);
+
+        // Also in the frames outside a built-in that called back into script.
+        var nested = new ScriptEngine(Options(live: 4 * MiB));
+        nested.Evaluate("const o = { get deeper() { return depth-- > 0 ? holdHere() : 0; } }; let depth = 30;");
+        nested.Evaluate(
+            "function holdHere() { const mine = []; for (let i = 0; i < 1000; i++) mine[i] = { i }; return o.deeper + mine.length; }"
+        );
+        Assert.Equal(ScriptErrorKind.Limit, nested.Evaluate("holdHere()").Error?.Kind);
+    }
+
+    [Fact]
+    public void Garbage_is_not_held_against_the_scripts()
+    {
+        var engine = new ScriptEngine(Options(live: 4 * MiB));
+        engine.Evaluate("var last;");
+        for (int i = 0; i < 40; i++)
+        {
+            ScriptError? error = engine
+                .Evaluate("{ const temporary = []; for (let i = 0; i < 3000; i++) temporary[i] = { i }; last = temporary; }")
+                .Error;
+            Assert.True(error is null, $"task {i}: {error}");
+        }
+        Assert.InRange(engine.Realm.Heap.LiveBytes(), 1, 4 * MiB);
+    }
+
+    [Fact]
+    public void A_text_in_many_places_is_counted_once()
+    {
+        var engine = new ScriptEngine(Options());
+        engine.Evaluate("var text = 'x'; for (let i = 0; i < 20; i++) text += text; text[0]; var a = [];");
+        long one = engine.Realm.Heap.LiveBytes();
+        engine.Evaluate("for (let i = 0; i < 10000; i++) a[i] = text;");
+        Assert.InRange(engine.Realm.Heap.LiveBytes() - one, 10_000 * 24, MiB);
+        Assert.InRange(one, 2 * MiB, 3 * MiB);
+    }
+
+    [Fact]
+    public void Engines_on_one_thread_count_apart()
+    {
+        // The outer engine's console callback runs a script of another engine, then goes on counting its own.
+        var inner = new ScriptEngine(Options(task: MiB));
+        ScriptError? innerError = null;
+        var outer = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Clock = () => TimeSpan.Zero,
+                Limits = new ScriptLimits { MaxTaskAllocation = 8 * MiB },
+                Console = (_, _) => innerError = inner.Evaluate("for (;;) ({});").Error,
+            }
+        );
+        Assert.True(outer.Evaluate("console.log(); ({ ok: 1 }).ok").Succeeded);
+        Assert.Equal("The script allocated more than 1 MiB in one task", innerError?.Message);
+        Assert.Equal("The script allocated more than 8 MiB in one task", outer.Evaluate("for (;;) ({});").Error?.Message);
+    }
+}

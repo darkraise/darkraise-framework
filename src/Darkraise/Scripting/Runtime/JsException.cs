@@ -54,13 +54,18 @@ internal sealed class JsException : Exception
 }
 
 /// <summary>
-/// Thrown when a task passes its deadline: no <c>catch</c> or <c>finally</c> of the script sees it, and the engine ends
-/// the task and reports it.
+/// Thrown when a task passes its deadline or a memory cap: no <c>catch</c> or <c>finally</c> of the script sees it, and
+/// the engine ends the task and reports it.
 /// </summary>
-internal sealed class ScriptDeadlineException(SourcePosition position) : Exception("The script ran past its deadline.")
+internal sealed class ScriptStoppedException(ScriptErrorKind kind, string message, SourcePosition position) : Exception(message)
 {
-    // Where the script was when its time ran out.
+    public ScriptErrorKind Kind { get; } = kind;
+
+    // Where the script was.
     public SourcePosition Position { get; } = position;
+
+    // The engine runs no further task.
+    public bool StopsEngine { get; init; }
 }
 
 /// <summary>A script's source with its line starts, to turn an offset into a 1-based line and column.</summary>

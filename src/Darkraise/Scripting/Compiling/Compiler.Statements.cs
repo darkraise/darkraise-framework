@@ -24,7 +24,14 @@ internal sealed partial class Compiler
             case FunctionDeclaration:
                 break;
             case ClassDeclaration declaration:
-                throw Unsupported("Classes are not supported yet", declaration);
+                CompileClass(declaration.Class, null);
+                Code.At(declaration.Class.Name!.Start);
+                EmitStore(
+                    LocationOf(declaration.Class.Name.Binding, declaration.Class.Name.Name),
+                    initialize: true,
+                    declaration.Class.Name.Binding
+                );
+                break;
             case BlockStatement block:
                 bool pushed = EnterScope(block.Scope);
                 foreach (Statement inner in block.Body)
@@ -46,7 +53,8 @@ internal sealed partial class Compiler
                 CompileFor(loop, labels);
                 break;
             case ForInOfStatement { IsOf: true } loop:
-                throw Unsupported("for...of is not supported yet", loop);
+                CompileForOf(loop, labels);
+                break;
             case ForInOfStatement loop:
                 CompileForIn(loop, labels);
                 break;
@@ -82,8 +90,6 @@ internal sealed partial class Compiler
     {
         foreach (VariableDeclarator declarator in declaration.Declarations)
         {
-            if (declarator.Target is not Identifier identifier)
-                throw Unsupported("Destructuring is not supported yet", declarator.Target);
             if (declarator.Init is null)
             {
                 // `var x;` leaves the binding alone; `let x;` ends its dead zone with undefined.
@@ -92,12 +98,8 @@ internal sealed partial class Compiler
                 Code.Emit(OpCode.PushUndefined, 1);
             }
             else
-            {
-                CompileExpression(declarator.Init, identifier.Name);
-            }
-            Code.At(identifier.Start);
-            Location location = LocationOf(identifier.Binding, identifier.Name);
-            EmitStore(location, initialize: declaration.Kind != DeclarationKind.Var, identifier.Binding);
+                CompileExpression(declarator.Init, (declarator.Target as Identifier)?.Name);
+            CompileBinding(declarator.Target, initialize: declaration.Kind != DeclarationKind.Var, declarator.Init);
         }
     }
 
@@ -209,7 +211,7 @@ internal sealed partial class Compiler
         Code.Mark(next);
         Code.Jump(OpCode.ForInNext, 1, end, 0, iterator);
         bool iterationPushed = EnterScope(loop.Scope);
-        CompileForInTarget(loop.Left);
+        CompileLoopTarget(loop.Left);
         int continueDepth = _environments.Count;
         var control = new LoopControl(breakDepth, labels, end, advance, continueDepth);
         _f.Controls.Add(control);
@@ -219,41 +221,6 @@ internal sealed partial class Compiler
         ExitScope(iterationPushed);
         Code.Jump(OpCode.Jump, 0, next);
         Code.Mark(end);
-    }
-
-    // Stores the key on the stack into the loop's target.
-    private void CompileForInTarget(Node left)
-    {
-        switch (left)
-        {
-            case VariableDeclaration { Declarations: [{ Target: Identifier identifier }] } declaration:
-                Code.At(identifier.Start);
-                EmitStore(
-                    LocationOf(identifier.Binding, identifier.Name),
-                    initialize: declaration.Kind != DeclarationKind.Var,
-                    identifier.Binding
-                );
-                break;
-            case Identifier identifier:
-                EmitStore(LocationOf(identifier.Binding, identifier.Name), initialize: false, identifier.Binding);
-                break;
-            case MemberExpression { Object: not SuperExpression } member:
-                // key → object key... : evaluate the target after the key, as the spec does.
-                CompileExpression(member.Object);
-                Code.Emit(OpCode.Swap, 0);
-                if (member.Computed)
-                {
-                    CompileExpression(member.Property!);
-                    Code.Emit(OpCode.Swap, 0);
-                    Code.Emit(OpCode.SetElement, -2);
-                }
-                else
-                    Code.Emit(OpCode.SetNamed, -1, KeyIndex(member.Name!));
-                Code.Emit(OpCode.Pop, -1);
-                break;
-            default:
-                throw Unsupported("Destructuring is not supported yet", left);
-        }
     }
 
     private void CompileLoopBody(Statement body, List<string>? labels, Emitter.Label end, Emitter.Label next, int depth)
@@ -375,6 +342,10 @@ internal sealed partial class Compiler
                 case FinallyBodyControl:
                     Code.Emit(OpCode.Pop, -1);
                     break;
+                case IteratorControl iteratorControl:
+                    Code.Emit(OpCode.LeaveTry, 0);
+                    Code.Emit(OpCode.IteratorClose, 0, iteratorControl.Register);
+                    break;
             }
         }
         for (; environments > depth; environments--)
@@ -389,16 +360,29 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.PushUndefined, 1);
         else
             CompileExpression(statement.Argument);
-        if (!_f.Controls.Exists(c => c is TryFinallyControl))
+        if (!_f.Controls.Exists(c => c is TryFinallyControl or IteratorControl))
         {
-            Code.Emit(OpCode.Return, -1);
+            EmitReturn(_environments.Count);
             return;
         }
-        // The finally blocks run on the way out, with the handlers inside them left first.
+        // The finally blocks run and the iterators close on the way out, with the handlers inside them left first.
         int value = _f.NewRegister();
         Code.Emit(OpCode.StoreLocal, -1, value);
-        EmitExits(0, int.MaxValue);
+        int depth = _f.ThisLocation is { } location ? location.Environment + 1 : int.MaxValue;
+        EmitExits(0, depth);
         Code.Emit(OpCode.LoadLocal, 1, value);
+        EmitReturn(depth);
+    }
+
+    // Returns the value on the stack; `environments` of them are live there, where a derived constructor may read its
+    // `this` from its own.
+    private void EmitReturn(int environments)
+    {
+        if (_f.IsDerived)
+        {
+            EmitDerivedThis(_f, environments);
+            Code.Emit(OpCode.DerivedResult, -1);
+        }
         Code.Emit(OpCode.Return, -1);
     }
 
@@ -460,17 +444,10 @@ internal sealed partial class Compiler
     private void CompileCatch(CatchClause clause)
     {
         bool pushed = EnterScope(clause.Scope);
-        switch (clause.Parameter)
-        {
-            case null:
-                Code.Emit(OpCode.Pop, -1);
-                break;
-            case Identifier identifier:
-                EmitStore(LocationOf(identifier.Binding, identifier.Name), initialize: true, identifier.Binding);
-                break;
-            default:
-                throw Unsupported("Destructuring is not supported yet", clause.Parameter);
-        }
+        if (clause.Parameter is null)
+            Code.Emit(OpCode.Pop, -1);
+        else
+            CompileBinding(clause.Parameter, initialize: true);
         foreach (Statement inner in clause.Body.Body)
             CompileStatement(inner);
         ExitScope(pushed);
