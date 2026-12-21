@@ -47,6 +47,9 @@ internal sealed class PropertyMap
 
     public int Find(in PropertyKey key)
     {
+        // Hashing or comparing a long key reads all of it, once per map on the way up a prototype chain.
+        if (key.Reference is string { Length: >= 256 } text)
+            Heap.StepText(text.Length);
         if (_index is not null)
             return _index.TryGetValue(key, out int found) ? found : -1;
         for (int i = 0; i < _count; i++)
@@ -109,8 +112,8 @@ internal sealed class PropertyMap
         for (int i = 0; i < _count; i++)
         {
             ref Slot slot = ref _slots[i];
-            // The keys of a small map are names in the script; those of a large one are often made by it.
-            if (_index is not null)
+            // The short keys of a small map are names in the script; other keys are often made by it.
+            if (_index is not null || slot.Key.Reference is string { Length: > HeapTracer.SharedStringLength })
                 tracer.VisitReference(slot.Key.Reference);
             tracer.Visit(slot.Value);
             tracer.Visit(slot.Getter);

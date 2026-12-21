@@ -125,6 +125,14 @@ public sealed class ScriptMemoryTests
     [InlineData("let held = [], n = 0", "for (let i = 0; i < 2000; i++) held[held.length] = 'item ' + n++;")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held[held.length] = [i][Symbol.iterator]();")]
     [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held[held.length] = { get [Symbol('s' + i)]() { return i; } };")]
+    [InlineData(
+        "var held = [], n = 0",
+        "for (let i = 0; i < 20; i++) { let key = 'k' + n++; while (key.length < 10000) key += key; held[held.length] = { [key]: 1 }; }"
+    )]
+    [InlineData(
+        "(function () { arguments[Symbol.iterator].held = []; })(); delete Array.prototype.values; delete Array.prototype[Symbol.iterator];",
+        "(function () { const { held } = arguments[Symbol.iterator]; for (let i = 0; i < 2000; i++) held[held.length] = { i }; })();"
+    )]
     public void Scripts_that_hold_too_much_stop_the_engine(string first, string task)
     {
         var engine = new ScriptEngine(Options(live: 4 * MiB));

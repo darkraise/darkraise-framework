@@ -1158,7 +1158,10 @@ internal sealed class ForInIterator : HeapItem
                 realm.Interpreter.Step();
                 // The key's entries in the set and in the list.
                 Heap.Allocate(SeenKeyBytes);
-                if (key.IsSymbol || !seen.Add(key.Name))
+                if (key.IsSymbol)
+                    continue;
+                Heap.StepText(key.Name.Length);
+                if (!seen.Add(key.Name))
                     continue;
                 if (o.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
                     _keys.Add(key.Name);

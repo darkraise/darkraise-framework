@@ -118,7 +118,7 @@ internal sealed class Heap(Realm realm)
 /// </summary>
 internal sealed class HeapTracer(int mark)
 {
-    private const int SharedStringLength = 32;
+    public const int SharedStringLength = 32;
 
     private readonly Stack<HeapItem> _pending = new();
     private readonly HashSet<string> _strings = new(ReferenceEqualityComparer.Instance);

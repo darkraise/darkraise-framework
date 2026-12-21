@@ -77,16 +77,21 @@ internal sealed partial class Realm
         tracer.Visit(GlobalObject);
         foreach (GlobalLexical lexical in _lexicals.Values)
             tracer.Visit(lexical.Value);
+        tracer.Visit(ObjectPrototype);
         tracer.Visit(FunctionPrototype);
         tracer.Visit(ArrayPrototype);
         tracer.Visit(StringPrototype);
         tracer.Visit(NumberPrototype);
         tracer.Visit(BooleanPrototype);
         tracer.Visit(SymbolPrototype);
+        tracer.Visit(IteratorPrototype);
         tracer.Visit(ArrayIteratorPrototype);
         tracer.Visit(StringIteratorPrototype);
         foreach (JsObject prototype in _errorPrototypes)
             tracer.Visit(prototype);
+        // Built-ins the realm hands out itself, which a script may have deleted from where it finds them.
+        tracer.Visit(_objectConstructor);
+        tracer.Visit(ArrayValues);
         Interpreter.Trace(tracer);
     }
 
