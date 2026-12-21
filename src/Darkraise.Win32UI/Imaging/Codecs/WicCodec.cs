@@ -57,7 +57,8 @@ public abstract class WicCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
         byte[] bytes = ReadAll(source, limits);
-        return Describe(bytes, new WicDecoder(SharedFactory.Value).Identify(bytes, limits, cancellationToken));
+        WicImage image = new WicDecoder(SharedFactory.Value).Identify(bytes, limits, cancellationToken);
+        return Describe(image, ReadBlocks(bytes, image, limits, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -76,7 +77,7 @@ public abstract class WicCodec : IImageCodec
             sink,
             cancellationToken
         );
-        return Describe(bytes, image);
+        return Describe(image, ReadBlocks(bytes, image, request.Limits, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -132,13 +133,15 @@ public abstract class WicCodec : IImageCodec
     }
 
     // The EXIF, XMP and IPTC blocks of a file WIC has opened, in the contract's form; the profile is not among them.
-    private protected virtual ImageMetadata ReadBlocks(byte[] file, WicImage image) =>
-        new(Exif: NormaliseExif(image.Exif), Xmp: image.Xmp, Iptc: image.Iptc);
+    private protected virtual ImageMetadata ReadBlocks(
+        byte[] file,
+        WicImage image,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    ) => new(Exif: NormaliseExif(image.Exif), Xmp: image.Xmp, Iptc: image.Iptc);
 
-    private ImageInfo Describe(byte[] file, WicImage image)
-    {
-        ImageMetadata blocks = ReadBlocks(file, image);
-        return new ImageInfo
+    private ImageInfo Describe(WicImage image, ImageMetadata blocks) =>
+        new()
         {
             FormatId = Format.Id,
             Width = image.Width,
@@ -152,7 +155,6 @@ public abstract class WicCodec : IImageCodec
             Xmp = blocks.Xmp,
             Iptc = blocks.Iptc,
         };
-    }
 
     // The contract's EXIF block starts at the TIFF byte-order mark. WIC serialises a JPEG's EXIF as its APP1 payload,
     // "Exif\0\0" first; that prefix (and an APP1 marker before it, should WIC ever write one) is cut here. A block

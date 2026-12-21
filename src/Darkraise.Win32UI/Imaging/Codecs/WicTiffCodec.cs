@@ -30,19 +30,37 @@ public sealed class WicTiffCodec : WicCodec
     /// <inheritdoc />
     public override bool Sniff(ReadOnlySpan<byte> header) => header.StartsWith("II*\0"u8) || header.StartsWith("MM\0*"u8);
 
-    private protected override ImageMetadata ReadBlocks(byte[] file, WicImage image) => ReadTiffBlocks(file);
+    private protected override ImageMetadata ReadBlocks(
+        byte[] file,
+        WicImage image,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    ) => ReadTiffBlocks(file, limits, cancellationToken);
 
     // WIC serialises a TIFF's EXIF as a bare directory with no header, and what else it hands over differs between
     // Windows builds, so a TIFF's blocks are read from the file itself. Best-effort: a file the module cannot read has
-    // no blocks, because metadata never fails a decode.
-    internal static ImageMetadata ReadTiffBlocks(ReadOnlyMemory<byte> file)
+    // no blocks and a value over the limits is left out, because metadata never fails a WIC decode.
+    internal static ImageMetadata ReadTiffBlocks(
+        ReadOnlyMemory<byte> file,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    )
     {
+        MetadataLimits defaults = MetadataLimits.Default;
+        var options = new MetadataReadOptions
+        {
+            Limits = defaults with
+            {
+                MaxBlockBytes = Math.Min(defaults.MaxBlockBytes, limits.MaxMetadataBytes),
+                MaxTotalBytes = Math.Min(defaults.MaxTotalBytes, limits.MaxMetadataBytes),
+            },
+        };
         try
         {
             using IByteSource source = ByteSource.FromMemory(file);
-            ImageMetadata blocks = MetadataReader.Read(source).ToBlocks();
+            ImageMetadata blocks = MetadataReader.Read(source, options, cancellationToken).ToBlocks();
             return new ImageMetadata(
-                Exif: HoldsMetadata(blocks.Exif) ? blocks.Exif : null,
+                Exif: HoldsMetadata(blocks.Exif, options) ? blocks.Exif : null,
                 Xmp: blocks.Xmp,
                 Iptc: WithoutPadding(blocks.Iptc)
             );
@@ -55,9 +73,9 @@ public sealed class WicTiffCodec : WicCodec
 
     // The image's directory is EXIF's IFD0, so every TIFF has one; the resolution WIC writes into each file is not
     // metadata by itself.
-    private static bool HoldsMetadata(byte[]? block)
+    private static bool HoldsMetadata(byte[]? block, MetadataReadOptions options)
     {
-        if (block is null || MetadataReader.Parse(new ImageMetadata(Exif: block)).Exif is not { } exif)
+        if (block is null || MetadataReader.Parse(new ImageMetadata(Exif: block), options).Exif is not { } exif)
             return false;
         return exif.ExifIfd is not null
             || exif.Gps is not null

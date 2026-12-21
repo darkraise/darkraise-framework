@@ -31,7 +31,7 @@ public sealed class WicTiffMetadataReadTests
             )
         );
 
-        ImageMetadata blocks = WicTiffCodec.ReadTiffBlocks(file);
+        ImageMetadata blocks = ReadBlocks(file);
 
         Assert.NotNull(blocks.Exif);
         MetadataSet parsed = MetadataReader.Parse(new ImageMetadata(Exif: blocks.Exif));
@@ -68,14 +68,12 @@ public sealed class WicTiffMetadataReadTests
     [InlineData(false)]
     public void Resolution_alone_is_no_exif(bool little)
     {
-        Assert.Null(WicTiffCodec.ReadTiffBlocks(Build(little, Image(Pixels))).Exif);
-        Assert.NotNull(WicTiffCodec.ReadTiffBlocks(Build(little, Image(Pixels, Short(ExifTags.Orientation, 1)))).Exif);
+        Assert.Null(ReadBlocks(Build(little, Image(Pixels))).Exif);
+        Assert.NotNull(ReadBlocks(Build(little, Image(Pixels, Short(ExifTags.Orientation, 1)))).Exif);
         Assert.NotNull(
-            WicTiffCodec
-                .ReadTiffBlocks(
-                    Build(little, Image(Pixels, Pointer(ExifTags.GpsIfd, new Field(ExifTags.GpsVersionId, 1, 4, [2, 3, 0, 0]))))
-                )
-                .Exif
+            ReadBlocks(
+                Build(little, Image(Pixels, Pointer(ExifTags.GpsIfd, new Field(ExifTags.GpsVersionId, 1, 4, [2, 3, 0, 0]))))
+            ).Exif
         );
     }
 
@@ -89,7 +87,7 @@ public sealed class WicTiffMetadataReadTests
                 + "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"/></x:xmpmeta><?xpacket end=\"w\"?>"
         );
 
-        ImageMetadata blocks = WicTiffCodec.ReadTiffBlocks(Build(little, Image(Pixels, Xmp(packet), Iptc(Caption))));
+        ImageMetadata blocks = ReadBlocks(Build(little, Image(Pixels, Xmp(packet), Iptc(Caption))));
 
         Assert.Equal(packet, blocks.Xmp);
         Assert.Equal(Caption, blocks.Iptc);
@@ -105,7 +103,7 @@ public sealed class WicTiffMetadataReadTests
     {
         byte[] iim = [0x1C, 0x02, 0x78, 0x00, (byte)(7 + extra), .. "caption"u8, .. new byte[extra]];
 
-        Assert.Equal(iim, WicTiffCodec.ReadTiffBlocks(Build(true, Image(Pixels, Iptc(iim)))).Iptc);
+        Assert.Equal(iim, ReadBlocks(Build(true, Image(Pixels, Iptc(iim)))).Iptc);
     }
 
     [Fact]
@@ -113,7 +111,7 @@ public sealed class WicTiffMetadataReadTests
     {
         byte[] iim = [.. Caption, 0x1C, 0x02, 0x19, 0x80, 0x02, 0x00, 0x03, .. "key"u8];
 
-        Assert.Equal(iim, WicTiffCodec.ReadTiffBlocks(Build(true, Image(Pixels, Iptc(iim)))).Iptc);
+        Assert.Equal(iim, ReadBlocks(Build(true, Image(Pixels, Iptc(iim)))).Iptc);
     }
 
     public static TheoryData<byte[]> UncleanIptc() =>
@@ -134,7 +132,21 @@ public sealed class WicTiffMetadataReadTests
     {
         Assert.Equal(0, stored.Length % 4);
 
-        Assert.Equal(stored, WicTiffCodec.ReadTiffBlocks(Build(true, Image(Pixels, Iptc(stored)))).Iptc);
+        Assert.Equal(stored, ReadBlocks(Build(true, Image(Pixels, Iptc(stored)))).Iptc);
+    }
+
+    [Fact]
+    public void Blocks_over_the_callers_metadata_limit_are_left_out()
+    {
+        byte[] large = Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" + new string(' ', 4096) + "</x:xmpmeta>");
+        byte[] file = Build(true, Image(Pixels, Ascii(ExifTags.Artist, "Someone"), Xmp(large), Iptc(Caption)));
+        Assert.Equal(large, ReadBlocks(file).Xmp);
+
+        ImageMetadata blocks = ReadBlocks(file, DecodeLimits.Default with { MaxMetadataBytes = 1024 });
+
+        Assert.NotNull(blocks.Exif);
+        Assert.Null(blocks.Xmp);
+        Assert.Equal(Caption, blocks.Iptc);
     }
 
     public static TheoryData<byte[]> BrokenFiles() =>
@@ -149,8 +161,11 @@ public sealed class WicTiffMetadataReadTests
     [MemberData(nameof(BrokenFiles))]
     public void A_broken_file_gives_no_blocks(byte[] file)
     {
-        ImageMetadata blocks = WicTiffCodec.ReadTiffBlocks(file);
+        ImageMetadata blocks = ReadBlocks(file);
 
         Assert.Equal(new ImageMetadata(), blocks);
     }
+
+    private static ImageMetadata ReadBlocks(byte[] file, DecodeLimits? limits = null) =>
+        WicTiffCodec.ReadTiffBlocks(file, limits ?? DecodeLimits.Default, TestContext.Current.CancellationToken);
 }
