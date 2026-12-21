@@ -1,3 +1,4 @@
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Sqlite;
 using Darkraise.Data.Drivers.Sqlite.Storage;
 
@@ -80,6 +81,52 @@ public sealed class OsFileSystemTests : IDisposable
             using ReadTransaction read = await db.BeginReadAsync(None);
             Assert.Equal(2u * round, read.Header.UserVersion);
         }
+    }
+
+    [Fact]
+    public async Task The_journal_and_the_log_of_a_private_database_are_private()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Unix permissions only");
+            return;
+        }
+        const UnixFileMode owner = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        string path = Path.Combine(_folder, "private.db");
+        await File.WriteAllBytesAsync(path, []);
+        File.SetUnixFileMode(path, owner);
+
+        await using SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None);
+        await db.SwitchToWalAsync(None);
+
+        Assert.Equal(owner, File.GetUnixFileMode(path + "-journal"));
+        Assert.Equal(owner, File.GetUnixFileMode(path + "-wal"));
+    }
+
+    [Theory]
+    [InlineData("-journal")]
+    [InlineData("-wal")]
+    public async Task A_journal_or_log_that_is_a_symbolic_link_is_refused_and_its_target_left_alone(string suffix)
+    {
+        string path = Path.Combine(_folder, "new.db");
+        string target = Path.Combine(_folder, "target.txt");
+        await File.WriteAllTextAsync(target, "precious");
+        try
+        {
+            File.CreateSymbolicLink(path + suffix, target);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            Assert.Skip("this account cannot create symbolic links: " + e.Message);
+        }
+
+        await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
+        {
+            await using SqliteDatabase db = await SqliteDatabase.OpenAsync(path, new SqliteEngineOptions(), None);
+            await db.SwitchToWalAsync(None);
+        });
+
+        Assert.Equal("precious", await File.ReadAllTextAsync(target));
     }
 
     [Fact]

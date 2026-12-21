@@ -60,18 +60,38 @@ internal sealed class OsFileSystem : SqliteFileSystem
         }
     }
 
-    protected override SqliteFile OpenCore(string path, SqliteOpenMode mode, bool exclusive)
+    // A journal or a log that is a symbolic link is refused: the engine writes and truncates these files under names
+    // another user of the folder can take first, which would turn on whatever the link names. The database's own path is
+    // resolved before it is opened.
+    protected override SqliteFile OpenCore(string path, SqliteOpenMode mode, bool database)
     {
-        FileShare share = exclusive && mode != SqliteOpenMode.ReadOnly ? FileShare.None : FileShare.ReadWrite;
-        var stream = new FileStream(
-            path,
-            mode == SqliteOpenMode.ReadWriteCreate ? FileMode.OpenOrCreate : FileMode.Open,
-            mode == SqliteOpenMode.ReadOnly ? FileAccess.Read : FileAccess.ReadWrite,
-            share,
-            bufferSize: 0,
-            FileOptions.Asynchronous
-        );
-        return new OsFile(this, stream);
+        if (!database && new FileInfo(path).LinkTarget is not null)
+            throw new IOException("A journal or write-ahead log is a symbolic link.");
+        FileShare share =
+            database && LockScope == LockScope.None && mode != SqliteOpenMode.ReadOnly ? FileShare.None : FileShare.ReadWrite;
+        var options = new FileStreamOptions
+        {
+            Mode = mode == SqliteOpenMode.ReadWriteCreate ? FileMode.OpenOrCreate : FileMode.Open,
+            Access = mode == SqliteOpenMode.ReadOnly ? FileAccess.Read : FileAccess.ReadWrite,
+            Share = share,
+            BufferSize = 0,
+            Options = FileOptions.Asynchronous,
+        };
+        if (!OperatingSystem.IsWindows() && mode == SqliteOpenMode.ReadWriteCreate && DatabaseOf(path) is { } owner)
+            options.UnixCreateMode = File.GetUnixFileMode(owner);
+        return new OsFile(this, new FileStream(path, options));
+    }
+
+    // The database a journal or a log lies beside. Those files hold its pages, so they are created with its permissions,
+    // as SQLite creates them: a database only its owner may read keeps its pages so.
+    private static string? DatabaseOf(string path)
+    {
+        foreach (string suffix in new[] { "-journal", "-wal" })
+        {
+            if (path.EndsWith(suffix, StringComparison.Ordinal) && File.Exists(path[..^suffix.Length]))
+                return path[..^suffix.Length];
+        }
+        return null;
     }
 
     public override ValueTask<SqliteFile> OpenTemporaryAsync(CancellationToken cancellationToken)
