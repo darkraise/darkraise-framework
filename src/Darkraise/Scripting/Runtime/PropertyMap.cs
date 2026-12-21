@@ -113,7 +113,7 @@ internal sealed class PropertyMap
         {
             ref Slot slot = ref _slots[i];
             // The short keys of a small map are names in the script; other keys are often made by it.
-            if (_index is not null || slot.Key.Reference is string { Length: > HeapTracer.SharedStringLength })
+            if (_index is not null || slot.Key.Text?.Length > HeapTracer.SharedStringLength)
                 tracer.VisitReference(slot.Key.Reference);
             tracer.Visit(slot.Value);
             tracer.Visit(slot.Getter);
@@ -135,6 +135,17 @@ internal sealed class PropertyMap
 
     private void Compact()
     {
+        if (_index is not null)
+        {
+            // Building the index again hashes every key. Counted before anything moves: a step may end the task.
+            long text = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                if (!_slots[i].Removed && _slots[i].Key.Reference is string name)
+                    text += name.Length;
+            }
+            Heap.Step((int)Math.Min(text >> 8, int.MaxValue));
+        }
         int write = 0;
         for (int read = 0; read < _count; read++)
         {

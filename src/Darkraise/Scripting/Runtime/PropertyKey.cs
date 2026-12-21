@@ -34,6 +34,9 @@ internal readonly struct PropertyKey : IEquatable<PropertyKey>
     // The string or the symbol.
     public object Reference => _value;
 
+    // The name, or the symbol's description.
+    public string? Text => _value is JsSymbol symbol ? symbol.Description : (string)_value;
+
     public JsValue ToValue() => _value is JsSymbol symbol ? JsValue.From(symbol) : JsValue.FromString((string)_value);
 
     // A canonical array index: "0" to "4294967294", no sign, no leading zero.

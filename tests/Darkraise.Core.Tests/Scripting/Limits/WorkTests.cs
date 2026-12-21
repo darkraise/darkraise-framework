@@ -32,6 +32,10 @@ public sealed class WorkTests
         "var s = 'ab'; for (let i = 0; i < 15; i++) s += s; var p = {}; for (let i = 0; i < 20; i++) p = { __proto__: p, i };",
         "p[s];"
     )]
+    [InlineData(
+        "var s = 'ab'; for (let i = 0; i < 15; i++) s += s; var o = {}; for (let i = 0; i < 20; i++) o[i + s] = i;",
+        "for (let i = 0; i < 64; i++) { o.x = 1; delete o.x; }"
+    )]
     public void Work_over_large_data_reads_the_clock(string setup, string work)
     {
         var now = TimeSpan.Zero;
