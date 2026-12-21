@@ -116,11 +116,25 @@ internal sealed class Interpreter(Realm realm)
         return Run(frame);
     }
 
-    public JsValue CallNative(NativeCall call, JsValue thisValue, ReadOnlySpan<JsValue> arguments) =>
-        call(_realm, thisValue, arguments);
+    // A built-in may call another through a conversion (Error.prototype.toString reading a name whose toString is
+    // itself) without passing through Run, so the native stack is checked here too.
+    public JsValue CallNative(NativeCall call, JsValue thisValue, ReadOnlySpan<JsValue> arguments)
+    {
+        EnsureStack();
+        return call(_realm, thisValue, arguments);
+    }
 
-    public JsValue ConstructNative(NativeConstruct construct, ReadOnlySpan<JsValue> arguments, JsObject newTarget) =>
-        construct(_realm, arguments, newTarget);
+    public JsValue ConstructNative(NativeConstruct construct, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        EnsureStack();
+        return construct(_realm, arguments, newTarget);
+    }
+
+    private static void EnsureStack()
+    {
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw JsException.Range("Maximum call stack size exceeded");
+    }
 
     private void PushFrameCount()
     {
@@ -925,6 +939,7 @@ internal sealed class ForInIterator
             {
                 if (key.IsSymbol || !seen.Add(key.Name))
                     continue;
+                realm.Interpreter.Step();
                 if (o.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
                     _keys.Add(key.Name);
             }

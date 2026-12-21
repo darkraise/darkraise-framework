@@ -129,6 +129,11 @@ public sealed class VmTests
                 "var depth = 0; function down() { depth++; down(); } try { down(); } catch (e) { console.log(e.name, e.message, depth); }"
             )
         );
+        // A built-in converting through itself, with no script frame between, ends in a RangeError too.
+        Assert.Equal(
+            "RangeError",
+            Js.Output("var e = new Error('x'); e.name = e; try { e.toString(); } catch (x) { console.log(x.name); }")
+        );
         // A native conversion calling back into script nests the interpreter: capped at 64 levels.
         Assert.Equal(
             "RangeError",

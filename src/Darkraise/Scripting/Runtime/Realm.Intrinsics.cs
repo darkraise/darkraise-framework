@@ -179,6 +179,8 @@ internal sealed partial class Realm
                         text.Append(
                             arguments[i].Tag == JsTag.Symbol ? arguments[i].ToString() : Operations.ToString(realm, arguments[i])
                         );
+                        if (text.Length > MaxStringLength)
+                            throw JsException.Range("Invalid string length");
                     }
                     realm.Console(captured, text.ToString());
                     return JsValue.Undefined;
