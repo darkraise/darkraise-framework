@@ -110,6 +110,16 @@ internal sealed class FaultFileSystem : SqliteFileSystem
             _cancels.Add((operation, source));
     }
 
+    // Forgets every fault and cancellation set, those not reached included.
+    public void ClearFaults()
+    {
+        lock (_gate)
+        {
+            _faults.Clear();
+            _cancels.Clear();
+        }
+    }
+
     // A lock another process holds, as native SQLite does: shared for a reader's shared range.
     public IDisposable HoldExternalLock(string path, long offset, long length, bool shared)
     {

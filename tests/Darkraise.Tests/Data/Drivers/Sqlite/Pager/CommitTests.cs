@@ -302,6 +302,35 @@ public sealed class CommitTests
         Assert.Empty(crashed.ReadFile("db-journal")!);
     }
 
+    // As pager.c does: the records before the broken one are restored, and nothing from it on.
+    [Fact]
+    public async Task A_hot_journals_playback_stops_at_a_record_whose_checksum_is_wrong()
+    {
+        FaultFileSystem fs = Fixture();
+        byte[] before = fs.ReadFile("db")!;
+        await using (SqliteDatabase db = await OpenAsync(fs))
+        {
+            await using WriteTransaction tx = await db.BeginWriteAsync(None);
+            for (uint page = 2; page <= 4; page++)
+                await MarkAsync(tx, page, 0xEE);
+            await tx.CommitAsync(None);
+        }
+        int dbSync = fs.Trace.First(op => op.Kind == FileOperationKind.Sync && op.Path == "db").Index;
+        FaultFileSystem crashed = fs.Crash(dbSync, LossPattern.KeepUnsynced, seed: 0, inFlightFrom: 0);
+        byte[] journal = crashed.ReadFile("db-journal")!;
+        // The second record, page 3's: the first byte of its content that the checksum covers.
+        journal[512 + Record + 4 + PageSize % 200] ^= 1;
+        var broken = new FaultFileSystem();
+        broken.AddFile("db", crashed.ReadFile("db")!);
+        broken.AddFile("db-journal", journal);
+
+        await using (await OpenAsync(broken)) { }
+
+        byte[] image = broken.ReadFile("db")!;
+        Assert.Equal(Mark(before, PageSize, 2), Mark(image, PageSize, 2));
+        Assert.Equal((0xEE, 0xEE), (Mark(image, PageSize, 3), Mark(image, PageSize, 4)));
+    }
+
     [Theory]
     [MemberData(nameof(CrashCases))]
     public async Task A_crash_at_any_operation_of_a_shrinking_commit_keeps_the_dropped_pages_until_it_commits(

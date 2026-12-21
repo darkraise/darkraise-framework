@@ -69,6 +69,44 @@ public sealed class SpillTests
         Assert.Equal(before.AsSpan(PageSize, PageSize).ToArray(), await read.GetPageAsync(2, None));
     }
 
+    // D5: a cancellation is honoured before a spill's first write and not after it.
+    [Fact]
+    public async Task A_cancellation_stops_a_spill_before_its_first_write_only()
+    {
+        int stopped = 0;
+        int finished = 0;
+        while (true)
+        {
+            FaultFileSystem fs = Fixture();
+            await using SqliteDatabase db = await OpenAsync(fs, Options(cachePages: 2));
+            await using WriteTransaction tx = await db.BeginWriteAsync(None);
+            for (uint page = 2; page <= 4; page++)
+                (await tx.GetWritablePageAsync(page, None)).AsSpan().Fill((byte)page);
+            using var cancel = new CancellationTokenSource();
+            int start = fs.Operations;
+            fs.CancelAt(start + stopped + finished, cancel);
+
+            Exception? error = await Xunit.Record.ExceptionAsync(async () => await tx.SpillIfNeededAsync(cancel.Token));
+
+            fs.ClearFaults();
+            if (error is OperationCanceledException)
+            {
+                Assert.Equal(0, finished);
+                Assert.True(tx.IsRollbackOnly);
+                Assert.Empty(TraceFrom(fs, start));
+                stopped++;
+                continue;
+            }
+            Assert.Null(error);
+            Assert.Equal("Write db @12288+4096", TraceFrom(fs, start)[^1]);
+            await tx.CommitAsync(None);
+            if (!cancel.IsCancellationRequested)
+                break;
+            finished++;
+        }
+        Assert.True(stopped > 0 && finished > 5, $"{stopped} stopped, {finished} finished");
+    }
+
     // Page 1 is spilled with the new change counter, which the rollback takes out of the file again.
     [Theory]
     [InlineData(false)]
