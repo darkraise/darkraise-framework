@@ -3113,10 +3113,14 @@ public sealed class SimpleFormatsQaAcceptanceTests
     {
         string[] own = Sq.OwnPaths(start, end);
         Assert.NotEmpty(own);
+        var ownSet = own.ToHashSet(StringComparer.Ordinal);
+        // The range touched thousands of paths: as pathspecs they overflow Windows' 32,767-character command line, so
+        // the diff is filtered here. Without renames an added path reads as added whatever was deleted beside it.
         string[] projects =
         [
-            .. Sq.Git(["diff", "--name-status", "--diff-filter=A", start, end, "--", .. own])
+            .. Sq.Git(["diff", "--name-status", "--no-renames", "--diff-filter=A", start, end])
                 .Split('\n')
+                .Where(l => l.Split('\t') is [_, var path] && ownSet.Contains(path))
                 .Where(l =>
                     l.EndsWith(".csproj", StringComparison.Ordinal)
                     || l.EndsWith(".slnx", StringComparison.Ordinal)
