@@ -89,7 +89,7 @@ internal sealed class SqliteEngine : IAsyncDisposable
             await CheckFilesAsync(cancellationToken).ConfigureAwait(false);
             Snapshot snapshot = _readOnlyLog is null
                 ? Log?.EnterRead() ?? Store.Current
-                : await _readOnlyLog.RefreshAsync(cancellationToken).ConfigureAwait(false);
+                : await _readOnlyLog.RefreshAsync(Gate, cancellationToken).ConfigureAwait(false);
             return new ReadTransaction(this, snapshot);
         }
         catch (Exception e)

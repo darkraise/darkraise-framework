@@ -24,7 +24,7 @@ internal sealed class ReadTransaction : IDisposable, IPageSource
 
     public uint PageCount => _snapshot.PageCount;
 
-    public int UsableSize => _engine.Store.UsableSize;
+    public int UsableSize => _snapshot.Header.UsableSize;
 
     public DatabaseLimits Limits => _engine.Store.Limits;
 

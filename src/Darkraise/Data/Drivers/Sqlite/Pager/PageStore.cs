@@ -68,9 +68,14 @@ internal sealed class PageStore : IPageSource
     }
 
     // A new current snapshot, with an empty cache, of what the file and the log hold now (D3); reads under way keep the
-    // snapshot and the cache they have.
-    public async ValueTask ReloadAsync(ScannedLog? log, CancellationToken cancellationToken) =>
-        _current = await ReadSnapshotAsync(_file, Options, _newPageSize, log, cancellationToken).ConfigureAwait(false);
+    // snapshot and the cache they have. SQLite cannot change the page size in WAL mode, and those reads depend on it.
+    public async ValueTask ReloadAsync(ScannedLog? log, CancellationToken cancellationToken)
+    {
+        Snapshot now = await ReadSnapshotAsync(_file, Options, _newPageSize, log, cancellationToken).ConfigureAwait(false);
+        if (now.Header.PageSize != PageSize)
+            throw SqliteFormat.Malformed("the page size changed while the database was open");
+        _current = now;
+    }
 
     public ValueTask<byte[]> GetPageAsync(uint number, CancellationToken cancellationToken) =>
         GetPageAsync(_current, number, cancellationToken);

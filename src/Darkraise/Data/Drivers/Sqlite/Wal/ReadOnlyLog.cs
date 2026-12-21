@@ -16,7 +16,8 @@ internal sealed class ReadOnlyLog(PageStore store, string path, SqliteFile? file
     private SqliteFile? _file = file;
     private ScannedLog? _scanned = scanned;
 
-    public async ValueTask<Snapshot> RefreshAsync(CancellationToken cancellationToken)
+    // The gate counts every read that holds a snapshot, the caller's included.
+    public async ValueTask<Snapshot> RefreshAsync(TransactionGate gate, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         SqliteFile? now = null;
@@ -27,7 +28,11 @@ internal sealed class ReadOnlyLog(PageStore store, string path, SqliteFile? file
             long length = now is null ? 0 : await now.GetLengthAsync(cancellationToken).ConfigureAwait(false);
             if (_scanned is null ? header.Length == 0 : _scanned.HasHeader(header) && _scanned.Fits(length))
             {
-                if (_scanned is not null && await _scanned.ContinueAsync(cancellationToken).ConfigureAwait(false))
+                // The marks are compared, not only what this scan found: an earlier refresh may have failed between its
+                // scan and its reload.
+                if (_scanned is not null)
+                    await _scanned.ContinueAsync(cancellationToken).ConfigureAwait(false);
+                if (_scanned is not null && _scanned.Mark != store.Current.Mark)
                     await store.ReloadAsync(_scanned, cancellationToken).ConfigureAwait(false);
                 return store.Current;
             }
@@ -44,6 +49,8 @@ internal sealed class ReadOnlyLog(PageStore store, string path, SqliteFile? file
                 _replaced.Add(_file);
             _file = now;
             _scanned = scanned;
+            if (gate.Readers == 1)
+                DisposeReplaced();
             return store.Current;
         }
         finally
@@ -57,9 +64,15 @@ internal sealed class ReadOnlyLog(PageStore store, string path, SqliteFile? file
     public void Dispose()
     {
         _file?.Dispose();
+        DisposeReplaced();
+        _gate.Dispose();
+    }
+
+    private void DisposeReplaced()
+    {
         foreach (SqliteFile replaced in _replaced)
             replaced.Dispose();
-        _gate.Dispose();
+        _replaced.Clear();
     }
 
     // The handle already open reads the path's header, so both name one file; the usual restart keeps the file.
