@@ -51,7 +51,7 @@ Delivers: asked 1 · Changes: `src/Darkraise.Win32UI/Imaging/Codecs/WicCodec.cs`
 - Tests on hand-built TIFFs, little- and big-endian: descriptive and Exif-IFD tags come back without strip tags; a file with only 282/283/296 gives no EXIF, one with 274 added gives EXIF; the packet; the IIM at its own length, and an IIM that does not walk cleanly as stored; a broken file gives no blocks.
 - Check: `systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- timeout 600 dotnet tests/Darkraise.Win32UI.Tests/bin/Debug/net10.0-windows/Darkraise.Win32UI.Tests.dll --filter-class Darkraise.Imaging.Tests.Codecs.WicTiffMetadataReadTests` passes on the dev host.
 
-### Phase 2: Embed the blocks after the WIC encode
+### Phase 2: Embed the blocks after the WIC encode (done)
 Delivers: asked 2 · Changes: new `src/Darkraise.Win32UI/Imaging/Codecs/TiffMetadataEmbedder.cs`, `WicTiffCodec.cs`, `WicJpegCodec.cs`, `src/Darkraise.Win32UI/Imaging/Wic/WicEncoder.cs`, new `tests/Darkraise.Win32UI.Tests/Imaging/Codecs/TiffMetadataEmbedderTests.cs`, `tests/Darkraise.Tests/Imaging/Metadata/TiffRewriteTests.cs`, `tests/Darkraise.Win32UI.Tests/Imaging/Codecs/WicEncodeCodecTests.cs`
 - `stampOrientation` (D2); `TiffMetadataEmbedder` and the TIFF encode path (D3).
 - Core test in `TiffRewriteTests`: tags 700 and 33723 set through `SetExifEntry` on a TIFF's IFD0 read back byte-exact through `MetadataReader.Read(...).ToBlocks()`, in both byte orders, strips unchanged.
@@ -86,3 +86,6 @@ Session 1: phases 1-3 · Session 2: Verify — each ends with a handoff note
 - 2026-12-22: the owner approved the plan and ruled decision 1: the maker note is left out of a TIFF export.
 - 2026-12-22: built in this session with the owner, not as an auto run, because phase 3 needs a push. Owner's files: none (`.superpowers/` is session state).
 - 2026-12-22: phase 1 adds one file the plan does not name, `tests/Darkraise.Win32UI.Tests/Imaging/Codecs/HandBuiltTiff.cs`: the TIFF builder that the test classes of phases 1 and 2 share. csharpier also rewrapped the lines of `WicCodec.cs` that were over 130 characters.
+- 2026-12-22: `ReadBlocks` and `ReadTiffBlocks` also take the caller's `DecodeLimits` and cancellation token (D1 has neither): an automated review of the phase 1 commit found that the read ignored `DecodeLimits.MaxMetadataBytes`. That cap now bounds the module's block and total limits, and what passes it is left out, as D1's best-effort rule says.
+- 2026-12-22: D3's rule on UNDEFINED values in the block's byte order names CFAPattern and a `UNICODE` UserComment. It is applied to the other tags of the same structure too: OECF, SpatialFrequencyResponse, DeviceSettingDescription, SourceExposureTimesOfCompositeImage and any value starting `UNICODE\0` (the GPS text tags). Entries typed IFD or IFD8 are not carried, because their value is an offset into the source.
+- 2026-12-22: XMP is added before IPTC in one edit, and an output over the largest array comes back without metadata, like any other failed rewrite.

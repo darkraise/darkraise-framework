@@ -3,6 +3,7 @@ using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Tiff;
+using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
@@ -45,6 +46,61 @@ public sealed class WicEncodeCodecTests
 
         Assert.Equal(format, decoded.Format);
         Assert.Equal(source, Packed(decoded));
+    }
+
+    [Theory]
+    [MemberData(nameof(TiffCases))]
+    public void Tiff_WithMetadata_RoundTripsBitExactly(bool deep, TiffCompression compression)
+    {
+        PixelFormat format = deep ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        byte[] source = deep ? SyntheticImage.Bgra16(W, H, seed: 9) : SyntheticImage.Bgra8(W, H, seed: 9);
+        byte[] exif = HandBuiltTiff.Build(
+            little: false,
+            [
+                HandBuiltTiff.Ascii(ExifTags.Make, "Darkraise"),
+                HandBuiltTiff.Short(ExifTags.Orientation, 6),
+                HandBuiltTiff.Pointer(ExifTags.ExifIfd, HandBuiltTiff.Rational(ExifTags.ExposureTime, 1, 250)),
+            ]
+        );
+        byte[] xmp = Encoding.UTF8.GetBytes(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+                + $"<rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:CreatorTool=\"{XmpMarker}\"/>"
+                + "</rdf:RDF></x:xmpmeta>"
+        );
+        byte[] iim = [0x1C, 0x02, 0x78, 0x00, 0x11, .. "darkraise caption"u8];
+        var codec = new WicTiffCodec();
+        byte[] tiff = Encode(
+            codec,
+            source,
+            format,
+            new TiffEncoderOptions { Compression = compression, Metadata = new ImageMetadata(Exif: exif, Xmp: xmp, Iptc: iim) }
+        );
+
+        using var buffer = new BufferSink();
+        ImageInfo decodedInfo = codec.Decode(
+            ByteSource.FromMemory(tiff),
+            new DecodeRequest(),
+            new ConvertingSink(buffer, format),
+            Ct
+        );
+        using PixelBuffer decoded = buffer.TakeBuffer();
+
+        Assert.Equal(format, decoded.Format);
+        Assert.Equal(source, Packed(decoded));
+        ImageInfo identified = codec.Identify(ByteSource.FromMemory(tiff), DecodeLimits.Default, Ct);
+        foreach (ImageInfo info in new[] { identified, decodedInfo })
+        {
+            Assert.Equal(1, info.Orientation);
+            Assert.Equal(xmp, info.Xmp);
+            Assert.Equal(iim, info.Iptc);
+            ExifData written = MetadataReader.Parse(new ImageMetadata(Exif: Assert.IsType<byte[]>(info.Exif))).Exif!;
+            Assert.True(written.Ifd0.Find(ExifTags.Make)!.TryGetAscii(out string make));
+            Assert.Equal("Darkraise", make);
+            Assert.True(written.Ifd0.Find(ExifTags.Orientation)!.TryGetUInt16s(out ushort[] orientation));
+            Assert.Equal([1], orientation);
+            Assert.True(written.ExifIfd!.Find(ExifTags.ExposureTime)!.TryGetRationals(out var exposure));
+            Assert.Equal([(1u, 250u)], exposure);
+        }
     }
 
     [Fact]

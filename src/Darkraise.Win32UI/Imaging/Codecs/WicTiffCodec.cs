@@ -126,7 +126,9 @@ public sealed class WicTiffCodec : WicCodec
     {
         TiffCompression compression = (options as TiffEncoderOptions ?? new TiffEncoderOptions()).Compression;
         ImageMetadata? metadata = options.Metadata;
-        return encoder.EncodeWithBlocks(
+        // On some Windows builds WIC's TIFF encoder drops the blocks it is given, so it writes the pixels and the
+        // orientation, and the blocks go into its file afterwards.
+        byte[] file = encoder.EncodeWithBlocks(
             pixels,
             new SizeI(frame.Width, frame.Height),
             frame.Format == PixelFormat.Bgra16 ? TileFormat.Bgra16 : TileFormat.Bgra8,
@@ -135,9 +137,11 @@ public sealed class WicTiffCodec : WicCodec
             null,
             null,
             compression,
-            metadata?.Exif,
-            metadata?.Xmp,
-            metadata?.Iptc
+            metadata?.Exif is not null,
+            null,
+            null,
+            null
         );
+        return metadata is null ? file : TiffMetadataEmbedder.Embed(file, metadata);
     }
 }
