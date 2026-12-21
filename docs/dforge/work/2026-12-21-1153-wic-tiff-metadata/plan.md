@@ -4,7 +4,7 @@
 **Panel:** requirements, design, feasibility, verification, then design and verification again; judge Opus; 20 confirmed and fixed, 0 refuted
 **Approved:** 2026-12-22
 **Branch:** feat/win32ui-windows-test-fixes
-**Closed:** -
+**Closed:** 2026-12-22 — the owner accepted the verify report; the Windows dispatch's A3 timing failure and data-selection cut are accepted as outside this work
 
 ## What reading the code found
 
