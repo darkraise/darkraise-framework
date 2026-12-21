@@ -8,7 +8,7 @@ using static Darkraise.Tests.Data.Drivers.Sqlite.BTree.Trees;
 
 namespace Darkraise.Tests.Data.Drivers.Sqlite.BTree;
 
-// A2, phase 4: files the engine writes in each rollback journal mode, at 512, 4,096 and 65,536-byte pages, with
+// A2: files the engine writes in each rollback journal mode and in WAL mode (no journal mode given), at 512, 4,096 and 65,536-byte pages, with
 // overflow, a tree deleted down to empty, freelist reuse, a NOCASE DESC index, a WITHOUT ROWID table and savepoints
 // rolled back and released, pass the reference sqlite3's integrity check and read back as written; the engine then
 // reads what sqlite3 writes into them.
@@ -36,22 +36,27 @@ public sealed class ReferenceRoundTripTests : IDisposable
     [InlineData(512, (int)JournalMode.Truncate)]
     [InlineData(512, (int)JournalMode.Persist)]
     [InlineData(512, (int)JournalMode.Delete)]
+    [InlineData(512, null)]
     [InlineData(4_096, (int)JournalMode.Truncate)]
     [InlineData(4_096, (int)JournalMode.Persist)]
     [InlineData(4_096, (int)JournalMode.Delete)]
+    [InlineData(4_096, null)]
     [InlineData(65_536, (int)JournalMode.Truncate)]
     [InlineData(65_536, (int)JournalMode.Persist)]
     [InlineData(65_536, (int)JournalMode.Delete)]
-    public async Task Files_the_engine_writes_pass_the_reference_and_read_back_both_ways(int pageSize, int modeValue)
+    [InlineData(65_536, null)]
+    public async Task Files_the_engine_writes_pass_the_reference_and_read_back_both_ways(int pageSize, int? modeValue)
     {
         string executable = ReferenceSqlite.Executable;
         Assert.False(string.IsNullOrEmpty(executable));
         string path = Path.Combine(_folder, "engine.db");
-        var options = new SqliteEngineOptions { NewPageSize = pageSize, JournalMode = (JournalMode)modeValue };
+        var options = new SqliteEngineOptions { NewPageSize = pageSize, JournalMode = (JournalMode)(modeValue ?? 0) };
         var model = new Model(pageSize);
 
         await using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, options, None))
         {
+            if (modeValue is null)
+                await db.SwitchToWalAsync(None);
             await using (WriteTransaction tx = await db.BeginWriteAsync(None))
             {
                 await model.CreateAsync(tx);
@@ -89,6 +94,7 @@ public sealed class ReferenceRoundTripTests : IDisposable
         }
 
         Assert.Equal("ok", Sql(path, "PRAGMA integrity_check;"));
+        Assert.Equal(modeValue is null ? "wal" : "delete", Sql(path, "PRAGMA journal_mode;"));
         Assert.Equal(model.Totals(), Sql(path, "SELECT count(*), total(length(c)), sum(a) FROM t;"));
         Assert.Equal(model.FirstNames(5), Sql(path, "SELECT b FROM t ORDER BY b COLLATE NOCASE DESC, a LIMIT 5;"));
         Assert.Equal(model.FirstKeys(5), Sql(path, "SELECT k || ':' || n FROM kv LIMIT 5;"));
@@ -99,6 +105,7 @@ public sealed class ReferenceRoundTripTests : IDisposable
         await using (SqliteDatabase db = await SqliteDatabase.OpenAsync(path, options, None))
         using (ReadTransaction read = await db.BeginReadAsync(None))
         {
+            Assert.Equal(modeValue is null, db.Engine.IsWal);
             IntegrityReport report = await IntegrityCheck.RunAsync(read, Shapes, None);
             Assert.True(report.IsSound, string.Join("\n", report.Problems));
             List<List<string>> rows = await ReadAsync(read, model.TableRoot);

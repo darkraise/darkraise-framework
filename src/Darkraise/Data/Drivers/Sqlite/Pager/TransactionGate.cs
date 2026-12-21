@@ -3,10 +3,10 @@ using Darkraise.Data.Drivers.Sqlite.Storage;
 
 namespace Darkraise.Data.Drivers.Sqlite.Pager;
 
-// The in-process half of SQLite's locking in rollback mode (D8): readers share, one writer works beside them, and the
+// The in-process half of SQLite's locking (D8): readers share, one writer works beside them, and in rollback mode the
 // writer's commit or spill takes the exclusive state once every reader has ended. While it waits for that, the pending
-// state holds new readers back, so steady overlapping reads cannot starve it. Every wait is bounded by the busy timeout
-// and honours its token.
+// state holds new readers back, so steady overlapping reads cannot starve it. In WAL mode only a switch out of it takes
+// the exclusive state. Every wait is bounded by the busy timeout and honours its token.
 [Experimental("DRDATA001")]
 internal sealed class TransactionGate(TimeSpan busyTimeout)
 {
@@ -23,6 +23,15 @@ internal sealed class TransactionGate(TimeSpan busyTimeout)
         {
             lock (_gate)
                 return _readers;
+        }
+    }
+
+    public bool HasWriter
+    {
+        get
+        {
+            lock (_gate)
+                return _writer;
         }
     }
 

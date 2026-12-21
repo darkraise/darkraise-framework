@@ -8,7 +8,7 @@ namespace Darkraise.Data.Drivers.Sqlite;
 
 // The one write transaction of an engine at a time, at the page level. It sorts failures as D13 says: a failed or
 // cancelled change leaves it rollback-only; an I/O error or a lost lock in a spill or before the commit point rolls it
-// back from its journal; a failure at the commit point reports the outcome unknown; a rollback that fails, a commit
+// back from its journal, or forgets its frames in the write-ahead log; a failure at the commit point reports the outcome unknown; a rollback that fails, a commit
 // point that fails and a lost lock leave the engine refusing every call, writing nothing more.
 [Experimental("DRDATA001")]
 internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
@@ -24,6 +24,9 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
         _engine = engine;
         _writer = writer;
     }
+
+    // Runs once the commit is durable, before the next transaction can start: a mode switch puts the new mode in place.
+    internal Func<ValueTask>? Committed { get; init; }
 
     private enum State
     {
@@ -180,7 +183,7 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
             return;
         }
         // A busy or cancelled wait leaves the transaction open, to commit again or roll back (D8).
-        if (!await _engine.Gate.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false))
+        if (_writer.WritesDatabase && !await _engine.Gate.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false))
             throw StorageErrors.Busy();
         await CheckBeforeWriteAsync(cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
@@ -205,8 +208,18 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
             throw StorageErrors.OutcomeUnknown(e);
         }
         _writer.Publish();
-        _engine.Storage.ExpectChangeCounter(_writer.NewChangeCounter);
-        End();
+        if (_writer.WritesDatabase)
+            _engine.Storage.ExpectChangeCounter(_writer.NewChangeCounter);
+        try
+        {
+            if (Committed is not null)
+                await Committed().ConfigureAwait(false);
+            await _engine.CheckpointAfterCommitAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            End();
+        }
     }
 
     public async ValueTask RollbackAsync(CancellationToken cancellationToken)
@@ -271,9 +284,9 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
     }
 
     // Spills the changed pages when they outgrow the cache. Called between changes, never inside one: a page returned
-    // before it is fetched again before its next change, since a spill writes it and lets it go. A spill needs the
-    // exclusive state (D8); when readers outlast the busy timeout the pages stay in memory, and this transaction tries
-    // no more spills. A spill's failure rolls the transaction back as a commit's would (D13).
+    // before it is fetched again before its next change, since a spill writes it and lets it go. In rollback mode a spill
+    // needs the exclusive state (D8); when readers outlast the busy timeout the pages stay in memory, and this
+    // transaction tries no more spills. A spill's failure rolls the transaction back as a commit's would (D13).
     public async ValueTask SpillIfNeededAsync(CancellationToken cancellationToken)
     {
         ThrowIfNotActive();
@@ -282,7 +295,8 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
         bool exclusive;
         try
         {
-            exclusive = await _engine.Gate.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false);
+            exclusive =
+                !_writer.WritesDatabase || await _engine.Gate.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {

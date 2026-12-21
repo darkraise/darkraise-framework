@@ -2,13 +2,14 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Data.Drivers.Sqlite.Pager;
 
-// Pages read from the file, at most Capacity of them; the least recently used goes first. Thread-safe.
+// Pages of the database file, by number, and pages of the write-ahead log, by frame (Frame gives the key), at most
+// Capacity of them together; the least recently used goes first. Thread-safe.
 [Experimental("DRDATA001")]
 internal sealed class PageCache(int capacity)
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<uint, LinkedListNode<(uint Number, byte[] Data)>> _pages = [];
-    private readonly LinkedList<(uint Number, byte[] Data)> _order = new();
+    private readonly Dictionary<long, LinkedListNode<(long Key, byte[] Data)>> _pages = [];
+    private readonly LinkedList<(long Key, byte[] Data)> _order = new();
 
     public int Capacity { get; } = capacity;
 
@@ -21,11 +22,13 @@ internal sealed class PageCache(int capacity)
         }
     }
 
-    public bool TryGet(uint number, [NotNullWhen(true)] out byte[]? data)
+    public static long Frame(uint frame) => -(long)frame;
+
+    public bool TryGet(long key, [NotNullWhen(true)] out byte[]? data)
     {
         lock (_gate)
         {
-            if (!_pages.TryGetValue(number, out var node))
+            if (!_pages.TryGetValue(key, out var node))
             {
                 data = null;
                 return false;
@@ -37,36 +40,36 @@ internal sealed class PageCache(int capacity)
         }
     }
 
-    public bool Contains(uint number)
+    public bool Contains(long key)
     {
         lock (_gate)
-            return _pages.ContainsKey(number);
+            return _pages.ContainsKey(key);
     }
 
-    public void Add(uint number, byte[] data)
+    public void Add(long key, byte[] data)
     {
         lock (_gate)
         {
-            if (_pages.TryGetValue(number, out var existing))
+            if (_pages.TryGetValue(key, out var existing))
             {
                 _order.Remove(existing);
-                _pages.Remove(number);
+                _pages.Remove(key);
             }
             while (_pages.Count >= Capacity)
             {
                 var last = _order.Last!;
                 _order.RemoveLast();
-                _pages.Remove(last.Value.Number);
+                _pages.Remove(last.Value.Key);
             }
-            _pages[number] = _order.AddFirst((number, data));
+            _pages[key] = _order.AddFirst((key, data));
         }
     }
 
-    public void Remove(uint number)
+    public void Remove(long key)
     {
         lock (_gate)
         {
-            if (_pages.Remove(number, out var node))
+            if (_pages.Remove(key, out var node))
                 _order.Remove(node);
         }
     }

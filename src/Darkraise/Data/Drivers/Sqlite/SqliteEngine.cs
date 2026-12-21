@@ -1,20 +1,33 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Drivers.Sqlite.Pager;
 using Darkraise.Data.Drivers.Sqlite.Storage;
+using Darkraise.Data.Drivers.Sqlite.Wal;
 
 namespace Darkraise.Data.Drivers.Sqlite;
 
 // The engine of one database file, shared by every connection of the process on it (D1): the committed pages, the
-// rollback journal and the in-process gate. Building it rolls a hot journal back first (D5); a read-only storage
-// refuses one (D3).
+// rollback journal or the write-ahead log, and the in-process gate. Building it rolls a hot journal back first (D5),
+// which a read-only storage refuses (D3), and then recovers the log (D7).
 [Experimental("DRDATA001")]
 internal sealed class SqliteEngine : IAsyncDisposable
 {
-    private SqliteEngine(DatabaseStorage storage, PageStore store, RollbackJournal journal, SqliteEngineOptions options)
+    private readonly ReadOnlyLog? _readOnlyLog;
+    private DatabaseException? _checkpointFailure;
+
+    private SqliteEngine(
+        DatabaseStorage storage,
+        PageStore store,
+        RollbackJournal journal,
+        WriteAheadLog? log,
+        ReadOnlyLog? readOnlyLog,
+        SqliteEngineOptions options
+    )
     {
         Storage = storage;
         Store = store;
         Journal = journal;
+        Log = log;
+        _readOnlyLog = readOnlyLog;
         Options = options;
         Gate = new TransactionGate(options.BusyTimeout);
     }
@@ -25,9 +38,16 @@ internal sealed class SqliteEngine : IAsyncDisposable
 
     public RollbackJournal Journal { get; }
 
+    // The log of a writable engine in WAL mode.
+    public WriteAheadLog? Log { get; private set; }
+
+    public bool IsWal => Log is not null || _readOnlyLog is not null;
+
     public TransactionGate Gate { get; }
 
     public SqliteEngineOptions Options { get; }
+
+    private string LogPath => LogPathOf(Storage);
 
     internal static async ValueTask<SqliteEngine> CreateAsync(
         DatabaseStorage storage,
@@ -46,10 +66,7 @@ internal sealed class SqliteEngine : IAsyncDisposable
                 await journal.RecoverAsync(storage.File, options.LockOffset, cancellationToken).ConfigureAwait(false);
                 await storage.RefreshChangeCounterAsync(cancellationToken).ConfigureAwait(false);
             }
-            PageStore store = await PageStore
-                .OpenAsync(storage.File, options.Pager, options.NewPageSize, cancellationToken)
-                .ConfigureAwait(false);
-            return new SqliteEngine(storage, store, journal, options);
+            return await CreateAsync(storage, journal, options, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -69,54 +86,168 @@ internal sealed class SqliteEngine : IAsyncDisposable
         await Gate.EnterReadAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await EnsureLocksAsync(cancellationToken).ConfigureAwait(false);
+            await CheckFilesAsync(cancellationToken).ConfigureAwait(false);
+            Snapshot snapshot = _readOnlyLog is null
+                ? Log?.EnterRead() ?? Store.Current
+                : await _readOnlyLog.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            return new ReadTransaction(this, snapshot);
         }
-        catch
+        catch (Exception e)
         {
             Gate.ExitRead();
+            if (e is IOException or UnauthorizedAccessException)
+                throw StorageErrors.Io(e);
             throw;
         }
-        return new ReadTransaction(this);
+    }
+
+    internal void EndRead(Snapshot snapshot)
+    {
+        Log?.ExitRead(snapshot);
+        Gate.ExitRead();
     }
 
     public async ValueTask<WriteTransaction> BeginWriteAsync(CancellationToken cancellationToken)
     {
-        Storage.ThrowIfFailed();
-        if (Store.Header.IsAutoVacuum)
-            throw SqliteFormat.Malformed("the database uses auto-vacuum, which this engine reads but does not write");
-        await Gate.EnterWriteAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await EnsureLocksAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            Gate.ExitWrite();
-            throw;
-        }
-        var writer = new PageWriter(Store, Journal, Storage.FileSystem, Options.SubJournalMemoryBytes);
+        await EnterWriteAsync(cancellationToken).ConfigureAwait(false);
+        PageWriter writer = Log is null
+            ? NewJournalWriter()
+            : new LogPageWriter(Store, Log, Storage.FileSystem, Options.SubJournalMemoryBytes);
         return new WriteTransaction(this, writer);
     }
 
-    // D2, before a spill or a commit writes: the locks, the change counter, and the journal this transaction wrote.
-    // A failure marks the engine lost, so the cache is dropped and nothing more is written.
+    // The switch is a commit of page 1's two version bytes through the rollback journal, in both directions, under the
+    // exclusive state. Going in, the log exists and is empty before it; going out, every frame is in the database file
+    // and the log cut to nothing before it, so a crash on either side leaves a database that opens in one of the modes.
+    // SQLite counts an empty log as absent, so a delete that is lost or fails does no harm.
+    internal async ValueTask SwitchAsync(bool toWal, CancellationToken cancellationToken)
+    {
+        await EnterWriteAsync(cancellationToken).ConfigureAwait(false);
+        WriteTransaction? transaction = null;
+        WriteAheadLog? entered = null;
+        try
+        {
+            if (IsWal == toWal)
+                return;
+            if (!await Gate.TryEnterExclusiveAsync(cancellationToken).ConfigureAwait(false))
+                throw StorageErrors.Busy();
+            // The wait for the readers may have been long.
+            await CheckFilesAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (toWal)
+            {
+                entered = await WriteAheadLog.CreateAsync(Store, LogPath, CancellationToken.None).ConfigureAwait(false);
+            }
+            else
+            {
+                await Log!.EmptyAsync(CancellationToken.None).ConfigureAwait(false);
+                await Storage.RefreshChangeCounterAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            transaction = new WriteTransaction(this, NewJournalWriter())
+            {
+                Committed = async () =>
+                {
+                    WriteAheadLog? left = Log;
+                    Log = entered;
+                    if (left is not null)
+                    {
+                        left.Dispose();
+                        await DeleteEmptyLogAsync().ConfigureAwait(false);
+                    }
+                },
+            };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Store.ClearCache();
+            throw StorageErrors.Io(e);
+        }
+        finally
+        {
+            if (transaction is null)
+                Gate.ExitWrite();
+        }
+        try
+        {
+            await using (transaction.ConfigureAwait(false))
+            {
+                byte[] one = await transaction.GetWritablePageAsync(1, CancellationToken.None).ConfigureAwait(false);
+                one[DatabaseHeader.WriteVersionOffset] = one[DatabaseHeader.ReadVersionOffset] = (byte)(toWal ? 2 : 1);
+                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (!ReferenceEquals(Log, entered))
+                entered?.Dispose();
+        }
+    }
+
+    internal async ValueTask<CheckpointResult> CheckpointAsync(CancellationToken cancellationToken)
+    {
+        Storage.ThrowIfFailed();
+        await Gate.EnterWriteAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Log is not { } log)
+                return default;
+            await CheckFilesAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await log.CheckpointAsync(CancellationToken.None).ConfigureAwait(false);
+            return new CheckpointResult(log.Frames, log.CopiedFrames, Interlocked.Exchange(ref _checkpointFailure, null));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Store.ClearCache();
+            throw StorageErrors.Io(e);
+        }
+        finally
+        {
+            Gate.ExitWrite();
+        }
+    }
+
+    // The automatic checkpoint (D7), inside the committing transaction's hold on the write gate. The commit is durable,
+    // so a failure is reported as a warning and by the next explicit checkpoint, never by the commit; the frames are
+    // still in the log, and a later checkpoint copies them again.
+    internal async ValueTask CheckpointAfterCommitAsync()
+    {
+        if (Log is not { } log || log.Frames < Options.AutoCheckpointFrames)
+            return;
+        try
+        {
+            await CheckFilesAsync(CancellationToken.None).ConfigureAwait(false);
+            await log.CheckpointAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DatabaseException)
+        {
+            Store.ClearCache();
+            _checkpointFailure = e as DatabaseException ?? StorageErrors.Io(e);
+            Options.Warning?.Invoke("An automatic checkpoint of the write-ahead log failed; the commit before it stands.");
+        }
+    }
+
+    // D2, before a spill or a commit writes: as at a transaction's start, and in a transaction with a rollback journal
+    // that the journal is still the one it wrote.
     internal async ValueTask CheckBeforeWriteAsync(CancellationToken cancellationToken)
     {
+        if (!Journal.IsActive)
+        {
+            await CheckFilesAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
         await EnsureLocksAsync(cancellationToken).ConfigureAwait(false);
         bool unchanged;
         try
         {
-            unchanged = !Journal.IsActive || await Journal.IsUnchangedAsync(cancellationToken).ConfigureAwait(false);
+            unchanged = await Journal.IsUnchangedAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw StorageErrors.Io(e);
         }
         if (!unchanged)
-        {
-            Store.ClearCache();
-            throw Storage.Fail(StorageErrors.JournalChanged);
-        }
+            throw Lost(StorageErrors.JournalChanged);
     }
 
     // Marks the engine as refusing every call until the last connection closes (D13), dropping its cache.
@@ -126,10 +257,154 @@ internal sealed class SqliteEngine : IAsyncDisposable
         Storage.Fail(reason);
     }
 
-    public ValueTask DisposeAsync()
+    // The last close checkpoints the log and cuts it to nothing (D7), unless the engine is lost or refusing calls. A
+    // failure leaves the log for the next open to recover.
+    public async ValueTask DisposeAsync()
     {
-        Journal.Dispose();
-        return ValueTask.CompletedTask;
+        try
+        {
+            if (Log is { IsEmpty: false } log && !Storage.IsFailed && !Gate.HasWriter)
+            {
+                await CheckFilesAsync(CancellationToken.None).ConfigureAwait(false);
+                await log.EmptyAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DatabaseException)
+        {
+            Options.Warning?.Invoke("The checkpoint at the last close failed; the next open recovers the write-ahead log.");
+        }
+        finally
+        {
+            Log?.Dispose();
+            _readOnlyLog?.Dispose();
+            Journal.Dispose();
+        }
+    }
+
+    private static string LogPathOf(DatabaseStorage storage) => storage.Path + "-wal";
+
+    // SQLite reads a log whenever one is there, whatever mode the header names. A log beside an empty database belongs to
+    // another one and is emptied, or the first commit would bring it back to life; a log with commits beside a database
+    // in rollback mode is copied into it first.
+    private static async ValueTask<SqliteEngine> CreateAsync(
+        DatabaseStorage storage,
+        RollbackJournal journal,
+        SqliteEngineOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        SqliteFileSystem fileSystem = storage.FileSystem;
+        string path = LogPathOf(storage);
+        SqliteFile? file = null;
+        try
+        {
+            if (fileSystem.Exists(path))
+            {
+                SqliteOpenMode mode = storage.IsReadOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWrite;
+                file = await fileSystem.OpenAsync(path, mode, cancellationToken).ConfigureAwait(false);
+            }
+            ScannedLog? found = file is null
+                ? null
+                : await ScannedLog.ReadAsync(file, storage.IsReadOnly, cancellationToken).ConfigureAwait(false);
+            PageStore store = await PageStore
+                .OpenAsync(storage.File, options.Pager, options.NewPageSize, found, cancellationToken)
+                .ConfigureAwait(false);
+            WriteAheadLog? log = null;
+            ReadOnlyLog? readOnlyLog = null;
+            bool wal = store.Header.ReadVersion == 2;
+            if (storage.IsReadOnly)
+            {
+                if (wal || store.Current.Log is not null)
+                    readOnlyLog = new ReadOnlyLog(store, path, file, found);
+            }
+            else if (store.PageCount == 0)
+            {
+                if (file is not null)
+                    await WriteAheadLog.EmptyFileAsync(file, cancellationToken).ConfigureAwait(false);
+            }
+            else if (wal || store.Current.Log is not null)
+            {
+                file ??= await fileSystem
+                    .OpenAsync(path, SqliteOpenMode.ReadWriteCreate, cancellationToken)
+                    .ConfigureAwait(false);
+                log = await WriteAheadLog.OpenAsync(store, file, path, found, cancellationToken).ConfigureAwait(false);
+                if (!wal)
+                {
+                    await log.EmptyAsync(cancellationToken).ConfigureAwait(false);
+                    await storage.RefreshChangeCounterAsync(cancellationToken).ConfigureAwait(false);
+                    log = null;
+                }
+            }
+            if (log is null && readOnlyLog is null)
+                file?.Dispose();
+            return new SqliteEngine(storage, store, journal, log, readOnlyLog, options);
+        }
+        catch
+        {
+            file?.Dispose();
+            throw;
+        }
+    }
+
+    private async ValueTask EnterWriteAsync(CancellationToken cancellationToken)
+    {
+        Storage.ThrowIfFailed();
+        if (Store.Header.IsAutoVacuum)
+            throw SqliteFormat.Malformed("the database uses auto-vacuum, which this engine reads but does not write");
+        await Gate.EnterWriteAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await CheckFilesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            Gate.ExitWrite();
+            throw;
+        }
+    }
+
+    private JournalPageWriter NewJournalWriter() => new(Store, Journal, Storage.FileSystem, Options.SubJournalMemoryBytes);
+
+    private async ValueTask DeleteEmptyLogAsync()
+    {
+        try
+        {
+            await Storage.FileSystem.DeleteAsync(LogPath, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Options.Warning?.Invoke("The empty write-ahead log could not be deleted after the database left WAL mode.");
+        }
+    }
+
+    // D2 at a transaction's start and before a checkpoint: the locks taken again and, with them, that no other process
+    // wrote meanwhile, by the file's change counter in rollback mode and by the log in WAL mode. A failure marks the
+    // engine lost, so the cache is dropped and nothing more is written. A read-only engine in WAL mode follows the log's
+    // changes instead (D3).
+    private async ValueTask CheckFilesAsync(CancellationToken cancellationToken)
+    {
+        if (!IsWal)
+        {
+            await EnsureLocksAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        bool unchanged;
+        try
+        {
+            Storage.RetakeLocks();
+            unchanged = Log is null || await Log.IsUnchangedAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseConnectionException)
+        {
+            Store.ClearCache();
+            throw;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw StorageErrors.Io(e);
+        }
+        if (!unchanged)
+            throw Lost(StorageErrors.LogChanged);
     }
 
     private async ValueTask EnsureLocksAsync(CancellationToken cancellationToken)
@@ -143,5 +418,11 @@ internal sealed class SqliteEngine : IAsyncDisposable
             Store.ClearCache();
             throw;
         }
+    }
+
+    private DatabaseConnectionException Lost(string reason)
+    {
+        Store.ClearCache();
+        return Storage.Fail(reason);
     }
 }

@@ -78,24 +78,28 @@ internal static class SqliteFixtures
         }
     }
 
-    // A fixture with a journal opens through the engine, writable, so its hot journal is rolled back as native SQLite
-    // rolls it back; the files its journal names are placed beside it under their own names.
+    // A fixture with a journal or a write-ahead log opens through the engine, writable, so its hot journal is rolled back
+    // and its log recovered as native SQLite does it; the files its journal names are placed beside it under their own
+    // names.
     public static async Task<Opened> OpenAsync(string name)
     {
-        if (!HasJournal(name))
+        if (!HasJournal(name) && !HasLog(name))
             return await OpenAsync(Bytes(name));
         FaultFileSystem fs = FileSystem(name);
         SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", new SqliteEngineOptions(), CancellationToken.None);
         return new Opened(db, db.Engine.Store);
     }
 
-    // The fixture as "db", its journal as "db-journal" and the files its journal names under their own names.
+    // The fixture as "db", its journal as "db-journal", its write-ahead log as "db-wal" and the files its journal names
+    // under their own names.
     public static FaultFileSystem FileSystem(string name)
     {
         var fs = new FaultFileSystem();
         fs.AddFile("db", Bytes(name));
         if (HasJournal(name))
             fs.AddFile("db-journal", Bytes(name + "-journal"));
+        if (HasLog(name))
+            fs.AddFile("db-wal", Bytes(name + "-wal"));
         if (Entry(name).TryGetProperty("companions", out JsonElement companions))
         {
             foreach (JsonElement companion in companions.EnumerateArray())
@@ -105,6 +109,8 @@ internal static class SqliteFixtures
     }
 
     public static bool HasJournal(string name) => File.Exists(VerificationAssets.Path("sqlite/" + name + "-journal"));
+
+    public static bool HasLog(string name) => File.Exists(VerificationAssets.Path("sqlite/" + name + "-wal"));
 
     // Every row of a tree in order, each as its values in fixtures.json's form; a table's rows start with the rowid.
     public static Task<List<List<string>>> ReadTreeAsync(PageStore store, uint root, int? rowidAlias = null) =>

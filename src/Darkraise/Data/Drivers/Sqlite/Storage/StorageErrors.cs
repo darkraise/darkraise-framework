@@ -14,6 +14,9 @@ internal static class StorageErrors
     public const string JournalChanged =
         "The rollback journal was changed by another process while a transaction of this process had written it.";
 
+    public const string LogChanged =
+        "The write-ahead log was changed or removed by another process while this process had the database open.";
+
     public const string RollbackFailed =
         "A transaction could not be rolled back after a failure; the next open recovers the database from its journal.";
 
@@ -45,6 +48,13 @@ internal static class StorageErrors
 
     public static DatabaseProtocolException NeedsRecovery() =>
         new("The database needs recovery from its rollback journal: open it writable.");
+
+    public static DatabaseConnectionException LogOverwritten() =>
+        new(
+            "Another process restarted the write-ahead log while this read used it; begin the read again.",
+            isTransient: true,
+            outcomeUnknown: false
+        );
 
     public static DatabaseConnectionException Io(Exception cause) =>
         new("An I/O error occurred on the database file.", false, false, cause);

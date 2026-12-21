@@ -10,6 +10,10 @@ internal sealed record DatabaseHeader
 {
     public const int Size = 100;
 
+    // Both are 2 in WAL mode and 1 with a rollback journal.
+    public const int WriteVersionOffset = 18;
+    public const int ReadVersionOffset = 19;
+
     // SQLite needs room for four cells on a page, so a page keeps at least this many usable bytes.
     public const int MinUsableSize = 480;
 
@@ -70,7 +74,7 @@ internal sealed record DatabaseHeader
             throw SqliteFormat.Malformed("the reserved bytes leave too small a page");
         if (bytes[21] != 64 || bytes[22] != 32 || bytes[23] != 32)
             throw SqliteFormat.Malformed("the payload fractions are invalid");
-        if (bytes[19] > 2)
+        if (bytes[ReadVersionOffset] > 2)
             throw SqliteFormat.Malformed("the file format version is unsupported");
         uint schemaFormat = Read(bytes, 44);
         if (schemaFormat > 4)
@@ -82,8 +86,8 @@ internal sealed record DatabaseHeader
         {
             PageSize = pageSize,
             ReservedBytes = reserved,
-            WriteVersion = bytes[18],
-            ReadVersion = bytes[19],
+            WriteVersion = bytes[WriteVersionOffset],
+            ReadVersion = bytes[ReadVersionOffset],
             ChangeCounter = Read(bytes, 24),
             StatedPageCount = Read(bytes, 28),
             FirstFreelistTrunk = Read(bytes, 32),
@@ -128,8 +132,8 @@ internal sealed record DatabaseHeader
         bytes[..Size].Clear();
         Magic.CopyTo(bytes);
         BinaryPrimitives.WriteUInt16BigEndian(bytes[16..], (ushort)(PageSize == 65536 ? 1 : PageSize));
-        bytes[18] = WriteVersion;
-        bytes[19] = ReadVersion;
+        bytes[WriteVersionOffset] = WriteVersion;
+        bytes[ReadVersionOffset] = ReadVersion;
         bytes[20] = (byte)ReservedBytes;
         bytes[21] = 64;
         bytes[22] = 32;

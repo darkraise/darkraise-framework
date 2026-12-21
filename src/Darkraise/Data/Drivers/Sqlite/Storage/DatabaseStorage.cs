@@ -109,9 +109,7 @@ internal sealed class DatabaseStorage : IAsyncDisposable
     // locks are taken again; on every system the file change counter must still be the engine's own.
     public async ValueTask EnsureLocksAsync(CancellationToken cancellationToken)
     {
-        ThrowIfFailed();
-        if (!_locks.Retake())
-            throw Fail(StorageErrors.LocksLost);
+        RetakeLocks();
         uint counter;
         try
         {
@@ -123,6 +121,14 @@ internal sealed class DatabaseStorage : IAsyncDisposable
         }
         if (counter != _changeCounter)
             throw Fail(StorageErrors.ChangedElsewhere);
+    }
+
+    // D2's half for WAL mode, where a checkpoint moves the change counter and the log is checked instead.
+    public void RetakeLocks()
+    {
+        ThrowIfFailed();
+        if (!_locks.Retake())
+            throw Fail(StorageErrors.LocksLost);
     }
 
     // The engine built over this storage once, by the first open, and closed before the file at the last close.
@@ -237,7 +243,9 @@ internal sealed class DatabaseStorage : IAsyncDisposable
         {
             if (options.ReadOnly)
             {
-                file = await fileSystem.OpenAsync(key.Path, SqliteOpenMode.ReadOnly, cancellationToken).ConfigureAwait(false);
+                file = await fileSystem
+                    .OpenDatabaseAsync(key.Path, SqliteOpenMode.ReadOnly, cancellationToken)
+                    .ConfigureAwait(false);
             }
             else
             {
@@ -248,7 +256,9 @@ internal sealed class DatabaseStorage : IAsyncDisposable
                 }
                 catch (UnauthorizedAccessException) when (exists)
                 {
-                    file = await fileSystem.OpenAsync(key.Path, SqliteOpenMode.ReadOnly, cancellationToken).ConfigureAwait(false);
+                    file = await fileSystem
+                        .OpenDatabaseAsync(key.Path, SqliteOpenMode.ReadOnly, cancellationToken)
+                        .ConfigureAwait(false);
                     unwritable = true;
                 }
             }

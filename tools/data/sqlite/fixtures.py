@@ -414,6 +414,80 @@ def build_super_journal(path, present):
             handle.write(os.path.basename(path).encode("utf-8") + b"-journal\0")
 
 
+WAL_FRAME = 1024 + 24
+
+
+def wal_connection(path):
+    """A connection in WAL mode that leaves its log as it is when it closes."""
+    connection = sqlite3.connect(path, isolation_level=None)
+    connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA wal_autocheckpoint=0")
+    return connection
+
+
+def close_wal(path, connection):
+    """Closes the connection and drops the shared-memory index, which no reader of the fixtures uses."""
+    connection.close()
+    if os.path.exists(path + "-shm"):
+        os.remove(path + "-shm")
+    if not os.path.exists(path + "-wal") or os.path.getsize(path + "-wal") <= 32:
+        raise SystemExit("%s: no log was left" % path)
+
+
+def wal_commits(connection):
+    """Three commits: one that grows the database, one that changes pages the first one wrote, one that frees pages."""
+    connection.execute("INSERT INTO t(n, v) SELECT n + 1000, zeroblob(300) FROM t")
+    connection.execute("UPDATE t SET n = -n WHERE id % 5 = 0")
+    connection.execute("DELETE FROM t WHERE id BETWEEN 70 AND 90")
+
+
+def build_wal(path):
+    """Commits in the log that no checkpoint copied into the database file."""
+    build_journal_base(path)
+    connection = wal_connection(path)
+    wal_commits(connection)
+    close_wal(path, connection)
+
+
+def build_wal_torn(path):
+    """The last commit's last frame cut in half, as a crash in the middle of its write leaves it: that commit is gone."""
+    build_wal(path)
+    size = os.path.getsize(path + "-wal")
+    if (size - 32) % WAL_FRAME:
+        raise SystemExit("%s: the log does not end with a frame" % path)
+    os.truncate(path + "-wal", size - WAL_FRAME // 2)
+
+
+def build_wal_restarted(path):
+    """A log restarted after a full checkpoint: a short new run in front of the frames of the older, longer one."""
+    build_journal_base(path)
+    connection = wal_connection(path)
+    wal_commits(connection)
+    busy, frames, copied = connection.execute("PRAGMA wal_checkpoint(RESTART)").fetchone()
+    if busy or frames != copied:
+        raise SystemExit("%s: the checkpoint did not finish" % path)
+    connection.execute("UPDATE t SET n = 7 WHERE id = 3")
+    close_wal(path, connection)
+    if os.path.getsize(path + "-wal") < 32 + frames * WAL_FRAME:
+        raise SystemExit("%s: the older run's frames are gone" % path)
+
+
+def build_wal_uncommitted(path):
+    """Frames that a transaction ended by os._exit had spilled, behind the last commit: no part of the database."""
+    build_journal_base(path)
+    subprocess.run(
+        [sys.executable, "-c", CRASH_SCRIPT, path, "WAL", "UPDATE t SET n = n + 1", "UPDATE t SET n = 0, v = zeroblob(400)"],
+        check=True,
+    )
+    os.remove(path + "-shm")
+    with open(path + "-wal", "rb") as handle:
+        data = handle.read()
+    commits = [struct.unpack_from(">I", data, at + 4)[0] for at in range(32, len(data) - WAL_FRAME + 1, WAL_FRAME)]
+    if not any(commits) or commits[-1]:
+        raise SystemExit("%s: no uncommitted frame follows the last commit" % path)
+
+
 # name: (builder, what it covers, the shape of each index tree the engine is told, keyed by its sqlite_schema name, as
 # (collation, descending) per column; a WITHOUT ROWID table's tree goes by the table's name)
 FIXTURES_TABLE = {
@@ -437,6 +511,10 @@ FIXTURES_TABLE = {
     "zeroed-header-journal.db": (build_zeroed_header, "a PERSIST journal with its header zeroed: not hot", {}),
     "super-journal-present.db": (lambda p: build_super_journal(p, True), "a hot journal naming a super-journal that exists: rolled back", {}),
     "super-journal-missing.db": (lambda p: build_super_journal(p, False), "a hot journal naming a super-journal that is gone: finalized, not rolled back", {}),
+    "wal.db": (build_wal, "commits in a write-ahead log that no checkpoint copied", {}),
+    "wal-torn.db": (build_wal_torn, "a log whose last frame is cut in half: its last commit is gone", {}),
+    "wal-restarted.db": (build_wal_restarted, "a restarted log with an older run's frames behind the new one's", {}),
+    "wal-uncommitted.db": (build_wal_uncommitted, "a log ending in spilled frames of a transaction ended by os._exit", {}),
 }
 
 # Files beside a fixture that its journal names, copied with it.
@@ -552,7 +630,7 @@ def write(out):
     entries = {}
     for name, (build, covers, shapes) in FIXTURES_TABLE.items():
         path = os.path.join(out, name)
-        for stale in [path + suffix for suffix in ("", "-journal", "-wal")] + [os.path.join(out, c) for c in COMPANIONS.get(name, [])]:
+        for stale in [path + suffix for suffix in ("", "-journal", "-wal", "-shm")] + [os.path.join(out, c) for c in COMPANIONS.get(name, [])]:
             if os.path.exists(stale):
                 os.remove(stale)
         build(path)
@@ -643,11 +721,11 @@ def main(argv):
 
 
 def write_seeds(out):
-    """The fuzz targets' seeds. data-sqlite-file: each fixture under 300 KB without a journal, once behind selector byte 0
-    (the read-only mode, -s0) and once behind 1 (the read-write mode, -s1). data-sqlite-journal: selector byte 0 (a rollback journal), the database's length as four bytes
-    big-endian, the database, then its journal, for each fixture with a journal."""
-    targets = ((SEEDS, False), (JOURNAL_SEEDS, True))
-    for folder, _ in targets:
+    """The fuzz targets' seeds. data-sqlite-file: each fixture under 300 KB without a journal or log, once behind selector
+    byte 0 (the read-only mode, -s0) and once behind 1 (the read-write mode, -s1). data-sqlite-journal: a selector byte,
+    the database's length as four bytes big-endian, the database, then what is beside it: a journal behind selector 0, a
+    write-ahead log behind 3 and again behind 7, which has the target seal the log's checksums anew."""
+    for folder in (SEEDS, JOURNAL_SEEDS):
         os.makedirs(folder, exist_ok=True)
         for name in os.listdir(folder):
             os.remove(os.path.join(folder, name))
@@ -655,20 +733,20 @@ def write_seeds(out):
         path = os.path.join(out, name)
         with open(path, "rb") as handle:
             data = handle.read()
-        journal = path + "-journal"
-        if os.path.exists(journal):
-            with open(journal, "rb") as handle:
-                seed = b"\x00" + struct.pack(">I", len(data)) + data + handle.read()
-            folder = JOURNAL_SEEDS
-        else:
-            seed = b"\x00" + data
+        stem = os.path.splitext(name)[0]
+        log = next((path + suffix for suffix in ("-journal", "-wal") if os.path.exists(path + suffix)), None)
+        if log is None:
+            seeds = {stem + "-s%d" % selector: bytes([selector]) + data for selector in (0, 1)}
             folder = SEEDS
-        if len(seed) <= SEED_MAX_BYTES:
-            with open(os.path.join(folder, os.path.splitext(name)[0] + "-s0"), "wb") as handle:
-                handle.write(seed)
-            if folder == SEEDS:
-                with open(os.path.join(folder, os.path.splitext(name)[0] + "-s1"), "wb") as handle:
-                    handle.write(b"\x01" + data)
+        else:
+            with open(log, "rb") as handle:
+                body = struct.pack(">I", len(data)) + data + handle.read()
+            seeds = {stem + "-s%d" % selector: bytes([selector]) + body for selector in ((3, 7) if log.endswith("-wal") else (0,))}
+            folder = JOURNAL_SEEDS
+        for seed_name, seed in seeds.items():
+            if len(seed) <= SEED_MAX_BYTES:
+                with open(os.path.join(folder, seed_name), "wb") as handle:
+                    handle.write(seed)
 
 
 if __name__ == "__main__":

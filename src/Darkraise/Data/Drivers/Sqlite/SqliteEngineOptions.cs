@@ -19,6 +19,8 @@ internal sealed record SqliteEngineOptions
         }
     } = 4096;
 
+    // How a rollback journal is finalized. Whether a database uses one or the write-ahead log is kept in its file and
+    // changed by SqliteDatabase.SwitchToWalAsync and SwitchToRollbackAsync.
     public JournalMode JournalMode { get; init; } = JournalMode.Truncate;
 
     public int PageCachePages
@@ -32,6 +34,17 @@ internal sealed record SqliteEngineOptions
     } = 2_000;
 
     public long SubJournalMemoryBytes { get; init; } = 1 << 20;
+
+    // The committed frames in the write-ahead log from which every commit checkpoints it.
+    public int AutoCheckpointFrames
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(AutoCheckpointFrames));
+            field = value;
+        }
+    } = 1_000;
 
     public TimeSpan BusyTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
