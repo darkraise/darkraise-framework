@@ -513,6 +513,36 @@ public sealed class EventOrderTests
         Assert.Equal("card act|card act new", page.Eval("seen + '|' + hovered()"));
     }
 
+    // Of a press on a disabled control or anything in one only the pointer's own events come, and the focus goes where a press
+    // beside the control sends it.
+    [Theory]
+    [InlineData("#span", "blur text, focusout text, focus holder, focusin holder")]
+    [InlineData("#plain", "blur text, focusout text, focus holder, focusin holder")]
+    [InlineData("#inner", "blur text, focusout text")]
+    [InlineData("#field", "blur text, focusout text")]
+    public void A_press_in_a_disabled_control_clicks_nothing(string pressed, string focus)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>span { display: block; width: 40px; height: 10px }</style><input id=text>"
+                + "<div id=holder tabindex=0><button id=one disabled onclick=\"log.push('handler')\"><span id=span></span></button>"
+                + "<button id=plain disabled>x</button></div><fieldset disabled><button><span id=inner></span></button></fieldset>"
+                + "<input id=field disabled><p id=other>other</p>",
+            Logger
+        );
+        WebInteraction.Click(page.View, "#text");
+        Over(page, pressed);
+        WebInteraction.Click(page.View, pressed);
+        string id = pressed[1..];
+        Expect(page, pressed, $"pointerdown {id}, {focus}, pointerup {id}");
+
+        (float, float) at = WebInteraction.Centre(page.View, pressed);
+        Over(page, "#other");
+        WebInteraction.Down(page.View, WebInteraction.Centre(page.View, "#other"));
+        page.Eval("take()");
+        WebInteraction.Up(page.View, at);
+        Expect(page, "a release there", $"pointerup {id}, click body");
+    }
+
     // The mouse event goes to what held the target of the pointer event before it, which stays active, and nothing replaced is
     // clicked.
     [Theory]

@@ -422,6 +422,16 @@ public sealed partial class WebPage
 
     private static bool IsDisabledControl(HtmlElement e) => FormStates.CanBeDisabled(e) && FormStates.IsDisabled(e);
 
+    // Whether an element is a disabled control or in one, which the mouse neither presses nor clicks. Of a disabled fieldset
+    // only the controls are.
+    private static bool InDisabledControl(HtmlElement? element)
+    {
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+            if (e.LocalName != "fieldset" && IsDisabledControl(e))
+                return true;
+        return false;
+    }
+
     // An element's activation behaviour: a link navigates, a checkbox or radio button tells of its change, a summary toggles
     // its details, a label clicks its control, a button submits or resets its form.
     private void Activate(Load page, ClickActivation activation, ClickSource source)

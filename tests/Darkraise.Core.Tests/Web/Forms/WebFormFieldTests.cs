@@ -57,7 +57,9 @@ public sealed class WebFormFieldTests
             DisplayList frame = Assert.IsType<DisplayList>(page.Update());
             Assert.True(FieldItem(frame, page, "#c").IsChecked);
 
-            // Space toggles the focused checkbox back.
+            // The press on the disabled one took the focus away; Space toggles the focused checkbox back.
+            Assert.Null(page.FocusedElement);
+            Assert.True(page.FocusElement("#c"));
             Assert.True(Key(page, " "));
             Assert.False(Field(page, "#c").IsChecked);
         }

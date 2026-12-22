@@ -1609,12 +1609,11 @@ public sealed partial class WebPage
         if (pointer.Button == WebPointerButton.Primary)
             SetActive(page, _hit);
         bool goes = FirePointer(page, _target, "pointerdown", pointer);
-        // A disabled control takes no pointer input: the press changes nothing, focus included.
-        if (!IsLive(page) || _hit is not null && IsDisabledControl(_hit))
-            return !IsLive(page);
+        if (!IsLive(page))
+            return true;
         // Cancelling pointerdown keeps the mouse's events back until the button is up, and what the press would do.
         _mouseBlocked = !goes;
-        if (goes)
+        if (goes && !InDisabledControl(_target))
             goes = FirePointer(page, _target, "mousedown", pointer, detail: _pressCount);
         if (!IsLive(page))
             return true;
@@ -1625,7 +1624,9 @@ public sealed partial class WebPage
             return true;
         HtmlElement? hit = _hit;
         _pressedLast = hit;
-        FormFieldState? field = hit is null ? null : FieldOf(hit);
+        // A press on a disabled control moves the focus as one beside it does, and nothing else.
+        bool disabled = InDisabledControl(hit);
+        FormFieldState? field = hit is null || disabled ? null : FieldOf(hit);
         if (field is { Kind: FormFieldKind.Select })
             _pressedSelect = field;
         if (field is { Kind: FormFieldKind.Range })
@@ -1653,7 +1654,7 @@ public sealed partial class WebPage
             return true;
         if (field is { List: not null })
             ChooseRow(field, frame, pointer.Y);
-        bool control = field is not null || hit?.LocalName == "button";
+        bool control = disabled || field is not null || hit?.LocalName == "button";
         if (control)
             return true;
         TextSelection selection = _selection!;
@@ -1712,7 +1713,7 @@ public sealed partial class WebPage
         _buttons &= ~ButtonMask(pointer.Button);
         SetActive(page, null);
         FirePointer(page, _target, "pointerup", pointer);
-        if (IsLive(page) && !_mouseBlocked && !(_hit is not null && IsDisabledControl(_hit)))
+        if (IsLive(page) && !_mouseBlocked && !InDisabledControl(_target))
             FirePointer(page, _target, "mouseup", pointer, detail: _pressCount);
         if (!IsLive(page))
             return true;
@@ -1739,7 +1740,7 @@ public sealed partial class WebPage
                 return true;
         }
         HtmlElement? clicked = pressed is null ? null : CommonAncestor(pressed, captured ?? _hit);
-        if (clicked is null || IsDisabledControl(clicked))
+        if (InDisabledControl(clicked) || clicked is null)
             return true;
         switch (pointer.Button)
         {
