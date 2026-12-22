@@ -75,7 +75,7 @@ internal sealed partial class InputRouter
                 found = FocusManager.GetFocusableControls(container.Children[n]).LastOrDefault();
             if (found is null)
                 continue;
-            SetFocus(found, _placeVisible || _lastInputWasKeyboard);
+            RestoreFocus(found, _placeVisible || _lastInputWasKeyboard);
             return;
         }
 

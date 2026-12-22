@@ -1364,12 +1364,20 @@ public partial class TextBox : Control, IFrameTickable
         return (ax, ay);
     }
 
+    protected internal override bool TakesTextInput => true;
+
+    /// <summary>Test seam: how many times the focus asked the OS for the keyboard for this field's EDIT.</summary>
+    internal int NativeFocusGrabsForTest { get; private set; }
+
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
         _editHasFocus = true;
-        if (_editHandle != IntPtr.Zero)
+        if (_editHandle != IntPtr.Zero && OwnerWindow is not { LeavesKeyboardOnRestore: true })
+        {
+            NativeFocusGrabsForTest++;
             Window.TakeNativeFocus(_editHandle);
+        }
         OwnerWindow?.RegisterCaretBlinker(this);
         _caretBlinkRegistrar = OwnerWindow;
         InvalidateBoxStyle(animate: false);

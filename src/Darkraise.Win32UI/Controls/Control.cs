@@ -1694,6 +1694,15 @@ public abstract partial class Control : IDisposable
     protected internal virtual bool WantsShiftTabKey => WantsTabKey;
 
     /// <summary>
+    /// Whether the user types into this control, as into a text field. In a window styled <c>WS_EX_NOACTIVATE</c>, which
+    /// otherwise leaves the keyboard with the window in front, a press on such a control activates the window, because
+    /// the keys would go to the other window. A control that puts what <see cref="OnChar"/> brings into its own value
+    /// returns true; a list that only searches by it, or a button that answers to Space, does not. Defaults to
+    /// <see cref="CapturesNativeInput"/>.
+    /// </summary>
+    protected internal virtual bool TakesTextInput => CapturesNativeInput;
+
+    /// <summary>
     /// True while this control records raw keys (a listening HotkeyInput). The input router then hands it
     /// every key before its own Escape, Tab, Apps-key and menu handling, and the window skips its
     /// shortcut hooks and Alt menu handling, so a shortcut can be recorded instead of run. A key its

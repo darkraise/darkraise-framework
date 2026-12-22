@@ -535,6 +535,9 @@ public class ComboBox : Control, IFrameTickable
         return false;
     }
 
+    // Typing here is how an entry is found and chosen.
+    protected internal override bool TakesTextInput => true;
+
     protected internal override void OnChar(char c)
     {
         if (_isBusy || _isReadOnly || c < ' ')

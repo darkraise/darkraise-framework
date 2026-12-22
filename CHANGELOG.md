@@ -47,6 +47,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   without what the panes' pixel bounds or a collapse make of it. It is the one to store: `LeftFraction` reads the live
   split, which a narrow window's `minPixels` raises, so a host that stored it opened with a wider pane. A drag or key that
   a bound keeps from moving the pane leaves it. While `LeftPreferredWidth` applies, it is the share that width gives.
+- `Control.TakesTextInput` (virtual, default `CapturesNativeInput`): whether the user types into the control. A press on
+  one that returns true activates a window styled `WS_EX_NOACTIVATE`, which a press on any other control leaves inactive.
+  A control of your own that keeps the characters `OnChar` brings should return true.
 - `LogView`: PageUp and PageDown move the selection by the rows in view, as in `TreeView` and `DataGrid`.
 - `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared
   tooltip with the node's `Tooltip`, or else its `Text`; it hides when the pointer leaves the node or the tree scrolls.
@@ -1166,6 +1169,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reading order, and `FindAll` returns one result for each.
 - `LogView`: once a key or a scrollbar drag has scrolled the log under a resting pointer, the line now under it is hovered
   and clicked instead of the one that was there. A key pressed between a resize and its paint scrolls by the new height.
+- `Window`: a press on a control no longer activates a window styled `WS_EX_NOACTIVATE`, so with
+  `WindowShowMode.Inactive` it leaves the keyboard with the window in front. A control that is typed into
+  (`Control.TakesTextInput`) still activates it, also when it is clicked again after the user went back to that window.
+  A list, dialog or menu that closes and gives such a control its focus back does not, nor does a control that went away
+  and passes its focus on (`KeepsFocusPlace`, a tab change, the editor of a `WebView` field).
+- `Window`: one shown `WindowShowMode.Inactive` reports `IsActive` false, and draws its caption inactive, until it is
+  activated. It used to count as active from the start. Giving it a `TitleBar` later no longer activates it.
 - `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
   `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to

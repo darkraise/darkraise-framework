@@ -883,6 +883,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     protected internal override bool WantsTabKey => !ReadOnly && IsFocused;
 
+    protected internal override bool TakesTextInput => true;
+
     // ── Box model ──
 
     public override Color GetPaintedBackground() => Tokens.SurfaceSunken;

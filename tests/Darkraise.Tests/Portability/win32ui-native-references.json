@@ -282,9 +282,9 @@
       "type": 6
     },
     "Controls/Window.cs": {
-      "constant": 187,
+      "constant": 184,
       "direct2d": 32,
-      "pinvoke": 82,
+      "pinvoke": 81,
       "type": 27
     },
     "Controls/WindowDialog.cs": {
