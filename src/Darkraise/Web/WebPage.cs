@@ -743,6 +743,8 @@ public sealed partial class WebPage : IDisposable
 
         internal WebImageStore Images { get; set; } = null!;
 
+        internal string? FilePath { get; } = fileName is null ? null : Path.Combine(baseDirectory, fileName);
+
         internal bool SheetsRead { get; set; }
 
         internal bool HeadersRead { get; set; }

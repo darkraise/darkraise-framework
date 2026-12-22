@@ -66,7 +66,7 @@ internal sealed partial class DomBindings
                     .AsValue();
             }
         );
-        Getter(p, "location", static (realm, _, _) => realm.GlobalObject.Get("location"));
+        Getter(p, "location", static (realm, _, _) => realm.GlobalObject.Get("location"), Navigate);
         Method(
             p,
             "getElementById",

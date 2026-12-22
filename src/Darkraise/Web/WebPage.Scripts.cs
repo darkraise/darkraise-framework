@@ -655,8 +655,7 @@ public sealed partial class WebPage
 
         public HtmlElement? FocusedElement => ReferenceEquals(_page._current, _load) ? _page._focused : null;
 
-        public string Address =>
-            _load.FileName is { } name ? new Uri(Path.Combine(_load.BaseDirectory, name)).AbsoluteUri : "about:blank";
+        public string Address => _load.FilePath is { } file ? new Uri(file).AbsoluteUri : "about:blank";
 
         public void Report(PageIssueKind kind, string message) =>
             _load.Runtime.Add(kind, RuntimeIssues.Cut(message), _load.FileName);
