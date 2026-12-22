@@ -513,6 +513,53 @@ public sealed class EventOrderTests
         Assert.Equal("card act|card act new", page.Eval("seen + '|' + hovered()"));
     }
 
+    // The mouse event goes to what held the target of the pointer event before it, which stays active, and nothing replaced is
+    // clicked.
+    [Theory]
+    [InlineData("pointerdown", "pointerdown old, mousedown box, focus box, focusin box, pointerup new, mouseup new", "box ")]
+    [InlineData("mousedown", "pointerdown old, mousedown old, focus box, focusin box, pointerup new, mouseup new", "box ")]
+    [InlineData(
+        "pointerup",
+        "pointerdown old, mousedown old, focus box, focusin box, pointerup old, mouseup box",
+        "box deep old "
+    )]
+    public void A_target_replaced_by_a_listener_leaves_its_events_to_its_holder(string type, string expected, string active)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>span { display: block; height: 30px }</style><div id=box tabindex=0><p id=deep><span id=old>old</span></p></div>",
+            Logger + $"box.addEventListener('{type}', () => box.innerHTML = '<p><span id=new>new</span></p>');"
+        );
+        Over(page, "#old");
+        (float, float) at = WebInteraction.Centre(page.View, "#old");
+        WebInteraction.Down(page.View, at);
+        Assert.Equal(active, page.Eval("[...document.querySelectorAll('[id]:active')].map(e => e.id + ' ').join('')"));
+        page.View.Update();
+        page.Eval("log = log.filter(e => !/over|out/.test(e))");
+        WebInteraction.Up(page.View, at);
+        Assert.Equal(expected, page.Eval("log.filter(e => !/over|out/.test(e)).join(', ')"));
+    }
+
+    // A drag that a page ends on mouseup: the board is rendered anew as the card is dropped.
+    [Fact]
+    public void A_captured_target_removed_as_the_button_comes_up_leaves_mouseup_to_its_holder()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Logger
+                + """
+                a1.addEventListener('pointerdown', () => a1.setPointerCapture(1));
+                a1.addEventListener('pointerup', () => { outer.innerHTML = ''; });
+                document.addEventListener('lostpointercapture', e => log.push('lost ' + e.target.nodeName));
+                """
+        );
+        Over(page, "#a1");
+        WebInteraction.Down(page.View, WebInteraction.Centre(page.View, "#a1"));
+        WebInteraction.Move(page.View, WebInteraction.Centre(page.View, "#b"));
+        page.Eval("take()");
+        WebInteraction.Up(page.View, WebInteraction.Centre(page.View, "#b"));
+        Assert.Equal("pointerup a1, mouseup outer, lost #document", page.Eval("take()"));
+    }
+
     // A label's control is hovered and active with it (HTML §4.16.3), but not what holds the control; and it hears which click it is.
     [Theory]
     [InlineData("#wraps", "own")]

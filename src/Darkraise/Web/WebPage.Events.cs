@@ -27,6 +27,11 @@ public sealed partial class WebPage
     // events to come, and the one that was told so and has not lost it yet.
     private (float X, float Y)? _pointer;
     private HtmlElement? _over;
+
+    // What the pointer event under way goes to and what is under the pointer: once a listener took one of them out of the
+    // document, what held it, where the events still to come go.
+    private HtmlElement? _target;
+    private HtmlElement? _hit;
     private int _buttons;
     private int _pressCount;
     private bool _mouseBlocked;
@@ -581,6 +586,8 @@ public sealed partial class WebPage
     {
         _pointer = null;
         _over = null;
+        _target = null;
+        _hit = null;
         _buttons = 0;
         _mouseBlocked = false;
         _capture = null;

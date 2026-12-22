@@ -257,6 +257,10 @@ public sealed partial class WebPage
     {
         if (IsGone(_over))
             _over = parent;
+        if (IsGone(_target))
+            _target = parent;
+        if (IsGone(_hit))
+            _hit = parent;
         if (IsGone(_capture))
             _capture = null;
         if (_dialogs.Count > 0)

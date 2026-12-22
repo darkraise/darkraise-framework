@@ -1538,15 +1538,16 @@ public sealed partial class WebPage
         if (!IsLive(page))
             return true;
         HtmlElement? hit = frame.HitTest(pointer.X, pointer.Y, IsOutOfReach);
-        HtmlElement? target = _capture ?? hit ?? (Modal is null ? page.Document.DocumentElement : null);
+        _hit = hit;
+        _target = _capture ?? hit ?? (Modal is null ? page.Document.DocumentElement : null);
         switch (pointer.Action)
         {
             case WebPointerAction.Move:
                 PointAt(page, _capture ?? hit, pointer);
                 if (IsLive(page))
-                    FirePointer(page, target, "pointermove", pointer);
+                    FirePointer(page, _target, "pointermove", pointer);
                 if (IsLive(page) && !_mouseBlocked)
-                    FirePointer(page, target, "mousemove", pointer);
+                    FirePointer(page, _target, "mousemove", pointer);
                 if (!IsLive(page))
                     return true;
                 _pointer = (pointer.X, pointer.Y);
@@ -1571,13 +1572,13 @@ public sealed partial class WebPage
                 return true;
             case WebPointerAction.Wheel:
                 // With Ctrl the wheel zooms, which is the host's.
-                return !FirePointer(page, target, "wheel", pointer)
+                return !FirePointer(page, _target, "wheel", pointer)
                     || !IsLive(page)
-                    || (pointer.Modifiers & WebModifiers.Control) == 0 && Wheel(hit, pointer.DeltaX, pointer.DeltaY);
+                    || (pointer.Modifiers & WebModifiers.Control) == 0 && Wheel(_hit, pointer.DeltaX, pointer.DeltaY);
             case WebPointerAction.Down:
-                return Press(page, frame, hit, target, pointer);
+                return Press(page, frame, pointer);
             case WebPointerAction.Up:
-                return Release(page, hit, target, pointer);
+                return Release(page, pointer);
             case WebPointerAction.Cancel:
                 return CancelPress(page);
         }
@@ -1590,35 +1591,39 @@ public sealed partial class WebPage
     private bool IsDrag(WebPointerEvent pointer) =>
         Math.Abs(pointer.X - _pressedAt.X) * _zoom >= DragDistance || Math.Abs(pointer.Y - _pressedAt.Y) * _zoom >= DragDistance;
 
-    private bool Press(Load page, DisplayList frame, HtmlElement? hit, HtmlElement? target, WebPointerEvent pointer)
+    private bool Press(Load page, DisplayList frame, WebPointerEvent pointer)
     {
         // A press on what the last move did not reach (a touch, a page that changed) comes with that move.
-        if (!ReferenceEquals(_over, _capture ?? hit))
-            PointAt(page, _capture ?? hit, pointer with { Action = WebPointerAction.Move });
+        if (!ReferenceEquals(_over, _capture ?? _hit))
+            PointAt(page, _capture ?? _hit, pointer with { Action = WebPointerAction.Move });
+        if (!IsLive(page))
+            return true;
         _pointer = (pointer.X, pointer.Y);
         _buttons |= ButtonMask(pointer.Button);
         _pressCount = pointer.ClickCount;
-        _pressed = null;
+        // What was pressed and is replaced by one of these listeners is not clicked, but for a capture: what held it is still
+        // active, and hears and does what comes next.
+        _pressed = _hit;
         _pressedSelect = null;
         _selectionMoved = false;
-        bool goes = IsLive(page) && FirePointer(page, target, "pointerdown", pointer);
+        if (pointer.Button == WebPointerButton.Primary)
+            SetActive(page, _hit);
+        bool goes = FirePointer(page, _target, "pointerdown", pointer);
         // A disabled control takes no pointer input: the press changes nothing, focus included.
-        if (!IsLive(page) || hit is not null && IsDisabledControl(hit))
+        if (!IsLive(page) || _hit is not null && IsDisabledControl(_hit))
             return !IsLive(page);
         // Cancelling pointerdown keeps the mouse's events back until the button is up, and what the press would do.
         _mouseBlocked = !goes;
         if (goes)
-            goes = FirePointer(page, target, "mousedown", pointer, detail: _pressCount);
+            goes = FirePointer(page, _target, "mousedown", pointer, detail: _pressCount);
         if (!IsLive(page))
             return true;
-        if (hit is not null && DomBindings.RootOf(hit) is not HtmlDocument)
-            hit = null;
-        _pressed = _capture ?? hit;
+        _pressed = _capture ?? _pressed;
         if (pointer.Button != WebPointerButton.Primary)
             return false;
-        SetActive(page, hit);
         if (!goes)
             return true;
+        HtmlElement? hit = _hit;
         _pressedLast = hit;
         FormFieldState? field = hit is null ? null : FieldOf(hit);
         if (field is { Kind: FormFieldKind.Select })
@@ -1646,14 +1651,18 @@ public sealed partial class WebPage
         _pressedAt = (pointer.X, pointer.Y);
         if (!IsLive(page) || field is { Kind: FormFieldKind.Range })
             return true;
-        if (hit is not null && FieldOf(hit) is { List: not null } options)
-            ChooseRow(options, frame, pointer.Y);
-        bool control = hit is not null && (FieldOf(hit) is not null || hit.LocalName == "button");
+        if (field is { List: not null })
+            ChooseRow(field, frame, pointer.Y);
+        bool control = field is not null || hit?.LocalName == "button";
         if (control)
             return true;
         TextSelection selection = _selection!;
         TextPoint? point = selection.PointAt(frame, pointer.X, pointer.Y);
-        bool selectable = hit is not null && TextUnder(frame, pointer.X, pointer.Y) is { } node && selection.IsSelectable(node);
+        bool selectable =
+            hit is not null
+            && TextUnder(frame, pointer.X, pointer.Y) is { } node
+            && DomBindings.RootOf(node) is HtmlDocument
+            && selection.IsSelectable(node);
         _selecting = false;
         if (point is null || !selectable && pointer.ClickCount == 1 && (pointer.Modifiers & WebModifiers.Shift) == 0)
         {
@@ -1697,13 +1706,14 @@ public sealed partial class WebPage
             SetSelectedIndex(field, option);
     }
 
-    private bool Release(Load page, HtmlElement? hit, HtmlElement? target, WebPointerEvent pointer)
+    private bool Release(Load page, WebPointerEvent pointer)
     {
         HtmlElement? captured = _capture;
         _buttons &= ~ButtonMask(pointer.Button);
-        FirePointer(page, target, "pointerup", pointer);
-        if (IsLive(page) && !_mouseBlocked && !(hit is not null && IsDisabledControl(hit)))
-            FirePointer(page, target, "mouseup", pointer, detail: _pressCount);
+        SetActive(page, null);
+        FirePointer(page, _target, "pointerup", pointer);
+        if (IsLive(page) && !_mouseBlocked && !(_hit is not null && IsDisabledControl(_hit)))
+            FirePointer(page, _target, "mouseup", pointer, detail: _pressCount);
         if (!IsLive(page))
             return true;
         _mouseBlocked = false;
@@ -1719,7 +1729,6 @@ public sealed partial class WebPage
         _pressed = null;
         _pressedSelect = null;
         _selecting = false;
-        SetActive(page, null);
         if (_dragging is { } range)
         {
             _dragging = null;
@@ -1729,7 +1738,7 @@ public sealed partial class WebPage
             if (!IsLive(page))
                 return true;
         }
-        HtmlElement? clicked = pressed is null ? null : CommonAncestor(pressed, captured ?? hit);
+        HtmlElement? clicked = pressed is null ? null : CommonAncestor(pressed, captured ?? _hit);
         if (clicked is null || IsDisabledControl(clicked))
             return true;
         switch (pointer.Button)
