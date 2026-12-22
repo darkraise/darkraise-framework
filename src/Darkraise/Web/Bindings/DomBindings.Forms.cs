@@ -396,7 +396,7 @@ internal sealed partial class DomBindings
             "defaultValue",
             static (_, self, _) =>
                 TextContent(ElementThis(self)).ToString() is var text && text.StartsWith('\n') ? text[1..] : text,
-            SetTextContent
+            SetText
         );
     }
 
@@ -485,12 +485,7 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        Getter(
-            p,
-            "text",
-            static (_, self, _) => string.Join(' ', Words(TextContent(ElementThis(self)).ToString())),
-            SetTextContent
-        );
+        Getter(p, "text", static (_, self, _) => string.Join(' ', Words(TextContent(ElementThis(self)).ToString())), SetText);
         Getter(
             p,
             "label",

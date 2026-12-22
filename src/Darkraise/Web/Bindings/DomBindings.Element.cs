@@ -69,7 +69,7 @@ internal sealed partial class DomBindings
         Reflect(p, "dir");
         ReflectNumber(p, "tabIndex", "tabindex", static e => DefaultTabIndex(e));
         // innerText is textContent's (the DOM surface): what the page renders of it is not looked at.
-        Getter(p, "innerText", static (_, self, _) => TextContent(ElementThis(self)), SetTextContent);
+        Getter(p, "innerText", static (_, self, _) => TextContent(ElementThis(self)), SetInnerText);
         Method(
             p,
             "focus",

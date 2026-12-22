@@ -260,7 +260,11 @@ internal sealed partial class DomBindings
     internal JsValue NamedCollection(string name) =>
         DomList.Live(CollectionPrototype, this, Document, _ => Named(name)).AsValue();
 
-    private static string? NullableText(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
+    // A string or null, as nodeValue and textContent take it: undefined is null.
+    private static string NullableText(Realm realm, JsValue value) => value.IsNull || value.IsUndefined ? "" : Text(realm, value);
+
+    // A string for which null alone is the empty one.
+    private static string TextOrEmpty(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
 
     private static JsValue TextContent(HtmlNode node)
     {
@@ -287,8 +291,7 @@ internal sealed partial class DomBindings
     private static JsValue SetTextContent(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         HtmlNode node = This(self).Node;
-        JsValue value = Argument(arguments, 0);
-        string text = value.IsNull || value.IsUndefined && arguments.Length == 0 ? "" : Text(realm, value);
+        string text = NullableText(realm, Argument(arguments, 0));
         switch (node)
         {
             case HtmlDocument or HtmlDocumentType:
@@ -297,9 +300,24 @@ internal sealed partial class DomBindings
                 node.NodeValue = text;
                 return JsValue.Undefined;
         }
-        ReplaceAll(node, text.Length == 0 ? null : Of(realm).NewText(text));
+        Of(realm).SetContent(node, text);
         return JsValue.Undefined;
     }
+
+    private static JsValue SetInnerText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        Of(realm).SetContent(ElementThis(self), TextOrEmpty(realm, Argument(arguments, 0)));
+        return JsValue.Undefined;
+    }
+
+    // The text members of single elements take any value as a string, null among them.
+    private static JsValue SetText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        Of(realm).SetContent(ElementThis(self), Text(realm, Argument(arguments, 0)));
+        return JsValue.Undefined;
+    }
+
+    private void SetContent(HtmlNode node, string text) => ReplaceAll(node, text.Length == 0 ? null : NewText(text));
 
     private HtmlTextNode NewText(string text)
     {
@@ -432,7 +450,7 @@ internal sealed partial class DomBindings
             static (_, self, _) => CharacterDataThis(self).NodeValue!,
             static (realm, self, arguments) =>
             {
-                CharacterDataThis(self).NodeValue = NullableText(realm, Argument(arguments, 0));
+                CharacterDataThis(self).NodeValue = TextOrEmpty(realm, Argument(arguments, 0));
                 return JsValue.Undefined;
             }
         );
