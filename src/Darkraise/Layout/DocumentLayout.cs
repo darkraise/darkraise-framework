@@ -182,8 +182,11 @@ internal sealed class DocumentLayout
 
     private readonly Dictionary<LayoutBox, (float Width, float Height)> _scrollSizes = new(ReferenceEqualityComparer.Instance);
 
-    // The lines each text area's text wraps to, counted once for a text.
-    private readonly Dictionary<LayoutBox, (string Text, int Lines)> _areaLines = new(ReferenceEqualityComparer.Instance);
+    // The lines each text area's text wraps to, counted once for a text, which is not kept alive: it is a script's, whose
+    // memory is measured where the field holds it.
+    private readonly Dictionary<LayoutBox, (WeakReference<string> Text, int Lines)> _areaLines = new(
+        ReferenceEqualityComparer.Instance
+    );
 
     // What scrollWidth and scrollHeight read: a scroll container's scrollable area, any other box's content where it
     // passes its padding box, a text area's lines.
@@ -193,9 +196,13 @@ internal sealed class DocumentLayout
         {
             FontInfo font = context.FontOf(box.Style);
             string text = context.Fields?.Invoke(area) is { IsPlaceholder: false } field ? field.Text ?? "" : "";
-            if (!_areaLines.TryGetValue(box, out (string Text, int Lines) known) || known.Text != text)
+            if (
+                !_areaLines.TryGetValue(box, out (WeakReference<string> Text, int Lines) known)
+                || !known.Text.TryGetTarget(out string? measured)
+                || !ReferenceEquals(measured, text)
+            )
                 _areaLines[box] = known = (
-                    text,
+                    new WeakReference<string>(text),
                     Math.Max(1, DisplayListBuilder.FieldLines(context, font, text, box.ContentWidth).Count())
                 );
             int lines = known.Lines;

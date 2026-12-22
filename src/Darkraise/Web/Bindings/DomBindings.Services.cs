@@ -11,7 +11,9 @@ namespace Darkraise.Web.Bindings;
 internal sealed partial class DomBindings
 {
     private JsObject _stylePrototype = null!;
-    public JsObject StoragePrototype { get; private set; } = null!;
+
+    // The names of Storage's members and Object's, as they were made: no item is a property under one of them.
+    public HashSet<string> StorageMembers { get; } = new(StringComparer.Ordinal);
 
     private void AddServices()
     {
@@ -141,7 +143,7 @@ internal sealed partial class DomBindings
 
     private void AddStorage()
     {
-        JsObject p = StoragePrototype = new JsObject(Realm.ObjectPrototype);
+        var p = new JsObject(Realm.ObjectPrototype);
         Interface("Storage", p, null, null);
         Getter(p, "length", static (_, self, _) => StorageThis(self).Area.Count);
         Method(
@@ -203,6 +205,12 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+        var members = new List<PropertyKey>();
+        p.CollectOwnKeys(members);
+        Realm.ObjectPrototype.CollectOwnKeys(members);
+        foreach (PropertyKey member in members)
+            if (!member.IsSymbol)
+                StorageMembers.Add(member.Name);
         var storage = new DomStorage(p, this);
         Realm.GlobalObject.Add("localStorage", storage.AsValue(), PropertyFlags.Enumerable);
         Realm.GlobalObject.Add("sessionStorage", storage.AsValue(), PropertyFlags.Enumerable);
@@ -317,8 +325,8 @@ internal sealed class DomStorage(JsObject prototype, DomBindings dom) : JsObject
             );
     }
 
-    // Storage's own members, whatever prototype a script gave this object, none included.
-    private bool IsItem(in PropertyKey key) => !key.IsSymbol && !dom.StoragePrototype.HasProperty(key);
+    // Not looked up on a prototype: a script can change them all, and make Storage.prototype inherit from this object.
+    private bool IsItem(in PropertyKey key) => !key.IsSymbol && !dom.StorageMembers.Contains(key.Name);
 
     internal override void Trace(HeapTracer tracer)
     {

@@ -283,6 +283,44 @@ public sealed class ElementStateTests
         page.View.Update();
     }
 
+    // Storage.prototype can be made to inherit from the storage itself.
+    [Fact]
+    public void Storage_answers_inside_its_own_prototype_chain()
+    {
+        using Scripted.Page page = Scripted.Open("");
+        Assert.Equal(
+            "1||true|a|true|false|function",
+            page.Eval(
+                "(Object.setPrototypeOf(localStorage, null), Object.setPrototypeOf(Storage.prototype, localStorage), localStorage.a = 1, "
+                    + "[localStorage.a, localStorage.b, 'a' in Storage.prototype, Object.keys(localStorage), delete localStorage.a, 'a' in localStorage, "
+                    + "typeof Storage.prototype.getItem].join('|'))"
+            )
+        );
+        page.Eval("(Storage.prototype.setItem.call(localStorage, 'getItem', 'x'), localStorage.length)");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes(), 1, 100 * 1024 * 1024);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference MeasuredText(Scripted.Page page)
+    {
+        page.Eval("(t.value = 'x'.repeat(100000), t.scrollHeight)");
+        return new WeakReference(page.View.FieldOf(page.View.Document!.GetElementById("t")!)!.Value);
+    }
+
+    [Fact]
+    public void A_text_areas_measured_text_is_let_go_with_its_value()
+    {
+        using Scripted.Page page = Scripted.Open("<textarea id=t></textarea>", "var t = document.getElementById('t');");
+        WeakReference text = MeasuredText(page);
+        page.Eval("(t.value = '')");
+        for (int i = 0; i < 5 && text.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.False(text.IsAlive);
+    }
+
     // Nested past any native stack: made, copied, written and measured without recursion.
     [Fact]
     public void Templates_nest_to_any_depth()
