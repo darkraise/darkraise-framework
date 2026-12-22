@@ -177,34 +177,41 @@ internal static class TiffJpegStream
         }
     }
 
-    // The segment after its SOI, without its APPn segments before the first scan; from the first scan on, or from bytes
-    // that are not a marker, everything as stored, so the decoder sees what libjpeg sees there.
+    // The segment after its SOI, without its APPn segments before the first scan, wherever they sit: the bytes before
+    // each marker, fill bytes and anything that is not a marker, are kept as stored, so the decoder skips them as libjpeg
+    // does; from the first scan on, everything as stored.
     private static void CopySegment(ReadOnlySpan<byte> segment, List<byte> output)
     {
         int at = 2;
-        while (at + 1 < segment.Length && segment[at] == 0xFF && segment[at + 1] != 0xFF && segment[at + 1] != 0)
+        while (true)
         {
-            int marker = segment[at + 1];
-            if (marker == Sos || marker == Eoi)
+            int start = at;
+            if (NextMarker(segment, ref at) is not int marker)
             {
-                break;
+                output.AddRange(segment[start..]);
+                return;
             }
 
-            int end = Math.Min(SegmentEnd(segment, at + 2, marker), segment.Length);
+            output.AddRange(segment[start..(at - 2)]);
+            if (marker is Sos or Eoi)
+            {
+                output.AddRange(segment[(at - 2)..]);
+                return;
+            }
+
+            int end = Math.Min(SegmentEnd(segment, at, marker), segment.Length);
             if (!IsApp(marker))
             {
-                output.AddRange(segment[at..end]);
+                output.AddRange(segment[(at - 2)..end]);
             }
 
             at = end;
         }
-
-        output.AddRange(segment[at..]);
     }
 
     // The next marker code from at, past fill bytes and anything that is not a marker (libjpeg skips it with a
     // warning); at is left after the code. Null at the end of the bytes.
-    private static int? NextMarker(byte[] bytes, ref int at)
+    private static int? NextMarker(ReadOnlySpan<byte> bytes, ref int at)
     {
         while (at + 1 < bytes.Length)
         {

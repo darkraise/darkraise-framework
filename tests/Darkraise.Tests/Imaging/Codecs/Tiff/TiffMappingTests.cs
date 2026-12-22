@@ -430,6 +430,75 @@ public sealed class TiffMappingTests
 
     private static float[] Floats(byte[] pixels) => MemoryMarshal.Cast<byte, float>(pixels).ToArray();
 
+    // D9: every APPn before a JPEG segment's first scan is removed, past fill bytes (legal before any marker) and stray
+    // bytes (which libjpeg skips with a warning) too, so the photometric tag and not a JFIF or Adobe segment decides the
+    // colour space. A JFIF APP0 would make RGB samples YCbCr, and an APP14 of transform 2 make stored inks YCCK; the
+    // pages still give their samples as stored, as libtiff does.
+    [Theory]
+    [InlineData("jpeg-rgb", 0xFF, 0xE0)]
+    [InlineData("jpeg-rgb", 0x00, 0xE0)]
+    [InlineData("jpeg-cmyk", 0xFF, 0xEE)]
+    [InlineData("jpeg-cmyk", 0x00, 0xEE)]
+    public void An_APPn_after_a_fill_or_stray_byte_leaves_a_JPEG_page_s_samples_as_stored(string id, byte before, int app)
+    {
+        byte[] original = Picture(id);
+        byte[] segment =
+            app == 0xE0
+                ? [0xFF, 0xE0, 0x00, 0x10, .. "JFIF"u8, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]
+                : [0xFF, 0xEE, 0x00, 0x0E, .. "Adobe"u8, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x02];
+
+        (PixelFormat expectedFormat, byte[] expected) = Decode(original);
+        (PixelFormat format, byte[] pixels) = Decode(WithFirstStripPrefixed(original, [before, .. segment]));
+
+        Assert.Equal(expectedFormat, format);
+        Assert.Equal(expected, pixels);
+    }
+
+    // The classic file with its first strip appended at its end as the strip's SOI, prefix and the rest of the strip,
+    // and IFD0's first StripOffsets and StripByteCounts values pointing at it.
+    private static byte[] WithFirstStripPrefixed(byte[] file, byte[] prefix)
+    {
+        bool little = file[0] == (byte)'I';
+        uint Read(byte[] bytes, int at, int size)
+        {
+            uint value = 0;
+            for (int i = 0; i < size; i++)
+                value |= (uint)bytes[at + (little ? i : size - 1 - i)] << (8 * i);
+            return value;
+        }
+
+        void Write(byte[] bytes, int at, int size, uint value)
+        {
+            for (int i = 0; i < size; i++)
+                bytes[at + (little ? i : size - 1 - i)] = (byte)(value >> (8 * i));
+        }
+
+        int ifd = (int)Read(file, 4, 4);
+        int entries = (int)Read(file, ifd, 2);
+        (int At, int Size) FirstValue(ushort tag)
+        {
+            for (int entry = 0; entry < entries; entry++)
+            {
+                int at = ifd + 2 + (12 * entry);
+                if (Read(file, at, 2) != tag)
+                    continue;
+                int size = Read(file, at + 2, 2) == 3 ? 2 : 4;
+                return (size * Read(file, at + 4, 4) <= 4 ? at + 8 : (int)Read(file, at + 8, 4), size);
+            }
+
+            throw new InvalidOperationException($"IFD0 has no tag {tag}.");
+        }
+
+        (int offsetAt, int offsetSize) = FirstValue(273);
+        (int countAt, int countSize) = FirstValue(279);
+        int strip = (int)Read(file, offsetAt, offsetSize);
+        int count = (int)Read(file, countAt, countSize);
+        byte[] changed = [.. file, 0xFF, 0xD8, .. prefix, .. file[(strip + 2)..(strip + count)]];
+        Write(changed, offsetAt, offsetSize, (uint)file.Length);
+        Write(changed, countAt, countSize, (uint)(count + prefix.Length));
+        return changed;
+    }
+
     private static byte[] Picture(string id) => File.ReadAllBytes(TiffCorpus.PathOf(TiffCorpus.Commit, $"cases/{id}.tif"));
 
     // A corpus picture's colour samples in 16-bit units, whatever its delivered depth.
