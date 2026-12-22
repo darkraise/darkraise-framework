@@ -1261,6 +1261,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `CodeDisplay`: setting `ReadOnly` to true closes the completion list, the quick-fix menu, the rename box and a snippet
   session; they stayed open, and choosing a quick fix still ran its command. Set back to false, the editor offers the
   quick fixes at the caret at once, not only after the caret moves.
+- `DataGridColumn.IsReadOnly`: locking a column closes an editor or dropdown that is open on it, as locking the grid
+  does; the edit could still be committed. Locking or unlocking it repaints the grid, so a Combo cell changes its look
+  at once.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
   `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.

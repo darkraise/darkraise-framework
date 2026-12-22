@@ -347,6 +347,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         var h = contentArea.Height;
         int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
         var colWidths = CalculateColumnWidths(w - reserve);
+        foreach (var column in Columns)
+            column.PaintedIn = this; // Columns is a plain list, so a column learns of its grid here
 
         // Clip painted content (rows, hover/selected fills, scrollbar) to the inner
         // rounded rect so it can't square off the control's rounded corners. This clip spans the
