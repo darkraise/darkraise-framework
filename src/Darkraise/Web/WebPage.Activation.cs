@@ -171,13 +171,24 @@ public sealed partial class WebPage
             RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
-        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOf(element) : element;
+        HtmlElement? owner = element.LocalName is "option" or "optgroup" ? OptionState.SelectOf(element) : element;
         if (owner is null || !_fields.TryGetValue(owner, out FormFieldState? field))
             return;
         // Another type or size can make another kind of field, which keeps what the user chose.
-        if (attribute is "type" or "multiple" or "size" && ReferenceEquals(owner, element))
+        if (
+            ReferenceEquals(owner, element)
+            && (
+                field.IsSelect
+                    ? attribute is not null && field.IsReshaped(attribute)
+                    : attribute is "type" or "multiple" or "size"
+            )
+        )
         {
+            if (field.IsSelect && attribute == "multiple")
+                field.KeepFirst();
             FormFieldState? next = FormFieldState.FromMarkup(element);
+            if (field.IsSelect)
+                page.Styles.CheckedStateChanged(element);
             if (next is not null && next.Kind == field.Kind && !field.IsSelect)
             {
                 field.MarkupChanged(attribute);
@@ -239,14 +250,6 @@ public sealed partial class WebPage
         || attribute.StartsWith("aria-", StringComparison.OrdinalIgnoreCase)
         || attribute.StartsWith("on", StringComparison.OrdinalIgnoreCase)
         || attribute.ToLowerInvariant() is "id" or "class" or "style" or "title" or "name" or "role" or "for" or "tabindex";
-
-    private static HtmlElement? SelectOf(HtmlElement option)
-    {
-        HtmlElement? parent = option.ParentElement;
-        if (parent is { LocalName: "optgroup" })
-            parent = parent.ParentElement;
-        return parent is { LocalName: "select" } ? parent : null;
-    }
 
     // A script set a field's value, choice or checkedness: no event fires, and an open editor shows it.
     private void FieldSetByScript(FormFieldState field)

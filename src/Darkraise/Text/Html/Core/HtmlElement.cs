@@ -25,6 +25,9 @@ public class HtmlElement : HtmlNode
     /// <summary>Whether the parser made it in an <c>svg</c> element's content (or for one), not as an HTML element.</summary>
     internal bool IsSvg { get; set; }
 
+    /// <summary>The web runtime's own marks on this element; the DOM never reads them and a clone has none.</summary>
+    internal byte RuntimeFlags;
+
     // -------------------------------------------------------------------------
     // Identity
     // -------------------------------------------------------------------------
@@ -135,6 +138,7 @@ public class HtmlElement : HtmlNode
         }
         else
         {
+            Observer?.Changing(this);
             var attr = new HtmlAttribute(name, value) { OwnerElement = this };
             _attributes[name] = attr;
             Observer?.AttributeChanged(this, attr.Name, null);
@@ -162,6 +166,7 @@ public class HtmlElement : HtmlNode
 
         if (_attributes.TryGetValue(name, out var attr))
         {
+            Observer?.Changing(this);
             attr.OwnerElement = null;
             _attributes.Remove(name);
             Observer?.AttributeChanged(this, attr.Name, attr.Value);

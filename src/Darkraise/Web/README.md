@@ -185,7 +185,10 @@ Members for fields and lists:
 - A form's controls are found by index, `id` and `name` in `form.elements` and on the form itself, where a name hides the
   form's own member as in browsers; several of one name are a `RadioNodeList`. Any `HTMLCollection` takes an `id` or `name`.
 - A select has `options` (an assigned index, `length`, `add` and `remove` change it), `selectedOptions` and the `Option`
-  constructor; one with `multiple` holds any number of chosen options, and each is painted.
+  constructor; one with `multiple` holds any number of chosen options, and each is painted. Each option keeps its own
+  selectedness and whether a script or the user chose it (`OptionState`), wherever it is moved; the select's state
+  (`FormFieldState`) follows the standard's steps as options come, go and are marked, and shows its first enabled option
+  when a drop-down is left without one.
 - `value` is sanitized by the input's type (HTML §4.10.5.1) when it is read from the markup, set by a script or the type
   changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`). `select()` focuses the field.
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the

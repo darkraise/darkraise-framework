@@ -340,7 +340,7 @@ internal static class ReplacedLayout
     }
 
     // HTML's rules for parsing non-negative integers; the default for a missing, invalid or zero value.
-    private static int SizeAttribute(HtmlElement element, string name, int fallback)
+    internal static int SizeAttribute(HtmlElement element, string name, int fallback)
     {
         string? value = element.GetAttributeValue(name);
         if (value is null)

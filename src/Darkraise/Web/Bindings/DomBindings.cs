@@ -161,6 +161,10 @@ internal sealed partial class DomBindings
 
     public static DomBindings Of(Realm realm) => (DomBindings)realm.Host!;
 
+    // The state of the select an element is or is an option of; null for any other element.
+    private FormFieldState? SelectFieldOf(HtmlElement element) =>
+        OptionState.SelectOf(element) is { } select ? Page.FieldOf(select) : null;
+
     // The wrapper of a node, made the first time and kept on it.
     public JsValue Wrap(HtmlNode? node)
     {
@@ -447,12 +451,24 @@ internal sealed partial class DomBindings
     // a child put in or taken out. The page learns which element's markup changed.
     private sealed class Mutations(DomBindings dom, IHtmlMutationObserver? next) : IHtmlMutationObserver
     {
+        // What a select shows depends on the order its options come and go in, and a range's value on that of its bounds, so
+        // their state is made before the first change.
+        public void Changing(HtmlNode node)
+        {
+            if (node is HtmlElement { LocalName: "select" or "optgroup" or "option" } element)
+                dom.SelectFieldOf(element);
+            else if (node is HtmlElement { LocalName: "input" } input && InputType(input) == "range")
+                dom.Page.FieldOf(input);
+        }
+
         public void ChildInserted(HtmlNode parent, HtmlNode child)
         {
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             dom.TreeChanged(child);
             next?.ChildInserted(parent, child);
             Changed(parent, null);
+            if (IsOptions(parent, child) && dom.SelectFieldOf((HtmlElement)parent) is { } field)
+                OptionsChanged(field, field.OptionsCame((HtmlElement)child));
             bool attached = RootOf(parent) is HtmlDocument;
             foreach (HtmlNode node in Walk(child).Prepend(child))
             {
@@ -476,6 +492,30 @@ internal sealed partial class DomBindings
             dom.GiveIds(ids);
         }
 
+        private static bool IsOptions(HtmlNode parent, HtmlNode child) =>
+            parent is HtmlElement { LocalName: "select" } && child is HtmlElement { LocalName: "option" or "optgroup" }
+            || parent is HtmlElement { LocalName: "optgroup" } && child is HtmlElement { LocalName: "option" };
+
+        private void OptionsChanged(FormFieldState field, bool changed)
+        {
+            if (changed)
+                dom.Page.Styles.CheckedStateChanged(field.Element);
+        }
+
+        // The selected attribute came or went, which counts until a script or the user chose.
+        private void OptionMarked(HtmlElement option, bool selected)
+        {
+            if (OptionState.IsDirty(option))
+                return;
+            if (dom.SelectFieldOf(option) is { } field)
+            {
+                field.SetSelected(option, selected);
+                OptionsChanged(field, true);
+            }
+            else
+                OptionState.Set(option, selected);
+        }
+
         private void MayRun(HtmlNode node)
         {
             if (node is HtmlElement { LocalName: "script" } script && dom.WrapperOf(script) is { IsUnstarted: true })
@@ -492,6 +532,8 @@ internal sealed partial class DomBindings
             next?.ChildRemoved(parent, child);
             dom.Page.ElementRemoved(parent);
             Changed(parent, null);
+            if (IsOptions(parent, child) && dom.SelectFieldOf((HtmlElement)parent) is { } field)
+                OptionsChanged(field, field.OptionsLeft((HtmlElement)child));
             if (RootOf(parent) is not HtmlDocument)
                 ids = null;
             foreach (HtmlNode node in Walk(child).Prepend(child))
@@ -517,6 +559,12 @@ internal sealed partial class DomBindings
             }
             if (name.Equals("src", StringComparison.OrdinalIgnoreCase))
                 MayRun(element);
+            if (
+                element.LocalName == "option"
+                && oldValue is null != value is null
+                && name.Equals("selected", StringComparison.OrdinalIgnoreCase)
+            )
+                OptionMarked(element, value is not null);
             bool attached = RootOf(element) is HtmlDocument;
             if (attached && ids is not null && name.Equals("id", StringComparison.OrdinalIgnoreCase))
             {
@@ -566,9 +614,6 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     // The state of the form field this element is, once a script asked for it.
     public FormFieldState? Field { get; set; }
-
-    // Whether an option is chosen that a script chose or made chosen outside a select, instead of its attribute.
-    public bool? IsChosen { get; set; }
 
     // An output's default value once its value was set apart from it.
     public string? DefaultValue { get; set; }

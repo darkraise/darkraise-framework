@@ -202,7 +202,7 @@ internal sealed partial class DomBindings
             Heap.Allocate(SizeOf(title));
             head.AppendChild(title);
         }
-        ReplaceAll(title, text.Length == 0 ? null : dom.NewText(text));
+        dom.ReplaceAll(title, text.Length == 0 ? null : dom.NewText(text));
         return JsValue.Undefined;
     }
 

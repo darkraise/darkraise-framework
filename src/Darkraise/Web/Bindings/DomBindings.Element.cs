@@ -358,7 +358,7 @@ internal sealed partial class DomBindings
                 string markup = value.IsNull ? "" : Text(realm, value);
                 DomBindings dom = Of(realm);
                 HtmlDocumentFragment parsed = dom.Parse(markup, element);
-                ReplaceAll(element.TemplateContent ?? (HtmlNode)element, parsed.FirstChild is null ? null : parsed);
+                dom.ReplaceAll(element.TemplateContent ?? (HtmlNode)element, parsed.FirstChild is null ? null : parsed);
                 return JsValue.Undefined;
             }
         );

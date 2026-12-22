@@ -192,6 +192,7 @@ internal sealed partial class DomBindings
                     throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "Documents cannot be cloned.");
                 Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
                 HtmlNode clone = node.Clone(deep);
+                clone.SetOwnerDocument(Of(realm).Document);
                 Of(realm).CopyFields(node, clone);
                 Of(realm).CopyUnstarted(node, clone);
                 return Of(realm).Wrap(clone);
@@ -349,15 +350,23 @@ internal sealed partial class DomBindings
     }
 
     // Replaces a node's children with one node, or none.
-    private static void ReplaceAll(HtmlNode parent, HtmlNode? node)
+    private void ReplaceAll(HtmlNode parent, HtmlNode? node)
+    {
+        if (parent is HtmlElement { LocalName: "select" or "optgroup" } list && SelectFieldOf(list) is { } field)
+            field.Empty(() => RemoveAll(parent));
+        else
+            RemoveAll(parent);
+        if (node is not null)
+            parent.AppendChild(node);
+    }
+
+    private static void RemoveAll(HtmlNode parent)
     {
         while (parent.LastChild is { } child)
         {
             Heap.Step();
             parent.RemoveChild(child);
         }
-        if (node is not null)
-            parent.AppendChild(node);
     }
 
     private static long SubtreeSize(HtmlNode node)
@@ -558,7 +567,7 @@ internal sealed partial class DomBindings
                 DomBindings dom = Of(realm);
                 HtmlNode node = dom.NodeOf(arguments, null);
                 dom.CheckInsertion(parent, node, null, "replaceChildren", type);
-                ReplaceAll(parent, node);
+                dom.ReplaceAll(parent, node);
                 return JsValue.Undefined;
             }
         );
