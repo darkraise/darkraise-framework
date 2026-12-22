@@ -108,6 +108,7 @@ would type. A character key in a text field gives false, because its text comes 
 hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
 form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
 layout is hovered with that frame, a button down or not; until then what held content that a script replaced stays hovered.
+The control of a hovered or pressed label is hovered or `:active` with it.
 
 - **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
   `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
@@ -280,7 +281,8 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
 - for the pointer: `pointerover`, `pointerenter`, `pointermove`, `pointerdown`, `pointerup`, `pointerleave`, `pointerout`
   and the mouse events after each, `click`, `dblclick`, `contextmenu` (after the button is up, as on Windows), `wheel`;
   `setPointerCapture` keeps them at one element while a button is down, which hears `gotpointercapture` before the next
-  of them and `lostpointercapture` when it ends;
+  of them and `lostpointercapture` when it ends. In a disabled control only the pointer events come, and an event whose target
+  a listener took out of the document goes to what held it;
 - for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a field clicks its form's submit button, but for a drop-down, which opens,
