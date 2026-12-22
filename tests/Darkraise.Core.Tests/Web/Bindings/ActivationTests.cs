@@ -146,20 +146,39 @@ public sealed class ActivationTests
 
     // The rest of the script then runs on a page that is gone.
     [Fact]
-    public void A_host_may_take_the_page_away_while_a_script_leaves_it()
+    public void A_host_may_take_the_page_away_while_a_script_runs()
     {
         Scripted.Page page = Scripted.Open(Body, "var b = document.getElementById('b');");
         var engine = page.View.Dom!.Engine;
-        page.View.NavigationRequested += (_, _) => page.View.Dispose();
+        page.Host.AlertShown = _ => page.View.Dispose();
         page.View.DispatchKey(new WebKeyEvent("a"));
         var result = engine.Evaluate(
-            "location.href = 'other.html'; b.focus(); b.click(); b.scrollIntoView(); b.style.color = 'red'; localStorage.a = 1; "
+            "alert(0); location.href = 'other.html'; b.focus(); b.click(); b.scrollIntoView(); b.style.color = 'red'; localStorage.a = 1; "
                 + "alert(1); scrollTo(0, 9); location.hash = 'x'; new Image().src = 'a.png'; "
                 + "[getComputedStyle(b).color, b.offsetWidth, b.matches(':focus'), document.execCommand('copy')].join('|')"
         );
         Assert.Null(result.Error);
         Assert.Equal("|0|false|false", result.Value.ToString());
-        Assert.Empty(page.Host.Alerts);
+        Assert.Equal(["0"], page.Host.Alerts);
+    }
+
+    // One tab goes to one address: the last one the script gave, and one gesture is good for one navigation.
+    [Fact]
+    public void A_script_leaves_the_page_once_a_gesture()
+    {
+        using Scripted.Page page = Scripted.Open(Body);
+        var left = new List<string>();
+        page.View.NavigationRequested += (_, request) => left.Add(request.Href);
+        page.View.DispatchKey(new WebKeyEvent("a"));
+        page.Eval("(() => { for (let i = 0; i < 100; i++) location.href = i + '.html'; })()");
+        Assert.Equal(["99.html"], left);
+        page.Eval("location.href = 'again.html'");
+        Assert.Equal(["99.html"], left);
+        page.View.DispatchKey(new WebKeyEvent("a"));
+        page.View.NavigationRequested += (_, _) => page.View.Unload();
+        page.Eval("location.href = 'last.html'");
+        Assert.Equal(["99.html", "last.html"], left);
+        Assert.Null(page.View.Document);
     }
 
     [Fact]

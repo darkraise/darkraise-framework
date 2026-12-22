@@ -213,8 +213,8 @@ public sealed partial class WebPage
             load.Images.Settled = (image, loaded) => Dom.Queue(image, EventInterface.Event, loaded ? "load" : "error");
         }
 
-        // Stops scripts that take too much of the time, then lets go of a page taken away meanwhile and passes on the input
-        // that waited.
+        // Stops scripts that take too much of the time, then lets go of a page taken away meanwhile, leaves it when a script
+        // asked to, and passes on the input that waited.
         private void TaskEnded(TimeSpan now, TimeSpan length, ScriptError? error)
         {
             _pace.Add(now, length, error?.Kind == ScriptErrorKind.Timeout);
@@ -235,6 +235,7 @@ public sealed partial class WebPage
                 _page._closing = null;
                 gone.Close();
             }
+            _page.Leave();
             if (_page._held.Count > 0)
                 _page._host.Post(_page.RunHeld);
         }

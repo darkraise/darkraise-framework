@@ -162,7 +162,8 @@ in scope; an error stands at its element. An attribute of an event outside the D
 `localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
 UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
-other than Escape and the modifiers in the last five seconds. A refused navigation is reported; a fragment of the page
+other than Escape and the modifiers in the last five seconds. The page is left when the script ends, for the last address it
+gave, and that uses the activation up. A refused navigation is reported; a fragment of the page
 needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's
 message box closes, and at most ten are shown until the user acts on the page.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
