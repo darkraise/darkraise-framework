@@ -64,6 +64,7 @@ internal static class BoxStyles
     internal static readonly CssProperty GridColumnEnd = P("grid-column-end");
     internal static readonly CssProperty GridRowStart = P("grid-row-start");
     internal static readonly CssProperty GridRowEnd = P("grid-row-end");
+    internal static readonly CssProperty Appearance = P("appearance");
     internal static readonly CssProperty BorderCollapse = P("border-collapse");
     internal static readonly CssProperty BorderSpacing = P("border-spacing");
     internal static readonly CssProperty CaptionSide = P("caption-side");

@@ -807,7 +807,7 @@ internal static class TableLayout
     }
 
     // Moves a laid-out box's content down: its lines and inline-level boxes, or its block-level children.
-    private static void ShiftContent(LayoutBox box, float dy)
+    internal static void ShiftContent(LayoutBox box, float dy)
     {
         if (!box.ChildrenInline)
         {

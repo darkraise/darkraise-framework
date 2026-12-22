@@ -98,6 +98,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A replaced element or form field: sized by its natural size and CSS, with no children.
     internal ReplacedKind Replaced { get; init; }
 
+    // A button or a button input: its content is centred in its height.
+    internal bool IsButton { get; init; }
+
+    // A form control: as a block too, an auto width is that of its content.
+    internal bool FitsContent => IsButton || Element is { LocalName: "input" };
+
     // position: absolute or fixed: out of flow, placed once the flow is laid out (Positioning).
     internal bool IsOutOfFlow { get; set; }
 
