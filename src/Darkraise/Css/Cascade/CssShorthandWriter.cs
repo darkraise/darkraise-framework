@@ -94,6 +94,8 @@ internal sealed class CssShorthandWriter
                 return GridTemplate();
             case "grid":
                 return Grid();
+            case "all":
+                return "";
             default:
                 return Text(0) == Text(1) ? Text(0) : $"{Text(0)} {Text(1)}";
         }

@@ -287,6 +287,8 @@ internal static class StyleComputer
         }
         if (parsed is null)
             return CssKeyword.Of("unset");
+        if (id < parsed.Values.Count && parsed.Values[id].Property.Id == id)
+            return parsed.Values[id].Value;
         foreach (CssPropertyValue value in parsed.Values)
             if (value.Property.Id == id)
                 return value.Value;

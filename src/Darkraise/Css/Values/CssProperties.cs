@@ -421,6 +421,9 @@ internal static class CssProperties
             S.Animation
         );
 
+        // It takes the keywords every property takes, and no value of its own.
+        Shorthand("all", [.. LonghandList.Select(longhand => longhand.Name)], _ => null);
+
         foreach (string name in WebkitAliases)
             A("-webkit-" + name, name);
     }

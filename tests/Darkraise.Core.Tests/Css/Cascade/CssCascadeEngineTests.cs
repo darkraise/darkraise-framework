@@ -47,6 +47,25 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
     }
 
+    // As Chrome 150 computes them.
+    [Theory]
+    [InlineData("all: unset", "inline|0px|none|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: initial", "inline|0px|none|none|start|rgb(0, 0, 0)|1px|auto")]
+    [InlineData("all: inherit", "block|5px|solid|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: revert", "inline-block|1px|outset|auto|center|rgb(0, 0, 0)|1px|default")]
+    [InlineData("all: var(--unset); color: red", "inline|0px|none|none|right|rgb(255, 0, 0)|1px|help")]
+    [InlineData("color: red; all: unset", "inline|0px|none|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: 3px", "inline-block|7px|outset|auto|center|rgb(0, 128, 0)|1px|default")]
+    public void All_sets_every_property_but_the_custom_ones(string declarations, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>div { color: rgb(9, 9, 9); padding: 5px; border: 2px solid; text-align: right; cursor: help; --unset: unset; --kept: 1px }"
+                + $"button {{ padding: 7px; color: green }}</style><div><button id=x style='{declarations}'>"
+        );
+        string[] names = ["display", "padding-top", "border-top-style", "appearance", "text-align", "color", "--kept", "cursor"];
+        Assert.Equal(expected, string.Join('|', names.Select(name => Value(engine, document, "x", name).Trim())));
+    }
+
     [Theory]
     [InlineData("overflow-x: auto", "auto auto")]
     [InlineData("overflow-y: hidden", "auto hidden")]

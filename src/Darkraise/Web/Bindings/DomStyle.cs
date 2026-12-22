@@ -265,12 +265,9 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
                 && Array.TrueForAll(longhands, entry => entry.Shared == shared)
                 ? shared.Text
                 : "";
-        return CssShorthandWriter.Write(
-            shorthand,
-            longhand => Array.Find(longhands, e => e.Property == longhand)!.Value!,
-            null,
-            TextMeter()
-        );
+        // The writer asks for each longhand once, in the shorthand's order, which is theirs.
+        int next = 0;
+        return CssShorthandWriter.Write(shorthand, _ => longhands[next++].Value!, null, TextMeter());
     }
 
     public override void Set(string name, string text, bool important)
@@ -385,6 +382,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         {
             if (!shorthand.Longhands.All(longhand => longhands.ContainsKey(longhand) && !written.Contains(longhand)))
                 continue;
+            Heap.Step(shorthand.Longhands.Count);
             string value = TextOf(shorthand, [.. shorthand.Longhands.Select(longhand => longhands[longhand])]);
             if (value.Length == 0)
                 continue;
