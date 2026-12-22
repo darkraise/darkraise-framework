@@ -259,10 +259,12 @@ source under its own budgets (`seeds/jxl.jxl`).
 ## The script target
 
 `js-parse` reads the input as UTF-8 and parses it as a classic script under the default `ScriptLimits`, resolves its
-scopes, then visits every node of the tree. A malformed or over-deep script is returned as a `ScriptError`, so any
+scopes, then visits every node of the tree. An input whose first character is U+0001, U+0002 or U+0003 goes to a
+`ScriptEngine` with small limits instead, as a regular expression that is made and run (its flags, a line break, its
+pattern), a `JSON.parse` or a `Date.parse`. A malformed or over-deep script is returned as a `ScriptError`, so any
 exception is a finding. `seeds/` holds a review page's script, templates and regular expressions, patterns and classes,
-malformed input, and parentheses nested past the cap; `JsParseTargetTests` passes them and the peak inputs through the
-oracle. `corpus/` starts with the four seeds below the cap, which the replay theory runs on every push.
+malformed input, parentheses nested past the cap, and one input for each of the other three parsers; `JsParseTargetTests` passes them and the peak inputs through the
+oracle. `corpus/` starts with the seven seeds below the cap, which the replay theory runs on every push.
 
 ## Running a campaign
 

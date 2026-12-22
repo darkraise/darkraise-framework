@@ -41,7 +41,7 @@ public sealed class JsParseTargetTests
 
     // The densest inputs within the 1 MiB cap: a node every two bytes (statements, array elements, template parts,
     // object properties, declarations), a scope per four bytes (blocks), and a string, template, comment and regular
-    // expression that never end.
+    // expression that never end. Then the parsers an engine runs: patterns, JSON and dates.
     [Theory]
     [InlineData("", "a;")]
     [InlineData("[", "1,")]
@@ -54,6 +54,11 @@ public sealed class JsParseTargetTests
     [InlineData("`", "x")]
     [InlineData("/*", "x")]
     [InlineData("a=/", "x")]
+    [InlineData("\u0001\n", "(")]
+    [InlineData("\u0001g\n", "(a*)*")]
+    [InlineData("\u0002", "[")]
+    [InlineData("\u0002[", "1,")]
+    [InlineData("\u0003", "1 ")]
     public void The_peak_inputs_pass_within_the_heap_ceiling(string prefix, string unit)
     {
         var source = new StringBuilder(prefix);
