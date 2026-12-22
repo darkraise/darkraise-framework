@@ -337,6 +337,8 @@ missing dependency adds it here and to the design's §4 table, recomputes the wa
 change as a ruling (`tools/tests/test_media_epic_dependencies.py` holds the two tables equal). "Engine on managed
 codecs" covers the codecs merged by M5; AVIF, HEIC, JPEG XL, DNG and vendor raw each add their format to the engine
 in their own epic.
+The JPEG XL codec epic is built in two parts (owner, 2026-12-16): decode, with JPEG rebuilding from `jbrd`, in
+wave A, and encode, with lossless JPEG recompression, in wave B (`docs/dforge/plans/2026-12-16-portable-media-stack.md`).
 
 ## 9. Milestones
 
