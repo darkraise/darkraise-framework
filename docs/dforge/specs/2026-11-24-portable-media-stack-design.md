@@ -184,6 +184,8 @@ Every requirement belongs to exactly one epic (§8).
 
 ### Release
 - **R57** Each feature milestone ships as a tagged nuget.org release and darkcloud moves to it with green suites.
+  Ruled by the owner on 2026-12-22: the media stack is a module of the framework, so it ships in one tagged release
+  at the end (M14); the versions §9 names per milestone are not tagged (programme plan, decision 9).
 
 ### NativeAOT
 - **R58** A NativeAOT-published test app exercises every module and passes in CI on linux-x64, linux-arm64, win-x64
@@ -337,6 +339,8 @@ missing dependency adds it here and to the design's §4 table, recomputes the wa
 change as a ruling (`tools/tests/test_media_epic_dependencies.py` holds the two tables equal). "Engine on managed
 codecs" covers the codecs merged by M5; AVIF, HEIC, JPEG XL, DNG and vendor raw each add their format to the engine
 in their own epic.
+The JPEG XL codec epic is built in two parts (owner, 2026-12-16): decode, with JPEG rebuilding from `jbrd`, in
+wave A, and encode, with lossless JPEG recompression, in wave B (`docs/dforge/plans/2026-12-16-portable-media-stack.md`).
 
 ## 9. Milestones
 
@@ -358,8 +362,9 @@ in their own epic.
 | M13 | Hardening | every R3 campaign complete; R4 budget met or each miss ruled by the owner; notices audited; documentation complete |
 | M14 | Release | final tagged release; darkcloud on it with every listed dependency removed and its suites green; changelog and handover |
 
-Epics of different milestones may run in parallel tracks; a milestone closes only in order, through
-dforge:closing-a-milestone.
+Epics of different milestones may run in parallel tracks. A milestone closes when its own epics are merged, in the
+order the programme plan `docs/dforge/plans/2026-12-16-portable-media-stack.md` sets (its D3 and D5), with one
+`dforge:verifying` pass and one review; its darkcloud rows are deferred by the 2026-12-14 rescope.
 
 ## 10. Risks
 
