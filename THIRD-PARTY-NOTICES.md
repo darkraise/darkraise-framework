@@ -1505,3 +1505,45 @@ The nightly set `hevc-jctvc` commits no stream. Its cases are the HEVC_v1 confor
 ITU-T H.265.1, an electronic attachment of the Recommendation published under ITU's notice "All rights reserved. No
 part of this publication may be reproduced, by any means whatsoever, without the prior written permission of ITU".
 `cases.json` pins each zip by URL and SHA-256, and the nightly run fetches it from ITU and cuts it again.
+
+## Project Wycheproof
+
+`x25519.json`, `ed25519.json`, `chacha20-poly1305.json` and `mlkem768-wycheproof.json` of
+`tests/assets/verification/remote-vectors` (written by `tools/remote/vectors.py`) hold the cases of seven files of
+`testvectors_v1` of [Project Wycheproof](https://github.com/C2SP/wycheproof) at commit
+`cb2308fa39a7451e03405ef4796d62dc9924d82d`; each one's `origin` names its originals and their SHA-256. They were changed
+on 2026-12-22: the fields that no test reads, such as comments, notes and further encodings of a key, are left out, and
+some fields are renamed.
+
+Copyright 2016-2026 The Wycheproof Authors. Licensed under the Apache License, Version 2.0
+(`tests/assets/verification/remote-vectors/licences/apache-2.0.txt`).
+
+## NIST ACVP server vectors
+
+`mlkem768-acvp.json` of `tests/assets/verification/remote-vectors` (written by `tools/remote/vectors.py`) holds the
+ML-KEM-768 cases of the FIPS 203 key generation, encapsulation and decapsulation vectors of the
+[ACVP server](https://github.com/usnistgov/ACVP-Server) at commit `c719d09ba78c58c8a2083f0967c23fafb2e088bc`; its
+`origin` names the originals and their SHA-256. The source is the National Institute of Standards and Technology. The
+vectors were changed on 2026-12-22: the cases of the other parameter sets and the fields that no test reads are left
+out, `testPassed` is renamed `passed`, and the hex is in lower case. NIST's notice:
+
+> NIST-developed software is provided by NIST as a public service. You may use, copy, and distribute copies of the
+> software in any medium, provided that you keep intact this entire notice. You may improve, modify, and create
+> derivative works of the software or any portion of the software, and you may copy and distribute such modifications
+> or works. Modified works should carry a notice stating that you changed the software and should note the date and
+> nature of any such change. Please explicitly acknowledge the National Institute of Standards and Technology as the
+> source of the software.
+>
+> NIST-developed software is expressly provided "AS IS." NIST MAKES NO WARRANTY OF ANY KIND, EXPRESS, IMPLIED, IN
+> FACT, OR ARISING BY OPERATION OF LAW, INCLUDING, WITHOUT LIMITATION, THE IMPLIED WARRANTY OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND DATA ACCURACY. NIST NEITHER REPRESENTS NOR WARRANTS THAT THE
+> OPERATION OF THE SOFTWARE WILL BE UNINTERRUPTED OR ERROR-FREE, OR THAT ANY DEFECTS WILL BE CORRECTED. NIST DOES NOT
+> WARRANT OR MAKE ANY REPRESENTATIONS REGARDING THE USE OF THE SOFTWARE OR THE RESULTS THEREOF, INCLUDING BUT NOT
+> LIMITED TO THE CORRECTNESS, ACCURACY, RELIABILITY, OR USEFULNESS OF THE SOFTWARE.
+>
+> You are solely responsible for determining the appropriateness of using and distributing the software and you assume
+> all risks associated with its use, including but not limited to the risks and costs of program errors, compliance
+> with applicable laws, damage to or loss of data, programs or equipment, and the unavailability or interruption of
+> operation. This software is not intended to be used in any situation where a failure could cause risk of injury or
+> damage to property. The software developed by NIST employees is not subject to copyright protection within the
+> United States.

@@ -1727,6 +1727,19 @@
       "gate": "commit",
       "provenance": "written for the webview programme: the corpus pages by hand (dense-2000.html and report-worst.html generated once), the blind pages by agents given only an ordinary request; images drawn by tools/webview/make_assets.py (Pillow 12.3.0, a Display P3 profile written from the published primaries) and WebBox.ttf by tools/webview/make_box_font.py (fontTools 4.69.1); no outside file",
       "passCriteriaRef": "webview/README.md"
+    },
+    {
+      "id": "verification.remote-vectors",
+      "kind": "golden",
+      "requirementIds": [
+        "remote R9"
+      ],
+      "owningDoc": "remote-vectors/README.md",
+      "pathGlob": "remote-vectors/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "tools/remote/vectors.py: the cases of Project Wycheproof's X25519, Ed25519, ChaCha20-Poly1305 and ML-KEM-768 files at commit cb2308fa39a7451e03405ef4796d62dc9924d82d (Apache-2.0) and the ML-KEM-768 cases of NIST's ACVP server at commit c719d09ba78c58c8a2083f0967c23fafb2e088bc (NIST-Software); the script pins each original and each extract by SHA-256",
+      "passCriteriaRef": "every case gives its values or is refused as its result says (the kernel tests of tests/Darkraise.Core.Tests/Remote/Cryptography)"
     }
   ]
 }
