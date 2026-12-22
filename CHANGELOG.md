@@ -1251,6 +1251,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WindowInput.SendKeys` and `SendText`: keys or text that close their window throw `WindowInputFailure.Destroyed`
   instead of `KeysNotTaken` or `NotResponding`, and a window whose thread has ended no longer counts as one whose
   modifier keys could not be put back.
+- `Clipboard.Copy` and `Clipboard.Paste` leave the clipboard alone while `AutomationSettings.RefuseRealInput` is in
+  force. They cleared or replaced it before their keys were refused, and never put the old text back.
 - `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
   document instead of one tagged with a profile no document may have.
 - `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,

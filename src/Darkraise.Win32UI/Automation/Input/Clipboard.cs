@@ -94,6 +94,8 @@ public static class Clipboard
     /// </summary>
     public static string Copy(bool cut = false)
     {
+        // Before the clipboard is touched: refused keys would leave it cleared, and the saved text would never return.
+        InputSink.ThrowIfRefused();
         var opts = AutomationSettings.Keyboard;
         string? saved = opts.RestoreClipboard ? GetText() : null;
 
@@ -118,6 +120,7 @@ public static class Clipboard
     /// </summary>
     public static void Paste(string text)
     {
+        InputSink.ThrowIfRefused();
         var opts = AutomationSettings.Keyboard;
         string? saved = opts.RestoreClipboard ? GetText() : null;
 
