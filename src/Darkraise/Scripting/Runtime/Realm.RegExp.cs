@@ -840,12 +840,14 @@ internal sealed class RegExpProgram : HeapItem
     private const int Buckets = 32;
     private const int FixedBytes = Heap.ObjectBytes + 2 * (Heap.HeaderBytes + 8 * (Buckets + 1));
 
-    // A match's backtracking positions, kept by the regular expression for its next match, estimated for each
-    // character of the text; with capture groups each step also records positions, and the match keeps every capture
-    // of a repeated group (.NET measured 83 to 115 bytes a character on a first match, 11 on the next).
+    // What one match can hold, estimated for each character of the text and reserved before it starts: the
+    // backtracking positions, which the regular expression keeps for its next match, and for each capture group the
+    // positions it records, at most once for each character an iteration spans, lookarounds included (.NET measured 43
+    // to 79 bytes a character for each group on a first match, from one group to 500). After a match, the captures it
+    // leaves are charged as garbage (measured 11 bytes a character for each group).
     private const int BacktrackBytesPerCharacter = 16;
-    private const int CaptureBacktrackBytesPerCharacter = 48;
-    private const int CaptureBytesPerCharacter = 16;
+    private const int GroupBytesPerCharacter = 48;
+    private const int CaptureBytesPerCharacter = 12;
 
     private readonly Matcher?[] _search = new Matcher?[Buckets + 1];
     private readonly Matcher?[] _sticky = new Matcher?[Buckets + 1];
@@ -865,7 +867,7 @@ internal sealed class RegExpProgram : HeapItem
     }
 
     /// <summary>One built regular expression and the memory it keeps.</summary>
-    internal sealed class Matcher(Regex regex, long bytes, int backtrackBytesPerCharacter)
+    internal sealed class Matcher(Regex regex, long bytes, long bytesPerCharacter)
     {
         public Regex Regex { get; } = regex;
 
@@ -874,11 +876,11 @@ internal sealed class RegExpProgram : HeapItem
 
         private long _backtrackBytes;
 
-        // Charges what matching a text this long can add to what the regular expression keeps; a later match of a text
-        // no longer adds nothing, so a global search is charged once.
+        // Charges what matching a text this long can hold, before .NET allocates it; a later match of a text no longer
+        // adds nothing, so a global search is charged once.
         public void Reserve(int textLength)
         {
-            long bytes = (long)backtrackBytesPerCharacter * textLength;
+            long bytes = bytesPerCharacter * textLength;
             if (bytes <= _backtrackBytes)
                 return;
             Heap.Allocate(bytes - _backtrackBytes);
@@ -893,8 +895,8 @@ internal sealed class RegExpProgram : HeapItem
 
     public int GroupCount { get; }
 
-    // What a match's captures took, charged once it is known.
-    public long CaptureBytes(Match match) => GroupCount > 0 ? (long)CaptureBytesPerCharacter * match.Length : 0;
+    // What a match's captures left, within what was reserved before it.
+    public long CaptureBytes(Match match) => (long)CaptureBytesPerCharacter * GroupCount * match.Length;
 
     public IReadOnlyList<string?> Names { get; }
 
@@ -965,7 +967,7 @@ internal sealed class RegExpProgram : HeapItem
         return cache[bucket] ??= new Matcher(
             Build(timeout, sticky),
             BuildBytes(sticky),
-            GroupCount > 0 ? CaptureBacktrackBytesPerCharacter : BacktrackBytesPerCharacter
+            BacktrackBytesPerCharacter + (long)GroupBytesPerCharacter * GroupCount
         );
     }
 

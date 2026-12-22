@@ -139,10 +139,10 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   deadline does. Patterns nest at most 256 groups deep and hold at most 65,536 characters (1 Mi once
   translated, checked as the translation is made). The 64 most recent patterns are kept translated. A pattern's
   translation and built `Regex`es (64 bytes a character each) are counted as its task makes them and held by its
-  `RegExpProgram`, which the RegExp and the realm's cache keep. A match charges .NET's backtracking memory before it
-  starts, 16 bytes a character of the text (48 with capture groups), once for the largest text each `Regex` has
-  matched, since .NET keeps it for the next match; and after it, 16 bytes a character of a match with captures, which
-  .NET records for each repetition.
+  `RegExpProgram`, which the RegExp and the realm's cache keep. A match reserves what it can hold before it
+  starts, 16 bytes a character of the text plus 48 for each capture group (which .NET records at each repetition),
+  once for the largest text each `Regex` has matched, since .NET keeps its backtracking memory for the next match; after
+  it, the captures it leaves are charged at 12 bytes a character of the match for each group.
 - Promise jobs run as one task: `RunMicrotasks` is held to `TaskTimeout`, and an `await` loop that never ends is ended
   there.
 - A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that

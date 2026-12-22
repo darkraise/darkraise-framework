@@ -94,6 +94,7 @@ public sealed class ScriptMemoryTests
     [InlineData("for (let i = 0; ; i++) new RegExp('a' + i);")]
     [InlineData("var s = 'ab'; for (let i = 0; i < 18; i++) s += s; /(a|b)*$/.test(s);")]
     [InlineData("var s = 'ab'; for (let i = 0; i < 18; i++) s += s; /(?:a|ab)*$/.test(s);")]
+    [InlineData("var s = 'a'.repeat(1 << 14); new RegExp('(?:' + '(?=(a))'.repeat(500) + 'a)*').test(s);")]
     [InlineData("for (;;) (1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' });")]
     public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
     {
