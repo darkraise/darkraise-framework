@@ -25,6 +25,9 @@ public class HtmlElement : HtmlNode
     /// <summary>Whether the parser made it in an <c>svg</c> element's content (or for one), not as an HTML element.</summary>
     internal bool IsSvg { get; set; }
 
+    /// <summary>Whether the parser made it in a <c>math</c> element's content (or for one), not as an HTML element.</summary>
+    internal bool IsMathMl { get; set; }
+
     // -------------------------------------------------------------------------
     // Identity
     // -------------------------------------------------------------------------
@@ -445,7 +448,7 @@ public class HtmlElement : HtmlNode
 
     private HtmlElement CloneShallow()
     {
-        var clone = new HtmlElement(LocalName) { IsSvg = IsSvg };
+        var clone = new HtmlElement(LocalName) { IsSvg = IsSvg, IsMathMl = IsMathMl };
         foreach (var attr in _attributes.Values)
         {
             clone.SetAttribute(attr.Name, attr.Value);

@@ -70,6 +70,7 @@ public sealed partial class ElementMemberTests
     [InlineData("m.innerHTML", "<p id=\"p\" title=\"t\">a &amp; b<br>c</p><!--note-->")]
     [InlineData("(p.innerHTML = '<b>x</b>&lt;y', p.childNodes.length + p.textContent)", "2x<y")]
     [InlineData("(p.innerHTML = null, p.childNodes.length)", "0")]
+    [InlineData("(p.innerHTML = '<svg><col>a<g/></svg><hr>b', p.innerHTML)", "<svg><col>a<g></g></col></svg><hr>b")]
     [InlineData(
         "(m.innerHTML = '<script>window.ran = 1<\\/script><i>1</i>', String(window.ran) + m.children.length)",
         "undefined2"

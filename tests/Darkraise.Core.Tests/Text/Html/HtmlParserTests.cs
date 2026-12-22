@@ -123,7 +123,7 @@ public sealed class HtmlParserTests
 
         if (html.StartsWith("<!--", StringComparison.Ordinal))
         {
-            var comment = Assert.IsType<HtmlComment>(root.ChildNodes.First());
+            var comment = Assert.IsType<HtmlComment>(doc.ChildNodes.First());
             Assert.Equal(" c ", comment.Data);
         }
 
@@ -286,7 +286,7 @@ public sealed class HtmlParserTests
     [InlineData("wbr")]
     public void Parse_VoidElement_IsMarkedAsVoidElement(string tagName)
     {
-        var html = $"<html><body><{tagName}></body></html>";
+        var html = $"<html><body><table><{tagName}></table></body></html>";
 
         var doc = HtmlParser.Parse(html);
         var element = (doc.GetElementsByTagName(tagName).Count > 0 ? doc.GetElementsByTagName(tagName)[0] : null);

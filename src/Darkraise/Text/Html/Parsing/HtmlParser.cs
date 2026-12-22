@@ -47,7 +47,9 @@ public sealed class HtmlParser
     /// <summary>
     /// Parses an HTML string and returns the resulting document.
     /// </summary>
-    /// <param name="html">The raw HTML markup to parse.  Must not be <see langword="null"/>.</param>
+    /// <param name="html">
+    /// The raw HTML markup to parse, without the byte order mark it may start with.  Must not be <see langword="null"/>.
+    /// </param>
     /// <param name="options">
     /// Parser configuration, or <see langword="null"/> to use <see cref="DefaultOptions"/>.
     /// </param>
@@ -63,7 +65,7 @@ public sealed class HtmlParser
             return new HtmlDocument();
         }
 
-        return ParseCore(html, options ?? DefaultOptions, CancellationToken.None);
+        return ParseCore(WithoutMark(html), options ?? DefaultOptions, CancellationToken.None);
     }
 
     /// <summary>
@@ -74,7 +76,7 @@ public sealed class HtmlParser
     internal static HtmlDocument Parse(string html, HtmlParserOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(html);
-        return ParseCore(html, options ?? DefaultOptions, cancellationToken);
+        return ParseCore(WithoutMark(html), options ?? DefaultOptions, cancellationToken);
     }
 
     // -------------------------------------------------------------------------
@@ -328,12 +330,13 @@ public sealed class HtmlParser
     // Stream reading with encoding detection
     // -------------------------------------------------------------------------
 
+    private static string WithoutMark(string html) => html.StartsWith('\uFEFF') ? html[1..] : html;
+
     private static string ReadStream(Stream stream, Encoding? explicitEncoding, HtmlParserOptions options)
     {
         // Buffer the entire stream so that we can sniff the BOM and the meta charset.
         var bytes = ReadAllBytes(stream);
-        var encoding = ResolveEncoding(bytes, explicitEncoding, options);
-        return encoding.GetString(bytes);
+        return Decode(bytes, explicitEncoding, options);
     }
 
     private static async Task<string> ReadStreamAsync(
@@ -344,8 +347,14 @@ public sealed class HtmlParser
     )
     {
         var bytes = await ReadAllBytesAsync(stream, cancellationToken).ConfigureAwait(false);
-        var encoding = ResolveEncoding(bytes, explicitEncoding, options);
-        return encoding.GetString(bytes);
+        return Decode(bytes, explicitEncoding, options);
+    }
+
+    private static string Decode(byte[] bytes, Encoding? explicitEncoding, HtmlParserOptions options)
+    {
+        var (markEncoding, markLength) = DetectMark(bytes);
+        var encoding = ResolveEncoding(bytes, explicitEncoding, markEncoding, options);
+        return encoding.GetString(bytes, markLength, bytes.Length - markLength);
     }
 
     // -------------------------------------------------------------------------
@@ -355,7 +364,12 @@ public sealed class HtmlParser
     /// <summary>
     /// Determines the effective <see cref="Encoding"/> to use for the given raw byte content.
     /// </summary>
-    private static Encoding ResolveEncoding(byte[] bytes, Encoding? explicitEncoding, HtmlParserOptions options)
+    private static Encoding ResolveEncoding(
+        byte[] bytes,
+        Encoding? explicitEncoding,
+        Encoding? markEncoding,
+        HtmlParserOptions options
+    )
     {
         // 1. Explicit encoding takes priority.
         if (explicitEncoding is not null)
@@ -363,11 +377,10 @@ public sealed class HtmlParser
             return explicitEncoding;
         }
 
-        // 2. BOM detection.
-        var bomEncoding = DetectBomEncoding(bytes);
-        if (bomEncoding is not null)
+        // 2. The byte order mark's encoding.
+        if (markEncoding is not null)
         {
-            return bomEncoding;
+            return markEncoding;
         }
 
         // 3. Meta charset sniff (scan at most the first 1 024 bytes decoded as Latin-1 to
@@ -391,38 +404,19 @@ public sealed class HtmlParser
     }
 
     /// <summary>
-    /// Detects a Byte Order Mark at the start of <paramref name="bytes"/> and returns the
-    /// corresponding encoding, or <see langword="null"/> when no BOM is present.
+    /// Detects a Byte Order Mark at the start of <paramref name="bytes"/>: its encoding and its length, or
+    /// <see langword="null"/> and 0 when no BOM is present.
     /// </summary>
-    private static Encoding? DetectBomEncoding(byte[] bytes)
-    {
-        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+    private static (Encoding? Encoding, int Length) DetectMark(ReadOnlySpan<byte> bytes) =>
+        bytes switch
         {
-            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
-        }
-
-        if (bytes.Length >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF)
-        {
-            return Encoding.GetEncoding("utf-32BE");
-        }
-
-        if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
-        {
-            return Encoding.UTF32;
-        }
-
-        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-        {
-            return Encoding.BigEndianUnicode;
-        }
-
-        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-        {
-            return Encoding.Unicode;
-        }
-
-        return null;
-    }
+            [0xEF, 0xBB, 0xBF, ..] => (Encoding.UTF8, 3),
+            [0x00, 0x00, 0xFE, 0xFF, ..] => (Encoding.GetEncoding("utf-32BE"), 4),
+            [0xFF, 0xFE, 0x00, 0x00, ..] => (Encoding.UTF32, 4),
+            [0xFE, 0xFF, ..] => (Encoding.BigEndianUnicode, 2),
+            [0xFF, 0xFE, ..] => (Encoding.Unicode, 2),
+            _ => (null, 0),
+        };
 
     /// <summary>
     /// Searches the first portion of the HTML text for a <c>&lt;meta charset&gt;</c> or

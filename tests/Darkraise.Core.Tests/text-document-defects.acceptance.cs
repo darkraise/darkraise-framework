@@ -699,7 +699,7 @@ public sealed class TextDocumentDefectsAcceptanceHtmlTests
         Assert.Contains("href=\"?q=x&amp;lang=en&amp;copy=1&amp;z=2\"", anchor.OuterHtml, StringComparison.Ordinal);
 
         Assert.Equal("&lang=en", HtmlParser.Parse("<p>&lang=en</p>").Body!.InnerText);
-        Assert.Equal("&copyright", HtmlParser.Parse("<p>&copyright</p>").Body!.InnerText);
+        Assert.Equal("©right", HtmlParser.Parse("<p>&copyright</p>").Body!.InnerText);
         Assert.Equal("© 2026", HtmlParser.Parse("<p>&copy 2026</p>").Body!.InnerText);
         var lang = HtmlParser.Parse("<p>&lang;</p>").Body!.InnerText;
         TextDocumentDefectsSupport.Check(lang.Length == 1 && lang != "&lang;", $"&lang; decoded to {lang}");

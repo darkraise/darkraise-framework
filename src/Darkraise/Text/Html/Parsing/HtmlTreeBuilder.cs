@@ -81,7 +81,6 @@ internal sealed class HtmlTreeBuilder
         "h6",
         "header",
         "hgroup",
-        "hr",
         "listing",
         "main",
         "menu",
@@ -89,10 +88,62 @@ internal sealed class HtmlTreeBuilder
         "ol",
         "p",
         "pre",
+        "search",
         "section",
         "summary",
         "table",
         "ul",
+    };
+
+    /// <summary>
+    /// The start tags that end foreign content (§13.2.6.5): they never name an element of SVG or MathML.
+    /// </summary>
+    private static readonly HashSet<string> ForeignBreakoutTags = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "b",
+        "big",
+        "blockquote",
+        "body",
+        "br",
+        "center",
+        "code",
+        "dd",
+        "div",
+        "dl",
+        "dt",
+        "em",
+        "embed",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "head",
+        "hr",
+        "i",
+        "img",
+        "li",
+        "listing",
+        "menu",
+        "meta",
+        "nobr",
+        "ol",
+        "p",
+        "pre",
+        "ruby",
+        "s",
+        "small",
+        "span",
+        "strong",
+        "strike",
+        "sub",
+        "sup",
+        "table",
+        "tt",
+        "u",
+        "ul",
+        "var",
     };
 
     /// <summary>
@@ -217,6 +268,9 @@ internal sealed class HtmlTreeBuilder
 
     /// <summary>Cached reference to the &lt;head&gt; element once it has been inserted.</summary>
     private HtmlElement? _headElement;
+
+    // The form that is open, outside any template: another form's start tag is ignored until its end tag (§13.2.4.4).
+    private HtmlElement? _formElement;
 
     // The element a fragment is parsed for; null for a document.
     private HtmlElement? _context;
@@ -395,9 +449,10 @@ internal sealed class HtmlTreeBuilder
             // their own first.
             _context = NewElement(contextElement.LocalName);
             _context.IsSvg = contextElement.IsSvg;
+            _context.IsMathMl = contextElement.IsMathMl;
             bodyEl.AppendChild(_context);
+            _formElement = NearestForm(contextElement);
             root = _document.CreateElement("html");
-            root.IsSvg = HoldsSvg(contextElement);
             _openElements.Add(root);
             if (_context.LocalName == "template")
             {
@@ -440,6 +495,19 @@ internal sealed class HtmlTreeBuilder
         return _document;
     }
 
+    private static HtmlElement? NearestForm(HtmlElement element)
+    {
+        for (HtmlNode? node = element; node is not null; node = node._parentNode)
+        {
+            if (node is HtmlElement candidate && HtmlName(candidate) == "form")
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     // =========================================================================
     // State reset
     // =========================================================================
@@ -453,6 +521,7 @@ internal sealed class HtmlTreeBuilder
         _mode = InsertionMode.Initial;
         _originalMode = InsertionMode.Initial;
         _headElement = null;
+        _formElement = null;
         _context = null;
         _dropsLineFeed = false;
         _fosterParentingEnabled = false;
@@ -485,6 +554,18 @@ internal sealed class HtmlTreeBuilder
     }
 
     private void DispatchToken(HtmlToken token)
+    {
+        if (IsForForeignContent(token))
+        {
+            ProcessInForeignContent(token);
+        }
+        else
+        {
+            DispatchByMode(token);
+        }
+    }
+
+    private void DispatchByMode(HtmlToken token)
     {
         switch (_mode)
         {
@@ -562,6 +643,112 @@ internal sealed class HtmlTreeBuilder
     }
 
     // =========================================================================
+    // Foreign content: SVG and MathML (§13.2.6.5)
+    // =========================================================================
+
+    // The current node, or the context element of a fragment while nothing in it is open.
+    private HtmlElement? AdjustedCurrentNode => _openElements.Count == 1 && _context is not null ? _context : CurrentNode;
+
+    private bool IsForForeignContent(HtmlToken token)
+    {
+        if (AdjustedCurrentNode is not { } node || !IsForeign(node) || token.Type == TokenType.EndOfFile)
+        {
+            return false;
+        }
+
+        if (token is TextToken or StartTagToken && IsHtmlIntegrationPoint(node))
+        {
+            return false;
+        }
+
+        return token switch
+        {
+            TextToken => !IsMathMlTextIntegrationPoint(node),
+            StartTagToken { TagName: "mglyph" or "malignmark" } => true,
+            StartTagToken { TagName: "svg" } when node is { IsMathMl: true, LocalName: "annotation-xml" } => false,
+            StartTagToken => !IsMathMlTextIntegrationPoint(node),
+            _ => true,
+        };
+    }
+
+    private void ProcessInForeignContent(HtmlToken token)
+    {
+        switch (token)
+        {
+            case TextToken text:
+                AppendText(text.Text, text);
+                return;
+
+            case CommentToken comment:
+                InsertComment(comment);
+                return;
+
+            case StartTagToken start when EndsForeignContent(start):
+            case EndTagToken { TagName: "br" or "p" }:
+                while (
+                    CurrentNode is { } open
+                    && IsForeign(open)
+                    && !IsHtmlIntegrationPoint(open)
+                    && !IsMathMlTextIntegrationPoint(open)
+                )
+                {
+                    PopCurrentElement();
+                }
+
+                DispatchByMode(token);
+                return;
+
+            case StartTagToken start:
+                InsertForeignElement(start, AdjustedCurrentNode!.IsSvg);
+                return;
+
+            case EndTagToken end:
+                CloseForeignElement(end);
+                return;
+        }
+    }
+
+    private static bool EndsForeignContent(StartTagToken tag) =>
+        ForeignBreakoutTags.Contains(tag.TagName)
+        || tag.TagName == "font"
+            && (tag.Attributes.ContainsKey("color") || tag.Attributes.ContainsKey("face") || tag.Attributes.ContainsKey("size"));
+
+    private void InsertForeignElement(StartTagToken tag, bool isSvg)
+    {
+        var element = CreateElementFromTag(tag);
+        element.IsSvg = isSvg;
+        element.IsMathMl = !isSvg;
+        InsertAndPush(element);
+        if (tag.IsSelfClosing)
+        {
+            PopCurrentElement();
+        }
+    }
+
+    // The end tag of an SVG or MathML element closes what is open inside it; an HTML element on the way takes the tag.
+    private void CloseForeignElement(EndTagToken tag)
+    {
+        for (var i = _openElements.Count - 1; i >= 0; i--)
+        {
+            if (!IsForeign(_openElements[i]))
+            {
+                DispatchByMode(tag);
+                return;
+            }
+
+            if (_openElements[i].LocalName == tag.TagName)
+            {
+                while (_openElements.Count > i)
+                {
+                    PopCurrentElement();
+                }
+
+                return;
+            }
+        }
+    }
+
+    // =========================================================================
     // Insertion mode: Initial
     // =========================================================================
 
@@ -581,6 +768,11 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
+        if (TakeBeforeHtml(token))
+        {
+            return;
+        }
+
         // Anything else — switch to BeforeHtml (implicit doctype) and reprocess.
         _mode = InsertionMode.BeforeHtml;
         DispatchToken(token);
@@ -590,8 +782,25 @@ internal sealed class HtmlTreeBuilder
     // Insertion mode: BeforeHtml
     // =========================================================================
 
+    // Before the html element a comment belongs to the document and white space to nothing; neither ends the mode.
+    private bool TakeBeforeHtml(HtmlToken token)
+    {
+        if (token is CommentToken comment)
+        {
+            _document.AppendChild(NewComment(comment.Data, comment));
+            return true;
+        }
+
+        return IsWhitespaceTextToken(token);
+    }
+
     private void ProcessBeforeHtml(HtmlToken token)
     {
+        if (token is DoctypeToken || TakeBeforeHtml(token))
+        {
+            return;
+        }
+
         if (token is StartTagToken { TagName: "html" } htmlTag)
         {
             var htmlElement = CreateElementFromTag(htmlTag);
@@ -629,6 +838,11 @@ internal sealed class HtmlTreeBuilder
         {
             InsertComment(commentBeforeHead);
             return;
+        }
+
+        if (token is DoctypeToken)
+        {
+            return; // Parse error — ignore.
         }
 
         if (token is StartTagToken { TagName: "html" } htmlBeforeHead)
@@ -714,14 +928,8 @@ internal sealed class HtmlTreeBuilder
                     return;
                 }
 
-                var headChild = InsertElement(startInHead);
-
-                // Void elements and explicit self-closes are immediately popped.
-                if (headChild.IsVoidElement || startInHead.IsSelfClosing)
-                {
-                    PopCurrentElement();
-                }
-
+                InsertElement(startInHead);
+                PopCurrentElement();
                 return;
             }
         }
@@ -753,9 +961,9 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken)
+        if (token is EndTagToken or StartTagToken { TagName: "head" })
         {
-            return; // Parse error — ignore stray end tags in head.
+            return; // Parse error — ignore stray end tags and a second head.
         }
 
         // Anything else — close <head> implicitly and reprocess.
@@ -874,7 +1082,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken endAfterHead && endAfterHead.TagName is not ("body" or "html" or "br"))
+        if (
+            token is StartTagToken { TagName: "head" }
+            || token is EndTagToken endAfterHead && endAfterHead.TagName is not ("body" or "html" or "br")
+        )
         {
             return; // Parse error — ignore.
         }
@@ -979,12 +1190,17 @@ internal sealed class HtmlTreeBuilder
             or "h5"
             or "h6":
                 ClosePElementInScope();
-                if (IsHeading(CurrentNode?.LocalName))
+                if (IsHeading(HtmlName(CurrentNode)))
                 {
                     PopCurrentElement();
                 }
 
                 InsertElement(tag);
+                return;
+
+            case "hr":
+                ClosePElementInScope();
+                InsertVoidElement(tag);
                 return;
 
             // --- List items ---
@@ -1003,15 +1219,47 @@ internal sealed class HtmlTreeBuilder
 
             // --- Block elements that implicitly close <p> ---
             // A table closes a p too, but then enters the table modes in its own case below.
-            case var _ when PClosingElements.Contains(name) && name != "table":
+            case var _ when PClosingElements.Contains(name) && name is not ("table" or "form"):
                 ClosePElementInScope();
                 InsertElement(tag);
                 return;
 
+            // --- Parts of a table, a frameset or a document out of place: ignored ---
+            case "caption"
+            or "col"
+            or "colgroup"
+            or "frame"
+            or "head"
+            or "tbody"
+            or "td"
+            or "tfoot"
+            or "th"
+            or "thead"
+            or "tr":
+                return;
+
             // --- Void elements: insert and immediately pop ---
-            case var _ when HtmlConstants.VoidElements.Contains(name) && _options.AutoCloseVoidElements:
-                InsertElement(tag);
-                PopCurrentElement();
+            case "area"
+            or "br"
+            or "embed"
+            or "img"
+            or "input"
+            or "keygen"
+            or "wbr":
+                ReconstructActiveFormattingElements();
+                InsertVoidElement(tag);
+                return;
+
+            case "basefont"
+            or "bgsound":
+            case var _ when HtmlConstants.VoidElements.Contains(name):
+                InsertVoidElement(tag);
+                return;
+
+            case "image":
+                ProcessBodyStartTag(
+                    new StartTagToken("img", tag.Attributes, tag.IsSelfClosing) { Line = tag.Line, Column = tag.Column }
+                );
                 return;
 
             // --- Raw-text elements (script, style, noscript …) ---
@@ -1022,10 +1270,75 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             // --- Formatting elements (b, i, em, strong …) ---
-            case var _ when FormattingElements.Contains(name):
+            case "a":
+                if (FindLastActiveFormattingElement("a") is { } openLink)
+                {
+                    RunAdoptionAgency("a");
+                    _activeFormattingElements.Remove(openLink);
+                    _openElements.Remove(openLink);
+                }
+
+                InsertFormattingElement(tag);
+                return;
+
+            case "nobr":
                 ReconstructActiveFormattingElements();
-                var fmtEl = InsertElement(tag);
-                PushActiveFormattingElement(fmtEl);
+                if (HasOpenElementInScope("nobr"))
+                {
+                    RunAdoptionAgency("nobr");
+                }
+
+                InsertFormattingElement(tag);
+                return;
+
+            case var _ when FormattingElements.Contains(name):
+                InsertFormattingElement(tag);
+                return;
+
+            case "button":
+                if (HasOpenElementInScope("button"))
+                {
+                    GenerateImpliedEndTags();
+                    PopUntilTagPopped("button");
+                }
+
+                ReconstructActiveFormattingElements();
+                InsertElement(tag);
+                return;
+
+            case "applet"
+            or "marquee"
+            or "object":
+                ReconstructActiveFormattingElements();
+                InsertElement(tag);
+                PushActiveFormattingMarker();
+                return;
+
+            // --- Parts of a ruby annotation ---
+            case "rb"
+            or "rtc":
+                if (HasOpenElementInScope("ruby"))
+                {
+                    GenerateImpliedEndTags();
+                }
+
+                InsertElement(tag);
+                return;
+
+            case "rp"
+            or "rt":
+                if (HasOpenElementInScope("ruby"))
+                {
+                    GenerateImpliedEndTags("rtc");
+                }
+
+                InsertElement(tag);
+                return;
+
+            case "math"
+            or "svg":
+                ReconstructActiveFormattingElements();
+                InsertForeignElement(tag, name == "svg");
                 return;
 
             // --- <table> ---
@@ -1042,22 +1355,10 @@ internal sealed class HtmlTreeBuilder
                 _mode = IsInsideTableContext() ? InsertionMode.InSelectInTable : InsertionMode.InSelect;
                 return;
 
-            // --- Table parts outside a table: ignored ---
-            case "caption"
-            or "col"
-            or "colgroup"
-            or "tbody"
-            or "td"
-            or "tfoot"
-            or "th"
-            or "thead"
-            or "tr":
-                return;
-
             // --- <option> / <optgroup> ---
             case "option"
             or "optgroup":
-                if (CurrentNode?.LocalName is "option")
+                if (HtmlName(CurrentNode) is "option")
                 {
                     PopCurrentElement();
                 }
@@ -1074,14 +1375,13 @@ internal sealed class HtmlTreeBuilder
 
             // --- <form> ---
             case "form":
-                ClosePElementInScope();
-                InsertElement(tag);
-                return;
+                if (!MayOpenForm())
+                {
+                    return;
+                }
 
-            // --- Explicit self-closing (XHTML / XML syntax) ---
-            case var _ when tag.IsSelfClosing && _options.AutoCloseVoidElements:
-                InsertElement(tag);
-                PopCurrentElement();
+                ClosePElementInScope();
+                OpenForm(tag);
                 return;
 
             // --- Any other start tag ---
@@ -1089,6 +1389,32 @@ internal sealed class HtmlTreeBuilder
                 ReconstructActiveFormattingElements();
                 InsertElement(tag);
                 return;
+        }
+    }
+
+    private void InsertVoidElement(StartTagToken tag)
+    {
+        InsertElement(tag);
+        if (_options.AutoCloseVoidElements)
+        {
+            PopCurrentElement();
+        }
+    }
+
+    private void InsertFormattingElement(StartTagToken tag)
+    {
+        ReconstructActiveFormattingElements();
+        PushActiveFormattingElement(InsertElement(tag));
+    }
+
+    private bool MayOpenForm() => _formElement is null || HasOpenElement("template");
+
+    private void OpenForm(StartTagToken tag)
+    {
+        var form = InsertElement(tag);
+        if (!HasOpenElement("template"))
+        {
+            _formElement = form;
         }
     }
 
@@ -1145,7 +1471,7 @@ internal sealed class HtmlTreeBuilder
 
                 // The end tag of any level closes the open heading.
                 GenerateImpliedEndTags();
-                while (!IsHeading(CurrentNode?.LocalName))
+                while (!IsHeading(HtmlName(CurrentNode)))
                 {
                     PopCurrentElement();
                 }
@@ -1154,7 +1480,7 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             case "li":
-                if (!HasOpenElementInScope("li"))
+                if (!HasListItemInScope())
                 {
                     return;
                 }
@@ -1175,7 +1501,7 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             case "p":
-                if (!HasOpenElementInScope("p"))
+                if (!HasParagraphInScope())
                 {
                     // Insert an implied <p> then immediately close it.
                     InsertElementByTagName("p");
@@ -1327,8 +1653,12 @@ internal sealed class HtmlTreeBuilder
                     goto default;
 
                 case "form":
-                    InsertElement(startInTable);
-                    PopCurrentElement();
+                    if (MayOpenForm())
+                    {
+                        OpenForm(startInTable);
+                        PopCurrentElement();
+                    }
+
                     return;
 
                 default:
@@ -1405,9 +1735,9 @@ internal sealed class HtmlTreeBuilder
         var combined = string.Concat(_pendingTableText);
         _pendingTableText.Clear();
 
-        if (combined.Length > 0 && (!_options.TrimWhitespace || !string.IsNullOrWhiteSpace(combined)))
+        if (combined.Length > 0 && (!_options.TrimWhitespace || !TextToken.IsHtmlWhitespace(combined)))
         {
-            if (string.IsNullOrWhiteSpace(combined))
+            if (TextToken.IsHtmlWhitespace(combined))
             {
                 // Pure whitespace inside a table — insert directly without foster parenting.
                 InsertNode(NewText(combined));
@@ -1416,6 +1746,7 @@ internal sealed class HtmlTreeBuilder
             {
                 // Non-whitespace text — foster-parent it outside the table.
                 _fosterParentingEnabled = true;
+                ReconstructActiveFormattingElements();
                 InsertNode(NewText(combined));
                 _fosterParentingEnabled = false;
             }
@@ -1432,7 +1763,7 @@ internal sealed class HtmlTreeBuilder
     {
         if (token is EndTagToken { TagName: "caption" })
         {
-            if (HasOpenElementInScope("caption"))
+            if (HasOpenElementInTableScope("caption"))
             {
                 GenerateImpliedEndTags();
                 PopUntilTagPopped("caption");
@@ -1453,7 +1784,21 @@ internal sealed class HtmlTreeBuilder
             && captionStart.TagName is "caption" or "col" or "colgroup" or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr"
         )
         {
-            if (HasOpenElementInScope("caption"))
+            if (HasOpenElementInTableScope("caption"))
+            {
+                GenerateImpliedEndTags();
+                PopUntilTagPopped("caption");
+                ClearActiveFormattingElementsToMarker();
+                _mode = InsertionMode.InTable;
+                DispatchToken(token);
+            }
+
+            return;
+        }
+
+        if (token is EndTagToken { TagName: "table" })
+        {
+            if (HasOpenElementInTableScope("caption"))
             {
                 GenerateImpliedEndTags();
                 PopUntilTagPopped("caption");
@@ -1466,31 +1811,13 @@ internal sealed class HtmlTreeBuilder
         }
 
         if (
-            token is EndTagToken endCaption
-            && endCaption.TagName
-                is "table"
-                    or "tbody"
-                    or "tfoot"
-                    or "thead"
-                    or "tr"
-                    or "td"
-                    or "th"
-                    or "body"
-                    or "col"
-                    or "colgroup"
-                    or "html"
+            token is EndTagToken
+            {
+                TagName: "body" or "col" or "colgroup" or "html" or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr",
+            }
         )
         {
-            if (HasOpenElementInScope("caption"))
-            {
-                GenerateImpliedEndTags();
-                PopUntilTagPopped("caption");
-                ClearActiveFormattingElementsToMarker();
-                _mode = InsertionMode.InTable;
-                DispatchToken(token);
-            }
-
-            return;
+            return; // Parse error — ignore.
         }
 
         ProcessInBody(token);
@@ -1534,7 +1861,7 @@ internal sealed class HtmlTreeBuilder
 
         if (token is EndTagToken { TagName: "colgroup" })
         {
-            if (CurrentNode?.LocalName == "colgroup")
+            if (HtmlName(CurrentNode) == "colgroup")
             {
                 PopCurrentElement();
                 _mode = InsertionMode.InTable;
@@ -1559,7 +1886,7 @@ internal sealed class HtmlTreeBuilder
         }
 
         // Anything else — close <colgroup> and reprocess in InTable.
-        if (CurrentNode?.LocalName == "colgroup")
+        if (HtmlName(CurrentNode) == "colgroup")
         {
             PopCurrentElement();
             _mode = InsertionMode.InTable;
@@ -1807,7 +2134,7 @@ internal sealed class HtmlTreeBuilder
 
             if (name == "option")
             {
-                if (CurrentNode?.LocalName == "option")
+                if (HtmlName(CurrentNode) == "option")
                 {
                     PopCurrentElement();
                 }
@@ -1818,17 +2145,33 @@ internal sealed class HtmlTreeBuilder
 
             if (name == "optgroup")
             {
-                if (CurrentNode?.LocalName == "option")
+                if (HtmlName(CurrentNode) == "option")
                 {
                     PopCurrentElement();
                 }
 
-                if (CurrentNode?.LocalName == "optgroup")
+                if (HtmlName(CurrentNode) == "optgroup")
                 {
                     PopCurrentElement();
                 }
 
                 InsertElement(startSelect);
+                return;
+            }
+
+            if (name == "hr")
+            {
+                if (HtmlName(CurrentNode) == "option")
+                {
+                    PopCurrentElement();
+                }
+
+                if (HtmlName(CurrentNode) == "optgroup")
+                {
+                    PopCurrentElement();
+                }
+
+                InsertVoidElement(startSelect);
                 return;
             }
 
@@ -1870,12 +2213,12 @@ internal sealed class HtmlTreeBuilder
 
             if (name == "optgroup")
             {
-                if (CurrentNode?.LocalName == "option" && _openElements.Count >= 2 && _openElements[^2].LocalName == "optgroup")
+                if (HtmlName(CurrentNode) == "option" && _openElements.Count >= 2 && HtmlName(_openElements[^2]) == "optgroup")
                 {
                     PopCurrentElement(); // pop <option>
                 }
 
-                if (CurrentNode?.LocalName == "optgroup")
+                if (HtmlName(CurrentNode) == "optgroup")
                 {
                     PopCurrentElement();
                 }
@@ -1885,7 +2228,7 @@ internal sealed class HtmlTreeBuilder
 
             if (name == "option")
             {
-                if (CurrentNode?.LocalName == "option")
+                if (HtmlName(CurrentNode) == "option")
                 {
                     PopCurrentElement();
                 }
@@ -2033,7 +2376,7 @@ internal sealed class HtmlTreeBuilder
                 PopCurrentElement();
             }
 
-            if (CurrentNode?.LocalName != "frameset")
+            if (HtmlName(CurrentNode) != "frameset")
             {
                 _mode = InsertionMode.AfterFrameset;
             }
@@ -2146,11 +2489,7 @@ internal sealed class HtmlTreeBuilder
     private void RunAdoptionAgency(string subject)
     {
         // Step 1: If current node is the subject and is not in the AFE list, simply pop it.
-        if (
-            CurrentNode is not null
-            && CurrentNode.LocalName.Equals(subject, StringComparison.OrdinalIgnoreCase)
-            && !_activeFormattingElements.Contains(CurrentNode)
-        )
+        if (CurrentNode is not null && HtmlName(CurrentNode) == subject && !_activeFormattingElements.Contains(CurrentNode))
         {
             PopCurrentElement();
             return;
@@ -2186,7 +2525,7 @@ internal sealed class HtmlTreeBuilder
             var formattingIndex = _openElements.IndexOf(formattingElement);
             for (var i = formattingIndex + 1; i < _openElements.Count; i++)
             {
-                if (IsSpecialElement(_openElements[i].LocalName))
+                if (IsSpecialElement(_openElements[i]))
                 {
                     furthestBlock = _openElements[i];
                     break;
@@ -2214,80 +2553,51 @@ internal sealed class HtmlTreeBuilder
 
             // Steps 4.13–4.14: Inner loop — reparent nodes between the formatting element
             // and the furthest block.
-            var node = furthestBlock;
             var lastNode = furthestBlock;
+            var nodeIndex = _openElements.IndexOf(furthestBlock);
 
-            const int maxInnerIterations = 3;
-            for (var innerIndex = 0; innerIndex < maxInnerIterations; innerIndex++)
+            const int maxClones = 3;
+            for (var innerIndex = 1; ; innerIndex++)
             {
-                var nodeIndex = _openElements.IndexOf(node);
-                if (nodeIndex <= 0)
-                {
-                    break;
-                }
-
-                node = _openElements[nodeIndex - 1];
-
+                nodeIndex--;
+                var node = _openElements[nodeIndex];
                 if (ReferenceEquals(node, formattingElement))
                 {
                     break;
                 }
 
-                if (!_activeFormattingElements.Contains(node))
+                var activeIndex = _activeFormattingElements.IndexOf(node);
+                if (activeIndex >= 0 && innerIndex > maxClones)
                 {
-                    _openElements.Remove(node);
+                    RemoveActiveFormattingElement(activeIndex, ref bookmark);
+                    activeIndex = -1;
+                }
+
+                if (activeIndex < 0)
+                {
+                    _openElements.RemoveAt(nodeIndex);
                     continue;
                 }
 
-                // Create a replacement clone for this active formatting node.
-                var replacement = NewElement(node.LocalName);
-                foreach (var attr in node.Attributes)
-                {
-                    replacement.SetAttribute(attr.Name, attr.Value);
-                }
-
-                var aeIndex = _activeFormattingElements.IndexOf(node);
-                if (aeIndex >= 0)
-                {
-                    _activeFormattingElements[aeIndex] = replacement;
-                }
-
-                var openIndex = _openElements.IndexOf(node);
-                if (openIndex >= 0)
-                {
-                    _openElements[openIndex] = replacement;
-                }
-
-                node = replacement;
-
+                var replacement = CloneOf(node);
+                _activeFormattingElements[activeIndex] = replacement;
+                _openElements[nodeIndex] = replacement;
                 if (ReferenceEquals(lastNode, furthestBlock))
                 {
-                    bookmark = _activeFormattingElements.IndexOf(node) + 1;
+                    bookmark = activeIndex + 1;
                 }
 
-                if (lastNode._parentNode is not null)
-                {
-                    lastNode._parentNode.RemoveChild(lastNode);
-                }
-
-                node.AppendChild(lastNode);
-                lastNode = node;
+                lastNode._parentNode?.RemoveChild(lastNode);
+                replacement.AppendChild(lastNode);
+                lastNode = replacement;
             }
 
             // Step 4.15: Insert lastNode into the common ancestor.
-            if (lastNode._parentNode is not null)
-            {
-                lastNode._parentNode.RemoveChild(lastNode);
-            }
-
+            lastNode._parentNode?.RemoveChild(lastNode);
             InsertAt(commonAncestor, lastNode);
 
             // Step 4.16: Create a replacement for the original formatting element.
-            var formattingReplacement = NewElement(formattingElement.LocalName);
-            foreach (var attr in formattingElement.Attributes)
-            {
-                formattingReplacement.SetAttribute(attr.Name, attr.Value);
-            }
+            var formattingReplacement = CloneOf(formattingElement);
 
             // Step 4.17: Move all children of furthestBlock into the replacement.
             var child = furthestBlock._firstChild;
@@ -2302,13 +2612,21 @@ internal sealed class HtmlTreeBuilder
             furthestBlock.AppendChild(formattingReplacement);
 
             // Steps 4.18–4.19: Update the AFE list and open elements stack.
-            _activeFormattingElements.Remove(formattingElement);
-            var clampedBookmark = Math.Clamp(bookmark, 0, _activeFormattingElements.Count);
-            _activeFormattingElements.Insert(clampedBookmark, formattingReplacement);
+            RemoveActiveFormattingElement(_activeFormattingElements.IndexOf(formattingElement), ref bookmark);
+            _activeFormattingElements.Insert(bookmark, formattingReplacement);
 
             _openElements.Remove(formattingElement);
             var furthestBlockIndex = _openElements.IndexOf(furthestBlock);
             _openElements.Insert(furthestBlockIndex + 1, formattingReplacement);
+        }
+    }
+
+    private void RemoveActiveFormattingElement(int index, ref int bookmark)
+    {
+        _activeFormattingElements.RemoveAt(index);
+        if (index < bookmark)
+        {
+            bookmark--;
         }
     }
 
@@ -2343,14 +2661,14 @@ internal sealed class HtmlTreeBuilder
         {
             var element = _openElements[i];
 
-            if (element.LocalName.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            if (HtmlName(element) == tagName)
             {
                 GenerateImpliedEndTags(tagName);
                 PopUntilTagPopped(tagName);
                 return;
             }
 
-            if (IsSpecialElement(element.LocalName))
+            if (IsSpecialElement(element))
             {
                 if (_options.PreserveMalformedTags)
                 {
@@ -2367,7 +2685,15 @@ internal sealed class HtmlTreeBuilder
     /// </summary>
     private void CloseBlock(string tagName)
     {
-        if (!HasOpenElementInScope(tagName))
+        // The open form alone is taken out from under what is open inside it.
+        bool closesOpenForm = tagName == "form" && !HasOpenElement("template");
+        var form = _formElement;
+        if (closesOpenForm)
+        {
+            _formElement = null;
+        }
+
+        if (closesOpenForm ? form is null || !IsInScope(form) : !HasOpenElementInScope(tagName))
         {
             if (_options.PreserveMalformedTags)
             {
@@ -2377,17 +2703,15 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (tagName == "form" && !HasOpenElement("template"))
-        {
-            // A form alone is taken out from under what is open inside it.
-            var form = FindOpenElement("form")!;
-            GenerateImpliedEndTags();
-            _openElements.Remove(form);
-            return;
-        }
-
         GenerateImpliedEndTags();
-        PopUntilTagPopped(tagName);
+        if (closesOpenForm)
+        {
+            _openElements.Remove(form!);
+        }
+        else
+        {
+            PopUntilTagPopped(tagName);
+        }
     }
 
     // =========================================================================
@@ -2396,6 +2720,20 @@ internal sealed class HtmlTreeBuilder
 
     /// <summary>Gets the current node — the top of the open elements stack.</summary>
     private HtmlElement? CurrentNode => _openElements.Count > 0 ? _openElements[^1] : null;
+
+    private static bool IsForeign(HtmlElement element) => element.IsSvg || element.IsMathMl;
+
+    // The name of an HTML element; an element of SVG or MathML has none, since the rules for HTML do not mean it.
+    private static string HtmlName(HtmlElement? element) => element is null || IsForeign(element) ? "" : element.LocalName;
+
+    // The elements of SVG and MathML whose content is HTML.
+    private static bool IsHtmlIntegrationPoint(HtmlElement element) =>
+        element is { IsSvg: true, LocalName: "foreignobject" or "desc" or "title" }
+        || element is { IsMathMl: true, LocalName: "annotation-xml" }
+            && element.GetAttribute("encoding")?.ToLowerInvariant() is "text/html" or "application/xhtml+xml";
+
+    private static bool IsMathMlTextIntegrationPoint(HtmlElement element) =>
+        element is { IsMathMl: true, LocalName: "mi" or "mo" or "mn" or "ms" or "mtext" };
 
     /// <summary>
     /// The node into which newly created nodes are inserted.
@@ -2407,18 +2745,18 @@ internal sealed class HtmlTreeBuilder
     // just before the last open table, or into a template opened after it.
     private void InsertAt(HtmlNode target, HtmlNode node)
     {
-        if (_fosterParentingEnabled && target is HtmlElement { LocalName: "table" or "tbody" or "tfoot" or "thead" or "tr" })
+        if (_fosterParentingEnabled && HtmlName(target as HtmlElement) is "table" or "tbody" or "tfoot" or "thead" or "tr")
         {
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var open = _openElements[i];
-                if (open.LocalName == "template")
+                if (HtmlName(open) == "template")
                 {
                     target = open;
                     break;
                 }
 
-                if (open.LocalName == "table")
+                if (HtmlName(open) == "table")
                 {
                     if (open._parentNode is { } parent)
                     {
@@ -2461,21 +2799,16 @@ internal sealed class HtmlTreeBuilder
             CloseAtDepthCap();
         }
 
-        element.IsSvg = element.LocalName == "svg" || CurrentNode is { } parent && HoldsSvg(parent);
         InsertNode(element);
         _openElements.Add(element);
         return element;
     }
 
-    // Whether an element's content is SVG: not the content of the elements that hold HTML (§13.2.6, integration points).
-    private static bool HoldsSvg(HtmlElement element) =>
-        element is { IsSvg: true, LocalName: not ("foreignobject" or "desc" or "title") };
-
     // The scope marker and the template mode an element opened go with it: left behind, they would pile up past the
     // depth cap, and every formatting end tag searches that list.
     private void CloseAtDepthCap()
     {
-        string name = CurrentNode!.LocalName;
+        string name = HtmlName(CurrentNode);
         PopCurrentElement();
         if (name is "template" or "caption" or "td" or "th")
         {
@@ -2502,6 +2835,17 @@ internal sealed class HtmlTreeBuilder
         return element;
     }
 
+    private HtmlElement CloneOf(HtmlElement element)
+    {
+        var clone = NewElement(element.LocalName);
+        foreach (var attribute in element.Attributes)
+        {
+            clone.SetAttribute(attribute.Name, attribute.Value);
+        }
+
+        return clone;
+    }
+
     /// <summary>
     /// Adds attributes from <paramref name="source"/> to <paramref name="target"/>
     /// without overwriting any that already exist on <paramref name="target"/>.
@@ -2519,9 +2863,18 @@ internal sealed class HtmlTreeBuilder
 
     private void PopCurrentElement()
     {
-        if (_openElements.Count > 0)
+        if (_openElements.Count == 0)
         {
-            _openElements.RemoveAt(_openElements.Count - 1);
+            return;
+        }
+
+        string name = HtmlName(CurrentNode);
+        _openElements.RemoveAt(_openElements.Count - 1);
+
+        // Whatever closes these takes their marker along: one left behind per table cell would pile up without bound.
+        if (name is "applet" or "marquee" or "object")
+        {
+            ClearActiveFormattingElementsToMarker();
         }
     }
 
@@ -2529,9 +2882,9 @@ internal sealed class HtmlTreeBuilder
     {
         while (_openElements.Count > 0)
         {
-            var top = _openElements[^1];
-            _openElements.RemoveAt(_openElements.Count - 1);
-            if (top.LocalName.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            bool found = HtmlName(CurrentNode) == tagName;
+            PopCurrentElement();
+            if (found)
             {
                 break;
             }
@@ -2544,7 +2897,7 @@ internal sealed class HtmlTreeBuilder
     {
         for (var i = _openElements.Count - 1; i >= 0; i--)
         {
-            if (_openElements[i].LocalName.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            if (HtmlName(_openElements[i]) == tagName)
             {
                 return _openElements[i];
             }
@@ -2559,14 +2912,14 @@ internal sealed class HtmlTreeBuilder
     {
         for (int i = _openElements.Count - 1; i >= 0; i--)
         {
-            string open = _openElements[i].LocalName;
+            string open = HtmlName(_openElements[i]);
             if (Array.IndexOf(names, open) >= 0)
             {
                 GenerateImpliedEndTags(open);
                 PopUntilTagPopped(open);
                 return;
             }
-            if (IsSpecialElement(open) && open is not ("address" or "div" or "p"))
+            if (IsSpecialElement(_openElements[i]) && open is not ("address" or "div" or "p"))
                 return;
         }
     }
@@ -2575,7 +2928,7 @@ internal sealed class HtmlTreeBuilder
     {
         for (var i = _openElements.Count - 1; i >= 0; i--)
         {
-            if (_openElements[i].LocalName.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            if (HtmlName(_openElements[i]) == tagName)
             {
                 return true;
             }
@@ -2593,15 +2946,44 @@ internal sealed class HtmlTreeBuilder
     {
         for (var i = _openElements.Count - 1; i >= 0; i--)
         {
-            var name = _openElements[i].LocalName;
-            if (name.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            if (HtmlName(_openElements[i]) == tagName)
             {
                 return true;
             }
 
-            if (IsStandardScopeBoundary(name))
+            if (IsScopeBoundary(_openElements[i]))
             {
                 return false;
+            }
+        }
+
+        return false;
+    }
+
+    // Button scope (§13.2.4.2): a button bounds it too.
+    private bool HasParagraphInScope()
+    {
+        for (var i = _openElements.Count - 1; i >= 0; i--)
+        {
+            var name = HtmlName(_openElements[i]);
+            if (name is "p" or "button" || IsScopeBoundary(_openElements[i]))
+            {
+                return name == "p";
+            }
+        }
+
+        return false;
+    }
+
+    // List item scope: a list bounds it too.
+    private bool HasListItemInScope()
+    {
+        for (var i = _openElements.Count - 1; i >= 0; i--)
+        {
+            var name = HtmlName(_openElements[i]);
+            if (name is "li" or "ol" or "ul" || IsScopeBoundary(_openElements[i]))
+            {
+                return name == "li";
             }
         }
 
@@ -2617,7 +2999,7 @@ internal sealed class HtmlTreeBuilder
                 return true;
             }
 
-            if (IsStandardScopeBoundary(_openElements[i].LocalName))
+            if (IsScopeBoundary(_openElements[i]))
             {
                 return false;
             }
@@ -2633,8 +3015,8 @@ internal sealed class HtmlTreeBuilder
     {
         for (var i = _openElements.Count - 1; i >= 0; i--)
         {
-            var name = _openElements[i].LocalName;
-            if (name.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            var name = HtmlName(_openElements[i]);
+            if (name == tagName)
             {
                 return true;
             }
@@ -2656,8 +3038,8 @@ internal sealed class HtmlTreeBuilder
     {
         for (var i = _openElements.Count - 1; i >= 0; i--)
         {
-            var name = _openElements[i].LocalName;
-            if (name.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            var name = HtmlName(_openElements[i]);
+            if (name == tagName)
             {
                 return true;
             }
@@ -2672,38 +3054,38 @@ internal sealed class HtmlTreeBuilder
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="tagName"/> is one of the
+    /// Returns <see langword="true"/> when <paramref name="element"/> is one of the
     /// standard scope-boundary elements defined by the HTML5 spec.
     /// </summary>
-    private static bool IsStandardScopeBoundary(string tagName) =>
-        tagName
-            is "html"
-                or "table"
-                or "applet"
-                or "caption"
-                or "td"
-                or "th"
-                or "marquee"
-                or "object"
-                or "template"
-                or "mi"
-                or "mo"
-                or "mn"
-                or "ms"
-                or "mtext"
-                or "annotation-xml"
-                or "foreignObject"
-                or "desc"
-                or "title"
-                or "svg";
+    private static bool IsScopeBoundary(HtmlElement element) =>
+        IsForeign(element)
+            ? IsForeignSpecialElement(element)
+            : element.LocalName
+                is "applet"
+                    or "caption"
+                    or "html"
+                    or "marquee"
+                    or "object"
+                    or "table"
+                    or "td"
+                    or "template"
+                    or "th";
+
+    private static bool IsForeignSpecialElement(HtmlElement element) =>
+        IsMathMlTextIntegrationPoint(element)
+        || element is { IsMathMl: true, LocalName: "annotation-xml" }
+        || element is { IsSvg: true, LocalName: "foreignobject" or "desc" or "title" };
 
     /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="tagName"/> is a "special"
+    /// Returns <see langword="true"/> when <paramref name="element"/> is a "special"
     /// element per the HTML5 spec. Special elements act as boundaries in the adoption
     /// agency algorithm and the "any other end tag" rule.
     /// </summary>
-    private static bool IsSpecialElement(string tagName) =>
-        tagName
+    private static bool IsSpecialElement(HtmlElement element) =>
+        IsForeign(element) ? IsForeignSpecialElement(element) : IsSpecialName(element.LocalName);
+
+    private static bool IsSpecialName(string name) =>
+        name
             is "address"
                 or "applet"
                 or "area"
@@ -2799,8 +3181,8 @@ internal sealed class HtmlTreeBuilder
     {
         while (_openElements.Count > 0)
         {
-            var name = CurrentNode!.LocalName;
-            if (exclude is not null && name.Equals(exclude, StringComparison.OrdinalIgnoreCase))
+            var name = HtmlName(CurrentNode);
+            if (exclude is not null && name == exclude)
             {
                 break;
             }
@@ -2821,7 +3203,7 @@ internal sealed class HtmlTreeBuilder
     /// </summary>
     private void ClosePElementInScope()
     {
-        if (HasOpenElementInScope("p"))
+        if (HasParagraphInScope())
         {
             GenerateImpliedEndTags("p");
             PopUntilTagPopped("p");
@@ -2832,7 +3214,7 @@ internal sealed class HtmlTreeBuilder
     {
         while (_openElements.Count > 0)
         {
-            var name = CurrentNode!.LocalName;
+            var name = HtmlName(CurrentNode);
             if (name is "table" or "template" or "html")
             {
                 break;
@@ -2846,7 +3228,7 @@ internal sealed class HtmlTreeBuilder
     {
         while (_openElements.Count > 0)
         {
-            var name = CurrentNode!.LocalName;
+            var name = HtmlName(CurrentNode);
             if (name is "tbody" or "tfoot" or "thead" or "template" or "html")
             {
                 break;
@@ -2860,7 +3242,7 @@ internal sealed class HtmlTreeBuilder
     {
         while (_openElements.Count > 0)
         {
-            var name = CurrentNode!.LocalName;
+            var name = HtmlName(CurrentNode);
             if (name is "tr" or "template" or "html")
             {
                 break;
@@ -2894,7 +3276,7 @@ internal sealed class HtmlTreeBuilder
     {
         if (HasOpenElementInTableScope("td") || HasOpenElementInTableScope("th"))
         {
-            while (CurrentNode!.LocalName is not ("td" or "th"))
+            while (HtmlName(CurrentNode) is not ("td" or "th"))
             {
                 PopCurrentElement();
             }
@@ -2920,7 +3302,7 @@ internal sealed class HtmlTreeBuilder
         {
             // The root of a fragment stands for its context element.
             var last = i == 0 && _context is not null;
-            var name = last ? _context!.LocalName : _openElements[i].LocalName;
+            var name = last ? HtmlName(_context) : HtmlName(_openElements[i]);
             InsertionMode? resolved = name switch
             {
                 "td" or "th" or "head" when last => InsertionMode.InBody,
@@ -2957,7 +3339,7 @@ internal sealed class HtmlTreeBuilder
     {
         for (var i = _openElements.Count - 1; i >= 0; i--)
         {
-            var name = _openElements[i].LocalName;
+            var name = HtmlName(_openElements[i]);
             if (name is "table" or "tbody" or "tfoot" or "thead" or "tr")
             {
                 return true;
@@ -2992,7 +3374,7 @@ internal sealed class HtmlTreeBuilder
                 break; // Hit a scope marker — stop counting.
             }
 
-            if (existing.LocalName.Equals(element.LocalName, StringComparison.OrdinalIgnoreCase))
+            if (existing.LocalName == element.LocalName)
             {
                 count++;
                 if (count == 3)
@@ -3042,7 +3424,7 @@ internal sealed class HtmlTreeBuilder
                 break; // Scope marker — stop searching.
             }
 
-            if (element.LocalName.Equals(tagName, StringComparison.OrdinalIgnoreCase))
+            if (element.LocalName == tagName)
             {
                 return element;
             }
@@ -3092,12 +3474,7 @@ internal sealed class HtmlTreeBuilder
                 continue;
             }
 
-            var newElement = NewElement(entry.LocalName);
-            foreach (var attr in entry.Attributes)
-            {
-                newElement.SetAttribute(attr.Name, attr.Value);
-            }
-
+            var newElement = CloneOf(entry);
             InsertAndPush(newElement);
             if (entryIndex >= _activeFormattingElements.Count)
             {
