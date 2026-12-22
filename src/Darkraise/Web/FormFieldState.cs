@@ -260,6 +260,8 @@ public sealed class FormFieldState
         IsFocused = old.IsFocused;
         if (IsSelect && old.IsSelect)
             ChoiceVersion += old.ChoiceVersion;
+        else if (IsCheckable && old.IsCheckable)
+            (IsChecked, IsCheckedDirty) = (old.IsChecked, old.IsCheckedDirty);
         else if (!IsSelect && !IsCheckable && !old.IsSelect && !old.IsCheckable)
         {
             IsDirty = old.IsDirty;
