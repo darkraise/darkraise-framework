@@ -516,20 +516,20 @@ public class HtmlTextModelTests
         Assert.Contains("href=\"?q=x&amp;lang=en&amp;copy=1&amp;z=2\"", link.OuterHtml);
 
         Assert.Equal("&lang=en", FirstElement("<p>&lang=en</p>", "p").InnerText);
-        Assert.Equal("&copyright", FirstElement("<p>&copyright</p>", "p").InnerText);
+        Assert.Equal("©right", FirstElement("<p>&copyright</p>", "p").InnerText);
         Assert.Equal("© 2026", FirstElement("<p>&copy 2026</p>", "p").InnerText);
-        Assert.Equal("〈", FirstElement("<p>&lang;</p>", "p").InnerText);
+        Assert.Equal("⟨", FirstElement("<p>&lang;</p>", "p").InnerText);
         Assert.Equal("&amp=1", FirstElement("<a href=\"&amp=1\">l</a>", "a").GetAttribute("href"));
         Assert.Equal("©=1", FirstElement("<a href=\"&copy;=1\">l</a>", "a").GetAttribute("href"));
         Assert.Equal("© 2026 &lang=en", FirstElement("<title>&copy 2026 &lang=en</title>", "title").InnerText);
     }
 
     [Fact]
-    public void A_hundred_names_are_decoded_without_a_semicolon()
+    public void The_names_of_older_html_are_decoded_without_a_semicolon()
     {
-        var names = HtmlConstants.NamesDecodedWithoutSemicolon;
-        Assert.Equal(100, names.Count);
-        foreach (var name in new[] { "amp", "lt", "gt", "quot", "nbsp", "copy", "yuml" })
+        var names = NamedReferences.NamesWithoutSemicolon;
+        Assert.Equal(106, names.Count);
+        foreach (var name in new[] { "amp", "AMP", "lt", "gt", "quot", "nbsp", "copy", "yuml" })
         {
             Assert.Contains(name, names);
         }

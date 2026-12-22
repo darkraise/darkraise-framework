@@ -1495,121 +1495,55 @@ internal sealed class HtmlTokenizer
 
     /// <summary>
     /// Consumes a character reference starting immediately after the already-consumed <c>&amp;</c>.
-    /// Returns the decoded replacement string, or a literal <c>&amp;</c> on failure. A named reference
-    /// without its <c>;</c> is decoded only for the names of
-    /// <see cref="HtmlConstants.NamesDecodedWithoutSemicolon"/>, and in an attribute value not when an
-    /// <c>=</c> follows it.
+    /// Returns the text it stands for, or a literal <c>&amp;</c>, consuming nothing, when none starts there.
     /// </summary>
     private string ConsumeCharacterReference(bool inAttributeValue)
     {
-        if (_position >= _source.Length)
+        var rest = _source.AsSpan(_position);
+        int length;
+        string? text = rest.StartsWith('#')
+            ? MatchNumericReference(rest, out length)
+            : NamedReferences.Match(rest, inAttributeValue, out length);
+        if (text is null)
         {
             return "&";
         }
 
-        char c = _source[_position];
-
-        if (c == '#')
-        {
-            Advance(); // consume '#'
-            return ConsumeNumericCharacterReference();
-        }
-
-        // Named character reference: collect ASCII alphanumeric characters.
-        int savedPosition = _position;
-        var name = new StringBuilder();
-
-        while (_position < _source.Length && IsAsciiAlphanumeric(_source[_position]))
-        {
-            name.Append(_source[_position]);
-            _position++;
-            _column++;
-        }
-
-        var nameStr = name.ToString();
-        if (nameStr.Length > 0 && HtmlConstants.NamedEntities.TryGetValue(nameStr, out var replacement))
-        {
-            if (_position < _source.Length && _source[_position] == ';')
-            {
-                _position++;
-                _column++;
-                return replacement;
-            }
-
-            bool equalsFollows = _position < _source.Length && _source[_position] == '=';
-            if (HtmlConstants.NamesDecodedWithoutSemicolon.Contains(nameStr) && !(inAttributeValue && equalsFollows))
-            {
-                return replacement;
-            }
-        }
-
-        // Unrecognised — rewind and return the literal '&'.
-        _column -= _position - savedPosition;
-        if (_column < 1)
-        {
-            _column = 1;
-        }
-
-        _position = savedPosition;
-        return "&";
+        _position += length;
+        _column += length;
+        return text;
     }
 
-    private string ConsumeNumericCharacterReference()
+    // A numeric reference from its '#' on, with or without its ';'; null when it has no digit.
+    private static string? MatchNumericReference(ReadOnlySpan<char> source, out int length)
     {
-        if (_position >= _source.Length)
+        const int pastLastCodePoint = 0x110000;
+        bool isHex = source.Length > 1 && source[1] is 'x' or 'X';
+        int start = isHex ? 2 : 1;
+        int codePoint = 0;
+        for (length = start; length < source.Length; length++)
         {
-            return "&#";
-        }
-
-        bool isHex = _source[_position] is 'x' or 'X';
-        if (isHex)
-        {
-            Advance(); // consume 'x'/'X'
-        }
-
-        var digits = new StringBuilder();
-        while (_position < _source.Length)
-        {
-            char d = _source[_position];
-            bool valid = isHex ? IsHexDigit(d) : char.IsAsciiDigit(d);
-            if (!valid)
+            char digit = source[length];
+            if (!(isHex ? char.IsAsciiHexDigit(digit) : char.IsAsciiDigit(digit)))
             {
                 break;
             }
 
-            digits.Append(d);
-            _position++;
-            _column++;
+            codePoint = Math.Min(codePoint * (isHex ? 16 : 10) + HexValue(digit), pastLastCodePoint);
         }
 
-        // Optional trailing semicolon.
-        if (_position < _source.Length && _source[_position] == ';')
+        if (length == start)
         {
-            _position++;
-            _column++;
+            return null;
         }
 
-        if (digits.Length == 0)
+        if (length < source.Length && source[length] == ';')
         {
-            return isHex ? "&#x" : "&#";
+            length++;
         }
 
-        try
-        {
-            int codePoint = Convert.ToInt32(digits.ToString(), isHex ? 16 : 10);
-            codePoint = MapLegacyCodePoint(codePoint);
-
-            if (codePoint is <= 0 or > 0x10FFFF || IsSurrogate(codePoint))
-            {
-                return "\uFFFD";
-            }
-
-            return char.ConvertFromUtf32(codePoint);
-        }
-        catch
-        {
-            return isHex ? "&#x" : "&#";
-        }
+        codePoint = MapLegacyCodePoint(codePoint);
+        return codePoint is 0 or pastLastCodePoint || IsSurrogate(codePoint) ? "\uFFFD" : char.ConvertFromUtf32(codePoint);
     }
 
     // -------------------------------------------------------------------------
@@ -1706,9 +1640,7 @@ internal sealed class HtmlTokenizer
 
     private static bool IsAsciiAlpha(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 
-    private static bool IsAsciiAlphanumeric(char c) => IsAsciiAlpha(c) || char.IsAsciiDigit(c);
-
-    private static bool IsHexDigit(char c) => char.IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    private static int HexValue(char c) => char.IsAsciiDigit(c) ? c - '0' : (c | 0x20) - 'a' + 10;
 
     private static bool IsSurrogate(int codePoint) => codePoint is >= 0xD800 and <= 0xDFFF;
 
