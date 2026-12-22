@@ -1,0 +1,402 @@
+{
+  "schemaVersion": 1,
+  "format": "tiff-full",
+  "toleranceId": "conformance/tiff",
+  "reference": {
+    "library": "libtiff",
+    "version": "LIBTIFF, Version 4.7.1; libjpeg-turbo 3.1.4.1; zlib 1.3.1",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "libtiff-lzw-single-strip",
+      "input": "cases/libtiff-lzw-single-strip.tiff",
+      "sha256": "9cbff8fbe7a487da5d56e7e7566c0f3984e7092a3b1ccfe6bc1461449d008e4e",
+      "outcome": "decode",
+      "reference": "references/libtiff-lzw-single-strip.pam",
+      "referenceSha256": "d927e029802e351b45848d1f1c0ca2a06fad6ddd759e69e0aed2ca4a9fa2624f",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-libtiff"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "libtiff-testfax3-bug54-1dnoeol",
+      "input": "cases/libtiff-testfax3-bug54-1dnoeol.tif",
+      "sha256": "a0617b2e2307e2f1abf567bc97e9dc48e7a2dd2ddfacd14cba81205d884f6743",
+      "outcome": "decode",
+      "reference": "references/libtiff-testfax3-bug54-1dnoeol.pam",
+      "referenceSha256": "800e3fd3dbb91a7fe0c33155347da6e66a54bb936e3f6021c374f66bc554977b",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-libtiff"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "libtiff-testfax4",
+      "input": "cases/libtiff-testfax4.tiff",
+      "sha256": "42df253cef26450582d4810ff237cb1a1725cce9a27afb50ea89aa42b3e172b9",
+      "outcome": "decode",
+      "reference": "references/libtiff-testfax4.pam",
+      "referenceSha256": "81760ad59249a0be652f9d0ca1db8773341fdbfdec0a496d2fad18c230a731df",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-libtiff"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "libtiff-tiff-with-subifd-chain",
+      "input": "cases/libtiff-tiff-with-subifd-chain.tif",
+      "sha256": "e50130294baf254b8ab54a46b96e8d8d13abe840e4d8a447086028375de97c37",
+      "outcome": "decode",
+      "frames": [
+        "references/libtiff-tiff-with-subifd-chain-0.pam",
+        "references/libtiff-tiff-with-subifd-chain-1.pam"
+      ],
+      "frameSha256": [
+        "ef3431bdc9b5800167d684fa543b7faf490d96a5c09339e4c40a50cc55aa5682",
+        "d3da6f8bd3fb27f937c86364423c7fadd4745804afe85e62db09670d40ca234f"
+      ],
+      "frameSizes": [
+        [
+          1024,
+          512
+        ],
+        [
+          1024,
+          512
+        ]
+      ],
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-libtiff"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-caspian",
+      "input": "cases/pics-caspian.tif",
+      "sha256": "8d24d6e871994785469a8609d3730213ffdc86108b467e241cbc8175e4346319",
+      "outcome": "refuse",
+      "referenceMessage": "page 0: BitsPerSample 64 is not supported",
+      "groups": [
+        "public-pics"
+      ]
+    },
+    {
+      "id": "pics-cramps",
+      "input": "cases/pics-cramps.tif",
+      "sha256": "d9fb9600d745cb33a82a5448ef6cf9d6933c9462b90d3887475039ae2485af40",
+      "outcome": "decode",
+      "reference": "references/pics-cramps.pam",
+      "referenceSha256": "0f80c940f6c8a22bb7f5e57ca74242311323d15ce7b3c9b92751d0a258e41538",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-cramps-tile",
+      "input": "cases/pics-cramps-tile.tif",
+      "sha256": "cd14f8e22fc486f501fd4cdc9d9911e3582f7ac46972e71d4942c73e16ba3d7a",
+      "outcome": "decode",
+      "reference": "references/pics-cramps-tile.pam",
+      "referenceSha256": "0f80c940f6c8a22bb7f5e57ca74242311323d15ce7b3c9b92751d0a258e41538",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-dscf0013",
+      "input": "cases/pics-dscf0013.tif",
+      "sha256": "534ef0986c7a39e33b117fe67c0d3f8b7509ceaa248e31b447360b6e4a36a7c9",
+      "outcome": "decode",
+      "frames": [
+        "references/pics-dscf0013-0.pam",
+        "references/pics-dscf0013-1.pam"
+      ],
+      "frameSha256": [
+        "359d4e382e29bbeb71ed964bf709caf79f503c29883cbcb96498394ce9b38646",
+        "ea3160e113dfa53dde1d03806f32903194bd85f808484d9cd601c5e8aeee3e5d"
+      ],
+      "frameSizes": [
+        [
+          640,
+          480
+        ],
+        [
+          160,
+          120
+        ]
+      ],
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-fax2d",
+      "input": "cases/pics-fax2d.tif",
+      "sha256": "4e497620740a6c192ac9523817c9e51ba3596d5ab8b4ac1a15e8cc58e9a49b3f",
+      "outcome": "decode",
+      "reference": "references/pics-fax2d.pam",
+      "referenceSha256": "df15516c095712f699ce4ad37109ca70ba73d455d0e1c242496604ac8df2a631",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-g3test",
+      "input": "cases/pics-g3test.tif",
+      "sha256": "d5b2e1a17338133aa95cb8a16d82a171f5b50f7b9ae1a51ab06227dc3daa81d5",
+      "outcome": "decode",
+      "reference": "references/pics-g3test.pam",
+      "referenceSha256": "0222f50ac1900fa8710c3c5293ec185992e84b0ea2698a82bd6638bf8346a8d8",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-jello",
+      "input": "cases/pics-jello.tif",
+      "sha256": "4ded66cd13d87a36b7d33e663e3bfed7c2a150419579fd6491d09cd437f18edc",
+      "outcome": "decode",
+      "reference": "references/pics-jello.pam",
+      "referenceSha256": "48adf5d33aa5f97f7325f7622f07bcf7e53e26a0202bc417162bcb26655d285b",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-jim---ah",
+      "input": "cases/pics-jim---ah.tif",
+      "sha256": "f86a709bb0c14bac7a754099e2e1b669b23fe992ce87102e60c4092ae3d6610d",
+      "outcome": "decode",
+      "reference": "references/pics-jim---ah.pam",
+      "referenceSha256": "36126f9677fd7d4ded6ed78a50259307a85806482c9ddaf48ef5ca64ff30630f",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-jim---cg",
+      "input": "cases/pics-jim---cg.tif",
+      "sha256": "60c35acf9427754276c5cd201cec609a4401f8f6bc44202e91f3307c3d16f738",
+      "outcome": "decode",
+      "reference": "references/pics-jim---cg.pam",
+      "referenceSha256": "9c762e70123c55dcd3819aa8619cee174a0b7d3251cbe4e1129c048c88b79096",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-jim---dg",
+      "input": "cases/pics-jim---dg.tif",
+      "sha256": "c66cf8b3d3592b1a424669c3164b93476bc5cfef8ebaf03a938c7e672564d614",
+      "outcome": "decode",
+      "reference": "references/pics-jim---dg.pam",
+      "referenceSha256": "4b5f5711edda1190627fa812e60d8d0f2e3470e1c8e6e93a2747812366454952",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-jim---gg",
+      "input": "cases/pics-jim---gg.tif",
+      "sha256": "aab4c8590e9f879d9857df58707c780a7091214f75c1620d1ccf671d11c2febc",
+      "outcome": "decode",
+      "reference": "references/pics-jim---gg.pam",
+      "referenceSha256": "4b5f5711edda1190627fa812e60d8d0f2e3470e1c8e6e93a2747812366454952",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-ladoga",
+      "input": "cases/pics-ladoga.tif",
+      "sha256": "16b185b70346d6b88d3a92010bc27018a1a2377ce3c99c9968a1c0c4eba8ec98",
+      "outcome": "decode",
+      "reference": "references/pics-ladoga.pam",
+      "referenceSha256": "6707d9e37b66a938b2f3a88ee1f6c9cb6450cb80cd44069edf3482d42ec4fad0",
+      "pixelFormat": "Gray16",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-off-l16",
+      "input": "cases/pics-off-l16.tif",
+      "sha256": "db3aef0764247a6b31fdb3eae095bbe2333c1b184e139ca52f9105711104c8c6",
+      "outcome": "refuse",
+      "referenceMessage": "page 0: Compression 34676 (SGILog) is not supported",
+      "groups": [
+        "public-pics"
+      ]
+    },
+    {
+      "id": "pics-off-luv24",
+      "input": "cases/pics-off-luv24.tif",
+      "sha256": "35fcaf859368f30b1abd76941d7a670eb47eb71de2ae9a5d9af1dddb9e780e6b",
+      "outcome": "refuse",
+      "referenceMessage": "page 0: Compression 34677 (SGILog) is not supported",
+      "groups": [
+        "public-pics"
+      ]
+    },
+    {
+      "id": "pics-off-luv32",
+      "input": "cases/pics-off-luv32.tif",
+      "sha256": "9ffc561bbbd27969715d9f52e7c5cfbeba0d37c6542f0a350de881b0ea6dac63",
+      "outcome": "refuse",
+      "referenceMessage": "page 0: Compression 34676 (SGILog) is not supported",
+      "groups": [
+        "public-pics"
+      ]
+    },
+    {
+      "id": "pics-oxford",
+      "input": "cases/pics-oxford.tif",
+      "sha256": "951b0ad3ea200bac4aac94c288b2f76051b7d1ee4c4fa468909ad3110fe97a8d",
+      "outcome": "decode",
+      "reference": "references/pics-oxford.pam",
+      "referenceSha256": "5fb5964fd2ba10e1b8675143c26ca1ff54348869f88d8622c5a5787d2f6fe79c",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-pc260001",
+      "input": "cases/pics-pc260001.tif",
+      "sha256": "5f54cae906e90f7b3e6b58ff181dc30c911e74eed3548b35ff5c3c2dcc6249ba",
+      "outcome": "decode",
+      "reference": "references/pics-pc260001.pam",
+      "referenceSha256": "f203299d34093686ed208fb652e43aa66d85fba8c94d56b5e02570f752932db4",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-quad-jpeg",
+      "input": "cases/pics-quad-jpeg.tif",
+      "sha256": "61f858392d372b9af0200901ab147d1103bc3e2c811df9ea7ea8dfe2d1d47b06",
+      "outcome": "decode",
+      "reference": "references/pics-quad-jpeg.pam",
+      "referenceSha256": "9fbe8a7a7c6caa749ab4c827391aca053c23f927a3b18b233e2fac08bf0ae664",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-quad-lzw",
+      "input": "cases/pics-quad-lzw.tif",
+      "sha256": "081118d951224d9909b105bb75f9667fd817e7b95122d141e91b43604dacd78b",
+      "outcome": "decode",
+      "reference": "references/pics-quad-lzw.pam",
+      "referenceSha256": "1580b901ced0ce67efcfc31e428d1ace70943468477c23284865ed94c916c561",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-quad-tile",
+      "input": "cases/pics-quad-tile.tif",
+      "sha256": "ab5e5c87cd575472c6fc3e0d5824ebc818b88bf6e5e4aff3afe66f8725351a09",
+      "outcome": "decode",
+      "reference": "references/pics-quad-tile.pam",
+      "referenceSha256": "1580b901ced0ce67efcfc31e428d1ace70943468477c23284865ed94c916c561",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-smallliz",
+      "input": "cases/pics-smallliz.tif",
+      "sha256": "e8f722bc322b9a7621d1d858bec36ea78d31b85221f314a2b9872d3af91d600a",
+      "outcome": "refuse",
+      "referenceMessage": "page 0: Compression 6 (old-style JPEG) is not supported",
+      "groups": [
+        "public-pics"
+      ]
+    },
+    {
+      "id": "pics-strike",
+      "input": "cases/pics-strike.tif",
+      "sha256": "51053dfe72963c9d9e3b1918c271503dc2f77af80535ce36589bc1a1819c96a0",
+      "outcome": "decode",
+      "reference": "references/pics-strike.pam",
+      "referenceSha256": "fae0afd6044ee8e8c0ab22714e306e0edbe7380d83315399b8509c29ba620e5c",
+      "pixelFormat": "Rgba8Premultiplied",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-text",
+      "input": "cases/pics-text.tif",
+      "sha256": "0b9c03248c2e1d4acaf1437e9b16326a1e0da46342c56f38a4a1b62a51d448d7",
+      "outcome": "refuse",
+      "referenceMessage": "page 0: Compression 32809 (ThunderScan) is not supported",
+      "groups": [
+        "public-pics"
+      ]
+    },
+    {
+      "id": "pics-ycbcr-cat",
+      "input": "cases/pics-ycbcr-cat.tif",
+      "sha256": "264d4955898a35ae70af0ec6eed0dbc49d7929f6c18c92a4ed6198f6db396f4b",
+      "outcome": "decode",
+      "reference": "references/pics-ycbcr-cat.pam",
+      "referenceSha256": "7ab3e7827c5c946f8b41b0e376927f4461ac4f634809559d787f91564f0ea409",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "public-pics"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+    },
+    {
+      "id": "pics-zackthecat",
+      "input": "cases/pics-zackthecat.tif",
+      "sha256": "0d31f2acb25bfbde4d79975572369c3e4bea8e978fc1935075a545e3f8321b6e",
+      "outcome": "refuse",
+      "referenceMessage": "page 0: Compression 6 (old-style JPEG) is not supported",
+      "groups": [
+        "public-pics"
+      ]
+    }
+  ]
+}

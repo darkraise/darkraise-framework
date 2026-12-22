@@ -200,6 +200,10 @@ FORMATS = {
                    "materialize": ["--materialize"]},
     # The HEIC corpus: heic_generate.py wraps HM streams in HEIF files and reads them back with dec265 and libheif.
     "heic": {"kind": "values", "generator": "heic_generate.py", "timeout": 3600},
+    # The TIFF corpora: tiff_generate.py writes the commit matrix through tiff_reference (libtiff 4.7.1 with the
+    # pinned zlib and libjpeg-turbo, built by the libtiff recipe) and decodes it and the pinned archives' files.
+    "tiff": {"source": "tiff_reference.c", "build": "libtiff", "tolerance": "conformance/tiff", "kind": "decode"},
+    "tiff-full": {"source": "tiff_reference.c", "build": "libtiff", "tolerance": "conformance/tiff", "kind": "decode"},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -211,7 +215,7 @@ LIBNSGIF_GIFLIB_BUILD_TIMEOUT_SECONDS = 900
 LIBWEBP_BUILD_TIMEOUT_SECONDS = 1800
 GIFLIB_SOURCES = ("dgif_lib.c", "egif_lib.c", "gifalloc.c", "gif_err.c", "gif_hash.c", "openbsd-reallocarray.c")
 BUILD_ONLY_RECIPES = ("libpng-apng", "libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "libnsbmp-libpng",
-                      "stb", "netpbm", "qoi")
+                      "stb", "netpbm", "qoi", "libtiff")
 # The simple formats' recipes: the library sources each pins in source.json, by name, and the tools each builds.
 SIMPLE_RECIPES = {
     "libnsbmp": (("libnsbmp",), ("bmp_reference",)),
@@ -221,6 +225,15 @@ SIMPLE_RECIPES = {
     "qoi": (("qoi.h",), ("qoi_reference",)),
 }
 SIMPLE_BUILD_TIMEOUT_SECONDS = 900
+# The libtiff recipe: the library pins of the TIFF corpora, zlib's sources without its gz file functions, and the
+# libtiff features left out (the codecs the portable TIFF codec refuses, and the tools).
+LIBTIFF_LIBRARIES = ("libtiff", "zlib", "libjpeg-turbo")
+ZLIB_SOURCES = ("adler32.c", "compress.c", "crc32.c", "deflate.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c",
+                "trees.c", "uncompr.c", "zutil.c")
+LIBTIFF_CONFIGURE = ("--disable-shared", "--disable-lzma", "--disable-zstd", "--disable-webp", "--disable-jbig",
+                     "--disable-lerc", "--disable-libdeflate", "--disable-old-jpeg", "--disable-cxx", "--disable-docs",
+                     "--disable-tests", "--disable-contrib", "--disable-tools")
+LIBTIFF_BUILD_TIMEOUT_SECONDS = 1800
 # The metadata module's references (spec section 8), pinned in metadata_tools.json; metadata_tools builds or unpacks one.
 METADATA_TOOLS = os.path.join(HERE, "metadata_tools.json")
 # ExifTool decodes JPEG XL brob boxes only through this Perl module; without it a reading silently lacks their tags.
@@ -430,6 +443,8 @@ def main(argv):
             print("cc=gcc python3 curl git-lfs")
         elif spec.get("build") == "libjpeg-turbo":
             print("cc=gcc cmake python3 curl git-lfs")
+        elif spec.get("build") == "libtiff":
+            print("cc=gcc cmake make python3 curl git-lfs")
         else:
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
@@ -493,6 +508,9 @@ def main(argv):
             if spec["build"] in SIMPLE_RECIPES:
                 for name, path in build_simple_reference(spec["build"], reference_pin(source, args.root)).items():
                     print(f"{name}={path}")
+                return 0
+            if spec["build"] == "libtiff":
+                print(f"tiff_reference={build_libtiff(source)}")
                 return 0
             if spec["build"] == "libnsgif-giflib":
                 reference, check = build_libnsgif_giflib(source)
@@ -633,6 +651,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
                 os.replace(os.path.join(tree, item), target)
             if not in_place:
                 os.replace(tree, out_dir)
+            return
+        if spec.get("build") == "libtiff":
+            generate_tiff(name, spec, source, tree, work, root, reference_tool, carried)
+            os.replace(tree, out_dir)
             return
         if spec.get("suite") == "libwebp-test-data":
             generate_webp_suite(name, spec, source, tree, work, root, reference_tool, check_tool)
@@ -1067,6 +1089,40 @@ def generate_simple(name, spec, source, tree, work, root, reference_tool, carrie
         "toleranceId": spec["tolerance"],
         "reference": {"library": spec["build"], "version": version, "compiler": compiler, "os": os_name(),
                       "canonical": "rgba16"},
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_tiff(name, spec, source, tree, work, root, reference_tool, carried):
+    """Writes a TIFF corpus into tree through tiff_generate.py: its set (commit or full) from source.json, the pinned
+    libtiff and pictures archives, and the committed manifest's pending marks when one is carried."""
+    tool = reference_tool or build_libtiff(source)
+    fetched = fetch_sources({"sources": [e for e in source["sources"] if e["name"] in ("libtiff", "pics")]})
+    rows_path = os.path.join(work, "rows.json")
+    command = [sys.executable, os.path.join(HERE, "tiff_generate.py"), "--set", source["set"], "--tool", tool,
+               "--libtiff", fetched["libtiff"], "--pics", fetched["pics"], "--out", tree, "--rows", rows_path]
+    if carried is not None:
+        marks_path = os.path.join(work, "marks.json")
+        with open(marks_path, "w", encoding="utf-8") as f:
+            json.dump({case["id"]: case.get("pending") for case in carried["cases"]}, f)
+        command += ["--marks", marks_path]
+    print(run(command, timeout=GENERATOR_TIMEOUT_SECONDS).stdout, end="")
+    with open(rows_path, encoding="utf-8") as f:
+        cases = json.load(f)
+    check_caps(name, source, tree, len(cases), root)
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {
+            "library": "libtiff",
+            "version": run([tool, "--version"]).stdout.strip(),
+            "compiler": "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip(),
+            "os": os_name(),
+            "canonical": "rgba16",
+        },
         "cases": cases,
     }
     with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
@@ -3859,6 +3915,83 @@ def build_simple_reference(recipe, source):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return paths
+
+
+def build_libtiff(source):
+    """Builds tiff_reference against libtiff, zlib and libjpeg-turbo from their pins, all static (libjpeg-turbo with
+    its cmake and without SIMD, libtiff with its configure), into a cache directory keyed by the pins, the build
+    flags and the tool's source; returns the tool's path."""
+    libraries = {entry["name"]: entry for entry in source.get("sources", []) if entry["kind"] == "library"}
+    if sorted(libraries) != sorted(LIBTIFF_LIBRARIES):
+        raise GenerateError(f"source.json must list exactly the library sources {', '.join(LIBTIFF_LIBRARIES)}")
+    tool_source = os.path.join(HERE, "tiff_reference.c")
+    key = hashlib.sha256(b"libtiff\n" + " ".join(LIBTIFF_CONFIGURE + ZLIB_SOURCES).encode() + b"\n")
+    for name in LIBTIFF_LIBRARIES:
+        key.update(libraries[name]["sha256"].encode() + b"\n")
+    key.update(file_sha256(tool_source).encode())
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, "build", f"libtiff-{key.hexdigest()[:16]}")
+    tool = os.path.join(target, "tiff_reference")
+    if os.path.isfile(tool):
+        return tool
+
+    fetched = fetch_sources({"sources": [libraries[name] for name in LIBTIFF_LIBRARIES]})
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.dirname(target), prefix=".build-")
+    try:
+        timeout = LIBTIFF_BUILD_TIMEOUT_SECONDS
+        zlib_tree = unpack_library(fetched["zlib"], os.path.join(work, "zlib"))
+        zlib_out = os.path.join(work, "zlib-out")
+        os.makedirs(zlib_out)
+        objects = []
+        for name in ZLIB_SOURCES:
+            obj = os.path.join(zlib_out, name[:-2] + ".o")
+            run(["cc", "-O2", "-c", os.path.join(zlib_tree, name), "-o", obj], timeout=timeout)
+            objects.append(obj)
+        run(["ar", "rcs", os.path.join(zlib_out, "libz.a"), *objects], timeout=timeout)
+        for header in ("zlib.h", "zconf.h"):
+            shutil.copyfile(os.path.join(zlib_tree, header), os.path.join(zlib_out, header))
+
+        jpeg_tree = unpack_library(fetched["libjpeg-turbo"], os.path.join(work, "libjpeg-turbo"))
+        jpeg_build = os.path.join(work, "libjpeg-turbo-build")
+        run(["cmake", "-S", jpeg_tree, "-B", jpeg_build, "-G", "Unix Makefiles", "-DCMAKE_BUILD_TYPE=Release",
+             "-DWITH_SIMD=0", "-DENABLE_SHARED=0", "-DWITH_TURBOJPEG=0"], timeout=timeout)
+        run(["cmake", "--build", jpeg_build, "--target", "jpeg-static", "-j", "4"], timeout=timeout)
+        jpeg_headers = os.path.join(jpeg_tree, "src") if os.path.isfile(
+            os.path.join(jpeg_tree, "src", "jpeglib.h")) else jpeg_tree
+        includes = [f"-I{jpeg_headers}", f"-I{jpeg_build}", f"-I{zlib_out}"]
+
+        tiff_tree = unpack_library(fetched["libtiff"], os.path.join(work, "libtiff"))
+        tiff_build = os.path.join(work, "libtiff-build")
+        os.makedirs(tiff_build)
+        environment = dict(os.environ, CC="cc", CPPFLAGS=" ".join(includes),
+                           LDFLAGS=f"-L{jpeg_build} -L{zlib_out}")
+        configure = subprocess.run([os.path.join(tiff_tree, "configure"), *LIBTIFF_CONFIGURE, "-q"], cwd=tiff_build,
+                                   env=environment, capture_output=True, text=True, timeout=timeout)
+        if configure.returncode != 0:
+            raise GenerateError(f"libtiff configure failed: {configure.stderr.strip()[-2000:]}")
+        config = ""
+        for header in ("tif_config.h", "tiffconf.h"):
+            with open(os.path.join(tiff_build, "libtiff", header), encoding="utf-8") as f:
+                config += f.read()
+        for feature in ("JPEG_SUPPORT", "ZIP_SUPPORT", "HAVE_JPEGTURBO_DUAL_MODE_8_12"):
+            if f"#define {feature} 1" not in config:
+                raise GenerateError(f"libtiff configure did not define {feature}")
+        run(["make", "-s", "-j", "4", "-C", os.path.join(tiff_build, "libtiff")], timeout=timeout)
+
+        staged = os.path.join(work, "tools")
+        os.makedirs(staged)
+        version = f'-DREFERENCE_JPEG_VERSION="{libraries["libjpeg-turbo"]["version"]}"'
+        run(["cc", "-O2", version, f"-I{os.path.join(tiff_tree, 'libtiff')}", f"-I{os.path.join(tiff_build, 'libtiff')}",
+             *includes, "-o", os.path.join(staged, "tiff_reference"), tool_source,
+             os.path.join(tiff_build, "libtiff", ".libs", "libtiff.a"), os.path.join(jpeg_build, "libjpeg.a"),
+             os.path.join(zlib_out, "libz.a"), "-lm"], timeout=timeout)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return tool
 
 
 def build_netpbm_tools(tree, work, staged, release, version, timeout):

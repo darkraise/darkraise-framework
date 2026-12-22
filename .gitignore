@@ -413,6 +413,10 @@ tests/assets/verification/conformance/av1-streams-full/cases/
 # The nightly JCT-VC HEVC streams are cut from ITU's zips, fetched by URL and SHA-256 (generate.py hevc-jctvc
 # --materialize); ITU's terms forbid reproducing them, so they are never committed.
 tests/assets/verification/conformance/hevc-jctvc/cases/
+# The nightly TIFF corpus: pictures without a stated licence, rebuilt from the pinned archives (generate.py tiff-full
+# --materialize).
+tests/assets/verification/conformance/tiff-full/cases/
+tests/assets/verification/conformance/tiff-full/references/
 # The nightly JPEG XL corpus is the libjxl conformance suite, fetched by URL and SHA-256 (generate.py jpeg-xl-full
 # --materialize); its 600 MB of files are never committed.
 tests/assets/verification/conformance/jpeg-xl-full/cases/

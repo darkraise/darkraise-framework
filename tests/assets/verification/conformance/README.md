@@ -98,6 +98,33 @@ two 8-bit steps. Exit rule: a case Pillow decodes wrongly goes in `dds/source.js
 hand-computed test in `DdsCodecTests` (signed BC6H and reserved BC7); so do the 16-bit, half and float formats Pillow
 does not read.
 
+**TIFF.** TIFF has two directories: `tiff` (gate `commit`, in LFS, under 15 MB) and `tiff-full` (gate `nightly`,
+storage `generated`). Both share `tools/conformance/tiff_reference.c`, built by the recipe `libtiff`: libtiff 4.7.1
+with zlib 1.3.1 (pinned too, so that Deflate cases are the same bytes on every host) and the JPEG corpus's
+libjpeg-turbo 3.1.4.1, all static (`generate.py tiff --build-only` prints the tool). `tools/conformance/tiff_generate.py`
+writes `tiff`'s matrix through the tool's `--write` form (a page spec of `key value` lines and raw sample rows), edits
+the written file's directory or segment bytes for what libtiff does not write (damaged fax, JPEG and other segments, a
+damaged second directory, every refusal), and adds the `depth/` pictures of pics-3.8.0 (public domain) and libtiff's
+`test/images` of at most 300,000 pixels; `tiff-full` holds the other pictures (no licence stated) and the larger test
+images, regenerated from the pinned archives. The tool decodes every directory of the main chain through
+`TIFFReadEncodedStrip` or `TIFFReadEncodedTile`, one call per segment into a zeroed buffer (chunky YCbCr JPEG with
+`JPEGCOLORMODE_RGB`), keeps a failed fax segment's lines, refuses on any other failed segment, and maps the stored
+samples as the codec delivers them (D3 of the TIFF plan): `references/<id>.pam` is rgba16 for gray, RGB, palette and
+YCbCr (premultiplied alpha made straight as `PixelConverter` does it), `TUPLTYPE CMYK` for CMYK and `TUPLTYPE LAB`
+(`DEPTH 3`, `MAXVAL` 255 or 65535, the codec's Lab encoding) for Lab, both compared in the decoded native format;
+`references/<id>.f32` holds float and 17 to 32-bit samples as Float32 rows (`width`, `height`, `channels`), a Float16
+decode widened exactly before the comparison. Every `decode` row carries `pixelFormat`, `referenceSha256` and its
+`groups`; a matrix row also carries `warnings` (`tiff.fax-damaged`, `tiff.jpeg-damaged`, `tiff.directory-damaged`, each
+once). A multi-page file of gray, RGB and palette pages is a `frames` row with `frameSizes` and `frameSha256`. A matrix
+case must get the outcome, the libtiff diagnostics and the damage it was built for, and before anything is written
+every class `TIFFReadRGBAImageOriented` reads (gray of 1 to 16 bits, palettes of 1 to 8 bits, RGB of 8 and 16 bits, CMYK
+of 8 bits, YCbCr in seven subsamplings) is compared with that reader, within 1 of 255 (0 for palettes).
+`TiffCorpusFloorTests` holds `tiff` to a case for every group the plan names. Three libtiff behaviours shape the
+matrix: it writes a damaged second segment for 12-bit JPEG with JPEGTables, so the 12-bit cases hold complete
+streams; it takes a single uncompressed strip's byte count that is zero, too small or past the file as bogus and
+derives it, as for a missing one; it reads SampleFormat 4 as unsigned. Until the codec is built, every `decode` row is
+`pending` on the frozen register's TIFF row (`docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3`).
+
 **glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
 reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
 23 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:
