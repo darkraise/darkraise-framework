@@ -237,7 +237,7 @@ internal sealed class DomControlList(JsObject prototype, HtmlNode node, DomBindi
 {
     private bool IsForm => ((HtmlElement)Node).LocalName == "form";
 
-    private DomList Controls => IsForm ? Dom.ControlsOf(this) : Dom.OptionsOf(this);
+    private DomList Controls => IsForm ? DomBindings.ControlsOf(this) : DomBindings.OptionsOf(this);
 
     public override bool MayHaveIndices => true;
 

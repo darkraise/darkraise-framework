@@ -104,6 +104,7 @@ internal sealed class RegExpMachine
 
     private void Compile(Node node, bool back)
     {
+        CheckStack();
         switch (node)
         {
             case Sequence sequence:

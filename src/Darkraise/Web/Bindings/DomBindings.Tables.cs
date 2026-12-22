@@ -8,6 +8,9 @@ namespace Darkraise.Web.Bindings;
 // Tables (HTML §4.9): the rows of a table and its sections, the cells of a row, and the members that add and remove them.
 internal sealed partial class DomBindings
 {
+    // In the order a table lists its rows.
+    private static readonly string[] RowGroups = ["thead", "tbody", "tfoot"];
+
     private void AddTableTypes()
     {
         AddTable(ElementType("HTMLTableElement", "table"));
@@ -121,7 +124,7 @@ internal sealed partial class DomBindings
                     return ChildrenNamed(node, "tr");
                 List<HtmlNode> children = ChildList(node);
                 var rows = new List<HtmlNode>();
-                foreach (string part in new[] { "thead", "tbody", "tfoot" })
+                foreach (string part in RowGroups)
                 foreach (HtmlNode child in children)
                     if (child is HtmlElement { LocalName: var name })
                         if (name == part)

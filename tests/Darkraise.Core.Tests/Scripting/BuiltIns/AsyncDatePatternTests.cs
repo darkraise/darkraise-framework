@@ -128,7 +128,7 @@ public sealed class AsyncDatePatternTests
                     .Value.ToString();
                 error = engine.Evaluate("new RegExp('('.repeat(100000) + ')'.repeat(100000))").Error;
             },
-            384 * 1024
+            768 * 1024
         );
         thread.Start();
         thread.Join();

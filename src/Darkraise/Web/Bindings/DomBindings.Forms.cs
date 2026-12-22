@@ -567,7 +567,7 @@ internal sealed partial class DomBindings
             }
         );
         Getter(p, "selectedIndex", static (realm, self, _) => Of(realm).FieldOf(self)?.SelectedIndex ?? -1, SetSelectedIndex);
-        Getter(p, "options", static (realm, self, _) => Of(realm).OptionsOf(ElementWrapper(self)).AsValue());
+        Getter(p, "options", static (realm, self, _) => OptionsOf(ElementWrapper(self)).AsValue());
         Getter(
             p,
             "selectedOptions",
@@ -596,7 +596,7 @@ internal sealed partial class DomBindings
             "item",
             1,
             static (realm, self, arguments) =>
-                Of(realm).OptionsOf(ElementWrapper(self)).Items is var items
+                OptionsOf(ElementWrapper(self)).Items is var items
                 && Operations.ToUint32(Operations.ToNumber(realm, Argument(arguments, 0))) is var index
                 && index < items.Count
                     ? Of(realm).Wrap(items[(int)index])
@@ -607,7 +607,7 @@ internal sealed partial class DomBindings
             "namedItem",
             1,
             static (realm, self, arguments) =>
-                Of(realm).OptionsOf(ElementWrapper(self)).Named(Text(realm, Argument(arguments, 0))) ?? JsValue.Null
+                OptionsOf(ElementWrapper(self)).Named(Text(realm, Argument(arguments, 0))) ?? JsValue.Null
         );
         AddOptionEditing(p, static self => ElementThis(self), "HTMLSelectElement");
         AddOptionsCollection();
@@ -642,7 +642,7 @@ internal sealed partial class DomBindings
             ? select
             : throw JsException.Type("Illegal invocation");
 
-    internal DomList OptionsOf(DomNode select) =>
+    internal static DomList OptionsOf(DomNode select) =>
         select.List(
             "options",
             static node =>
@@ -927,8 +927,8 @@ internal sealed partial class DomBindings
         Reflect(p, "action");
         Reflect(p, "method");
         AddControlLists();
-        Getter(p, "elements", static (realm, self, _) => Of(realm).ControlsOf(ElementWrapper(self)).AsValue());
-        Getter(p, "length", static (realm, self, _) => Of(realm).ControlsOf(ElementWrapper(self)).Items.Count);
+        Getter(p, "elements", static (realm, self, _) => ControlsOf(ElementWrapper(self)).AsValue());
+        Getter(p, "length", static (realm, self, _) => ControlsOf(ElementWrapper(self)).Items.Count);
         Method(
             p,
             "reset",
@@ -982,7 +982,7 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBindings dom = Of(realm);
-                foreach (HtmlElement radio in dom.Radios(self))
+                foreach (HtmlElement radio in Radios(self))
                     if (dom.Page.FieldOf(radio) is { IsChecked: true } field)
                         return field.Value;
                 return "";
@@ -991,7 +991,7 @@ internal sealed partial class DomBindings
             {
                 DomBindings dom = Of(realm);
                 string value = Text(realm, Argument(arguments, 0));
-                foreach (HtmlElement radio in dom.Radios(self))
+                foreach (HtmlElement radio in Radios(self))
                     if (dom.Page.FieldOf(radio) is { } field && field.Value == value)
                     {
                         dom.Page.SetChecked(field, true);
@@ -1002,7 +1002,7 @@ internal sealed partial class DomBindings
         );
     }
 
-    private IEnumerable<HtmlElement> Radios(JsValue list)
+    private static IEnumerable<HtmlElement> Radios(JsValue list)
     {
         foreach (HtmlNode node in ListThis(list).Items)
         {
@@ -1012,7 +1012,7 @@ internal sealed partial class DomBindings
         }
     }
 
-    internal DomList ControlsOf(DomNode form) =>
+    internal static DomList ControlsOf(DomNode form) =>
         form.List(
             "elements",
             static node =>

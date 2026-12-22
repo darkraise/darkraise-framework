@@ -134,7 +134,7 @@ internal sealed class RegExpTranslator
     private static InvalidPatternException TooLarge() => new("Regular expression too large");
 
     // V8 gives a pattern whose nesting does not fit the native stack the same message.
-    private static void CheckStack()
+    public static void CheckStack()
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw TooLarge();
