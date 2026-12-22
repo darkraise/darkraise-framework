@@ -46,6 +46,26 @@ internal sealed partial class DomBindings
         Getter(p, "inputEncoding", static (_, _, _) => "UTF-8");
         Getter(p, "contentType", static (_, _, _) => "text/html");
         Getter(p, "compatMode", static (_, self, _) => DocumentThis(self).DocumentType is null ? "BackCompat" : "CSS1Compat");
+        Getter(p, "scrollingElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
+        Getter(
+            p,
+            "forms",
+            static (realm, self, _) =>
+            {
+                DocumentThis(self);
+                return This(self)
+                    .List(
+                        "forms",
+                        static node =>
+                            node.Dom.Collection(
+                                node.Node,
+                                static root => Collect(root, e => e.LocalName == "form"),
+                                () => node.Dom.ElementVersion
+                            )
+                    )
+                    .AsValue();
+            }
+        );
         Getter(p, "location", static (realm, _, _) => realm.GlobalObject.Get("location"));
         Method(
             p,

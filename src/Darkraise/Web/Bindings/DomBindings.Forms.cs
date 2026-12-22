@@ -89,6 +89,92 @@ internal sealed partial class DomBindings
         Number(meter, "low", static e => Gauge.Meter(e).Low);
         Number(meter, "high", static e => Gauge.Meter(e).High);
         Number(meter, "optimum", static e => Gauge.Meter(e).Optimum);
+        AddOutput(ElementType("HTMLOutputElement", "output"));
+        JsObject list = ElementType("HTMLOListElement", "ol");
+        ReflectNumber(list, "start", "start", static _ => 1);
+        ReflectBoolean(list, "reversed");
+        Reflect(list, "type");
+        JsObject item = ElementType("HTMLLIElement", "li");
+        ReflectNumber(item, "value", "value", static _ => 0);
+        AddTableTypes();
+        foreach (JsObject labelled in new[] { button, progress, meter })
+            AddLabels(labelled);
+        Getter(label, "control", static (realm, self, _) => Of(realm).Wrap(ControlOf(ElementThis(self))));
+        Getter(
+            label,
+            "form",
+            static (realm, self, _) =>
+                Of(realm).Wrap(ControlOf(ElementThis(self)) is { } control && IsListed(control) ? FormOf(control) : null)
+        );
+    }
+
+    // The labels of a control, live; null for a hidden input, which takes none.
+    private void AddLabels(JsObject p) =>
+        Getter(
+            p,
+            "labels",
+            static (realm, self, _) =>
+                IsLabelable(ElementThis(self))
+                    ? ElementWrapper(self)
+                        .List(
+                            "labels",
+                            static node =>
+                                DomList.Live(
+                                    node.Dom.NodeListPrototype,
+                                    node.Dom,
+                                    node.Node,
+                                    control => node.Dom.LabelsOf((HtmlElement)control),
+                                    () => node.Dom.NameVersion
+                                )
+                        )
+                        .AsValue()
+                    : JsValue.Null
+        );
+
+    // An output's value is its text; the default value a reset gives back is the text until the value is set.
+    private void AddOutput(JsObject p)
+    {
+        Reflect(p, "name");
+        Reflect(p, "htmlFor", "for");
+        AddLabels(p);
+        Getter(p, "form", static (realm, self, _) => Of(realm).Wrap(FormOf(ElementThis(self))));
+        Getter(p, "type", static (_, _, _) => "output");
+        Getter(
+            p,
+            "value",
+            static (_, self, _) => TextContent(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                DomNode node = ElementWrapper(self);
+                string text = Text(realm, Argument(arguments, 0));
+                node.DefaultValue ??= TextContent(node.Node).ToString();
+                Of(realm).SetContent(node.Node, text);
+                return JsValue.Undefined;
+            }
+        );
+        Getter(
+            p,
+            "defaultValue",
+            static (_, self, _) => ElementWrapper(self).DefaultValue is { } value ? value : TextContent(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                DomNode node = ElementWrapper(self);
+                string text = Text(realm, Argument(arguments, 0));
+                if (node.DefaultValue is null)
+                    Of(realm).SetContent(node.Node, text);
+                else
+                    node.DefaultValue = text;
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    internal void ResetOutput(HtmlElement output)
+    {
+        if (WrapperOf(output) is not { DefaultValue: { } text } node)
+            return;
+        node.DefaultValue = null;
+        SetContent(output, text);
     }
 
     // A number an attribute holds; accept gives what a set writes, null for nothing.
@@ -234,6 +320,9 @@ internal sealed partial class DomBindings
     private void AddInput(JsObject p)
     {
         AddFormMember(p);
+        AddLabels(p);
+        PositiveNumber(p, "size", 20);
+        ReflectBoolean(p, "multiple");
         AddTextField(p);
         FieldType(p, static (_, e) => InputType(e));
         Getter(p, "value", static (realm, self, _) => Of(realm).InputValue(self), SetInputValue);
@@ -413,9 +502,11 @@ internal sealed partial class DomBindings
     {
         AddFormMember(p);
         AddTextField(p);
+        AddLabels(p);
         FieldType(p, static (_, _) => "textarea");
-        ReflectNumber(p, "rows", "rows", static _ => 2);
-        ReflectNumber(p, "cols", "cols", static _ => 20);
+        PositiveNumber(p, "rows", 2);
+        PositiveNumber(p, "cols", 20);
+        Getter(p, "textLength", static (realm, self, _) => Of(realm).FieldOf(self)?.Value.Length ?? 0);
         Getter(
             p,
             "value",
@@ -480,6 +571,7 @@ internal sealed partial class DomBindings
                     )
                     .AsValue()
         );
+        AddLabels(p);
         Getter(
             p,
             "length",
@@ -963,7 +1055,9 @@ internal sealed partial class DomBindings
         Address(p, "href");
         Reflect(p, "target");
         Reflect(p, "rel");
-        Getter(p, "text", static (_, self, _) => TextContent(ElementThis(self)), SetTextContent);
+        Reflect(p, "download");
+        AddAddressParts(p);
+        Getter(p, "text", static (_, self, _) => TextContent(ElementThis(self)), SetText);
     }
 
     // An attribute that reads as the whole address it names.
@@ -978,6 +1072,87 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+
+    // The parts of a link's address, as the URL standard names them; all empty for a link to nowhere.
+    private void AddAddressParts(JsObject p)
+    {
+        Method(
+            p,
+            "toString",
+            0,
+            static (realm, self, _) => ElementThis(self).GetAttributeValue("href") is { } href ? Of(realm).Absolute(href) : ""
+        );
+        Part("protocol", static uri => uri.Scheme + ":", none: ":");
+        Part("username", static uri => HasAuthority(uri) ? uri.UserInfo.Split(':')[0] : "");
+        Part("host", static uri => HostOf(uri));
+        Part("hostname", static uri => HasAuthority(uri) ? uri.Host : "");
+        Part("port", static uri => uri.IsDefaultPort || uri.Port < 0 ? "" : uri.Port.ToString(CultureInfo.InvariantCulture));
+        Part("pathname", static uri => PathOf(uri));
+        Part(
+            "origin",
+            static uri =>
+                uri.IsFile ? "file://"
+                : HasAuthority(uri) ? $"{uri.Scheme}://{HostOf(uri)}"
+                : "null"
+        );
+        Part("search", static uri => uri.Query is "?" ? "" : uri.Query, static (uri, value) => (value, uri.Fragment));
+        Part("hash", static uri => uri.Fragment is "#" ? "" : uri.Fragment, static (uri, value) => (uri.Query, value));
+
+        void Part(
+            string name,
+            Func<Uri, string> read,
+            Func<Uri, string, (string Query, string Fragment)>? write = null,
+            string none = ""
+        ) =>
+            Getter(
+                p,
+                name,
+                (realm, self, _) => Of(realm).AddressOf(ElementThis(self)) is { } uri ? read(uri) : none,
+                write is null
+                    ? null
+                    : (realm, self, arguments) =>
+                    {
+                        HtmlElement element = ElementThis(self);
+                        string value = Text(realm, Argument(arguments, 0));
+                        if (Of(realm).AddressOf(element) is not { } uri)
+                            return JsValue.Undefined;
+                        char mark = name == "hash" ? '#' : '?';
+                        value = value is "" || value[0] == mark ? value : mark + value;
+                        if (value.Length == 1)
+                            value = "";
+                        (string query, string fragment) = write(uri, name == "search" ? value.Replace("#", "%23") : value);
+                        string whole = uri.GetComponents(
+                            UriComponents.AbsoluteUri & ~UriComponents.Query & ~UriComponents.Fragment,
+                            UriFormat.UriEscaped
+                        );
+                        if (Uri.TryCreate(whole + query + fragment, UriKind.Absolute, out Uri? changed))
+                            SetAttribute(element, "href", changed.AbsoluteUri);
+                        return JsValue.Undefined;
+                    }
+            );
+    }
+
+    // Not so of mailto: and data:, where .NET may still find a host in a mail address.
+    private static bool HasAuthority(Uri uri) => uri.AbsoluteUri.AsSpan(uri.Scheme.Length + 1).StartsWith("//");
+
+    private static string HostOf(Uri uri) =>
+        !HasAuthority(uri) ? ""
+        : uri.IsDefaultPort || uri.Port < 0 ? uri.Host
+        : $"{uri.Host}:{uri.Port}";
+
+    // An address without an authority has the whole of what stands before its query for a path.
+    private static string PathOf(Uri uri)
+    {
+        if (HasAuthority(uri))
+            return uri.AbsolutePath;
+        string address = uri.AbsoluteUri;
+        int start = uri.Scheme.Length + 1;
+        int end = address.AsSpan(start).IndexOfAny('?', '#');
+        return end < 0 ? address[start..] : address[start..(start + end)];
+    }
+
+    private Uri? AddressOf(HtmlElement link) =>
+        link.GetAttributeValue("href") is { } href && Uri.TryCreate(Absolute(href), UriKind.Absolute, out Uri? uri) ? uri : null;
 
     private string Absolute(string reference)
     {

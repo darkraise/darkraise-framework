@@ -785,6 +785,58 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) => Of(realm).ByClassName(ElementThis(self), arguments, "Element")
         );
+        Method(
+            p,
+            "insertAdjacentElement",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 2, "insertAdjacentElement", "Element");
+                string where = Text(realm, arguments[0]);
+                if ((arguments[1].ObjectOrNull as DomNode)?.Node is not HtmlElement inserted)
+                    throw JsException.Type(
+                        "Failed to execute 'insertAdjacentElement' on 'Element': parameter 2 is not of type 'Element'."
+                    );
+                return Of(realm).InsertAdjacent(element, where, inserted, "insertAdjacentElement") ? arguments[1] : JsValue.Null;
+            }
+        );
+        Method(
+            p,
+            "insertAdjacentText",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 2, "insertAdjacentText", "Element");
+                string where = Text(realm, arguments[0]);
+                DomBindings dom = Of(realm);
+                dom.InsertAdjacent(element, where, dom.NewText(Text(realm, arguments[1])), "insertAdjacentText");
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    // False beside an element without a parent, where there is no place.
+    private bool InsertAdjacent(HtmlElement element, string where, HtmlNode node, string method)
+    {
+        (HtmlNode? parent, HtmlNode? before) = where.ToLowerInvariant() switch
+        {
+            "beforebegin" => (element.ParentNode, element),
+            "afterbegin" => (element, element.FirstChild),
+            "beforeend" => (element, null),
+            "afterend" => (element.ParentNode, element.NextSibling),
+            _ => throw Error(
+                "SyntaxError",
+                method,
+                "Element",
+                $"The value provided ('{where}') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'."
+            ),
+        };
+        if (parent is null)
+            return false;
+        Insert(parent, node, before, method, "Element");
+        return true;
     }
 
     private JsValue ByTagName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)

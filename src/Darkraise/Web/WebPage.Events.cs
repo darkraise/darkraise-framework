@@ -473,6 +473,8 @@ public sealed partial class WebPage
                 page.Styles.CheckedStateChanged(control);
                 FieldSetByScript(field);
             }
+            else if (control.LocalName == "output" && page.Scripting is { Dom: { } dom })
+                dom.ResetOutput(control);
     }
 
     // Scroll events.
