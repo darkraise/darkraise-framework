@@ -1348,4 +1348,24 @@ public sealed class HtmlParserTests
         Assert.True(div.HasAttribute("class"));
         Assert.True(div.HasAttribute("CLASS"));
     }
+
+    // HTML §13.2.6.4.7: an end tag closes its element from anywhere in scope, unclosed special elements included.
+    [Theory]
+    [InlineData("<ul><li>x</ul><p>1", "<ul><li>x</li></ul><p>1</p>")]
+    [InlineData("<div><ul><li>x</div>y", "<div><ul><li>x</li></ul></div>y")]
+    [InlineData("<section><p>1</section><section><div>2</section>", "<section><p>1</p></section><section><div>2</div></section>")]
+    [InlineData("<dl><dt>a<dd>b</dl>c", "<dl><dt>a</dt><dd>b</dd></dl>c")]
+    [InlineData("<object><p>x</object>y", "<object><p>x</p></object>y")]
+    [InlineData("<form><p>x</form>y", "<form><p>x</p></form>y")]
+    [InlineData("<form><div>x</form>y</div>z", "<form><div>xy</div></form>z")]
+    [InlineData("<div><button></div>x</button>y", "<div><button></button></div>xy")]
+    [InlineData("<ul><li>a</div></section>b</ul>", "<ul><li>ab</li></ul>")]
+    [InlineData("<h1><p>x</h2>y", "<h1><p>x</p></h1>y")]
+    [InlineData("<h1><div>a<h2>b</h2></div></h1>", "<h1><div>a<h2>b</h2></div></h1>")]
+    [InlineData("<div><tr><td>x</div>", "<div>x</div>")]
+    [InlineData("<table>x", "x<table></table>")]
+    public void End_tags_close_their_element_with_what_is_open_inside(string html, string body)
+    {
+        Assert.Equal(body, HtmlParser.Parse("<!doctype html><body>" + html).Body!.InnerHtml);
+    }
 }

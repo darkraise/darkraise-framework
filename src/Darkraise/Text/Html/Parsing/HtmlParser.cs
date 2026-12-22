@@ -202,6 +202,11 @@ public sealed class HtmlParser
         try
         {
             var tokenizer = new HtmlTokenizer(html, options, cancellationToken);
+            if (context is not null)
+            {
+                tokenizer.StartInside(context.LocalName);
+            }
+
             var builder = new HtmlTreeBuilder(options, cancellationToken);
             var document = builder.BuildFragment(tokenizer.Tokenize(), context);
             document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
