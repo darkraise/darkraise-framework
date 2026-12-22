@@ -51,6 +51,7 @@ public sealed partial class WebPage : IDisposable
     {
         _options = options;
         _host = host;
+        _meter = new PassMeter(host);
         _ownerThread = Environment.CurrentManagedThreadId;
         _viewWidth = options.Media.ViewportWidth;
         _viewHeight = options.Media.ViewportHeight;
@@ -184,22 +185,28 @@ public sealed partial class WebPage : IDisposable
             SyncEditor();
             return null;
         }
-        _frame = PaintFrame(page, _layout);
-        if (FollowPointer(page, _frame) && LayOut(page))
-            _frame = PaintFrame(page, _layout);
+        if (!PaintFrame(page, _layout))
+            return null;
+        if (FollowPointer(page, _frame!) && LayOut(page) && !PaintFrame(page, _layout))
+            return null;
         if (!IsLive(page))
             return null;
         SyncEditor();
         return _frame;
     }
 
-    private DisplayList PaintFrame(Load page, DocumentLayout layout)
-    {
-        _paintDirty = false;
-        DisplayList frame = layout.Paint();
-        page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
-        return _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
-    }
+    private bool PaintFrame(Load page, DocumentLayout layout) =>
+        Bounded(
+            page,
+            _host.Now,
+            () =>
+            {
+                _paintDirty = false;
+                DisplayList frame = layout.Paint();
+                page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
+                _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
+            }
+        );
 
     /// <summary>
     /// Gets the loaded page's images: where each image of the latest display list stands, and its pixels.
@@ -396,7 +403,7 @@ public sealed partial class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = document;
-        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true);
+        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true) { Meter = _meter };
         load.Images = new WebImageStore(
             _options,
             _host,
@@ -451,17 +458,19 @@ public sealed partial class WebPage : IDisposable
     private void LoadSheets(Load load)
     {
         load.Styles.ReloadSheets();
-        List<SheetKey> missing = load.TakeMissing();
-        if (missing.Count == 0)
-        {
-            load.SheetsRead = true;
-            TryComplete(load);
+        ReadSheets(load);
+        if (load.IsReadingSheets)
             return;
-        }
+        load.SheetsRead = true;
+        TryComplete(load);
+    }
+
+    // Reads the sheets the rules were built without. The page shown keeps its rules until all of them are read.
+    private void ReadSheets(Load load)
+    {
         IResourceLoader loader = _options.ResourceLoader;
         int maxBytes = _options.Limits.MaxResourceBytes;
-        int pending = missing.Count;
-        foreach (SheetKey key in missing)
+        foreach (SheetKey key in load.TakeMissing())
         {
             WebReference resolved = load.Resolve(key);
             _host.RunBackground(() =>
@@ -471,10 +480,21 @@ public sealed partial class WebPage : IDisposable
                 {
                     if (!Continue(load))
                         return;
-                    load.Sheets[key] = result is { IsLoaded: true }
-                        ? new SheetResult(new CssLoadedSheet(DecodeText(result.Content.Span), resolved.Location), resolved, null)
-                        : new SheetResult(null, resolved, result?.Reason ?? "The file could not be read.");
-                    if (--pending == 0)
+                    load.Add(
+                        key,
+                        result is { IsLoaded: true }
+                            ? new SheetResult(
+                                new CssLoadedSheet(DecodeText(result.Content.Span), resolved.Location),
+                                resolved,
+                                null
+                            )
+                            : new SheetResult(null, resolved, result?.Reason ?? "The file could not be read.")
+                    );
+                    if (load.IsReadingSheets)
+                        return;
+                    if (IsLive(load))
+                        load.Styles.SheetsRead();
+                    else
                         LoadSheets(load);
                 });
             });
@@ -535,6 +555,9 @@ public sealed partial class WebPage : IDisposable
 
     private PageReport BuildReport(Load page)
     {
+        // The latest changes' issues too, unless a script is running, whose time this is not.
+        if (page.Styles.IsDirty && !IsBusy)
+            Bounded(page, _host.Now, page.Styles.Update);
         var log = new ReportLog();
         foreach (string message in ReportClassification.Of(page.Document.LimitsHit))
             log.Add(PageIssueSeverity.NotShown, PageIssueKind.Limit, message, page.FileName);
@@ -543,7 +566,7 @@ public sealed partial class WebPage : IDisposable
         foreach ((HtmlSourcePosition at, PageIssueKind kind, string message) in page.Images.Issues())
             located.Add(new Located(at, PageIssueSeverity.NotShown, kind, message, 1));
         var styles = new List<(CssIssue Issue, PageIssueKind Kind, string Message)>();
-        foreach (CssIssue issue in page.Styles.Issues)
+        foreach (CssIssue issue in page.Styles.KnownIssues)
         {
             if (issue.Kind == CssIssueKind.SheetNotLoaded && page.FailedSheet(issue.Subject) is { } failed)
             {
@@ -586,7 +609,7 @@ public sealed partial class WebPage : IDisposable
                     : ReportClassification.SeverityOf(issue.Severity);
             log.Add(severity, kind, message, page.LocationOf(issue.FirstLocation), issue.Count);
         }
-        foreach (CssFontFace face in page.Styles.Rules.FontFaces)
+        foreach (CssFontFace face in page.Styles.KnownRules?.FontFaces ?? [])
             AddFontFace(page, face, log);
         if (_layout is not null)
         {
@@ -672,7 +695,16 @@ public sealed partial class WebPage : IDisposable
         private readonly TaskCompletionSource<WebLoadResult> _completion = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
+
+        // More style sheets than a page has, and more text of them.
+        private const int MaxSheets = 1024;
+        private const long MaxSheetText = 32L * 1024 * 1024;
+
+        // The sheets not read yet: the ones to ask for, in order, and those with the ones being read.
         private readonly List<SheetKey> _missing = [];
+        private readonly HashSet<SheetKey> _unread = [];
+        private long _sheetText;
+        private bool _leavesSheetsOut;
 
         internal string BaseDirectory { get; } = baseDirectory;
 
@@ -710,6 +742,8 @@ public sealed partial class WebPage : IDisposable
 
         internal Dictionary<SheetKey, SheetResult> Sheets { get; } = [];
 
+        internal bool IsReadingSheets => _unread.Count > 0;
+
         // What the scan found, with each element's position in the document.
         internal List<Located> Items { get; } = [];
 
@@ -719,22 +753,43 @@ public sealed partial class WebPage : IDisposable
             var key = new SheetKey(href, source);
             if (Sheets.TryGetValue(key, out SheetResult? known))
                 return known.Sheet;
+            if (_unread.Contains(key))
+                return CssLoadedSheet.Pending;
+            if (Sheets.Count + _unread.Count >= MaxSheets || _sheetText + href.Length > MaxSheetText)
+            {
+                if (!_leavesSheetsOut)
+                    Runtime.Add(
+                        PageIssueKind.Limit,
+                        "The page names more style sheets than it can read: the rest are left out.",
+                        FileName
+                    );
+                _leavesSheetsOut = true;
+                return CssLoadedSheet.LeftOut;
+            }
+            _sheetText += href.Length;
             WebReference resolved = Resolve(key);
             if (!resolved.IsLoadable)
             {
                 Sheets[key] = new SheetResult(null, resolved, null);
                 return null;
             }
-            if (!_missing.Contains(key))
-                _missing.Add(key);
-            return null;
+            _unread.Add(key);
+            _missing.Add(key);
+            return CssLoadedSheet.Pending;
+        }
+
+        internal void Add(SheetKey key, SheetResult result)
+        {
+            _unread.Remove(key);
+            Sheets[key] = result;
+            _sheetText += result.Sheet?.Text.Length ?? 0;
         }
 
         internal WebReference Resolve(SheetKey key) => WebReference.Resolve(key.Href, BaseOf(key.Source));
 
         internal List<SheetKey> TakeMissing()
         {
-            List<SheetKey> missing = [.. _missing.Where(key => !Sheets.ContainsKey(key))];
+            List<SheetKey> missing = [.. _missing];
             _missing.Clear();
             return missing;
         }

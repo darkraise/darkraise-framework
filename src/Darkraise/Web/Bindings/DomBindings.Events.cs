@@ -532,7 +532,7 @@ internal sealed partial class DomBindings
     }
 
     // The microtask checkpoint after a callback, unless a script is still running around it.
-    private void Checkpoint()
+    internal void Checkpoint()
     {
         if (!Realm.Interpreter.IsRunning && Engine.RunMicrotasks() is { } late)
             Failed(late);
@@ -581,7 +581,7 @@ internal sealed partial class DomBindings
             if (target is not null)
                 TraceTree(tracer, target);
         }
-        foreach (HtmlElement image in Page.Images.Waiting)
-            TraceTree(tracer, image);
+        foreach (HtmlElement waiting in Page.Images.Waiting.Concat(Page.InsertedScripts))
+            TraceTree(tracer, waiting);
     }
 }

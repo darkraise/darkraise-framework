@@ -193,9 +193,22 @@ internal sealed partial class DomBindings
                 Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
                 HtmlNode clone = node.Clone(deep);
                 Of(realm).CopyFields(node, clone);
+                Of(realm).CopyUnstarted(node, clone);
                 return Of(realm).Wrap(clone);
             }
         );
+    }
+
+    // The clone of a script that has not run can run.
+    private void CopyUnstarted(HtmlNode node, HtmlNode clone)
+    {
+        IEnumerable<HtmlNode> copies = clone.FirstChild is null ? [clone] : Walk(clone).Prepend(clone);
+        foreach ((HtmlNode from, HtmlNode to) in Walk(node).Prepend(node).Zip(copies))
+            if (from is HtmlElement { LocalName: "script" } && WrapperOf(from) is { IsUnstarted: true } script)
+            {
+                DomNode copy = This(Wrap(to));
+                (copy.IsUnstarted, copy.ForcesAsync) = (true, script.ForcesAsync);
+            }
     }
 
     // The DOM's numbers, which HtmlNodeType's are not.

@@ -326,6 +326,64 @@ public sealed class WebImageStoreTests
     }
 
     [Fact]
+    public void An_animation_decoded_again_is_reported_once()
+    {
+        using var folder = new TempFolder();
+        foreach (string name in new[] { "spinner.gif", "p3-swatches.jpg" })
+            File.Copy(
+                RepositoryFiles.Path("tests/assets/verification/webview/assets/colour/" + name),
+                Path.Combine(folder.Path, name)
+            );
+        string path = folder.Write("page.html", "<img src='spinner.gif' alt='a'><img src='p3-swatches.jpg' alt='b'>");
+        var host = new ManualWebHost();
+        // Room for the photograph or for one frame of the animation.
+        var limits = new WebLimits { ImageMemoryBudget = 500_000, MaxAnimationBytes = 40_000 };
+        using WebPage page = WebPage.Create(WebPages.Options(limits: limits), host);
+        page.LoadAsync(path);
+        host.RunUntilIdle();
+        page.Update();
+        host.RunUntilIdle();
+        WebImageStore images = page.Images!;
+        for (int i = 0; i < 3; i++)
+            foreach (string alt in new[] { "b", "a" })
+            {
+                images.Paint([Item(page, alt)]);
+                host.RunUntilIdle();
+                Assert.Equal(WebImageState.Shown, images.StateOf(Item(page, alt)));
+            }
+        PageReportItem row = Assert.Single(
+            page.Report.Items,
+            item => item.Message.StartsWith("Animation spinner.gif", StringComparison.Ordinal)
+        );
+        Assert.Equal(1, row.Count);
+    }
+
+    [Fact]
+    public void Images_a_script_replaced_make_room_for_new_ones()
+    {
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(WebPages.Options(), host);
+        page.LoadHtml("<div></div><script>var n = 0, state;</script>", Path.GetTempPath());
+        host.RunUntilIdle();
+        for (int i = 0; i < 3; i++)
+        {
+            page.Dom!.Engine.Evaluate(
+                "document.querySelector('div').innerHTML = Array.from({ length: 2000 }, () => `<img src='data:,${n++}'>`).join('')"
+            );
+            host.RunUntilIdle();
+            page.Update();
+        }
+        page.Dom!.Engine.Evaluate(
+            "var i = new Image(); i.onload = () => state = 'load'; i.onerror = () => state = 'error';"
+                + "i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'"
+        );
+        host.RunUntilIdle();
+        page.Update();
+        Assert.Equal("load", page.Dom.Engine.Evaluate("state").Value.ToString());
+        Assert.DoesNotContain(page.Report.Items, item => item.Kind == PageIssueKind.Limit);
+    }
+
+    [Fact]
     public void Missing_refused_and_undecodable_images_are_broken_and_reported()
     {
         using var folder = new TempFolder();

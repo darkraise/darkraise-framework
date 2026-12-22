@@ -76,6 +76,49 @@ public sealed class WindowLimitTests
         Assert.InRange(page.View.Dom!.Engine.Evaluate("n").Value.AsNumber(), 1, 3);
     }
 
+    private const string Quadratic =
+        "<style>div:has(~ div > span.z) { color: red }</style><p id=t>kept</p><section id=s></section>";
+
+    [Fact]
+    public void A_restyle_that_takes_too_long_ends_and_leaves_the_last_layout()
+    {
+        using Scripted.Page page = Scripted.Open(Quadratic);
+        page.Eval(
+            "s.innerHTML = '<div></div>'.repeat(1000)".Replace("s.", "document.getElementById('s').", StringComparison.Ordinal)
+        );
+        object? layout = page.View.Layout;
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(100);
+        TimeSpan start = page.Host.Now;
+        Assert.Null(page.View.Update());
+        Assert.InRange(page.Host.Now - start, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.Same(layout, page.View.Layout);
+        Assert.Equal("done", page.Eval("(document.body.append('later'), document.body.offsetWidth, 'done')"));
+        Assert.Null(page.View.Update());
+        Assert.Same(layout, page.View.Layout);
+        PageReportItem row = Assert.Single(page.ScriptIssues);
+        Assert.StartsWith("Layout took", row.Message, StringComparison.Ordinal);
+        Assert.Equal(1, row.Count);
+    }
+
+    [Theory]
+    [InlineData("getComputedStyle(t).color")]
+    [InlineData("getComputedStyle(t, '::before').color")]
+    [InlineData("t.offsetWidth")]
+    public void A_restyle_a_script_forces_ends_with_its_task(string forces)
+    {
+        var limits = new WebLimits { Scripts = new ScriptLimits { TaskTimeout = TimeSpan.FromMilliseconds(500) } };
+        using Scripted.Page page = Scripted.Open(Quadratic, "var t = document.getElementById('t');", limits: limits);
+        page.Eval("document.getElementById('s').innerHTML = '<div></div>'.repeat(1000)");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(50);
+        ScriptResult result = page.View.Dom!.Engine.Evaluate(forces);
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.Equal(ScriptErrorKind.Timeout, result.Error?.Kind);
+        // The next one has the time it needs.
+        Assert.Equal("rgb(0, 0, 0)", page.Eval("getComputedStyle(document.querySelector('div')).color"));
+        Assert.NotNull(page.View.Update());
+    }
+
     [Fact]
     public void A_page_whose_layout_stopped_is_painted_once_and_never_laid_out_again()
     {

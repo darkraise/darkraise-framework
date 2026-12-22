@@ -34,8 +34,8 @@ internal sealed class SelectorContext
     // Kept while the document and the states above stay as they are; whoever changes them clears it.
     internal SiblingIndexes? Siblings { get; private init; } = new();
 
-    // What bounds the matches made with this context, or null: the cascade's work is bounded by its document's.
-    internal ISelectorMeter? Meter { get; init; }
+    // What bounds the matches made with this context, or null for nothing.
+    internal ISelectorMeter? Meter { get; set; }
 
     internal SelectorContext WithScope(HtmlElement? scope) =>
         new()

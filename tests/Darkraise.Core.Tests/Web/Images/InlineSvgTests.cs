@@ -204,6 +204,57 @@ public sealed class InlineSvgTests
         }
     }
 
+    [Fact]
+    public void An_inline_svg_taken_out_of_the_document_is_let_go()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load("<div></div><script>1</script>", rasterizer);
+        using (page)
+        {
+            long held = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                page.Dom!.Engine.Evaluate(
+                    "var kept = document.querySelector('svg');"
+                        + "document.querySelector('div').innerHTML = '<svg width=10 height=10></svg>'.repeat(3);"
+                );
+                page.Update();
+                host.RunUntilIdle();
+                page.Update();
+                if (i == 0)
+                    held = page.Images!.HeldBytes;
+                Assert.InRange(page.Images!.HeldBytes, 1, held);
+            }
+            // One put back is drawn anew.
+            page.Dom!.Engine.Evaluate("document.querySelector('div').replaceChildren(kept)");
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            Assert.Equal(WebImageState.Shown, page.Images!.StateOf(page.Frame!.Items.OfType<ImageItem>().Single()));
+            Assert.Equal(held / 3, page.Images.HeldBytes);
+        }
+    }
+
+    [Fact]
+    public void Inline_svgs_leave_room_for_images()
+    {
+        (WebPage page, ManualWebHost host) = Load(
+            string.Concat(Enumerable.Repeat("<svg width=1 height=1></svg>", 4100)) + "<script>var state;</script>",
+            new RecordingRasterizer()
+        );
+        using (page)
+        {
+            page.Update();
+            page.Dom!.Engine.Evaluate(
+                "var i = new Image(); i.onload = () => state = 'load'; i.onerror = () => state = 'error';"
+                    + "i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'"
+            );
+            host.RunUntilIdle();
+            page.Update();
+            Assert.Equal("load", page.Dom.Engine.Evaluate("state").Value.ToString());
+        }
+    }
+
     private static WebPageOptions Options(ISvgRasterizer rasterizer) =>
         new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = rasterizer };
 

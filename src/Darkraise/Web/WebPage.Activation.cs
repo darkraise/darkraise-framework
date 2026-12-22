@@ -15,6 +15,9 @@ public sealed partial class WebPage
 
     private readonly Dictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
     private TimeSpan? _activatedAt;
+
+    // Where the running script last asked to go: it leaves once, when it ends.
+    private (Load Page, string Href)? _leaving;
     private bool _usedPointer;
 
     // How many messages a page shows before the user acts on it again: closing one is not acting on the page.
@@ -66,10 +69,15 @@ public sealed partial class WebPage
         _cancelSpent = false;
     }
 
-    // Leaving the page at a script's request needs activation; moving to a fragment of it does not.
+    // Leaving the page at a script's request needs activation, and uses it up; moving to a fragment of it does not.
     private void NavigateFromScript(Load page, string href)
     {
-        if (LeavesPage(page, href) && !HasActivation)
+        if (!LeavesPage(page, href))
+        {
+            Navigate(href, newWindow: false);
+            return;
+        }
+        if (!HasActivation)
         {
             page.Runtime.Add(
                 PageIssueKind.Script,
@@ -78,7 +86,20 @@ public sealed partial class WebPage
             );
             return;
         }
-        Navigate(href, newWindow: false);
+        _leaving = (page, href);
+        if (!IsBusy)
+            Leave();
+    }
+
+    private void Leave()
+    {
+        if (_leaving is not { } leaving)
+            return;
+        _leaving = null;
+        if (!IsLive(leaving.Page))
+            return;
+        _activatedAt = null;
+        Navigate(leaving.Href, newWindow: false);
     }
 
     private static bool LeavesPage(Load page, string href)

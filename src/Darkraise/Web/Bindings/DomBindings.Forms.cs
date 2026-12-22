@@ -54,6 +54,9 @@ internal sealed partial class DomBindings
         AddForm(ElementType("HTMLFormElement", "form"));
         AddAnchor(ElementType("HTMLAnchorElement", "a"));
         AddImage(ElementType("HTMLImageElement", "img"));
+        AddLink(ElementType("HTMLLinkElement", "link"));
+        AddStyle(ElementType("HTMLStyleElement", "style"));
+        AddScript(ElementType("HTMLScriptElement", "script"));
         JsObject template = ElementType("HTMLTemplateElement", "template");
         Getter(
             template,
@@ -1175,6 +1178,54 @@ internal sealed partial class DomBindings
             : text;
         Heap.Allocate(Heap.StringBytes(address.Length));
         return address;
+    }
+
+    private void AddLink(JsObject p)
+    {
+        Address(p, "href");
+        foreach (string name in new[] { "rel", "media", "type" })
+            Reflect(p, name);
+        ReflectBoolean(p, "disabled");
+    }
+
+    private void AddStyle(JsObject p)
+    {
+        Reflect(p, "media");
+        Reflect(p, "type");
+        Getter(
+            p,
+            "disabled",
+            static (realm, self, _) => Of(realm).Page.Styles.IsDisabled(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                HtmlElement style = ElementThis(self);
+                IScriptPage page = Of(realm).Page;
+                page.Styles.SetDisabled(style, Operations.ToBoolean(Argument(arguments, 0)));
+                page.MarkupChanged(style, "disabled");
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    private void AddScript(JsObject p)
+    {
+        Address(p, "src");
+        Reflect(p, "type");
+        Reflect(p, "charset");
+        ReflectBoolean(p, "defer");
+        ReflectBoolean(p, "noModule");
+        Getter(
+            p,
+            "async",
+            static (_, self, _) => ElementWrapper(self).ForcesAsync || ElementThis(self).HasAttribute("async"),
+            static (realm, self, arguments) =>
+            {
+                ElementWrapper(self).ForcesAsync = false;
+                SetFlag(ElementThis(self), "async", Operations.ToBoolean(Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        Getter(p, "text", static (_, self, _) => TextOf(ElementThis(self)), SetTextContent);
     }
 
     private void AddImage(JsObject p)

@@ -1573,7 +1573,8 @@ public sealed partial class WebPage
         }
         if (field is null || item is null || !OnTop(frame, item) || _current is not { } page)
             return;
-        ComputedStyle style = page.Styles.GetComputedStyle(field.Element);
+        if (page.Styles.StyleOf(field.Element) is not { } style)
+            return;
         var placement = new FieldEditorPlacement(
             item.Bounds,
             LayoutContext.QueryOf(style),

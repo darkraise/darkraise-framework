@@ -18,7 +18,10 @@ load cancels an earlier one; until it completes, the page shown so far stays. `U
 paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
 or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
 `Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout
-pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating.
+pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating; a
+restyle is ended there instead, with the layout before it kept on screen, because selectors such as `:has()` can cost the
+square of the document's size. A restyle that a script forces ends with its task when that is sooner, and is done again
+later. A page reads at most 1,024 style sheets, or 32 Mi characters of them; the rest are reported and left out.
 `Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
@@ -69,7 +72,9 @@ Limits (`WebLimits`, each reported): an image of more than `MaxImagePixels` (64 
 out at its size and drawn empty; decoded pixels are held under `ImageMemoryBudget` (512 MiB), each decode's full size
 reserved before it starts, with images the latest display list did not draw evicted first, least recently drawn
 first; an image that still does not fit is drawn empty until room is made; an animation whose frames pass
-`MaxAnimationBytes` (256 MiB) shows its first frame.
+`MaxAnimationBytes` (256 MiB) shows its first frame. A page names at most 4,096 sources, or 256 Mi characters of them, at
+a time: past that the sources no image in the document names are given back, and only then are new ones refused. An
+inline `svg` is let go when it leaves the document. An empty `src` fails with an `error` event and no line in the report.
 
 SVG files and inline `svg` elements are drawn by `WebPageOptions.SvgRasterizer` (none by default: SVG is laid out,
 drawn empty and reported). Before an SVG reaches it, the DOCTYPE (its entities included), processing instructions,
@@ -136,7 +141,10 @@ document's classic scripts run once its load completes, after its sheets, image 
 (`<script src>`, read in the background with the sheets) are read: in document order, then the `defer` and `async`
 ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` engine per document held to
 `WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
-yet. `type=module` scripts, network scripts and timer code given as a string do not run and are reported. The DOM is in
+yet. A script that a script makes with `createElement` runs once it is in the document with a text or a `src`: an inline
+one before the call that put it there returns, a local file once it is read, one after the other in the order they were
+put in (`async` is not told apart), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
+`type=module` scripts, network scripts and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
@@ -150,9 +158,11 @@ also by its `name`), behind the window's own members and the scripts' variables 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
-`template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with their rows and cells, and a
+`link`, `style`, `script`, `template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with their rows and cells, and a
 link's address by its parts. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
-script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`. Reading geometry lays the page out when it changed. `style` holds the
+script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`.
+A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or `error`
+event; a sheet whose `media` does not match is not read until it does, and counts as loaded. Reading geometry lays the page out when it changed. `style` holds the
 declarations of the `style` attribute as longhands, by index and under their CSS and camel case names; it writes them
 as Chrome does, values normalized and shorthands put together again where their longhands allow. A property or value
 outside the subset is reported. Logical properties are written as the physical ones they set. `getComputedStyle` gives
@@ -179,7 +189,8 @@ in scope; an error stands at its element. An attribute of an event outside the D
 `localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
 UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
-other than Escape and the modifiers in the last five seconds. A refused navigation is reported; a fragment of the page
+other than Escape and the modifiers in the last five seconds. The page is left when the script ends, for the last address it
+gave, and that uses the activation up. A refused navigation is reported; a fragment of the page
 needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's
 message box closes, and at most ten are shown until the user acts on the page.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
@@ -202,6 +213,7 @@ animation frame waits), or null.
 No script holds the page (D10):
 
 - A task ends after `ScriptLimits.TaskTimeout`; one dispatch is one task, whatever the number of its listeners.
+- The time of a layout that scripts made necessary is theirs too.
 - Scripts that ran for more than half of the last ten seconds have their timers and frames held to one task a second. Past
   four fifths of it, or after three tasks ended by the deadline in ten seconds, they are stopped for good: links, fields,
   scrolling and selection go on without them. Both are reported.
@@ -227,8 +239,8 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a text field clicks its form's submit button;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
-  `hashchange`; `load` and `error` of an image, `DOMContentLoaded`, the window's `load` once the images its scripts asked
-  for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
+  `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
+  `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
 Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `toggle` of a dialog.
 

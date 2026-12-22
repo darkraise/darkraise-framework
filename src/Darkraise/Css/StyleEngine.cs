@@ -56,7 +56,6 @@ public sealed class StyleEngine : IDisposable
     private readonly HtmlDocument _document;
     private readonly Observer? _observer;
     private readonly Func<string, string?, CssLoadedSheet?>? _loadSheet;
-    private readonly Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, (string Text, StyleSheet Sheet)> _styleElementSheets = new(
         ReferenceEqualityComparer.Instance
     );
@@ -66,6 +65,10 @@ public sealed class StyleEngine : IDisposable
     private const int MaxAttributeBlocks = 4096;
     private const long MaxAttributeBytes = 16 * 1024 * 1024;
 
+
+    // The style elements a script disabled, and what became of each link's sheet.
+    private readonly HashSet<HtmlElement> _disabledStyles = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HtmlElement, LinkState> _links = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, DeclarationBlock> _attributeBlocks = new(StringComparer.Ordinal);
     private long _attributeBytes;
 
@@ -78,6 +81,7 @@ public sealed class StyleEngine : IDisposable
     private readonly List<CascadeRule> _candidates = [];
     private readonly CssIssueLog _issues = new();
     private readonly VarBudget _varBudget = new();
+    private Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
     private CascadeRuleSet? _rules;
     private CssMedia _media;
     private bool _sheetsDirty = true;
@@ -85,7 +89,12 @@ public sealed class StyleEngine : IDisposable
     private double _rootFontSize = StyleComputer.MediumFontSize;
     private double _exRatio = 0.5;
     private double _chRatio = 0.5;
+    private bool _halted;
+    private bool _hasNewLinks;
     private bool _disposed;
+
+    // An element styled counts as this many steps of the meter, besides those of matching its rules.
+    private const int StepsPerElement = 16;
 
     /// <summary>Creates an engine for a document and starts following its changes.</summary>
     /// <param name="document">The document.</param>
@@ -126,7 +135,32 @@ public sealed class StyleEngine : IDisposable
     }
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
-    internal bool IsDirty => _sheetsDirty || _allDirty || _dirty.Count > 0;
+    internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0);
+
+    // A link changed or its sheet arrived since the rules were last built: building them asks for the sheet or settles the
+    // link.
+    internal bool HasNewLinks => _hasNewLinks && !_halted;
+
+    // Told, while the rules are built, whether a link's sheet was read or not.
+    internal Action<HtmlElement, bool>? LinkSettled { get; set; }
+
+    // The links whose sheets were read, or could not be.
+    internal IEnumerable<(HtmlElement Link, bool Loaded)> SettledLinks =>
+        _links.Where(link => link.Value.IsSettled).Select(link => (link.Key, link.Value.IsLoaded));
+
+    // Counts the steps of styling, which can be more than the square of the document's size; it ends a pass by throwing.
+    // The styles of the pass before then stand, and the next Update starts again.
+    internal ISelectorMeter? Meter
+    {
+        get => Context.Meter;
+        set => Context.Meter = value;
+    }
+
+    // Lets go of the sibling positions a pass its meter ended may have left half counted.
+    internal void Interrupted() => Context.Siblings!.Clear();
+
+    // Restyles nothing any more: the styles stay as they are.
+    internal void Halt() => _halted = true;
 
     // The hovered, active, focused and targeted elements the selectors read; change them through the setters below.
     internal SelectorContext Context { get; } = new();
@@ -142,6 +176,11 @@ public sealed class StyleEngine : IDisposable
 
     // The different issues found so far, without restyling for them.
     internal int IssueCount => _issues.Items.Count;
+
+    // The issues and the rules as the last update left them.
+    internal IReadOnlyList<CssIssue> KnownIssues => _issues.Items;
+
+    internal CascadeRuleSet? KnownRules => _rules;
 
     internal CascadeRuleSet Rules
     {
@@ -187,12 +226,16 @@ public sealed class StyleEngine : IDisposable
         if (!IsConnected(element))
             throw new ArgumentException("The element is not connected to this engine's document.", nameof(element));
         Update();
-        ElementStyle data = _styles[element];
+        // Only a halted engine has elements it never styled.
+        if (!_styles.TryGetValue(element, out ElementStyle? data))
+            return Finish(new CascadedValues(), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
         data.Pseudo ??= [];
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
-            data.Pseudo[pseudo] = style = ComputePseudo(element, pseudo, data.Style);
+            data.Pseudo[pseudo] = style = _halted
+                ? Finish(new CascadedValues(), data.Style, isRoot: false, pseudo)
+                : ComputePseudo(element, pseudo, data.Style);
         return style;
     }
 
@@ -261,6 +304,18 @@ public sealed class StyleEngine : IDisposable
 
     internal void SetTarget(HtmlElement? element) => ChangeState(Context.Target, element, e => Context.Target = e, chain: false);
 
+    // HTML §4.2.6: a style element is disabled through its sheet, so only once it has one, and until it gets another.
+    internal bool IsDisabled(HtmlElement style) => _disabledStyles.Contains(style);
+
+    internal void SetDisabled(HtmlElement style, bool disabled)
+    {
+        if (disabled ? IsConnected(style) && _disabledStyles.Add(style) : _disabledStyles.Remove(style))
+            _sheetsDirty = true;
+    }
+
+    // Asks for the sheets again, the ones read meanwhile among them, at the next Update.
+    internal void SheetsRead() => _sheetsDirty = _hasNewLinks = true;
+
     // A field's checkedness changed outside its attributes (a click or a script).
     internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
 
@@ -277,6 +332,8 @@ public sealed class StyleEngine : IDisposable
     internal void Update()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_halted)
+            return;
         if (_sheetsDirty)
         {
             RebuildRules();
@@ -290,22 +347,25 @@ public sealed class StyleEngine : IDisposable
         _shared.Clear();
         _varBudget.Reset();
         Context.Siblings!.Clear();
-        if (_allDirty)
-            _styles.Clear();
+        Dictionary<HtmlElement, ElementStyle> styles = _allDirty
+            ? new(_styles.Count, ReferenceEqualityComparer.Instance)
+            : _styles;
         if (_document.DocumentElement is { } root)
-            StyleTree(root);
+            StyleTree(root, styles);
+        _styles = styles;
         _dirty.Clear();
         _allDirty = false;
     }
 
-    private void StyleTree(HtmlElement root)
+    private void StyleTree(HtmlElement root, Dictionary<HtmlElement, ElementStyle> styles)
     {
         var stack = new Stack<(HtmlElement Element, ComputedStyle? Parent, bool Force)>();
         stack.Push((root, null, false));
         while (stack.Count > 0)
         {
             (HtmlElement element, ComputedStyle? parent, bool force) = stack.Pop();
-            bool restyle = force || _dirty.Contains(element) || !_styles.TryGetValue(element, out ElementStyle? data);
+            Context.Meter?.Step(1);
+            bool restyle = force || _dirty.Contains(element) || !styles.ContainsKey(element);
             ComputedStyle style;
             if (restyle)
             {
@@ -313,12 +373,12 @@ public sealed class StyleEngine : IDisposable
                 style = ComputeElement(element, parent, isRoot);
                 if (isRoot)
                     _rootFontSize = style.FontSize;
-                _styles[element] = new ElementStyle(style);
+                styles[element] = new ElementStyle(style);
                 RestyledCount++;
             }
             else
             {
-                style = _styles[element].Style;
+                style = styles[element].Style;
             }
             // Children pushed last to first, so they are styled in document order.
             HtmlElement? last = null;
@@ -332,6 +392,7 @@ public sealed class StyleEngine : IDisposable
     private ComputedStyle ComputeElement(HtmlElement element, ComputedStyle? parent, bool isRoot)
     {
         CascadeRuleSet rules = _rules!;
+        Context.Meter?.Step(StepsPerElement);
         _candidates.Clear();
         rules.CollectCandidates(element, _candidates);
         CascadeRule[] matched = Match(element, _candidates);
@@ -365,7 +426,10 @@ public sealed class StyleEngine : IDisposable
         {
             foreach (CascadeRule rule in candidates)
                 if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
+                {
+                    Context.Meter?.Step(1 + rule.Block.Items.Count);
                     matched.Add(rule);
+                }
         }
         finally
         {
@@ -716,6 +780,7 @@ public sealed class StyleEngine : IDisposable
         _issues.Clear();
         ClearAttributeBlocks();
         _countedStyles.Clear();
+        _hasNewLinks = false;
         var sheets = new List<CssSheetInput> { new(UserAgentSheet.Value, CssOrigin.UserAgent, MediaQueryList.All, null, 0, 0) };
         var seen = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
         if (_document.DocumentElement is { } root)
@@ -724,10 +789,11 @@ public sealed class StyleEngine : IDisposable
             {
                 if (element.LocalName == "style" && StyleSheetInput(element) is { } style)
                 {
-                    sheets.Add(style);
                     seen.Add(element);
+                    if (!_disabledStyles.Contains(element))
+                        sheets.Add(style);
                 }
-                else if (element.LocalName == "link" && LinkInput(element) is { } link)
+                else if (element.LocalName == "link" && LinkInput(element, seen) is { } link)
                 {
                     sheets.Add(link);
                 }
@@ -735,6 +801,8 @@ public sealed class StyleEngine : IDisposable
         }
         foreach (HtmlElement gone in _styleElementSheets.Keys.Where(e => !seen.Contains(e)).ToList())
             _styleElementSheets.Remove(gone);
+        foreach (HtmlElement gone in _links.Keys.Where(e => !seen.Contains(e)).ToList())
+            _links.Remove(gone);
         _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues);
     }
 
@@ -771,7 +839,7 @@ public sealed class StyleEngine : IDisposable
                 yield return text.Text;
     }
 
-    private CssSheetInput? LinkInput(HtmlElement element)
+    private CssSheetInput? LinkInput(HtmlElement element, HashSet<HtmlElement> seen)
     {
         if (element.GetAttributeValue("rel") is not { } rel || element.HasAttribute("disabled"))
             return null;
@@ -780,16 +848,35 @@ public sealed class StyleEngine : IDisposable
             return null;
         if (element.GetAttributeValue("href") is not { Length: > 0 } href)
             return null;
+        seen.Add(element);
+        if (!_links.TryGetValue(element, out LinkState? state))
+            _links[element] = state = new LinkState();
         MediaQueryList media = MediaOf(element);
         if (!media.Matches(_media))
-            return null;
-        if (_loadSheet?.Invoke(href, null) is not { } loaded)
         {
-            HtmlSourcePosition at = element.SourcePosition;
-            _issues.Add(CssIssueKind.SheetNotLoaded, href, new CssIssueLocation(null, at.Line, at.Column));
+            Settle(element, state, loaded: true);
             return null;
         }
-        return new CssSheetInput(StyleSheet.Parse(loaded.Text), CssOrigin.Author, media, loaded.Location, 0, 0);
+        CssLoadedSheet? loaded = _loadSheet?.Invoke(href, null);
+        if (!ReferenceEquals(loaded, CssLoadedSheet.Pending))
+        {
+            if (loaded is null)
+            {
+                HtmlSourcePosition at = element.SourcePosition;
+                _issues.Add(CssIssueKind.SheetNotLoaded, href, new CssIssueLocation(null, at.Line, at.Column));
+            }
+            state.Sheet = loaded is { HasText: true } ? loaded : null;
+            Settle(element, state, loaded: state.Sheet is not null);
+        }
+        return state.Sheet is { } sheet ? new CssSheetInput(sheet.Parsed, CssOrigin.Author, media, sheet.Location, 0, 0) : null;
+    }
+
+    private void Settle(HtmlElement link, LinkState state, bool loaded)
+    {
+        if (state.IsSettled)
+            return;
+        (state.IsSettled, state.IsLoaded) = (true, loaded);
+        LinkSettled?.Invoke(link, loaded);
     }
 
     private static MediaQueryList MediaOf(HtmlElement element) =>
@@ -878,11 +965,23 @@ public sealed class StyleEngine : IDisposable
         if (!IsConnected(parent))
             return;
         if (TouchesSheets(parent, child))
-            _sheetsDirty = true;
+        {
+            SheetsChanged(parent);
+            _hasNewLinks |=
+                child is HtmlElement added
+                && (added.LocalName == "link" || added.DescendantElements().Any(e => e.LocalName == "link"));
+        }
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
             _allDirty = true;
+    }
+
+    private void SheetsChanged(HtmlNode changed)
+    {
+        _sheetsDirty = true;
+        if (changed is HtmlElement { LocalName: "style" } style)
+            _disabledStyles.Remove(style);
     }
 
     private void OnChildRemoved(HtmlNode parent, HtmlNode child)
@@ -897,7 +996,7 @@ public sealed class StyleEngine : IDisposable
             DropStates();
         }
         if (TouchesSheets(parent, child))
-            _sheetsDirty = true;
+            SheetsChanged(parent);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
@@ -927,6 +1026,8 @@ public sealed class StyleEngine : IDisposable
         _styles.Remove(element);
         _dirty.Remove(element);
         _countedStyles.Remove(element);
+        _disabledStyles.Remove(element);
+        _links.Remove(element);
     }
 
     private void OnAttributeChanged(HtmlElement element, string name)
@@ -935,6 +1036,13 @@ public sealed class StyleEngine : IDisposable
             return;
         if (element.LocalName is "style" or "link")
             _sheetsDirty = true;
+        if (element.LocalName == "link")
+        {
+            _hasNewLinks = true;
+            // Naming a sheet, the same one too, asks for it again.
+            if (name.Equals("href", StringComparison.OrdinalIgnoreCase) && _links.TryGetValue(element, out LinkState? link))
+                link.IsSettled = false;
+        }
         if (StateAttributes.Contains(name) || _rules is null || _rules.AttributeNames.Contains(name))
             MarkDirty(element);
     }
@@ -944,7 +1052,7 @@ public sealed class StyleEngine : IDisposable
         if (!IsConnected(node) || node.ParentNode is not HtmlElement parent)
             return;
         if (parent.LocalName == "style")
-            _sheetsDirty = true;
+            SheetsChanged(parent);
         else
             MarkDirty(parent);
     }
@@ -955,6 +1063,16 @@ public sealed class StyleEngine : IDisposable
             child is HtmlElement element
             && (element.LocalName is "style" or "link" || element.DescendantElements().Any(e => e.LocalName is "style" or "link"))
         );
+
+    // A link's sheet, which stands until the one it names now is read, and whether that was read or could not be.
+    private sealed class LinkState
+    {
+        internal CssLoadedSheet? Sheet { get; set; }
+
+        internal bool IsSettled { get; set; }
+
+        internal bool IsLoaded { get; set; }
+    }
 
     private sealed class ElementStyle(ComputedStyle style)
     {
