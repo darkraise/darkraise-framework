@@ -211,6 +211,14 @@ public sealed class WebViewFieldEditorTests : IDisposable
         int end
     ) => Assert.Equal((start, end), Textarea.VisibleRows(count, height, origin, top, bottom));
 
+    [Theory]
+    [InlineData(60f, 20.3f, 3)]
+    [InlineData(57f, 20.3f, 2)]
+    [InlineData(90f, 35.2f, 2)]
+    [InlineData(10f, 20f, 1)]
+    public void A_field_made_for_a_number_of_rows_holds_them(float height, float rowHeight, int rows) =>
+        Assert.Equal(rows, Textarea.RowsIn(height, rowHeight));
+
     private string[] PageTexts()
     {
         var context = new RecordingDrawingContext();

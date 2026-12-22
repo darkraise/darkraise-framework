@@ -236,14 +236,16 @@ public class Textarea : TextBox, IScrollable
     private int PadTop => HostText is null ? Tokens.SpacingSm : 0;
     private int CounterStripHeight => ShowCounter ? (int)Tokens.FontSizeSm + 8 : 0;
 
-    private float LineHeight
+    private float LineHeight =>
+        LineHeightOverrideForTest > 0 ? LineHeightOverrideForTest
+        : HostText is { LineHeight: > 0 } host ? host.LineHeight
+        : TextHeight;
+
+    // The height of a line of the font itself.
+    private float TextHeight
     {
         get
         {
-            if (LineHeightOverrideForTest > 0)
-                return LineHeightOverrideForTest;
-            if (HostText is { LineHeight: > 0 } host)
-                return host.LineHeight;
             if (_lineHeight <= 0)
             {
                 float h = ThemeRenderer.MeasureText("Mg", TextFontFamily, TextFontSize).Height;
@@ -505,8 +507,11 @@ public class Textarea : TextBox, IScrollable
     private static int LineOf(IntPtr edit, int character) =>
         (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEFROMCHAR, (IntPtr)character, IntPtr.Zero);
 
-    // The rows of text that fit whole.
-    private int RowsThatFit => Math.Max(1, (int)(TextRegion(PaintedArea()).H / LineHeight));
+    private int RowsThatFit => RowsIn(TextRegion(PaintedArea()).H, LineHeight);
+
+    // The rows that fit, one short of a sliver of its height included: a field made for three rows is a pixel under them once
+    // its edges are whole pixels.
+    internal static int RowsIn(float height, float rowHeight) => Math.Max(1, (int)(height / rowHeight + 0.15f));
 
     // By lines, not with EM_SCROLLCARET, which does nothing in a hidden window.
     internal override void ScrollToCaret()
@@ -572,7 +577,9 @@ public class Textarea : TextBox, IScrollable
         string line = GetEditLine(caretLine, lineLen);
         int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
         float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, TextFontStyle).Width : 0);
-        return new RectangleF(cx, cy, 1.5f, lineH);
+        // As tall as the font in a host's taller line, as a browser's caret is.
+        float height = HostText is null ? lineH : Math.Min(lineH, TextHeight);
+        return new RectangleF(cx, cy + (lineH - height) / 2, 1.5f, height);
     }
 
     private void PaintScrollbar(IDrawingContext ctx, Rectangle area, int lineCount, float lineH)
