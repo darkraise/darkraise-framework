@@ -14,7 +14,8 @@ that thread (`InvalidOperationException` elsewhere). `LoadAsync(path)` reads the
 whatever context the caller awaits on; `LoadHtml(html, baseDirectory)` parses markup at once. Either then reads the
 local sheets the document links and imports in the background, building the rules again until none is missing, and
 completes its task with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
-load cancels an earlier one; until it completes, the page shown so far stays. `Update()` restyles, lays out and
+load cancels an earlier one; until it completes, the page shown so far stays. Markup is parsed with
+`HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. `Update()` restyles, lays out and
 paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
 or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
 `Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout
