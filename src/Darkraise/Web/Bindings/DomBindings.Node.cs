@@ -541,7 +541,7 @@ internal sealed partial class DomBindings
             {
                 HtmlNode parent = ParentThis(self).Node;
                 DomBindings dom = Of(realm);
-                dom.Insert(parent, dom.NodeOf(arguments, null), null, "append", type);
+                dom.Insert(parent, dom.NodeOf(arguments), null, "append", type);
                 return JsValue.Undefined;
             }
         );
@@ -553,7 +553,7 @@ internal sealed partial class DomBindings
             {
                 HtmlNode parent = ParentThis(self).Node;
                 DomBindings dom = Of(realm);
-                dom.Insert(parent, dom.NodeOf(arguments, null), parent.FirstChild, "prepend", type);
+                dom.Insert(parent, dom.NodeOf(arguments), parent.FirstChild, "prepend", type);
                 return JsValue.Undefined;
             }
         );
@@ -565,7 +565,7 @@ internal sealed partial class DomBindings
             {
                 HtmlNode parent = ParentThis(self).Node;
                 DomBindings dom = Of(realm);
-                HtmlNode node = dom.NodeOf(arguments, null);
+                HtmlNode node = dom.NodeOf(arguments);
                 dom.CheckInsertion(parent, node, null, "replaceChildren", type);
                 dom.ReplaceAll(parent, node);
                 return JsValue.Undefined;
@@ -598,16 +598,16 @@ internal sealed partial class DomBindings
     }
 
     // The nodes or strings a ParentNode or ChildNode method was given, as one node: a fragment when more than one.
-    private HtmlNode NodeOf(ReadOnlySpan<JsValue> arguments, HashSet<HtmlNode>? given)
+    private HtmlNode NodeOf(ReadOnlySpan<JsValue> arguments)
     {
         if (arguments.Length == 1)
-            return One(arguments[0], given);
+            return One(arguments[0]);
         var fragment = new HtmlDocumentFragment(Document);
         Heap.Allocate(SizeOf(fragment));
         foreach (JsValue argument in arguments)
         {
             Heap.Step();
-            HtmlNode node = One(argument, given);
+            HtmlNode node = One(argument);
             if (node is HtmlDocumentFragment || node is HtmlDocument or HtmlDocumentType)
                 CheckInsertion(fragment, node, null, "append", "DocumentFragment");
             fragment.AppendChild(node);
@@ -615,15 +615,7 @@ internal sealed partial class DomBindings
         return fragment;
     }
 
-    private HtmlNode One(JsValue value, HashSet<HtmlNode>? given)
-    {
-        if ((value.ObjectOrNull as DomNode)?.Node is { } node)
-        {
-            given?.Add(node);
-            return node;
-        }
-        return NewText(Text(Realm, value));
-    }
+    private HtmlNode One(JsValue value) => (value.ObjectOrNull as DomNode)?.Node ?? NewText(Text(Realm, value));
 
     private JsValue QueryOne(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
     {
@@ -723,11 +715,11 @@ internal sealed partial class DomBindings
     {
         if (node.ParentNode is not { } parent)
             return JsValue.Undefined;
-        var given = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
-        HtmlNode inserted = NodeOf(arguments, given);
+        HashSet<HtmlNode> given = NodesAmong(arguments);
         HtmlNode? previous = node.PreviousSibling;
         while (previous is not null && given.Contains(previous))
             previous = previous.PreviousSibling;
+        HtmlNode inserted = NodeOf(arguments);
         Insert(parent, inserted, previous is null ? parent.FirstChild : previous.NextSibling, "before", type);
         return JsValue.Undefined;
     }
@@ -736,12 +728,8 @@ internal sealed partial class DomBindings
     {
         if (node.ParentNode is not { } parent)
             return JsValue.Undefined;
-        var given = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
-        HtmlNode inserted = NodeOf(arguments, given);
-        HtmlNode? next = node.NextSibling;
-        while (next is not null && given.Contains(next))
-            next = next.NextSibling;
-        Insert(parent, inserted, next, "after", type);
+        HtmlNode? next = NextNotAmong(node, arguments);
+        Insert(parent, NodeOf(arguments), next, "after", type);
         return JsValue.Undefined;
     }
 
@@ -749,16 +737,36 @@ internal sealed partial class DomBindings
     {
         if (node.ParentNode is not { } parent)
             return JsValue.Undefined;
-        var given = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
-        HtmlNode inserted = NodeOf(arguments, given);
-        HtmlNode? next = node.NextSibling;
-        while (next is not null && given.Contains(next))
-            next = next.NextSibling;
+        HtmlNode? next = NextNotAmong(node, arguments);
+        HtmlNode inserted = NodeOf(arguments);
         if (ReferenceEquals(node.ParentNode, parent))
             Replace(parent, node, inserted, "replaceWith", type);
         else
             Insert(parent, inserted, next, "replaceWith", type);
         return JsValue.Undefined;
+    }
+
+    // The first sibling after a node that stays where it is when the arguments, the node perhaps among them, are taken out
+    // to be put in as one.
+    private static HtmlNode? NextNotAmong(HtmlNode node, ReadOnlySpan<JsValue> arguments)
+    {
+        HashSet<HtmlNode> given = NodesAmong(arguments);
+        HtmlNode? next = node.NextSibling;
+        while (next is not null && given.Contains(next))
+            next = next.NextSibling;
+        return next;
+    }
+
+    private static HashSet<HtmlNode> NodesAmong(ReadOnlySpan<JsValue> arguments)
+    {
+        var nodes = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
+        foreach (JsValue argument in arguments)
+        {
+            Heap.Step();
+            if ((argument.ObjectOrNull as DomNode)?.Node is { } node)
+                nodes.Add(node);
+        }
+        return nodes;
     }
 
     // Element's tree members.
