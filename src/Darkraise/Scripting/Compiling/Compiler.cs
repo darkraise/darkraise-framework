@@ -643,27 +643,86 @@ internal sealed partial class Compiler
     private static int SourceOffset(Expression expression) =>
         expression is MemberExpression member ? NameOffset(member) : expression.Start;
 
-    // The text of an expression as the source shows it, for messages such as "… is not a function".
+    private const int MaxSourceText = 80;
+
+    private const string IntermediateValue = "(intermediate value)";
+
+    // The text of an expression for messages such as "… is not a function", as V8 prints it: a chain of members and
+    // calls without the calls' arguments, and what the chain starts from as the source shows it. Of a longer one, the end.
     private int SourceText(Expression expression)
     {
-        // V8 shows a parenthesized callee with its parentheses.
+        // From the last member back.
+        List<string> parts = [];
+        int length = 0;
+        void Add(string part)
+        {
+            parts.Add(part);
+            length += part.Length;
+        }
+        Expression? at = expression;
+        while (at is not null && length <= MaxSourceText)
+        {
+            switch (at)
+            {
+                case ChainExpression chain:
+                    at = chain.Expression;
+                    break;
+                case CallExpression call:
+                    Add("(...)");
+                    at = call.Callee;
+                    break;
+                case MemberExpression member:
+                    Add(
+                        (member.Name ?? (member.Property as StringLiteral)?.Value) is { } name
+                            ? (member.Optional ? "?." : ".") + name
+                            : $"[{OwnText(member.Property!)}]"
+                    );
+                    at = member.Object;
+                    break;
+                default:
+                    Add(OwnText(at));
+                    at = null;
+                    break;
+            }
+        }
+        parts.Reverse();
+        string text = string.Concat(parts);
+        if (text.Length > MaxSourceText)
+        {
+            int cut = text.IndexOf('.', text.Length - MaxSourceText);
+            text = "…" + text[(cut < 0 ? text.Length - MaxSourceText : cut)..];
+        }
+        return StringConstant(text);
+    }
+
+    private string OwnText(Expression expression)
+    {
+        if (expression is FunctionExpression or ClassExpression or NewExpression or SuperExpression)
+            return IntermediateValue;
         string source = _source.Text;
         int start = expression.Start;
         int end = expression.End;
+        // V8 shows an operator's result with its parentheses.
         int before = start - 1;
         while (before >= 0 && char.IsWhiteSpace(source[before]))
             before--;
         int after = end;
         while (after < source.Length && char.IsWhiteSpace(source[after]))
             after++;
-        if (before >= 0 && source[before] == '(' && after < source.Length && source[after] == ')')
+        if (
+            expression is not (Identifier or ThisExpression)
+            && before >= 0
+            && source[before] == '('
+            && after < source.Length
+            && source[after] == ')'
+        )
         {
             start = before;
             end = after + 1;
         }
-        int length = end - start;
-        string text = length is > 0 and <= 80 ? source.Substring(start, length) : "expression";
-        text = string.Join(' ', text.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-        return StringConstant(text);
+        if (end - start > MaxSourceText)
+            return IntermediateValue;
+        string text = source[start..end];
+        return string.Join(' ', text.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
     }
 }
