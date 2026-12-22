@@ -28,6 +28,9 @@ public sealed partial class WebPage
     private (float X, float Y)? _pointer;
     private HtmlElement? _over;
 
+    // It holds what was, which a script took out: nothing hears that the pointer left that, as in Chrome.
+    private bool _overIsGone;
+
     // What the pointer event under way goes to and what is under the pointer: once a listener took one of them out of the
     // document, what held it, where the events still to come go.
     private HtmlElement? _target;
@@ -233,7 +236,9 @@ public sealed partial class WebPage
     {
         page.Styles.SetHovered(now, ControlsAround(now));
         HtmlElement? old = _over;
-        if (ReferenceEquals(old, now))
+        bool isGone = _overIsGone;
+        _overIsGone = false;
+        if (ReferenceEquals(old, now) && !isGone)
             return;
         _over = now;
         if (page.Scripting is not { Dom: { } dom })
@@ -242,7 +247,8 @@ public sealed partial class WebPage
         {
             if (old is not null)
             {
-                FirePointer(page, old, device + "out", pointer, now);
+                if (!isGone)
+                    FirePointer(page, old, device + "out", pointer, now);
                 if (dom.Hears(old, device + "leave"))
                     foreach (HtmlElement left in Outside(old, now))
                         FirePointer(page, left, device + "leave", pointer, now, bubbles: false);
@@ -297,7 +303,7 @@ public sealed partial class WebPage
         if (_pointer is not { } at || _capture is not null)
             return false;
         HtmlElement? hit = frame.HitTest(at.X, at.Y, IsOutOfReach);
-        if (ReferenceEquals(hit, _over))
+        if (ReferenceEquals(hit, _over) && !_overIsGone)
             return false;
         _cursor = CursorAt(hit, at.X, at.Y);
         PointAt(page, hit, new WebPointerEvent(WebPointerAction.Move, at.X, at.Y));
@@ -597,6 +603,7 @@ public sealed partial class WebPage
     {
         _pointer = null;
         _over = null;
+        _overIsGone = false;
         _target = null;
         _hit = null;
         _buttons = 0;

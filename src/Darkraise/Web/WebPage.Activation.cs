@@ -255,7 +255,10 @@ public sealed partial class WebPage
     private void DropRemoved(HtmlElement? parent)
     {
         if (IsGone(_over))
+        {
             _over = parent;
+            _overIsGone = true;
+        }
         if (IsGone(_target))
             _target = parent;
         if (IsGone(_hit))

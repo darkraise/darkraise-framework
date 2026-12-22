@@ -596,7 +596,11 @@ public sealed class EventOrderTests
         WebInteraction.Down(page.View, at);
         Assert.Equal(active, page.Eval("[...document.querySelectorAll('[id]:active')].map(e => e.id + ' ').join('')"));
         page.View.Update();
-        page.Eval("log = log.filter(e => !/over|out/.test(e))");
+        // Nothing hears that the pointer left what was replaced.
+        Assert.Equal(
+            type == "pointerup" ? "" : "pointerover new, mouseover new",
+            page.Eval("log.filter(e => /over|out/.test(e)).join(', ')")
+        );
         WebInteraction.Up(page.View, at);
         Assert.Equal(expected, page.Eval("log.filter(e => !/over|out/.test(e)).join(', ')"));
     }
