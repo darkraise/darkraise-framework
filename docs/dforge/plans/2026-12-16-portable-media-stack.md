@@ -1,6 +1,6 @@
 # Portable media stack — programme plan
 
-**Asked:** 1. Raster codecs for the remaining popular formats: AVIF and HEIC decode and encode, JPEG XL, TIFF, camera raw 2. Fonts and vector: shaping, glyph rasterization, vector canvas, SVG, a portable text backend 3. PDF read, render, write and edit 4. Ebooks, documents and the layout engine 5. OCR 6. Video and audio 7. Hardening and release — all under the owner's 2026-12-14 rescope (codecs and popular formats first, darkcloud adoption deferred, lighter gates, 4-5 parallel lanes, finished work merged before new branches)
+**Asked:** 1. Raster codecs for the remaining popular formats: AVIF and HEIC decode and encode, JPEG XL, TIFF, camera raw 2. Fonts and vector: shaping, glyph rasterization, vector canvas, SVG, a portable text backend 3. PDF read, render, write and edit 4. Ebooks, documents and the layout engine 5. OCR 6. Video and audio 7. Hardening and release — all under the owner's 2026-12-14 rescope (codecs and popular formats first, darkcloud adoption deferred, lighter gates, 4-5 parallel lanes (replaced by D6), finished work merged before new branches)
 **Spec:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md (requirements §6, epic dependencies §8, milestone exit criteria §9)
 **Panel:** none for this tracker; each epic plan runs its own panel
 **Approved:** 2026-12-16 by the owner, decisions 1-5 as recommended; revised 2026-12-22 by the owner, decisions 6-8 as recommended
@@ -12,9 +12,9 @@
 - M8: AVIF encode (built in the M2 serving pipeline epic) and the AVIF, HEIC and JPEG XL decoders (wave A) are merged; HEIC encode and JPEG XL encode are not started.
 - In code: portable decode and encode for JPEG, PNG/APNG, GIF, WebP, BMP, ICO/CUR, TGA, PNM, QOI and AVIF; portable decode only for HEIC, JPEG XL and DDS; TIFF only through WIC on Windows (`WicTiffCodec`; core's `Codecs/Tiff` holds only its encoder options), its metadata read and written by the portable metadata module since 2026-12-22.
 - Other programmes built parts of later phases. The webview programme (milestone A merged 2026-12-21) built `Css` (syntax, values, selectors, cascade) and `Layout` (block and inline, replaced elements, lists, positioning, scrolling, flex, grid, tables, painting) and hardened the HTML parser: parts of R74, R75 and R76. The asset viewer programme built portable WAV and Vorbis decoding in `Audio`: two of R62's six formats. `Imaging/Vector` (`ScanlineRasterizer`, `StrokeBuilder`, the shape layers) is the engine's existing fill and stroke code, a starting point for R40.
-- `origin/master` is `db408f9eb` (pushed 2026-12-21); local `master` is 17 commits ahead (`191b9b773`); only the owner pushes it.
-- No imaging epic is in flight; the home worktree idles detached at `master`.
-- M13 holds 16 carried rows in its frozen register (PNG, WebP and serving findings, WIC caps, format reader caps, documentation leftovers); what came after is under Open items.
+- `origin/master` is `db408f9eb` (pushed 2026-12-21, local time); local `master` is 17 commits ahead (`191b9b773`); only the owner pushes it.
+- No imaging epic is in flight. The home worktree holds this revision on `feat/imaging-media-plan-revision`; it merges into `master` before the RW2 fix branch is cut, and the worktree then goes back to detached `master`.
+- M13's frozen register holds its four epics (rows 1-4) and 12 carried rows (5-16: PNG, WebP and serving findings, WIC caps, format reader caps, documentation leftovers; row 10 was already done before the move); what came after is under Open items.
 - dforge 6.16.0 is installed: roadmaps, registers, `next-step`, `closing-a-milestone` and the 5.x scripts are gone. New work goes in `docs/dforge/work/<YYYY-MM-DD-HHMM>-<name>/` (`plan.md`, `verify.md`, `handoff.md`); a plan already in `docs/dforge/plans/`, this one included, stays there until it closes. The imaging roadmap and registers feed no gate script (the start gate reads only the framework-improvement roadmap); `tools/tests/test_media_epic_dependencies.py` ties spec §8 to the parallel-tracks table and stays.
 - The host has 18 GB of RAM and 20 cores; each `tools/test.sh` run caps itself at 6 GB, earlyoom kills overlapping core suites, and the data (`../darkraise-framework-ef`) and webview (`../darkraise-framework-webview`) programmes build and test on the same host. A dforge auto run is one per checkout and never pushes or merges.
 
@@ -22,10 +22,10 @@
 
 - D1: This plan replaces `docs/dforge/roadmap.md` and the fifteen milestone registers as the live tracker; those files stay as frozen history with one line pointing here. Why: the cockpit shows only plans, and dforge 6 has no registers.
 - D2: Each epic is its own dforge plan in a work folder, `docs/dforge/work/<YYYY-MM-DD-HHMM>-<name>/plan.md`, with its `verify.md` report beside it (dforge 6.16; the wave A plans used the old `docs/dforge/plans/` layout and stay there). An epic is done when its report is clean and it is merged into `master`.
-- D3: A milestone closes with one `dforge:verifying` pass over its asked items and one Opus review (rescope point 3 with decision 7), replacing `closing-a-milestone`. A milestone closes without its darkcloud rows, deferred by the rescope, as M2 did.
+- D3: A milestone closes with the gates run from a `feat/**` branch created at `master`'s commit with `GATES_BASE=all` (`docs/dforge/gates.md`; gate 10 applies only there), one `dforge:verifying` pass over its asked items and one Opus review (the rescope's lighter reviews, with decision 7), replacing `closing-a-milestone`. A milestone closes without its darkcloud rows, deferred by the rescope, as M2 did.
 - D4: Gates stay the project's: each epic plan names the gates of `docs/dforge/gates.md` its changed files call for; one-hour fuzz campaigns batch into the nightly; port-and-vector tests instead of bit-exact native references.
-- D5: Order is codecs first, then the M3 chain, then camera raw, PDF, documents, OCR, video; the spec §8 dependency table still decides when an epic may start.
-- D6: One imaging epic is built at a time, in this worktree, on a `feat/**` branch cut from `master`, and merged into `master` before the next one starts. Why: the host's limits above leave room for one imaging suite beside the data and webview programmes; an auto run cannot merge between lanes; wave A ran this way (ruling 20). This replaces the rescope's 4-5 parallel lanes until the host changes.
+- D5: Order is codecs first, then the M3 chain, then camera raw, PDF, documents, OCR, video, with one exception: the vector canvas is built second in wave B, ahead of the HEIC and JPEG XL encoders, because glyph rasterization, the SVG renderer and the PDF renderer wait for it (decision 6). The spec §8 dependency table still decides when an epic may start.
+- D6: One imaging epic is built at a time, in this worktree, on a `feat/**` branch cut from `master`, and merged into `master` before the next one starts. Why: the host's limits above leave room for one imaging suite beside the data and webview programmes; an auto run cannot merge between lanes; wave A ran this way (ruling 20 of `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md`). This replaces the rescope's 4-5 parallel lanes until the host changes.
 - D7: Work another programme already merged counts toward this plan's asks only after an audit at the start of its phase: the phase's first epic lists each requirement of the spec as met, partly met or not met by the merged code, and plans only the rest.
 - Out of scope: darkcloud adoption epics (deferred by the rescope); H.264, HEVC video and AAC until the licensing ruling.
 
@@ -62,15 +62,16 @@ Every later phase is built through its epics, one at a time (D6). An epic's chec
 
 ### Phase 3: Wave B (decision 6)
 Delivers: asked 1, 2 · Changes: the metadata rewrite code the RW2 fix touches, `Imaging/Codecs/Tiff`, the canvas module (its plan picks the folder, starting from `Imaging/Vector`), `Imaging/Codecs/Heic`, `Imaging/Codecs/JpegXl`
-- First, on its own branch merged before the TIFF epic starts, decision 8's fix for the RW2 crash; and the untaken fuzz campaigns of Open items taken into the ledger, so gate 4 holds at wave B's first merge.
-- TIFF codec (R21 with CCITT G3/G4, decision 2): portable decode and encode; the WIC TIFF codec then either sits behind it in `AddWindowsCodecs()` or is skipped there as WIC JPEG and WIC GIF are (the epic's plan decides).
-- Vector canvas (R40).
+- First, on its own branch merged before the TIFF epic starts, decision 8's fix for the RW2 crash, checked by the crash input added to the metadata-rewrite target's seeds and replaying clean; and the untaken fuzz campaigns of Open items taken into the ledger, checked by `python3 tools/gates/fuzz_floor.py` printing `fuzz floor: met` (run in the background with its 4500 s budget).
+- TIFF codec (R21 with CCITT G3/G4, decision 2): portable decode and encode; the WIC TIFF codec then either sits behind it in `AddWindowsCodecs()` or is skipped there as WIC JPEG and WIC GIF are (the epic's plan decides). A change to `src/Darkraise.Win32UI/` makes it meet gates 13 and 18 and need the `windows=true` dispatch (about an hour) for the WIC TIFF tests, with `tools/ci-capture.sh` for any capture.
+- Vector canvas (R40). Gate 17 (asset sweep) applies to `Imaging/Vector/`, and its local manifest does not exist yet: `tools/assets-sweep.sh manifest` comes first.
 - HEIC encode (R27): an HEVC intra encoder over the wave A HEIF layer.
 - JPEG XL encode (R28's encode half, with lossless JPEG recompression), split from JPEG XL decode in wave A.
 - Check: each epic's check above.
 
 ### Phase 4: Close M3 and M8
 Delivers: asked 1, 2 · Changes: glyph rasterization, the portable text backend and subsetting, the SVG renderer
+- First, D7's audit of R36 and R38 against webview's text seam `Layout/Text` (`ITextMeasurer`, `FontFileTextMeasurer`, and the measurer over `TextShaper` its plan slots in behind the same interfaces), so the portable text backend does not build a second one.
 - Glyph rasterization (R36, waits for the vector canvas), the portable text backend and subsetting (R38, R39), the SVG renderer (R41).
 - Check: each epic's check; the engine's text layers render on Linux through the portable backend; M3 and M8 close (D3) without their darkcloud rows.
 
@@ -110,8 +111,8 @@ Session 1: phase 1 · Session 2: phase 2 — every later phase is built through 
 
 ## Gates
 
-- Per epic: the gates of `docs/dforge/gates.md` whose Applies line its changed files meet, branch gates locally. Every codec or reader epic meets gates 3, 7 and 12 (and 8 with a new public type); a change under `Imaging/Vector/`, `Audio/` or `Imaging/Codecs/Dds/` meets gate 17 (asset sweep); a change to what a Win32UI control or demo page draws meets gate 18 (visual capture).
-- Push run: gates 5, 15 and 16. Gate 13 (scene budgets) dispatches its own scenes run for any change under `src/Darkraise/` outside `Data/`.
+- Per epic: the gates of `docs/dforge/gates.md` whose Applies line its changed files meet, branch gates locally. Gates 1, 2, 3, 12 and 14 apply always; gate 7 to every parser or decoder of external input; gate 8 to a new public type; gate 13 (scene budgets) to changes under `src/Darkraise/` outside `Data/` and under `src/Darkraise.Win32UI/`; gate 17 (asset sweep) to changes under `Imaging/Vector/`, `Audio/` or `Imaging/Codecs/Dds/`; gate 18 (visual capture) to changes under `src/Darkraise.Win32UI/` or `samples/Darkraise.Win32UIDemo/` that alter what is drawn.
+- Push run: gates 5, 15 and 16; gate 13 is a branch gate that waits with the push run and can dispatch its own scenes run.
 - Nightly sweep: gates 4, 6 and 10. Gate 14 holds each merge until the newest `master` nightly succeeded within 36 hours, or one dispatched on the branch at its head did.
 
 ## Open items
@@ -119,14 +120,16 @@ Session 1: phase 1 · Session 2: phase 2 — every later phase is built through 
 Carried here from the Log and the 2026-12-22 review; phase 9 closes or rules every row that no earlier epic takes.
 
 - Metadata-rewrite fuzz crash, not triaged: "The rewritten file does not hold the edit." on a 33,764-byte Panasonic RW2 file (TIFF magic `0x55`), nightly 50645491842 at `77f03fdbc`, artifact `fuzz-metadata-rewrite-1` (finding `crash-0496775c01d574cfd9b77b59e8945c8b0838393a`, kept 90 days, to about 2027-03-20). Decision 8: fixed before wave B.
-- Fuzz campaigns: after the wave A follow-ups, jxl-decode, jxl-jbrd, jxl-header, metadata-read, metadata-rewrite, serving and xmp had no campaign at their current code. The 2026-12-21 nightly at `db408f9eb` succeeded, but its campaigns were never taken (`tests/assets/verification/fuzz` last changed on 2026-12-20). Which targets are below gate 4's floor now is not checked: `python3 tools/gates/fuzz_floor.py` ran past 300 s on 2026-12-22 and was stopped. Take them with `python3 tools/fuzz/run.py take <artifact dir>` before wave B's first merge.
+- Fuzz campaigns: after the wave A follow-ups, jxl-decode, jxl-jbrd, jxl-header, metadata-read, metadata-rewrite, serving and xmp had no campaign at their current code. The 2026-12-21 nightly at `db408f9eb` succeeded, but its campaigns were never taken (`tests/assets/verification/fuzz` last changed on 2026-12-20). No file under `src/Darkraise` changed between `db408f9eb` and `191b9b773`, so those campaigns still count; their artifacts are kept to about 2027-03-21. Which targets are below gate 4's floor now is not checked: `python3 tools/gates/fuzz_floor.py` was stopped at 300 s on 2026-12-22, short of its 4500 s budget. Take them with `python3 tools/fuzz/run.py take <artifact dir>` before wave B's first merge.
 - `ServeBudgetTests.AssertCovers` takes the least of five readings, which can pass a small overrun (wave A follow-up M5).
 - The JPEG XL frame bound charges nominal bytes against about 15 times that in float planes, and the frame scan could refuse before decoding (follow-up M1).
 - Nits: `JxlMaTree.NodeBytes` is 32 against about 40; the JPEG XL worst-seed bound equals libFuzzer's timeout; `CLAUDE.md` says every CI job has a Summary step; "retains" in `GraphBlockTests` names; the bench natives' mirrors may be pruned.
 - The `data-selection` and `tools` CI jobs each hit their 12-minute bound once.
 - HEIC phone files for the HEIC conformance set wait on the owner (HEIC plan decision 4).
 - Deferred from wave A with no epic yet: HEIC range extensions (HEIC plan), AAT shaping (shaping plan).
-- Outside this plan, seen in the review: `publish.yml` failed in its "Core tests" step on the `master` pushes `ca252e5ef` and `db408f9eb` (2026-12-20, UTC); `gh run view --log-failed` returned no log, so the cause is not known.
+- Waiting on the owner's rulings: the licensing ruling for H.264, HEVC video and AAC (M11, M12; phase 8); the CMS ruling for PDF editing, forms and signatures (M5; phase 6).
+- R57, a tagged nuget.org release per feature milestone (spec §9 names v2.1.0 to v2.11.0): no tag after `v1.0.1` exists, and the rescope deferred only darkcloud's moves. For the owner: tag at each D3 close, or defer the per-milestone releases to phase 9's single release.
+- Outside this plan, seen in the review: `publish.yml` failed in its "Core tests" step on the `master` pushes `ca252e5ef` (2026-12-20) and `db408f9eb` (2026-12-21, local time); `gh run view --log-failed` returned no log, so the cause is not known.
 
 ## Log
 
@@ -141,3 +144,4 @@ Carried here from the Log and the 2026-12-22 review; phase 9 closes or rules eve
 - 2026-12-21: `master` pushed at `db408f9eb` (the webview static milestone included); its nightly succeeded, `publish.yml` on that push failed in "Core tests". `feat/imaging-windows-test-fixes` merged into local `master` (`116f59861`: AVIF notices read with LF endings, A29's added projects filtered in process, the animation folder-lock probe).
 - 2026-12-22: the WIC TIFF metadata plan (`docs/dforge/work/2026-12-21-1153-wic-tiff-metadata`) merged into local `master` (`191b9b773`): WIC TIFF reads and writes its metadata through the portable metadata module, which the TIFF codec epic builds on.
 - 2026-12-22, review: the plan reread against the code, dforge 6.16.0 and CI. Phase 2 marked done, decision 5 marked done, the code findings rewritten, D2 moved to work folders, D3 to Opus with darkcloud rows deferred at each close, D6 (one epic at a time) and D7 (audit what other programmes built) added, JPEG XL encode placed in wave B, every later phase given Changes and a Check, phase 7's changes to `Css`, `Layout` and `Text/Html` held until the webview plan's milestone B is merged, spec §9's closing line rewritten to match D3, the gates corrected, and the open items gathered under Open items. The owner answered decisions 6-8 as recommended.
+- 2026-12-22, review: one read-only Opus reviewer checked the revision; its 13 findings folded in: M13's carried rows counted as 12, D3 given the `GATES_BASE=all` run, D5's canvas exception, phase 4's audit of R36 and R38, checks for the RW2 fix and the fuzz take, the Windows and asset-sweep needs of wave B, the gates' Applies lines, the owner-blocked rulings and R57 under Open items, and spec §8 noting the JPEG XL split.
