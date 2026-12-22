@@ -474,6 +474,7 @@ internal static class BlockLayout
         ComputedStyle style = box.Style;
         return box.IsScrollContainer
             || box.FitsContent
+            || box.Element is { LocalName: "fieldset" }
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"

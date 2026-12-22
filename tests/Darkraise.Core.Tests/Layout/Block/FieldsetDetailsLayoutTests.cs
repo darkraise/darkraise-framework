@@ -131,6 +131,20 @@ public sealed class FieldsetDetailsLayoutTests
         AssertBox(document, layout, "a3", 0, 154, 1280, 5);
     }
 
+    // A fieldset is a formatting context: its content's margins stay inside it.
+    [Fact]
+    public void A_fieldset_holds_its_contents_margins()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            Sheet
+                + "<fieldset id=f style='margin:0;padding:0;border:0'><div id=d style='margin:20px 0;height:10px'></div></fieldset>"
+                + "<div id=after style='height:5px'></div>"
+        );
+        AssertBox(document, layout, "f", 0, 0, 1280, 50);
+        AssertBox(document, layout, "d", 0, 20, 1280, 10);
+        AssertBox(document, layout, "after", 0, 50, 1280, 5);
+    }
+
     private static void AssertBox(HtmlDocument document, DocumentLayout layout, string id, float x, float y, float w, float h)
     {
         LayoutRect box = layout.BorderBox(document.GetElementById(id)!)!.Value;
