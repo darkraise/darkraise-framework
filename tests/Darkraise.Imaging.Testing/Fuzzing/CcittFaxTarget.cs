@@ -19,8 +19,10 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// to the line above in one bit a change, and the slowest input, <c>seeds/fuzz-worst.ccitt</c>, is such lines of
 /// alternating pixels at 1,024 a line: about eight million runs from one MiB. The figures:
 /// <list type="bullet">
-/// <item><c>MaxRequest</c>, 1 MiB: the run arrays of the widest line, two of 65,569 entries of 4 bytes.</item>
-/// <item><c>IdentifyBudget</c> equals <c>BufferBudget</c>, 1 MiB: there is no identify phase.</item>
+/// <item><c>MaxRequest</c>, 1 MiB: one run array of the widest line, 131,073 entries of 4 bytes in a two-dimensional
+/// coding, which doubles libtiff's 65,536 runs, and one entry more for the run a line may append.</item>
+/// <item><c>IdentifyBudget</c> equals <c>BufferBudget</c>, 1,048,584 bytes: the widest two-dimensional line's two run
+/// arrays, all an input requests; there is no identify phase.</item>
 /// <item><c>HeapCeiling</c>, 16 MiB: the arrays, the target's one row and the problem texts of up to
 /// <see cref="MaxLines"/> damaged lines in each of two strips.</item>
 /// </list>
@@ -79,7 +81,7 @@ public static class CcittFaxTarget
     ];
 
     internal static FuzzBudgets Budgets { get; } =
-        new(MaxRequest: 1_048_576, IdentifyBudget: 1_048_576, BufferBudget: 1_048_576, HeapCeiling: 16_777_216);
+        new(MaxRequest: 1_048_576, IdentifyBudget: 1_048_584, BufferBudget: 1_048_584, HeapCeiling: 16_777_216);
 
     // Declared after Widths and Budgets: static properties initialize in text order.
     public static FuzzTarget Target { get; } =

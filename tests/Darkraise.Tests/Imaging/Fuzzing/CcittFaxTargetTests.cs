@@ -80,6 +80,18 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
         Assert.Equal(expected, File.ReadAllBytes(StorePath("corpus", id)));
     }
 
+    // The widest line of a two-dimensional coding sizes the decoder's two run arrays at 131,073 entries of 4 bytes each,
+    // the most any input asks for, so the budgets hold them whatever the data; a Restart reuses them.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void The_widest_two_dimensional_line_passes_within_budget(int coding)
+    {
+        FuzzVerdict verdict = Evaluate([CcittFaxTarget.Selector(coding, split: true, 65_535), .. new byte[64]]);
+
+        Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
+    }
+
     // Every seed and corpus input passes, the worst one included, and every one but the cut and damaged cases decodes
     // without damage.
     [Fact]
