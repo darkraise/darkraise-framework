@@ -46,6 +46,61 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
     }
 
+    // What Chrome 150 computes for a control whatever the page's rules say, unless they take its appearance away.
+    [Theory]
+    [InlineData("<input id=x type=checkbox style='padding:5px;border:3px solid red;border-radius:4px'>", "padding-top", "0px")]
+    [InlineData("<input id=x type=checkbox style='padding:5px;border:3px solid red'>", "border-top-width", "0px")]
+    [InlineData("<input id=x type=radio style='padding:5px;border:3px solid red'>", "border-top-color", "rgb(0, 0, 0)")]
+    [InlineData("<input id=x type=radio style='border-radius:4px'>", "border-top-left-radius", "0px")]
+    [InlineData("<input id=x type=checkbox style='appearance:none;padding:5px'>", "padding-top", "5px")]
+    [InlineData("<input id=x type=checkbox>", "appearance", "auto")]
+    [InlineData("<select id=x>", "appearance", "auto")]
+    [InlineData("<select id=x style='line-height:3'>", "line-height", "normal")]
+    [InlineData("<select id=x multiple style='line-height:30px'>", "line-height", "30px")]
+    [InlineData("<input id=x type=submit style='line-height:30px'>", "line-height", "normal")]
+    [InlineData("<button id=x style='line-height:30px'>", "line-height", "30px")]
+    [InlineData("<button id=x style='display:inline'>", "display", "inline-block")]
+    [InlineData("<input id=x style='display:inline'>", "display", "inline-block")]
+    [InlineData("<select id=x style='display:table-cell'>", "display", "inline-block")]
+    [InlineData("<textarea id=x style='display:list-item'></textarea>", "display", "block")]
+    [InlineData("<meter id=x style='display:inline'></meter>", "display", "inline-block")]
+    [InlineData("<progress id=x style='display:table'></progress>", "display", "block")]
+    [InlineData("<input id=x type=submit style='display:inline-flex'>", "display", "inline-flex")]
+    [InlineData("<button id=x style='display:inline;appearance:none'>", "display", "inline")]
+    [InlineData("<span id=x style='display:inline;appearance:button'></span>", "display", "inline")]
+    [InlineData("<input id=x type=file>", "border-top-width", "0px")]
+    [InlineData("<select id=x size=3>", "background-color", "rgb(255, 255, 255)")]
+    [InlineData("<select id=x size=1>", "background-color", "rgb(239, 239, 239)")]
+    public void Controls_keep_what_their_appearance_gives(string html, string property, string value)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(html);
+        Assert.Equal(value, Value(engine, document, "x", property));
+    }
+
+    [Theory]
+    [InlineData("<input id=x disabled>", "color", "rgb(84, 84, 84)", "rgb(170, 170, 170)")]
+    [InlineData("<input id=x disabled>", "background-color", "rgba(239, 239, 239, 0.3)", "rgba(59, 59, 59, 0.3)")]
+    [InlineData(
+        "<textarea id=x disabled></textarea>",
+        "border-top-color",
+        "rgba(118, 118, 118, 0.3)",
+        "rgba(118, 118, 118, 0.3)"
+    )]
+    [InlineData("<fieldset disabled><button id=x>", "color", "rgba(16, 16, 16, 0.3)", "rgba(255, 255, 255, 0.3)")]
+    [InlineData("<input id=x type=reset disabled>", "background-color", "rgba(239, 239, 239, 0.3)", "rgba(19, 1, 1, 0.3)")]
+    [InlineData("<select id=x disabled>", "color", "rgb(128, 128, 128)", "rgb(170, 170, 170)")]
+    [InlineData("<select id=x disabled>", "opacity", "0.7", "0.7")]
+    [InlineData("<input id=x type=checkbox disabled>", "background-color", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)")]
+    [InlineData("<input id=x>", "border-top-color", "rgb(118, 118, 118)", "rgb(133, 133, 133)")]
+    [InlineData("<input id=x style='color:light-dark(red, currentcolor)'>", "color", "rgb(255, 0, 0)", "rgb(0, 0, 0)")]
+    public void Controls_take_their_schemes_colours(string html, string property, string light, string dark)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(html);
+        Assert.Equal(light, Value(engine, document, "x", property));
+        (document, engine) = Load("<style>#x { color-scheme: dark }</style>" + html);
+        Assert.Equal(dark, Value(engine, document, "x", property));
+    }
+
     [Fact]
     public void Var_substitution_past_64_KiB_is_invalid()
     {

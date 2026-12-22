@@ -2,7 +2,10 @@ namespace Darkraise.Css.Cascade;
 
 /// <summary>
 /// The user agent sheet: the HTML standard's rendering section trimmed to the supported elements, with the values
-/// headless Chrome 150 computes for them (form controls included), read from <c>getComputedStyle</c>.
+/// headless Chrome 150 computes for them (form controls included), read from <c>getComputedStyle</c>. On a form control
+/// <c>appearance</c> also says how much of it the user agent draws whatever the page's rules say
+/// (<see cref="StyleComputer"/>): <c>-internal-check</c> has no padding or border, <c>-internal-line</c> keeps its line
+/// height, and both compute to <c>auto</c>.
 /// </summary>
 internal static class UserAgentStyles
 {
@@ -76,35 +79,75 @@ internal static class UserAgentStyles
           line-height: normal; text-transform: none; text-indent: 0; text-shadow: none; display: inline-block;
           text-align: start; appearance: auto
         }
-        input { background-color: field; cursor: text; padding: 1px 2px; border: 2px inset rgb(118, 118, 118) }
+        input {
+          background-color: field; cursor: text; padding: 1px 2px;
+          border: 2px inset light-dark(rgb(118, 118, 118), rgb(133, 133, 133))
+        }
         input:not([type=image i], [type=checkbox i], [type=radio i], [type=range i]) { overflow: clip }
         input[type=search i] { box-sizing: border-box }
-        input[type=checkbox i] {
-          margin: 3px 3px 3px 4px; box-sizing: border-box; padding: initial; border: initial; cursor: default;
-          background-color: initial
+        input[type=checkbox i], input[type=radio i] {
+          box-sizing: border-box; padding: initial; border: initial; cursor: default; background-color: initial;
+          appearance: -internal-check
         }
-        input[type=radio i] {
-          margin: 3px 3px 0 5px; box-sizing: border-box; padding: initial; border: initial; cursor: default;
-          background-color: initial
+        input[type=checkbox i] { margin: 3px 3px 3px 4px }
+        input[type=radio i] { margin: 3px 3px 0 5px }
+        input[type=range i] {
+          margin: 2px; padding: initial; border: initial; color: rgb(157, 150, 142); cursor: default
         }
-        input[type=range i] { margin: 2px; padding: initial; border: initial; color: rgb(157, 150, 142); cursor: default }
+        input:is([type=date i], [type=time i], [type=datetime-local i], [type=month i], [type=week i]) {
+          padding: 0 0 0 1px; cursor: default
+        }
+        input[type=image i] {
+          padding: initial; border: initial; background-color: initial; cursor: pointer; appearance: none
+        }
+        input[type=file i] {
+          padding: initial; border: initial; background-color: initial; cursor: default; white-space: pre;
+          align-items: baseline; appearance: none
+        }
         input[type=color i] {
-          padding: 1px 2px; border: 1px solid; background-color: buttonface; box-sizing: border-box; cursor: default
+          width: 50px; height: 27px; padding: 1px 2px; border: 1px solid buttonborder; background-color: buttonface;
+          box-sizing: border-box; cursor: default
         }
         button, input[type=submit i], input[type=button i], input[type=reset i] {
           padding: 1px 6px; border: 2px outset buttonborder; background-color: buttonface; color: buttontext;
           text-align: center; box-sizing: border-box; cursor: default
         }
-        input[type=submit i], input[type=button i], input[type=reset i] { white-space: pre }
+        input[type=submit i], input[type=button i], input[type=reset i] {
+          white-space: pre; user-select: none; appearance: -internal-line
+        }
         textarea {
-          font-family: monospace; padding: 2px; border: 1px solid rgb(118, 118, 118); background-color: field;
-          white-space: pre-wrap; overflow-wrap: break-word; overflow: auto; resize: both; cursor: text
+          font-family: monospace; padding: 2px; border: 1px solid light-dark(rgb(118, 118, 118), rgb(133, 133, 133));
+          background-color: field; white-space: pre-wrap; overflow-wrap: break-word; overflow: auto; resize: both;
+          cursor: text
         }
         select {
-          border: 1px solid rgb(118, 118, 118); background-color: buttonface; white-space: pre; box-sizing: border-box;
-          cursor: default
+          border: 1px solid light-dark(rgb(118, 118, 118), rgb(133, 133, 133)); background-color: buttonface;
+          white-space: pre; box-sizing: border-box; cursor: default; align-items: center; appearance: -internal-line
         }
-        progress, meter { display: inline-block; box-sizing: border-box; vertical-align: -0.2em }
+        select:is([multiple], [size]:not([size=""], [size="0"], [size="1"])) {
+          background-color: field; border-radius: 2px; white-space: nowrap; overflow: hidden scroll;
+          vertical-align: text-bottom; align-items: flex-start; appearance: auto
+        }
+        progress, meter { display: inline-block; box-sizing: border-box; vertical-align: -0.2em; appearance: auto }
+        progress { width: 10em; height: 1em }
+        meter { width: 5em; height: 1em }
+        input:disabled, textarea:disabled {
+          color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); border-color: rgba(118, 118, 118, 0.3);
+          background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); cursor: default
+        }
+        input:is([type=checkbox i], [type=radio i], [type=range i], [type=file i], [type=image i]):disabled {
+          background-color: initial
+        }
+        input[type=range i]:disabled { color: rgb(197, 197, 197) }
+        button:disabled, input:is([type=submit i], [type=button i], [type=reset i], [type=color i]):disabled {
+          color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3));
+          background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3));
+          border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3))
+        }
+        select:disabled {
+          color: light-dark(rgb(128, 128, 128), rgb(170, 170, 170)); border-color: rgba(118, 118, 118, 0.3);
+          opacity: 0.7
+        }
         fieldset {
           margin-inline: 2px; padding-block: 0.35em 0.625em; padding-inline: 0.75em;
           border: 2px groove rgb(239, 239, 239); min-inline-size: min-content

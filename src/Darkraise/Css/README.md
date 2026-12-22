@@ -113,7 +113,9 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
 trimmed to the supported elements, with Chrome 150's form-control values), the document's `style` elements and `style`
 attributes, cascaded by origin, importance, specificity and order. `ComputedStyle.GetPropertyValue` writes a value as
 Chrome's `getComputedStyle()` does for a value that does not depend on layout; the cascade internals are in
-`Css/Cascade` (`Darkraise.Css.Cascade`).
+`Css/Cascade` (`Darkraise.Css.Cascade`). As in Chrome, a form control that keeps its `appearance` is a block or an
+inline block, a checkbox or radio button has no padding or border, and a drop-down select or button input a normal
+`line-height`, whatever the page's rules say.
 
 ```csharp
 string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";
