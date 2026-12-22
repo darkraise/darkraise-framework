@@ -143,6 +143,12 @@ public sealed class StyleEngine : IDisposable
     // link.
     internal bool HasNewLinks => _hasNewLinks && !_halted;
 
+    // How often the rules were built: each time, the sheet loader is asked for every link and import.
+    internal int Builds { get; private set; }
+
+    // Answers whether the file of a link that preloads another kind of file can be read, null while it is not known.
+    internal Func<string, bool?>? IsReadable { get; init; }
+
     // Told, while the rules are built, whether a link's sheet was read or not.
     internal Action<HtmlElement, bool>? LinkSettled { get; set; }
 
@@ -789,6 +795,7 @@ public sealed class StyleEngine : IDisposable
 
     private void RebuildRules()
     {
+        Builds++;
         _issues.Clear();
         ClearAttributeBlocks();
         _countedStyles.Clear();
@@ -828,7 +835,7 @@ public sealed class StyleEngine : IDisposable
     private CssSheetInput? StyleSheetInput(HtmlElement element)
     {
         string? type = element.GetAttributeValue("type");
-        if (type is { Length: > 0 } && !type.Equals("text/css", StringComparison.OrdinalIgnoreCase))
+        if (type is { Length: > 0 } && !IsCss(type))
             return null;
         string text = string.Concat(ChildTexts(element));
         if (!_styleElementSheets.TryGetValue(element, out (string Text, StyleSheet Sheet) cached) || cached.Text != text)
@@ -853,16 +860,18 @@ public sealed class StyleEngine : IDisposable
 
     private CssSheetInput? LinkInput(HtmlElement element, HashSet<HtmlElement> seen)
     {
-        if (element.GetAttributeValue("rel") is not { } rel || element.HasAttribute("disabled"))
+        if (element.GetAttributeValue("rel") is not { } rel || element.GetAttributeValue("href") is not { Length: > 0 } href)
             return null;
         string[] relations = rel.ToLowerInvariant().Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
-        if (!relations.Contains("stylesheet") || relations.Contains("alternate"))
+        if (!relations.Contains("stylesheet"))
+        {
+            if (relations.Contains("preload"))
+                Preload(element, href, seen);
             return null;
-        if (element.GetAttributeValue("href") is not { Length: > 0 } href)
+        }
+        if (relations.Contains("alternate") || element.HasAttribute("disabled"))
             return null;
-        seen.Add(element);
-        if (!_links.TryGetValue(element, out LinkState? state))
-            _links[element] = state = new LinkState();
+        LinkState state = StateOf(element, seen, preloads: false);
         MediaQueryList media = MediaOf(element);
         if (!media.Matches(_media))
         {
@@ -873,15 +882,63 @@ public sealed class StyleEngine : IDisposable
         if (!ReferenceEquals(loaded, CssLoadedSheet.Pending))
         {
             if (loaded is null)
-            {
-                HtmlSourcePosition at = element.SourcePosition;
-                _issues.Add(CssIssueKind.SheetNotLoaded, href, new CssIssueLocation(null, at.Line, at.Column));
-            }
+                AddNotLoaded(element, href);
             state.Sheet = loaded is { HasText: true } ? loaded : null;
             Settle(element, state, loaded: state.Sheet is not null);
         }
         return state.Sheet is { } sheet ? new CssSheetInput(sheet.Parsed, CssOrigin.Author, media, sheet.Location, 0, 0) : null;
     }
+
+    // A preload link shows nothing: its file is read so that the link can tell of it, and a sheet is then there when a
+    // link names it. One of a kind browsers do not know is left alone.
+    private void Preload(HtmlElement element, string href, HashSet<HtmlElement> seen)
+    {
+        string kind = PreloadKind(element);
+        if (kind.Length == 0)
+            return;
+        if (kind == "style" && element.GetAttributeValue("type") is { Length: > 0 } type && !IsCss(type))
+            return;
+        if (!MediaOf(element).Matches(_media))
+            return;
+        LinkState state = StateOf(element, seen, preloads: true);
+        if (kind != "style")
+        {
+            if (!state.IsSettled && IsReadable?.Invoke(href) is { } isReadable)
+                Settle(element, state, isReadable);
+            return;
+        }
+        CssLoadedSheet? loaded = _loadSheet?.Invoke(href, null);
+        if (ReferenceEquals(loaded, CssLoadedSheet.Pending))
+            return;
+        if (loaded is null)
+            AddNotLoaded(element, href);
+        Settle(element, state, loaded: loaded is { HasText: true });
+    }
+
+    // The kind of file a link's `as` names, or "" for none that is preloaded.
+    internal static string PreloadKind(HtmlElement link) =>
+        link.GetAttributeValue("as")?.ToLowerInvariant()
+            is ("style" or "script" or "image" or "font" or "fetch" or "track")
+                and var kind
+            ? kind
+            : "";
+
+    // What became of a link's file; a link that turns from a preload into a sheet starts anew.
+    private LinkState StateOf(HtmlElement element, HashSet<HtmlElement> seen, bool preloads)
+    {
+        seen.Add(element);
+        if (!_links.TryGetValue(element, out LinkState? state) || state.Preloads != preloads)
+            _links[element] = state = new LinkState { Preloads = preloads };
+        return state;
+    }
+
+    private void AddNotLoaded(HtmlElement element, string href)
+    {
+        HtmlSourcePosition at = element.SourcePosition;
+        _issues.Add(CssIssueKind.SheetNotLoaded, href, new CssIssueLocation(null, at.Line, at.Column));
+    }
+
+    private static bool IsCss(string type) => type.Equals("text/css", StringComparison.OrdinalIgnoreCase);
 
     private void Settle(HtmlElement link, LinkState state, bool loaded)
     {
@@ -1080,6 +1137,9 @@ public sealed class StyleEngine : IDisposable
     private sealed class LinkState
     {
         internal CssLoadedSheet? Sheet { get; set; }
+
+        // Whether the link only reads its file ahead.
+        internal bool Preloads { get; init; }
 
         internal bool IsSettled { get; set; }
 

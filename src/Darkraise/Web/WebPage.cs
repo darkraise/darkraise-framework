@@ -419,7 +419,11 @@ public sealed partial class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = document;
-        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true) { Meter = _meter };
+        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true)
+        {
+            Meter = _meter,
+            IsReadable = load.IsReadable,
+        };
         load.Images = new WebImageStore(
             _options,
             _host,
@@ -500,7 +504,7 @@ public sealed partial class WebPage : IDisposable
                         key,
                         result is { IsLoaded: true }
                             ? new SheetResult(
-                                new CssLoadedSheet(DecodeText(result.Content.Span), resolved.Location),
+                                new CssLoadedSheet(key.IsSheet ? DecodeText(result.Content.Span) : "", resolved.Location),
                                 resolved,
                                 null
                             )
@@ -708,9 +712,14 @@ public sealed partial class WebPage : IDisposable
         int Count
     );
 
-    private readonly record struct SheetKey(string Href, string? Source);
+    // A style sheet, or a file of another kind that a link preloads, of which only whether it can be read is kept.
+    private readonly record struct SheetKey(string Href, string? Source, bool IsSheet = true);
 
-    private sealed record SheetResult(CssLoadedSheet? Sheet, WebReference Reference, string? Reason);
+    private sealed record SheetResult(CssLoadedSheet? Sheet, WebReference Reference, string? Reason)
+    {
+        // The last build of the rules that asked for it.
+        public int LastBuild { get; set; }
+    }
 
     // One load: its document and styles while its sheets arrive, then the page's current one.
     private sealed class Load(string baseDirectory, string? fileName, CancellationTokenSource cancellation)
@@ -728,10 +737,13 @@ public sealed partial class WebPage : IDisposable
         private readonly HashSet<SheetKey> _unread = [];
         private long _sheetText;
         private bool _leavesSheetsOut;
+        private int _releasedAt;
 
         internal string BaseDirectory { get; } = baseDirectory;
 
         internal string? FileName { get; } = fileName;
+
+        internal string? FilePath { get; } = fileName is null ? null : Path.Combine(baseDirectory, fileName);
 
         internal CancellationToken Token { get; } = cancellation.Token;
 
@@ -742,8 +754,6 @@ public sealed partial class WebPage : IDisposable
         internal StyleEngine Styles { get; set; } = null!;
 
         internal WebImageStore Images { get; set; } = null!;
-
-        internal string? FilePath { get; } = fileName is null ? null : Path.Combine(baseDirectory, fileName);
 
         internal bool SheetsRead { get; set; }
 
@@ -776,14 +786,28 @@ public sealed partial class WebPage : IDisposable
         internal List<Located> Items { get; } = [];
 
         // The style engine asks for a linked (source null) or imported sheet while it builds its rules.
-        internal CssLoadedSheet? LoadSheet(string href, string? source)
+        internal CssLoadedSheet? LoadSheet(string href, string? source) => Ask(new SheetKey(href, source));
+
+        // Whether the file a link preloads can be read, or null while that is not known.
+        internal bool? IsReadable(string href)
         {
-            var key = new SheetKey(href, source);
+            CssLoadedSheet? answer = Ask(new SheetKey(href, null, IsSheet: false));
+            return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
+        }
+
+        private CssLoadedSheet? Ask(SheetKey key)
+        {
+            string href = key.Href;
             if (Sheets.TryGetValue(key, out SheetResult? known))
+            {
+                known.LastBuild = Styles.Builds;
                 return known.Sheet;
+            }
             if (_unread.Contains(key))
                 return CssLoadedSheet.Pending;
-            if (Sheets.Count + _unread.Count >= MaxSheets || _sheetText + href.Length > MaxSheetText)
+            if (IsFull(href))
+                Release();
+            if (IsFull(href))
             {
                 if (!_leavesSheetsOut)
                     Runtime.Add(
@@ -798,7 +822,7 @@ public sealed partial class WebPage : IDisposable
             WebReference resolved = Resolve(key);
             if (!resolved.IsLoadable)
             {
-                Sheets[key] = new SheetResult(null, resolved, null);
+                Sheets[key] = new SheetResult(null, resolved, null) { LastBuild = Styles.Builds };
                 return null;
             }
             _unread.Add(key);
@@ -809,8 +833,27 @@ public sealed partial class WebPage : IDisposable
         internal void Add(SheetKey key, SheetResult result)
         {
             _unread.Remove(key);
+            result.LastBuild = Styles.Builds;
             Sheets[key] = result;
             _sheetText += result.Sheet?.Text.Length ?? 0;
+        }
+
+        private bool IsFull(string href) => Sheets.Count + _unread.Count >= MaxSheets || _sheetText + href.Length > MaxSheetText;
+
+        // Gives back the sheets that nothing names any more: neither this build of the rules, which may still come to
+        // them, nor the one before asked for them. Once a build, since every sheet past the cap comes here.
+        private void Release()
+        {
+            int build = Styles.Builds;
+            if (_releasedAt == build)
+                return;
+            _releasedAt = build;
+            foreach ((SheetKey key, SheetResult result) in Sheets)
+                if (result.LastBuild < build - 1)
+                {
+                    Sheets.Remove(key);
+                    _sheetText -= key.Href.Length + (result.Sheet?.Text.Length ?? 0);
+                }
         }
 
         internal WebReference Resolve(SheetKey key) => WebReference.Resolve(key.Href, BaseOf(key.Source));

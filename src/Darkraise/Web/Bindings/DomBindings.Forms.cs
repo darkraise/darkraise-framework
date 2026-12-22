@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Css;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Scripting;
@@ -1179,6 +1180,17 @@ internal sealed partial class DomBindings
         Address(p, "href");
         foreach (string name in new[] { "rel", "media", "type" })
             Reflect(p, name);
+        Getter(
+            p,
+            "as",
+            static (_, self, _) => StyleEngine.PreloadKind(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                HtmlElement link = ElementThis(self);
+                SetAttribute(link, "as", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
         ReflectBoolean(p, "disabled");
     }
 

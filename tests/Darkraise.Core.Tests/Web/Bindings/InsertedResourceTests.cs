@@ -137,6 +137,65 @@ public sealed class InsertedResourceTests
     }
 
     [Fact]
+    public void A_preloaded_sheet_styles_the_page_once_its_link_is_a_stylesheets()
+    {
+        using TempFolder folder = Sheets();
+        using Scripted.Page page = Open(
+            folder,
+            "<link rel=preload as=style href=dark.css onload=\"log(this.rel); this.rel = 'stylesheet'\"><div id=h></div>",
+            "log($('h').offsetHeight)"
+        );
+        page.Settle();
+        Assert.Equal(["0", "preload", "stylesheet"], page.Log);
+        Assert.Equal("60", page.Eval("$('h').offsetHeight"));
+        Assert.Empty(page.View.Report.Items);
+    }
+
+    [Fact]
+    public void Preload_links_tell_whether_their_files_can_be_read()
+    {
+        using TempFolder folder = Sheets();
+        using Scripted.Page page = Open(
+            folder,
+            "",
+            "const add = (name, m) => document.head.append(told(make('link', { rel: 'preload', ...m }), name));"
+                + "for (const as of ['STYLE', 'script', 'image', 'font', 'fetch', 'track']) { add(as, { as, href: 'dark.css' }); add(as, { as, href: 'gone' }); }"
+                + "add('no kind', { href: 'dark.css' }); add('odd', { as: 'odd', href: 'dark.css' }); add('type', { as: 'style', type: 'a/b', href: 'dark.css' });"
+                + "add('media', { as: 'style', media: 'print', href: 'dark.css' }); add('empty', { as: 'style', href: '' })"
+        );
+        page.Settle();
+        Assert.Equal(
+            from kind in new[] { "STYLE", "fetch", "font", "image", "script", "track" }
+            from told in new[] { "error", "load" }
+            select $"{kind} {told}",
+            page.Log.Order(StringComparer.Ordinal)
+        );
+        Assert.Equal("Stylesheet gone not loaded: The file does not exist.", Assert.Single(page.View.Report.Items).Message);
+        Assert.Equal(
+            "style  odd",
+            page.Eval("(l => [l[0].as, l[13].as, l[13].getAttribute('as')].join(' '))(document.querySelectorAll('link'))")
+        );
+    }
+
+    [Fact]
+    public void Sheets_nothing_names_any_more_make_room_for_new_ones()
+    {
+        using TempFolder folder = Sheets();
+        using Scripted.Page page = Open(folder, "<div id=d></div><div id=h></div>", "var n = 0;");
+        for (int i = 0; i < 5; i++)
+        {
+            page.Eval(
+                "$('d').innerHTML = Array.from({ length: 300 }, () => `<link rel=stylesheet href='light.css?${n++}'>`).join('')"
+            );
+            page.Settle();
+        }
+        page.Eval("$('d').innerHTML = '<link rel=stylesheet href=dark.css>'");
+        page.Settle();
+        Assert.Equal("60", page.Eval("$('h').offsetHeight"));
+        Assert.Empty(page.View.Report.Items);
+    }
+
+    [Fact]
     public void An_empty_source_fails_an_image()
     {
         using var folder = new TempFolder();
