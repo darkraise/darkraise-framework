@@ -307,8 +307,8 @@ internal static class TableLayout
             min += column.Min;
             max += column.Max;
         }
-        // An auto-width table is as wide as its percentage columns need to be their percentages.
-        if (table.Style.IsAuto(BoxStyles.Width))
+        // A table of no fixed width is as wide as its percentage columns need to be their percentages.
+        if (table.Style.LengthOrNull(BoxStyles.Width, null) is null)
         {
             float percents = 0;
             float widest = 0;
@@ -386,6 +386,12 @@ internal static class TableLayout
                 context.Step(8 * cell.ColumnSpan);
                 DistributeSpanning(columns, cell, contribution, grid.SpacingX);
             }
+        }
+        float percents = 0;
+        foreach (TableColumn column in columns)
+        {
+            if (column.Percent is { } percent)
+                percents += (column.Percent = Math.Min(percent, 100 - percents)).Value;
         }
         grid.Columns = columns;
         grid.ColumnsPass = context.Pass;

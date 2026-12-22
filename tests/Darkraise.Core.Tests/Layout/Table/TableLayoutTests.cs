@@ -142,9 +142,11 @@ public sealed class TableLayoutTests
         Assert.InRange(grid.ColumnWidths.Count, 0, LayoutLimits.MaxTableColumns - 1);
     }
 
-    // Chrome's widths of two columns in a 300 px table: what is left goes to a fixed column before a percentage one.
+    // Chrome's widths of two columns in a 300 px table: what is left goes to a fixed column before a percentage one, and
+    // percentages end at 100.
     [Theory]
     [InlineData("100px", "30%", 210, 90)]
+    [InlineData("60%", "60%", 180, 120)]
     public void Fixed_and_percentage_columns_share_a_table(string first, string second, float a, float b)
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
@@ -152,6 +154,18 @@ public sealed class TableLayoutTests
         );
         float Width(string id) => layout.BorderBox(document.GetElementById(id)!)!.Value.Width;
         Assert.Equal((a, b), (Width("a"), Width("b")));
+    }
+
+    // Shrink-to-fit around a table of a percentage width is as wide as its columns' percentages ask: 64 px are 30%.
+    [Theory]
+    [InlineData("")]
+    [InlineData("width:100%")]
+    public void A_percentage_column_widens_what_shrinks_around_its_table(string width)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<style>td {{ padding: 0 }}</style><div id=x style='display:inline-block'><table style='border-spacing:0;{width}'><td style='width:30%'>word<td>two words</table></div>"
+        );
+        Assert.Equal(213.33f, layout.BorderBox(document.GetElementById("x")!)!.Value.Width, 0.05f);
     }
 
     private static IEnumerable<LayoutBox> Boxes(LayoutBox root)
