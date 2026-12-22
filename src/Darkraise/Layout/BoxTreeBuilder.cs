@@ -59,9 +59,7 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, IReadOnlyList<HtmlEleme
     private void ReportBackgrounds(ComputedStyle style)
     {
         foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
-            if (layer is CssUrl url)
-                Report(LayoutIssueKind.BackgroundImage, url.Address);
-            else if (layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops })
+            if (layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops })
                 Report(LayoutIssueKind.GradientStops, "background-image");
         if (style.ClipsBackgroundToText() && style.HasBackground())
             Report(LayoutIssueKind.BackgroundClipText, "background-clip: text");

@@ -124,7 +124,8 @@ public sealed class GradientTests
 
         GradientItem round = Layer("linear-gradient(red, blue) 0 0 / 30px 40px round");
         Assert.Equal(100f / 3, round.Tile.Width, 0.001f);
-        Assert.Equal(50, round.Tile.Height, 0.001f);
+        // 2.5 images become three, as in Chrome.
+        Assert.Equal(100f / 3, round.Tile.Height, 0.001f);
     }
 
     [Fact]

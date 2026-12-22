@@ -179,7 +179,8 @@ context, whatever the dialog's element is inside; the backdrop hits as its dialo
 
 The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
 `FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),
-`GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation),
+`GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation; a
+background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` knows its natural size),
 `TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
 `DecorationItem` (underlines and overlines under the text, line-throughs over it), `MarkerItem` and `FormFieldItem`.
 A `background-clip: text` layer is not drawn, since no item clips to letters: the text inside it is drawn in its own

@@ -181,9 +181,9 @@ public sealed class GradientItem : DisplayItem
 }
 
 /// <summary>
-/// An image: the source's pixels scaled to <see cref="Destination"/> and drawn only inside <see cref="Clip"/>. The
-/// image's pixels come from the page's image store, keyed by <see cref="Source"/>; while they are not there, nothing is
-/// drawn.
+/// An image: the source's pixels scaled to <see cref="Destination"/> and drawn only inside <see cref="Clip"/>, once or,
+/// for a background layer, repeated from there on each axis that repeats. The pixels come from the page's image store;
+/// while they are not there, nothing is drawn.
 /// </summary>
 public sealed class ImageItem : DisplayItem
 {
@@ -202,14 +202,44 @@ public sealed class ImageItem : DisplayItem
         Interpolation = interpolation;
     }
 
-    /// <summary>The source as the document gives it (an <c>src</c> attribute); empty for an inline <c>svg</c> element.</summary>
+    /// <summary>
+    /// The source as the document gives it (an <c>src</c> attribute, or the address in a background's <c>url()</c>); empty for
+    /// an inline <c>svg</c> element.
+    /// </summary>
     public string Source { get; }
 
-    /// <summary>Where the whole image is drawn, after <c>object-fit</c> and <c>object-position</c>.</summary>
+    /// <summary>
+    /// Where the whole image is drawn, after <c>object-fit</c> and <c>object-position</c>; a background's first image.
+    /// </summary>
     public DisplayRect Destination { get; }
 
-    /// <summary>The element's content box, outside which nothing of the image shows.</summary>
+    /// <summary>
+    /// The element's content box, or the area a background layer paints, outside which nothing of the image shows.
+    /// </summary>
     public DisplayRect Clip { get; }
+
+    /// <summary>
+    /// Whether this is a background layer (<c>background-image: url()</c>): a missing one shows nothing, not a broken image.
+    /// </summary>
+    public bool IsBackground { get; init; }
+
+    /// <summary>The corner radii of <see cref="Clip"/>, for a background.</summary>
+    public BoxRadii ClipRadii { get; init; }
+
+    /// <summary>Whether a background's image repeats across <see cref="Clip"/> horizontally.</summary>
+    public bool RepeatX { get; init; }
+
+    /// <summary>Whether a background's image repeats across <see cref="Clip"/> vertically.</summary>
+    public bool RepeatY { get; init; }
+
+    /// <summary>The gap between horizontally repeated images (<c>background-repeat: space</c>).</summary>
+    public float SpacingX { get; init; }
+
+    /// <summary>The gap between vertically repeated images.</summary>
+    public float SpacingY { get; init; }
+
+    // The file of the style sheet a background's address is relative to; null for the document's own.
+    internal string? Sheet { get; init; }
 
     /// <summary>How the pixels are sampled.</summary>
     public ImageInterpolation Interpolation { get; }
@@ -432,6 +462,9 @@ public sealed class FormFieldItem : DisplayItem
     /// </summary>
     public float Value { get; init; }
 
+    /// <summary>How good a meter's value is, from its <c>low</c>, <c>high</c> and <c>optimum</c>.</summary>
+    public GaugeLevel Level { get; init; }
+
     /// <summary>
     /// The text the control shows: a text field's value (masked for a password) or placeholder, a select's chosen
     /// option; null for none. The text is also drawn as runs after this item, clipped to <see cref="Bounds"/>.
@@ -440,6 +473,19 @@ public sealed class FormFieldItem : DisplayItem
 
     /// <summary>Whether <see cref="Text"/> is the placeholder, shown because the field is empty.</summary>
     public bool IsPlaceholder { get; init; }
+}
+
+/// <summary>How good a meter's value is: whether it lies in the range that holds the optimum, next to it or beyond.</summary>
+public enum GaugeLevel
+{
+    /// <summary>In the range that holds the optimum, drawn green.</summary>
+    Optimum,
+
+    /// <summary>In a range next to it, drawn yellow.</summary>
+    Suboptimum,
+
+    /// <summary>In the range farthest from it, drawn red.</summary>
+    Poor,
 }
 
 /// <summary>Starts a clip: until the matching <see cref="PopItem"/>, nothing is drawn outside the rounded rectangle.</summary>

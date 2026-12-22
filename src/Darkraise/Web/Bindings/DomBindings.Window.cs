@@ -71,7 +71,7 @@ internal sealed partial class DomBindings
     private void AddWindow()
     {
         JsObject global = Realm.GlobalObject;
-        var windowPrototype = new JsObject(EventTargetPrototype);
+        var windowPrototype = new JsObject(new WindowNames(EventTargetPrototype, this));
         Interface("Window", windowPrototype, (JsObject)EventTargetPrototype.Get("constructor").ObjectOrNull!, null);
         global.SetPrototype(windowPrototype);
         _origin = Page.Now;

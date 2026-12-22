@@ -445,6 +445,47 @@ public sealed class WebViewPainterTests
         Assert.Equal(BitmapInterpolation.Linear, context.Images[0].Interpolation);
     }
 
+    [Fact]
+    public void A_background_image_is_tiled_over_its_area_from_a_sheet_of_copies()
+    {
+        using var page = new Page(
+            $"<div id=a style='width:300px;height:40px;background:url({RedPixels})'></div>"
+                + $"<div id=b style='width:40px;height:20px;background:url({RedPixels}) 5px 6px no-repeat;border-radius:4px'></div>"
+        );
+
+        // Its header gives the tile's size and a new layout, whose paint has the pixels decoded.
+        Assert.Empty(page.Paint().Images);
+        page.Settle();
+        Assert.Empty(page.Paint().Images);
+        page.Settle();
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedImage[] images = [.. context.Images];
+        Assert.Equal(3, images.Length);
+        // A 2x2 image is repeated 128 times each way into one 256x256 bitmap; 300 pixels take two of them.
+        Assert.Equal(
+            [(256, 256, 0f, 0f, 256f), (256, 256, 256f, 0f, 256f)],
+            images[..2].Select(i => (i.PixelWidth, i.PixelHeight, i.DestX, i.DestY, i.DestW))
+        );
+        Assert.Equal((0f, 0f, 300f, 40f), images[0].ActiveClip);
+        Assert.Equal(
+            (2, 2, 5f, 46f, 2f),
+            (images[2].PixelWidth, images[2].PixelHeight, images[2].DestX, images[2].DestY, images[2].DestW)
+        );
+    }
+
+    [Fact]
+    public void A_missing_background_image_draws_nothing()
+    {
+        using var page = new Page("<div style='width:40px;height:40px;background:url(missing.png)'></div>");
+        page.Settle();
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Empty(context.Images);
+        Assert.Equal((400f, 300f), Assert.Single(context.Rects.Select(r => (r.W, r.H))));
+    }
+
     // Direct2D's bitmaps end at 16,384 pixels on most hardware; a longer strip would not be drawn at all.
     [Fact]
     public void A_gradient_longer_than_a_bitmap_is_drawn_from_a_shorter_strip()
@@ -546,20 +587,40 @@ public sealed class WebViewPainterTests
         );
     }
 
-    [Fact]
-    public void A_meter_keeps_its_green_under_an_accent_color()
+    // Chrome 150's colours, light and dark, and its bar: half the element's height with a pixel of border.
+    [Theory]
+    [InlineData("value=0.6", false, 16, 124, 16)]
+    [InlineData("max=100 low=30 high=70 optimum=90 value=50", false, 255, 185, 0)]
+    [InlineData("max=100 low=30 high=70 optimum=90 value=20", false, 216, 59, 1)]
+    [InlineData("value=0.6", true, 116, 179, 116)]
+    [InlineData("max=100 low=30 high=70 optimum=90 value=50", true, 242, 200, 18)]
+    [InlineData("max=100 low=30 high=70 optimum=90 value=20", true, 233, 143, 109)]
+    public void A_meters_colour_tells_how_far_its_value_is_from_the_optimum(string attributes, bool dark, int r, int g, int b)
     {
-        RecordingDrawingContext context = PaintItems(
-            null,
-            new FormFieldItem(null, FormFieldKind.Meter, new DisplayRect(0, 0, 100, 16), Css(255, 0, 0))
-            {
-                HasAccentColor = true,
-                Value = 0.6f,
-            }
+        using var page = new Page(
+            $"<meter id=m {attributes} style='display:block;width:102px;height:16px;accent-color:red;color-scheme:{(dark ? "dark" : "light")}'></meter>"
         );
 
-        Assert.Contains(context.Rects, r => r.Color == new Color(16, 124, 16));
-        Assert.DoesNotContain(context.Rects, r => r.Color == Red);
+        RecordingDrawingContext context = page.Paint();
+
+        FormFieldItem item = page.Item<FormFieldItem>("m");
+        RecordingDrawingContext.RecordedRect fill = Assert.Single(
+            context.Rects,
+            rect => rect.Color == new Color((byte)r, (byte)g, (byte)b)
+        );
+        Assert.Equal((0f, 4f, 8f), (fill.X, fill.Y, fill.H));
+        Near(1 + item.Value * 100, fill.W);
+        Assert.DoesNotContain(context.Rects, rect => rect.Color == Red);
+    }
+
+    [Fact]
+    public void A_progress_bar_fills_to_its_value()
+    {
+        using var page = new Page("<progress value=30 max=40 style='display:block;width:102px;height:16px'></progress>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        Near(76, Assert.Single(context.Rects, rect => rect.Color == new Color(0, 117, 255)).W);
     }
 
     [Fact]

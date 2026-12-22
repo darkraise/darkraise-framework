@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
+using Darkraise.Css.Values;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -63,7 +64,8 @@ internal sealed class DocumentLayout
         Func<HtmlElement, ImageSize?>? imageSizes = null,
         int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
         Func<HtmlElement, FieldPaint?>? fields = null,
-        IReadOnlyList<HtmlElement>? topLayer = null
+        IReadOnlyList<HtmlElement>? topLayer = null,
+        Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -76,6 +78,7 @@ internal sealed class DocumentLayout
             ImageSizes = imageSizes,
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
+            BackgroundSizes = backgroundSizes,
         };
         var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null);
         LayoutBox? root = builder.Build(document);

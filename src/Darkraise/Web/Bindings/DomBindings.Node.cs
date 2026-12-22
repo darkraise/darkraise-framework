@@ -248,6 +248,18 @@ internal sealed partial class DomBindings
 
     private static IEnumerable<HtmlElement> Elements(HtmlNode root) => Walk(root).OfType<HtmlElement>();
 
+    // The elements a name stands for on the window.
+    internal List<HtmlNode> Named(string name) =>
+        Collect(
+            Document,
+            e =>
+                e.GetAttributeValue("id") == name
+                || e.LocalName is "embed" or "form" or "img" or "object" && e.GetAttributeValue("name") == name
+        );
+
+    internal JsValue NamedCollection(string name) =>
+        DomList.Live(CollectionPrototype, this, Document, _ => Named(name)).AsValue();
+
     private static string? NullableText(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
 
     private static JsValue TextContent(HtmlNode node)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
+using Darkraise.Css.Values;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Color;
@@ -239,6 +240,12 @@ public sealed class WebImageStore
             ? entry.Size
             : null;
 
+    // The natural size of a background layer's image: its header is read when a paint first meets it, which brings a new layout.
+    internal ImageSize? BackgroundSize(CssUrl url, HtmlElement? element) =>
+        element is null || _closed || url.Address.Length == 0 || Lookup(url.Address, element, url.Sheet) is not { } entry
+            ? null
+            : entry.Size;
+
     // The images a display list draws: they are marked as used, and those without pixels at the drawn size are queued.
     // Scale is device pixels per CSS pixel: the zoom times the display's scale.
     internal void Paint(IEnumerable<ImageItem> items, double scale = 1)
@@ -332,11 +339,16 @@ public sealed class WebImageStore
     {
         if (item.Source.Length == 0)
             return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;
-        return _bySource.GetValueOrDefault(item.Source);
+        return _bySource.GetValueOrDefault(Key(item.Source, item.Sheet));
     }
+
+    // A source names the same file wherever it stands in the document, and another one in a sheet of another folder.
+    private static string Key(string source, string? sheet) => sheet is null ? source : $"{sheet}\n{source}";
 
     private Entry? EntryFor(ImageItem item)
     {
+        if (item.IsBackground)
+            return Find(item);
         if (item.Element is not { } element)
             return null;
         if (item.Source.Length == 0)
@@ -345,19 +357,25 @@ public sealed class WebImageStore
     }
 
     // The entry of a source; a source first met here (a later DOM change) has its header read, then a new layout.
-    private Entry Lookup(string source, HtmlElement element)
+    private Entry Lookup(string source, HtmlElement element, string? sheet = null)
     {
-        if (_bySource.TryGetValue(source, out Entry? known))
+        string key = Key(source, sheet);
+        if (_bySource.TryGetValue(key, out Entry? known))
             return known;
-        if (_entries.Count >= MaxSources || _sourceText + source.Length > MaxSourceText)
+        if (_entries.Count >= MaxSources || _sourceText + key.Length > MaxSourceText)
             return _refused ??= Refused(element);
-        _sourceText += source.Length;
-        WebReference resolved = WebReference.Resolve(source, _baseDirectory);
+        _sourceText += key.Length;
+        WebReference resolved = WebReference.Resolve(
+            source,
+            sheet is not null && Path.IsPathFullyQualified(sheet)
+                ? Path.GetDirectoryName(sheet) ?? _baseDirectory
+                : _baseDirectory
+        );
         if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
-            return _bySource[source] = shared;
+            return _bySource[key] = shared;
         var entry = new Entry(source, element, resolved.Location);
         _entries.Add(entry);
-        _bySource[source] = entry;
+        _bySource[key] = entry;
         if (!resolved.IsLoadable)
         {
             entry.Fail(ReportClassification.Unloaded("image", source, resolved, null));

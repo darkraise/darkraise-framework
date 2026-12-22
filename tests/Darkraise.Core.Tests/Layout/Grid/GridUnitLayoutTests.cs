@@ -8,6 +8,7 @@ public sealed class GridUnitLayoutTests
     [InlineData("grid/tracks")]
     [InlineData("grid/placement")]
     [InlineData("grid/items")]
+    [InlineData("grid/fields")]
     public void Unit_page_matches_Chrome(string page)
     {
         List<string> differences = WebUnitLayout.Compare($"units/{page}", "light-1280");

@@ -20,6 +20,7 @@ internal sealed partial class DisplayListPainter
 
     // Uploads keyed by frame version, so the backend's cache (by array) sees one array per frame.
     private readonly Dictionary<long, (byte[] Pixels, long LastUsed)> _pixels = [];
+    private readonly Dictionary<(long Version, int Across, int Down), (byte[] Pixels, long LastUsed)> _sheets = [];
     private readonly Dictionary<string, (GradientRaster Raster, long LastUsed)> _gradients = new(StringComparer.Ordinal);
 
     private void PaintImage(IDrawingContext context, ImageItem image, WebImageStore? images)
@@ -28,6 +29,10 @@ internal sealed partial class DisplayListPainter
             return;
         switch (images.StateOf(image))
         {
+            case WebImageState.Shown when image.IsBackground:
+                if (images.FrameOf(image) is { Width: > 0, Height: > 0 } tile)
+                    PaintTiles(context, image, tile);
+                break;
             case WebImageState.Shown when images.FrameOf(image) is { } frame && frame.Width > 0 && frame.Height > 0:
                 byte[] pixels = PixelsOf(frame);
                 uint state = context.SaveState();
@@ -48,7 +53,7 @@ internal sealed partial class DisplayListPainter
                 );
                 context.RestoreState(state);
                 break;
-            case WebImageState.Broken:
+            case WebImageState.Broken when !image.IsBackground:
                 PaintBroken(context, image);
                 break;
         }
@@ -116,6 +121,79 @@ internal sealed partial class DisplayListPainter
         context.RestoreState(state);
     }
 
+    // The part of an area that can show.
+    private DisplayRect Seen(DisplayRect area)
+    {
+        if (!_culling)
+            return area;
+        float left = Math.Max(area.X, _cull.X);
+        float top = Math.Max(area.Y, _cull.Y);
+        return new DisplayRect(
+            left,
+            top,
+            Math.Max(0, Math.Min(area.Right, _cull.Right) - left),
+            Math.Max(0, Math.Min(area.Bottom, _cull.Bottom) - top)
+        );
+    }
+
+    // A background layer's images, each on whole device pixels. A small image that repeats is drawn as a sheet of copies, so
+    // that a pattern of a few pixels covers a page in few draws.
+    private void PaintTiles(IDrawingContext context, ImageItem image, WebImageFrame frame)
+    {
+        DisplayRect tile = image.Destination;
+        float left = Snap(tile.X);
+        float top = Snap(tile.Y);
+        float width = image.RepeatX ? Math.Max(1 / _scale, Snap(tile.Width)) : Snap(tile.Right) - left;
+        float height = image.RepeatY ? Math.Max(1 / _scale, Snap(tile.Height)) : Snap(tile.Bottom) - top;
+        if (!(width > 0) || !(height > 0))
+            return;
+        int across = image.RepeatX && image.SpacingX <= 0 ? Copies(frame.Width) : 1;
+        int down = image.RepeatY && image.SpacingY <= 0 ? Copies(frame.Height) : 1;
+        byte[] pixels = across * down > 1 ? SheetOf(frame, across, down) : PixelsOf(frame);
+        width *= across;
+        height *= down;
+        BitmapInterpolation interpolation =
+            image.Interpolation == ImageInterpolation.NearestNeighbor
+                ? BitmapInterpolation.NearestNeighbor
+                : BitmapInterpolation.Linear;
+        uint state = context.SaveState();
+        ClipTo(context, Snap(image.Clip), image.ClipRadii);
+        DisplayRect area = Seen(image.Clip);
+        int visited = 0;
+        foreach (float x in Steps(left, width, image.SpacingX, image.RepeatX, area.X, area.Right))
+        foreach (float y in Steps(top, height, image.SpacingY, image.RepeatY, area.Y, area.Bottom))
+        {
+            if (++visited > MaxTiles)
+                goto Done;
+            if (Visible(new DisplayRect(x, y, width, height)))
+                context.DrawImageData(pixels, frame.Width * across, frame.Height * down, x, y, width, height, interpolation);
+        }
+        Done:
+        context.RestoreState(state);
+    }
+
+    private const int SheetSide = 256;
+
+    private static int Copies(int side) => Math.Max(1, SheetSide / side);
+
+    private byte[] SheetOf(WebImageFrame frame, int across, int down)
+    {
+        (long, int, int) key = (frame.Version, across, down);
+        if (_sheets.TryGetValue(key, out (byte[] Pixels, long LastUsed) held))
+        {
+            _sheets[key] = (held.Pixels, _frame);
+            return held.Pixels;
+        }
+        int row = frame.Width * 4;
+        byte[] sheet = new byte[row * across * frame.Height * down];
+        ReadOnlySpan<byte> source = frame.Pixels.Span;
+        for (int y = 0; y < frame.Height * down; y++)
+        for (int copy = 0; copy < across; copy++)
+            source.Slice(y % frame.Height * frame.Stride, row).CopyTo(sheet.AsSpan((y * across + copy) * row, row));
+        _sheets[key] = (sheet, _frame);
+        return sheet;
+    }
+
     // A gradient layer: each image of it inside the item's area, rasterized in core at the drawn device size (a linear
     // gradient as a strip along its line, stretched across the image) and drawn through the context.
     private void PaintGradient(IDrawingContext context, GradientItem item)
@@ -142,18 +220,7 @@ internal sealed partial class DisplayListPainter
         Matrix3x2 along = Matrix3x2.CreateRotation(MathF.Atan2(dy, dx));
         // Only the images that can reach the visible area are enumerated, and the count stops both loops, so a tiny tile
         // over a huge box costs at most MaxTiles draws and checks.
-        DisplayRect area = item.Bounds;
-        if (_culling)
-        {
-            float left = Math.Max(area.X, _cull.X);
-            float top = Math.Max(area.Y, _cull.Y);
-            area = new DisplayRect(
-                left,
-                top,
-                Math.Max(0, Math.Min(area.Right, _cull.Right) - left),
-                Math.Max(0, Math.Min(area.Bottom, _cull.Bottom) - top)
-            );
-        }
+        DisplayRect area = Seen(item.Bounds);
         int visited = 0;
         foreach (float tx in Steps(tile.X, tile.Width, item.SpacingX, item.RepeatX, area.X, area.Right))
         foreach (float ty in Steps(tile.Y, tile.Height, item.SpacingY, item.RepeatY, area.Y, area.Bottom))

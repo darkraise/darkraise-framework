@@ -23,6 +23,36 @@ public sealed class WindowMemberTests
         Assert.Equal("[object Window]", page.Eval("Object.prototype.toString.call(window)"));
     }
 
+    // Chrome 150's answers for the same page.
+    [Theory]
+    [InlineData("one === document.getElementById('one')", "true")]
+    [InlineData(
+        "[typeof one, typeof anc, typeof para, typeof pic, typeof frm].join()",
+        "object,undefined,undefined,object,object"
+    )]
+    [InlineData(
+        "['one' in window, window.hasOwnProperty('one'), Object.keys(window).includes('one')].join()",
+        "true,false,false"
+    )]
+    [InlineData("Object.prototype.toString.call(dup) + dup.length", "[object HTMLCollection]2")]
+    [InlineData("window['a b'].localName", "i")]
+    [InlineData("(one = 5, one + ',' + delete window.one + ',' + one.localName)", "5,true,p")]
+    [InlineData("typeof mine + mine", "number3")]
+    [InlineData("(frm.remove(), typeof frm)", "undefined")]
+    [InlineData(
+        "(() => { const e = document.createElement('u'); e.id = 'later'; const before = typeof later; document.body.append(e); return before + later.localName })()",
+        "undefinedu"
+    )]
+    [InlineData("typeof nothing", "undefined")]
+    public void The_window_answers_for_elements_by_name(string expression, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<p id=one>1</p><img name=pic><form name=frm></form><a name=anc></a><p name=para></p><i id=dup></i><b id=dup></b><i id='a b'></i><i id=mine></i>",
+            "var mine = 3;"
+        );
+        Assert.Equal(expected, page.Eval(expression));
+    }
+
     [Fact]
     public void Scripts_scroll_the_page_laying_it_out_first()
     {

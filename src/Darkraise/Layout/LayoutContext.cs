@@ -41,6 +41,9 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     // The natural size of an image element's source, oriented; null while none is known.
     internal Func<HtmlElement, ImageSize?>? ImageSizes { get; init; }
 
+    // The natural size of a background image, asked when the display list is built; null while none is known.
+    internal Func<CssUrl, HtmlElement?, ImageSize?>? BackgroundSizes { get; init; }
+
     // What each form field shows (its value, checkedness and position), read when the display list is built; without
     // it a field paints its markup's checkedness and no value.
     internal Func<HtmlElement, FieldPaint?>? Fields { get; init; }

@@ -182,6 +182,22 @@ internal static class ReplacedLayout
     private static bool IsMedia(ReplacedKind kind) =>
         kind is ReplacedKind.Image or ReplacedKind.Svg or ReplacedKind.Embedded or ReplacedKind.Audio;
 
+    // Whether Chrome's user agent sheet gives the box a width and a height, so that nothing stretches it.
+    internal static bool HasSetSize(ReplacedKind kind) =>
+        kind is ReplacedKind.Color or ReplacedKind.Progress or ReplacedKind.Meter;
+
+    // The boxes and fields a grid area stretches under normal alignment; media keep their size unless a page asks.
+    internal static bool StretchesAsBox(ReplacedKind kind) =>
+        kind
+            is ReplacedKind.None
+                or ReplacedKind.TextField
+                or ReplacedKind.TextArea
+                or ReplacedKind.Select
+                or ReplacedKind.ListBox
+                or ReplacedKind.CheckBox
+                or ReplacedKind.Radio
+                or ReplacedKind.Range;
+
     // Whether a percentage makes the box's min-content contribution zero (CSS Sizing 3 §5.2.2). Chrome compresses media
     // by width and max-width, a form field by width alone, and a checkbox or radio button never.
     internal static bool IsCompressible(LayoutBox box) =>

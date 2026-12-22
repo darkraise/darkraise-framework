@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Web.Page;
@@ -355,13 +357,21 @@ public sealed class WebImageStoreTests
         }
     }
 
+    // The page's own tile.png is 4 pixels wide and the sheet folder's 8: a url() is relative to the sheet that writes it,
+    // through a shorthand, a var() and an import too.
     [Fact]
-    public void Background_image_files_are_reported_and_not_read()
+    public void A_background_image_is_read_from_the_folder_of_the_sheet_that_names_it()
     {
         using var folder = new TempFolder();
+        File.WriteAllBytes(Path.Combine(folder.Path, "tile.png"), Png(4, 2));
+        Directory.CreateDirectory(Path.Combine(folder.Path, "css"));
+        File.WriteAllBytes(Path.Combine(folder.Path, "css", "tile.png"), Png(8, 6));
+        folder.Write("css/site.css", "@import url(more.css); #sheet { background: red url(tile.png) }");
+        folder.Write("css/more.css", "#import { --p: 3px; background: url(tile.png) var(--p) 0 no-repeat }");
         string path = folder.Write(
             "page.html",
-            "<style>div { background: url(tile.png), linear-gradient(red, blue) } p { background-image: url(tile.png) }</style><div>a</div><p>b</p>"
+            "<link rel=stylesheet href=css/site.css><style>#own { background-image: url(tile.png) }</style>"
+                + "<div id=own>a</div><div id=sheet>b</div><div id=import>c</div><div id=attribute style='background: url(tile.png)'>d</div>"
         );
         var host = new ManualWebHost();
         var loader = new SpyLoader(LocalResourceLoader.Instance);
@@ -370,18 +380,56 @@ public sealed class WebImageStoreTests
         {
             page.Update();
             host.RunUntilIdle();
-            PageReportItem row = Assert.Single(page.Report.Items);
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+
+            Assert.Empty(page.Report.Items);
             Assert.Equal(
-                (
-                    PageIssueSeverity.NotShown,
-                    PageIssueKind.Css,
-                    "Background image url(tile.png) is not shown: background images are not supported yet.",
-                    2
-                ),
-                (row.Severity, row.Kind, row.Message, row.Count)
+                [("own", 4f, 2f), ("sheet", 8f, 6f), ("import", 8f, 6f), ("attribute", 4f, 2f)],
+                Images(page).Select(item => (item.Element!.Id!, item.Destination.Width, item.Destination.Height))
             );
-            Assert.Equal([path], loader.Calls.Select(call => call.Location));
+            Assert.All(Images(page), item => Assert.Equal(WebImageState.Shown, page.Images!.StateOf(item)));
+            Assert.Equal([4, 8, 8, 4], Images(page).Select(item => page.Images!.FrameOf(item)!.Width));
+            Assert.Equal(
+                2,
+                loader
+                    .Calls.Select(call => call.Location)
+                    .Where(l => l.EndsWith(".png", StringComparison.Ordinal))
+                    .Distinct()
+                    .Count()
+            );
         }
+    }
+
+    [Fact]
+    public void A_background_image_that_cannot_be_read_is_reported_and_paints_nothing()
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write(
+            "page.html",
+            "<style>div { background: url(gone.png) } p { background: url(https://example.com/a.png) }</style><div>a</div><p>b</p>"
+        );
+        var host = new ManualWebHost();
+        (WebPage page, _) = WebPages.Load(host, path);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            Assert.Empty(Images(page));
+            Assert.Equal(2, page.Report.Items.Count);
+            Assert.Contains("gone.png", page.Report.Items[0].Message);
+            Assert.Contains("network access is off", page.Report.Items[1].Message);
+        }
+    }
+
+    private static byte[] Png(int width, int height)
+    {
+        using var output = new MemoryStream();
+        using var pixels = PixelBuffer.Allocate(width, height, PixelFormat.Rgba8);
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(pixels)], output, new EncoderOptions());
+        return output.ToArray();
     }
 
     [Fact]

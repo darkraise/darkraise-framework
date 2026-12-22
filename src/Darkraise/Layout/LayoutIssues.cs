@@ -18,9 +18,6 @@ internal enum LayoutIssueKind : byte
     // Spanning cells past LayoutLimits.MaxTableSpanArea slots in the document: the rest span one slot.
     TableSpans,
 
-    // A background layer naming an image file (url()): it is not drawn; the subject is the address.
-    BackgroundImage,
-
     // A background clipped to the text: the text takes the background's average colour instead.
     BackgroundClipText,
 

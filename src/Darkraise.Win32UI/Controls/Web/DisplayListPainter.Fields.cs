@@ -58,10 +58,16 @@ internal sealed partial class DisplayListPainter
                 PaintArrow(context, r, ToColor(field.Accent));
                 break;
             case FormFieldKind.Progress:
-                PaintBar(context, r, field.Value, accent);
+                PaintBar(context, r, field.Value, accent, TrackBorder);
                 break;
             case FormFieldKind.Meter:
-                PaintBar(context, r, field.Value, MeterGreen);
+                PaintBar(
+                    context,
+                    r,
+                    field.Value,
+                    MeterFill(field.Level),
+                    _dark ? new Color(133, 133, 133) : new Color(203, 203, 203)
+                );
                 break;
             case FormFieldKind.Color:
                 PaintSwatch(context, r, field.Text);
@@ -151,14 +157,33 @@ internal sealed partial class DisplayListPainter
         context.StrokePath(arrow, color, 1.5f, 0, 1);
     }
 
-    private void PaintBar(IDrawingContext context, DisplayRect r, float value, Color fill)
+    // Chromium's bar: half the element's height, centred, a pixel of border around a rounded track. A progress bar's fill
+    // shows through its border; a meter's border is opaque.
+    private void PaintBar(IDrawingContext context, DisplayRect r, float value, Color fill, Color border)
     {
-        float radius = Math.Min(r.Height / 2, 4);
-        context.FillRoundedRect(r.X, r.Y, r.Width, r.Height, radius, TrackFill);
-        float width = r.Width * Math.Clamp(value, 0, 1);
+        float top = Snap(r.Y + r.Height / 4);
+        float height = Snap(r.Y + r.Height * 3 / 4) - top;
+        if (height <= 0)
+            return;
+        float radius = height / 2;
+        float line = Math.Max(1, MathF.Floor(_scale)) / _scale;
+        uint state = context.SaveState();
+        context.SetClipRoundedRect(r.X, top, r.Width, height, new CornerRadius(radius));
+        context.FillRectangle(r.X, top, r.Width, height, TrackFill);
+        float width = Math.Max(0, r.Width - 2 * line) * Math.Clamp(value, 0, 1);
         if (width > 0)
-            context.FillRoundedRect(r.X, r.Y, width, r.Height, radius, fill);
+            context.FillRectangle(r.X, top, line + width + (value >= 1 ? line : 0), height, fill);
+        context.RestoreState(state);
+        context.DrawRoundedRect(r.X, top, r.Width, height, radius, border, line);
     }
+
+    private Color MeterFill(GaugeLevel level) =>
+        level switch
+        {
+            GaugeLevel.Optimum => _dark ? new Color(116, 179, 116) : MeterGreen,
+            GaugeLevel.Suboptimum => _dark ? new Color(242, 200, 18) : new Color(255, 185, 0),
+            _ => _dark ? new Color(233, 143, 109) : new Color(216, 59, 1),
+        };
 
     private static void PaintSwatch(IDrawingContext context, DisplayRect r, string? value)
     {

@@ -67,7 +67,7 @@ internal static class CssChecks
                 + "grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); font: bold 12px/1.5 serif; --x: 1 }"
         );
         var rule = (CssStyleRule)sheet.Rules[0];
-        CssParsedDeclaration[] parsed = [.. rule.Declarations.Select(CssDeclarationParser.Parse)];
+        CssParsedDeclaration[] parsed = [.. rule.Declarations.Select(d => CssDeclarationParser.Parse(d.Name, d.Value))];
         context.Require(
             parsed.Take(6).All(p => p.Status == CssDeclarationStatus.Valid),
             $"statuses [{string.Join(", ", parsed.Select(p => p.Status))}]"

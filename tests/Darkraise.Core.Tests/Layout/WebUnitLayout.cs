@@ -47,11 +47,12 @@ internal static class WebUnitLayout
         float height = 800,
         string? directory = null,
         Func<HtmlElement, ImageSize?>? images = null,
-        Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null
+        Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null,
+        ImageSize? background = null
     )
     {
         HtmlDocument document = HtmlDocument.Parse(html);
-        return (document, LoadDocument(document, width, height, directory, images, hover: hover));
+        return (document, LoadDocument(document, width, height, directory, images, hover: hover, background: background));
     }
 
     // Lays out a document built in code, which the parser's depth cap does not reach.
@@ -62,7 +63,8 @@ internal static class WebUnitLayout
         string? directory = null,
         Func<HtmlElement, ImageSize?>? images = null,
         int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
-        Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null
+        Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null,
+        ImageSize? background = null
     )
     {
         HtmlElement style = document.CreateElement("style");
@@ -86,7 +88,8 @@ internal static class WebUnitLayout
                 width,
                 height,
                 images ?? (element => ImageSize(element, directory)),
-                maxBoxLayouts
+                maxBoxLayouts,
+                backgroundSizes: (_, _) => background
             );
         DocumentLayout layout = Run();
         // The element under the pointer, found in the first layout, is hovered for the second.

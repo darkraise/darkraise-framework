@@ -153,7 +153,8 @@ public sealed partial class WebPage
             page.Images.SizeOf,
             _options.Limits.MaxBoxLayouts,
             PaintOf,
-            [.. TopLayer]
+            [.. TopLayer],
+            page.Images.BackgroundSize
         );
         TimeSpan spent = _host.Now - start;
         RestoreScrolling();

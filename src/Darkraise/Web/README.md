@@ -78,8 +78,13 @@ comments, `@import` in `style` elements and every `href`, `xlink:href` and `url(
 deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
 `stroke`, `stroke-width`, `opacity` and `color` written as presentation attributes (so the page's style sheets reach
 the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
-is reported); it is drawn again when its serialization changes. `background-image: url()` is not drawn yet and is
-reported.
+is reported); it is drawn again when its serialization changes.
+
+`background-image: url()` draws local files and `data:` addresses through the same store and limits: an `ImageItem` whose
+`IsBackground` is set, with the area it paints (`Clip`, `ClipRadii`), its first image (`Destination`) and how it repeats
+from there. An address is relative to the style sheet that writes it. The file is read once a box that shows it is
+painted, so its image comes after the page has loaded; one that cannot be read is reported and shows nothing.
+`background-attachment: fixed` scrolls with its box.
 
 ## Interaction
 
@@ -138,12 +143,13 @@ time a script reaches a node and kept on it, and Chrome's exceptions (`DOMExcept
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `textContent`, clones, live `childNodes`, `children` and
 `getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location`,
-timers, animation frames and `queueMicrotask`.
+timers, animation frames and `queueMicrotask`. An element is a member of the window by its `id` too (an image or a form
+also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
-`template`, `details` and `dialog`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
+`template`, `details`, `dialog`, `progress` and `meter`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
 script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`. Reading geometry lays the page out when it changed. `style` holds the
 declarations of the `style` attribute under their CSS and camel case names; a property or value outside the subset is
 reported, and the colour of a longhand set through a shorthand reads as `rgb()`.

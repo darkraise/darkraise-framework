@@ -11,10 +11,17 @@ internal static class Paint
         string html,
         float width = 1280,
         float height = 800,
-        Func<HtmlElement, ImageSize?>? images = null
+        Func<HtmlElement, ImageSize?>? images = null,
+        ImageSize? background = null
     )
     {
-        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, width, height, images: images);
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            html,
+            width,
+            height,
+            images: images,
+            background: background
+        );
         return (document, layout.Paint());
     }
 

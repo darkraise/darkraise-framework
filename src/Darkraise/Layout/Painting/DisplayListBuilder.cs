@@ -698,24 +698,17 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<CssValue> repeats = style.Layers(PaintStyles.BackgroundRepeat);
         for (int i = images.Count - 1; i >= 0; i--)
         {
-            if (images[i] is not CssGradient gradient || (canvas is null && PaintStyles.IsTextClip(Pick(clips, i))))
+            if (images[i] is CssKeyword || (canvas is null && PaintStyles.IsTextClip(Pick(clips, i))))
                 continue;
             (DisplayRect area, BoxRadii areaRadii) = canvas is { } c
                 ? (c.Area, default)
                 : ClipBox(Pick(clips, i), rect, radii, border, padding);
             DisplayRect positioning = canvas?.Origin ?? ClipBox(Pick(origins, i), rect, radii, border, padding).Bounds;
-            AddGradient(
-                element,
-                style,
-                gradient,
-                area,
-                areaRadii,
-                positioning,
-                Pick(sizes, i),
-                Pick(xs, i),
-                Pick(ys, i),
-                Pick(repeats, i)
-            );
+            var layer = new BackgroundLayer(Pick(sizes, i), Pick(xs, i), Pick(ys, i), Pick(repeats, i), positioning);
+            if (images[i] is CssGradient gradient)
+                AddGradient(element, style, gradient, area, areaRadii, layer);
+            else if (images[i] is CssUrl url)
+                AddBackgroundImage(element, style, url, area, areaRadii, layer);
         }
     }
 
@@ -771,51 +764,128 @@ internal sealed class DisplayListBuilder
         );
     }
 
-    // A gradient layer: its size (no natural size, so auto and contain and cover fill the positioning area), position
-    // and repetition (CSS Backgrounds 3 §3.6-3.9).
+    // How one background layer's image is sized, placed and repeated against its positioning area.
+    private readonly record struct BackgroundLayer(
+        CssValue Size,
+        CssValue X,
+        CssValue Y,
+        CssValue Repeat,
+        DisplayRect Positioning
+    );
+
+    // A layer's first image, and how it repeats from there.
+    private readonly record struct BackgroundTiles(DisplayRect First, bool RepeatX, bool RepeatY, float SpacingX, float SpacingY);
+
+    // A gradient has no natural size, so auto, contain and cover fill the positioning area.
     private void AddGradient(
         HtmlElement? element,
         ComputedStyle style,
         CssGradient gradient,
         DisplayRect area,
         BoxRadii radii,
-        DisplayRect positioning,
-        CssValue size,
-        CssValue x,
-        CssValue y,
-        CssValue repeat
+        BackgroundLayer layer
     )
     {
-        float width = positioning.Width;
-        float height = positioning.Height;
-        if (size is CssValueList { Items: [var w, var h] })
-        {
-            float? sw = w is CssNumeric nw ? (float)nw.Resolve(style.Lengths, positioning.Width) : null;
-            float? sh = h is CssNumeric nh ? (float)nh.Resolve(style.Lengths, positioning.Height) : null;
-            width = sw ?? width;
-            height = sh ?? height;
-        }
-        (string repeatX, string repeatY) = repeat is CssValueList { Items: [CssKeyword rx, CssKeyword ry] }
-            ? (rx.Name, ry.Name)
-            : ("repeat", "repeat");
-        if (repeatX == "round" && width > 0)
-            width = positioning.Width / Math.Max(1, MathF.Round(positioning.Width / width));
-        if (repeatY == "round" && height > 0)
-            height = positioning.Height / Math.Max(1, MathF.Round(positioning.Height / height));
-        if (width <= 0 || height <= 0 || GradientResolver.Resolve(gradient, style, width, height) is not { } resolved)
+        if (
+            Tiles(style, layer, null) is not { } tiles
+            || GradientResolver.Resolve(gradient, style, tiles.First.Width, tiles.First.Height) is not { } resolved
+        )
             return;
-        (float left, float spacingX, bool tileX) = Axis(repeatX, x, style, positioning.X, positioning.Width, width);
-        (float top, float spacingY, bool tileY) = Axis(repeatY, y, style, positioning.Y, positioning.Height, height);
         _items.Add(
-            new GradientItem(element, area, radii, new DisplayRect(left, top, width, height), resolved)
+            new GradientItem(element, area, radii, tiles.First, resolved)
             {
-                RepeatX = tileX,
-                RepeatY = tileY,
-                SpacingX = spacingX,
-                SpacingY = spacingY,
+                RepeatX = tiles.RepeatX,
+                RepeatY = tiles.RepeatY,
+                SpacingX = tiles.SpacingX,
+                SpacingY = tiles.SpacingY,
             }
         );
     }
+
+    // Until the image's natural size is known nothing is painted, as Chrome does.
+    private void AddBackgroundImage(
+        HtmlElement? element,
+        ComputedStyle style,
+        CssUrl url,
+        DisplayRect area,
+        BoxRadii radii,
+        BackgroundLayer layer
+    )
+    {
+        if (
+            area.IsEmpty
+            || _context.BackgroundSizes?.Invoke(url, element ?? _layout.Root?.Element) is not { Width: > 0, Height: > 0 } natural
+            || Tiles(style, layer, natural) is not { } tiles
+        )
+            return;
+        _items.Add(
+            new ImageItem(element, url.Address, tiles.First, area, style.Interpolation())
+            {
+                IsBackground = true,
+                Sheet = url.Sheet,
+                ClipRadii = radii,
+                RepeatX = tiles.RepeatX,
+                RepeatY = tiles.RepeatY,
+                SpacingX = tiles.SpacingX,
+                SpacingY = tiles.SpacingY,
+            }
+        );
+    }
+
+    // CSS Backgrounds 3 §3.6-3.9; null for a layer that shows nothing.
+    private static BackgroundTiles? Tiles(ComputedStyle style, BackgroundLayer layer, ImageSize? natural)
+    {
+        DisplayRect positioning = layer.Positioning;
+        float width = natural?.Width ?? positioning.Width;
+        float height = natural?.Height ?? positioning.Height;
+        bool autoWidth = false;
+        bool autoHeight = false;
+        if (layer.Size is CssValueList { Items: [var w, var h] })
+        {
+            float? sw = w is CssNumeric nw ? (float)nw.Resolve(style.Lengths, positioning.Width) : null;
+            float? sh = h is CssNumeric nh ? (float)nh.Resolve(style.Lengths, positioning.Height) : null;
+            (autoWidth, autoHeight) = (sw is null, sh is null);
+            if (natural is { } size)
+                (width, height) = (
+                    sw ?? (sh is { } givenHeight ? givenHeight * size.Width / size.Height : size.Width),
+                    sh ?? (sw is { } givenWidth ? givenWidth * size.Height / size.Width : size.Height)
+                );
+            else
+                (width, height) = (sw ?? width, sh ?? height);
+        }
+        else if (natural is { } size && layer.Size is CssKeyword { Name: "contain" or "cover" } fit)
+        {
+            float x = positioning.Width / size.Width;
+            float y = positioning.Height / size.Height;
+            float scale = fit.Name == "cover" ? Math.Max(x, y) : Math.Min(x, y);
+            (width, height) = (size.Width * scale, size.Height * scale);
+        }
+        else
+            (autoWidth, autoHeight) = (true, true);
+        (string repeatX, string repeatY) = layer.Repeat is CssValueList { Items: [CssKeyword rx, CssKeyword ry] }
+            ? (rx.Name, ry.Name)
+            : ("repeat", "repeat");
+        if (!(width > 0) || !(height > 0))
+            return null;
+        // Rounding one axis keeps the image's ratio through the other when that one is auto.
+        float beforeX = width;
+        float beforeY = height;
+        if (repeatX == "round")
+            width = Rounded(positioning.Width, width);
+        if (repeatY == "round")
+            height = Rounded(positioning.Height, height);
+        if (natural is not null && repeatX == "round" && repeatY != "round" && autoHeight)
+            height = beforeY * width / beforeX;
+        if (natural is not null && repeatY == "round" && repeatX != "round" && autoWidth)
+            width = beforeX * height / beforeY;
+        if (!(width > 0) || !(height > 0) || !float.IsFinite(width) || !float.IsFinite(height))
+            return null;
+        (float left, float spacingX, bool tileX) = Axis(repeatX, layer.X, style, positioning.X, positioning.Width, width);
+        (float top, float spacingY, bool tileY) = Axis(repeatY, layer.Y, style, positioning.Y, positioning.Height, height);
+        return new BackgroundTiles(new DisplayRect(left, top, width, height), tileX, tileY, spacingX, spacingY);
+    }
+
+    private static float Rounded(float extent, float tile) => extent / Math.Max(1, MathF.Floor(extent / tile + 0.5f));
 
     private static (float Start, float Spacing, bool Repeats) Axis(
         string repeat,
@@ -1183,6 +1253,11 @@ internal sealed class DisplayListBuilder
                 DisplayRect fieldBounds = isSelect ? content with { Width = content.Width + padding.Right } : content;
                 DisplayColor accent = accentSet ? style.Color(PaintStyles.AccentColor) : DisplayColor.Of(style.Color);
                 FieldPaint? field = element is null ? null : _context.Fields?.Invoke(element);
+                Gauge gauge =
+                    element is null ? default
+                    : box.Replaced == ReplacedKind.Progress ? Gauge.Progress(element)
+                    : box.Replaced == ReplacedKind.Meter ? Gauge.Meter(element)
+                    : default;
                 _items.Add(
                     new FormFieldItem(element, FieldKind(box.Replaced), fieldBounds, accent)
                     {
@@ -1190,7 +1265,8 @@ internal sealed class DisplayListBuilder
                         UsesDarkScheme = style.UsesDarkScheme,
                         IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
                         IsDisabled = element?.HasAttribute("disabled") == true,
-                        Value = field?.Fraction ?? 0,
+                        Value = field?.Fraction ?? gauge.Fraction,
+                        Level = gauge.Level,
                         Text = field?.Text,
                         IsPlaceholder = field?.IsPlaceholder ?? false,
                     }

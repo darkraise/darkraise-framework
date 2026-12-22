@@ -218,5 +218,7 @@ internal sealed partial class DisplayListPainter
             _pixels.Remove(version);
         foreach (string key in _gradients.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
             _gradients.Remove(key);
+        foreach ((long, int, int) key in _sheets.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
+            _sheets.Remove(key);
     }
 }

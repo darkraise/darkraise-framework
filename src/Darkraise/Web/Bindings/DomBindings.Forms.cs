@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
@@ -57,7 +58,47 @@ internal sealed partial class DomBindings
         Getter(template, "content", static (realm, self, _) => Of(realm).Wrap(ElementThis(self).TemplateContent));
         ReflectBoolean(ElementType("HTMLDetailsElement", "details"), "open");
         AddDialog(ElementType("HTMLDialogElement", "dialog"));
+        JsObject progress = ElementType("HTMLProgressElement", "progress");
+        Number(progress, "value", static e => Gauge.Progress(e).Value, static value => Math.Max(0, value));
+        Number(progress, "max", static e => Gauge.Progress(e).Maximum, static value => value > 0 ? value : null);
+        Getter(
+            progress,
+            "position",
+            static (_, self, _) =>
+            {
+                HtmlElement element = ElementThis(self);
+                Gauge gauge = Gauge.Progress(element);
+                return element.HasAttribute("value") ? gauge.Value / gauge.Maximum : -1;
+            }
+        );
+        JsObject meter = ElementType("HTMLMeterElement", "meter");
+        Number(meter, "value", static e => Gauge.Meter(e).Value);
+        Number(meter, "min", static e => Gauge.Meter(e).Minimum);
+        Number(meter, "max", static e => Gauge.Meter(e).Maximum);
+        Number(meter, "low", static e => Gauge.Meter(e).Low);
+        Number(meter, "high", static e => Gauge.Meter(e).High);
+        Number(meter, "optimum", static e => Gauge.Meter(e).Optimum);
     }
+
+    // A number an attribute holds; accept gives what a set writes, null for nothing.
+    private void Number(JsObject prototype, string name, Func<HtmlElement, double> read, Func<double, double?>? accept = null) =>
+        Getter(
+            prototype,
+            name,
+            (_, self, _) => read(ElementThis(self)),
+            (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                double value = Operations.ToNumber(realm, Argument(arguments, 0));
+                if (!double.IsFinite(value))
+                    throw JsException.Type(
+                        $"Failed to set the '{name}' property on '{(element.LocalName == "meter" ? "HTMLMeterElement" : "HTMLProgressElement")}': The provided double value is non-finite."
+                    );
+                if ((accept is null ? value : accept(value)) is { } accepted)
+                    SetAttribute(element, name, Operations.ToString(realm, accepted));
+                return JsValue.Undefined;
+            }
+        );
 
     // A form control's form: the one its form attribute names, else the one around it.
     internal static HtmlElement? FormOf(HtmlElement element)

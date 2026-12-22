@@ -118,6 +118,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         _runs.Clear();
         _pixels.Clear();
         _gradients.Clear();
+        _sheets.Clear();
     }
 
     private void PaintItem(

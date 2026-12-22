@@ -558,7 +558,8 @@ internal static class DeclarationReader
             // Keyframes ignore !important declarations and the animation properties (CSS Animations §4).
             if (keyframe && (declaration.Important || declaration.Name.StartsWith("animation", StringComparison.Ordinal)))
                 continue;
-            CssParsedDeclaration parsed = CssDeclarationParser.Parse(declaration);
+            CssIssueLocation location = locate(declaration.Position);
+            CssParsedDeclaration parsed = CssDeclarationParser.Parse(declaration.Name, declaration.Value, location.Source);
             switch (parsed.Status)
             {
                 case CssDeclarationStatus.Unknown:
@@ -585,15 +586,7 @@ internal static class DeclarationReader
                     report?.Invoke(CssIssueKind.IgnoredProperty, declaration.Name, declaration.Position);
                     continue;
             }
-            items.Add(
-                new CascadeDeclaration(
-                    declaration.Name,
-                    parsed,
-                    declaration.Value,
-                    declaration.Important,
-                    locate(declaration.Position)
-                )
-            );
+            items.Add(new CascadeDeclaration(declaration.Name, parsed, declaration.Value, declaration.Important, location));
         }
         return new DeclarationBlock(items);
     }

@@ -886,11 +886,12 @@ internal static class GridLayout
         }
 
         private bool StretchesInline(LayoutBox child, float area) =>
-            child.Style.Margin(3, area) is not null
+            !ReplacedLayout.HasSetSize(child.Replaced)
+            && child.Style.Margin(3, area) is not null
             && child.Style.Margin(1, area) is not null
             && (
                 SelfAlignment(child, inline: true) == "stretch"
-                || (SelfAlignment(child, inline: true) == "normal" && child.Replaced == ReplacedKind.None)
+                || (SelfAlignment(child, inline: true) == "normal" && ReplacedLayout.StretchesAsBox(child.Replaced))
             );
 
         // The content height an item's ratio makes its width from: its own when definite, or the stretched one.
@@ -1441,10 +1442,10 @@ internal static class GridLayout
                 return SelfAlignment(child, inline: false) is "normal" or "stretch" ? Math.Max(0, areaHeight) : null;
             ComputedStyle style = child.Style;
             string align = SelfAlignment(child, inline: false);
-            if (!(align == "stretch" || (align == "normal" && child.Replaced == ReplacedKind.None)))
+            if (!(align == "stretch" || (align == "normal" && ReplacedLayout.StretchesAsBox(child.Replaced))))
                 return null;
             if (
-                child.Replaced != ReplacedKind.None
+                !ReplacedLayout.StretchesAsBox(child.Replaced)
                 || style.LengthOrNull(BoxStyles.Height, areaHeight) is not null
                 || style.IsSizingKeyword(BoxStyles.Height)
             )
