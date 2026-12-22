@@ -82,9 +82,10 @@ drawn empty and reported). Before an SVG reaches it, the DOCTYPE (its entities i
 comments, `@import` in `style` elements and every `href`, `xlink:href` and `url()` that is neither a `#fragment` nor a
 `data:` URI are removed and reported; a `data:` URI holding SVG is sanitized the same way, at most four documents
 deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
-`stroke`, `stroke-width`, `opacity` and `color` written as presentation attributes (so the page's style sheets reach
-the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
-is reported); it is drawn again when its serialization changes.
+`stroke`, `stroke-width`, `opacity` and `color`, and the `display` and `visibility` that hide it, written as
+presentation attributes (so the page's style sheets, `:hover` rules among them, reach the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
+is reported); it is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
+to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 
 `background-image: url()` draws local files and `data:` addresses through the same store and limits: an `ImageItem` whose
 `IsBackground` is set, with the area it paints (`Clip`, `ClipRadii`), its first image (`Destination`) and how it repeats
@@ -178,7 +179,8 @@ as Chrome does, values normalized and shorthands put together again where their 
 outside the subset is reported. Logical properties are written as the physical ones they set. `getComputedStyle` gives
 shorthands too, and the used value of `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's
 tracks, `transform` (a matrix) and `transform-origin` where the element has a box. An element of an inline `svg` keeps
-SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup.
+SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup; a shape or a group has
+`getBoundingClientRect` and `getBBox`, both without its stroke.
 
 Members for fields and lists:
 

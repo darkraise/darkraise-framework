@@ -188,6 +188,15 @@ colour over the layer's average colour, and `DocumentLayout.Issues` reports it. 
 element at a point as `elementFromPoint` does, through the same clips and transforms, leaving out `visibility: hidden`
 and `pointer-events: none`.
 
+In an inline `svg` it answers the topmost shape whose fill or stroke is there (`SvgDrawing`, made of the outlines of
+`path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and `image` the first time one is asked for after a
+layout), with `transform` attributes, nested `svg` elements, `viewBox`, `preserveAspectRatio` and SVG's `pointer-events`
+values, or else the `svg` itself. `DocumentLayout.BorderBox` and `ShapeBox` give a shape's or a group's box without its
+stroke, on the page and in its own units. Curves are flattened to at most 1,000,000 points in all of a layout's drawings; a
+drawing past that is hit as a whole and its shapes have no boxes. `text` and `use` are not hit, the CSS `transform`
+property does not move a shape, `clip-path`, `mask` and dashes do not change what is hit, and a bevelled corner is hit as
+a round one.
+
 Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or centre, stops fixed up and colour
 hints expanded, premultiplied sRGB interpolation; stops past `LayoutLimits.MaxGradientStops`, 1,000, are left out and
 reported) and rasterized in core by `GradientRasterizer`, so every host draws

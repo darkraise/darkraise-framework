@@ -48,10 +48,25 @@ public sealed class StyleEngine : IDisposable
         "stroke-width",
         "opacity",
         "color",
+        "display",
+        "visibility",
+        "pointer-events",
+        "cursor",
     };
 
-    // SVG 2 §6.6: the presentation attributes of SVG elements that inline svg's serialization reads (D13).
-    private static readonly string[] SvgPaintAttributes = ["fill", "stroke", "stroke-width", "opacity", "color"];
+    // SVG 2 §6.6: the presentation attributes of SVG elements that inline svg's serialization (D13) and its hit test read.
+    private static readonly string[] SvgPaintAttributes =
+    [
+        "fill",
+        "stroke",
+        "stroke-width",
+        "opacity",
+        "color",
+        "display",
+        "visibility",
+        "pointer-events",
+        "cursor",
+    ];
 
     private readonly HtmlDocument _document;
     private readonly Observer? _observer;

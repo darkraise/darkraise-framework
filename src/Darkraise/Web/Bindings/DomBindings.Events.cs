@@ -216,6 +216,9 @@ internal sealed partial class DomBindings
             || layout.BorderBox(target) is not { } box
         )
             return default;
+        // A shape's is that of the svg it is in.
+        if (layout.SvgAround(target) is { Element: { } svg } && layout.BorderBox(svg) is { } around)
+            (target, box) = (svg, around);
         Layout.BoxEdges border = layout.BoxOf(target)?.Border ?? default;
         return (box.X + border.Left, box.Y + border.Top);
     }

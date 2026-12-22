@@ -15,6 +15,33 @@ namespace Darkraise.Tests.Web.Images;
 [Trait("Category", "Webview")]
 public sealed class InlineSvgTests
 {
+    // What a sheet hides is hidden in the drawing, and a visible part of it is not.
+    [Fact]
+    public void Inline_svg_is_serialized_with_what_a_style_sheet_hides()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(
+            "<style>.none { display: none } .hidden { visibility: hidden } .shown { visibility: visible }</style>"
+                + "<svg width=10 height=10><g id=a class=none /><g id=b class=hidden><rect id=c /><rect id=d class=shown /></g></svg>",
+            rasterizer
+        );
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            string hiding = string.Join(
+                ' ',
+                System
+                    .Text.RegularExpressions.Regex.Matches(
+                        rasterizer.Calls.Single().Item1,
+                        "id=\"(.)\"|(?:display|visibility)=\"(\\w+)\""
+                    )
+                    .Select(match => match.Groups[1].Value + match.Groups[2].Value)
+            );
+            Assert.Equal("a none b hidden c hidden d visible", hiding);
+        }
+    }
+
     [Fact]
     public void Inline_svg_is_serialized_with_computed_presentation_values_and_svg_names()
     {

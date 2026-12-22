@@ -509,6 +509,12 @@ internal sealed class DisplayListBuilder
         ComputedStyle style = box.Style;
         if ((box.Element ?? box.HitElement) is { } element && style.TakesPointer())
             _hits.Add(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
+        // A shape may take the pointer where the svg itself lets it through.
+        if (box is { Replaced: ReplacedKind.Svg, Element: { } svg })
+        {
+            var content = new DisplayRect(rect.X + box.ContentLeft, rect.Y + box.ContentTop, box.ContentWidth, box.ContentHeight);
+            _hits.Add(new HitRegion(_items.Count, content, default, svg, () => _layout.DrawingOf(box)));
+        }
         if (!style.IsVisible() || box.IsAnonymous || box.Replaced == ReplacedKind.MarkerSymbol)
             return;
         // A fieldset's start at the middle of a taller legend; a table's are its grid's, without the captions.
