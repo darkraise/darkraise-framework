@@ -668,13 +668,14 @@ public sealed class WebImageStore
                 entry.Refuse((PageIssueKind.Html, "SVG is not shown: the host draws no SVG."));
             return entry;
         }
-        string text = InlineSvg.Serialize(element, _styles, content.Width, content.Height, out bool hasText);
+        var issues = new List<string>();
+        string text = InlineSvg.Serialize(element, _styles, content.Width, content.Height, issues);
         if (text == entry.SvgText)
             return entry;
         entry.SvgText = text;
         entry.Rows.Clear();
-        if (hasText)
-            entry.Rows.Add((PageIssueKind.Html, "SVG text is not shown."));
+        foreach (string issue in issues)
+            entry.Rows.Add((PageIssueKind.Html, issue));
         if (text.Length > SvgDocument.MaxBytes)
         {
             entry.Fail((PageIssueKind.Limit, "Inline SVG is not shown: it is too large."));

@@ -39,6 +39,20 @@ public sealed class ComputedStyle
 
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 
+    // The properties of StyleComputer.SvgPlacing the cascade set, as bits.
+    internal int DeclaredPlacing { private get; init; }
+
+    // Whether a rule or the style attribute sets one of StyleComputer.SvgPlacing, so that the attribute of its name does not.
+    internal bool IsDeclared(CssProperty property)
+    {
+        if (DeclaredPlacing == 0)
+            return false;
+        for (int i = 0; i < StyleComputer.SvgPlacing.Length; i++)
+            if (StyleComputer.SvgPlacing[i] == property)
+                return (DeclaredPlacing & 1 << i) != 0;
+        return false;
+    }
+
     // The table of custom properties this style made rather than took from its parent, as VarResolver measures it.
     internal long CustomBytes { get; init; }
 

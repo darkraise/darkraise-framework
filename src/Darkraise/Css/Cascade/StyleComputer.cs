@@ -74,6 +74,14 @@ internal static class StyleComputer
         ),
     ];
 
+    // What places and sizes an svg's shape where a rule or the style attribute sets it, in place of the shape's attributes.
+    internal static readonly CssProperty[] SvgPlacing =
+    [
+        .. "x y width height cx cy r rx ry transform transform-origin translate rotate scale"
+            .Split(' ')
+            .Select(name => CssProperties.Find(name)!),
+    ];
+
     private static readonly CssProperty OverflowX = CssProperties.Find("overflow-x")!;
     private static readonly CssProperty OverflowY = CssProperties.Find("overflow-y")!;
     private static readonly CssProperty Appearance = CssProperties.Find("appearance")!;
@@ -180,6 +188,10 @@ internal static class StyleComputer
             CssKeyword { Name: "contents" } => parent?.BlockifiesChildren == true,
             _ => false,
         };
+        int declared = 0;
+        for (int i = 0; i < SvgPlacing.Length; i++)
+            if (cascaded.Slots[SvgPlacing[i].Id].IsSet)
+                declared |= 1 << i;
         return new ComputedStyle(
             values,
             custom,
@@ -193,6 +205,7 @@ internal static class StyleComputer
             originallyInline
         )
         {
+            DeclaredPlacing = declared,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],

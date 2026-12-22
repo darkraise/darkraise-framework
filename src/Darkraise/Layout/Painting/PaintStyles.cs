@@ -169,21 +169,27 @@ internal static class PaintStyles
     // (CSS Transforms 2 §6): translate, rotate, scale, then the transform list, each later one applied first.
     internal static Matrix3x2 TransformOf(this ComputedStyle style, float x, float y, float width, float height)
     {
-        float ox = x;
-        float oy = y;
-        if (style.Get(TransformOrigin) is CssValueList { Items: [CssNumeric originX, CssNumeric originY, ..] })
-        {
-            ox += (float)originX.Resolve(style.Lengths, width);
-            oy += (float)originY.Resolve(style.Lengths, height);
-        }
-        Matrix3x2 m = Matrix3x2.CreateTranslation(-ox, -oy) * style.TransformList(width, height);
+        Vector2 origin = new Vector2(x, y) + style.OriginIn(width, height);
+        return style.TransformAbout(origin, style.TransformList(width, height), width, height);
+    }
+
+    // The transform origin from the corner of a box of a size.
+    internal static Vector2 OriginIn(this ComputedStyle style, float width, float height) =>
+        style.Get(TransformOrigin) is CssValueList { Items: [CssNumeric x, CssNumeric y, ..] }
+            ? new Vector2((float)x.Resolve(style.Lengths, width), (float)y.Resolve(style.Lengths, height))
+            : Vector2.Zero;
+
+    // A transform list's matrix with the style's translate, rotate and scale, about a point.
+    internal static Matrix3x2 TransformAbout(this ComputedStyle style, Vector2 origin, Matrix3x2 list, float width, float height)
+    {
+        Matrix3x2 m = Matrix3x2.CreateTranslation(-origin) * list;
         if (style.Get(Scale) is CssValueList { Items: [CssNumeric sx, CssNumeric sy, ..] })
             m *= Matrix3x2.CreateScale(Factor(sx, style), Factor(sy, style));
         if (style.Get(Rotate) is CssNumeric angle)
             m *= Matrix3x2.CreateRotation(Radians(angle, style));
         if (style.Get(Translate) is CssValueList { Items: [CssNumeric tx, CssNumeric ty, ..] })
             m *= Matrix3x2.CreateTranslation((float)tx.Resolve(style.Lengths, width), (float)ty.Resolve(style.Lengths, height));
-        return m * Matrix3x2.CreateTranslation(ox, oy);
+        return m * Matrix3x2.CreateTranslation(origin);
     }
 
     // The transform property's own matrix, about the box's corner, for a border box of that size.

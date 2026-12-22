@@ -215,9 +215,10 @@ In an inline `svg` it answers the topmost shape whose fill or stroke is there (`
 `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and `image` the first time one is asked for after a
 layout), with `transform` attributes, nested `svg` elements, `viewBox`, `preserveAspectRatio` and SVG's `pointer-events`
 values, or else the `svg` itself. `DocumentLayout.BorderBox` and `ShapeBox` give a shape's or a group's box without its
-stroke, on the page and in its own units. Curves are flattened to at most 1,000,000 points in all of a layout's drawings,
-the text of their attributes counting too; a drawing past that is hit as a whole and its shapes have no boxes. `text` and `use` are not hit, the CSS `transform`
-property does not move a shape, `clip-path`, `mask` and dashes do not change what is hit, and a bevelled corner is hit as
+stroke, on the page and in its own units. Where a rule or the `style` attribute sets `x`, `y`, `width`, `height`, `cx`, `cy`,
+`r`, `rx`, `ry`, `transform`, `translate`, `rotate` or `scale` of a shape it takes the place of the attribute
+(`SvgGeometry`), and `transform-origin` moves the attribute's transform too, with `transform-box: view-box` or `fill-box`. Curves are flattened to at most 1,000,000 points in all of a layout's drawings,
+the text of their attributes counting too; a drawing past that is hit as a whole and its shapes have no boxes. `text` and `use` are not hit, `clip-path`, `mask` and dashes do not change what is hit, and a bevelled corner is hit as
 a round one.
 
 Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or centre, stops fixed up and colour
