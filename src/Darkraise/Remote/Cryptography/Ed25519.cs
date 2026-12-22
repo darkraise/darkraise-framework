@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Cryptography;
@@ -25,12 +24,13 @@ internal static class Ed25519
         finally
         {
             CryptographicOperations.ZeroMemory(expanded);
-            Clear(a);
+            Ed25519Scalar.Clear(a);
         }
     }
 
-    // The public key has to be the seed's, which only the caller can know. It is part of what is hashed: two signatures of one
-    // message with one seed and two public keys give the private scalar away.
+    // The public key has to be the seed's, the one PublicKey gives. That is not checked here, because it costs as much as the
+    // signature: whoever loads a key checks it once. The key is part of what is hashed, and two signatures of one message with
+    // one seed and two public keys give the private scalar away.
     public static void Sign(
         ReadOnlySpan<byte> seed,
         ReadOnlySpan<byte> publicKey,
@@ -47,7 +47,7 @@ internal static class Ed25519
         try
         {
             Expand(seed, expanded, a);
-            using var sha512 = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+            using IncrementalHash sha512 = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
             sha512.AppendData(expanded[32..]);
             sha512.AppendData(message);
             ToScalar(sha512, r);
@@ -67,8 +67,8 @@ internal static class Ed25519
         finally
         {
             CryptographicOperations.ZeroMemory(expanded);
-            Clear(a);
-            Clear(r);
+            Ed25519Scalar.Clear(a);
+            Ed25519Scalar.Clear(r);
         }
     }
 
@@ -86,7 +86,7 @@ internal static class Ed25519
             return false;
         }
 
-        using var sha512 = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+        using IncrementalHash sha512 = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
         sha512.AppendData(encodedR);
         sha512.AppendData(publicKey);
         sha512.AppendData(message);
@@ -123,8 +123,6 @@ internal static class Ed25519
         point.Encode(encoded);
         point.Clear();
     }
-
-    private static void Clear(Span<uint> scalar) => CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(scalar));
 
     private static void CheckLength(ReadOnlySpan<byte> span, int length, string name)
     {

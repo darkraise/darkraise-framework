@@ -257,8 +257,9 @@ internal struct Poly1305
                     f4 = Vector128.Create((ulong)q4 * 5, (ulong)_r4 * 5);
                 }
 
-                // A limb of h is below 2^28 here and a multiplier below 2^29, so Multiply gets nothing above 32 bits, and a
-                // sum of five products is below 2^58.
+                // A limb of h is below 2^27 + 2^10 here, one of r or its square below 2^26 + 2^10 and a multiplier below 2^29,
+                // so Multiply gets nothing above 32 bits, and a sum of five products, at most four of them times 5, is below
+                // 2^58.
                 d0 = Multiply(h0, m0) + Multiply(h1, f4) + Multiply(h2, f3) + Multiply(h3, f2) + Multiply(h4, f1);
                 d1 = Multiply(h0, m1) + Multiply(h1, m0) + Multiply(h2, f4) + Multiply(h3, f3) + Multiply(h4, f2);
                 d2 = Multiply(h0, m2) + Multiply(h1, m1) + Multiply(h2, m0) + Multiply(h3, f4) + Multiply(h4, f3);
@@ -341,7 +342,7 @@ internal struct Poly1305
     }
 
     // h times r. 2^130 is 5 modulo p, so what a product has at limb 5 and above comes back at limb 0 times 5. The limbs of h
-    // are below 2^28 and those of r below 2^27, which keeps a sum of five products below 2^59.
+    // are below 2^28 and those of r below 2^26, which keeps a sum of five products below 2^59.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void MultiplyScalar(
         ref uint h0,

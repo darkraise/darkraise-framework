@@ -166,7 +166,8 @@ internal static class MlKem768
         return !coefficients.ContainsAnyExceptInRange((short)0, (short)(MlKemNtt.Q - 1));
     }
 
-    // The checks of FIPS 203 7.3 on a key that was not made here: its length, and the hash it holds of its public half.
+    // The checks of FIPS 203 7.3 on a key that was not made here: its length, and the hash it holds of its public half. Nothing
+    // in the module imports a key: the published vectors check this.
     public static bool IsValidDecapsulationKey(ReadOnlySpan<byte> decapsulationKey)
     {
         if (decapsulationKey.Length != DecapsulationKeySize)

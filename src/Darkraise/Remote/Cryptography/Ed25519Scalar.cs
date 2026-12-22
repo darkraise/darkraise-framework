@@ -42,6 +42,8 @@ internal static class Ed25519Scalar
         }
     }
 
+    public static void Clear(Span<uint> limbs) => CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(limbs));
+
     // The 64 little-endian bytes of a hash modulo L.
     public static void Reduce(ReadOnlySpan<byte> hash, Span<uint> scalar)
     {
@@ -165,6 +167,4 @@ internal static class Ed25519Scalar
             result[i + b.Length] = (uint)carry;
         }
     }
-
-    private static void Clear(Span<uint> limbs) => CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(limbs));
 }

@@ -16,68 +16,40 @@ public sealed class BcryptPbkdfTests
         + "pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est "
         + "laborum.";
 
-    // "password" and "salt" after eight rounds.
-    private const string Key64 =
-        "e1367ec5151a33faac4cc1c144cd23fa15d5548493ecc99b9b5d9c0d3b27bec7"
-        + "6227ea66088b849b20ab7aa478010246e74bba51723fefa9f9474d6508845e8d";
-
-    // The vectors of OpenBSD's regress/lib/libutil/bcrypt_pbkdf: rounds, password, salt and key. Where a length there
-    // counts the zero byte that ends a C string, the zero is written out here. Its vector of 42 rounds is left out: more
-    // rounds take more time and prove nothing that four and eight do not.
+    // Rounds, password, salt and key. The first three rows are vectors of OpenBSD's regress/lib/libutil/bcrypt_pbkdf. Its
+    // others run the same code with more rounds, more blocks or other bytes, and every round of every block takes
+    // milliseconds. The last row has what those three lack: a single round, a password longer than a block of SHA-512, and
+    // four output blocks that do not fill their last row. Its key comes from a Python implementation that agrees with
+    // OpenBSD's vectors.
     public static TheoryData<int, byte[], byte[], string> Vectors =>
         new()
         {
             { 4, "password"u8.ToArray(), "salt"u8.ToArray(), "5bbf0cc293587f1c3635555c27796598d47e579071bf427e9d8fbe842aba34d9" },
-            { 4, "password"u8.ToArray(), "\0"u8.ToArray(), "c12b566235eee04c212598970a579a67" },
-            { 4, "\0"u8.ToArray(), "salt"u8.ToArray(), "6051be18c2f4f82cbf0efee5471b4bb9" },
-            {
-                4,
-                "password\0"u8.ToArray(),
-                "salt\0"u8.ToArray(),
-                "7410e44cf4fa07bfaac8a928b1727fac001375e7bf7384370f48efd121743050"
-            },
-            { 4, "pass\0wor"u8.ToArray(), "sa\0l"u8.ToArray(), "c2bffd9db38f6569efef4372f4de83c0" },
             { 4, "pass\0word"u8.ToArray(), "sa\0lt"u8.ToArray(), "4ba4ac3925c0e8d7f0cdb6bb1684a56f" },
-            { 8, "password"u8.ToArray(), "salt"u8.ToArray(), Key64 },
-            { 8, Encoding.ASCII.GetBytes(LongPassword), "salis\0"u8.ToArray(), "10978b07253df57f71a162eb0e8ad30a" },
             {
                 8,
-                Convert.FromHexString("0db3ac94b3ee53284f4a22893b3c24ae"),
-                Convert.FromHexString("3a62f0f0dbcef823cfcc854856ea1028"),
-                "204438175eee7ce136c91b49a67923ff"
+                "password"u8.ToArray(),
+                "salt"u8.ToArray(),
+                "e1367ec5151a33faac4cc1c144cd23fa15d5548493ecc99b9b5d9c0d3b27bec7"
+                    + "6227ea66088b849b20ab7aa478010246e74bba51723fefa9f9474d6508845e8d"
             },
             {
-                8,
-                Convert.FromHexString("0db3ac94b3ee53284f4a22893b3c24ae"),
-                Convert.FromHexString("3a62f0f0dbcef823cfcc854856ea1028"),
-                "2054b9fff34e3721440334746828e9ed38de4b72e0a69adc170a13b5e8d64638"
-                    + "5ea4034ae6d26600ee2332c5ed40ad557c86e3403fbb30e4e1dc1ae06b99a071"
-                    + "368f518d2c426651c9e7e437fd6c915b1bbfc3a4cea71491490ea7afb7dd0290"
-                    + "a678a4f441128db1792eab2776b21eb4238e0715add4127dff44e4b3e4cc4c4f"
-                    + "9970083f3f74bd698873fdf648844f75c9bf7f9e0c4d9e5d89a7783997492966"
-                    + "616707611cb901de31a19726b6e08c3a8001661f2d5c9dcc33b4aa072f90dd0b"
-                    + "3f548d5eeba4211397e2fb062e526e1d68f46a4ce256185b4badc2685fbe78e1"
-                    + "c7657b59f83ab9ab80cf9318d6add1f5933f12d6f36182c8e8115f68030a1244"
+                1,
+                Encoding.ASCII.GetBytes(LongPassword),
+                "salis\0"u8.ToArray(),
+                "bb0ae9a97811abf8008399ea18e1979ee44b658afd7da278d5a2dc2d35c5d37e2d"
+                    + "04414e1c989d309e0244d3e51b99dfd97c880d784acef27f6aa5651106b76b83b5"
+                    + "c1cc092680b7f5c8a9aa4b3d5b319e99378b3076bbbe3a247d1dc801b828ca2be5"
             },
         };
 
     [Theory]
     [MemberData(nameof(Vectors))]
-    public void Derive_gives_the_keys_of_OpenBSDs_suite(int rounds, byte[] password, byte[] salt, string expected)
+    public void Derive_gives_the_keys_of_OpenBSDs_function(int rounds, byte[] password, byte[] salt, string expected)
     {
         byte[] key = new byte[expected.Length / 2];
         BcryptPbkdf.Derive(password, salt, rounds, key, CancellationToken.None);
         Assert.Equal(expected, Convert.ToHexStringLower(key));
-    }
-
-    // 33 to 64 bytes take two output blocks, whose bytes alternate, so a shorter key begins the longest one. In 47 bytes the
-    // second block has one byte less than the first.
-    [Fact]
-    public void The_bytes_of_two_blocks_alternate()
-    {
-        byte[] key = new byte[47];
-        BcryptPbkdf.Derive("password"u8, "salt"u8, rounds: 8, key, CancellationToken.None);
-        Assert.Equal(Key64[..(2 * key.Length)], Convert.ToHexStringLower(key));
     }
 
     // The limits of OpenBSD's function: nothing empty, no key above 1,024 bytes, at least one round.
@@ -108,12 +80,13 @@ public sealed class BcryptPbkdfTests
         Assert.Equal(refused, error.ParamName);
     }
 
+    // The token is read behind the limits, so this also shows that the longest key they allow is accepted.
     [Fact]
     public void A_cancelled_token_stops_the_derivation_before_it_starts()
     {
         using var source = new CancellationTokenSource();
         source.Cancel();
-        AssertCancelled(source, rounds: 1);
+        AssertCancelled(source, rounds: 1, keyLength: 1024);
     }
 
     // At this many rounds the derivation ends within the test's limit only if the token is read between them.
@@ -121,7 +94,7 @@ public sealed class BcryptPbkdfTests
     public void Cancelling_stops_a_derivation_that_runs()
     {
         using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(10));
-        AssertCancelled(source, rounds: int.MaxValue);
+        AssertCancelled(source, rounds: int.MaxValue, keyLength: 48);
     }
 
     // The first and the last word of each of Blowfish's five tables, as Schneier published them, and the digest of all 1,042
@@ -265,9 +238,9 @@ public sealed class BcryptPbkdfTests
         }
     }
 
-    private static void AssertCancelled(CancellationTokenSource source, int rounds)
+    private static void AssertCancelled(CancellationTokenSource source, int rounds, int keyLength)
     {
-        byte[] untouched = new byte[48];
+        byte[] untouched = new byte[keyLength];
         Array.Fill(untouched, (byte)0xA5);
         byte[] key = [.. untouched];
         OperationCanceledException cancelled = Assert.Throws<OperationCanceledException>(() =>

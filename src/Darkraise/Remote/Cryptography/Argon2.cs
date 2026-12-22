@@ -15,7 +15,7 @@ internal enum Argon2Kind
 }
 
 // Argon2, version 0x13 (RFC 9106), the key derivation of PuTTY's key files. The lanes are filled one after another: the
-// result is the same, and PuTTY writes files of one lane.
+// result is the same, and PuTTY writes files of one lane unless it is told otherwise.
 //
 // Which blocks Argon2i reads, and Argon2id in the first half of its first pass, follows from the parameters alone.
 // Argon2d and the rest of Argon2id choose them by the content of the memory, so there the addresses that are read depend
@@ -76,7 +76,10 @@ internal static class Argon2
         var shape = new Shape(kind, parallelism, memoryKiB / (Slices * parallelism), passes);
         Span<byte> seed = stackalloc byte[PreHashSize + (2 * sizeof(int))];
         Span<byte> bytes = stackalloc byte[BlockSize];
-        ulong[] memory = GC.AllocateUninitializedArray<ulong>(shape.Blocks * BlockWords);
+
+        // Pinned, because a garbage collection that moved it would leave a copy that the clearing below misses. The memory is
+        // enough to finish the derivation without the password.
+        ulong[] memory = GC.AllocateUninitializedArray<ulong>(shape.Blocks * BlockWords, pinned: true);
         try
         {
             Blake2b hash = default;

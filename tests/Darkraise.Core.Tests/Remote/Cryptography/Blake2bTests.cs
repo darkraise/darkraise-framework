@@ -127,6 +127,30 @@ public sealed class Blake2bTests
         Assert.Equal(expected, Convert.ToHexStringLower(digest));
     }
 
+    // The bytes from 0 to 127 as the last block of a message of 2^32 + 128 bytes. The word comes from a Python implementation
+    // of the function F that agrees with hashlib.
+    [Fact]
+    public void The_count_is_wider_than_32_bits()
+    {
+        ulong[] state = [.. InitializationVector];
+        state[0] ^= 0x01010040;
+        Blake2b.Compress(state, Counting(Blake2b.BlockSize), (1UL << 32) + Blake2b.BlockSize, last: true);
+        Assert.Equal(0x6E95BF97CD474F4AUL, state[0]);
+    }
+
+    [Fact]
+    public void Init_drops_an_unfinished_message()
+    {
+        Blake2b hash = default;
+        hash.Init(64);
+        hash.Update(Counting(200));
+        hash.Init(64);
+        hash.Update("abc"u8);
+        byte[] digest = new byte[64];
+        hash.Finish(digest);
+        Assert.Equal(Hash("abc"u8, 64), Convert.ToHexStringLower(digest));
+    }
+
     [Fact]
     public void A_digest_outside_1_to_64_bytes_is_refused()
     {

@@ -32,8 +32,12 @@ internal static class ModularExponentiation
         Span<byte> result
     )
     {
-        int bits = modulus.IsEmpty || modulus[0] == 0 ? 0 : (8 * modulus.Length) - byte.LeadingZeroCount(modulus[0]);
-        if (bits is < MinModulusBits or > MaxModulusBits || (modulus[^1] & 1) == 0)
+        // The length is checked before it is multiplied: eight times 2^29 bytes is 0 in 32 bits.
+        int bits =
+            modulus.Length is 0 or > MaxModulusBits / 8 || modulus[0] == 0
+                ? 0
+                : (8 * modulus.Length) - byte.LeadingZeroCount(modulus[0]);
+        if (bits < MinModulusBits || (modulus[^1] & 1) == 0)
         {
             throw new ArgumentException(
                 "The modulus must be odd, have 1,024 to 8,192 bits and start with no zero byte.",

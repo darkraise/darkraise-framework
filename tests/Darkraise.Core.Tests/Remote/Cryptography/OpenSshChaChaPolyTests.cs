@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
@@ -186,6 +187,22 @@ public sealed class OpenSshChaChaPolyTests
         Assert.Throws<ObjectDisposedException>(() => cipher.DecryptLength(0, packet.AsSpan(0, 4)));
     }
 
+    // A pinned array counts as the oldest generation from the start; one that a collection may move starts in the youngest.
+    [Fact]
+    public void The_key_is_never_moved_and_Dispose_clears_it()
+    {
+        var cipher = new OpenSshChaChaPoly(Key());
+        uint[][] states = [PayloadStateOf(cipher), LengthStateOf(cipher)];
+        foreach (uint[] state in states)
+        {
+            Assert.Equal(GC.MaxGeneration, GC.GetGeneration(state));
+            Assert.True(state.AsSpan().ContainsAnyExcept(0u));
+        }
+
+        cipher.Dispose();
+        Assert.All(states, state => Assert.Equal(new uint[ChaCha20.StateWords], state));
+    }
+
     [Fact]
     public void A_span_of_a_wrong_length_is_refused()
     {
@@ -199,6 +216,12 @@ public sealed class OpenSshChaChaPolyTests
         Assert.Throws<ArgumentException>(() => cipher.TryOpen(0, new byte[3], new byte[16]));
         Assert.Throws<ArgumentException>(() => cipher.TryOpen(0, new byte[12], new byte[17]));
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_payloadState")]
+    private static extern ref uint[] PayloadStateOf(OpenSshChaChaPoly cipher);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_lengthState")]
+    private static extern ref uint[] LengthStateOf(OpenSshChaChaPoly cipher);
 
     private static byte[] Key() => [.. Enumerable.Range(0, OpenSshChaChaPoly.KeySize).Select(i => (byte)i)];
 

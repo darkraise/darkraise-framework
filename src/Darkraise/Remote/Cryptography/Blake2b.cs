@@ -158,7 +158,8 @@ internal struct Blake2b
     private static ulong Word(ReadOnlySpan<byte> block, int index) =>
         BinaryPrimitives.ReadUInt64LittleEndian(block[(index * sizeof(ulong))..]);
 
-    // The specification's function G.
+    // The specification's function G. A call would pass the message words on the stack on Windows, where nothing clears them.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Mix(ref ulong a, ref ulong b, ref ulong c, ref ulong d, ulong x, ulong y)
     {
         a += b + x;

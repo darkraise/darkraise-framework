@@ -134,7 +134,8 @@ public sealed class Poly1305Tests
     // The last block is chosen so that the accumulator ends at the modulus plus the distance: from 0 to 4 that is a value
     // the final reduction still has to subtract the modulus from, when the path has not done so, and beside them one it must
     // leave alone. With r = 1 the accumulator is the sum of the blocks and gets there unreduced; two blocks are too few for
-    // that, and four would have to be all ones.
+    // that, and four would have to be all ones. At 2^27 a path that left the modulus in hands over 2^130 + 2^27 - 5, whose
+    // carry goes all the way round and out of the lowest limb again.
     [Fact]
     public void An_accumulator_around_the_modulus_is_reduced_once()
     {
@@ -152,7 +153,7 @@ public sealed class Poly1305Tests
             BigInteger inverse = BigInteger.ModPow(Multiplier(key), Modulus - 2, Modulus);
             foreach (int blockCount in new[] { 3, 5, 6, 7, 8, 9 })
             {
-                for (int distance = -6; distance <= 8; distance++)
+                foreach (int distance in Enumerable.Range(-6, 15).Append(1 << 27))
                 {
                     byte[] message = new byte[blockCount * Poly1305.BlockSize];
                     Span<byte> lastBlock = message.AsSpan(message.Length - Poly1305.BlockSize);

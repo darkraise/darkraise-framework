@@ -12,7 +12,7 @@ namespace Darkraise.Remote.Cryptography;
 // and 15 the nonce, as OpenSSH's cipher has them. The RFC's own layout, a 32-bit counter in word 12 and its nonce in words
 // 13 to 15, is the same state as long as that counter does not wrap.
 // Every path adds, exclusive-ors and moves whole words and loops on the length alone, so its time says nothing about the
-// key, the counter or the text.
+// key or the text. The scalar path's one other branch is on the block counter, which is public.
 internal static class ChaCha20
 {
     internal const int KeySize = 32;

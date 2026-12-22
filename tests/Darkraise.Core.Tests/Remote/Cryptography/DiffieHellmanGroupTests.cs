@@ -1,11 +1,9 @@
-using System.Diagnostics;
-using System.Globalization;
 using System.Numerics;
 using Darkraise.Remote.Cryptography;
 
 namespace Darkraise.Tests.Remote.Cryptography;
 
-public sealed class DiffieHellmanGroupTests(ITestOutputHelper output)
+public sealed class DiffieHellmanGroupTests
 {
     private static readonly (int Number, DiffieHellmanGroup Group, int Bits)[] Groups =
     [
@@ -65,13 +63,8 @@ public sealed class DiffieHellmanGroupTests(ITestOutputHelper output)
         byte[] secret = new byte[group.ModulusSize];
         group.GeneratePrivateKey(privateKey);
 
-        long start = Stopwatch.GetTimestamp();
         group.PublicKey(privateKey, publicKey);
         Assert.True(group.TryAgree(privateKey, peerPublicKey, secret));
-        double milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        output.WriteLine(
-            string.Create(CultureInfo.InvariantCulture, $"group {number}: {milliseconds:0.0} ms for a key and a secret")
-        );
 
         BigInteger peerSecret = BigInteger.ModPow(Rfc3526.Number(publicKey), peerPrivateKey, prime);
         Assert.True(peerSecret == Rfc3526.Number(secret), Named(privateKey));

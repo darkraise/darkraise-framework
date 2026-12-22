@@ -372,11 +372,15 @@ public sealed class MlKem768Tests
         byte[] c = new byte[MlKem768.CiphertextSize];
         byte[] k = new byte[MlKem768.SharedSecretSize];
         byte[] none = [];
+
+        // One byte more would fit every slice and copy, and give a result that belongs to no key.
+        byte[] longEk = new byte[MlKem768.EncapsulationKeySize + 1];
+        byte[] longDk = new byte[MlKem768.DecapsulationKeySize + 1];
         Assert.Throws<ArgumentException>(() => MlKem768.KeyGen(none, seed, ek, dk));
         Assert.Throws<ArgumentException>(() => MlKem768.KeyGen(seed, none, ek, dk));
-        Assert.Throws<ArgumentException>(() => MlKem768.KeyGen(seed, seed, dk, dk));
-        Assert.Throws<ArgumentException>(() => MlKem768.KeyGen(seed, seed, ek, ek));
-        Assert.Throws<ArgumentException>(() => MlKem768.Encaps(dk, seed, c, k));
+        Assert.Throws<ArgumentException>(() => MlKem768.KeyGen(seed, seed, longEk, dk));
+        Assert.Throws<ArgumentException>(() => MlKem768.KeyGen(seed, seed, ek, longDk));
+        Assert.Throws<ArgumentException>(() => MlKem768.Encaps(longEk, seed, c, k));
         Assert.Throws<ArgumentException>(() => MlKem768.Encaps(ek, none, c, k));
         Assert.Throws<ArgumentException>(() => MlKem768.Encaps(ek, seed, ek, k));
         Assert.Throws<ArgumentException>(() => MlKem768.Encaps(ek, seed, c, none));
@@ -448,6 +452,7 @@ public sealed class MlKem768Tests
         byte[] secret = new byte[MlKem768.SharedSecretSize];
         using MlKem768KeyPair pair = MlKem768KeyPair.Generate();
         using MlKem768KeyPair other = MlKem768KeyPair.Generate();
+        Assert.Equal(MLKem.IsSupported, DecapsulationKeyOf(pair) is null);
         Assert.False(pair.EncapsulationKey.SequenceEqual(other.EncapsulationKey));
         Assert.True(MlKem768KeyPair.TryEncapsulate(pair.EncapsulationKey, c, peerSecret));
         Assert.True(pair.TryDecapsulate(c, secret));
@@ -499,12 +504,20 @@ public sealed class MlKem768Tests
 
         MlKem768KeyPair pair = MlKem768KeyPair.Generate(isManaged);
         byte[] ek = pair.EncapsulationKey.ToArray();
+        MLKem? platform = PlatformOf(pair);
         pair.Dispose();
         pair.Dispose();
         Assert.Throws<ObjectDisposedException>(() =>
             pair.TryDecapsulate(new byte[MlKem768.CiphertextSize], new byte[MlKem768.SharedSecretSize])
         );
         Assert.Equal(ek, pair.EncapsulationKey.ToArray());
+
+        // The platform's key object is disposed of, and the pair does not keep it alive.
+        Assert.Null(PlatformOf(pair));
+        if (platform is not null)
+        {
+            Assert.Throws<ObjectDisposedException>(() => platform.ExportEncapsulationKey());
+        }
     }
 
     [Fact]
@@ -518,11 +531,13 @@ public sealed class MlKem768Tests
         Assert.NotEqual(DecapsulationKeyOf(pair)![^MlKem768.SeedSize..], DecapsulationKeyOf(other)![^MlKem768.SeedSize..]);
     }
 
+    // A pinned array counts as the oldest generation from the start; one that a collection may move starts in the youngest.
     [Fact]
-    public void Dispose_clears_the_managed_key()
+    public void The_managed_key_is_never_moved_and_Dispose_clears_it()
     {
         MlKem768KeyPair pair = MlKem768KeyPair.Generate(managed: true);
         byte[] key = DecapsulationKeyOf(pair)!;
+        Assert.Equal(GC.MaxGeneration, GC.GetGeneration(key));
         Assert.True(MlKem768.IsValidDecapsulationKey(key));
         pair.Dispose();
         Assert.Equal(new byte[MlKem768.DecapsulationKeySize], key);
@@ -555,6 +570,9 @@ public sealed class MlKem768Tests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_decapsulationKey")]
     private static extern ref byte[]? DecapsulationKeyOf(MlKem768KeyPair pair);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_platform")]
+    private static extern ref MLKem? PlatformOf(MlKem768KeyPair pair);
 
     private static void SkipWithoutPlatform() =>
         Assert.SkipUnless(MLKem.IsSupported, "the platform has no ML-KEM to compare with");

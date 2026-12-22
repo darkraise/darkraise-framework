@@ -130,9 +130,10 @@ public sealed class X25519Tests
         X25519.GeneratePrivateKey(privateKey);
         foreach (BigInteger point in points)
         {
+            string name = $"{point} under the private key {Convert.ToHexStringLower(privateKey)}";
             byte[] secret = Enumerable.Repeat((byte)0xA5, X25519.KeySize).ToArray();
-            Assert.False(X25519.TryAgree(privateKey, Encode(point), secret), $"{point} was accepted");
-            Assert.Equal(new byte[X25519.KeySize], secret);
+            Assert.False(X25519.TryAgree(privateKey, Encode(point), secret), name);
+            Assert.False(secret.AsSpan().ContainsAnyExcept((byte)0), name);
         }
     }
 
@@ -160,7 +161,12 @@ public sealed class X25519Tests
         byte[] second = new byte[X25519.KeySize];
         X25519.GeneratePrivateKey(first);
         X25519.GeneratePrivateKey(second);
-        Assert.NotEqual(first, second);
+
+        // Every part of a key is random: eight bytes of two keys are the same once in 2^64 runs.
+        for (int at = 0; at < X25519.KeySize; at += 8)
+        {
+            Assert.NotEqual(first.AsSpan(at, 8).ToArray(), second.AsSpan(at, 8).ToArray());
+        }
 
         byte[] firstPublic = new byte[X25519.KeySize];
         byte[] secondPublic = new byte[X25519.KeySize];
@@ -170,7 +176,10 @@ public sealed class X25519Tests
         byte[] secondSecret = new byte[X25519.KeySize];
         Assert.True(X25519.TryAgree(first, secondPublic, firstSecret));
         Assert.True(X25519.TryAgree(second, firstPublic, secondSecret));
-        Assert.Equal(firstSecret, secondSecret);
+        Assert.True(
+            firstSecret.AsSpan().SequenceEqual(secondSecret),
+            $"{Convert.ToHexStringLower(first)} and {Convert.ToHexStringLower(second)} reach different secrets"
+        );
         Assert.NotEqual(firstPublic, firstSecret);
     }
 

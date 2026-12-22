@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
@@ -146,6 +147,20 @@ public sealed class AesCtrTests
         Assert.Throws<ObjectDisposedException>(() => cipher.Transform([]));
     }
 
+    // A pinned array counts as the oldest generation from the start; one that a collection may move starts in the youngest.
+    [Fact]
+    public void The_keystream_is_never_moved_and_Dispose_clears_it()
+    {
+        var cipher = new AesCtr(Bytes(12, 32), Bytes(13, AesCtr.BlockSize));
+        byte[] keystream = KeystreamOf(cipher);
+        Assert.Equal(GC.MaxGeneration, GC.GetGeneration(keystream));
+        cipher.Transform(new byte[5]);
+        Assert.True(keystream.AsSpan().ContainsAnyExcept((byte)0));
+
+        cipher.Dispose();
+        Assert.False(keystream.AsSpan().ContainsAnyExcept((byte)0));
+    }
+
     [Fact]
     public void A_span_of_a_wrong_length_is_refused()
     {
@@ -158,6 +173,9 @@ public sealed class AesCtrTests
         Assert.Throws<ArgumentException>(() => new AesCtr(new byte[16], new byte[17]));
     }
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_keystream")]
+    private static extern ref byte[] KeystreamOf(AesCtr cipher);
+
     private static void Transform(string key, string counter, byte[] data)
     {
         using var cipher = new AesCtr(Convert.FromHexString(key), Convert.FromHexString(counter));
@@ -167,7 +185,7 @@ public sealed class AesCtrTests
     // SP 800-38A section 6.5 as it is written: each counter encrypted by itself and raised by one from its last byte on.
     private static byte[] BlockByBlock(byte[] key, byte[] counter, byte[] data)
     {
-        using var aes = Aes.Create();
+        using Aes aes = Aes.Create();
         aes.Key = key;
         byte[] next = [.. counter];
         byte[] result = [.. data];

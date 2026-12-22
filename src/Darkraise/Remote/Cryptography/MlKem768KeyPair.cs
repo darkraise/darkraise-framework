@@ -3,15 +3,17 @@ using System.Security.Cryptography;
 namespace Darkraise.Remote.Cryptography;
 
 // One key pair of an ML-KEM-768 key exchange, used once and disposed of. The platform's ML-KEM makes it where the platform has
-// one and MlKem768 does elsewhere; the overloads that take the choice are for tests and the scripted server.
+// one and MlKem768 does elsewhere. It serves one call at a time, and Dispose counts as one: it clears the key, and a
+// TryDecapsulate that it overtook could give a secret that an eavesdropper can compute. The overloads that take the choice
+// are for tests.
 internal sealed class MlKem768KeyPair : IDisposable
 {
     private readonly byte[] _encapsulationKey = new byte[MlKem768.EncapsulationKeySize];
 
     // One of the two holds the private half. The array is pinned, because a garbage collection that moved it would leave a
     // copy that Dispose cannot clear.
-    private readonly MLKem? _platform;
     private readonly byte[]? _decapsulationKey;
+    private MLKem? _platform;
     private bool _disposed;
 
     private MlKem768KeyPair(bool managed)
@@ -92,7 +94,10 @@ internal sealed class MlKem768KeyPair : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        _platform?.Dispose();
         CryptographicOperations.ZeroMemory(_decapsulationKey);
+
+        // On Windows the runtime leaves the native key to the finalizer, so the reference goes too.
+        _platform?.Dispose();
+        _platform = null;
     }
 }

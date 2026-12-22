@@ -62,7 +62,7 @@ public sealed class Ed25519OpenSshTests : IDisposable
         Assert.True(Ed25519.Verify(_publicKey, SignedData(), signature), Describe("the kernel refused it"));
 
         // Nothing in the algorithm is random, so both sides make the same signature.
-        Assert.Equal(Sign(), signature);
+        Assert.True(Sign().AsSpan().SequenceEqual(signature), Describe("the kernel made another signature"));
 
         signature[0] ^= 1;
         Assert.False(Ed25519.Verify(_publicKey, SignedData(), signature), Describe("the kernel accepted it"));
@@ -176,8 +176,10 @@ public sealed class Ed25519OpenSshTests : IDisposable
         // Signing asks the agent for the key first. This one does not exist, so the user's own is never asked.
         start.Environment["SSH_AUTH_SOCK"] = Path.Combine(_folder.FullName, "no-agent");
 
-        using var process = Process.Start(start)!;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using Process process = Process.Start(start)!;
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
         limit.CancelAfter(Limit);
         try
         {

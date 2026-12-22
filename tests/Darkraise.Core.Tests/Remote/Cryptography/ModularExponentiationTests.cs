@@ -3,8 +3,9 @@ using Darkraise.Remote.Cryptography;
 
 namespace Darkraise.Tests.Remote.Cryptography;
 
-// The oracle is BigInteger.ModPow, which has nothing in common with the kernel: it divides, where the kernel multiplies in
-// Montgomery form. An exponent as long as the modulus of a group is too slow for it and is checked by Fermat's theorem.
+// The oracle is BigInteger.ModPow, which has nothing in common with the kernel: it reduces by Barrett's method, where the
+// kernel multiplies in Montgomery form. An exponent as long as the modulus of a group is too slow for it and is checked by
+// Fermat's theorem.
 public sealed class ModularExponentiationTests
 {
     private readonly Random _random = new(3526);

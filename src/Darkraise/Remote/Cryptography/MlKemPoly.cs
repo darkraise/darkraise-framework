@@ -103,8 +103,8 @@ internal static class MlKemPoly
         }
     }
 
-    // Packs the low bits of each coefficient, 12, 10 or 4 of them, low bit first. A negative coefficient is encoded as the one
-    // q above it.
+    // Packs each coefficient, which has to fit, into 12, 10 or 4 bits, low bit first. A negative coefficient is encoded as the
+    // one q above it.
     public static void Encode(ReadOnlySpan<short> r, int bits, Span<byte> bytes)
     {
         uint pending = 0;

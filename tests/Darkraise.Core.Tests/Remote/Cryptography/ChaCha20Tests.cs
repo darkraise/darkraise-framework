@@ -182,19 +182,28 @@ public sealed class ChaCha20Tests
         }
     }
 
+    // Two of the longest runs, with the low word's wrap in front of each lane of the first in turn.
     [Fact]
     public void The_counter_is_64_bits_wide()
     {
-        foreach ((string name, XorPath xor) in Paths)
+        byte[] expected = new byte[2 * LongestRun];
+        for (uint before = 1; before <= LongestRun / ChaCha20.BlockSize; before++)
         {
-            byte[] stream = new byte[2 * LongestRun];
-            uint[] state = Numbered(uint.MaxValue, 0);
-            xor(state, stream, stream);
-            Assert.True(state[12] == 15 && state[13] == 1, name);
+            ulong first = (1UL << 32) - before;
+            for (int at = 0; at < expected.Length; at += ChaCha20.BlockSize)
+            {
+                ulong counter = first + (uint)(at / ChaCha20.BlockSize);
+                ChaCha20.Block(Numbered((uint)counter, (uint)(counter >> 32)), expected.AsSpan(at, ChaCha20.BlockSize));
+            }
 
-            byte[] second = new byte[ChaCha20.BlockSize];
-            ChaCha20.Block(Numbered(0, 1), second);
-            Assert.True(stream.AsSpan(ChaCha20.BlockSize, ChaCha20.BlockSize).SequenceEqual(second), name);
+            foreach ((string name, XorPath xor) in Paths)
+            {
+                byte[] stream = new byte[expected.Length];
+                uint[] state = Numbered((uint)first, 0);
+                xor(state, stream, stream);
+                Assert.True(stream.AsSpan().SequenceEqual(expected), $"{name}, {before} blocks before the wrap");
+                Assert.True(state[12] == 16 - before && state[13] == 1, $"{name}, the state, {before} blocks before the wrap");
+            }
         }
     }
 

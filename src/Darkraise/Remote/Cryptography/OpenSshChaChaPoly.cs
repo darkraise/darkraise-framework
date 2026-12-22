@@ -9,15 +9,17 @@ namespace Darkraise.Remote.Cryptography;
 // receiver can learn how much to read before it is able to check the tag. Both take the packet's sequence number, as eight
 // big-endian bytes, for the nonce. The tag covers the encrypted length and the encrypted payload.
 // One instance serves one direction of a connection, one packet at a time: it keeps both halves of the key expanded and
-// writes each packet's counter and nonce into them.
+// writes each packet's counter and nonce into them. Dispose counts as a call, because it clears the key: a packet that it
+// overtook would be encrypted with a key of zeros.
 internal sealed class OpenSshChaChaPoly : IDisposable
 {
     internal const int KeySize = 2 * ChaCha20.KeySize;
     internal const int LengthSize = sizeof(uint);
     internal const int TagSize = Poly1305.TagSize;
 
-    private readonly uint[] _payloadState = new uint[ChaCha20.StateWords];
-    private readonly uint[] _lengthState = new uint[ChaCha20.StateWords];
+    // Pinned, because a garbage collection that moved them would leave copies of the key that Dispose cannot clear.
+    private readonly uint[] _payloadState = GC.AllocateArray<uint>(ChaCha20.StateWords, pinned: true);
+    private readonly uint[] _lengthState = GC.AllocateArray<uint>(ChaCha20.StateWords, pinned: true);
     private bool _disposed;
 
     internal OpenSshChaChaPoly(ReadOnlySpan<byte> key)

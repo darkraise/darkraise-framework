@@ -74,7 +74,8 @@ internal static class Keccak
     public static void Shake256(ReadOnlySpan<byte> message, Span<byte> output) =>
         Hash(message, output, Shake256Rate, ShakeSuffix);
 
-    // Absorbs the message, and leaves the output to be read for as long as the caller needs it.
+    // Absorbs the message, and leaves the output to be read for as long as the caller needs it. The message is public: the
+    // reader is returned by value, and Clear does not reach the copy that leaves behind.
     public static Reader Shake128(ReadOnlySpan<byte> message) => new(message, Shake128Rate, ShakeSuffix);
 
     private static void Hash(ReadOnlySpan<byte> message, Span<byte> output, int rate, byte suffix)

@@ -9,7 +9,8 @@ namespace Darkraise.Remote.Cryptography;
 // middle of a block too, because a connection has one keystream per direction and not one per packet. Encrypting and
 // decrypting are the same operation.
 // The platform's AES encrypts the counters, through a transform that is kept, because its one-shot methods allocate. One
-// instance serves one direction, one call at a time.
+// instance serves one direction, one call at a time. Dispose counts as a call, because it clears the keystream: a call that
+// it overtook would leave its data in the clear.
 internal sealed class AesCtr : IDisposable
 {
     internal const int BlockSize = 16;
@@ -19,7 +20,9 @@ internal sealed class AesCtr : IDisposable
 
     private readonly Aes _aes;
     private readonly ICryptoTransform _encryptor;
-    private readonly byte[] _keystream = new byte[BatchSize];
+
+    // Pinned, because a garbage collection that moved it would leave a copy that Dispose cannot clear.
+    private readonly byte[] _keystream = GC.AllocateArray<byte>(BatchSize, pinned: true);
 
     // Where the keystream not used yet starts; at its end a new batch is due.
     private int _position = BatchSize;

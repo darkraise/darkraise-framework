@@ -176,6 +176,11 @@ public sealed class KeccakTests
         reader.Clear();
         reader.Read(rest.AsSpan(8));
         Assert.Equal(new byte[Keccak.Shake128Rate - 8], rest[8..]);
+
+        // The next block shows the lanes that no read reaches: it is the permutation of the zero state.
+        byte[] next = new byte[32];
+        reader.Read(next);
+        Assert.Equal("e7dde140798f25f18a47c033f9ccd584eea95aa61e2698d54d49806f304715bd", Convert.ToHexStringLower(next));
     }
 
     [Fact]

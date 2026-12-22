@@ -117,6 +117,14 @@ public sealed class Field25519Tests
         Assert.Equal(first, Limbs(ref b).ToArray());
     }
 
+    [Fact]
+    public void Clearing_an_element_leaves_nothing_of_it()
+    {
+        Field25519 a = Filled(1);
+        Field25519.Clear(ref a);
+        Assert.Equal(new uint[Places.Length], Limbs(ref a).ToArray());
+    }
+
     // The curves write most results over an operand.
     [Fact]
     public void A_result_may_replace_an_operand()
@@ -255,8 +263,8 @@ public sealed class Field25519Tests
         }
     }
 
-    // Values around zero, the prime and its half, around the power of two each limb starts at, and pseudorandom ones, all
-    // below 2^255: the ones from the prime up are what an encoding may hold and the field may not.
+    // Values around zero, the prime and its half, around the power of two each limb starts at, one with two equal limbs, and
+    // pseudorandom ones, all below 2^255: the ones from the prime up are what an encoding may hold and the field may not.
     private static List<BigInteger> Values()
     {
         List<BigInteger> values = [0, 1, 2, 18, 19, 20, P / 2, (P / 2) + 1, P - 19, P - 2, P - 1, P, P + 1, P + 17, P + 18];
@@ -266,6 +274,7 @@ public sealed class Field25519Tests
             values.AddRange([power - 1, power, P - power]);
         }
 
+        values.Add(BigInteger.One + BigInteger.Pow(2, Places[1]));
         var random = new Random(25519);
         byte[] bytes = new byte[32];
         for (int i = 0; i < 25; i++)

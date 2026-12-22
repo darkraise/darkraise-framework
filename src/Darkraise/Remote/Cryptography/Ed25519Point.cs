@@ -197,7 +197,7 @@ internal struct Ed25519Point
             }
         }
 
-        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(bits));
+        Ed25519Scalar.Clear(bits);
         CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(new Span<Addend>(ref addend)));
     }
 
@@ -324,8 +324,9 @@ internal struct Ed25519Point
         }
     }
 
-    // What a multiplication of the base point reads, made at the first one: for each limb of the scalar, with q = 2^(32 limb), the
-    // eight sums of 2^24 q B and plus or minus 2^16 q B, 2^8 q B and q B. Bit i of an index is set where 2^(8 i) q B is added.
+    // What a multiplication of the base point reads, made at the first one: for each limb of the scalar, with q = 2^(32 limb),
+    // the eight sums of 2^24 q B and plus or minus 2^16 q B, 2^8 q B and q B. Bit i of an index is set where 2^(8 i) q B is
+    // added.
     private static class BaseSums
     {
         public const int PerLimb = 8;
