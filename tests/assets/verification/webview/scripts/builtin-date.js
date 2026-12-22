@@ -82,3 +82,10 @@ console.log(new Date(-1, 0, 1).toString(), "|", new Date(-1, 0, 1).toUTCString()
 for (const zone of ["EST", "EDT", "CST", "CDT", "MST", "MDT", "PST", "pdt"]) console.log(zone, Date.parse(`Sat, 1 Jan 2000 08:00:00 ${zone}`), Date.parse(`2024-06-01 10:00 ${zone}`));
 console.log(Date.parse("1 2 3 4"), Date.parse("1 ".repeat(50)));
 console.log(new Date(2000, 1, 29, 5).setYear(99), new Date(NaN).setYear(2001), new Date(0).setYear("x"), Date.prototype.setYear.length);
+
+// Whole seconds before 1970 have no negative zero among their parts.
+for (const t of [-86400000, -1e12, -1001, -1, 0]) {
+  const time = { hour: "numeric", minute: "2-digit", second: "2-digit" };
+  console.log(new Date(t).toLocaleTimeString("en-US", { ...time, fractionalSecondDigits: 3 }));
+  console.log(new Date(t).toLocaleTimeString("en-US", { ...time, fractionalSecondDigits: 1 }), Object.is(new Date(t).getMilliseconds(), -0));
+}

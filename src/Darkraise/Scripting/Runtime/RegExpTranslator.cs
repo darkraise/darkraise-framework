@@ -30,7 +30,16 @@ internal sealed class RegExpTranslator
 
     private const string LineTerminators = @"\n\r\u2028\u2029";
     private const string WordChars = "A-Za-z0-9_";
-    private const string Pair = @"[\ud800-\udbff][\udc00-\udfff]";
+    private const string High = @"[\ud800-\udbff]";
+    private const string Low = @"[\udc00-\udfff]";
+    private const string Pair = High + Low;
+
+    // Under `u`, half of a pair is no character: not even where a match comes back to it.
+    private const string AfterHigh = $"(?<!{High})";
+    private const string BeforeLow = $"(?!{Low})";
+    private const string LoneSurrogate = $"{High}{BeforeLow}|{AfterHigh}{Low}";
+    private const string AnyCodePoint = $@"(?:\P{{Cs}}|{Pair}|{LoneSurrogate})";
+    private const string AnyInLine = $@"(?:[^{LineTerminators}\p{{Cs}}]|{Pair}|{LoneSurrogate})";
 
     private static readonly (int Low, int High)[] s_digits = [('0', '9')];
     private static readonly (int Low, int High)[] s_word = [('0', '9'), ('A', 'Z'), ('_', '_'), ('a', 'z')];
@@ -122,7 +131,7 @@ internal sealed class RegExpTranslator
         var output = new StringBuilder();
         // Under `u`, a match never starts between the two halves of a pair.
         if (_unicode)
-            output.Append(@"(?<![\ud800-\udbff](?=[\udc00-\udfff]))");
+            output.Append($"(?<!{High}(?={Low}))");
         Emit(Tree, output);
         if (output.Length > MaxTranslatedLength)
             throw TooLarge();
@@ -1261,8 +1270,11 @@ internal sealed class RegExpTranslator
                 output.Append(AssertionText(assertion.Kind));
                 break;
             case AnyCharacter any:
-                string characters = any.All ? @"[\s\S]" : $"[^{LineTerminators}]";
-                output.Append(_unicode ? $"(?:{Pair}|{characters})" : characters);
+                output.Append(
+                    any.All ? (_unicode ? AnyCodePoint : @"[\s\S]")
+                    : _unicode ? AnyInLine
+                    : $"[^{LineTerminators}]"
+                );
                 break;
             case Character character when _ignoreCase && RegExpCase.Matching(character.CodePoint, _unicode) is { } letters:
                 output.Append('[');
@@ -1271,12 +1283,11 @@ internal sealed class RegExpTranslator
                 output.Append(']');
                 break;
             case Character character:
-                // Under `u`, a lone surrogate never matches half of a pair.
                 if (_unicode && character.CodePoint is >= 0xDC00 and <= 0xDFFF)
-                    output.Append(@"(?<![\ud800-\udbff])");
+                    output.Append(AfterHigh);
                 AppendCodePoint(output, character.CodePoint, grouped: true);
                 if (_unicode && character.CodePoint is >= 0xD800 and <= 0xDBFF)
-                    output.Append(@"(?![\udc00-\udfff])");
+                    output.Append(BeforeLow);
                 break;
             case Group group:
                 output.Append('(');
@@ -1350,33 +1361,46 @@ internal sealed class RegExpTranslator
         }
 
         var bmp = new StringBuilder();
+        var high = new StringBuilder();
+        var low = new StringBuilder();
         foreach (string category in set.Categories)
         {
             bmp.Append(CultureInfo.InvariantCulture, @$"\p{{{category}}}");
             Add(AstralAlternatives(category));
         }
         List<(int Low, int High)> ranges = _ignoreCase ? Merged(RegExpCase.WithMatching(set.Ranges, _unicode)) : set.Ranges;
-        foreach ((int low, int high) in ranges)
+        foreach ((int first, int last) in ranges)
         {
-            if (low <= 0xFFFF)
-                AppendClassRange(bmp, low, Math.Min(high, 0xFFFF));
-            if (high > 0xFFFF)
+            if (_unicode)
             {
-                foreach (string alternative in SurrogateRanges(Math.Max(low, 0x10000), high))
+                AppendPart(bmp, first, last, 0, 0xD7FF);
+                AppendPart(high, first, last, 0xD800, 0xDBFF);
+                AppendPart(low, first, last, 0xDC00, 0xDFFF);
+                AppendPart(bmp, first, last, 0xE000, 0xFFFF);
+            }
+            else
+                AppendPart(bmp, first, last, 0, 0xFFFF);
+            if (last > 0xFFFF)
+            {
+                foreach (string alternative in SurrogateRanges(Math.Max(first, 0x10000), last))
                     Add(alternative);
             }
         }
         if (bmp.Length > 0)
             Add($"[{bmp}]");
+        if (high.Length > 0)
+            Add($"[{high}]{BeforeLow}");
+        if (low.Length > 0)
+            Add($"{AfterHigh}[{low}]");
         foreach (CharacterClass excluded in set.Excluded)
         {
             var text = new StringBuilder("[^");
-            foreach ((int low, int high) in excluded.Ranges)
-                AppendClassRange(text, low, high);
-            Add(_unicode ? $"{Pair}|{text}]" : $"{text}]");
+            foreach ((int first, int last) in excluded.Ranges)
+                AppendClassRange(text, first, last);
+            Add(_unicode ? $@"{text}\p{{Cs}}]|{Pair}|{LoneSurrogate}" : $"{text}]");
         }
 
-        string anyCharacter = _unicode ? $"(?:{Pair}|[\\s\\S])" : @"[\s\S]";
+        string anyCharacter = _unicode ? AnyCodePoint : @"[\s\S]";
         if (alternatives.Count == 0)
         {
             output.Append(set.Negated ? anyCharacter : "(?!)");
@@ -1426,6 +1450,13 @@ internal sealed class RegExpTranslator
             output.Append((char)codePoint);
         else
             output.Append(Unit((char)codePoint));
+    }
+
+    // What a range has between two code points.
+    private static void AppendPart(StringBuilder output, int first, int last, int from, int to)
+    {
+        if (first <= to && last >= from)
+            AppendClassRange(output, Math.Max(first, from), Math.Min(last, to));
     }
 
     private static void AppendClassRange(StringBuilder output, int low, int high)

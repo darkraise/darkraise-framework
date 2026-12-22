@@ -19,8 +19,9 @@ public sealed partial class WebPage
     private readonly Dictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
     private TimeSpan? _activatedAt;
 
-    // Where the running script last asked to go: it leaves once, when it ends.
+    // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
     private (Load Page, string Href)? _leaving;
+    private int _inputs;
     private bool _usedPointer;
 
     // How many messages a page shows before the user acts on it again: closing one is not acting on the page.
@@ -95,9 +96,26 @@ public sealed partial class WebPage
             Leave();
     }
 
+    // Runs an input to its end: what it activates may lead elsewhere than its listeners asked, and the last one counts.
+    private bool Handle(Func<bool> input)
+    {
+        bool result;
+        _inputs++;
+        try
+        {
+            result = input();
+        }
+        finally
+        {
+            _inputs--;
+        }
+        Leave();
+        return result;
+    }
+
     private void Leave()
     {
-        if (_leaving is not { } leaving)
+        if (_inputs > 0 || _leaving is not { } leaving)
             return;
         _leaving = null;
         if (!IsLive(leaving.Page))
@@ -121,11 +139,15 @@ public sealed partial class WebPage
         int hash = trimmed.IndexOf('#');
         if (hash <= 0)
             return hash < 0;
-        WebReference resolved = WebReference.Resolve(trimmed, page.BaseDirectory);
-        return resolved.Kind != WebReferenceKind.Local
-            || page.FileName is null
-            || resolved.Location != Path.Combine(page.BaseDirectory, page.FileName);
+        WebReference resolved = ResolveLink(page, trimmed);
+        return resolved.Kind != WebReferenceKind.Local || resolved.Location != page.FilePath;
     }
+
+    // Where an address leads that a link or a script gives; without a path it is the page's own.
+    private static WebReference ResolveLink(Load page, string address) =>
+        address.Length > 0 && address[0] is not ('?' or '#') ? WebReference.Resolve(address, page.BaseDirectory)
+        : page.FilePath is { } file ? new WebReference(WebReferenceKind.Local, file, null)
+        : new WebReference(WebReferenceKind.Refused, "about:blank", null);
 
     private void FocusFromScript(Load page, HtmlElement? element, bool scroll)
     {
@@ -346,9 +368,8 @@ public sealed partial class WebPage
     // One area for each page file this page showed; markup loaded without a file has one for its own load.
     private StorageArea StorageOf(Load load)
     {
-        if (load.FileName is null)
+        if (load.FilePath is not { } file)
             return load.Storage ??= new StorageArea();
-        string file = Path.Combine(load.BaseDirectory, load.FileName);
         if (!_storage.TryGetValue(file, out StorageArea? area))
             _storage[file] = area = new StorageArea();
         return area;

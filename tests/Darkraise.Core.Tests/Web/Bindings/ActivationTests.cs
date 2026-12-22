@@ -22,6 +22,8 @@ public sealed class ActivationTests
     [InlineData("location.href = 'other.html'")]
     [InlineData("location = 'other.html'")]
     [InlineData("window.location = 'https://example.com/'")]
+    [InlineData("document.location = 'other.html'")]
+    [InlineData("location.search = '?q'")]
     [InlineData("location.assign('other.html')")]
     [InlineData("location.replace('other.html')")]
     [InlineData("location.reload()")]
@@ -258,6 +260,58 @@ public sealed class ActivationTests
         Assert.Equal(expected, page.Eval("said.join(' ')"));
         Assert.Empty(left);
         Assert.Empty(page.ScriptIssues);
+    }
+
+    // Chrome replaces the navigation a listener asked for with the link's own; what does not leave the page takes nothing
+    // from it.
+    [Theory]
+    [InlineData("<button id=x onclick=\"location = 'to.html'\">x</button>", "to.html")]
+    [InlineData("<button id=x onclick=\"document.location = 'to.html'\">x</button>", "to.html")]
+    [InlineData("<a id=x href=link.html onclick=\"location.href = 'to.html'\">x</a>", "link.html")]
+    [InlineData("<a id=x href=link.html onmouseup=\"location.href = 'to.html'\">x</a>", "link.html")]
+    [InlineData("<a id=x href=link.html onclick=\"location.href = 'to.html'; return false\">x</a>", "to.html")]
+    [InlineData("<a id=x href='#y' onclick=\"location.href = 'to.html'\">x</a>", "to.html")]
+    public void One_click_leaves_the_page_once(string body, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(body);
+        var left = new List<string>();
+        page.View.NavigationRequested += (_, e) => left.Add(e.Href);
+        WebInteraction.Click(page.View, "#x");
+        page.Settle();
+        Assert.Equal([expected], left);
+        Assert.Empty(page.ScriptIssues);
+    }
+
+    [Theory]
+    [InlineData("location.search = '?q#r'", "")]
+    [InlineData("location.search = ''", "")]
+    [InlineData("location.port = 81", "")]
+    [InlineData("location.protocol = 'https:'", "")]
+    [InlineData("location.href = ''", "")]
+    [InlineData("document.querySelector('a').click()", "")]
+    [InlineData("location.pathname = '/x y'", "/x y")]
+    [InlineData("location.pathname = 'x?a#b'", "/x?a#b")]
+    [InlineData("location.host = 'h.invalid/y'", "file://h.invalid")]
+    public void A_part_of_the_address_leads_where_it_does_in_browsers(string source, string expected)
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write("page.html", "<a href=''>x</a><script></script>");
+        (WebPage page, _) = WebPages.Load(new ManualWebHost(), path);
+        using (page)
+        {
+            var left = new List<string>();
+            page.NavigationRequested += (_, e) => left.Add(e.Location);
+            page.DispatchKey(new WebKeyEvent("a"));
+            Assert.Null(page.Dom!.Engine.Evaluate(source).Error);
+            Assert.Equal(
+                [
+                    expected.Length == 0 ? path
+                    : expected[0] == '/' ? Path.GetFullPath(expected)
+                    : expected + new Uri(path).AbsolutePath,
+                ],
+                left
+            );
+        }
     }
 
     // The code is a task after the script that asked for it, and needs no click of the user.

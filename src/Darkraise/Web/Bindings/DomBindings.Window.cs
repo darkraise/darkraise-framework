@@ -306,7 +306,9 @@ internal sealed partial class DomBindings
         bool worked = false;
         for (int events = _events.Count; events > 0 && IsRunnable && !(worked && Page.Now >= until); events--)
         {
-            (HtmlNode? target, DomEvent e) = _events.Dequeue();
+            (HtmlNode? target, DomEvent e, Func<bool>? stands) = _events.Dequeue();
+            if (stands is not null && !stands())
+                continue;
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
                 node.Toggle = null;
             Dispatch(e, target);
@@ -620,13 +622,39 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        Getter(location, "protocol", static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.Scheme + ":" : "about:");
-        Getter(location, "host", static (_, _, _) => "");
-        Getter(location, "hostname", static (_, _, _) => "");
-        Getter(location, "port", static (_, _, _) => "");
+        // A file has no port and stays a file: setting these leads to the page itself, as in Chrome.
+        NativeCall itself = NavigateTo(static (dom, _) => dom.Page.Address);
+        NativeCall host = NavigateTo(
+            static (dom, value) =>
+                dom.AddressUri() is { } uri ? $"file://{value.Split('/', '\\', '?', '#')[0]}{uri.AbsolutePath}" : dom.Page.Address
+        );
+        Getter(
+            location,
+            "protocol",
+            static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.Scheme + ":" : "about:",
+            itself
+        );
+        Getter(location, "host", static (_, _, _) => "", host);
+        Getter(location, "hostname", static (_, _, _) => "", host);
+        Getter(location, "port", static (_, _, _) => "", itself);
         Getter(location, "origin", static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.Scheme + "://" : "null");
-        Getter(location, "pathname", static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.AbsolutePath : "blank");
-        Getter(location, "search", static (_, _, _) => "");
+        Getter(
+            location,
+            "pathname",
+            static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.AbsolutePath : "blank",
+            NavigateTo(
+                static (dom, value) =>
+                    dom.AddressUri() is null
+                        ? dom.Page.Address
+                        : $"file://{(value.StartsWith('/') ? "" : "/")}{EscapeHash(value).Replace("?", "%3F", StringComparison.Ordinal)}"
+            )
+        );
+        Getter(
+            location,
+            "search",
+            static (_, _, _) => "",
+            NavigateTo(static (dom, value) => $"{dom.Page.Address}?{EscapeHash(value.StartsWith('?') ? value[1..] : value)}")
+        );
         Getter(
             location,
             "hash",
@@ -646,6 +674,17 @@ internal sealed partial class DomBindings
         Of(realm).Page.Navigate(Text(realm, Argument(arguments, 0)));
         return JsValue.Undefined;
     }
+
+    // The setter of a part of the address: the page is left for the address with another one there.
+    private static NativeCall NavigateTo(Func<DomBindings, string, string> address) =>
+        (realm, _, arguments) =>
+        {
+            DomBindings dom = Of(realm);
+            dom.Page.Navigate(address(dom, Text(realm, Argument(arguments, 0))));
+            return JsValue.Undefined;
+        };
+
+    private static string EscapeHash(string part) => part.Replace("#", "%23", StringComparison.Ordinal);
 
     private string Href() => Page.Address + Hash;
 

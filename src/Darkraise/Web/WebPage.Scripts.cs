@@ -260,12 +260,12 @@ public sealed partial class WebPage
             Dom = new DomBindings(Engine, load.Document, this);
             _links = [.. load.Styles.SettledLinks];
             load.Images.Settled = Settled;
-            load.Styles.LinkSettled = Settled;
+            load.Styles.LinkSettled = (link, loaded) => Settled(link, loaded);
             load.Styles.Kept = Engine.Realm.Heap.Grow;
         }
 
-        private void Settled(HtmlElement element, bool loaded) =>
-            Dom.Queue(element, EventInterface.Event, loaded ? "load" : "error");
+        private void Settled(HtmlElement element, bool loaded, Func<bool>? stands = null) =>
+            Dom.QueueWhile(stands, element, loaded ? "load" : "error");
 
         // The document's own scripts have run; the links whose sheets were read before them are told of it now.
         public void Loaded()
@@ -673,8 +673,7 @@ public sealed partial class WebPage
 
         public HtmlElement? FocusedElement => ReferenceEquals(_page._current, _load) ? _page._focused : null;
 
-        public string Address =>
-            _load.FileName is { } name ? new Uri(Path.Combine(_load.BaseDirectory, name)).AbsoluteUri : "about:blank";
+        public string Address => _load.FilePath is { } file ? new Uri(file).AbsoluteUri : "about:blank";
 
         public void Report(PageIssueKind kind, string message) =>
             _load.Runtime.Add(kind, RuntimeIssues.Cut(message), _load.FileName);

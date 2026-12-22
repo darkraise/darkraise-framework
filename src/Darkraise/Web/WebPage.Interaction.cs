@@ -1064,7 +1064,7 @@ public sealed partial class WebPage
             return false;
         if (Hold(() => PressKey(key)))
             return true;
-        return PressKey(key);
+        return Handle(() => PressKey(key));
     }
 
     /// <summary>Handles a key's release, which the page's scripts hear as <c>keyup</c>.</summary>
@@ -1352,15 +1352,18 @@ public sealed partial class WebPage
             ScrollToFragment(fragment);
             return;
         }
-        WebReference resolved = WebReference.Resolve(trimmed, page.BaseDirectory);
+        WebReference resolved = ResolveLink(page, trimmed);
         string location =
-            resolved.Kind == WebReferenceKind.Local ? resolved.Location + (hash >= 0 ? "#" + fragment : "") : trimmed;
-        string? current = page.FileName is null ? null : Path.Combine(page.BaseDirectory, page.FileName);
-        if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == current)
+            resolved.Kind == WebReferenceKind.Local ? resolved.Location + (hash >= 0 ? "#" + fragment : "")
+            : resolved.Location.Length > 0 ? resolved.Location
+            : trimmed;
+        if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == page.FilePath)
         {
             ScrollToFragment(fragment);
             return;
         }
+        if (!newWindow)
+            _leaving = null;
         NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
     }
 
@@ -1387,7 +1390,7 @@ public sealed partial class WebPage
             return false;
         if (Hold(() => Point(pointer), isMove: pointer.Action == WebPointerAction.Move))
             return true;
-        return Point(pointer);
+        return Handle(() => Point(pointer));
     }
 
     private bool Point(WebPointerEvent pointer)

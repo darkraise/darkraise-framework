@@ -8,9 +8,9 @@ internal sealed partial class Realm
 
     private void AddFunction()
     {
-        NativeCall refuse = static (_, _, _) =>
-            throw JsException.Type("Code generation from strings disallowed for this context");
-        Constructor("Function", 1, FunctionPrototype, refuse, (realm, arguments, _) => refuse(realm, default, arguments));
+        NativeCall refuse = static (_, _, _) => throw Refusal();
+        NativeConstruct refuseNew = static (_, _, _) => throw Refusal();
+        NativeFunction function = Constructor("Function", 1, FunctionPrototype, refuse, refuseNew);
         FunctionPrototype.Add("length", 0, PropertyFlags.Configurable);
         FunctionPrototype.Add("name", "", PropertyFlags.Configurable);
         AddForwarder("apply", 2, Forwarding.Apply);
@@ -25,7 +25,16 @@ internal sealed partial class Realm
                 self.ObjectOrNull is { } function && Operations.OrdinaryHasInstance(realm, function, Argument(arguments, 0))
         );
         FunctionPrototype.Add(SymbolHasInstance, FunctionHasInstance.AsValue(), PropertyFlags.None);
+
+        // Reached only from an async function, as in browsers: the global object has no AsyncFunction.
+        var asyncFunction = new NativeFunction(this, "AsyncFunction", 1, refuse, refuseNew);
+        asyncFunction.SetPrototype(function);
+        asyncFunction.Add("prototype", AsyncFunctionPrototype.AsValue(), PropertyFlags.None);
+        AsyncFunctionPrototype.Add("constructor", asyncFunction.AsValue(), PropertyFlags.Configurable);
+        AsyncFunctionPrototype.Add(SymbolToStringTag, "AsyncFunction", PropertyFlags.Configurable);
     }
+
+    private static JsException Refusal() => JsException.Type("Code generation from strings disallowed for this context");
 
     private void AddForwarder(string name, int length, Forwarding forwarding)
     {

@@ -16,8 +16,9 @@ internal sealed partial class DomBindings
     // The event whose listener runs, which window.event gives; undefined between events.
     private JsValue _currentEvent;
 
-    // An event waiting for its task: dispatched at a node, or at the window (null), when the page next updates.
-    private readonly record struct QueuedEvent(HtmlNode? Target, DomEvent Event);
+    // An event waiting for its task: dispatched at a node, or at the window (null), when the page next updates, unless
+    // what it tells of no longer stands by then.
+    private readonly record struct QueuedEvent(HtmlNode? Target, DomEvent Event, Func<bool>? Stands = null);
 
     private void AddEvents()
     {
@@ -320,6 +321,18 @@ internal sealed partial class DomBindings
             _events.Enqueue(new QueuedEvent(target, Make(kind, type, bubbles, cancelable: false, trusted: true, values)));
     }
 
+    internal void QueueWhile(Func<bool>? stands, HtmlNode target, string type)
+    {
+        if (Engine.StoppedBy is null)
+            _events.Enqueue(
+                new QueuedEvent(
+                    target,
+                    Make(EventInterface.Event, type, bubbles: false, cancelable: false, trusted: true),
+                    stands
+                )
+            );
+    }
+
     // A details element opened or closed: one toggle event tells of all the changes made before it is dispatched.
     private void DetailsChanged(HtmlElement details, bool wasOpen)
     {
@@ -575,7 +588,7 @@ internal sealed partial class DomBindings
     private void TraceEvents(HeapTracer tracer)
     {
         tracer.Visit(_currentEvent);
-        foreach ((HtmlNode? target, DomEvent e) in _events)
+        foreach ((HtmlNode? target, DomEvent e, _) in _events)
         {
             tracer.Visit(e);
             if (target is not null)

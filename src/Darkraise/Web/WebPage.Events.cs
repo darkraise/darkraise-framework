@@ -82,7 +82,14 @@ public sealed partial class WebPage
             _inputAt = page is null ? null : at;
             try
             {
-                run();
+                if (page is null)
+                    run();
+                else
+                    Handle(() =>
+                    {
+                        run();
+                        return true;
+                    });
             }
             finally
             {

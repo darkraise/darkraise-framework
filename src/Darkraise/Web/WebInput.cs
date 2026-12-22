@@ -157,12 +157,13 @@ public sealed class WebNavigationEventArgs : EventArgs
         NewWindow = newWindow;
     }
 
-    /// <summary>The link's <c>href</c> as the document gives it.</summary>
+    /// <summary>The link's <c>href</c> as the document gives it, or the address a script gave.</summary>
     public string Href { get; }
 
     /// <summary>
     /// Where it leads: an absolute local path for a relative or <c>file:</c> link, with its <c>#fragment</c> when it has
-    /// one; the reference as written for any other scheme.
+    /// one; the reference as written for any other scheme. An empty address and one with a query alone lead to the page's
+    /// own file, or to <c>about:blank</c> for markup loaded without one.
     /// </summary>
     public string Location { get; }
 

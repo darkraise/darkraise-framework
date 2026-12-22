@@ -41,3 +41,11 @@ for (const o of [{ trailingZeroDisplay: "stripIfInteger", minimumFractionDigits:
   console.log(show(o), [5, 1234.5678, 0.0512].map((x) => x.toLocaleString("en-US", o)).join(" "));
 console.log(JSON.stringify(new Intl.NumberFormat("en-US", { notation: "compact" }).resolvedOptions()));
 console.log(attempt(() => new Intl.NumberFormat("en-US", { roundingMode: "up" })), attempt(() => new Intl.NumberFormat("en-US-US")));
+
+// The exponent and the unit come from the digits the value has, not from the zeros written before them.
+for (const minimumIntegerDigits of [2, 4])
+  for (const x of [0, 1.5, 12.345, 999.96, -1234.5678, 1500, 999999, 1e15, 0.00012]) {
+    const text = (options) => x.toLocaleString("en-US", { minimumIntegerDigits, ...options });
+    console.log(text({ notation: "scientific" }), text({ notation: "engineering" }), text({ notation: "compact" }));
+    console.log(text({ notation: "compact", minimumSignificantDigits: 4 }), text({ notation: "compact", useGrouping: "auto" }));
+  }

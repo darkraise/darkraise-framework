@@ -200,7 +200,8 @@ public sealed class WebImageStore
         public bool IsSettled { get; set; }
     }
 
-    internal Action<HtmlElement, bool>? Settled { get; set; }
+    // Told of an image, whether it loaded, and what says if that still counts when its event is due.
+    internal Action<HtmlElement, bool, Func<bool>>? Settled { get; set; }
 
     // Whether a header is still being read, and the images a script made that are kept for it.
     internal bool IsReadingRequested => _headersPending > 0;
@@ -239,8 +240,14 @@ public sealed class WebImageStore
         if (request.IsSettled)
             return;
         request.IsSettled = true;
-        Settled?.Invoke(element, request.Entry.Status != Status.Broken);
+        Settled?.Invoke(element, request.Entry.Status != Status.Broken, () => IsLatest(element, request));
     }
+
+    // Whether an image names the source it was asked for with, and was not given it again since.
+    private bool IsLatest(HtmlElement element, Request request) =>
+        _requested.TryGetValue(element, out Request? latest)
+        && ReferenceEquals(latest, request)
+        && element.GetAttributeValue("src") == request.Source;
 
     // HTML §4.8.4.3: an empty source fails without a read, and without a line in the report.
     private readonly Entry _empty;

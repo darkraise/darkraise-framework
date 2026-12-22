@@ -66,3 +66,39 @@ halfEven 2 -2 1.2 -1.3 4
 {notation: "scientific", style: "currency", currency: "USD"} $5E0 $1.235E3 $5.12E-2
 {"locale":"en-US","numberingSystem":"latn","style":"decimal","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":0,"minimumSignificantDigits":1,"maximumSignificantDigits":2,"useGrouping":"min2","notation":"compact","compactDisplay":"short","signDisplay":"auto","roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"morePrecision","trailingZeroDisplay":"auto"}
 !RangeError !RangeError
+00E0 00E0 00
+00.000 00
+01.5E0 01.5E0 01.5
+01.500 01.5
+01.235E1 12.345E0 12
+12.345 12
+01E3 999.96E0 01K
+999.96 01K
+-01.235E3 -01.235E3 -01.2K
+-01.2345678K -01.2K
+01.5E3 01.5E3 01.5K
+01.500K 01.5K
+01E6 999.999E3 01M
+999.999K 01M
+01E15 01E15 1000T
+1000T 1000T
+01.2E-4 120E-6 00.00012
+00.0001200 00.00012
+0,000E0 0,000E0 0000
+0000.000 0000
+0,001.5E0 0,001.5E0 0001.5
+0001.500 0001.5
+0,001.235E1 0,012.345E0 0012
+0012.345 0012
+0,001E3 0,999.96E0 0001K
+0999.96 0001K
+-0,001.235E3 -0,001.235E3 -0001.2K
+-0001.2345678K -0001.2K
+0,001.5E3 0,001.5E3 0001.5K
+0001.500K 0001.5K
+0,001E6 0,999.999E3 0001M
+0999.999K 0001M
+0,001E15 0,001E15 1000T
+1000T 1000T
+0,001.2E-4 0,120E-6 0000.00012
+0000.0001200 0000.00012
