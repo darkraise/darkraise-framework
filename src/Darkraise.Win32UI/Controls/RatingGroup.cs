@@ -91,6 +91,8 @@ public class RatingGroup : Control, IFrameTickable
             Cursor = value ? CursorType.Arrow : CursorType.Hand;
             // range-pickers.md:352-353 — readonly instances stay out of the tab order.
             Focusable = !value;
+            if (value)
+                ClearHoverPreview(); // the pointer may rest on a glyph, and only leaving would end its preview
         }
     }
 

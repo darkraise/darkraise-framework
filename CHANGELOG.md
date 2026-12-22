@@ -1264,6 +1264,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DataGridColumn.IsReadOnly`: locking a column closes an editor or dropdown that is open on it, as locking the grid
   does; the edit could still be committed. Locking or unlocking it repaints the grid, so a Combo cell changes its look
   at once.
+- `RatingGroup`: setting `IsReadOnly` while the pointer rests on it drops the hover preview, which went on showing a
+  rating the control does not have.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
   `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
