@@ -370,93 +370,110 @@
       "stopsAtNullFrame": false
     },
     "tiff": {
-      "fixedBytes": 40960,
-      "rowMultiple": 397,
+      "fixedBytes": 53248,
+      "rowMultiple": 381,
       "divisor": 1,
       "measured": {
         "tiff-lzw": [
           {
             "width": 512,
             "required": 593920,
-            "peak": 628552
+            "peak": 628560
           },
           {
             "width": 1024,
             "required": 2363392,
-            "peak": 1042608
+            "peak": 1042616
           },
           {
             "width": 1536,
             "required": 5312512,
-            "peak": 1400640
+            "peak": 1396616
           }
         ],
         "tiff-deflate": [
           {
             "width": 512,
             "required": 1576960,
-            "peak": 1056456
+            "peak": 1056536
           },
           {
             "width": 1024,
             "required": 6295552,
-            "peak": 1204344
+            "peak": 1212552
           },
           {
             "width": 1536,
             "required": 14159872,
-            "peak": 1299080
+            "peak": 1299088
           }
         ],
         "tiff-tiled": [
           {
             "width": 512,
             "required": 790528,
-            "peak": 520976
+            "peak": 521008
           },
           {
             "width": 1024,
             "required": 2363392,
-            "peak": 944352
+            "peak": 932792
           },
           {
             "width": 1536,
             "required": 5902336,
-            "peak": 1408184
+            "peak": 1408240
           }
         ],
         "tiff-jpeg": [
           {
             "width": 512,
             "required": 593920,
-            "peak": 1259008
+            "peak": 1259016
           },
           {
             "width": 1024,
             "required": 2363392,
-            "peak": 3633288
+            "peak": 3686520
           },
           {
             "width": 1536,
             "required": 5312512,
-            "peak": 7311664
+            "peak": 7298120
           }
         ],
         "tiff-jpeg-progressive": [
           {
             "width": 512,
             "required": 1183744,
-            "peak": 1822672
+            "peak": 1822656
           },
           {
             "width": 1024,
             "required": 4722688,
-            "peak": 5999528
+            "peak": 5992256
           },
           {
             "width": 1536,
             "required": 10620928,
-            "peak": 12523024
+            "peak": 12523008
+          }
+        ],
+        "tiff-jpeg-tile": [
+          {
+            "width": 512,
+            "required": 1773568,
+            "peak": 1888328
+          },
+          {
+            "width": 1024,
+            "required": 7081984,
+            "peak": 7565224
+          },
+          {
+            "width": 1536,
+            "required": 15929344,
+            "peak": 16785512
           }
         ]
       },

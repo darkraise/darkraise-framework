@@ -124,9 +124,10 @@ public sealed class TiffCodec : IImageCodec
     /// <exception cref="MalformedFileException">The page's tags are inconsistent, or a strip or tile is cut, out of the file or corrupt.</exception>
     /// <exception cref="UnsupportedFormatException">The page uses a feature the codec does not read; the message names it.</exception>
     /// <exception cref="ImageLimitExceededException">
-    /// The page passes an image limit, its pixels and segment table pass <see cref="DecodeLimits.MaxDecompressedBytes"/>,
-    /// the bytes read pass <see cref="DecodeLimits.MaxInputBytes"/>, or a JPEG strip or tile holds more pixels than the
-    /// larger of <see cref="DecodeLimits.MaxPixels"/> and 1,048,576.
+    /// The page passes an image limit, its pixels and segment table pass <see cref="DecodeLimits.MaxDecompressedBytes"/>
+    /// alone or with a JPEG segment's coefficient store or a JPEG tile's decoded samples while they are held, the bytes
+    /// read pass <see cref="DecodeLimits.MaxInputBytes"/>, or a JPEG strip or tile holds more pixels than the larger of
+    /// <see cref="DecodeLimits.MaxPixels"/> and 1,048,576.
     /// </exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {

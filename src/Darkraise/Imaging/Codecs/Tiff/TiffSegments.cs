@@ -6,17 +6,18 @@ using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Codecs.Tiff;
 
-// D14's running totals of one Decode or DecodeFrames call: what its pages decompress or deliver, against
-// MaxDecompressedBytes, and the bytes it reads for their segments and later pages' ICC profiles, against MaxInputBytes,
-// so neither pages nor segments that share their data can multiply the work.
+// D14's running totals of one Decode or DecodeFrames call: what its pages decompress or deliver and what its open
+// segments hold beside them, against MaxDecompressedBytes, and the bytes it reads for their segments and later pages'
+// ICC profiles, against MaxInputBytes, so neither pages nor segments that share their data can multiply the work.
 internal sealed class TiffBudget(DecodeLimits limits)
 {
     private long _decompressed;
+    private long _held;
     private long _read;
 
     public void Decompress(Int128 bytes, string what)
     {
-        if (bytes > limits.MaxDecompressedBytes - _decompressed)
+        if (bytes > limits.MaxDecompressedBytes - _decompressed - _held)
         {
             string before = _decompressed > 0 ? $", after {_decompressed} bytes of the pages before it" : "";
             throw new ImageLimitExceededException(
@@ -27,13 +28,23 @@ internal sealed class TiffBudget(DecodeLimits limits)
         _decompressed += (long)bytes;
     }
 
+    // A buffer an open segment holds beside the page's rows, which the page's charge does not cover: counted from
+    // Acquire until its Release, so the segments open at once and what they decode with share what the call has left.
+    public void Acquire(long bytes, string what)
+    {
+        Hold(bytes, what);
+        _held += bytes;
+    }
+
+    public void Release(long bytes) => _held -= bytes;
+
     // A buffer held only while one segment decodes: checked against what the call has left, and not kept.
     public void Hold(long bytes, string what)
     {
-        if (bytes > limits.MaxDecompressedBytes - _decompressed)
+        if (bytes > limits.MaxDecompressedBytes - _decompressed - _held)
         {
             throw new ImageLimitExceededException(
-                $"{what} needs {bytes} bytes beside the {_decompressed} its pages take; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
+                $"{what} needs {bytes} bytes beside the {_decompressed + _held} its pages and open segments take; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
             );
         }
     }
@@ -198,7 +209,9 @@ internal sealed class TiffSegmentTable
 
     // D9 and D14: a segment's samples are decoded whole, at most the larger of MaxPixels and 1,048,576 pixels, into
     // rows the segment decoder hands out one at a time. A strip holds its own rows, the page's last one as few as are
-    // left; a tile holds every row of the tile.
+    // left; a tile holds every row of the tile. A strip's rows lie inside what the page's charge covers, because its band
+    // is at most BandBytes; a tile's come beside a band of a whole row of tiles, one tile a plane, so they are acquired
+    // from the call's budget until the segment closes.
     private TiffSegmentDecoder.Jpeg OpenJpeg(
         TiffSegmentInput input,
         long count,
@@ -230,8 +243,35 @@ internal sealed class TiffSegmentTable
             );
         }
 
-        byte[] data = ReadWhole(input, count, name, "JPEG");
-        byte[] rows = CodecBuffers.Rent((int)(_segmentRowBytes * height));
+        long rowsBytes = _segmentRowBytes * height;
+        long acquired = 0;
+        if (_page.Tiled)
+        {
+            try
+            {
+                _budget.Acquire(rowsBytes, $"{name}: its decoded JPEG samples");
+            }
+            catch
+            {
+                input.Dispose();
+                throw;
+            }
+
+            acquired = rowsBytes;
+        }
+
+        byte[] data;
+        try
+        {
+            data = ReadWhole(input, count, name, "JPEG");
+        }
+        catch
+        {
+            _budget.Release(acquired);
+            throw;
+        }
+
+        byte[] rows = CodecBuffers.Rent((int)rowsBytes);
         try
         {
             string? damage = TiffJpegStream.Decode(
@@ -256,6 +296,7 @@ internal sealed class TiffSegmentTable
         catch
         {
             CodecBuffers.Return(rows);
+            _budget.Release(acquired);
             throw;
         }
         finally
@@ -263,7 +304,7 @@ internal sealed class TiffSegmentTable
             CodecBuffers.Return(data);
         }
 
-        return new TiffSegmentDecoder.Jpeg(rows, (int)_segmentRowBytes, name);
+        return new TiffSegmentDecoder.Jpeg(rows, (int)_segmentRowBytes, _budget, acquired, name);
     }
 
     // A segment's bytes, whole, in a rented buffer.
@@ -725,12 +766,9 @@ internal abstract class TiffSegmentDecoder : IDisposable
         protected override void Release() => _zlib.Dispose();
     }
 
-    // One row a fax line. The bytes arrive first bit highest: libtiff leaves a fax segment's bytes as stored and its
-    // decoder reads FillOrder 2's lowest bit first, which the input's reversal of them gives too. A damaged line is
-    // completed as libtiff completes it and the rows after a premature end are zero samples (D8); the first damaged
-    // line is noted on the table for the page's warning.
-    // A JPEG segment's rows, decoded whole when it opened.
-    internal sealed class Jpeg(byte[] rows, int rowBytes, string name) : TiffSegmentDecoder(name)
+    // A JPEG segment's rows, decoded whole when it opened; the bytes it acquired from the budget go back with them.
+    internal sealed class Jpeg(byte[] rows, int rowBytes, TiffBudget budget, long acquired, string name)
+        : TiffSegmentDecoder(name)
     {
         private int _row;
 
@@ -740,9 +778,17 @@ internal abstract class TiffSegmentDecoder : IDisposable
             _row++;
         }
 
-        protected override void Release() => CodecBuffers.Return(rows);
+        protected override void Release()
+        {
+            CodecBuffers.Return(rows);
+            budget.Release(acquired);
+        }
     }
 
+    // One row a fax line. The bytes arrive first bit highest: libtiff leaves a fax segment's bytes as stored and its
+    // decoder reads FillOrder 2's lowest bit first, which the input's reversal of them gives too. A damaged line is
+    // completed as libtiff completes it and the rows after a premature end are zero samples (D8); the first damaged
+    // line is noted on the table for the page's warning.
     internal sealed class Fax(
         TiffSegmentTable table,
         CcittFaxDecoder decoder,

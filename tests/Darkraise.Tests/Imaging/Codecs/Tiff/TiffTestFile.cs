@@ -40,8 +40,9 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
         return page.Strip(new byte[rowBytes * height]);
     }
 
-    // A page of one progressive 4:2:0 JPEG strip in YCbCr, side x side, of a gradient.
-    public TiffTestDirectory AddProgressiveJpegPage(int side)
+    // A page of one progressive 4:2:0 JPEG strip, or tile, in YCbCr, side x side, of a gradient; a tile's side is a
+    // multiple of 16.
+    public TiffTestDirectory AddProgressiveJpegPage(int side, bool tiled = false)
     {
         using var gradient = global::Darkraise.Imaging.Pixels.PixelBuffer.Allocate(
             side,
@@ -68,15 +69,16 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
                 jpeg,
                 new global::Darkraise.Imaging.Codecs.Jpeg.JpegEncoderOptions { Progressive = true }
             );
-        return Add(Page(side, 1, samples: 3, photometric: 6))
+        TiffTestDirectory page = Add(Page(side, 1, samples: 3, photometric: 6))
             .Remove(257)
             .Long(257, (uint)side)
             .Remove(259)
             .Short(259, 7)
             .Remove(278)
-            .Long(278, (uint)side)
-            .Short(530, 2, 2)
-            .Strip(jpeg.ToArray());
+            .Short(530, 2, 2);
+        return tiled
+            ? page.Long(322, (uint)side).Long(323, (uint)side).Segments([jpeg.ToArray()], tiles: true)
+            : page.Long(278, (uint)side).Strip(jpeg.ToArray());
     }
 
     public byte[] Build()

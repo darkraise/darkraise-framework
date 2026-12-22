@@ -532,6 +532,37 @@ public sealed class TiffLimitsTests
         tiff.AddProgressiveJpegPage(64);
         byte[] file = tiff.Build();
 
+        long low = SmallestLimit(file);
+
+        Assert.Equal(12_304 + 12_288, low);
+        var refused = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
+        Assert.Contains("whole-segment store", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"limit is {low - 1}", refused.Message, StringComparison.Ordinal);
+    }
+
+    // D14: a tiled page's band is a whole row of tiles, which its charge covers, and a JPEG tile's decoded samples come
+    // beside it until the tile closes, so they are counted from the same MaxDecompressedBytes as the page and the
+    // coefficient store: a 64x64 4:2:0 page of one tile needs its page's 12,304 bytes, its tile's 12,288 and its store's
+    // 12,288. Without the tile's own count it admitted 24,592.
+    [Fact]
+    public void A_JPEG_tile_s_decoded_samples_count_beside_its_page_and_store()
+    {
+        var tiff = new TiffTestFile();
+        tiff.AddProgressiveJpegPage(64, tiled: true);
+        byte[] file = tiff.Build();
+
+        long low = SmallestLimit(file);
+
+        Assert.Equal(12_304 + 12_288 + 12_288, low);
+        var store = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
+        Assert.Contains("whole-segment store", store.Message, StringComparison.Ordinal);
+        var samples = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, 12_304 + 12_288 - 1, rethrow: true));
+        Assert.Contains("tile 0: its decoded JPEG samples", samples.Message, StringComparison.Ordinal);
+    }
+
+    // The smallest MaxDecompressedBytes the decode of file accepts, by bisection.
+    private static long SmallestLimit(byte[] file)
+    {
         long low = 1;
         long high = 1 << 20;
         while (low < high)
@@ -543,10 +574,7 @@ public sealed class TiffLimitsTests
                 low = limit + 1;
         }
 
-        Assert.Equal(12_304 + 12_288, low);
-        var refused = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
-        Assert.Contains("whole-segment store", refused.Message, StringComparison.Ordinal);
-        Assert.Contains($"limit is {low - 1}", refused.Message, StringComparison.Ordinal);
+        return low;
     }
 
     private static bool Decodes(byte[] file, long maxDecompressedBytes, bool rethrow = false)

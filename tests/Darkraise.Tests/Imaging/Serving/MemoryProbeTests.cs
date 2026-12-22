@@ -231,6 +231,14 @@ public sealed class MemoryProbeTests
             new EncoderOptions(),
             Writer: image => JpegTiff(image, new JpegEncoderOptions { Progressive = true })
         ),
+        ["tiff-jpeg-tile"] = new(
+            "tiff",
+            2048,
+            1536,
+            PixelFormat.Rgb8,
+            new EncoderOptions(),
+            Writer: image => JpegTiff(image, new JpegEncoderOptions { Progressive = true }, tiled: true)
+        ),
     };
 
     // Uncompressed tiles of 256 x 256 pixels, which the encoder does not write; the decoder holds a row of them.
@@ -261,23 +269,27 @@ public sealed class MemoryProbeTests
         return file.Build();
     }
 
-    // One strip of 4:2:0 JPEG (compression 7) in YCbCr, which the encoder does not write; the decoder holds the whole
-    // decoded segment. A progressive segment's coefficient store comes beside it, which the TIFF codec holds against what
-    // the page's charge left of the limit, so the row keeps divisor 1.
-    private static byte[] JpegTiff(PixelBuffer image, JpegEncoderOptions options)
+    // One strip, or one tile, of 4:2:0 JPEG (compression 7) in YCbCr, which the encoder does not write; the decoder holds
+    // the whole decoded segment. A progressive segment's coefficient store comes beside it, which the TIFF codec holds
+    // against what the page's charge left of the limit, and a tile's decoded samples beside the page's band, a whole row
+    // of tiles, which it counts against the same limit, so the row keeps divisor 1. Every side the probe writes is a
+    // multiple of 16, as a tile's is.
+    private static byte[] JpegTiff(PixelBuffer image, JpegEncoderOptions options, bool tiled = false)
     {
         using var jpeg = new MemoryStream();
         CodecRegistry.CreateDefault().Encode("jpeg", [new EncodeFrame(image)], jpeg, options);
         var file = new TiffTestFile();
-        file.Add(file.Page(image.Width, 1, samples: 3, photometric: 6))
+        TiffTestDirectory page = file.Add(file.Page(image.Width, 1, samples: 3, photometric: 6))
             .Remove(257)
             .Long(257, (uint)image.Height)
             .Remove(259)
             .Short(259, 7)
             .Remove(278)
-            .Long(278, (uint)image.Height)
-            .Short(530, 2, 2)
-            .Strip(jpeg.ToArray());
+            .Short(530, 2, 2);
+        if (tiled)
+            page.Long(322, (uint)image.Width).Long(323, (uint)image.Height).Segments([jpeg.ToArray()], tiles: true);
+        else
+            page.Long(278, (uint)image.Height).Strip(jpeg.ToArray());
         return file.Build();
     }
 
