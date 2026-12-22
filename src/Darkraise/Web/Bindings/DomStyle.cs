@@ -1,9 +1,11 @@
+using System.Numerics;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
 using Darkraise.Layout;
+using Darkraise.Layout.Painting;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
@@ -73,8 +75,22 @@ internal abstract class DomStyleObject(JsObject prototype, DomBindings dom) : Js
         return text.ToString();
     }
 
+    // The declarations' names by index.
+    public override bool MayHaveIndices => true;
+
+    public override void CollectOwnKeys(List<PropertyKey> keys)
+    {
+        OrderKeys(keys, Enumerable.Range(0, Length).Select(i => (uint)i), null);
+    }
+
     public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
     {
+        if (key.TryGetIndex(out uint index))
+        {
+            string item = index < int.MaxValue ? ItemAt((int)index) : "";
+            descriptor = PropertyDescriptor.Data(item, PropertyFlags.Enumerable | PropertyFlags.Configurable);
+            return item.Length > 0;
+        }
         if (!key.IsSymbol && Names.TryGetValue(key.Name, out string? name))
         {
             string value = Get(name);
@@ -89,67 +105,69 @@ internal abstract class DomStyleObject(JsObject prototype, DomBindings dom) : Js
     {
         if (key.IsSymbol)
             return base.DefineOwnProperty(key, descriptor);
+        if (key.TryGetIndex(out _))
+            return false;
         if (Names.TryGetValue(key.Name, out string? name))
         {
             Set(name, descriptor.Value.IsNull ? "" : DomBindings.Text(dom.Realm, descriptor.Value), important: false);
             return true;
         }
-        if (!base.TryGetOwnProperty(key, out _) && !key.TryGetIndex(out _) && Prototype?.HasProperty(key) != true)
+        if (!base.TryGetOwnProperty(key, out _) && Prototype?.HasProperty(key) != true)
             dom.Page.Report(PageIssueKind.Css, $"Unsupported property {RuntimeIssues.Cut(Dashed(key.Name))}.");
         return base.DefineOwnProperty(key, descriptor);
     }
 
     public override bool Delete(in PropertyKey key) => !key.IsSymbol && Names.ContainsKey(key.Name) ? false : base.Delete(key);
-
-    // The value of a shorthand whose longhands are all known: one value, or one for each side or axis.
-    protected static string Joined(CssProperty shorthand, Func<CssProperty, string> valueOf)
-    {
-        if (shorthand.Longhands.Count is not (2 or 4))
-            return "";
-        string[] values = [.. shorthand.Longhands.Select(valueOf)];
-        if (values.Contains(""))
-            return "";
-        if (values.Length == 2)
-            return values[0] == values[1] ? values[0] : string.Join(' ', values);
-        // Top, right, bottom, left.
-        int count =
-            values[1] != values[3] ? 4
-            : values[0] != values[2] ? 3
-            : values[0] != values[1] ? 2
-            : 1;
-        return string.Join(' ', values.Take(count));
-    }
 }
 
 /// <summary>An element's inline style: its <c>style</c> attribute's declarations, which every change writes back.</summary>
 internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement element) : DomStyleObject(prototype, dom)
 {
-    // One declaration as it is written. Values holds what each longhand gets; null for a custom property, one read
-    // without effect, and a value with var(), whose longhands are not known.
-    private sealed class Entry(string name, CssProperty? property, CssParsedDeclaration? parsed, string text, bool important)
+    // One declaration: a longhand, a custom property or one read without effect. Shared is the text, with var(), of the
+    // shorthand that set a longhand whose own value is not known.
+    private sealed class Entry(string name, CssProperty? property, CssValue? value, string? text, bool important, Shared? shared)
     {
+        private string? _text = text;
+
         public string Name { get; } = name;
 
         public CssProperty? Property { get; } = property;
 
-        public CssParsedDeclaration? Parsed { get; } = parsed;
-
-        public string Text { get; } = text;
+        public CssValue? Value { get; } = value;
 
         public bool Important { get; } = important;
 
-        public bool Covers(CssProperty longhand) => Property is not null && Property.Longhands.Contains(longhand);
+        public Shared? Shared { get; } = shared;
 
-        public bool Overlaps(Entry other) =>
-            Property is null || other.Property is null
-                ? Name == other.Name
-                : Property.Longhands.Any(other.Property.Longhands.Contains);
+        // As Chrome writes it; empty for a longhand set by a shorthand with var().
+        public string Text => _text ??= Value is null ? "" : CssValueWriter.Write(Property!, Value, null);
 
-        public bool IsCoveredBy(Entry other) =>
-            Property is null || other.Property is null
-                ? Name == other.Name
-                : Property.Longhands.All(other.Property.Longhands.Contains);
+        public int Length => _text?.Length ?? 0;
     }
+
+    private sealed class Shared(CssProperty shorthand, string text)
+    {
+        public CssProperty Shorthand { get; } = shorthand;
+
+        public string Text { get; } = text;
+    }
+
+    // For each longhand, the shorthands a declaration block is written with, the ones that set the most first. The
+    // logical pairs are left out: their longhands are the physical ones, which are mostly set by themselves.
+    private static readonly Dictionary<CssProperty, CssProperty[]> Shorthands = CssProperties
+        .Names.Select(name => CssProperties.Find(name)!)
+        .Distinct()
+        .Where(p =>
+            p.IsShorthand
+            && !p.Name.EndsWith("-block", StringComparison.Ordinal)
+            && !p.Name.Contains("-inline", StringComparison.Ordinal)
+        )
+        .SelectMany(p => p.Longhands.Select(longhand => (Longhand: longhand, Shorthand: p)))
+        .GroupBy(pair => pair.Longhand)
+        .ToDictionary(
+            group => group.Key,
+            group => (CssProperty[])[.. group.Select(p => p.Shorthand).OrderByDescending(p => p.Longhands.Count)]
+        );
 
     private string _text = "";
     private List<Entry> _entries = [];
@@ -162,31 +180,28 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
             if (ReferenceEquals(text, _text))
                 return _entries;
             DomBindings.ChargeCss(text);
-            var entries = new List<Entry>();
-            foreach (CssDeclaration declaration in CssParser.ParseDeclarationList(text, CssLimits.Default, default))
-                if (Read(declaration.Name, declaration.Value, declaration.Important) is { } entry)
-                    // An important declaration is not overridden by a later one that is not.
-                    if (entry.Important || !entries.Exists(e => e.Important && entry.IsCoveredBy(e)))
-                        Put(entries, entry);
-            _entries = entries;
+            _entries = Parse(text);
             _text = text;
-            return entries;
+            return _entries;
         }
     }
 
-    public override int Length => Entries.Sum(entry => entry.Property?.Longhands.Count ?? 1);
-
-    public override string ItemAt(int index)
+    // A later declaration of a property takes the place at the end; an important one is only replaced by another.
+    private static List<Entry> Parse(string text)
     {
-        foreach (Entry entry in Entries)
-        {
-            int count = entry.Property?.Longhands.Count ?? 1;
-            if (index < count)
-                return entry.Property?.Longhands[index].Name ?? entry.Name;
-            index -= count;
-        }
-        return "";
+        var last = new Dictionary<string, (Entry Entry, int Order)>(StringComparer.Ordinal);
+        int order = 0;
+        foreach (CssDeclaration declaration in CssParser.ParseDeclarationList(text, CssLimits.Default, default))
+        foreach (Entry entry in Read(declaration.Name, declaration.Value, declaration.Important))
+            if (entry.Important || !last.TryGetValue(entry.Name, out var earlier) || !earlier.Entry.Important)
+                last[entry.Name] = (entry, order++);
+        Heap.Step(order);
+        return [.. last.Values.OrderBy(item => item.Order).Select(item => item.Entry)];
     }
+
+    public override int Length => Entries.Count;
+
+    public override string ItemAt(int index) => index < Entries.Count ? Entries[index].Name : "";
 
     public override string CssText
     {
@@ -198,37 +213,45 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         }
     }
 
-    public override bool IsImportant(string name)
+    public override bool IsImportant(string name) =>
+        CssProperties.Find(name) is { } property
+            ? property.Longhands.All(longhand => Find(longhand.Name) is { Important: true })
+            : Find(name) is { Important: true };
+
+    private Entry? Find(string name)
     {
-        CssProperty? property = CssProperties.Find(name);
-        return property is null
-            ? Entries.Exists(entry => entry.Name == name && entry.Important)
-            : property.Longhands.All(longhand => Entries.FindLast(entry => entry.Covers(longhand)) is { Important: true });
+        List<Entry> entries = Entries;
+        Heap.Step(entries.Count);
+        return entries.Find(entry => entry.Name == name);
     }
 
     public override string Get(string name)
     {
-        List<Entry> entries = Entries;
-        Heap.Step(entries.Count);
-        if (CssProperties.Find(name) is not { } property)
-            return entries.Find(entry => entry.Name == name)?.Text ?? "";
-        // The declaration of the property itself, unless a later one took a part of it.
-        int own = entries.FindLastIndex(entry => entry.Property == property);
-        if (own >= 0 && !entries.Skip(own + 1).Any(entry => entry.Overlaps(entries[own])))
-            return entries[own].Text;
-        return property.IsShorthand ? Joined(property, longhand => ValueOf(entries, longhand)) : ValueOf(entries, property);
+        if (CssProperties.Find(name) is not { IsShorthand: true } shorthand)
+            return Find(CssProperties.Find(name)?.Name ?? name)?.Text ?? "";
+        var longhands = new Entry[shorthand.Longhands.Count];
+        for (int i = 0; i < longhands.Length; i++)
+        {
+            if (Find(shorthand.Longhands[i].Name) is not { } entry)
+                return "";
+            longhands[i] = entry;
+        }
+        return TextOf(shorthand, longhands);
     }
 
-    private static string ValueOf(List<Entry> entries, CssProperty longhand)
+    // The shorthand's text from its longhands; empty when it cannot say them all at once.
+    private static string TextOf(CssProperty shorthand, Entry[] longhands)
     {
-        if (entries.FindLast(entry => entry.Covers(longhand)) is not { } entry)
+        if (Array.Exists(longhands, entry => entry.Important != longhands[0].Important))
             return "";
-        if (entry.Property == longhand)
-            return entry.Text;
-        foreach (CssPropertyValue value in entry.Parsed?.Values ?? [])
-            if (value.Property == longhand)
-                return SpecifiedValueWriter.Write(value.Value);
-        return "";
+        if (Array.Exists(longhands, entry => entry.Value is null))
+            return
+                longhands[0].Shared is { } shared
+                && shared.Shorthand == shorthand
+                && Array.TrueForAll(longhands, entry => entry.Shared == shared)
+                ? shared.Text
+                : "";
+        return CssShorthandWriter.Write(shorthand, longhand => Array.Find(longhands, e => e.Property == longhand)!.Value!, null);
     }
 
     public override void Set(string name, string text, bool important)
@@ -242,7 +265,8 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         List<CssComponentValue> value = Trimmed(CssDeclarationParser.Components(text));
         if (!IsValue(value, nested: false))
             return;
-        if (Read(name, value, important) is not { } entry)
+        List<Entry> set = Read(name, value, important);
+        if (set.Count == 0)
         {
             string shown = RuntimeIssues.Cut(name);
             Dom.Page.Report(
@@ -254,51 +278,33 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
             return;
         }
         List<Entry> entries = [.. Entries];
-        Put(entries, entry);
+        // A shorthand with var() sets every longhand it has, so it is kept in the order it was set.
+        if (set[0].Shared is not null)
+            entries.RemoveAll(entry => set.Exists(e => e.Name == entry.Name));
+        foreach (Entry entry in set)
+        {
+            Heap.Step(1 + entries.Count);
+            int at = entries.FindIndex(e => e.Name == entry.Name);
+            if (at < 0)
+                entries.Add(entry);
+            else
+                entries[at] = entry;
+        }
         Write(entries);
     }
 
     private void Remove(string name)
     {
-        List<Entry> entries = [.. Entries];
+        List<Entry> entries = Entries;
         CssProperty? property = CssProperties.Find(name);
-        var kept = new List<Entry>(entries.Count);
-        foreach (Entry entry in entries)
-        {
-            Heap.Step();
-            bool overlaps = property is null
-                ? entry.Name == name
-                : entry.Property is not null && entry.Property.Longhands.Any(property.Longhands.Contains);
-            if (!overlaps)
-            {
-                kept.Add(entry);
-                continue;
-            }
-            // What is left of a shorthand is written as its longhands.
-            foreach (CssPropertyValue value in entry.Parsed?.Values ?? [])
-                if (property is not null && !property.Longhands.Contains(value.Property))
-                {
-                    var parsed = new CssParsedDeclaration(CssDeclarationStatus.Valid, value.Property, [value]);
-                    string text = SpecifiedValueWriter.Write(value.Value);
-                    kept.Add(new Entry(value.Property.Name, value.Property, parsed, text, entry.Important));
-                }
-        }
-        if (kept.Count != entries.Count || !kept.SequenceEqual(entries))
+        Heap.Step(entries.Count);
+        bool Removes(Entry entry) => property is null ? entry.Name == name : property.Longhands.Contains(entry.Property!);
+        // What is left of a shorthand with var() cannot be written.
+        HashSet<Shared?> split = [.. entries.Where(Removes).Select(entry => entry.Shared)];
+        split.Remove(null);
+        List<Entry> kept = [.. entries.Where(entry => !Removes(entry) && !split.Contains(entry.Shared))];
+        if (kept.Count != entries.Count)
             Write(kept);
-    }
-
-    // Replaces what the declaration covers: in its place when nothing after it matters to it, else at the end.
-    private static void Put(List<Entry> entries, Entry entry)
-    {
-        Heap.Step(1 + entries.Count);
-        int at = entries.FindIndex(e => e.Name == entry.Name);
-        if (at >= 0 && !entries.Skip(at + 1).Any(entry.Overlaps))
-        {
-            entries[at] = entry;
-            return;
-        }
-        entries.RemoveAll(e => e.IsCoveredBy(entry));
-        entries.Add(entry);
     }
 
     private void Write(List<Entry> entries)
@@ -308,37 +314,100 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         DomBindings.SetAttribute(element, "style", _text);
     }
 
+    // CSSOM §6.6.1: longhands are written as a shorthand that holds them all.
     private static string CssTextOf(List<Entry> entries)
     {
         var text = new StringBuilder();
+        var longhands = new Dictionary<CssProperty, Entry>();
+        var shares = new Dictionary<Shared, int>();
         foreach (Entry entry in entries)
         {
-            Heap.Allocate(2L * (entry.Name.Length + entry.Text.Length + 14));
-            if (text.Length > 0)
-                text.Append(' ');
-            text.Append(entry.Name).Append(": ").Append(entry.Text).Append(entry.Important ? " !important;" : ";");
+            if (entry.Property is not null)
+                longhands[entry.Property] = entry;
+            if (entry.Shared is { } shared)
+                shares[shared] = shares.GetValueOrDefault(shared) + 1;
+        }
+        var written = new HashSet<CssProperty>();
+        // A shorthand with var() that another declaration took a part of goes before that one.
+        foreach (Entry entry in entries)
+            if (
+                entry.Shared is { } shared
+                && shares.TryGetValue(shared, out int count)
+                && count < shared.Shorthand.Longhands.Count
+            )
+            {
+                Declare(text, shared.Shorthand.Name, shared.Text, entry.Important);
+                shares.Remove(shared);
+            }
+        foreach (Entry entry in entries)
+        {
+            Heap.Step();
+            if (entry.Shared is { } shared)
+            {
+                if (shares.Remove(shared))
+                    Declare(text, shared.Shorthand.Name, shared.Text, entry.Important);
+            }
+            else if (entry.Property is not { } property)
+                Declare(text, entry.Name, entry.Text, entry.Important);
+            else if (!written.Contains(property) && !DeclareShorthand(text, property, longhands, written))
+                Declare(text, entry.Name, entry.Text, entry.Important);
         }
         return text.ToString();
     }
 
-    // Null for a name or value the subset has not.
-    private static Entry? Read(string name, IReadOnlyList<CssComponentValue> value, bool important)
+    private static bool DeclareShorthand(
+        StringBuilder text,
+        CssProperty property,
+        Dictionary<CssProperty, Entry> longhands,
+        HashSet<CssProperty> written
+    )
+    {
+        foreach (CssProperty shorthand in Shorthands.GetValueOrDefault(property) ?? [])
+        {
+            if (!shorthand.Longhands.All(longhand => longhands.ContainsKey(longhand) && !written.Contains(longhand)))
+                continue;
+            string value = TextOf(shorthand, [.. shorthand.Longhands.Select(longhand => longhands[longhand])]);
+            if (value.Length == 0)
+                continue;
+            Declare(text, shorthand.Name, value, longhands[property].Important);
+            written.UnionWith(shorthand.Longhands);
+            return true;
+        }
+        return false;
+    }
+
+    private static void Declare(StringBuilder text, string name, string value, bool important)
+    {
+        Heap.Allocate(2L * (name.Length + value.Length + 14));
+        if (text.Length > 0)
+            text.Append(' ');
+        text.Append(name).Append(": ").Append(value).Append(important ? " !important;" : ";");
+    }
+
+    // The declarations a name and value stand for, none for a name or value the subset has not.
+    private static List<Entry> Read(string name, IReadOnlyList<CssComponentValue> value, bool important)
     {
         CssParsedDeclaration parsed = CssDeclarationParser.Parse(name, value);
         switch (parsed.Status)
         {
             case CssDeclarationStatus.Valid:
-                string text =
-                    parsed.Property!.IsShorthand || parsed.Values is not [{ } single]
-                        ? CssComponentWriter.Write(value)
-                        : SpecifiedValueWriter.Write(single.Value, value);
-                return new Entry(parsed.Property.Name, parsed.Property, parsed, text, important);
+                // A keyword is given back as itself where it stands for another (overlay for auto).
+                string? keyword =
+                    parsed.Values is [{ Value: CssKeyword }] && value is [CssToken { Kind: CssTokenKind.Ident } word]
+                        ? CssValueReader.Lower(word.Value)
+                        : null;
+                return [.. parsed.Values.Select(v => new Entry(v.Property.Name, v.Property, v.Value, keyword, important, null))];
             case CssDeclarationStatus.NeedsSubstitution:
-                return new Entry(parsed.Property!.Name, parsed.Property, null, CssComponentWriter.Write(value), important);
+                string text = CssComponentWriter.Write(value);
+                CssProperty property = parsed.Property!;
+                if (!property.IsShorthand)
+                    return [new Entry(property.Name, property, null, text, important, null)];
+                var shared = new Shared(property, text);
+                return [.. property.Longhands.Select(l => new Entry(l.Name, l, null, null, important, shared))];
             case CssDeclarationStatus.Custom or CssDeclarationStatus.Ignored:
-                return new Entry(name, null, null, CssComponentWriter.Write(value), important);
+                return [new Entry(name, null, null, CssComponentWriter.Write(value), important, null)];
             default:
-                return null;
+                return [];
         }
     }
 
@@ -374,7 +443,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
     {
         base.Trace(tracer);
         foreach (Entry entry in _entries)
-            tracer.Add(2 * Heap.ObjectBytes + Heap.StringBytes(entry.Text.Length));
+            tracer.Add(2 * Heap.ObjectBytes + Heap.StringBytes(entry.Length + (entry.Shared?.Text.Length ?? 0)));
         DomBindings.TraceTree(tracer, element);
     }
 }
@@ -408,49 +477,137 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
             return "";
         if (CssProperties.Find(name) is not { } property)
             return style.GetPropertyValue(name);
-        return property.IsShorthand ? Joined(property, longhand => Resolved(style, longhand)) : Resolved(style, property);
+        if (!property.IsShorthand)
+            return CssValueWriter.Write(property, Used(style, property), style);
+        // Chrome writes the tracks of the template itself here, and the used ones where it has none.
+        bool template = property.Name == "grid-template";
+        return CssShorthandWriter.Write(
+            property,
+            longhand => template && style.Get(longhand) != CssKeyword.None ? style.Get(longhand) : Used(style, longhand),
+            style
+        );
     }
 
-    // CSSOM §9: the sizes, margins and paddings of an element with a box are the used ones.
-    private string Resolved(ComputedStyle style, CssProperty property)
+    // CSSOM §9's resolved value: the used one where the element's box has it, else the computed one.
+    private CssValue Used(ComputedStyle style, CssProperty property)
     {
-        string computed = style.GetPropertyValue(property.Name);
-        // A margin given as a length stands even where the layout could not keep to it.
-        if (property.Name.StartsWith("margin", StringComparison.Ordinal) && computed.EndsWith("px", StringComparison.Ordinal))
+        CssValue computed = style.Get(property);
+        if (pseudo is not null)
             return computed;
-        if (
-            pseudo is null
-            && property.Name
-                is "width"
-                    or "height"
-                    or "margin-top"
-                    or "margin-right"
-                    or "margin-bottom"
-                    or "margin-left"
-                    or "padding-top"
-                    or "padding-right"
-                    or "padding-bottom"
-                    or "padding-left"
-            && Dom.Page.Layout()?.BoxOf(element) is { Kind: BoxKind.Block or BoxKind.Atomic } box
-        )
+        switch (property.Name)
         {
-            bool borderBox = style.GetPropertyValue("box-sizing") == "border-box";
-            float used = property.Name switch
-            {
-                "width" => borderBox ? box.Width : box.ContentWidth,
-                "height" => borderBox ? box.Height : box.ContentHeight,
-                "margin-top" => box.Margin.Top,
-                "margin-right" => box.Margin.Right,
-                "margin-bottom" => box.Margin.Bottom,
-                "margin-left" => box.Margin.Left,
-                "padding-top" => box.Padding.Top,
-                "padding-right" => box.Padding.Right,
-                "padding-bottom" => box.Padding.Bottom,
-                _ => box.Padding.Left,
-            };
-            return ComputedValueWriter.Number(used) + "px";
+            // A margin given as a length stands even where the layout could not keep to it.
+            case "margin-top"
+            or "margin-right"
+            or "margin-bottom"
+            or "margin-left" when computed is CssNumericLiteral { Unit: CssUnit.Px }:
+                return computed;
+            case "width"
+            or "height"
+            or "margin-top"
+            or "margin-right"
+            or "margin-bottom"
+            or "margin-left"
+            or "padding-top"
+            or "padding-right"
+            or "padding-bottom"
+            or "padding-left":
+                return Box() is { Kind: BoxKind.Block or BoxKind.Atomic } sized ? Px(Extent(sized, property.Name)) : computed;
+            case "top" or "right" or "bottom" or "left" when style.PositionScheme() is not ("static" or "sticky"):
+                return Box()?.Insets is { } insets ? Px(Side(insets, property.Name)) : computed;
+            case "grid-template-columns" when style.IsGridContainer():
+                return Box()?.Tracks is { } columns ? Tracks(computed, columns.Columns) : computed;
+            case "grid-template-rows" when style.IsGridContainer():
+                return Box()?.Tracks is { } rows ? Tracks(computed, rows.Rows) : computed;
+            case "transform" when computed is CssValueList:
+                return Box() is { } transformed ? Matrix(style, transformed) : CssKeyword.None;
+            case "transform-origin" when computed is CssValueList { Items: [CssNumeric x, CssNumeric y, var z] }:
+                return Box() is { } box
+                    ? new CssValueList(
+                        [Px((float)x.Resolve(style.Lengths, box.Width)), Px((float)y.Resolve(style.Lengths, box.Height)), z],
+                        CssSeparator.Space
+                    )
+                    : computed;
+            default:
+                return computed;
         }
-        return computed;
+    }
+
+    private LayoutBox? Box() => Dom.Page.Layout()?.BoxOf(element);
+
+    private static CssNumericLiteral Px(float value) => CssNumeric.Px(value);
+
+    private static float Extent(LayoutBox box, string property)
+    {
+        bool borderBox = box.Style.IsBorderBox();
+        return property switch
+        {
+            "width" => borderBox ? box.Width : box.ContentWidth,
+            "height" => borderBox ? box.Height : box.ContentHeight,
+            _ => Side(property[0] == 'm' ? box.Margin : box.Padding, property[(property.IndexOf('-') + 1)..]),
+        };
+    }
+
+    private static float Side(BoxEdges edges, string side) =>
+        side switch
+        {
+            "top" => edges.Top,
+            "right" => edges.Right,
+            "bottom" => edges.Bottom,
+            _ => edges.Left,
+        };
+
+    private static CssFunctionValue Matrix(ComputedStyle style, LayoutBox box)
+    {
+        Matrix3x2 m = style.TransformList(box.Width, box.Height);
+        return new CssFunctionValue(
+            "matrix",
+            [.. new[] { m.M11, m.M12, m.M21, m.M22, m.M31, m.M32 }.Select(part => CssNumeric.Number(part))]
+        );
+    }
+
+    // The tracks as laid out, with the template's line names between them.
+    private static CssValue Tracks(CssValue template, UsedTracks used)
+    {
+        Heap.Step(used.Sizes.Length);
+        if (used.Sizes.Length == 0)
+            return template;
+        var names = new Dictionary<int, List<string>>();
+        int line = used.First;
+        foreach (CssValue item in (template as CssValueList)?.Items ?? [])
+        {
+            if (item is not CssFunctionValue { Name: "repeat" } repeat)
+            {
+                Add(item);
+                continue;
+            }
+            int count = repeat.Arguments[0] is CssNumericLiteral times ? (int)times.Value : used.Repetitions;
+            for (int i = 0; i < count && line < used.Sizes.Length; i++)
+                foreach (CssValue part in ((CssValueList)repeat.Arguments[1]).Items)
+                    Add(part);
+        }
+        var tracks = new List<CssValue>(used.Sizes.Length + names.Count);
+        for (int i = 0; i <= used.Sizes.Length; i++)
+        {
+            if (names.TryGetValue(i, out List<string>? at))
+                tracks.Add(new CssLineNames(at));
+            if (i < used.Sizes.Length)
+                tracks.Add(Px(used.Sizes[i]));
+        }
+        return new CssValueList(tracks, CssSeparator.Space);
+
+        void Add(CssValue part)
+        {
+            if (part is not CssLineNames { Names: var written })
+            {
+                line++;
+                return;
+            }
+            Heap.Allocate(2L * Heap.ObjectBytes);
+            if (!names.TryGetValue(line, out List<string>? here))
+                names[line] = here = [];
+            here.AddRange(written);
+        }
     }
 
     public override void Set(string name, string text, bool important) => throw ReadOnly(name);

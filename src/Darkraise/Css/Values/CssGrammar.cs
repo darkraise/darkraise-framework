@@ -1,3 +1,5 @@
+using Darkraise.Css.Cascade;
+
 namespace Darkraise.Css.Values;
 
 /// <summary>
@@ -36,7 +38,7 @@ internal static class CssGrammar
                 percentage.NumericValue
             ),
             CssToken { Kind: CssTokenKind.Dimension } dimension => Dimension(dimension, accepts),
-            CssFunction function when CssMath.IsMathFunction(function.Name) => CssMath.Parse(function, accepts),
+            CssFunction function when CssMath.IsMathFunction(function.Name) => MathFunction(function, accepts),
             _ => null,
         };
         if (value is null)
@@ -47,12 +49,22 @@ internal static class CssGrammar
         return value;
     }
 
-    private static CssNumericLiteral? Dimension(CssToken dimension, Func<CssNumericKind, bool> accepts)
+    private static CssNumeric? MathFunction(CssFunction function, Func<CssNumericKind, bool> accepts)
+    {
+        CssNumeric? value = CssMath.Parse(function, accepts);
+        return value is CssNumericLiteral folded ? folded.WithText(CssValueWriter.Folded(folded)) : value;
+    }
+
+    private static CssNumeric? Dimension(CssToken dimension, Func<CssNumericKind, bool> accepts)
     {
         if (!CssUnits.TryParse(dimension.Unit, out CssUnit unit) || !accepts(CssUnits.KindOf(unit)))
             return null;
         (double value, CssUnit canonical) = CssUnits.Canonical(dimension.NumericValue, unit);
-        return new CssNumericLiteral(value, canonical);
+        var literal = new CssNumericLiteral(value, canonical);
+        // 12pt is kept in px, and 10dvh is 10vh: the value is still written with its own unit.
+        return canonical == unit && CssUnits.IsCommonName(dimension.Unit, unit)
+            ? literal
+            : literal.WithText(CssValueWriter.Number(dimension.NumericValue) + CssValueReader.Lower(dimension.Unit));
     }
 
     internal static CssNumeric? Length(CssValueReader reader, bool nonNegative = false) =>
@@ -68,7 +80,10 @@ internal static class CssGrammar
     internal static CssNumeric? NumberPercentage(CssValueReader reader, bool nonNegative = false)
     {
         CssNumeric? value = Numeric(reader, k => k is CssNumericKind.Number or CssNumericKind.Percentage, nonNegative);
-        return value is CssNumericLiteral { Unit: CssUnit.Percent } percent ? CssNumeric.Number(percent.Value / 100) : value;
+        if (value is not CssNumericLiteral { Unit: CssUnit.Percent } percent)
+            return value;
+        CssNumericLiteral number = CssNumeric.Number(percent.Value / 100);
+        return percent.Written is { } written ? number.WithText(written) : number;
     }
 
     internal static CssNumeric? Angle(CssValueReader reader, bool unitlessZero = false) =>
@@ -217,9 +232,9 @@ internal static class CssGrammar
     private static CssPosition? One((string? Keyword, CssNumeric? Offset) item) =>
         item.Keyword switch
         {
-            null => new CssPosition(item.Offset!, CssNumeric.Percent(50)),
-            "top" or "bottom" => new CssPosition(CssNumeric.Percent(50), Edge(item.Keyword)),
-            _ => new CssPosition(Edge(item.Keyword), CssNumeric.Percent(50)),
+            null => new CssPosition(item.Offset!, Edge("center")),
+            "top" or "bottom" => new CssPosition(Edge("center"), Edge(item.Keyword)),
+            _ => new CssPosition(Edge(item.Keyword), Edge("center")),
         };
 
     private static CssPosition? Two((string? Keyword, CssNumeric? Offset) first, (string? Keyword, CssNumeric? Offset) second)
@@ -266,25 +281,30 @@ internal static class CssGrammar
         );
     }
 
-    private static CssNumericLiteral Edge(string keyword) =>
-        keyword switch
-        {
-            "left" or "top" => CssNumeric.Percent(0),
-            "right" or "bottom" => CssNumeric.Percent(100),
-            _ => CssNumeric.Percent(50),
-        };
+    internal static CssNumeric Edge(string keyword) =>
+        CssNumeric
+            .Percent(
+                keyword switch
+                {
+                    "left" or "top" => 0,
+                    "right" or "bottom" => 100,
+                    _ => 50,
+                }
+            )
+            .WithText(keyword);
 
     // `right 10px` is 10px from the right edge: calc(100% - 10px).
     internal static CssNumeric FromEdge(string keyword, CssNumeric offset)
     {
+        string written = $"{keyword} {CssValueWriter.Specified(offset)}";
         if (keyword is "left" or "top")
-            return offset;
+            return offset.WithText(written);
         if (offset is CssNumericLiteral { Unit: CssUnit.Percent } percent)
-            return CssNumeric.Percent(100 - percent.Value);
+            return CssNumeric.Percent(100 - percent.Value).WithText(written);
         CssNumeric negated = offset is CssNumericLiteral literal
             ? new CssNumericLiteral(-literal.Value, literal.Unit)
             : new CssNumericProduct(offset, -1);
-        return new CssNumericSum([CssNumeric.Percent(100), negated], CssNumericKind.LengthPercentage);
+        return new CssNumericSum([CssNumeric.Percent(100), negated], CssNumericKind.LengthPercentage).WithText(written);
     }
 
     /// <summary>One or more items separated by commas, as a comma list (a single item is a list of one).</summary>

@@ -71,6 +71,7 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+        p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         Getter(p, "length", static (_, self, _) => StyleThis(self).Length);
         Method(p, "item", 1, static (realm, self, arguments) => StyleThis(self).ItemAt(Position(realm, arguments, 0)));
         Method(

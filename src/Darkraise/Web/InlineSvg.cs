@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 using Darkraise.Imaging.Svg;
 using Darkraise.Text.Html.Core;
@@ -120,8 +121,12 @@ internal static class InlineSvg
         ComputedStyle style = styles.GetComputedStyle(element);
         foreach (CssProperty property in Paint)
             if (!(root && property.Name == "opacity"))
-                Attribute(builder, property.Name, ComputedValueWriter.Write(style, property));
+                Attribute(builder, property.Name, PaintText(style, property));
     }
+
+    // The host's rasterizer is given a paint server's address unquoted.
+    private static string PaintText(ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssUrl url ? $"url({url.Address})" : CssValueWriter.Write(property, style.Get(property), style);
 
     // An attribute XML can hold: a name, unprefixed or in the xlink or xml namespace.
     private static bool Writable(string name)

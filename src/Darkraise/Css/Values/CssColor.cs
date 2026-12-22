@@ -55,9 +55,12 @@ internal abstract class CssColorValue : CssValue
 
 internal sealed class CssAbsoluteColor(CssColor color) : CssColorValue
 {
-    internal static readonly CssAbsoluteColor Transparent = new(CssColor.Transparent);
+    internal static readonly CssAbsoluteColor Transparent = new(CssColor.Transparent) { Name = "transparent" };
 
     internal CssColor Color { get; } = color;
+
+    // The name the colour was written by, in lower case.
+    internal string? Name { get; init; }
 
     internal override CssColor Resolve(CssColor currentColor, bool dark) => Color;
 
