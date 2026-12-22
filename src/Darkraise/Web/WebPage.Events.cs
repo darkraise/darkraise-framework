@@ -223,7 +223,7 @@ public sealed partial class WebPage
     }
 
     // The page moved or changed under a pointer that stands still: what is there now is hovered, before the frame is shown.
-    // Whether the styles changed by it.
+    // Whether the layout is out of date by it.
     private bool FollowPointer(Load page, DisplayList frame)
     {
         if (_pointer is not { } at || _buttons != 0)
@@ -233,7 +233,7 @@ public sealed partial class WebPage
             return false;
         _cursor = CursorAt(hit, at.X, at.Y);
         PointAt(page, hit, new WebPointerEvent(WebPointerAction.Move, at.X, at.Y));
-        return IsLive(page) && page.Styles.IsDirty;
+        return IsLive(page) && IsLayoutStale(page);
     }
 
     private bool FireKey(Load page, string type, in WebKeyEvent key)

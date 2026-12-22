@@ -1,3 +1,5 @@
+using Darkraise.Layout.Painting;
+
 namespace Darkraise.Tests.Web.Bindings;
 
 // Boxes, offsets, scrolling and used values, on boxes of set sizes in an 800 by 457 viewport. Each row's answer is Chrome 150's for the same page, an exception as "!Name: message".
@@ -66,5 +68,22 @@ public sealed partial class ElementGeometryTests
     {
         using Scripted.Page page = ElementPages.OpenBoxes();
         Assert.Equal(expected, ElementPages.Answer(page, source));
+    }
+
+    // Reading a computed style brings the styles up to date, but not the layout, which is then still made again.
+    [Fact]
+    public void A_style_read_after_a_change_does_not_hide_it_from_the_layout()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=d style='width: 10px; height: 5px; background: red'></div>",
+            "const d = document.getElementById('d');"
+        );
+        Assert.Equal(
+            "rgb(0, 0, 0),20px,20",
+            page.Eval("(d.style.width = '20px', [getComputedStyle(d).color, getComputedStyle(d).width, d.offsetWidth].join())")
+        );
+        page.Eval("(d.style.width = '30px', getComputedStyle(d).color)");
+        DisplayList frame = page.View.Update()!;
+        Assert.Contains(frame.Items.OfType<FillItem>(), fill => fill.Bounds.Width == 30);
     }
 }

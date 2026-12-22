@@ -37,6 +37,9 @@ public sealed partial class WebPage : IDisposable
     private DocumentLayout? _layout;
     private DisplayList? _frame;
     private bool _layoutDirty;
+
+    // The version of the styles the layout was made with.
+    private int _laidOutStyles;
     private bool _paintDirty;
     private TimeSpan? _layoutStopped;
 

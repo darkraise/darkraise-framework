@@ -145,12 +145,15 @@ public sealed partial class WebPage
     // debug build.
     private const int LayoutStack = 1024 * 1024;
 
+    private bool IsLayoutStale(Load page) =>
+        _layoutDirty || page.Styles.IsDirty || page.Styles.Version != _laidOutStyles;
+
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
     // whether it did: never again once a layout took too long.
     private bool LayOut(Load page)
     {
         SettleRadios();
-        if (_layoutStopped is not null || !_layoutDirty && !page.Styles.IsDirty)
+        if (_layoutStopped is not null || !IsLayoutStale(page))
             return false;
         // Scripts ask for it from inside their own calls.
         if (IsBusy && !NativeStack.Has(LayoutStack))
@@ -183,6 +186,7 @@ public sealed partial class WebPage
         RestoreScrolling();
         _selection?.Invalidate();
         _layoutDirty = false;
+        _laidOutStyles = page.Styles.Version;
         _paintDirty = true;
         if (spent > _options.Limits.LayoutTimeout)
         {

@@ -133,6 +133,9 @@ public sealed class StyleEngine : IDisposable
             _sheetsDirty = true;
         }
     }
+    // Grows with every restyle: a layout made at an earlier one is out of date, whoever asked for the restyle.
+    internal int Version { get; private set; }
+
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
     internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0);
@@ -354,6 +357,7 @@ public sealed class StyleEngine : IDisposable
             StyleTree(root, styles);
         _styles = styles;
         _dirty.Clear();
+        Version++;
         _allDirty = false;
     }
 
