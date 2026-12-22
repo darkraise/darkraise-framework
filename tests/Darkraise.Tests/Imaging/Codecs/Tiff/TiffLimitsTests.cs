@@ -660,4 +660,44 @@ public sealed class TiffLimitsTests
 
         Assert.True(largest < 1 << 20, $"{largest} bytes were asked for before the refusal.");
     }
+
+    // D14: a JPEG strip or tile is decoded whole, so it holds at most the larger of MaxPixels and 1,048,576 pixels. A
+    // strip never holds more than its page, which CheckImage admitted; a tile can, by reaching past the image. This one
+    // is a whole 1040x1040 gray JPEG on a 16x16 page, a frame as large as the tile, which D9's check accepts, so without
+    // the cap its 1,081,600 bytes of samples would be rented and decoded.
+    [Fact]
+    public void A_JPEG_tile_past_the_segment_pixel_cap_is_refused_before_allocating()
+    {
+        byte[] stream;
+        using (PixelBuffer gray = PixelBuffer.Allocate(1040, 1040, PixelFormat.Gray8))
+        using (var output = new MemoryStream())
+        {
+            new Darkraise.Imaging.Codecs.Jpeg.JpegCodec().Encode(
+                [new EncodeFrame(gray)],
+                output,
+                new EncoderOptions(),
+                CancellationToken.None
+            );
+            stream = output.ToArray();
+        }
+
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(16, 16)).Remove(259).Short(259, 7).Long(322, 1040).Long(323, 1040).Segments([stream], tiles: true);
+        byte[] file = tiff.Build();
+        DecodeLimits limits = DecodeLimits.Default with { MaxPixels = 1 << 20 };
+
+        long largest = 0;
+        AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
+        try
+        {
+            var refused = Assert.Throws<ImageLimitExceededException>(() => TiffMappingTests.Decode(file, limits));
+            Assert.Contains("a JPEG strip or tile is limited to 1048576 pixels", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.True(largest < 1 << 20, $"{largest} bytes were asked for before the refusal.");
+    }
 }
