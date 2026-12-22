@@ -98,7 +98,10 @@ public sealed class KeyboardOptions
     /// <summary>Method for sending text. Default SendInput.</summary>
     public TextSendMethod TextSendMethod { get; set; } = TextSendMethod.SendInput;
 
-    /// <summary>Whether to restore clipboard after paste operations. Default true.</summary>
+    /// <summary>
+    /// Whether <see cref="Input.Clipboard.Copy"/> and <see cref="Input.Clipboard.Paste"/> put the text back that was on the
+    /// clipboard before. Default true.
+    /// </summary>
     public bool RestoreClipboard { get; set; } = true;
 }
 

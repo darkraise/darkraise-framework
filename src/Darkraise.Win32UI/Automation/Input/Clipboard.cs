@@ -13,7 +13,8 @@ public static class Clipboard
     // Lazy-initialized registered format ID for the "HTML Format" clipboard type.
     static uint _cfHtml;
 
-    static CancellationTokenSource? _restoreCts;
+    static readonly object _restoreLock = new();
+    static PendingRestore? _pendingRestore;
 
     /// <summary>Gets or sets the clipboard text.</summary>
     public static string Text
@@ -75,14 +76,22 @@ public static class Clipboard
     public static bool Clear() => SetBlocks([]);
 
     /// <summary>
-    /// Sends Ctrl+C (or Ctrl+X) and returns the clipboard text, for which it waits up to a second.
+    /// Sends Ctrl+C (or Ctrl+X) and returns the text that arrives on the clipboard, for which it waits up to a second; an
+    /// empty string when none does.
     /// </summary>
+    /// <remarks>
+    /// With <see cref="KeyboardOptions.RestoreClipboard"/>, the text from before comes back 200 ms after the call. A
+    /// <see cref="Copy"/> or <see cref="Paste"/> before that takes the restore over, so after several in a row the text from
+    /// before the first comes back; anything else this class puts on the clipboard before that stays there.
+    /// </remarks>
     public static string Copy(bool cut = false)
     {
         // Before the clipboard is touched: refused keys would leave it cleared, and the saved text would never return.
         InputSink.ThrowIfRefused();
         var opts = AutomationSettings.Keyboard;
-        string? saved = opts.RestoreClipboard ? GetText() : null;
+        // Left pending, the restore of an earlier call would pass for the copied text.
+        var pending = TakePendingRestore();
+        string? saved = opts.RestoreClipboard ? pending ?? TextToRestore() : null;
 
         Clear();
         // Read after Clear, which changes the number itself.
@@ -90,8 +99,7 @@ public static class Clipboard
         try
         {
             Keyboard.SendKeyCombo(ModifierKeys.Ctrl, cut ? KeyCode.X : KeyCode.C);
-            WaitForClipboardChange(sequenceBefore);
-            return GetText();
+            return WaitForCopiedText(sequenceBefore);
         }
         finally
         {
@@ -110,10 +118,15 @@ public static class Clipboard
     {
         InputSink.ThrowIfRefused();
         var opts = AutomationSettings.Keyboard;
-        string? saved = opts.RestoreClipboard ? GetText() : null;
+        var pending = TakePendingRestore();
+        string? saved = opts.RestoreClipboard ? pending ?? TextToRestore() : null;
 
         if (!SetText(text))
+        {
+            if (pending is not null)
+                DeferRestore(pending);
             return;
+        }
 
         try
         {
@@ -136,43 +149,67 @@ public static class Clipboard
     private const int ClipboardPollMs = 5;
 
     /// <summary>
-    /// Waits until the OS reports a new clipboard sequence number, meaning the copy actually
-    /// landed. A fixed sleep either wasted time on a fast machine or read a stale clipboard on
-    /// a slow one.
+    /// Waits until the clipboard has changed and holds text, and returns it; an empty string when the time runs out. The
+    /// change alone is not enough: an application empties the clipboard before it writes, and to read in between could keep
+    /// it out. Neither check opens the clipboard, so both leave the writer alone.
     /// </summary>
-    private static void WaitForClipboardChange(uint sequenceBefore)
+    private static string WaitForCopiedText(uint sequenceBefore)
     {
         var deadline = Environment.TickCount64 + ClipboardWaitTimeoutMs;
 
         while (Environment.TickCount64 < deadline)
         {
-            if (NativeMethods.GetClipboardSequenceNumber() != sequenceBefore)
-                return;
+            if (
+                NativeMethods.GetClipboardSequenceNumber() != sequenceBefore
+                && ContainsText()
+                && TryGetText(out var text)
+                && text is not null
+            )
+                return text;
 
             Thread.Sleep(ClipboardPollMs);
         }
+        return "";
     }
+
+    sealed class PendingRestore(string text)
+    {
+        public string Text => text;
+    }
+
+    const int RestoreDelayMs = 200;
 
     static void DeferRestore(string text)
     {
-        // Cancel any pending restore to avoid interleaving, then dispose the old token source to release OS handles.
-        var oldCts = Interlocked.Exchange(ref _restoreCts, new CancellationTokenSource());
-        oldCts?.Cancel();
-        oldCts?.Dispose();
-        var cts = _restoreCts!;
+        var restore = new PendingRestore(text);
+        lock (_restoreLock)
+            _pendingRestore = restore;
 
-        _ = Task.Run(
-            async () =>
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(RestoreDelayMs);
+            lock (_restoreLock)
             {
-                try
-                {
-                    await Task.Delay(200, cts.Token);
-                    SetText(text);
-                }
-                catch (OperationCanceledException) { }
-            },
-            cts.Token
-        );
+                if (_pendingRestore != restore)
+                    return;
+                _pendingRestore = null;
+                SetText(text);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Calls off the restore that an earlier <see cref="Copy"/> or <see cref="Paste"/> left pending and returns its text,
+    /// or null when there is none. One that is writing already finishes first.
+    /// </summary>
+    static string? TakePendingRestore()
+    {
+        lock (_restoreLock)
+        {
+            var text = _pendingRestore?.Text;
+            _pendingRestore = null;
+            return text;
+        }
     }
 
     /// <summary>Checks if the clipboard contains text.</summary>
@@ -241,7 +278,7 @@ public static class Clipboard
             return false;
         }
 
-        if (!TryOpenClipboard(out var window))
+        if (!OpenToWrite(out var window))
         {
             foreach (nint handle in handles)
                 NativeMethods.GlobalFree(handle);
@@ -530,6 +567,20 @@ public static class Clipboard
         NativeMethods.DestroyWindow(window);
         NativeMethods.CloseClipboard();
     }
+
+    // What the caller writes is newer than the text a pending restore would put over it.
+    static bool OpenToWrite(out nint window)
+    {
+        var pending = TakePendingRestore();
+        if (TryOpenClipboard(out window))
+            return true;
+        if (pending is not null)
+            DeferRestore(pending);
+        return false;
+    }
+
+    // Null for a text that could not be read: an empty one put back would wipe it.
+    static string? TextToRestore() => TryGetText(out var text) ? text ?? "" : null;
 
     static string GetText() => TryGetText(out var text) && text is not null ? text : "";
 

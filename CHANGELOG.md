@@ -1264,7 +1264,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Clipboard.Copy` and `Clipboard.Paste` leave the clipboard alone while `AutomationSettings.RefuseRealInput` is in
   force. They cleared or replaced it before their keys were refused, and never put the old text back.
 - `Clipboard.Copy` waits up to a second for the copied text, as it was meant to. Its own clearing of the clipboard ended
-  the wait at once, so text that arrived a moment later was missed. A copy of nothing now takes that second.
+  the wait at once, so text that arrived a moment later was missed. A copy of nothing, or of something without text, now
+  takes that second and returns an empty string, also when another program kept `Copy` from clearing the old text.
+- `Clipboard.Copy` and `Clipboard.Paste` call off the restore that an earlier one left pending. It came 200 ms later,
+  over the text of the next paste, and passed for the text of the next copy. After several in a row, the text from before
+  the first comes back; anything else `Clipboard` writes meanwhile stays, and an old text that could not be read is no
+  longer replaced with an empty one.
 - `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
   document instead of one tagged with a profile no document may have.
 - `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,
