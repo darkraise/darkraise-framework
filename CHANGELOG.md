@@ -1258,6 +1258,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TextBox` and `Textarea`: setting `IsReadOnly` on a field that is already on screen takes effect. Its native EDIT was
   made read-only only at creation, so the field went on taking what was typed; the clear button now follows at once.
   Setting it to true drops the undo history, since Alt+Backspace could still undo in a locked `TextBox`.
+- `CodeDisplay`: setting `ReadOnly` to true closes the completion list, the quick-fix menu, the rename box and a snippet
+  session; they stayed open, and choosing a quick fix still ran its command. Set back to false, the editor offers the
+  quick fixes at the caret at once, not only after the caret moves.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
   `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.

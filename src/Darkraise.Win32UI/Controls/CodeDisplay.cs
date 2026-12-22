@@ -757,9 +757,30 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     /// <summary>
     /// When true (the default) the control is a read-only viewer. Set to false to enable editing:
     /// typing, paste/cut, Backspace/Delete, Enter (auto-indent), Tab indentation, line operations,
-    /// comment toggling, and undo/redo.
+    /// comment toggling, and undo/redo. Setting it back to true closes what only an editable editor opens:
+    /// the completion list, the quick-fix menu, the rename box and a snippet session.
     /// </summary>
-    public bool ReadOnly { get; set; } = true;
+    public bool ReadOnly
+    {
+        get => _readOnly;
+        set
+        {
+            if (_readOnly == value)
+                return;
+            _readOnly = value;
+            if (value)
+            {
+                DismissCompletion();
+                DismissCodeActions();
+                CancelRename();
+                EndSnippetSession();
+            }
+            _codeActionsCacheKey = (-1, -1, -1, -1, -1); // a read-only editor gathers none
+            Invalidate();
+        }
+    }
+
+    private bool _readOnly = true;
 
     /// <summary>When editing, insert spaces for Tab/indent (default true); otherwise insert a tab character.</summary>
     public bool IndentWithSpaces { get; set; } = true;
