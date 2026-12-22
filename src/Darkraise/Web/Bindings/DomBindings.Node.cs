@@ -32,6 +32,8 @@ internal sealed partial class DomBindings
     {
         string method = add ? "addEventListener" : "removeEventListener";
         RequireArguments(arguments, 2, method, "EventTarget");
+        if (arguments[1] is { ObjectOrNull: null, IsUndefined: false, IsNull: false })
+            throw JsException.Type($"Failed to execute '{method}' on 'EventTarget': parameter 2 is not of type 'Object'.");
         EventListeners? listeners = Of(realm).ListenersOf(self, add);
         if (listeners is null || arguments[1].ObjectOrNull is not { } callback)
             return JsValue.Undefined;
@@ -207,7 +209,13 @@ internal sealed partial class DomBindings
             _ => 2,
         };
 
-    private static string NodeName(HtmlNode node) => node is HtmlDocumentType doctype ? doctype.Name : node.NodeName;
+    private static string NodeName(HtmlNode node) =>
+        node switch
+        {
+            HtmlDocumentType doctype => doctype.Name,
+            HtmlElement { IsSvg: true } element => DomMarkup.NameOf(element),
+            _ => node.NodeName,
+        };
 
     internal static HtmlNode RootOf(HtmlNode node)
     {
@@ -713,8 +721,8 @@ internal sealed partial class DomBindings
     private void AddElement()
     {
         JsObject p = ElementPrototype;
-        Getter(p, "tagName", static (_, self, _) => ElementThis(self).TagName);
-        Getter(p, "localName", static (_, self, _) => ElementThis(self).LocalName);
+        Getter(p, "tagName", static (_, self, _) => NodeName(ElementThis(self)));
+        Getter(p, "localName", static (_, self, _) => DomMarkup.NameOf(ElementThis(self)));
         Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(ElementThis(self))));
         Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(ElementThis(self))));
         Method(

@@ -58,10 +58,10 @@ internal static class DomMarkup
         switch (node)
         {
             case HtmlElement element:
-                text.Append("<").Append(element.LocalName);
+                text.Append("<").Append(NameOf(element));
                 foreach (HtmlAttribute attribute in element.Attributes)
                 {
-                    text.Append(" ").Append(attribute.Name).Append("=\"");
+                    text.Append(" ").Append(NameOf(element, attribute)).Append("=\"");
                     Escape(text, attribute.Value, quotes: true);
                     text.Append("\"");
                 }
@@ -85,8 +85,15 @@ internal static class DomMarkup
     private static void Close(Builder text, HtmlNode node)
     {
         if (node is HtmlElement element)
-            text.Append("</").Append(element.LocalName).Append(">");
+            text.Append("</").Append(NameOf(element)).Append(">");
     }
+
+    // An element's own spelling of its name and of an attribute's: SVG has some in mixed case.
+    internal static string NameOf(HtmlElement element) =>
+        element.IsSvg ? InlineSvg.ElementName(element.LocalName) : element.LocalName;
+
+    internal static string NameOf(HtmlElement element, HtmlAttribute attribute) =>
+        element.IsSvg ? InlineSvg.AttributeName(attribute.Name) : attribute.Name;
 
     private static bool IsVoid(string name) =>
         name

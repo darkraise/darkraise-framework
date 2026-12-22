@@ -55,7 +55,7 @@ internal static class Positioning
             if (child.IsOutOfFlow)
                 Place(child, x, y, frame, context);
             else if (child.Position == "relative")
-                Shift(child, Offset(child.Style, box), null);
+                Shift(child, Offset(child, box), null);
             Walk(child, x, y, frame, context);
         }
     }
@@ -82,7 +82,7 @@ internal static class Positioning
             if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
                 continue;
             if (box.Position == "relative")
-                Shift(box, Offset(box.Style, container), moved);
+                Shift(box, Offset(box, container), moved);
             if (box.Kind == BoxKind.Inline)
             {
                 Frame inner =
@@ -102,12 +102,16 @@ internal static class Positioning
 
     // A relatively positioned box's offset (CSS 2.1 §9.4.3): left wins over right, top over bottom; percentages of
     // the containing block, top and bottom only when its height is definite.
-    private static (float Dx, float Dy) Offset(ComputedStyle style, LayoutBox container)
+    private static (float Dx, float Dy) Offset(LayoutBox box, LayoutBox container)
     {
+        ComputedStyle style = box.Style;
         float width = container.ContentWidth;
         float? height = container.DefiniteHeight;
-        float dx = style.Inset(3, width) ?? -(style.Inset(1, width) ?? 0);
-        float dy = style.Inset(0, height) ?? -(style.Inset(2, height) ?? 0);
+        float? right = style.Inset(1, width);
+        float? bottom = style.Inset(2, height);
+        float dx = style.Inset(3, width) ?? -(right ?? 0);
+        float dy = style.Inset(0, height) ?? -(bottom ?? 0);
+        box.Insets = new BoxEdges(dy, right ?? -dx, bottom ?? -dy, dx);
         return (dx, dy);
     }
 
@@ -292,6 +296,12 @@ internal static class Positioning
         top ??= cbHeight - bottom!.Value - marginTop.Value - marginBottom.Value - outerHeight;
 
         box.Margin = new BoxEdges(marginTop.Value, marginRight.Value, marginBottom.Value, marginLeft.Value);
+        box.Insets = new BoxEdges(
+            top.Value,
+            right ?? cbWidth - left.Value - marginLeft.Value - box.Width - marginRight.Value,
+            bottom ?? cbHeight - top.Value - marginTop.Value - outerHeight - marginBottom.Value,
+            left.Value
+        );
         box.X = rect.X + left.Value + marginLeft.Value - flowX;
         box.Y = rect.Y + top.Value + marginTop.Value - flowY;
     }

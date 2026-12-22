@@ -14,6 +14,10 @@ public sealed partial class ElementMemberTests
         "true,true,true,false,false"
     )]
     [InlineData(
+        "[m.toggleAttribute('hidden', undefined), m.toggleAttribute('hidden', undefined), m.toggleAttribute('hidden', null)].join()",
+        "true,false,false"
+    )]
+    [InlineData(
         "m.setAttribute('', 'x')",
         "!InvalidCharacterError: Failed to execute 'setAttribute' on 'Element': '' is not a valid attribute name."
     )]
@@ -124,6 +128,38 @@ public sealed partial class ElementMemberTests
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(expected, ElementPages.Answer(page, source));
+    }
+
+    // Chrome 150's answers for the same page.
+    [Theory]
+    [InlineData(
+        "d.innerHTML",
+        "<svg viewBox=\"0 0 1 1\"><title>t</title><linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\"></linearGradient><foreignObject><p>q</p></foreignObject></svg><p id=\"h\" viewbox=\"1\"></p>"
+    )]
+    [InlineData(
+        "[g.tagName, g.nodeName, g.localName, g.getAttributeNames()].join()",
+        "linearGradient,linearGradient,linearGradient,id,gradientUnits"
+    )]
+    [InlineData(
+        "[g.parentNode.tagName, d.querySelector('p').tagName, d.querySelector('title').tagName, h.tagName].join()",
+        "svg,P,title,P"
+    )]
+    [InlineData(
+        "(g.remove(), g.tagName + g.outerHTML)",
+        "linearGradient<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\"></linearGradient>"
+    )]
+    [InlineData(
+        "[g.cloneNode().tagName, document.createElement('linearGradient').tagName].join()",
+        "linearGradient,LINEARGRADIENT"
+    )]
+    [InlineData("(g.innerHTML = '<stop/>', g.firstChild.tagName + g.getAttribute('gradientUnits'))", "stopuserSpaceOnUse")]
+    public void Svg_elements_keep_their_names(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=d><svg viewBox='0 0 1 1'><title>t</title><linearGradient id=g gradientUnits=userSpaceOnUse></linearGradient><foreignObject><p>q</p></foreignObject></svg><p id=h viewBox=1></p></div>",
+            "var g = document.getElementById('g');"
+        );
         Assert.Equal(expected, ElementPages.Answer(page, source));
     }
 }

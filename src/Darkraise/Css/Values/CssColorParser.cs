@@ -59,11 +59,11 @@ internal static class CssColorParser
     private static CssColorValue? Named(string name)
     {
         if (name.Equals("transparent", StringComparison.OrdinalIgnoreCase))
-            return CssAbsoluteColor.Transparent;
+            return new CssAbsoluteColor(CssColor.Transparent) { Name = "transparent" };
         if (name.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
             return CssCurrentColor.Instance;
         if (CssNamedColors.TryGet(name, out CssColor color))
-            return new CssAbsoluteColor(color);
+            return new CssAbsoluteColor(color) { Name = CssValueReader.Lower(name) };
         return CssSystemColor.ByName.GetValueOrDefault(name);
     }
 

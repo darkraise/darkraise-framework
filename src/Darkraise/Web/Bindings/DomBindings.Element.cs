@@ -287,7 +287,7 @@ internal sealed partial class DomBindings
                 Heap.Step(element.AttributeCount);
                 var names = new JsArray(realm.ArrayPrototype);
                 foreach (HtmlAttribute attribute in element.Attributes)
-                    names.Append(attribute.Name);
+                    names.Append(DomMarkup.NameOf(element, attribute));
                 return names.AsValue();
             }
         );
@@ -325,7 +325,8 @@ internal sealed partial class DomBindings
                 HtmlElement element = ElementThis(self);
                 RequireArguments(arguments, 1, "toggleAttribute", "Element");
                 string name = Of(realm).AttributeName(Text(realm, arguments[0]), "toggleAttribute");
-                bool value = arguments.Length > 1 ? Operations.ToBoolean(arguments[1]) : !element.HasAttribute(name);
+                JsValue force = Argument(arguments, 1);
+                bool value = force.IsUndefined ? !element.HasAttribute(name) : Operations.ToBoolean(force);
                 SetFlag(element, name, value);
                 return value;
             }

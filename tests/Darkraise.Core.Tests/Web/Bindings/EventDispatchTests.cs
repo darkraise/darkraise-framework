@@ -37,6 +37,28 @@ public sealed class EventDispatchTests
         "on(d, 'o', () => out.push('once'), { once: true }); d.dispatchEvent(new Event('o')); d.dispatchEvent(new Event('o'))",
         "once"
     )]
+    [InlineData(
+        "out.push(new Event('x', { composed: true }).composed, new Event('x').composed, new Event('x', null).bubbles, Event.AT_TARGET, new Event('x').BUBBLING_PHASE, Object.keys(Event).join(' '))",
+        "true,false,false,2,3,NONE CAPTURING_PHASE AT_TARGET BUBBLING_PHASE"
+    )]
+    // A handler set again after null is the newest listener; one replaced keeps its place.
+    [InlineData(
+        "const f = n => () => out.push(n); k.onclick = f('a'); on(k, 'click', f('b')); k.onclick = null; k.onclick = f('c'); k.click(); k.onclick = f('d'); k.click()",
+        "b,c,b,d"
+    )]
+    [InlineData(
+        "on(k, 'click', () => { k.onclick = null; k.onclick = () => out.push('new'); }, { once: true }); k.onclick = () => out.push('old'); k.click(); out.push('|'); k.click()",
+        "|,new"
+    )]
+    // Targets a script makes.
+    [InlineData(
+        "const t = new EventTarget(); on(t, 'a', function (e) { e.preventDefault(); out.push(this === t, e.target === t, e.eventPhase, e.composedPath()[0] === t, e.composedPath().length); }); out.push(t.dispatchEvent(new Event('a', { cancelable: true })), String(t))",
+        "true,true,2,true,1,false,[object EventTarget]"
+    )]
+    [InlineData(
+        "class S extends EventTarget { constructor() { super(); this.n = 1; } hit() { return this.dispatchEvent(new CustomEvent('h', { detail: 3 })); } } const s = new S(); on(s, 'h', e => out.push(e.detail)); s.hit(); out.push(s instanceof S, s instanceof EventTarget, s.n)",
+        "3,true,true,1"
+    )]
     // A listener taken out while the event is at its target does not run; one put in waits for the next event.
     [InlineData(
         "const h = () => out.push('h'); on(d, 'r', () => { d.removeEventListener('r', h); out.push('g'); on(d, 'r', () => out.push('late')); }); on(d, 'r', h); d.dispatchEvent(new Event('r'))",
@@ -103,6 +125,18 @@ public sealed class EventDispatchTests
     [InlineData(
         "Event('x')",
         "TypeError: Failed to construct 'Event': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
+    )]
+    [InlineData(
+        "new CustomEvent('x', 5)",
+        "TypeError: Failed to construct 'CustomEvent': The provided value is not of type 'CustomEventInit'."
+    )]
+    [InlineData(
+        "$('d').addEventListener('x', 'f')",
+        "TypeError: Failed to execute 'addEventListener' on 'EventTarget': parameter 2 is not of type 'Object'."
+    )]
+    [InlineData(
+        "EventTarget()",
+        "TypeError: Failed to construct 'EventTarget': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
     )]
     [InlineData("Object.create(Event.prototype).type", "TypeError: Illegal invocation")]
     [InlineData(

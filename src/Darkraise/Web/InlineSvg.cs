@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 using Darkraise.Imaging.Svg;
 using Darkraise.Text.Html.Core;
@@ -96,7 +97,7 @@ internal static class InlineSvg
             }
             if (!IsName(element.LocalName))
                 continue;
-            string name = ElementNames.GetValueOrDefault(element.LocalName, element.LocalName);
+            string name = ElementName(element.LocalName);
             builder.Append('<').Append(name);
             WriteAttributes(builder, element, styles, root: false);
             builder.Append('>');
@@ -117,13 +118,17 @@ internal static class InlineSvg
                 || !Writable(name)
             )
                 continue;
-            Attribute(builder, AttributeNames.GetValueOrDefault(name, name), attribute.Value);
+            Attribute(builder, AttributeName(name), attribute.Value);
         }
         ComputedStyle style = styles.GetComputedStyle(element);
         foreach (CssProperty property in Paint)
             if (!(root && property.Name == "opacity"))
-                Attribute(builder, property.Name, ComputedValueWriter.Write(style, property));
+                Attribute(builder, property.Name, PaintText(style, property));
     }
+
+    // The host's rasterizer is given a paint server's address unquoted.
+    private static string PaintText(ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssUrl url ? $"url({url.Address})" : CssValueWriter.Write(property, style.Get(property), style);
 
     // An attribute XML can hold: a name, unprefixed or in the xlink or xml namespace.
     private static bool Writable(string name)
@@ -175,6 +180,12 @@ internal static class InlineSvg
     }
 
     private static string Number(float value) => Math.Max(0, value).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>SVG's spelling of an element name the parser lowered.</summary>
+    internal static string ElementName(string name) => ElementNames.GetValueOrDefault(name, name);
+
+    /// <summary>SVG's spelling of an attribute name the parser lowered.</summary>
+    internal static string AttributeName(string name) => AttributeNames.GetValueOrDefault(name, name);
 
     private static Dictionary<string, string> Table(string names) =>
         names.Split(' ').ToDictionary(name => name.ToLowerInvariant(), name => name, StringComparer.Ordinal);

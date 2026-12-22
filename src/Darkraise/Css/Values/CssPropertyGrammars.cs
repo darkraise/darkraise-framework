@@ -1,3 +1,5 @@
+using Darkraise.Css.Cascade;
+
 namespace Darkraise.Css.Values;
 
 /// <summary>
@@ -35,7 +37,11 @@ internal static class CssPropertyGrammars
     // A plain number is in user units, which are CSS pixels (SVG 2 §13.5.2).
     internal static readonly Func<CssValueReader, CssValue?> StrokeWidth = r =>
         CssGrammar.LengthPercentage(r, nonNegative: true)
-        ?? (CssGrammar.Number(r, nonNegative: true) is CssNumericLiteral number ? CssNumeric.Px(number.Value) : null);
+        ?? (
+            CssGrammar.Number(r, nonNegative: true) is CssNumericLiteral number
+                ? CssNumeric.Px(number.Value).WithText(CssValueWriter.Specified(number))
+                : null
+        );
 
     internal static readonly Func<CssValueReader, CssValue?> Length = r => CssGrammar.Length(r);
 
@@ -43,8 +49,14 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> NonNegativeNumber = r => CssGrammar.Number(r, nonNegative: true);
 
-    internal static readonly Func<CssValueReader, CssValue?> IntegerValue = r =>
-        CssGrammar.Integer(r) is { } i ? CssNumeric.Number(i) : null;
+    internal static CssValue? IntegerValue(CssValueReader reader)
+    {
+        bool math = reader.Peek is CssFunction;
+        if (CssGrammar.Integer(reader) is not { } integer)
+            return null;
+        CssNumericLiteral number = CssNumeric.Number(integer);
+        return math ? number.WithText(CssValueWriter.Folded(number)) : number;
+    }
 
     private static readonly Func<CssValueReader, CssValue?> DisplayKeyword = Keywords(
         "block inline inline-block flex inline-flex grid inline-grid flow-root table inline-table table-row table-cell "
@@ -394,14 +406,12 @@ internal static class CssPropertyGrammars
         return reader =>
         {
             if (reader.TryKeyword("center"))
-                return CssNumeric.Percent(50);
+                return CssGrammar.Edge("center");
             string? edge = CssGrammar.Keyword(reader, near, far)?.Name;
             CssNumeric? offset = CssGrammar.LengthPercentage(reader);
             if (edge is null)
                 return offset;
-            return offset is null
-                ? CssNumeric.Percent(edge == near ? 0 : 100)
-                : CssGrammar.FromEdge(edge == near ? "left" : "right", offset);
+            return offset is null ? CssGrammar.Edge(edge) : CssGrammar.FromEdge(edge, offset);
         };
     }
 
@@ -843,15 +853,23 @@ internal static class CssPropertyGrammars
         return items.Count == 0 ? length : new CssValueList([length, .. items], CssSeparator.Space);
     }
 
-    internal static readonly Func<CssValueReader, CssValue?> TextDecorationLine = KeywordGroups(
-        [
-            ["underline"],
-            ["overline"],
-            ["line-through"],
-            ["blink"],
-        ],
-        "none"
-    );
+    private static readonly string[] DecorationLines = ["underline", "overline", "line-through", "blink"];
+
+    private static readonly string[][] DecorationLineGroups = [.. DecorationLines.Select(line => new[] { line })];
+
+    // The lines are kept in one order, whichever they are written in.
+    internal static CssValue? TextDecorationLine(CssValueReader reader)
+    {
+        if (reader.TryKeyword("none"))
+            return CssKeyword.None;
+        CssValue? lines = GroupKeywords(reader, DecorationLineGroups);
+        return lines is CssValueList list
+            ? new CssValueList(
+                [.. list.Items.OrderBy(line => Array.IndexOf(DecorationLines, ((CssKeyword)line).Name))],
+                CssSeparator.Space
+            )
+            : lines;
+    }
 
     internal static readonly Func<CssValueReader, CssValue?> TextDecorationStyle = Keywords("solid double dotted dashed wavy");
 

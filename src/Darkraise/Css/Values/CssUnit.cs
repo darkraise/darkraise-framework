@@ -87,6 +87,10 @@ internal static class CssUnits
 
     internal static bool TryParse(string name, out CssUnit unit) => ByName.TryGetValue(name, out unit);
 
+    // Whether a unit was written by its own name, not by another it stands for (dvh for vh).
+    internal static bool IsCommonName(string name, CssUnit unit) =>
+        name.Equals(unit.ToString(), StringComparison.OrdinalIgnoreCase);
+
     internal static CssNumericKind KindOf(CssUnit unit) =>
         unit switch
         {

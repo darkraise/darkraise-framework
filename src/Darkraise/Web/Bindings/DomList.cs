@@ -147,7 +147,7 @@ internal sealed class EventListeners
             _byType.Remove(listener.Type);
     }
 
-    // Sets a handler to a callback or to an attribute's text, in its place when the target has one; neither removes it.
+    // Sets a handler to a callback or to an attribute's text, in its place when the target has one; neither empties it.
     public void SetHandler(string type, JsObject? callback, string? source, HtmlElement? element)
     {
         EventListener? handler = Handler(type);
@@ -157,6 +157,12 @@ internal sealed class EventListeners
             if (handler is not null)
                 (handler.Callback, handler.Source) = (null, null);
             return;
+        }
+        if (handler is { Callback: null, Source: null })
+        {
+            // An empty one hears nothing: set again, it is the newest listener.
+            Remove(handler);
+            handler = null;
         }
         if (handler is null)
             Add(handler = new EventListener(type, null, false, false, false) { IsHandler = true });
@@ -184,6 +190,24 @@ internal sealed class EventListeners
             foreach (EventListener listener in listeners)
                 tracer.Visit(listener.Callback);
         }
+    }
+}
+
+/// <summary>
+/// An event target that is neither a node nor the window: a media query list, or what <c>new EventTarget()</c> makes.
+/// </summary>
+internal class ListenerTarget : JsObject
+{
+    public ListenerTarget(JsObject prototype)
+        : base(prototype) => Heap.Allocate(EventListener.Bytes);
+
+    public EventListeners Listeners { get; } = new();
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Add(EventListener.Bytes);
+        Listeners.Trace(tracer);
     }
 }
 

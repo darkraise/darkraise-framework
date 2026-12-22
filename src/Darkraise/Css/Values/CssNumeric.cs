@@ -27,6 +27,16 @@ internal abstract class CssNumeric : CssValue
 
     internal CssNumericKind Kind { get; }
 
+    /// <summary>What the author wrote for a specified value whose own form says another thing: 12pt, center, calc(3px).</summary>
+    internal string? Written { get; private set; }
+
+    internal CssNumeric WithText(string text)
+    {
+        var copy = (CssNumeric)MemberwiseClone();
+        copy.Written = text;
+        return copy;
+    }
+
     internal static CssNumericLiteral Zero { get; } = new(0, CssUnit.Px);
 
     internal static CssNumericLiteral Percent(double value) => new(value, CssUnit.Percent);
