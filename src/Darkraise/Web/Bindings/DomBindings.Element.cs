@@ -332,6 +332,7 @@ internal sealed partial class DomBindings
                 return value;
             }
         );
+        AddNamespacedAttributes(p);
     }
 
     internal static readonly SearchValues<char> NotInAttributeNames = SearchValues.Create(" \t\n\f\r\0/=>");

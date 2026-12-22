@@ -178,7 +178,10 @@ as Chrome does, values normalized and shorthands put together again where their 
 outside the subset is reported. Logical properties are written as the physical ones they set. `getComputedStyle` gives
 shorthands too, and the used value of `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's
 tracks, `transform` (a matrix) and `transform-origin` where the element has a box. An element of an inline `svg` keeps
-SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup.
+SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup. `createElementNS` makes elements
+of the HTML and SVG namespaces, so a script can build an `svg` node by node, and it is drawn again after each change; an
+element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
+with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
 
 Members for fields and lists:
 

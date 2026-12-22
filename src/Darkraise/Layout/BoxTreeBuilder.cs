@@ -115,8 +115,9 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, IReadOnlyList<HtmlEleme
             return;
         string display = style.Keyword(BoxStyles.Display);
         string name = element.LocalName;
-        // Chrome's user agent sheet hides an audio element without controls, !important.
-        if (display == "none" || (name == "audio" && !element.HasAttribute("controls")))
+        // Chrome's user agent sheet hides an audio element without controls, !important. Nothing draws an element of
+        // another language than HTML and SVG.
+        if (display == "none" || name == "audio" && !element.HasAttribute("controls") || element.Foreign is not null)
             return;
         if (topLayer is not null && topLayer.Contains(element))
         {

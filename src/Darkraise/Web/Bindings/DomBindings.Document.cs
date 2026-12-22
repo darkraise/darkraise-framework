@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Svg;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
@@ -95,15 +96,26 @@ internal sealed partial class DomBindings
                             "Document",
                             $"The tag name provided ('{name}') is not a valid name."
                         );
-                HtmlElement element = document.CreateElement(AsciiLower(name));
-                Heap.Allocate(SizeOf(element));
-                JsValue wrapped = Of(realm).Wrap(element);
-                if (element.LocalName == "script")
-                {
-                    DomNode script = This(wrapped);
-                    script.IsUnstarted = script.ForcesAsync = true;
-                }
-                return wrapped;
+                return Of(realm).Made(document.CreateElement(AsciiLower(name)));
+            }
+        );
+        Method(
+            p,
+            "createElementNS",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                RequireArguments(arguments, 2, "createElementNS", "Document");
+                string? space = NamespaceArgument(realm, arguments[0]);
+                (string? prefix, string local) = Of(realm)
+                    .QualifiedName(space, Text(realm, arguments[1]), "createElementNS", "Document");
+                HtmlElement element = space is HtmlNamespace or SvgDocument.Namespace
+                    ? document.CreateElement(local)
+                    : HtmlElement.InNamespace(new ForeignName(space, prefix is null ? local : $"{prefix}:{local}"));
+                element.SetOwnerDocument(document);
+                element.IsSvg = space == SvgDocument.Namespace;
+                return Of(realm).Made(element);
             }
         );
         Method(
@@ -157,6 +169,19 @@ internal sealed partial class DomBindings
         );
     }
 
+    // A script element that a script makes runs once it is in the document.
+    private JsValue Made(HtmlElement element)
+    {
+        Heap.Allocate(SizeOf(element));
+        JsValue wrapped = Wrap(element);
+        if (element is { LocalName: "script", IsSvg: false })
+        {
+            DomNode script = This(wrapped);
+            script.IsUnstarted = script.ForcesAsync = true;
+        }
+        return wrapped;
+    }
+
     // The html element's first child of these names: read often, so not looked for in the whole document.
     private static HtmlElement? HeadOf(HtmlDocument document) => RootChild(document, "head", "head");
 
@@ -176,7 +201,7 @@ internal sealed partial class DomBindings
     }
 
     private static HtmlElement? TitleOf(HtmlDocument document) =>
-        Elements(document).FirstOrDefault(element => element.LocalName == "title");
+        Elements(document).FirstOrDefault(element => element is { LocalName: "title", IsSvg: false });
 
     // The first title element's text, its ASCII whitespace stripped and collapsed.
     private static string Title(HtmlDocument document)

@@ -186,6 +186,7 @@ internal sealed partial class DomBindings
     private JsObject PrototypeOf(HtmlNode node) =>
         node switch
         {
+            HtmlElement { Foreign: not null } => ElementPrototype,
             HtmlElement element => _elementPrototypes.GetValueOrDefault(element.LocalName, HtmlElementPrototype),
             HtmlTextNode => TextPrototype,
             HtmlComment => CommentPrototype,

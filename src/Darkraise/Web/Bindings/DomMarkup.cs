@@ -90,7 +90,7 @@ internal static class DomMarkup
 
     // An element's own spelling of its name and of an attribute's: SVG has some in mixed case.
     internal static string NameOf(HtmlElement element) =>
-        element.IsSvg ? InlineSvg.ElementName(element.LocalName) : element.LocalName;
+        element.IsSvg ? InlineSvg.ElementName(element.LocalName) : element.Foreign?.QualifiedName ?? element.LocalName;
 
     internal static string NameOf(HtmlElement element, HtmlAttribute attribute) =>
         element.IsSvg ? InlineSvg.AttributeName(attribute.Name) : attribute.Name;

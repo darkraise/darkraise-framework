@@ -229,7 +229,7 @@ internal sealed partial class DomBindings
         node switch
         {
             HtmlDocumentType doctype => doctype.Name,
-            HtmlElement { IsSvg: true } element => DomMarkup.NameOf(element),
+            HtmlElement { IsSvg: true } or HtmlElement { Foreign: not null } => DomMarkup.NameOf((HtmlElement)node),
             _ => node.NodeName,
         };
 
@@ -767,7 +767,9 @@ internal sealed partial class DomBindings
     {
         JsObject p = ElementPrototype;
         Getter(p, "tagName", static (_, self, _) => NodeName(ElementThis(self)));
-        Getter(p, "localName", static (_, self, _) => DomMarkup.NameOf(ElementThis(self)));
+        Getter(p, "localName", static (_, self, _) => LocalNameOf(ElementThis(self)));
+        Getter(p, "prefix", static (_, self, _) => PrefixOf(ElementThis(self)) is { } prefix ? prefix : JsValue.Null);
+        Getter(p, "namespaceURI", static (_, self, _) => NamespaceOf(ElementThis(self)) is { } name ? name : JsValue.Null);
         Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(ElementThis(self))));
         Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(ElementThis(self))));
         Method(

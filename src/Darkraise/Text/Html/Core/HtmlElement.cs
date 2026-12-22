@@ -25,6 +25,9 @@ public class HtmlElement : HtmlNode
     /// <summary>Whether the parser made it in an <c>svg</c> element's content (or for one), not as an HTML element.</summary>
     internal bool IsSvg { get; set; }
 
+    /// <summary>The namespace and name of an element that is neither HTML's nor SVG's, or null.</summary>
+    internal ForeignName? Foreign { get; private init; }
+
     /// <summary>The web runtime's own marks on this element; the DOM never reads them and a clone has none.</summary>
     internal byte RuntimeFlags;
 
@@ -392,6 +395,12 @@ public class HtmlElement : HtmlNode
         TagName = tagName.ToUpperInvariant();
     }
 
+    /// <summary>
+    /// An element of another namespace than HTML's and SVG's. Its <see cref="LocalName"/> is no name an HTML element can
+    /// have, so that nothing takes it for one.
+    /// </summary>
+    internal static HtmlElement InNamespace(ForeignName name) => new("|" + name.QualifiedName) { Foreign = name };
+
     // -------------------------------------------------------------------------
     // Cloning
     // -------------------------------------------------------------------------
@@ -450,7 +459,7 @@ public class HtmlElement : HtmlNode
 
     private HtmlElement CloneShallow()
     {
-        var clone = new HtmlElement(LocalName) { IsSvg = IsSvg };
+        var clone = Foreign is null ? new HtmlElement(LocalName) { IsSvg = IsSvg } : InNamespace(Foreign);
         foreach (var attr in _attributes.Values)
         {
             clone.SetAttribute(attr.Name, attr.Value);
@@ -470,3 +479,6 @@ public class HtmlElement : HtmlNode
     /// </remarks>
     public override string ToString() => HtmlWriter.OuterMarkup(this, escapeRefusedRawText: true);
 }
+
+/// <summary>The name of an element outside HTML and SVG: its namespace, null for none, and its name with its prefix.</summary>
+internal sealed record ForeignName(string? Namespace, string QualifiedName);
