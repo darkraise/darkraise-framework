@@ -470,6 +470,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new OcrText(text) { Exact = true }` compares as before. A text that is empty throws an `ArgumentException`.
 - `OcrFinder.Recognize` takes a `CancellationToken`, and its scale is 0 by default (was 2). `Wait` does not read a picture
   again that did not change.
+- `AutomationDialog.ShowInput` throws a `Win32Exception` with Windows' reason when the dialog, or a control in it, could
+  not be created. It used to return null, which reads as Cancel, or to show a dialog without its text box. A dialog that
+  cannot be made cancellable throws the same exception instead of an `InvalidOperationException`.
 - `DetachedProcess.Start` and `StartTracked`: the message of a failed start ends with Windows' reason, such as
   `Access is denied.`, so a missing program, a missing working directory and a program that needs elevation read
   differently.

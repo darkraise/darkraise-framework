@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
@@ -103,22 +104,9 @@ public static class AutomationDialog
     /// This implementation creates a minimal Win32 dialog window on a dedicated
     /// STA thread using CreateWindowExW so that it works without WinForms or WPF.
     /// </remarks>
-    public static string? ShowInput(string prompt, string? title = null, string? defaultValue = null)
-    {
-        ArgumentNullException.ThrowIfNull(prompt);
-
-        // Run the dialog on a dedicated STA thread; cross-thread result is communicated
-        // via a captured variable.
-        string? result = null;
-        var thread = new Thread(() =>
-        {
-            result = InputDialogHelper.Show(prompt, title ?? "Input", defaultValue ?? "", CancellationToken.None);
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        return result;
-    }
+    /// <exception cref="Win32Exception">The dialog could not be created; the message ends with Windows' reason.</exception>
+    public static string? ShowInput(string prompt, string? title = null, string? defaultValue = null) =>
+        ShowInput(prompt, title, defaultValue, CancellationToken.None);
 
     /// <summary>
     /// Shows a simple input prompt and returns the text entered by the user, or <see langword="null"/> if the user
@@ -132,6 +120,7 @@ public static class AutomationDialog
     /// <exception cref="OperationCanceledException">
     /// The token was cancelled, before the dialog was shown or while it was open.
     /// </exception>
+    /// <exception cref="Win32Exception">The dialog could not be created; the message ends with Windows' reason.</exception>
     public static string? ShowInput(string prompt, string? title, string? defaultValue, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(prompt);
@@ -563,7 +552,6 @@ public enum DialogResult
     Ignore,
 }
 
-/// <summary>Specifies which buttons are shown in a message dialog.</summary>
 /// <summary>
 /// Button sets for the native MessageBox, converted to MB_* flags by <c>ToMbButtons</c>.
 /// <para>Not to be confused with <c>Darkraise.Dialogs.DialogButtons</c>, the themed-dialog preset.

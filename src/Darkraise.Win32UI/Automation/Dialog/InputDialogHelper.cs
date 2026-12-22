@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
 
@@ -79,6 +80,10 @@ internal static class InputDialogHelper
     [ThreadStatic]
     static string? _defaultText;
 
+    // Windows' reason when a control could not be created, which can be 0; null when all of them were.
+    [ThreadStatic]
+    static int? _controlError;
+
     // WndProc delegate must stay alive for the lifetime of the window.
     [ThreadStatic]
     static WndProcDelegate? _wndProc;
@@ -94,11 +99,13 @@ internal static class InputDialogHelper
     /// Returns the entered text, or <see langword="null"/> if cancelled.
     /// Once <paramref name="cancellationToken"/> is cancelled the dialog closes as if Cancel were clicked.
     /// </summary>
+    /// <exception cref="Win32Exception">The dialog could not be created; the message ends with Windows' reason.</exception>
     internal static unsafe string? Show(string prompt, string title, string defaultValue, CancellationToken cancellationToken)
     {
         _accepted = false;
         _resultValue = null;
         _defaultText = defaultValue;
+        _controlError = null;
 
         var className = $"DrkInputDlg_{Environment.CurrentManagedThreadId}_{Environment.TickCount64}";
         var hInstance = NativeMethods.GetModuleHandle(null);
@@ -127,7 +134,7 @@ internal static class InputDialogHelper
             atom = NativeMethods.RegisterClassExW(ref wc);
         }
         if (atom == 0)
-            return null;
+            throw NotCreated(Marshal.GetLastPInvokeError());
 
         // Dialog dimensions
         const int dlgW = 400;
@@ -159,13 +166,14 @@ internal static class InputDialogHelper
 
         if (hWnd == nint.Zero)
         {
+            var error = _controlError ?? Marshal.GetLastPInvokeError();
             NativeMethods.UnregisterClassW(className, hInstance);
-            return null;
+            throw NotCreated(error);
         }
 
         // Store the prompt in the STATIC child (created in WM_CREATE via CreateWindowExW).
         // We need to set text after the window is created; do it via SendMessage.
-        NativeMethods.SendMessage(NativeMethods.GetDlgItem(hWnd, ID_PROMPT), WM_SETTEXT, 0, Marshal.StringToHGlobalUni(prompt));
+        NativeMethods.SendMessage(NativeMethods.GetDlgItem(hWnd, ID_PROMPT), WM_SETTEXT, 0, prompt);
 
         NativeMethods.ShowWindow(hWnd, SW_SHOW);
         NativeMethods.UpdateWindow(hWnd);
@@ -189,9 +197,10 @@ internal static class InputDialogHelper
             );
             if (cancelTimer == 0)
             {
+                var error = Marshal.GetLastPInvokeError();
                 NativeMethods.DestroyWindow(hWnd);
                 NativeMethods.UnregisterClassW(className, hInstance);
-                throw new InvalidOperationException("SetTimer failed, so the input dialog could not be made cancellable.");
+                throw NotCreated(error);
             }
         }
 
@@ -211,6 +220,9 @@ internal static class InputDialogHelper
         return _accepted ? _resultValue : null;
     }
 
+    static Win32Exception NotCreated(int error) =>
+        new(error, $"The input dialog could not be created. {new Win32Exception(error).Message}");
+
     // -------------------------------------------------------------------------
     // Window procedure
     // -------------------------------------------------------------------------
@@ -221,7 +233,7 @@ internal static class InputDialogHelper
         {
             case WM_CREATE:
                 CreateChildren(hWnd);
-                return 0;
+                return _controlError is null ? 0 : -1; // -1 makes the CreateWindowExW of the dialog fail.
 
             case WM_COMMAND:
             {
@@ -291,10 +303,8 @@ internal static class InputDialogHelper
         // Approximate client area (dlgW=400, dlgH=160 minus caption/border overhead)
         const int clientW = 384;
 
-        var hInstance = NativeMethods.GetModuleHandle(null);
-
         // Prompt label (STATIC)
-        NativeMethods.CreateWindowExW(
+        CreateControl(
             0,
             "STATIC",
             "",
@@ -304,13 +314,11 @@ internal static class InputDialogHelper
             clientW - margin * 2,
             labelH,
             hWnd,
-            (nint)ID_PROMPT,
-            hInstance,
-            nint.Zero
+            ID_PROMPT
         );
 
         // Edit control
-        var editHwnd = NativeMethods.CreateWindowExW(
+        var editHwnd = CreateControl(
             0x0200 /* WS_EX_CLIENTEDGE */
             ,
             "EDIT",
@@ -321,9 +329,7 @@ internal static class InputDialogHelper
             clientW - margin * 2,
             editH,
             hWnd,
-            (nint)ID_EDIT,
-            hInstance,
-            nint.Zero
+            ID_EDIT
         );
 
         _editHandle = editHwnd;
@@ -331,7 +337,7 @@ internal static class InputDialogHelper
         // Pre-fill default value.
         if (!string.IsNullOrEmpty(_defaultText))
         {
-            NativeMethods.SendMessage(editHwnd, WM_SETTEXT, 0, Marshal.StringToHGlobalUni(_defaultText));
+            NativeMethods.SendMessage(editHwnd, WM_SETTEXT, 0, _defaultText);
             // Select all text so the user can immediately type to replace.
             NativeMethods.SendMessage(editHwnd, EM_SETSEL, 0, -1);
         }
@@ -340,7 +346,7 @@ internal static class InputDialogHelper
 
         // OK button
         var btnTop = margin + labelH + 6 + editH + 12;
-        NativeMethods.CreateWindowExW(
+        CreateControl(
             0,
             "BUTTON",
             "OK",
@@ -350,13 +356,11 @@ internal static class InputDialogHelper
             btnW,
             btnH,
             hWnd,
-            (nint)ID_OK,
-            hInstance,
-            nint.Zero
+            ID_OK
         );
 
         // Cancel button
-        NativeMethods.CreateWindowExW(
+        CreateControl(
             0,
             "BUTTON",
             "Cancel",
@@ -366,9 +370,40 @@ internal static class InputDialogHelper
             btnW,
             btnH,
             hWnd,
-            (nint)ID_CANCEL,
-            hInstance,
-            nint.Zero
+            ID_CANCEL
         );
+    }
+
+    static nint CreateControl(
+        uint exStyle,
+        string className,
+        string text,
+        uint style,
+        int x,
+        int y,
+        int width,
+        int height,
+        nint parent,
+        int id
+    )
+    {
+        var hInstance = NativeMethods.GetModuleHandle(null);
+        var control = NativeMethods.CreateWindowExW(
+            exStyle,
+            className,
+            text,
+            style,
+            x,
+            y,
+            width,
+            height,
+            parent,
+            id,
+            hInstance,
+            0
+        );
+        if (control == 0)
+            _controlError ??= Marshal.GetLastPInvokeError();
+        return control;
     }
 }
