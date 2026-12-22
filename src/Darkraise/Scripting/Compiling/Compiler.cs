@@ -59,6 +59,9 @@ internal sealed partial class Compiler
         public int CompletionRegister = -1;
         public bool NeedsArguments;
 
+        // The parameters that have no value yet at the point being compiled, when a default may read them.
+        public HashSet<Binding>? Unbound;
+
         // Where this function keeps `this`, new.target and, for super(), itself for the arrow functions inside it that
         // capture them.
         public Location? ThisLocation;
@@ -288,7 +291,16 @@ internal sealed partial class Compiler
             EmitStore(f.Locations[selfBinding]);
         }
 
+        if (node.ArgumentsBinding is { } arguments)
+        {
+            f.NeedsArguments = true;
+            Code.Emit(OpCode.CreateArguments, 1);
+            EmitStore(f.Locations[arguments]);
+        }
+
         // Parameters arrive in registers 0 to n - 1; each moves to its binding's place, with its default.
+        if (node.HasParameterExpressions)
+            f.Unbound = [.. node.Scope.Bindings.Where(binding => binding.StartsUnbound)];
         for (int i = 0; i < parameterCount; i++)
         {
             Expression parameter = node.Parameters[i];
@@ -301,7 +313,10 @@ internal sealed partial class Compiler
             var identifier = parameter as Identifier;
             // A register parameter is read where it arrives; an earlier duplicate name (sloppy code) is shadowed.
             if (identifier is not null && defaultValue is null && f.Locations[identifier.Binding!].Kind == LocationKind.Register)
+            {
+                f.Unbound?.Remove(identifier.Binding!);
                 continue;
+            }
             Code.Emit(OpCode.LoadLocal, 1, i);
             if (defaultValue is not null)
                 CompileDefault(defaultValue, identifier?.Name);
@@ -313,13 +328,20 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.CreateRest, 1, parameterCount);
             CompileBinding(node.Rest, initialize: true);
         }
-        if (node.ArgumentsBinding is { } arguments)
-        {
-            f.NeedsArguments = true;
-            Code.Emit(OpCode.CreateArguments, 1);
-            EmitStore(f.Locations[arguments]);
-        }
         EmitScopeEntry(node.Scope);
+        if (node.BodyScope is { } body)
+        {
+            EnterScope(body);
+            // A var of a parameter's name starts with the parameter's value.
+            foreach (Binding binding in body.Bindings)
+            {
+                if (binding.Kind == BindingKind.Var && node.Scope.Find(binding.Name) is { } parameter)
+                {
+                    EmitLoad(f.Locations[parameter], parameter, parameter.Name);
+                    EmitStore(f.Locations[binding]);
+                }
+            }
+        }
 
         if (node.ExpressionBody is not null)
         {
@@ -387,7 +409,7 @@ internal sealed partial class Compiler
     }
 
     private static int Allocate(EnvironmentInfo environment, Binding binding) =>
-        Allocate(environment, binding.IsLexical ? JsValue.Empty : JsValue.Undefined);
+        Allocate(environment, binding.IsLexical || binding.StartsUnbound ? JsValue.Empty : JsValue.Undefined);
 
     private static int Allocate(EnvironmentInfo environment, JsValue initial)
     {
@@ -480,12 +502,12 @@ internal sealed partial class Compiler
 
     private void EmitLoad(Location location, Binding? binding, string name)
     {
-        bool check = binding?.IsLexical == true;
+        bool check = IsChecked(location, binding);
         switch (location.Kind)
         {
             case LocationKind.Register:
                 if (check)
-                    Code.Emit(OpCode.LoadLocalChecked, 1, location.Index, KeyIndex(name));
+                    Code.Emit(OpCode.LoadLocalChecked, 1, RegisterOf(location, binding!), KeyIndex(name));
                 else
                     Code.Emit(OpCode.LoadLocal, 1, location.Index);
                 break;
@@ -500,6 +522,27 @@ internal sealed partial class Compiler
                 Code.Emit(OpCode.LoadGlobal, 1, location.Index);
                 break;
         }
+    }
+
+    // Whether reading or assigning the binding may find it in its dead zone. A parameter in a register is read by its own
+    // function alone, in source order, so the compiler knows; one in an environment is checked at each read.
+    private bool IsChecked(Location location, Binding? binding) =>
+        binding is not null
+        && (
+            binding.IsLexical
+            || binding.StartsUnbound && (location.Kind == LocationKind.Environment || _f.Unbound?.Contains(binding) == true)
+        );
+
+    // An unbound parameter's register holds the argument, so an empty one stands in for it.
+    private int RegisterOf(Location location, Binding binding)
+    {
+        if (_f.Unbound?.Contains(binding) != true)
+            return location.Index;
+        int empty = _f.TakeRegister();
+        Code.Emit(OpCode.PushEmpty, 1);
+        Code.Emit(OpCode.StoreLocal, -1, empty);
+        _f.ReleaseRegister(empty);
+        return empty;
     }
 
     private void EmitStore(Location location) => EmitStore(location, initialize: true, null);
@@ -526,12 +569,14 @@ internal sealed partial class Compiler
                 return;
             }
         }
-        bool check = !initialize && binding?.IsLexical == true;
+        bool check = !initialize && IsChecked(location, binding);
+        if (initialize && binding is not null)
+            _f.Unbound?.Remove(binding);
         switch (location.Kind)
         {
             case LocationKind.Register:
                 if (check)
-                    Code.Emit(OpCode.StoreLocalChecked, -1, location.Index, KeyIndex(binding!.Name));
+                    Code.Emit(OpCode.StoreLocalChecked, -1, RegisterOf(location, binding!), KeyIndex(binding!.Name));
                 else
                     Code.Emit(OpCode.StoreLocal, -1, location.Index);
                 break;

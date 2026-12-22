@@ -124,9 +124,19 @@ internal sealed class ScopeResolver
         foreach (Expression parameter in function.Parameters)
             Visit(parameter);
         Visit(function.Rest);
+        if (!function.IsArrow && (function.BodyScope ?? function.Scope).Find("arguments") is { Kind: BindingKind.Var } declared)
+            // `var arguments` starts as the arguments object.
+            function.ArgumentsBinding ??=
+                function.BodyScope is null ? declared
+                : function.Scope.Find("arguments") is null ? function.Scope.Add("arguments", BindingKind.Arguments)
+                : null;
+        if (function.BodyScope is not null)
+            Push(function.BodyScope);
         if (function.Body is not null)
             VisitAll(function.Body.Body);
         Visit(function.ExpressionBody);
+        if (function.BodyScope is not null)
+            Pop();
         Pop();
         _functions.RemoveAt(_functions.Count - 1);
         if (function.NameScope is not null)

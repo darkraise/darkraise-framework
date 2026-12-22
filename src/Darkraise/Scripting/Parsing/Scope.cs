@@ -7,6 +7,10 @@ internal enum ScopeKind
     Program,
     Function,
 
+    // The body of a function whose parameters contain expressions, which see the parameters but not what the body
+    // declares.
+    FunctionBody,
+
     // A named function expression's own name.
     FunctionName,
     Block,
@@ -53,6 +57,9 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
         Kind is BindingKind.Let or BindingKind.Const or BindingKind.Class or BindingKind.ClassName
         || (Kind == BindingKind.Function && Scope.Kind is ScopeKind.Block or ScopeKind.Catch);
 
+    // A parameter that another parameter's default may read before it has its value.
+    public bool StartsUnbound { get; init; }
+
     public override string ToString() => $"{Kind} {Name}";
 }
 
@@ -87,7 +94,7 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
     // A catch scope whose parameter is a plain identifier, which a var of the same name may pass (Annex B).
     public bool SimpleCatchParameter { get; set; }
 
-    public bool IsVarScope => Kind is ScopeKind.Program or ScopeKind.Function;
+    public bool IsVarScope => Kind is ScopeKind.Program or ScopeKind.Function or ScopeKind.FunctionBody;
 
     public Binding? Find(string name) => _lookup.GetValueOrDefault(name);
 
@@ -95,10 +102,10 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
 
     public void AddVarName(string name) => (_varNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
 
-    public Binding Add(string name, BindingKind kind)
+    public Binding Add(string name, BindingKind kind, bool startsUnbound = false)
     {
         Heap.Allocate(BindingBytes);
-        var binding = new Binding(name, kind, this);
+        var binding = new Binding(name, kind, this) { StartsUnbound = startsUnbound };
         _lookup.Add(name, binding);
         Bindings.Add(binding);
         return binding;

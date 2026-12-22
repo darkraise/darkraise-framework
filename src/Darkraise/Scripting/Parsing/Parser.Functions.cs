@@ -138,10 +138,12 @@ internal sealed partial class Parser
             function.HasSimpleParameters = false;
             CollectNames(function.Rest, names);
         }
+        function.HasParameterExpressions =
+            function.Parameters.Exists(HasExpressions) || function.Rest is not null && HasExpressions(function.Rest);
         foreach (Identifier name in names)
         {
             if (function.Scope.Find(name.Name) is null)
-                function.Scope.Add(name.Name, BindingKind.Parameter);
+                function.Scope.Add(name.Name, BindingKind.Parameter, startsUnbound: function.HasParameterExpressions);
             else if (strictDuplicates || _function.Strict || !function.HasSimpleParameters)
                 throw Error("Duplicate parameter name not allowed in this context", name);
         }
@@ -151,8 +153,11 @@ internal sealed partial class Parser
     {
         Token start = _token;
         Expect(TokenKind.LeftBrace);
+        Scope? scope = function.HasParameterExpressions ? PushScope(ScopeKind.FunctionBody) : null;
         List<Statement> body = [];
         ParseDirectivesAndBody(body, TokenKind.RightBrace, onStrict: directive => OnFunctionStrict(function, directive));
+        if (scope is { Bindings.Count: > 0 })
+            function.BodyScope = scope;
         Next();
         function.Body = Finish(new BlockStatement(body, null), start);
     }

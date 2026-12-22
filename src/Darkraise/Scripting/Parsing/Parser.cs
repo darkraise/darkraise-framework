@@ -346,7 +346,7 @@ internal sealed partial class Parser
                 throw Error($"Identifier '{name}' has already been declared", at);
             return existing;
         }
-        if (_scope.HasVarName(name))
+        if (_scope.HasVarName(name) || _scope.Kind == ScopeKind.FunctionBody && _scope.Parent!.Find(name) is not null)
             throw Error($"Identifier '{name}' has already been declared", at);
         return _scope.Add(name, kind);
     }
@@ -382,6 +382,16 @@ internal sealed partial class Parser
                 break;
         }
     }
+
+    private static bool HasExpressions(Expression pattern) =>
+        pattern switch
+        {
+            AssignmentPattern => true,
+            ArrayPattern array => array.Elements.Exists(e => e is not null && HasExpressions(e))
+                || array.Rest is not null && HasExpressions(array.Rest),
+            ObjectPattern obj => obj.Properties.Exists(p => p.Computed || HasExpressions(p.Value)),
+            _ => false,
+        };
 
     private static void CollectNames(Expression pattern, List<Identifier> names)
     {
