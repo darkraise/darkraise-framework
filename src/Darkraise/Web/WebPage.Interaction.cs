@@ -22,6 +22,10 @@ public sealed partial class WebPage
     // Kept as long as the element is: a script can make fields without end, and drop them.
     private ConditionalWeakTable<HtmlElement, FormFieldState> _fields = [];
     private Dictionary<HtmlElement, (float X, float Y)> _scrolled = new(ReferenceEqualityComparer.Instance);
+
+    // Radio buttons that the markup or their place made checked, and not a click or a script: before anything reads what is
+    // checked, the last one of a group unchecks the others.
+    private readonly List<HtmlElement> _checkedRadios = [];
     private TextSelection? _selection;
     private HtmlElement? _focused;
     private HtmlElement? _pressed;
@@ -405,11 +409,23 @@ public sealed partial class WebPage
         _selection = new TextSelection(load.Document, load.Styles);
         load.Styles.Context.IsChecked = IsCheckedNow;
         load.Styles.Context.IsModal = IsModalNow;
+        SettleMarkup(load);
+    }
+
+    // Of the radio buttons of a group the last one checked stays so, and of the details of one name the first one open.
+    private void SettleMarkup(Load load)
+    {
+        foreach (HtmlElement element in load.Document.DescendantElements())
+        {
+            if (element.LocalName == "input" && element.HasAttribute("checked"))
+                RadioCame(element);
+        }
     }
 
     private void ClearInteraction()
     {
         _fields = [];
+        _checkedRadios.Clear();
         _activatedAt = null;
         _alertsShown = 0;
         ClearEvents();
@@ -454,6 +470,7 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(element);
         if (_current is null)
             return null;
+        SettleRadios();
         if (_fields.TryGetValue(element, out FormFieldState? field))
             return field;
         field = FormFieldState.FromMarkup(element);
@@ -698,24 +715,49 @@ public sealed partial class WebPage
         _paintDirty = true;
     }
 
-    // A radio button's group: the radios of the same name in the same form, in document order.
+    // A radio button's group, in its own tree whether the document holds it or not.
     private List<FormFieldState> Group(FormFieldState radio)
     {
-        string? name = radio.Element.GetAttributeValue("name");
-        if (string.IsNullOrEmpty(name) || _current is not { } page)
+        if (_current is null || !RadioGroups.IsGrouped(radio.Element))
             return [radio];
-        HtmlElement? form = radio.Element.Closest("form");
-        return
-        [
-            .. page
-                .Document.QuerySelectorAll("input")
-                .Where(e =>
-                    e.GetAttributeValue("type")?.Equals("radio", StringComparison.OrdinalIgnoreCase) == true
-                    && e.GetAttributeValue("name") == name
-                    && e.Closest("form") == form
-                )
-                .Select(e => FieldOf(e)!),
-        ];
+        IReadOnlyList<HtmlElement> group = new RadioGroups(DomBindings.RootOf(radio.Element)).Of(radio.Element);
+        return group.Count == 0 ? [radio] : [.. group.Select(e => FieldOf(e)!)];
+    }
+
+    private const int MaxWaitingRadios = 1024;
+
+    private void RadioCame(HtmlElement element)
+    {
+        if (!RadioGroups.IsGrouped(element))
+            return;
+        if (_checkedRadios.Count >= MaxWaitingRadios)
+            SettleRadios();
+        _checkedRadios.Add(element);
+    }
+
+    private bool SettleRadios()
+    {
+        if (_checkedRadios.Count == 0)
+            return false;
+        HtmlElement[] came = [.. _checkedRadios];
+        _checkedRadios.Clear();
+        var trees = new Dictionary<HtmlNode, RadioGroups>(ReferenceEqualityComparer.Instance);
+        var last = new Dictionary<IReadOnlyList<HtmlElement>, HtmlElement>(ReferenceEqualityComparer.Instance);
+        foreach (HtmlElement radio in came)
+        {
+            if (FieldOf(radio) is not { IsChecked: true })
+                continue;
+            HtmlNode root = DomBindings.RootOf(radio);
+            if (!trees.TryGetValue(root, out RadioGroups? groups))
+                trees[root] = groups = new RadioGroups(root);
+            if (groups.Of(radio) is { Count: > 1 } group)
+                last[group] = radio;
+        }
+        foreach ((IReadOnlyList<HtmlElement> group, HtmlElement radio) in last)
+        foreach (HtmlElement other in group)
+            if (other != radio && FieldOf(other) is { IsChecked: true } field)
+                SetChecked(field, false);
+        return true;
     }
 
     private void SetRange(FormFieldState field, double value, bool change)
@@ -880,12 +922,12 @@ public sealed partial class WebPage
 
     // The sequential focus order (HTML §6.6.3): positive tabindex values first, ascending, then the rest in document
     // order; a radio group is one stop, its checked radio or else its first.
-    private List<HtmlElement> TabOrder()
+    private List<HtmlElement> TabOrder(HtmlDocument document, RadioGroups radios)
     {
-        if (_current?.Document.DocumentElement is not { } root)
+        if (document.DocumentElement is not { } root)
             return [];
         var stops = new List<HtmlElement>();
-        var groups = new HashSet<string>();
+        var chosen = new Dictionary<IReadOnlyList<HtmlElement>, HtmlElement>(ReferenceEqualityComparer.Instance);
         foreach (HtmlElement element in root.DescendantElements())
         {
             if (
@@ -894,14 +936,12 @@ public sealed partial class WebPage
                 || element.LocalName == "dialog" && TabIndex(element) is null
             )
                 continue;
-            if (
-                FieldOf(element) is { Kind: FormFieldKind.Radio } radio
-                && radio.Element.GetAttributeValue("name") is { Length: > 0 } name
-            )
+            if (radios.Of(element) is { Count: > 0 } group)
             {
-                List<FormFieldState> group = Group(radio);
-                FormFieldState stop = group.FirstOrDefault(r => r.IsChecked && IsFocusable(r.Element)) ?? radio;
-                if (stop != radio || !groups.Add(name + "\u0000" + (radio.Element.Closest("form")?.GetHashCode() ?? 0)))
+                if (!chosen.TryGetValue(group, out HtmlElement? stop))
+                    chosen[group] = stop =
+                        group.FirstOrDefault(e => FieldOf(e) is { IsChecked: true } && IsFocusable(e)) ?? element;
+                if (stop != element)
                     continue;
             }
             stops.Add(element);
@@ -911,10 +951,13 @@ public sealed partial class WebPage
 
     private bool MoveFocus(bool backwards)
     {
-        List<HtmlElement> order = TabOrder();
+        if (_current?.Document is not { } document)
+            return false;
+        var radios = new RadioGroups(document);
+        List<HtmlElement> order = TabOrder(document, radios);
         int at = _focused is null ? -1 : order.IndexOf(_focused);
-        if (at < 0 && _focused is not null && FieldOf(_focused) is { Kind: FormFieldKind.Radio } radio)
-            at = order.FindIndex(e => Group(radio).Any(r => r.Element == e));
+        if (at < 0 && _focused is not null && radios.Of(_focused) is { Count: > 0 } group)
+            at = order.FindIndex(e => ReferenceEquals(radios.Of(e), group));
         int next =
             _focused is null ? (backwards ? order.Count - 1 : 0)
             : at < 0 ? StopBeside(_focused, order, backwards)

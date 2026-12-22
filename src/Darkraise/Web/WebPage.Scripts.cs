@@ -139,6 +139,7 @@ public sealed partial class WebPage
     // whether it did: never again once a layout took too long.
     private bool LayOut(Load page)
     {
+        SettleRadios();
         if (_layoutStopped is not null || !_layoutDirty && !page.Styles.IsDirty)
             return false;
         TimeSpan start = _host.Now;
@@ -272,7 +273,14 @@ public sealed partial class WebPage
 
         public bool IsShown => ReferenceEquals(_page._current, _load);
 
-        public StyleEngine Styles => _load.Styles;
+        public StyleEngine Styles
+        {
+            get
+            {
+                SettleRadios();
+                return _load.Styles;
+            }
+        }
 
         public WebImageStore Images => _load.Images;
 
@@ -384,6 +392,7 @@ public sealed partial class WebPage
         // script's deadline is checked right after.
         public FormFieldState? FieldOf(HtmlElement element)
         {
+            SettleRadios();
             FormFieldState? field = IsShown ? _page.FieldOf(element) : null;
             if (field is { IsStale: true })
                 Engine.Realm.Interpreter.RequestCheck();
@@ -396,6 +405,19 @@ public sealed partial class WebPage
         {
             _page.SetCheckedByScript(field, value);
             Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        // It reads the whole tree of a radio button that came.
+        private void SettleRadios()
+        {
+            if (IsShown && _page.SettleRadios())
+                Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void RadioCame(HtmlElement element)
+        {
+            if (IsShown)
+                _page.RadioCame(element);
         }
 
         public void MarkupChanged(HtmlElement element, string? attribute)

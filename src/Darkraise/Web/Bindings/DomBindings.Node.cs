@@ -246,7 +246,7 @@ internal sealed partial class DomBindings
             }
     }
 
-    private static IEnumerable<HtmlElement> Elements(HtmlNode root) => Walk(root).OfType<HtmlElement>();
+    internal static IEnumerable<HtmlElement> Elements(HtmlNode root) => Walk(root).OfType<HtmlElement>();
 
     // The elements a name stands for on the window.
     internal List<HtmlNode> Named(string name) =>

@@ -118,6 +118,8 @@ public sealed partial class WebPage
     {
         if (attribute is null || !IsInert(attribute))
             _layoutDirty = true;
+        if (attribute is "checked" or "name" or "type" or "form")
+            RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOf(element) : element;

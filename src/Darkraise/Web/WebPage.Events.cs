@@ -473,6 +473,8 @@ public sealed partial class WebPage
             if (FieldOf(control) is { } field)
             {
                 field.Reset();
+                if (field.IsChecked)
+                    RadioCame(control);
                 page.Styles.CheckedStateChanged(control);
                 FieldSetByScript(field);
             }

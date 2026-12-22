@@ -390,7 +390,10 @@ internal sealed partial class DomBindings
             // Markup a script wrote brings images, which load from now on.
             foreach (HtmlNode node in Walk(child).Prepend(child))
                 if (node is HtmlElement { LocalName: "img" or "input" } image)
+                {
                     dom.Page.Images.Ask(image, again: false);
+                    dom.Page.RadioCame(image);
+                }
         }
 
         public void ChildRemoved(HtmlNode parent, HtmlNode child)
@@ -557,6 +560,9 @@ internal interface IScriptPage
     void FieldSet(FormFieldState field);
 
     void SetChecked(FormFieldState field, bool value);
+
+    // An element that may be a radio button came to where a script put it: a checked one unchecks its group.
+    void RadioCame(HtmlElement element);
 
     // A script changed an element's attribute or, with none named, its content.
     void MarkupChanged(HtmlElement element, string? attribute);
