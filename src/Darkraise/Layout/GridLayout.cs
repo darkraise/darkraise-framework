@@ -111,13 +111,9 @@ internal static class GridLayout
         {
             if (!Names.TryGetValue(name, out List<int>? lines))
                 Names[name] = lines = [];
-            if (lines.Count == 0 || lines[^1] < line)
-                lines.Add(line);
-            else if (!lines.Contains(line))
-            {
-                lines.Add(line);
-                lines.Sort();
-            }
+            int at = lines.Count == 0 || lines[^1] < line ? ~lines.Count : lines.BinarySearch(line);
+            if (at < 0)
+                lines.Insert(~at, line);
         }
 
         internal UsedTracks Used() => new([.. Tracks.Select(track => track.Used)], Offset, Repetitions);
@@ -197,6 +193,7 @@ internal static class GridLayout
         private const int Columns = 0;
         private const int Rows = 1;
         private const int BytesPerTrack = 160;
+        private const int BytesPerLineName = 160;
 
         // The tracks a grid gets on an axis once the pass keeps no more lines: the items past them are held on the last.
         private const int TracksPastBudget = 64;
@@ -204,6 +201,7 @@ internal static class GridLayout
         private readonly ComputedStyle _style = box.Style;
         private readonly Axis[] _axes = [new(), new()];
         private readonly List<Item> _items = [];
+        private long _nameBytes;
 
         // Each step that lays items out is a method of its own, so a level of nested grids holds little on the stack
         // (D6: 256 levels in 512 KiB in Debug).
@@ -266,9 +264,26 @@ internal static class GridLayout
             return (min, Total(columns));
         }
 
-        // Grids inside one another all hold their tracks while the innermost is laid out.
-        private void ReleaseTracks() =>
+        // Grids inside one another all hold their tracks and line names while the innermost is laid out.
+        private void ReleaseTracks()
+        {
             context.Budget.TakeLines(-(long)BytesPerTrack * (_axes[Columns].Tracks.Count + _axes[Rows].Tracks.Count));
+            context.Budget.TakeLines(-_nameBytes);
+            _nameBytes = 0;
+        }
+
+        // A repeat() multiplies its names, so each is paid for before it is kept.
+        private void NameLine(Axis axis, CssLineNames names)
+        {
+            long bytes = (long)BytesPerLineName * names.Names.Count;
+            context.Step(names.Names.Count);
+            context.Budget.TakeLines(bytes);
+            _nameBytes += bytes;
+            if (context.Budget.AreLinesCut)
+                return;
+            foreach (string name in names.Names)
+                axis.AddName(name, axis.Explicit.Count);
+        }
 
         // The used tracks a script reads back; without them it reads the template as computed.
         private void KeepTracks()
@@ -336,10 +351,7 @@ internal static class GridLayout
                 if (axis.Explicit.Count >= LayoutLimits.MaxGridTracks)
                     break;
                 if (item is CssLineNames names)
-                {
-                    foreach (string name in names.Names)
-                        axis.AddName(name, axis.Explicit.Count);
-                }
+                    NameLine(axis, names);
                 else if (item is CssFunctionValue { Name: "repeat" } repeat)
                 {
                     bool autoRepeat = repeat.Arguments[0] is CssKeyword;
@@ -352,10 +364,7 @@ internal static class GridLayout
                         foreach (CssValue part in inner.Items)
                         {
                             if (part is CssLineNames repeatedNames)
-                            {
-                                foreach (string name in repeatedNames.Names)
-                                    axis.AddName(name, axis.Explicit.Count);
-                            }
+                                NameLine(axis, repeatedNames);
                             else if (axis.Explicit.Count < LayoutLimits.MaxGridTracks)
                                 axis.Explicit.Add(SizeOf(part));
                         }

@@ -156,7 +156,7 @@ public sealed class ElementStyleValueTests
         "d.style.backgroundImage = 'none' + ',none'.repeat(9000); d.style.backgroundPositionX = 'min(' + '1px,1%,'.repeat(6000) + '1px)'; getComputedStyle(d).background"
     )]
     [InlineData(
-        "d.style.display = 'grid'; d.style.gridTemplateColumns = 'repeat(900, [' + 'abcdefg '.repeat(7000) + '] 1px)'; getComputedStyle(d).gridTemplateColumns"
+        "d.style.display = 'grid'; d.style.gridTemplateColumns = 'repeat(900, [' + 'abcdefg'.repeat(8000) + '] 1px)'; getComputedStyle(d).gridTemplateColumns"
     )]
     public void Repeated_parts_of_a_value_count_before_they_are_written(string script)
     {

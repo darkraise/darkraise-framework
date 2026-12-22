@@ -120,6 +120,16 @@ public sealed class LayoutBudgetTests
         Assert.Equal(LayoutIssueKind.DisplaySize, layout.Issues[0].Kind);
     }
 
+    // Two grids fit one after the other, since the first gives its names back, and not one inside the other.
+    [Fact]
+    public void The_line_names_a_grid_repeats_are_held_to_the_budget()
+    {
+        const string Grid = "<div style='display:grid;grid-template-rows:repeat(100,[a b c d e f g h i j] 1px)'>";
+        Assert.Empty(Lay(Repeat(Grid + "x</div>", 2), part: 512).Issues);
+        DocumentLayout nested = Lay(Grid + Grid + "x</div></div>", part: 512);
+        Assert.Equal(LayoutIssueKind.LineSize, Assert.Single(nested.Issues).Kind);
+    }
+
     [Fact]
     public void A_display_list_ends_with_its_time()
     {
@@ -136,6 +146,7 @@ public sealed class LayoutBudgetTests
     [Theory]
     [InlineData("<p>text</p>", 20)]
     [InlineData("<br>", 5)]
+    [InlineData("<div style='display:grid;grid-template-columns:repeat(200,[a b c d e f g h i j] 1px)'>x</div>", 2000)]
     [InlineData("many characters in one paragraph ", 33)]
     [InlineData("<table><tr><td colspan=100 rowspan=2>cell</table>", 150)]
     [InlineData("<div style='display:grid;grid-template-columns:repeat(300,1px)'><i>a</i></div>", 600)]
