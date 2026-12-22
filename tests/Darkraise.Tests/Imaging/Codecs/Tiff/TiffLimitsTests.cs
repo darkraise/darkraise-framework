@@ -232,6 +232,50 @@ public sealed class TiffLimitsTests
         Assert.Contains("strip 4", refused.Message, StringComparison.Ordinal);
     }
 
+    // A JPEGTables that runs past the file is ignored, as libtiff ignores it, and charged nothing: a BigTIFF count of
+    // 2^63 taken as a charge would turn the MaxInputBytes total negative for the rest of the call.
+    [Fact]
+    public void A_JPEGTables_that_runs_past_the_file_is_ignored_without_a_charge()
+    {
+        byte[] stream;
+        using (PixelBuffer gray = PixelBuffer.Allocate(8, 8, PixelFormat.Gray8))
+        using (var output = new MemoryStream())
+        {
+            new Darkraise.Imaging.Codecs.Jpeg.JpegCodec().Encode(
+                [new EncodeFrame(gray)],
+                output,
+                new EncoderOptions(),
+                CancellationToken.None
+            );
+            stream = output.ToArray();
+        }
+
+        var tiff = new TiffTestFile(bigTiff: true);
+        tiff.Add(tiff.Page(8, 64))
+            .Remove(259)
+            .Short(259, 7)
+            .Remove(278)
+            .Long(278, 8)
+            .Raw(347, 7, 1UL << 63, 16)
+            .Segments([.. Enumerable.Repeat(stream, 8)]);
+        byte[] file = tiff.Build();
+        Assert.Equal(PixelFormat.Gray8, TiffMappingTests.Decode(file).Format);
+
+        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            TiffMappingTests.Decode(file, new DecodeLimits { MaxInputBytes = 4 * stream.Length })
+        );
+        Assert.Contains("strip 4", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_read_total_takes_no_negative_charge_and_cannot_overflow()
+    {
+        var budget = new TiffBudget(new DecodeLimits { MaxInputBytes = long.MaxValue });
+        Assert.Throws<ArgumentOutOfRangeException>(() => budget.Read(-1, "a negative read"));
+        budget.Read(long.MaxValue - 10, "a first read");
+        Assert.Throws<ImageLimitExceededException>(() => budget.Read(100, "a second read"));
+    }
+
     [Fact]
     public void Cancellation_is_checked_before_each_band_of_rows()
     {

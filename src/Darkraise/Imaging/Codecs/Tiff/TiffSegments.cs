@@ -29,13 +29,15 @@ internal sealed class TiffBudget(DecodeLimits limits)
 
     public void Read(long bytes, string what)
     {
-        _read += bytes;
-        if (_read > limits.MaxInputBytes)
+        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+        if (bytes > limits.MaxInputBytes - _read)
         {
             throw new ImageLimitExceededException(
-                $"{what} brings the bytes read to {_read}; the MaxInputBytes limit is {limits.MaxInputBytes}."
+                $"{what} brings the bytes read to {(Int128)_read + bytes}; the MaxInputBytes limit is {limits.MaxInputBytes}."
             );
         }
+
+        _read += bytes;
     }
 }
 
@@ -129,9 +131,11 @@ internal sealed class TiffSegmentTable
         };
         if (page.JpegTables is { } tables)
         {
-            // libtiff ignores a JPEGTables it cannot read, so the segments must then hold their own tables.
+            // libtiff ignores a JPEGTables it cannot read, so the segments must then hold their own tables. The extent is
+            // checked before the charge, so the size charged lies inside the file.
             try
             {
+                reader.ReadBytes(tables, []);
                 budget.Read((long)tables.StoredSize, $"TIFF page {page.Index}, JPEGTables");
                 table._jpegTables = reader.ReadBytes(tables);
             }
