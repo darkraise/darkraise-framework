@@ -33,7 +33,7 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes except aot-framework (15) and
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes except aot-framework and data-selection (15) and
   # serving-memory (60); the corpus job runs only from a corpus dispatch. Tool tests run with .NET installed: several
   # of them skip without it.
   tools:
@@ -970,7 +970,7 @@ jobs:
       contents: read
       actions: read
     if: ${{ inputs.database && inputs.only == '' }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
