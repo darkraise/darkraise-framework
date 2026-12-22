@@ -168,6 +168,21 @@ public sealed class TableLayoutTests
         Assert.Equal(213.33f, layout.BorderBox(document.GetElementById("x")!)!.Value.Width, 0.05f);
     }
 
+    // A collapsed table's border box is as wide as its container under each layout that sizes it.
+    [Theory]
+    [InlineData("display:flex", "")]
+    [InlineData("display:flex;flex-direction:column", "")]
+    [InlineData("display:grid", "")]
+    [InlineData("position:relative", "position:absolute")]
+    public void A_collapsed_table_of_full_width_fills_its_container(string container, string table)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='width:300px;{container}'><table id=t style='width:100%;border:6px solid;border-collapse:collapse;{table}'><td>a</table></div>"
+        );
+        LayoutRect rect = layout.BorderBox(document.GetElementById("t")!)!.Value;
+        Assert.Equal((300f, 30f), (rect.Width, rect.Height));
+    }
+
     private static IEnumerable<LayoutBox> Boxes(LayoutBox root)
     {
         var pending = new Stack<LayoutBox>([root]);

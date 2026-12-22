@@ -194,8 +194,8 @@ internal static class Positioning
         float staticX = flowX + box.StaticX - rect.X;
         float staticY = flowY + box.StaticY - rect.Y;
 
-        BoxEdges border = style.BorderWidths();
-        BoxEdges padding = style.PaddingEdges(cbWidth);
+        BoxEdges border = TableLayout.BorderOf(box);
+        BoxEdges padding = TableLayout.PaddingOf(box, cbWidth);
         float bpWidth = border.Horizontal + padding.Horizontal;
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = style.IsBorderBox();

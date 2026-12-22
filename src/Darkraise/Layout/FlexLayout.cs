@@ -234,8 +234,8 @@ internal static class FlexLayout
             LayoutBox child = item.Box;
             ComputedStyle style = child.Style;
             bool anonymous = child.IsAnonymous;
-            BoxEdges border = anonymous ? default : style.BorderWidths();
-            BoxEdges padding = anonymous ? default : style.PaddingEdges(width);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, width);
             child.Border = border;
             child.Padding = padding;
             float? top = anonymous ? 0 : style.Margin(0, width);

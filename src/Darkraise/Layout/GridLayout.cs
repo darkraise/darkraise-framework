@@ -854,8 +854,8 @@ internal static class GridLayout
                 || style.IsSizingKeyword(BoxStyles.MinWidth)
             )
                 return minContent;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(width);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, width);
             float edges = border.Horizontal + padding.Horizontal + (style.Margin(1, width) ?? 0) + (style.Margin(3, width) ?? 0);
             if (style.Get(BoxStyles.MinWidth) is CssNumeric)
             {
@@ -971,8 +971,8 @@ internal static class GridLayout
                 return Math.Min(Math.Max(narrow, area), wide);
             }
             ComputedStyle style = child.Style;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(area);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, area);
             float bp = border.Horizontal + padding.Horizontal;
             bool borderBox = style.IsBorderBox();
             float? left = style.Margin(3, area);
@@ -1017,8 +1017,8 @@ internal static class GridLayout
             ComputedStyle style = item.Box.Style;
             if (style.LengthOrNull(BoxStyles.Height, areaHeight) is null)
                 return areaHeight is { } height ? StretchedHeight(item, areaWidth, height) : null;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(areaWidth);
+            BoxEdges border = TableLayout.BorderOf(item.Box);
+            BoxEdges padding = TableLayout.PaddingOf(item.Box, areaWidth);
             return ContentSize(
                 style.LengthOrNull(BoxStyles.Height, areaHeight),
                 style.IsBorderBox(),
@@ -1580,8 +1580,8 @@ internal static class GridLayout
             float? bottom = style.Margin(2, areaWidth);
             if (top is null || bottom is null)
                 return null;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(areaWidth);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, areaWidth);
             float bp = border.Vertical + padding.Vertical;
             bool borderBox = style.IsBorderBox();
             float min = Math.Max(0, ContentSize(style.LengthOrNull(BoxStyles.MinHeight, areaHeight), borderBox, bp) ?? 0);
