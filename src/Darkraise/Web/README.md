@@ -186,7 +186,7 @@ with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the pref
 Members for fields and lists:
 
 - A form's controls are found by index, `id` and `name` in `form.elements` and on the form itself, where a name hides the
-  form's own member as in browsers; several of one name are a `RadioNodeList`. Any `HTMLCollection` takes an `id` or `name`.
+  form's own member as in browsers, and where a control asked for by a name is still found once it is renamed; several of one name are a `RadioNodeList`. Any `HTMLCollection` takes an `id` or `name`.
 - A select has `options` (an assigned index, `length`, `add` and `remove` change it), `selectedOptions` and the `Option`
   constructor; one with `multiple` holds any number of chosen options, and each is painted. Each option keeps its own
   selectedness and whether a script or the user chose it (`OptionState`), wherever it is moved; the select's state

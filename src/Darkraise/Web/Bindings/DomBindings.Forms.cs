@@ -138,7 +138,20 @@ internal sealed partial class DomBindings
     private void AddOutput(JsObject p)
     {
         Reflect(p, "name");
-        Reflect(p, "htmlFor", "for");
+        Getter(
+            p,
+            "htmlFor",
+            static (realm, self, _) =>
+            {
+                DomNode node = ElementWrapper(self);
+                return (node.HtmlFor ??= new DomTokens(Of(realm)._tokenListPrototype, (HtmlElement)node.Node, "for")).AsValue();
+            },
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "for", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
         AddLabels(p);
         Getter(p, "form", static (realm, self, _) => Of(realm).Wrap(FormOf(ElementThis(self))));
         Getter(p, "type", static (_, _, _) => "output");
@@ -1046,17 +1059,39 @@ internal sealed partial class DomBindings
     {
         if (!MayHideMember(key.Name) && form.Prototype?.HasProperty(key) == true)
             return null;
-        return ControlsOf(form).Named(key.Name)
-            ?? form.List(
-                    "images",
-                    static node =>
-                        node.Dom.Collection(
-                            node.Dom.Document,
-                            root => Collect(root, e => e.LocalName == "img" && ReferenceEquals(FormOf(e), node.Node)),
-                            () => node.Dom.NameVersion
-                        )
+        string name = key.Name;
+        if ((ControlsOf(form).Named(name) ?? ImagesOf(form).Named(name)) is not { } named)
+            return PastNamed(form, name);
+        if ((named.ObjectOrNull as DomNode)?.Node is HtmlElement one)
+        {
+            form.PastNames ??= new Dictionary<string, HtmlElement>(StringComparer.Ordinal);
+            if (!form.PastNames.ContainsKey(name))
+                Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(name.Length));
+            form.PastNames[name] = one;
+        }
+        return named;
+    }
+
+    private static DomList ImagesOf(DomNode form) =>
+        form.List(
+            "images",
+            static node =>
+                node.Dom.Collection(
+                    node.Dom.Document,
+                    root => Collect(root, e => e.LocalName == "img" && ReferenceEquals(FormOf(e), node.Node)),
+                    () => node.Dom.NameVersion
                 )
-                .Named(key.Name);
+        );
+
+    // An element that had the name when the form was last asked for it, until it leaves the form.
+    private JsValue? PastNamed(DomNode form, string name)
+    {
+        if (form.PastNames?.TryGetValue(name, out HtmlElement? element) != true)
+            return null;
+        if (ReferenceEquals(FormOf(element!), form.Node))
+            return Wrap(element);
+        form.PastNames.Remove(name);
+        return null;
     }
 
     internal static List<HtmlNode> Controls(HtmlElement form) =>

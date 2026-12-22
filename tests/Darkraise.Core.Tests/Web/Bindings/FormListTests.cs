@@ -107,6 +107,15 @@ public sealed class FormListTests
         "(() => { const d = make('div', '<input value=q><input type=checkbox><textarea>w</textarea><input type=radio name=z checked>'); d.children[0].value = 't'; d.children[1].checked = true; d.children[2].value = 'mm'; const c = d.cloneNode(true).children; c[0].setAttribute('value', 'n'); c[2].textContent = 'o'; return [c[0].value, c[1].checked, c[2].value, d.children[3].checked, c[3].checked, d.children[0].cloneNode().value] })()",
         """["t",true,"mm",true,true,"t"]"""
     )]
+    [InlineData(
+        "(() => { const x = $('f').email; x.name = 'other'; const a = [$('f').email === x, $('f').other === x, $('f').elements.email]; x.remove(); return a.concat(typeof $('f').email, typeof $('f').other) })()",
+        """[true,true,null,"undefined","undefined"]"""
+    )]
+    [InlineData(
+        "(() => { const x = $('f').email; x.name = 'other'; $('one').name = 'email'; return $('f').email === $('one') })()",
+        "true"
+    )]
+    [InlineData("[...make('form', '<input value=a><p><button value=b></button>')].map(e => e.value)", """["a","b"]""")]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, FieldPages.Script);
