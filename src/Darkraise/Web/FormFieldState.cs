@@ -48,7 +48,10 @@ public sealed class FormFieldState
         }
     }
 
-    /// <summary>Gets where a text field's selection starts, in UTF-16 units; equal to the end for a caret.</summary>
+    /// <summary>
+    /// Gets where a text field's selection starts, in UTF-16 units; equal to the end for a caret. The caret of a value that
+    /// comes from the markup starts at 0, as in browsers.
+    /// </summary>
     public int SelectionStart { get; internal set; }
 
     /// <summary>Gets where a text field's selection ends, in UTF-16 units.</summary>
@@ -209,7 +212,6 @@ public sealed class FormFieldState
                 field.Value = field.Sanitize(element.GetAttributeValue("value") ?? "");
                 break;
         }
-        field.SelectionStart = field.SelectionEnd = field.Value.Length;
         field.CommittedValue = field.Value;
         return field;
     }
@@ -239,17 +241,18 @@ public sealed class FormFieldState
                     Value = Format(value);
                 return;
             case FormFieldKind.TextArea when attribute is null && !IsDirty:
-                SetText(Element.InnerText);
-                return;
             case FormFieldKind.TextField or FormFieldKind.Color when attribute == "value" && !IsDirty:
-                SetText(Sanitize(Element.GetAttributeValue("value") ?? ""));
+                KeepCaret(MarkupText());
                 return;
             // Another type of text field, or one that takes several addresses, keeps the value as far as it is one of its own.
             case FormFieldKind.TextField when attribute is "type" or "multiple":
-                SetText(Sanitize(Value));
+                KeepCaret(Sanitize(Value));
                 return;
         }
     }
+
+    private string MarkupText() =>
+        Kind == FormFieldKind.TextArea ? Element.InnerText : Sanitize(Element.GetAttributeValue("value") ?? "");
 
     // What the field this element is after a change of type, size or multiple keeps of the one it was.
     internal void TakeOver(FormFieldState old)
@@ -260,11 +263,20 @@ public sealed class FormFieldState
         else if (!IsSelect && !IsCheckable && !old.IsSelect && !old.IsCheckable)
         {
             IsDirty = old.IsDirty;
-            SetText(Sanitize(old.Value));
+            (SelectionStart, SelectionEnd) = (old.SelectionStart, old.SelectionEnd);
+            KeepCaret(Sanitize(old.Value));
         }
     }
 
-    // A value set by the markup or a script: the caret goes to its end, and it is what `change` compares with.
+    // A value that comes from the markup, whose caret is at its start until something moves it, or from the field's own.
+    private void KeepCaret(string value)
+    {
+        CommittedValue = Value = value;
+        SelectionStart = Math.Min(SelectionStart, value.Length);
+        SelectionEnd = Math.Min(SelectionEnd, value.Length);
+    }
+
+    // A value set by a script or a form's reset: the caret goes to its end, and it is what `change` compares with.
     internal void SetText(string value)
     {
         if (value != Value)
@@ -281,7 +293,7 @@ public sealed class FormFieldState
         if (field.IsDirty)
         {
             IsDirty = true;
-            SetText(field.Value);
+            KeepCaret(field.Value);
         }
         (IsChecked, IsCheckedDirty) = (field.IsChecked, field.IsCheckedDirty);
     }
@@ -300,11 +312,11 @@ public sealed class FormFieldState
             case FormFieldKind.CheckBox or FormFieldKind.Radio:
                 MarkupChanged("checked");
                 break;
-            case FormFieldKind.TextArea:
-                MarkupChanged(null);
+            case FormFieldKind.Range:
+                MarkupChanged("value");
                 break;
             default:
-                MarkupChanged("value");
+                SetText(MarkupText());
                 break;
         }
     }

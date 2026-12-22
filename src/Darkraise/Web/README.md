@@ -141,7 +141,8 @@ layout is hovered with that frame, a button down or not; until then what held co
   `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
   from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is
   scrolled into view in every scroll container around it: to the middle when it was out of view, to the nearer edge when it
-  was partly in view. An element that is disabled, hidden or made inert loses the focus before the next key and with the
+  was partly in view. Tab selects the text of a single-line field and goes back to a text area's caret, which a click places.
+  An element that is disabled, hidden or made inert loses the focus before the next key and with the
   next frame. The first `autofocus` element that can take the focus has it once the page is laid out, one a script inserts
   too, unless the page starts at a fragment, another element has the focus, or one had it by `autofocus` before. An `inert` part of the page is passed through by the pointer and over by
   the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,

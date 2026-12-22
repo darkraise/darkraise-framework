@@ -320,7 +320,7 @@ public sealed partial class WebPage
     private void FocusFromHost(HtmlElement element)
     {
         bool again = element == _focused;
-        Focus(element, visible: true, byKey: true);
+        Focus(element, visible: true, byKey: true, caretAtEnd: true);
         if (!again || FocusedField is not { IsText: true } field)
             return;
         SetFieldSelection(field, field.Value.Length, field.Value.Length);
@@ -877,7 +877,7 @@ public sealed partial class WebPage
 
     // Focus: the old element loses it (change fires first when its text changed), the new one takes it. A listener may move
     // the focus itself or take the page away, which ends this move.
-    private void Focus(HtmlElement? element, bool visible, bool byKey)
+    private void Focus(HtmlElement? element, bool visible, bool byKey, bool caretAtEnd = false)
     {
         if (_current is not { } page)
             return;
@@ -931,11 +931,13 @@ public sealed partial class WebPage
             {
                 visible = true;
                 _editorWanted = !field.IsReadOnly;
-                if (byKey)
-                {
+                // Tab selects a line of text, and goes back to a text area's caret.
+                if (caretAtEnd)
                     field.SelectionStart = field.SelectionEnd = field.Value.Length;
+                else if (byKey && field.Kind == FormFieldKind.TextField)
+                    (field.SelectionStart, field.SelectionEnd) = (0, field.Value.Length);
+                if (byKey)
                     RevealCaret(field);
-                }
             }
         }
         page.Styles.SetFocused(element, visible);
@@ -1656,12 +1658,16 @@ public sealed partial class WebPage
             HtmlTextNode? text = TextUnder(frame, pointer.X, pointer.Y);
             _start = new FocusStart(ReferenceEquals(text?.ParentNode, hit) ? text : hit);
         }
+        (int, int) selected = (field?.SelectionStart ?? 0, field?.SelectionEnd ?? 0);
         Focus(focusable, visible: false, byKey: false);
         if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;
         _pressedAt = (pointer.X, pointer.Y);
         if (!IsLive(page) || field is { Kind: FormFieldKind.Range })
             return true;
+        // What a focus listener selected stays, and the host's editor places its caret itself.
+        if (field is { IsText: true } && field != _editorOpen && selected == (field.SelectionStart, field.SelectionEnd))
+            PlaceCaret(field, frame, pointer.X, pointer.Y);
         if (field is { List: not null })
             ChooseRow(field, frame, pointer.Y);
         bool control = disabled || field is not null || hit?.LocalName == "button";
@@ -1702,6 +1708,36 @@ public sealed partial class WebPage
         }
         _paintDirty = true;
         return true;
+    }
+
+    // Puts a text field's caret at the edge of a character nearest to a point.
+    private void PlaceCaret(FormFieldState field, DisplayList frame, float x, float y)
+    {
+        IEnumerable<TextRunItem> runs = frame.Items.OfType<TextRunItem>().Where(run => run.Element == field.Element);
+        int start = 0;
+        if (field.Kind == FormFieldKind.TextArea)
+        {
+            if (
+                _layout is not { } layout
+                || layout.ScrollerOf(field.Element) is not { } box
+                || frame.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == field.Element) is not { } area
+            )
+                return;
+            FieldLines lines = layout.LinesOf(box, field.Value);
+            if (lines.LineHeight <= 0)
+                return;
+            float first = area.Bounds.Y - box.ScrollY;
+            int line = Math.Max(0, (int)MathF.Floor((y - first) / lines.LineHeight));
+            if (lines[line] is null)
+                line = lines.Count - 1;
+            start = lines[line]?.Start ?? 0;
+            float top = first + line * lines.LineHeight;
+            runs = runs.Where(run => run.Baseline > top && run.Baseline <= top + lines.LineHeight);
+        }
+        // An empty line has no run, and neither has an empty field but for its placeholder's.
+        int place = start + (field.Value.Length > 0 && runs.FirstOrDefault() is { } shown ? TextSelection.UnitAt(shown, x) : 0);
+        place = TextSelection.CharacterStart(field.Value, place);
+        SetFieldSelection(field, place, place);
     }
 
     // The option of a list box's row under the pointer.

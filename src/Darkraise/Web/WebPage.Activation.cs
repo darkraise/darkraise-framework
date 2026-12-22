@@ -163,8 +163,7 @@ public sealed partial class WebPage
         Focus(element, visible: !_usedPointer, byKey: false);
         if (!moved || !scroll || !IsLive(page) || _focused != element)
             return;
-        // The caret is where the value put it, but for the markup's text, whose caret browsers have at the start.
-        if (FieldOf(element) is { IsText: true, IsDirty: true } field)
+        if (FieldOf(element) is { IsText: true } field)
             RevealCaret(field);
         _scrollTarget = element;
         _scrollTargetIsFragment = false;

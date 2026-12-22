@@ -72,19 +72,28 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
         if (best is null)
             return null;
         int[] offsets = best.Offsets!;
-        float left = best.X;
-        for (int i = 0; i < offsets.Length; i++)
+        int unit = UnitAt(best, x);
+        return unit < offsets.Length
+            ? new TextPoint(best.Node!, CharacterStart(best.Node!.Text, offsets[unit]))
+            : new TextPoint(best.Node!, offsets[^1] + 1);
+    }
+
+    // The unit of a run whose near edge is the nearest one to a point, or the run's length for its end.
+    internal static int UnitAt(TextRunItem run, float x)
+    {
+        float left = run.X;
+        for (int i = 0; i < run.Advances.Count; i++)
         {
-            float advance = best.Advances[i];
+            float advance = run.Advances[i];
             if (x < left + advance / 2)
-                return new TextPoint(best.Node!, CharacterStart(best.Node!.Text, offsets[i]));
+                return i;
             left += advance;
         }
-        return new TextPoint(best.Node!, offsets[^1] + 1);
+        return run.Advances.Count;
     }
 
     // A surrogate pair's whole advance is on its second half, so a point in it names the pair's middle.
-    private static int CharacterStart(string text, int offset) =>
+    internal static int CharacterStart(string text, int offset) =>
         offset > 0 && offset < text.Length && char.IsLowSurrogate(text[offset]) && char.IsHighSurrogate(text[offset - 1])
             ? offset - 1
             : offset;

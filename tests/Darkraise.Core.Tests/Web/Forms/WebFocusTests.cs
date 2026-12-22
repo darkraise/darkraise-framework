@@ -90,7 +90,7 @@ public sealed class WebFocusTests
         {
             Key(page, "Tab");
             FormFieldState field = page.FocusedField!;
-            foreach (string key in new[] { "ArrowLeft", "ArrowLeft" })
+            foreach (string key in new[] { "End", "ArrowLeft", "ArrowLeft" })
                 Key(page, key);
             Assert.Equal((3, 3), (field.SelectionStart, field.SelectionEnd));
             Key(page, "Backspace");
@@ -100,6 +100,56 @@ public sealed class WebFocusTests
             Key(page, "ArrowLeft");
             Key(page, "Delete");
             Assert.Equal("ab", field.Value);
+        }
+    }
+
+    // Chrome 150: the caret of a value from the markup is at its start, and a script's value takes it to the end.
+    [Fact]
+    public void Tab_selects_a_line_of_text_and_goes_back_to_a_text_areas_caret()
+    {
+        (WebPage page, _) = Open(
+            Base + "<input id=t value=hello><textarea id=a>two\nlines</textarea><input id=r readonly value=ro>"
+        );
+        using (page)
+        {
+            (int, int) Selected() => (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd);
+            Key(page, "Tab");
+            Assert.Equal((0, 5), Selected());
+            Key(page, "Tab");
+            Assert.Equal((0, 0), Selected());
+            Key(page, "ArrowRight");
+            Key(page, "Tab");
+            Assert.Equal((0, 2), Selected());
+            page.DispatchKey(new WebKeyEvent("Tab", WebModifiers.Shift));
+            Assert.Equal((1, 1), Selected());
+        }
+    }
+
+    [Fact]
+    public void A_click_places_a_fields_caret_at_the_nearest_character()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<input id=t value='a\U0001F600cd' style='padding: 0; border: 0; font: inherit'>"
+                + "<textarea id=a rows=4 style='padding: 0; border: 0; font: inherit'>one\n\nthree</textarea>"
+        );
+        using (page)
+        {
+            void Caret(string selector, float x, float y, int expected)
+            {
+                (float X, float Y) box = (Box(page, selector).X, Box(page, selector).Y);
+                Click(page, (box.X + x, box.Y + y));
+                page.Update();
+                Assert.Equal((expected, expected), (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd));
+            }
+            float width = page.Frame!.Items.OfType<TextRunItem>().First(run => run.Element == Element(page, "#t")).Advances[0];
+            Caret("#t", 1, 5, 0);
+            Caret("#t", width * 0.7f, 5, 1);
+            Caret("#t", 100, 5, 5);
+            Caret("#a", width * 1.9f, 5, 2);
+            Caret("#a", 60, 25, 4);
+            Caret("#a", 1, 45, 5);
+            Caret("#a", 150, 75, 10);
         }
     }
 
@@ -166,7 +216,7 @@ public sealed class WebFocusTests
     }
 
     [Fact]
-    public void Tab_onto_a_text_field_opens_the_editor_with_the_caret_at_the_end_and_tab_away_closes_it()
+    public void Tab_onto_a_text_field_opens_the_editor_with_its_text_selected_and_tab_away_closes_it()
     {
         var editor = new RecordingEditor();
         (WebPage page, _) = Open(
@@ -185,7 +235,7 @@ public sealed class WebFocusTests
             Assert.Equal(item.Bounds, placement.Bounds);
             Assert.Equal((20, 30), (placement.Font.Size, placement.LineHeight));
             Assert.False(placement.IsMultiLine);
-            Assert.Equal((5, 5), (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd));
+            Assert.Equal((0, 5), (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd));
 
             Key(page, "Tab");
             page.Update();
