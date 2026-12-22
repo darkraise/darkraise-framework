@@ -523,6 +523,7 @@ internal static class StyleComputer
             CssAbsoluteColor => color,
             CssCurrentColor => color,
             CssColorMix mix when NeedsCurrentColor(mix) => color,
+            CssLightDark scheme => ComputeColor(scheme.Of(dark), dark),
             _ => new CssAbsoluteColor(color.Resolve(CssColor.Black, dark)),
         };
 
@@ -531,6 +532,7 @@ internal static class StyleComputer
         {
             CssCurrentColor => true,
             CssColorMix mix => NeedsCurrentColor(mix.First) || NeedsCurrentColor(mix.Second),
+            CssLightDark scheme => NeedsCurrentColor(scheme.Light) || NeedsCurrentColor(scheme.Dark),
             _ => false,
         };
 }

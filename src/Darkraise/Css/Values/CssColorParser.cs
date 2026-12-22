@@ -5,8 +5,8 @@ namespace Darkraise.Css.Values;
 /// <summary>
 /// CSS Color 4's <c>&lt;color&gt;</c> as D3 takes it: hex, named and system colours, <c>transparent</c>,
 /// <c>currentColor</c>, <c>rgb()</c>/<c>rgba()</c> and <c>hsl()</c>/<c>hsla()</c> in both syntaxes, <c>hwb()</c>,
-/// <c>lab()</c>, <c>lch()</c>, <c>oklab()</c>, <c>oklch()</c> and <c>color-mix()</c> in a rectangular space. A
-/// <c>none</c> component is zero.
+/// <c>lab()</c>, <c>lch()</c>, <c>oklab()</c>, <c>oklch()</c>, <c>color-mix()</c> in a rectangular space and
+/// <c>light-dark()</c>. A <c>none</c> component is zero.
 /// </summary>
 internal static class CssColorParser
 {
@@ -72,6 +72,8 @@ internal static class CssColorParser
         string name = CssValueReader.Lower(function.Name);
         if (name == "color-mix")
             return Mix(function.Arguments);
+        if (name == "light-dark")
+            return LightDark(function.Arguments);
         bool legacy = function.Arguments.Any(v => v is CssToken { Kind: CssTokenKind.Comma });
         CssColor? color = name switch
         {
@@ -297,6 +299,14 @@ internal static class CssColorParser
         if (first.Color is CssAbsoluteColor a && second.Color is CssAbsoluteColor b)
             return new CssAbsoluteColor(CssColorSpaces.Mix(space.Value, a.Color, b.Color, weight, multiplier));
         return new CssColorMix(space.Value, first.Color, second.Color, weight, multiplier);
+    }
+
+    private static CssLightDark? LightDark(IReadOnlyList<CssComponentValue> arguments)
+    {
+        var reader = new CssValueReader(arguments);
+        return Parse(reader) is { } light && reader.TryComma() && Parse(reader) is { } dark && reader.AtEnd
+            ? new CssLightDark(light, dark)
+            : null;
     }
 
     private static (CssColorValue Color, double? Percent)? MixOperand(CssValueReader reader)
