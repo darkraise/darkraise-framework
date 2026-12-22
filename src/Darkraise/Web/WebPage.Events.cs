@@ -367,9 +367,9 @@ public sealed partial class WebPage
         {
             string href = e.GetAttributeValue("href") ?? "";
             if (source.ByScript)
-                NavigateFromScript(page, href);
+                NavigateFromScript(page, href, e);
             else
-                Navigate(href, source.NewWindow);
+                Navigate(href, source.NewWindow, e);
         }
         else if (IsSummary(e))
         {

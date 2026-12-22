@@ -1294,10 +1294,18 @@ public sealed partial class WebPage
         return true;
     }
 
-    private void Navigate(string href, bool newWindow)
+    // The link is the element that names the address, if one does.
+    private void Navigate(string href, bool newWindow, HtmlElement? link = null)
     {
         if (_current is not { } page)
             return;
+        if (WebReference.ScriptOf(href) is { } script)
+        {
+            // Another window would show nothing.
+            if (!newWindow)
+                RunLink(page, script, link);
+            return;
+        }
         string trimmed = href.Trim();
         int hash = trimmed.IndexOf('#');
         string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
@@ -1316,6 +1324,13 @@ public sealed partial class WebPage
             return;
         }
         NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
+    }
+
+    // A javascript: link's code is a task of its own, after the script that clicked it.
+    private void RunLink(Load page, string code, HtmlElement? link)
+    {
+        if (page.Scripting is { } scripting && !Hold(() => scripting.RunLink(code, link)))
+            scripting.RunLink(code, link);
     }
 
     /// <summary>

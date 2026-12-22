@@ -107,6 +107,24 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
 
     private static string Decode(string path) => path.Contains('%') ? Uri.UnescapeDataString(path) : path;
 
+    // The code of a javascript: address, or null for any other. As a browser reads it (URL §4.4), the spaces and controls
+    // around it and the tabs and line breaks in it do not count.
+    internal static string? ScriptOf(string reference)
+    {
+        const string Scheme = "javascript:";
+        int start = 0;
+        int end = reference.Length;
+        while (start < end && reference[start] <= ' ')
+            start++;
+        while (end > start && reference[end - 1] <= ' ')
+            end--;
+        // Most references are none: they are not copied to find out.
+        if (start == end || (reference[start] | 0x20) != 'j')
+            return null;
+        string address = string.Concat(reference[start..end].Split('\t', '\n', '\r'));
+        return address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? Decode(address[Scheme.Length..]) : null;
+    }
+
     // A URL scheme (RFC 3986 §3.1) of two or more characters: one letter before a colon is a Windows drive.
     private static string? SchemeOf(string reference)
     {

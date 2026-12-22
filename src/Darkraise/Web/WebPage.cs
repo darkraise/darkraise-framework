@@ -521,6 +521,13 @@ public sealed partial class WebPage : IDisposable
                         );
                 }
             string name = element.LocalName;
+            if (name is "a" or "area" && element.GetAttributeValue("href") is { } href && WebReference.ScriptOf(href) is not null)
+            {
+                if (runsScripts)
+                    load.HasHandlers = true;
+                else
+                    load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ScriptNotRun);
+            }
             if (name == "script")
             {
                 ScanScript(load, element, location, runsScripts);
@@ -703,7 +710,7 @@ public sealed partial class WebPage : IDisposable
         // The storage of markup loaded without a file.
         internal StorageArea? Storage { get; set; }
 
-        // An element has a handler attribute, so the page needs its engine even without a script element.
+        // An element has a handler attribute or a javascript: link, so the page needs its engine even without a script element.
         internal bool HasHandlers { get; set; }
 
         // What the scripts ran into: errors, limits, code that does not run.

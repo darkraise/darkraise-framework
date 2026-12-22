@@ -249,10 +249,23 @@ public sealed partial class WebPage
         public void Run(PageScript script)
         {
             string? text = script.File is null ? script.Element.InnerText : script.Text;
-            if (text is null || !IsShown || Engine.StoppedBy is not null)
+            if (text is not null)
+                Run(text, WebPage.OriginOf(_load, script), script.Element);
+        }
+
+        public void RunLink(string code, HtmlElement? link) =>
+            Run(
+                code,
+                link is null ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true) : (ScriptOrigin)OriginOf(link),
+                null
+            );
+
+        private void Run(string text, ScriptOrigin origin, HtmlElement? element)
+        {
+            if (!IsShown || Engine.StoppedBy is not null)
                 return;
-            Dom.CurrentScript = script.Element;
-            ScriptResult result = Engine.EvaluateScript(text, WebPage.OriginOf(_load, script));
+            Dom.CurrentScript = element;
+            ScriptResult result = Engine.EvaluateScript(text, origin);
             Dom.CurrentScript = null;
             if (result.Error is { } error)
                 Dom.Failed(error);

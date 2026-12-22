@@ -67,9 +67,9 @@ public sealed partial class WebPage
     }
 
     // Leaving the page at a script's request needs activation; moving to a fragment of it does not.
-    private void NavigateFromScript(Load page, string href)
+    private void NavigateFromScript(Load page, string href, HtmlElement? link = null)
     {
-        if (LeavesPage(page, href) && !HasActivation)
+        if (WebReference.ScriptOf(href) is null && LeavesPage(page, href) && !HasActivation)
         {
             page.Runtime.Add(
                 PageIssueKind.Script,
@@ -78,7 +78,7 @@ public sealed partial class WebPage
             );
             return;
         }
-        Navigate(href, newWindow: false);
+        Navigate(href, newWindow: false, link);
     }
 
     private static bool LeavesPage(Load page, string href)
