@@ -145,6 +145,8 @@ string size = style.GetPropertyValue("font-size");
   inherited shadow takes the child's colour), border widths snapped to whole pixels, flex and grid items and positioned
   boxes blockified. `ex` and `ch` are half an em until layout supplies the font's measures. Chrome 150 gives the same
   values for the 116 elements of `tests/Darkraise.Core.Tests/Css/Cascade/CssCascadeChromeCases.cs`.
+- The parsed declarations of `style` attributes are kept by their text, up to 4,096 texts and about 16 MiB, then dropped
+  and read again as they are needed.
 - Elements under one parent style that match the same rules share one `ComputedStyle`. The engine follows the
   document's changes and restyles only the subtree a change reaches (its parent's, when a sibling combinator is in
   use; the whole document when a `:has()` is); an attribute no selector reads restyles nothing.

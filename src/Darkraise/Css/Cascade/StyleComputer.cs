@@ -152,7 +152,11 @@ internal static class StyleComputer
             lengths,
             blockifiesChildren,
             originallyInline
-        );
+        )
+        {
+            CustomBytes = variables.TableBytes,
+            LargeCustomValues = variables.LargeValues,
+        };
     }
 
     // The specified value: the cascaded value with var() substituted, or the defaulting keyword (CSS Cascade 5 §7).
