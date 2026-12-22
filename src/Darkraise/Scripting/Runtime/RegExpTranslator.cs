@@ -42,6 +42,7 @@ internal sealed class RegExpTranslator
     private int _position;
     private int _depth;
     private int _groups;
+    private long _weighedLength;
 
     private RegExpTranslator(string pattern, string flags)
     {
@@ -1072,6 +1073,10 @@ internal sealed class RegExpTranslator
                     weight.Push(outer, inLoop);
                 Weigh(group.Body, outer, inLoop, weight);
                 break;
+            // Translated to `(?!)`, as EmitQuantified does: its atom is never emitted.
+            case Quantified quantified when quantified.Min > Realm.MaxStringLength:
+                weight.Push(outer, inLoop);
+                break;
             case Quantified quantified when IsLeaf(quantified.Atom) && Pushes(quantified.Atom) == 0:
                 weight.Push(outer, inLoop);
                 break;
@@ -1107,6 +1112,10 @@ internal sealed class RegExpTranslator
     {
         var text = new StringBuilder();
         Emit(leaf, text);
+        // The leaves weighed are those translated, so their texts add up to the translation; checked all the same.
+        _weighedLength += text.Length;
+        if (_weighedLength > MaxTranslatedLength)
+            throw TooLarge();
         long pushes = 0;
         bool inClass = false;
         for (int i = 0; i < text.Length; i++)

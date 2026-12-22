@@ -57,6 +57,15 @@ public sealed class AsyncDatePatternTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64L * 1024 * 1024);
     }
 
+    // A count past the longest string is never met: its atom is neither translated nor weighed.
+    [Fact]
+    public void An_atom_under_a_count_never_met_is_not_weighed()
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("false", Js.Value("new RegExp('(?:' + '[\\\\p{L}]'.repeat(9000) + '){99999999999}', 'u').test('a')"));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64L * 1024 * 1024);
+    }
+
     // A literal is only checked when its script compiles, outside any task: .NET builds it where it is first used.
     [Fact]
     public void Literals_are_built_where_they_are_used()
