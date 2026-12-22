@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
+  strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
+  PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors
+  2 and 3; gray, palette, RGB, CMYK, YCbCr, CIELab and ICCLab samples of 1 to 32 bits, unsigned, signed or float, with
+  libtiff's pixels on `conformance/tiff`. It encodes one page in None, PackBits, LZW or Deflate from 8- and 16-bit gray
+  and RGB, with or without alpha, carrying ICC, XMP, IPTC and EXIF. `TiffCompression.PackBits` is new. Fuzz targets
+  `tiff-decode` and `ccitt-fax`.
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
@@ -434,6 +441,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TIFF decodes and encodes through the portable `TiffCodec` on Windows too: `AddWindowsCodecs()` skips `WicTiffCodec`
+  as it skips WIC JPEG and WIC GIF, and a host that wants WIC adds `WicTiffCodec` above `CodecPriority.Default`.
+  Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
+  WIC read (old-style JPEG, 64-bit samples) is refused by the default registry. `WicTiffCodec` refuses
+  `TiffCompression.PackBits` with `ArgumentException`.
 - **Breaking:** `ResampleFilter` moved from `Darkraise.Imaging.Transforms` to `Darkraise.Imaging.Resampling` and
   gained `Box` and `Mitchell`; the existing members keep their values. Replace the `using` of
   `Darkraise.Imaging.Transforms` with `Darkraise.Imaging.Resampling` where only the filter is used.

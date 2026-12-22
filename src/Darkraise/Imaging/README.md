@@ -966,6 +966,65 @@ codec.DecodeAuxiliary(source, depth.Index, new DecodeRequest(), depthSink, Cance
 using PixelBuffer depthMap = depthSink.TakeBuffer();
 ```
 
+## TIFF
+
+`TiffCodec` (in the default registry) decodes and encodes TIFF and BigTIFF in either byte order. It reads strips and
+tiles, chunky and planar, FillOrder 1 and 2; the compressions None, PackBits, LZW (both variants), Deflate (codes 8 and
+32946), CCITT Modified Huffman, Group 3 one- and two-dimensional and Group 4 (a port of libtiff 4.7.1's decoder), and
+JPEG (compression 7, through the managed JPEG decoder); the predictors 2 and 3; and gray, palette, RGB, CMYK, YCbCr,
+CIELab and ICCLab pages of 1 to 32 bits, unsigned, signed or float. Its pixels equal libtiff's on the conformance
+corpora (`conformance/tiff`, and `conformance/tiff-full` in the nightly corpus).
+
+- **Pages:** each directory of the main chain is a page (SubIFDs are not). `Identify` counts them and describes page
+  0; `Decode` delivers `DecodeRequest.Frame` and `DecodeFrames` every page in order, each with its own size, format,
+  orientation and ICC profile in its `ImageHeader`. `Animation` stays null, so Serving and the editor treat a
+  multi-page file as a still. A later directory that cannot be read ends the chain with the warning
+  `tiff.directory-damaged`; a file whose page 0 is refused opens at no page.
+- **Pixels:** integers of 1 to 8 bits arrive as 8-bit formats and of 9 to 16 bits as 16-bit ones, scaled to the full
+  range; 17 to 32 bits as `Float32` in 0 to 1; floats of 16 bits as `Float16`, of 24 and 32 as `Float32`. Palettes
+  arrive as `Rgb8`, CMYK as stored, CIELab and ICCLab in the Lab encodings `ColorTransform` reads, with RGB of the same
+  depth offered beside them, converted from D50 Lab to sRGB, so `DecodeToBuffer` and the thumbnails take Lab too.
+  ExtraSamples 1 is premultiplied alpha and 2 straight; any other extra sample, and any on CMYK or Lab, is dropped
+  without a warning.
+- **Damage:** a fax or JPEG segment recovers as libtiff's does, with the warning `tiff.fax-damaged` or
+  `tiff.jpeg-damaged`; a None, PackBits, LZW or Deflate segment that ends early or does not decompress fails the decode
+  with `MalformedFileException`, the rows before it delivered.
+- **Refused** with `UnsupportedFormatException`, which names the tag and value: old-style JPEG (compression 6),
+  ThunderScan, NeXT, PixarLog, SGILog, JBIG, JPEG 2000, LZMA, Zstandard, WebP, LERC and JPEG XL compression, the LogL,
+  LogLuv, ITULab, CFA and LinearRaw photometrics, 64-bit and complex samples, float CMYK, subsampled planar YCbCr and
+  a BitsPerSample that differs per channel. Camera raw files belong to raw decoding: through the registry a CR2, ARW or
+  PEF is refused and a NEF or DNG gives its first directory's small picture.
+- **Metadata:** ICC, XMP and IPTC, and an EXIF block built from IFD0 and its Exif, GPS and Interop directories, without
+  the maker note; `MetadataReader` reads the full set.
+- **Encoding:** classic little-endian TIFF, one page in strips of about 256 KiB, from `Gray8`, `Gray16`, `GrayAlpha8`,
+  `GrayAlpha16`, `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8` and `Bgra16` (alpha written straight, BGR as RGB).
+  `TiffEncoderOptions.Compression` is LZW by default, or Deflate, PackBits or none; LZW and Deflate take predictor 2.
+  ICC, XMP, IPTC and EXIF are written, orientation goes to its own tag, and the resolution comes from the EXIF block,
+  else 96 dpi, so a decode and encode of a file with no metadata but its resolution loses it. A file past 4 GiB is
+  refused with `ArgumentException` before anything is written.
+- **Untrusted input:** the directories (at most `MaxFrames`, 4,096 entries each, `MaxMetadataBytes` of parsed entries
+  in all), each page's size, its segment table and the bytes it decompresses (a running total of the call, against
+  `MaxDecompressedBytes`, which a JPEG segment's coefficient store and a JPEG tile's decoded samples share while they
+  are held) and the bytes read (against `MaxInputBytes`) are checked before they allocate or run, and a JPEG strip or
+  tile holds at most the larger of `MaxPixels` and 1,048,576 pixels. Failures are `MalformedFileException`,
+  `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per directory, per band of rows, per tile and per fax line.
+- **On Windows** the portable codec decodes and encodes TIFF too; a host that wants WIC adds `WicTiffCodec` above
+  `CodecPriority.Default`, which then reads every TIFF WIC reads.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(tiff);
+ImageInfo info = registry.Identify(source);
+using var sink = new BufferSink();
+registry.Decode(source, new DecodeRequest { Frame = (info.FrameCount ?? 1) - 1 }, sink);
+using PixelBuffer lastPage = sink.TakeBuffer();
+
+using var output = new MemoryStream();
+var deflate = new TiffEncoderOptions { Compression = TiffCompression.Zip };
+registry.Encode("tiff", [new EncodeFrame(lastPage)], output, deflate);
+```
+
 ## Performance floor
 
 Every SIMD kernel of the engine and of the codec primitives (bit coding, DCTs, colour and pixel conversion,

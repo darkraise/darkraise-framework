@@ -76,6 +76,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "web-layout",
         "text-shaping",
         "text-paragraph",
+        "tiff-decode",
+        "ccitt-fax",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -142,6 +144,14 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.NotEmpty(sources);
             // The container targets instrument only Darkraise.IO; ContainerTargetTests pins the rest of each.
             if (id is "tiff-ifd" or "riff" or "isobmff")
+            {
+                Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The fax target instruments only Darkraise.IO, where the decoder lives; CcittFaxTargetTests pins the rest.
+            if (id == "ccitt-fax")
             {
                 Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
@@ -305,8 +315,8 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF and HEIC target tests pin the rest
-            // of those targets.
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC and TIFF target tests pin the
+            // rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -323,6 +333,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "jxl-jbrd"
                     or "avif-decode"
                     or "heic-decode"
+                    or "tiff-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

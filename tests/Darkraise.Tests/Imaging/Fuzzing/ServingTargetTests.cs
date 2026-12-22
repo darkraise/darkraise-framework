@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.Imaging.Tests.Codecs.Tiff;
 using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
@@ -53,7 +54,7 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
     {
         string[] seeds = [.. Directory.EnumerateFiles(StorePath("seeds")).Order(StringComparer.Ordinal)];
         string[] formats = [.. seeds.Select(seed => Path.GetFileNameWithoutExtension(seed))];
-        Assert.Equal(["bmp", "gif", "ico", "jpeg", "jxl-peak", "jxl", "png", "pnm", "qoi", "tga", "webp"], formats);
+        Assert.Equal(["bmp", "gif", "ico", "jpeg", "jxl-peak", "jxl", "png", "pnm", "qoi", "tga", "tiff", "webp"], formats);
         foreach (string seed in seeds)
         {
             byte[] file = File.ReadAllBytes(seed);
@@ -122,6 +123,32 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
         );
         Assert.True(served.Kind == FuzzKind.Pass && served.ExceptionType is null, $"{served.Kind} {served.Message}");
         Assert.True(served.Elapsed < TimeSpan.FromSeconds(20), $"{served.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    // D17: the costliest TIFF source the serve admits, one progressive 4:2:0 JPEG strip of 1024x1024, whose decoded
+    // strip and coefficient store both come out of the decoder's share; at 2048 a side the share refuses it.
+    [Fact]
+    public void Tiff_peak_input_passes_within_budget()
+    {
+        byte[] peak = ProgressiveJpegTiff(1024);
+        Assert.True(peak.Length <= ServingTarget.MaxFileBytes, $"{peak.Length} bytes");
+        FuzzVerdict served = Evaluate(ServingTarget.Target, peak);
+        output.WriteLine(
+            $"tiff peak: {peak.Length} bytes {served.Kind} max {served.MaxRequestBytes} buffer {served.BufferBytes} "
+                + $"heap {served.HeapBytes} in {served.Elapsed.TotalMilliseconds:F0} ms"
+        );
+        Assert.True(served.Kind == FuzzKind.Pass && served.ExceptionType is null, $"{served.Kind} {served.Message}");
+
+        FuzzVerdict refused = Evaluate(ServingTarget.Target, ProgressiveJpegTiff(2048));
+        Assert.Equal(FuzzKind.Pass, refused.Kind);
+        Assert.Equal(typeof(ImageLimitExceededException).FullName, refused.ExceptionType);
+    }
+
+    private static byte[] ProgressiveJpegTiff(int side)
+    {
+        var file = new TiffTestFile();
+        file.AddProgressiveJpegPage(side);
+        return file.Build();
     }
 
     // Frames of a gradient that moves each frame, or of one colour each (flat), so no two frames are equal; flat frames

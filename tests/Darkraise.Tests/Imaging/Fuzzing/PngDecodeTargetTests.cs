@@ -79,6 +79,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "web-layout",
         "text-shaping",
         "text-paragraph",
+        "tiff-decode",
+        "ccitt-fax",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

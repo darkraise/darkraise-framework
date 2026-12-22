@@ -256,6 +256,29 @@ JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of 
 remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
 source under its own budgets (`seeds/jxl.jxl`).
 
+## The TIFF targets
+
+`tiff-decode` reads the whole input as the file. A run identifies it, decodes its first four pages through
+`DecodeFrames`, each into its own sink, and decodes page 0's top-left quarter, under `TiffDecodeTarget.Limits`:
+4,194,304 pixels a page and 16,384 a side, 64 MiB decompressed and 16 MiB read in a call, 1 MiB of metadata and of
+parsed directory entries. It fails an input, outside the three expected exceptions, when a sink's protocol is broken, a
+page is left before its last row, more than four pages are delivered, or a call disagrees with Identify (page 0's size
+and format, the page count). Its seeds are the `conformance/tiff` cases and `seeds/fuzz-worst.tif`, 400 overlapping
+directories of 4,096 entries, which the parsed-entry total stops; its starting `corpus/` holds every `conformance/tiff`
+case of at most 4 KiB by id.
+
+`ccitt-fax` feeds the fax decoder directly: a selector byte, then compressed data. `selector % 4` is the coding
+(Modified Huffman, Group 3 one-dimensional, Group 3 two-dimensional, Group 4); an odd `(selector / 4) % 2` splits the
+data at its middle into two strips, the second begun with `Restart` as a page's next strip is; `selector / 8` picks the
+line width from `CcittFaxTarget.Widths`. Lines are read until the data ends, or until a strip holds 65,536 lines or
+16,777,216 pixels. The decoder recovers from any damage, so every exception fails a run, and so does a line that writes
+past its bytes or its width, a damaged line without a problem or a whole one with one, or a line past the end that is
+not zero samples. Its `seeds/` hold each decoded fax case of `conformance/tiff` stored in FillOrder 1, its first strip
+or tile behind the selector of its coding and width, named by the case's id, and `fuzz-worst.ccitt`: Group 4 lines of
+alternating pixels at 1,024 a line, one bit a change, to 1 MiB. Its `corpus/` holds the cases' seeds, so its campaign
+fetches no LFS object. The remarks of `TiffDecodeTarget.cs` and `CcittFaxTarget.cs` record the peak inputs'
+measurements, and `serving`'s seeds hold `tiff.tif`, the `pred2-u16-lzw` case.
+
 ## Running a campaign
 
 ```bash
@@ -272,14 +295,15 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, the
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
-   targets (see above), the `conformance/avif-decode` cases for `avif-decode` and the `conformance/heic` cases for
-   `heic-decode`; no other target is seeded from a conformance corpus (`av1-frame`, `hevc-stream`, `jxl-decode` and
-   `jxl-jbrd` start from their stores' `seeds/` alone).
+   targets (see above), the `conformance/avif-decode` cases for `avif-decode`, the `conformance/heic` cases for
+   `heic-decode` and the `conformance/tiff` cases for `tiff-decode`; no other target is seeded from a conformance
+   corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd` and `ccitt-fax` start from their stores' `seeds/`
+   alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
-   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets and the HEIC targets from
-   its own (see above), and `dds-decode` from its own
+   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets, the HEIC targets and
+   `tiff-decode` from its own (see above), and `dds-decode` from its own
    (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
    `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
    fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`
