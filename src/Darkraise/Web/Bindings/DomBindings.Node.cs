@@ -662,6 +662,8 @@ internal sealed partial class DomBindings
             Scope = root as HtmlElement,
             Hovered = page.Hovered,
             Active = page.Active,
+            HoveredControls = page.HoveredControls,
+            ActiveControls = page.ActiveControls,
             Focused = page.Focused,
             FocusVisible = page.FocusVisible,
             Target = page.Target,

@@ -226,7 +226,7 @@ public sealed partial class WebPage
     // mouse's, each leaving from the inside out and entering from the outside in.
     private void PointAt(Load page, HtmlElement? now, in WebPointerEvent pointer)
     {
-        page.Styles.SetHovered(now);
+        page.Styles.SetHovered(now, ControlsAround(now));
         HtmlElement? old = _over;
         if (ReferenceEquals(old, now))
             return;
@@ -250,6 +250,27 @@ public sealed partial class WebPage
                         FirePointer(page, entered, device + "enter", pointer, old, bubbles: false);
             }
         }
+    }
+
+    private static void SetActive(Load page, HtmlElement? element) => page.Styles.SetActive(element, ControlsAround(element));
+
+    // No page has a use for more labels around one element, and each is searched for its control.
+    private const int MaxLabels = 8;
+
+    // The controls of the labels around an element, which are hovered and active with them.
+    private static HtmlElement[] ControlsAround(HtmlElement? element)
+    {
+        List<HtmlElement>? controls = null;
+        int labels = 0;
+        for (HtmlElement? e = element; e is not null && labels < MaxLabels; e = e.ParentElement)
+        {
+            if (e.LocalName != "label")
+                continue;
+            labels++;
+            if (DomBindings.ControlOf(e) is { } control)
+                (controls ??= []).Add(control);
+        }
+        return controls is null ? [] : [.. controls];
     }
 
     // An element and its ancestors, the innermost first, up to the first that also holds the other one.
@@ -294,10 +315,11 @@ public sealed partial class WebPage
 
     // Clicks.
 
-    // Where a click comes from: the pointer event it follows (none for a key or a script), whether a script made it, whether
-    // a link opens in a new window, and whether a label passed it on.
+    // Where a click comes from: the pointer event it follows (none for a key or a script) and which of a double or triple
+    // click it is, whether a script made it, whether a link opens in a new window, and whether a label passed it on.
     private readonly record struct ClickSource(
         WebPointerEvent? Pointer,
+        int Detail = 0,
         bool ByScript = false,
         bool NewWindow = false,
         bool ViaLabel = false
@@ -318,13 +340,13 @@ public sealed partial class WebPage
     }
 
     // The user's click, or one that stands for it (a key, a label's).
-    private bool Click(Load page, HtmlElement target, ClickSource source, int detail = 0, bool activates = true) =>
-        Click(page, target, () => FireClick(page, target, source, detail), source, activates);
+    private bool Click(Load page, HtmlElement target, ClickSource source, bool activates = true) =>
+        Click(page, target, () => FireClick(page, target, source), source, activates);
 
-    private bool FireClick(Load page, HtmlElement target, ClickSource source, int detail)
+    private bool FireClick(Load page, HtmlElement target, ClickSource source)
     {
         if (source.Pointer is { } pointer)
-            return FirePointer(page, target, "click", pointer, detail: detail);
+            return FirePointer(page, target, "click", pointer, detail: source.Detail);
         if (page.Scripting is not { Dom: { } dom } || !dom.Hears(target, "click"))
             return true;
         DomEvent e = dom.Make(EventInterface.Pointer, "click", bubbles: true, cancelable: true);

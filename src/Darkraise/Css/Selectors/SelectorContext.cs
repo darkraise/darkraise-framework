@@ -14,10 +14,14 @@ internal sealed class SelectorContext
     // The element :scope and a nesting selector outside a nested rule represent; null is the document's root element.
     internal HtmlElement? Scope { get; init; }
 
-    // :hover and :active match this element and its ancestors.
+    // :hover and :active match this element and its ancestors, and the controls of the labels among them alone (HTML §4.16.3).
     internal HtmlElement? Hovered { get; set; }
 
     internal HtmlElement? Active { get; set; }
+
+    internal HtmlElement[] HoveredControls { get; set; } = [];
+
+    internal HtmlElement[] ActiveControls { get; set; } = [];
 
     internal HtmlElement? Focused { get; set; }
 
@@ -43,6 +47,8 @@ internal sealed class SelectorContext
             Scope = scope,
             Hovered = Hovered,
             Active = Active,
+            HoveredControls = HoveredControls,
+            ActiveControls = ActiveControls,
             Focused = Focused,
             FocusVisible = FocusVisible,
             Target = Target,

@@ -1616,7 +1616,7 @@ public sealed partial class WebPage
         _pressed = _capture ?? hit;
         if (pointer.Button != WebPointerButton.Primary)
             return false;
-        page.Styles.SetActive(hit);
+        SetActive(page, hit);
         if (!goes)
             return true;
         _pressedLast = hit;
@@ -1719,7 +1719,7 @@ public sealed partial class WebPage
         _pressed = null;
         _pressedSelect = null;
         _selecting = false;
-        page.Styles.SetActive(null);
+        SetActive(page, null);
         if (_dragging is { } range)
         {
             _dragging = null;
@@ -1744,7 +1744,7 @@ public sealed partial class WebPage
             case WebPointerButton.Primary:
                 // A drag that selected text tells of its click and activates nothing.
                 bool newWindow = (pointer.Modifiers & WebModifiers.Control) != 0;
-                Click(page, clicked, new ClickSource(pointer, NewWindow: newWindow), _pressCount, !_selectionMoved);
+                Click(page, clicked, new ClickSource(pointer, _pressCount, NewWindow: newWindow), !_selectionMoved);
                 if (_pressCount == 2 && IsLive(page))
                     FirePointer(page, clicked, "dblclick", pointer, detail: 2);
                 if (select is not null && clicked == select.Element && IsLive(page) && _focused == clicked)
@@ -1773,7 +1773,7 @@ public sealed partial class WebPage
         _pressed = null;
         _pressedSelect = null;
         _selecting = false;
-        page.Styles.SetActive(null);
+        SetActive(page, null);
         if (_dragging is { } range)
         {
             _dragging = null;

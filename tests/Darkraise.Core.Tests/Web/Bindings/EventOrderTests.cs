@@ -512,4 +512,31 @@ public sealed class EventOrderTests
         page.View.Update();
         Assert.Equal("card act|card act new", page.Eval("seen + '|' + hovered()"));
     }
+
+    // A label's control is hovered and active with it (HTML §4.16.3), but not what holds the control; and it hears which click it is.
+    [Theory]
+    [InlineData("#wraps", "own")]
+    [InlineData("#names", "far")]
+    public void A_labels_control_is_hovered_active_and_clicked_with_it(string label, string control)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>input:hover + i { color: rgb(1, 2, 3) } input:active + i { color: rgb(4, 5, 6) }</style>"
+                + "<label id=wraps>wraps <input type=checkbox id=own><i>x</i></label><label id=names for=far>names</label>"
+                + "<div id=holder><input type=checkbox id=far><i>y</i></div><p id=other>other</p>",
+            Ids
+                + $$"""
+                const c = {{control}}, seen = () => `${getComputedStyle(c.nextElementSibling).color} ${c.matches(':hover')} ${c.matches(':active')} ${holder.matches(':hover')}`;
+                c.addEventListener('click', e => log.push(e.detail));
+                """
+        );
+        (float X, float Y) at = WebInteraction.At(page.View, label[1..], 1);
+        WebInteraction.Move(page.View, at);
+        Assert.Equal("rgb(1, 2, 3) true false false", page.Eval("seen()"));
+        WebInteraction.Down(page.View, at);
+        Assert.Equal("rgb(4, 5, 6) true true false", page.Eval("seen()"));
+        WebInteraction.Up(page.View, at);
+        Assert.Equal("1", page.Eval("log"));
+        WebInteraction.Move(page.View, WebInteraction.Centre(page.View, "#other"));
+        Assert.Equal("rgb(0, 0, 0) false false false", page.Eval("seen()"));
+    }
 }

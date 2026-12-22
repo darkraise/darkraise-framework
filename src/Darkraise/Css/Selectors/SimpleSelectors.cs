@@ -284,8 +284,8 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
         Kind switch
         {
-            PseudoClass.Hover => IsInclusiveAncestor(element, context.Hovered),
-            PseudoClass.Active => IsInclusiveAncestor(element, context.Active),
+            PseudoClass.Hover => IsInclusiveAncestor(element, context.Hovered) || IsAmong(element, context.HoveredControls),
+            PseudoClass.Active => IsInclusiveAncestor(element, context.Active) || IsAmong(element, context.ActiveControls),
             PseudoClass.Focus => element == context.Focused,
             PseudoClass.FocusVisible => context.FocusVisible && element == context.Focused,
             PseudoClass.FocusWithin => IsInclusiveAncestor(element, context.Focused),
@@ -312,6 +312,8 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
 
     internal static bool IsScope(HtmlElement element, SelectorContext context) =>
         context.Scope is { } scope ? element == scope : element.ParentNode is HtmlDocument;
+
+    private static bool IsAmong(HtmlElement element, HtmlElement[] controls) => Array.IndexOf(controls, element) >= 0;
 
     private static bool IsInclusiveAncestor(HtmlElement element, HtmlElement? descendant)
     {
