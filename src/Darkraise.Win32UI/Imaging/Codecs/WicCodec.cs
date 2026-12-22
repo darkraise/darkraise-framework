@@ -14,7 +14,10 @@ public abstract class WicCodec : IImageCodec
 {
     // One factory for every WIC codec in the process: codecs are stateless and shared, and the imaging factory is
     // free-threaded, so nothing ever needs to release it before the process ends.
-    private static readonly Lazy<WicFactory> SharedFactory = new(() => new WicFactory(), LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<WicFactory> SharedFactory = new(
+        () => new WicFactory(),
+        LazyThreadSafetyMode.ExecutionAndPublication
+    );
 
     private static ReadOnlySpan<byte> ExifPrefix => "Exif\0\0"u8;
 
@@ -54,7 +57,8 @@ public abstract class WicCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
         byte[] bytes = ReadAll(source, limits);
-        return Describe(new WicDecoder(SharedFactory.Value).Identify(bytes, limits, cancellationToken));
+        WicImage image = new WicDecoder(SharedFactory.Value).Identify(bytes, limits, cancellationToken);
+        return Describe(image, ReadBlocks(bytes, image, limits, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -66,11 +70,23 @@ public abstract class WicCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         byte[] bytes = ReadAll(source, request.Limits);
-        return Describe(new WicDecoder(SharedFactory.Value).Decode(bytes, request.Limits, request.Region, sink, cancellationToken));
+        WicImage image = new WicDecoder(SharedFactory.Value).Decode(
+            bytes,
+            request.Limits,
+            request.Region,
+            sink,
+            cancellationToken
+        );
+        return Describe(image, ReadBlocks(bytes, image, request.Limits, cancellationToken));
     }
 
     /// <inheritdoc />
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    public void Encode(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        EncoderOptions options,
+        CancellationToken cancellationToken
+    )
     {
         if ((Capabilities & CodecCapabilities.Encode) == 0)
             throw new NotSupportedException($"The Windows {Format.DisplayName} codec does not encode.");
@@ -97,8 +113,12 @@ public abstract class WicCodec : IImageCodec
     }
 
     // Encodes one frame whose format is in EncodeFormats; pixels are its rows packed without padding.
-    private protected virtual byte[] EncodeFrame(WicEncoder encoder, ReadOnlySpan<byte> pixels, PixelBuffer frame, EncoderOptions options) =>
-        throw new NotSupportedException($"The Windows {Format.DisplayName} codec does not encode.");
+    private protected virtual byte[] EncodeFrame(
+        WicEncoder encoder,
+        ReadOnlySpan<byte> pixels,
+        PixelBuffer frame,
+        EncoderOptions options
+    ) => throw new NotSupportedException($"The Windows {Format.DisplayName} codec does not encode.");
 
     private static ReadOnlySpan<byte> Packed(PixelBuffer buffer)
     {
@@ -112,7 +132,15 @@ public abstract class WicCodec : IImageCodec
         return packed;
     }
 
-    private ImageInfo Describe(WicImage image) =>
+    // The EXIF, XMP and IPTC blocks of a file WIC has opened, in the contract's form; the profile is not among them.
+    private protected virtual ImageMetadata ReadBlocks(
+        byte[] file,
+        WicImage image,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    ) => new(Exif: NormaliseExif(image.Exif), Xmp: image.Xmp, Iptc: image.Iptc);
+
+    private ImageInfo Describe(WicImage image, ImageMetadata blocks) =>
         new()
         {
             FormatId = Format.Id,
@@ -123,9 +151,9 @@ public abstract class WicCodec : IImageCodec
             FrameCount = image.FrameCount,
             Orientation = image.Orientation,
             IccProfile = image.IccProfile,
-            Exif = NormaliseExif(image.Exif),
-            Xmp = image.Xmp,
-            Iptc = image.Iptc,
+            Exif = blocks.Exif,
+            Xmp = blocks.Xmp,
+            Iptc = blocks.Iptc,
         };
 
     // The contract's EXIF block starts at the TIFF byte-order mark. WIC serialises a JPEG's EXIF as its APP1 payload,
@@ -139,7 +167,12 @@ public abstract class WicCodec : IImageCodec
         int start = 0;
         if (bytes.StartsWith(ExifPrefix))
             start = ExifPrefix.Length;
-        else if (bytes.Length >= 4 + ExifPrefix.Length && bytes[0] == 0xFF && bytes[1] == 0xE1 && bytes[4..].StartsWith(ExifPrefix))
+        else if (
+            bytes.Length >= 4 + ExifPrefix.Length
+            && bytes[0] == 0xFF
+            && bytes[1] == 0xE1
+            && bytes[4..].StartsWith(ExifPrefix)
+        )
             start = 4 + ExifPrefix.Length;
         ReadOnlySpan<byte> tiff = bytes[start..];
         if (!tiff.StartsWith("II*\0"u8) && !tiff.StartsWith("MM\0*"u8))
@@ -151,7 +184,9 @@ public abstract class WicCodec : IImageCodec
     {
         long length = source.Length;
         if (length > limits.MaxInputBytes || length > Array.MaxLength)
-            throw new ImageLimitExceededException($"The source is {length} bytes; the limit is {Math.Min(limits.MaxInputBytes, Array.MaxLength)}.");
+            throw new ImageLimitExceededException(
+                $"The source is {length} bytes; the limit is {Math.Min(limits.MaxInputBytes, Array.MaxLength)}."
+            );
         var bytes = new byte[length];
         if (source.ReadAt(0, bytes) != bytes.Length)
             throw new MalformedFileException("The source ended before its reported length.");

@@ -826,15 +826,11 @@ public sealed class MotionOverrideAcceptanceTests : IDisposable
 
 public sealed class FrameCountersDocumentationAcceptanceTests
 {
-    private static string RepositoryRoot([CallerFilePath] string path = "")
-    {
-        var directory = new DirectoryInfo(Path.GetDirectoryName(path)!);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Darkraise Framework.slnx")))
-            directory = directory.Parent;
-        return directory?.FullName ?? throw new InvalidOperationException("repository root not found");
-    }
+    // Deterministic CI builds map [CallerFilePath] to a '/_/' root that does not exist, so both anchor on the test binary.
+    private static string RepositoryRoot() => Scenes.ScenesProjectTests.RepositoryRoot();
 
-    private static string ThisFile([CallerFilePath] string path = "") => path;
+    private static string ThisFile() =>
+        Path.Combine(RepositoryRoot(), "tests", "Darkraise.Win32UI.Tests", "frame-counters-fixed-scenes.acceptance.cs");
 
     private static Dictionary<string, XElement> DocumentedMembers()
     {

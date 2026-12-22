@@ -147,15 +147,23 @@ public sealed class AnimCorpusIndexTests : IDisposable
         string locked = Path.Combine(mod, "locked");
         Directory.CreateDirectory(locked);
         SetListing(locked, allowed: false);
-        bool lockHolds = OperatingSystem.IsWindows() || !Environment.IsPrivilegedProcess;
         try
         {
-            if (lockHolds)
-                Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(locked));
+            // Root lists a mode-000 folder, and the hosted Windows runners' elevated account lists one its ACL denies,
+            // so the lock is probed rather than predicted.
+            bool lockHolds = false;
+            try
+            {
+                Directory.GetFileSystemEntries(locked);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                lockHolds = true;
+            }
             var index = AnimCorpusIndex.Scan([mod, Path.Combine(root, "gone")], data, null, default);
             Assert.NotEmpty(index.Sources);
             if (!lockHolds)
-                Assert.Skip("root lists a mode-000 folder, so only the missing-root half ran");
+                Assert.Skip("this process lists the locked folder anyway, so only the missing-root half ran");
         }
         finally
         {

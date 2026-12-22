@@ -13,6 +13,8 @@ public sealed class ProductNameGuardTests
         Path.Combine("Drivers", "Postgres"),
         Path.Combine("Drivers", "MySql"),
         Path.Combine("Drivers", "SqlServer"),
+        Path.Combine("Providers", "Sqlite"),
+        Path.Combine("Drivers", "Sqlite"),
     ];
 
     // By exact name: a *ContextOptionsBuilder.cs pattern would also take the neutral DbContextOptionsBuilder.cs.

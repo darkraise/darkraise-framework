@@ -1196,6 +1196,7 @@ internal static class SweepContent
         typeof(CascadeSelect),
         typeof(Chart),
         typeof(CheckBox),
+        typeof(ClipTimeline),
         typeof(CodeDisplay),
         typeof(Collapsible),
         typeof(ColorPicker),

@@ -39,6 +39,8 @@ public static class FuzzTargets
         SqlServerConnectionStringTarget.Target,
         SqlServerTokensTarget.Target,
         SqlServerValuesTarget.Target,
+        SqliteFileTarget.Target,
+        SqliteJournalTarget.Target,
         KtexDecodeTarget.Target,
         KtexFileTarget.Target,
         ZlUnpackTarget.Target,

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Metadata;
 using Darkraise.IO;
 using Xunit;
@@ -158,6 +159,46 @@ public sealed class TiffRewriteTests
         Assert.Equal(4, iptc.Type);
         Assert.Equal(profile, after.Icc!.Bytes.ToArray());
         Assert.Empty(after.Warnings);
+    }
+
+    // A host that carries XMP and IPTC as IFD0 entries reads back the bytes it gave. The IIM is typed LONG, so its
+    // big-endian values are the stored bytes swapped in fours when the file is little-endian.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Block_tags_set_as_entries_read_back_byte_exact(bool little)
+    {
+        byte[] source = OnePage(little, out uint stripAt, out byte[] strip);
+        byte[] packet = Encoding.UTF8.GetBytes(
+            "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"
+                + "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"/></x:xmpmeta><?xpacket end=\"w\"?>"
+        );
+        byte[] iim = [0x1C, 0x02, 0x78, 0x00, 0x05, .. "hello"u8, 0, 0];
+        byte[] longs = [.. iim];
+        for (int i = 0; little && i < longs.Length; i += 4)
+        {
+            longs.AsSpan(i, 4).Reverse();
+        }
+
+        byte[] output = Rewrite(
+            source,
+            new MetadataEdit()
+                .SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Xmp, 1, (uint)packet.Length, packet)
+                .SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Iptc, 4, (uint)(longs.Length / 4), longs)
+        );
+
+        MetadataSet after = Read(output);
+        Assert.Empty(after.Warnings);
+        ImageMetadata blocks = after.ToBlocks();
+        Assert.Equal(packet, blocks.Xmp);
+        Assert.Equal(iim, blocks.Iptc);
+        using IByteSource before = ByteSource.FromMemory(source);
+        using IByteSource rewritten = ByteSource.FromMemory(output);
+        Assert.Equal(
+            Read(source).Exif!.Ifd0.Find(ExifTags.StripOffsets)!.ReadValue(before),
+            after.Exif!.Ifd0.Find(ExifTags.StripOffsets)!.ReadValue(rewritten)
+        );
+        Assert.Equal(strip, output.AsSpan((int)stripAt, strip.Length).ToArray());
     }
 
     [Fact]
@@ -423,6 +464,33 @@ public sealed class TiffRewriteTests
         Assert.NotEqual(U32(source, 4), U32(output, 4));
     }
 
+    // Properties read an RW2's own IFDs (ExifTool's main document), and its Exif IFD holds the capture date, so an
+    // edit that only reached the JpgFromRaw EXIF read back as the old date.
+    [Fact]
+    public void Rw2_capture_date_edit_reads_back()
+    {
+        byte[] source = CaseBytes("rw2-trimmed");
+        var date = new MetadataDateTime(new DateTime(2021, 3, 4, 5, 6, 7), TimeSpan.FromHours(9));
+
+        byte[] output = Rewrite(source, new MetadataEdit().SetCaptureDate(date));
+
+        Assert.Equal(date, Read(output).Properties.CaptureDate);
+    }
+
+    [Fact]
+    public void Rw2_gps_edit_reads_back()
+    {
+        byte[] source = CaseBytes("rw2-trimmed");
+
+        byte[] output = Rewrite(source, new MetadataEdit().SetGps(35.5, 139.25, 12));
+
+        var gps = Read(output).Properties.Gps;
+        Assert.NotNull(gps);
+        Assert.Equal(35.5, gps.Value.Latitude, 6);
+        Assert.Equal(139.25, gps.Value.Longitude, 6);
+        Assert.Equal(12, gps.Value.Altitude!.Value, 6);
+    }
+
     private static byte[] Rewrite(byte[] source, MetadataEdit edit)
     {
         using IByteSource bytes = ByteSource.FromMemory(source);
@@ -542,6 +610,48 @@ public sealed class TiffRewriteTests
         file[0] == 'I'
             ? BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(at))
             : BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at));
+
+    // A classic TIFF of one 4×1 grey strip in either byte order.
+    private static byte[] OnePage(bool little, out uint stripAt, out byte[] strip)
+    {
+        (ushort Tag, ushort Type, uint Value)[] fields =
+        [
+            (ExifTags.ImageWidth, 4, 4),
+            (ExifTags.ImageLength, 4, 1),
+            (ExifTags.BitsPerSample, 3, 8),
+            (ExifTags.Compression, 3, 1),
+            (ExifTags.PhotometricInterpretation, 3, 1),
+            (ExifTags.StripOffsets, 4, 0),
+            (ExifTags.RowsPerStrip, 4, 1),
+            (ExifTags.StripByteCounts, 4, 4),
+        ];
+        strip = [0x11, 0x22, 0x33, 0x44];
+        stripAt = (uint)(8 + 2 + (12 * fields.Length) + 4);
+        var file = new List<byte>(little ? "II*\0"u8.ToArray() : "MM\0*"u8.ToArray());
+        void Put(uint value, int size)
+        {
+            for (int i = 0; i < size; i++)
+            {
+                file.Add((byte)(value >> (8 * (little ? i : size - 1 - i))));
+            }
+        }
+
+        Put(8, 4);
+        Put((uint)fields.Length, 2);
+        foreach (var (tag, type, value) in fields)
+        {
+            Put(tag, 2);
+            Put(type, 2);
+            Put(1, 4);
+            int size = type == 3 ? 2 : 4;
+            Put(tag == ExifTags.StripOffsets ? stripAt : value, size);
+            Put(0, 4 - size);
+        }
+
+        Put(0, 4);
+        file.AddRange(strip);
+        return [.. file];
+    }
 
     // A little-endian classic TIFF of three 1×1 grey pages, each IFD followed by its artist and strip; pages holds
     // the three IFD offsets.

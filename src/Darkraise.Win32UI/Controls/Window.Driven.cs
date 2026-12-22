@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Controls;
@@ -84,7 +82,7 @@ public partial class Window
             if (value)
                 _focusHook = InstallFocusHook();
             else if (_focusHook != 0)
-                _ = UnhookWindowsHookEx(Interlocked.Exchange(ref _focusHook, 0));
+                _ = NativeMethods.UnhookWindowsHookEx(Interlocked.Exchange(ref _focusHook, 0));
         }
     }
 
@@ -109,7 +107,7 @@ public partial class Window
             return;
         IntPtr before = NativeMethods.IsWindow(_drivenFocus) ? _drivenFocus : IntPtr.Zero;
         _drivenFocus = handle;
-        _drivenActive = GetAncestor(handle, GaRoot);
+        _drivenActive = NativeMethods.GetAncestor(handle, GaRoot);
         if (before != IntPtr.Zero)
             NativeMethods.SendMessage(before, NativeConstants.WM_KILLFOCUS, handle, IntPtr.Zero);
         // The window losing the focus may have passed it on from its handler, as it may with SetFocus.
@@ -141,9 +139,12 @@ public partial class Window
         : DrivenPopupsOffScreen && !DrivenCloaked ? WindowShowMode.Hidden
         : WindowShowMode.Inactive;
 
-    private static unsafe nint InstallFocusHook() => SetWindowsHookExW(WhCbt, &RefuseFocus, 0, GetCurrentThreadId());
+    // Held for the process's life: the hook calls back through it after InstallFocusHook returns.
+    private static readonly HookProc FocusHookProc = RefuseFocus;
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint InstallFocusHook() =>
+        NativeMethods.SetWindowsHookExW(WhCbt, FocusHookProc, 0, NativeMethods.GetCurrentThreadId());
+
     private static nint RefuseFocus(int code, nint wParam, nint lParam)
     {
         if (code is HcbtActivate or HcbtSetFocus)
@@ -152,7 +153,7 @@ public partial class Window
             return 1;
         }
 
-        return CallNextHookEx(0, code, wParam, lParam);
+        return NativeMethods.CallNextHookEx(0, code, wParam, lParam);
     }
 
     private const int WhCbt = 5;
@@ -175,53 +176,29 @@ public partial class Window
     /// under the driver between posting a key and its turn in the queue. Every key it answers for is written, with
     /// no toggle on (a Caps Lock at the machine would change the letters a posted key makes).
     /// </summary>
-    internal static void ApplyDrivenKeys()
+    internal static unsafe void ApplyDrivenKeys()
     {
-        if (DrivenKeyState is not { } driven || !GetKeyboardState(DrivenState))
+        if (DrivenKeyState is not { } driven)
             return;
-        bool changed = false;
-        for (int vk = 1; vk < DrivenState.Length; vk++)
+        fixed (byte* state = DrivenState)
         {
-            if (driven(vk) is not { } down)
-                continue;
-            byte value = (byte)(down ? 0x80 : 0);
-            if (value != DrivenState[vk])
+            if (!NativeMethods.GetKeyboardState(state))
+                return;
+            bool changed = false;
+            for (int vk = 1; vk < DrivenState.Length; vk++)
             {
-                DrivenState[vk] = value;
-                changed = true;
+                if (driven(vk) is not { } down)
+                    continue;
+                byte value = (byte)(down ? 0x80 : 0);
+                if (value != state[vk])
+                {
+                    state[vk] = value;
+                    changed = true;
+                }
             }
+
+            if (changed)
+                _ = NativeMethods.SetKeyboardState(state);
         }
-
-        if (changed)
-            _ = SetKeyboardState(DrivenState);
     }
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetKeyboardState([Out] byte[] state);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetKeyboardState([In] byte[] state);
-
-    [LibraryImport("user32.dll")]
-    private static unsafe partial nint SetWindowsHookExW(
-        int id,
-        delegate* unmanaged[Stdcall]<int, nint, nint, nint> procedure,
-        nint module,
-        uint thread
-    );
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool UnhookWindowsHookEx(nint hook);
-
-    [LibraryImport("user32.dll")]
-    private static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
-
-    [LibraryImport("user32.dll")]
-    private static partial IntPtr GetAncestor(IntPtr window, uint flags);
-
-    [LibraryImport("kernel32.dll")]
-    private static partial uint GetCurrentThreadId();
 }

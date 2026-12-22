@@ -117,7 +117,8 @@ class PortableWorkflowTests(unittest.TestCase):
         self.assertRegex(script, r"--minimum-expected-tests \$\{\{ matrix\.minimum \}\}(\s|$)")
         for name in (self.xunit_job_name, self.job_name):
             for leg in self.data["jobs"][name]["strategy"]["matrix"]["include"]:
-                self.assertGreater(leg["minimum"], 300, f"{name}: {leg['leg']}")
+                # The sqlite leg has no server: its rows are the server-less checks alone.
+                self.assertGreater(leg["minimum"], 300 if leg["servers"] else 10, f"{name}: {leg['leg']}")
         match = re.search(r'--results\s+"?([^\s"]+)"?', script)
         self.assertIsNotNone(match, script)
         self.assertTrue(match.group(1).endswith(".trx"), match.group(1))
@@ -160,7 +161,7 @@ class PortableWorkflowTests(unittest.TestCase):
         for job_name, step in ((self.xunit_job_name, self.xunit), (self.job_name, self.aot)):
             self.assertEqual("${{ matrix.servers }}", step["env"][REQUIRE_VARIABLE])
             legs = self.data["jobs"][job_name]["strategy"]["matrix"]["include"]
-            ids = {server for leg in legs for server in leg["servers"].split(",")}
+            ids = {server for leg in legs for server in leg["servers"].split(",") if server}
             self.assertEqual(compose_services(), ids, step["name"])
 
     def test_A9_the_step_after_the_run_compares_the_two_suites_under_the_same_condition(self):
@@ -187,7 +188,7 @@ class PortableWorkflowTests(unittest.TestCase):
             self.assertEqual(upload["with"]["path"], download["with"]["path"])
         script = " ".join(str(agree["run"]).split())
         self.assertIn("tools/ci-summary.py --same-counts", script)
-        self.assertIn("for leg in postgres mysql sqlserver-2022 sqlserver-2025; do", script)
+        self.assertIn("for leg in postgres mysql sqlserver-2022 sqlserver-2025 sqlite; do", script)
         self.assertRegex(script, r"\bdata=\S*test-results/data/data-results-\$leg")
         self.assertRegex(script, r"\bdata-aot=\S*test-results/data-aot/data-aot-results-\$leg")
 
@@ -232,8 +233,8 @@ class WindowsWorkflowTests(unittest.TestCase):
         position = index_of(self.steps, "Publish the data test app")
         for suite in ("core", "win32ui", "editor"):
             tests = [i for i, step in enumerate(self.steps) if f"tools/test.sh --project {suite}" in str(step.get("run", ""))]
-            self.assertEqual(1, len(tests), suite)
-            self.assertGreater(position, tests[0], suite)
+            self.assertEqual(2 if suite == "core" else 1, len(tests), suite)
+            self.assertGreater(position, tests[-1], suite)
         self.assertTrue(self.publish.get("id"))
         self.assertEqual("${{ !cancelled() && steps.build.outcome == 'success' }}", condition(self.publish))
         script = str(self.publish["run"])

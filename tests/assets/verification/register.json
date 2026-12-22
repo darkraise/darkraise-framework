@@ -1672,6 +1672,41 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.data-sqlite-file",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlite-file/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-sqlite-journal",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlite-journal/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fixtures.data-sqlite",
+      "kind": "corpus",
+      "requirementIds": [
+        "R37"
+      ],
+      "owningDoc": "src/Darkraise/Data/README.md",
+      "pathGlob": "sqlite/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "database files written through Python's sqlite3 module by tools/data/sqlite/fixtures.py; fixtures.json holds the SQLite version, what each file covers, and its structure and rows as Python reads them back",
+      "passCriteriaRef": "every fixture reads cell for cell as fixtures.json says and passes the engine's integrity check; fixtures.py --check passes"
+    },
+    {
       "id": "fuzz.games-ktex-decode",
       "kind": "corpus",
       "requirementIds": [
