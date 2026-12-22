@@ -34,6 +34,10 @@ bool important = hover.Declarations[0].Important;
 | `MaxRules` | 100,000 rules, nested ones included | the parse stops; the rules before it are kept |
 | `MaxNesting` | 64 blocks and functions inside each other | a rule is left out; a simple block or function keeps no contents |
 
+The sheets of one document share a budget (`CssBudget`, 128 MiB as parsed and 128 MiB as the rules read from them, both
+estimated): the sheet that reaches it is cut there (`CssLimitHits.Memory`), the ones after it are left out, and the
+report says so once a sheet. A sheet cut or left out is read again when a later change leaves it more room.
+
 The parse checks its `CancellationToken` in every tokenizer and parser loop and throws `OperationCanceledException`.
 
 ## Values
@@ -149,7 +153,8 @@ string size = style.GetPropertyValue("font-size");
   values for the 116 elements of `tests/Darkraise.Core.Tests/Css/Cascade/CssCascadeChromeCases.cs`.
 - The parsed declarations of `style` attributes are kept by their text, up to 4,096 texts and about 16 MiB, then dropped
   and read again as they are needed.
-- Elements under one parent style that match the same rules share one `ComputedStyle`. The engine follows the
+- Elements under one parent style that match the same rules share one `ComputedStyle`, and so do their pseudo-elements.
+  The styles of one restyle take at most 384 MiB; the elements left then share one style with `display: none`, reported. The engine follows the
   document's changes and restyles only the subtree a change reaches (its parent's, when a sibling combinator is in
   use; the whole document when a `:has()` is); an attribute no selector reads restyles nothing.
 - What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported

@@ -36,6 +36,9 @@ internal enum CssIssueKind : byte
     // An @import or <link> that is refused, missing, cyclic or too deep.
     SheetNotLoaded,
 
+    // The computed styles took all the memory they may: the elements after are not shown.
+    StyleSize,
+
     // var() substitution failed: a cycle, a missing variable without fallback, or past the size or depth cap.
     InvalidVariable,
 }

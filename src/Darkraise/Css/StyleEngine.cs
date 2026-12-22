@@ -18,6 +18,7 @@ public sealed class StyleEngine : IDisposable
 {
     private static readonly Lazy<StyleSheet> UserAgentSheet = new(() => StyleSheet.Parse(UserAgentStyles.Sheet));
 
+    private static readonly CssProperty Display = CssProperties.Find("display")!;
     private static readonly CssProperty AnimationName = CssProperties.Find("animation-name")!;
     private static readonly CssProperty AnimationIterationCount = CssProperties.Find("animation-iteration-count")!;
     private static readonly CssProperty AnimationDirection = CssProperties.Find("animation-direction")!;
@@ -56,9 +57,7 @@ public sealed class StyleEngine : IDisposable
     private readonly HtmlDocument _document;
     private readonly Observer? _observer;
     private readonly Func<string, string?, CssLoadedSheet?>? _loadSheet;
-    private readonly Dictionary<HtmlElement, (string Text, StyleSheet Sheet)> _styleElementSheets = new(
-        ReferenceEqualityComparer.Instance
-    );
+    private readonly Dictionary<HtmlElement, ParsedSheet> _styleElementSheets = new(ReferenceEqualityComparer.Instance);
 
     // The parsed style attributes and presentational hints by their text, dropped together past either cap: a script
     // can write a new text for every restyle.
@@ -70,6 +69,15 @@ public sealed class StyleEngine : IDisposable
     private readonly Dictionary<HtmlElement, LinkState> _links = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, DeclarationBlock> _attributeBlocks = new(StringComparer.Ordinal);
     private long _attributeBytes;
+
+    // What the sheets take, as parsed and as rules.
+    private long _sheetBytes;
+
+    // What the styles of a restyle may take, and what those of the last one took; past it the elements left share one style
+    // that shows nothing.
+    internal long MaxStyleBytes { get; init; } = 384L * 1024 * 1024;
+    private long _styleBytes;
+    private ComputedStyle? _hidden;
 
     // The issues each cached style attribute's declarations raise, and the elements whose style attribute has been
     // counted: an issue counts once per element carrying it, however often a restyle reads the cached block.
@@ -164,6 +172,30 @@ public sealed class StyleEngine : IDisposable
     // Restyles nothing any more: the styles stay as they are.
     internal void Halt() => _halted = true;
 
+    // Whether a halted engine still computes the styles of pseudo-elements, for a last layout to show their content.
+    internal bool StylesPseudoElements { get; set; }
+
+    // After the first restyle was ended early: styles what its meter lets it of a document that has no style yet, by the
+    // user agent's rules when those of the page's sheets were not read in time.
+    internal void StylePart()
+    {
+        if (_styles.Count > 0 || _document.DocumentElement is not { } root)
+            return;
+        if (_rules is null)
+        {
+            var sheet = new CssSheetInput(UserAgentSheet.Value, CssOrigin.UserAgent, MediaQueryList.All, null, 0, 0);
+            _rules = CascadeRuleSet.Build([sheet], _media, null, _issues);
+        }
+        try
+        {
+            StyleTree(root, _styles);
+        }
+        catch (PassEndedException)
+        {
+            Interrupted();
+        }
+    }
+
     // The hovered, active, focused and targeted elements the selectors read; change them through the setters below.
     internal SelectorContext Context { get; } = new();
 
@@ -235,9 +267,10 @@ public sealed class StyleEngine : IDisposable
             return data.Style;
         data.Pseudo ??= [];
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
-            data.Pseudo[pseudo] = style = _halted
-                ? Finish(new CascadedValues(), data.Style, isRoot: false, pseudo)
-                : ComputePseudo(element, pseudo, data.Style);
+            data.Pseudo[pseudo] = style =
+                _halted && !StylesPseudoElements
+                    ? Finish(new CascadedValues(), data.Style, isRoot: false, pseudo)
+                    : ComputePseudo(element, pseudo, data.Style);
         return style;
     }
 
@@ -322,13 +355,18 @@ public sealed class StyleEngine : IDisposable
     internal void CheckedStateChanged(HtmlElement element) => MarkDirty(element);
 
     // Builds the rules again now, asking the sheet loader for every link and import once more: the page runtime calls
-    // it after reading the sheets the last build missed. Element styles follow at the next Update.
+    // it after reading the sheets the last build missed. Element styles follow at the next Update, and so do the rules
+    // when the meter ends this.
     internal void ReloadSheets()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        RebuildRules();
-        _sheetsDirty = false;
-        _allDirty = true;
+        _sheetsDirty = _allDirty = true;
+        try
+        {
+            RebuildRules();
+            _sheetsDirty = false;
+        }
+        catch (PassEndedException) { }
     }
 
     internal void Update()
@@ -346,12 +384,17 @@ public sealed class StyleEngine : IDisposable
             return;
 
         RestyledCount = 0;
+        _styleBytes = 0;
+        _hidden = null;
         _shared.Clear();
         _varBudget.Reset();
         Context.Siblings!.Clear();
         Dictionary<HtmlElement, ElementStyle> styles = _allDirty
             ? new(_styles.Count, ReferenceEqualityComparer.Instance)
             : _styles;
+        // What a first restyle got to stands when its meter ends it.
+        if (_styles.Count == 0)
+            _styles = styles;
         if (_document.DocumentElement is { } root)
             StyleTree(root, styles);
         _styles = styles;
@@ -394,6 +437,8 @@ public sealed class StyleEngine : IDisposable
 
     private ComputedStyle ComputeElement(HtmlElement element, ComputedStyle? parent, bool isRoot)
     {
+        if (_styleBytes > MaxStyleBytes)
+            return Hidden(isRoot);
         CascadeRuleSet rules = _rules!;
         Context.Meter?.Step(StepsPerElement);
         _candidates.Clear();
@@ -402,7 +447,8 @@ public sealed class StyleEngine : IDisposable
         DeclarationBlock? hints = PresentationalHints(element);
         DeclarationBlock? inline = InlineStyle(element);
 
-        ShareKey? key = parent is not null && hints is null && inline is null ? new ShareKey(parent, matched) : null;
+        ShareKey? key =
+            parent is not null && hints is null && inline is null ? new ShareKey(parent, matched, CssPseudoElement.None) : null;
         if (key is { } k && _shared.TryGetValue(k, out ComputedStyle? shared))
             return shared;
 
@@ -415,10 +461,30 @@ public sealed class StyleEngine : IDisposable
 
     private ComputedStyle ComputePseudo(HtmlElement element, CssPseudoElement pseudo, ComputedStyle elementStyle)
     {
+        if (_styleBytes > MaxStyleBytes)
+            return Hidden(isRoot: false);
         _candidates.Clear();
         _candidates.AddRange(_rules!.PseudoRules(pseudo));
         CascadeRule[] matched = Match(element, _candidates);
-        return Finish(Cascade(matched, hints: null, inline: null, elementStyle), elementStyle, isRoot: false, pseudo);
+        var key = new ShareKey(elementStyle, matched, pseudo);
+        if (!_shared.TryGetValue(key, out ComputedStyle? style))
+            _shared[key] = style = Finish(
+                Cascade(matched, hints: null, inline: null, elementStyle),
+                elementStyle,
+                isRoot: false,
+                pseudo
+            );
+        return style;
+    }
+
+    private ComputedStyle Hidden(bool isRoot)
+    {
+        if (_hidden is not null)
+            return _hidden;
+        _issues.AddOnce(CssIssueKind.StyleSize, "", default);
+        var cascaded = new CascadedValues();
+        cascaded.Slots[Display.Id] = new CascadeSlot { Value = CssKeyword.Of("none") };
+        return _hidden = Finish(cascaded, null, isRoot, CssPseudoElement.None);
     }
 
     private CascadeRule[] Match(HtmlElement element, List<CascadeRule> candidates)
@@ -595,8 +661,9 @@ public sealed class StyleEngine : IDisposable
         }
         var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio);
         ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
-        if (Kept is { } kept)
-            kept(style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value)));
+        long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
+        _styleBytes += bytes;
+        Kept?.Invoke(bytes);
         return style;
     }
 
@@ -754,14 +821,14 @@ public sealed class StyleEngine : IDisposable
         _attributeBytes = 0;
     }
 
-    // Hears about how many bytes each new style takes, so that a caller that reads HeldBytes knows when to.
+    // Hears about how many bytes each new style and sheet takes, so that a caller that reads HeldBytes knows when to.
     internal Action<long>? Kept { get; set; }
 
-    // The memory of what the document's style attributes and elements make the engine keep, or some size past the cap
-    // once it is passed: a page's scripts are held to it with their own. The sheets' rules are not in it.
+    // The memory of what the document's sheets, style attributes and elements make the engine keep, or some size past the
+    // cap once it is passed: a page's scripts are held to it with their own.
     internal long HeldBytes(long cap)
     {
-        long bytes = _attributeBytes;
+        long bytes = _attributeBytes + _sheetBytes;
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         void Count(ComputedStyle style)
         {
@@ -792,20 +859,22 @@ public sealed class StyleEngine : IDisposable
         _issues.Clear();
         ClearAttributeBlocks();
         _countedStyles.Clear();
-        _hasNewLinks = false;
+        var parsing = new CssBudget(CssBudget.MaxBytes, Context.Meter);
+        var reading = new CssBudget(CssBudget.MaxBytes, Context.Meter);
         var sheets = new List<CssSheetInput> { new(UserAgentSheet.Value, CssOrigin.UserAgent, MediaQueryList.All, null, 0, 0) };
         var seen = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
         if (_document.DocumentElement is { } root)
         {
             foreach (HtmlElement element in Enumerate(root))
             {
-                if (element.LocalName == "style" && StyleSheetInput(element) is { } style)
+                parsing.Step(1);
+                if (element.LocalName == "style" && StyleSheetInput(element, parsing) is { } style)
                 {
                     seen.Add(element);
                     if (!_disabledStyles.Contains(element))
                         sheets.Add(style);
                 }
-                else if (element.LocalName == "link" && LinkInput(element, seen) is { } link)
+                else if (element.LocalName == "link" && LinkInput(element, seen, parsing) is { } link)
                 {
                     sheets.Add(link);
                 }
@@ -815,7 +884,11 @@ public sealed class StyleEngine : IDisposable
             _styleElementSheets.Remove(gone);
         foreach (HtmlElement gone in _links.Keys.Where(e => !seen.Contains(e)).ToList())
             _links.Remove(gone);
-        _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues);
+        _rules = CascadeRuleSet.Build(sheets, _media, _loadSheet, _issues, parsing, reading);
+        _hasNewLinks = false;
+        long bytes = parsing.Taken + reading.Taken;
+        Kept?.Invoke(Math.Max(0, bytes - _sheetBytes));
+        _sheetBytes = bytes;
     }
 
     private static IEnumerable<HtmlElement> Enumerate(HtmlElement root)
@@ -825,17 +898,18 @@ public sealed class StyleEngine : IDisposable
             yield return element;
     }
 
-    private CssSheetInput? StyleSheetInput(HtmlElement element)
+    private CssSheetInput? StyleSheetInput(HtmlElement element, CssBudget budget)
     {
         string? type = element.GetAttributeValue("type");
         if (type is { Length: > 0 } && !type.Equals("text/css", StringComparison.OrdinalIgnoreCase))
             return null;
-        string text = string.Concat(ChildTexts(element));
-        if (!_styleElementSheets.TryGetValue(element, out (string Text, StyleSheet Sheet) cached) || cached.Text != text)
-            _styleElementSheets[element] = cached = (text, StyleSheet.Parse(text));
+        // One past the budget is left out, its text not even gathered.
+        string text = budget.IsSpent ? "" : string.Concat(ChildTexts(element));
+        if (!_styleElementSheets.TryGetValue(element, out ParsedSheet? sheet) || sheet.Text != text)
+            _styleElementSheets[element] = sheet = new ParsedSheet(text);
         HtmlSourcePosition at = element.SourcePosition;
         return new CssSheetInput(
-            cached.Sheet,
+            sheet.Read(budget),
             CssOrigin.Author,
             MediaOf(element),
             null,
@@ -851,7 +925,7 @@ public sealed class StyleEngine : IDisposable
                 yield return text.Text;
     }
 
-    private CssSheetInput? LinkInput(HtmlElement element, HashSet<HtmlElement> seen)
+    private CssSheetInput? LinkInput(HtmlElement element, HashSet<HtmlElement> seen, CssBudget budget)
     {
         if (element.GetAttributeValue("rel") is not { } rel || element.HasAttribute("disabled"))
             return null;
@@ -880,7 +954,9 @@ public sealed class StyleEngine : IDisposable
             state.Sheet = loaded is { HasText: true } ? loaded : null;
             Settle(element, state, loaded: state.Sheet is not null);
         }
-        return state.Sheet is { } sheet ? new CssSheetInput(sheet.Parsed, CssOrigin.Author, media, sheet.Location, 0, 0) : null;
+        return state.Sheet is { } sheet
+            ? new CssSheetInput(sheet.Read(budget), CssOrigin.Author, media, sheet.Location, 0, 0)
+            : null;
     }
 
     private void Settle(HtmlElement link, LinkState state, bool loaded)
@@ -1094,14 +1170,16 @@ public sealed class StyleEngine : IDisposable
     }
 
     // Style sharing: elements under the same parent style that match the same rules, with no style attribute or
-    // presentational hint, get one computed style.
-    private readonly struct ShareKey(ComputedStyle parent, CascadeRule[] rules) : IEquatable<ShareKey>
+    // presentational hint, get one computed style, and so do the pseudo-elements of elements that share one.
+    private readonly struct ShareKey(ComputedStyle parent, CascadeRule[] rules, CssPseudoElement pseudo) : IEquatable<ShareKey>
     {
         private readonly ComputedStyle _parent = parent;
         private readonly CascadeRule[] _rules = rules;
+        private readonly CssPseudoElement _pseudo = pseudo;
 
         public bool Equals(ShareKey other) =>
             ReferenceEquals(_parent, other._parent)
+            && _pseudo == other._pseudo
             && _rules.AsSpan().SequenceEqual(other._rules, ReferenceEqualityComparer.Instance);
 
         public override bool Equals(object? obj) => obj is ShareKey other && Equals(other);
@@ -1110,6 +1188,7 @@ public sealed class StyleEngine : IDisposable
         {
             var hash = new HashCode();
             hash.Add(RuntimeHelpers.GetHashCode(_parent));
+            hash.Add((int)_pseudo);
             foreach (CascadeRule rule in _rules)
                 hash.Add(RuntimeHelpers.GetHashCode(rule));
             return hash.ToHashCode();
