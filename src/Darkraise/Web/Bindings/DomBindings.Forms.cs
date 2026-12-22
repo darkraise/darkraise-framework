@@ -70,7 +70,9 @@ internal sealed partial class DomBindings
                 return dom.Wrap(content);
             }
         );
-        ReflectBoolean(ElementType("HTMLDetailsElement", "details"), "open");
+        JsObject details = ElementType("HTMLDetailsElement", "details");
+        ReflectBoolean(details, "open");
+        Reflect(details, "name");
         AddDialog(ElementType("HTMLDialogElement", "dialog"));
         JsObject progress = ElementType("HTMLProgressElement", "progress");
         Number(progress, "value", static e => Gauge.Progress(e).Value, static value => Math.Max(0, value));

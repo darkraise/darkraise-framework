@@ -130,7 +130,8 @@ layout is hovered with that frame.
   `DispatchKey` returns false when the focus leaves the page. An element that takes the focus is scrolled into view in every
   scroll container around it. The first `autofocus` element has the focus once the page is laid out, unless the page starts
   at a fragment or a script gave the focus away. An `inert` part of the page is passed through by the pointer and over by
-  the focus. Of the `details` of one `name`, opening one closes the others.
+  the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,
+  where another is open is closed.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
   the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can

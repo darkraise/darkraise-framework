@@ -432,6 +432,22 @@ public sealed partial class WebPage
             other.RemoveAttribute("open");
     }
 
+    // Of the details that came to a tree open, or took another name there, those whose name an open one has are closed.
+    private static void DetailsCame(IReadOnlyList<HtmlElement> came)
+    {
+        List<HtmlElement> named = [.. came.Where(details => NameOfOpen(details) is not null)];
+        if (named.Count == 0)
+            return;
+        var newcomers = new HashSet<HtmlElement>(named, ReferenceEqualityComparer.Instance);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (HtmlElement element in DomBindings.Elements(DomBindings.RootOf(named[0])))
+            if (NameOfOpen(element) is { } name && !newcomers.Contains(element))
+                names.Add(name);
+        foreach (HtmlElement details in named)
+            if (!names.Add(NameOfOpen(details)!))
+                details.RemoveAttribute("open");
+    }
+
     private void ClearInteraction()
     {
         _fields = [];

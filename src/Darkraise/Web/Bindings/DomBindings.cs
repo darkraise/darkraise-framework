@@ -471,6 +471,7 @@ internal sealed partial class DomBindings
             if (IsOptions(parent, child) && dom.SelectFieldOf((HtmlElement)parent) is { } field)
                 OptionsChanged(field, field.OptionsCame((HtmlElement)child));
             bool attached = RootOf(parent) is HtmlDocument;
+            List<HtmlElement>? details = null;
             foreach (HtmlNode node in Walk(child).Prepend(child))
             {
                 if (node is not HtmlElement element)
@@ -481,6 +482,8 @@ internal sealed partial class DomBindings
                     dom.Page.Images.Ask(element, again: false);
                     dom.Page.RadioCame(element);
                 }
+                else if (element.LocalName == "details")
+                    (details ??= []).Add(element);
                 else
                     MayRun(element);
                 if (attached && ids is not null)
@@ -491,6 +494,8 @@ internal sealed partial class DomBindings
             }
             MayRun(parent);
             dom.GiveIds(ids);
+            if (details is not null)
+                dom.Page.DetailsCame(details);
         }
 
         private static bool IsOptions(HtmlNode parent, HtmlNode child) =>
@@ -573,6 +578,8 @@ internal sealed partial class DomBindings
                 AddId(ids, element, value);
             }
             dom.GiveIds(ids);
+            if (element.LocalName == "details" && name.Equals("name", StringComparison.OrdinalIgnoreCase))
+                dom.Page.DetailsCame([element]);
         }
 
         public void CharacterDataChanged(HtmlNode node)
@@ -764,6 +771,9 @@ internal interface IScriptPage
 
     // A details element opened, which closes the others of its name.
     void DetailsOpened(HtmlElement details);
+
+    // Details elements came to a tree, or one of them has another name: an open one closes when its name has one open.
+    void DetailsCame(IReadOnlyList<HtmlElement> details);
 
     // A script changed an element's attribute or, with none named, its content.
     void MarkupChanged(HtmlElement element, string? attribute);

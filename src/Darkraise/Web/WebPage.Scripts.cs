@@ -617,6 +617,12 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
+        public void DetailsCame(IReadOnlyList<HtmlElement> details)
+        {
+            WebPage.DetailsCame(details);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
         public void MarkupChanged(HtmlElement element, string? attribute)
         {
             _changedByScript = true;
