@@ -370,49 +370,49 @@
       "stopsAtNullFrame": false
     },
     "tiff": {
-      "fixedBytes": 0,
-      "rowMultiple": 396,
-      "divisor": 1,
+      "fixedBytes": 57344,
+      "rowMultiple": 369,
+      "divisor": 2,
       "measured": {
         "tiff-lzw": [
           {
             "width": 512,
             "required": 593920,
-            "peak": 628552
+            "peak": 620304
           },
           {
             "width": 1024,
             "required": 2363392,
-            "peak": 1042704
+            "peak": 1042608
           },
           {
             "width": 1536,
             "required": 5312512,
-            "peak": 1400640
+            "peak": 1388432
           }
         ],
         "tiff-deflate": [
           {
             "width": 512,
             "required": 1576960,
-            "peak": 1056528
+            "peak": 1056432
           },
           {
             "width": 1024,
             "required": 6295552,
-            "peak": 1216576
+            "peak": 1212544
           },
           {
             "width": 1536,
             "required": 14159872,
-            "peak": 1290832
+            "peak": 1299056
           }
         ],
         "tiff-tiled": [
           {
             "width": 512,
             "required": 790528,
-            "peak": 520952
+            "peak": 521000
           },
           {
             "width": 1024,
@@ -429,17 +429,34 @@
           {
             "width": 512,
             "required": 593920,
-            "peak": 1220000
+            "peak": 1272224
           },
           {
             "width": 1024,
             "required": 2363392,
-            "peak": 3633288
+            "peak": 3688592
           },
           {
             "width": 1536,
             "required": 5312512,
-            "peak": 7309688
+            "peak": 7301464
+          }
+        ],
+        "tiff-jpeg-progressive": [
+          {
+            "width": 512,
+            "required": 593920,
+            "peak": 1820624
+          },
+          {
+            "width": 1024,
+            "required": 2363392,
+            "peak": 5990784
+          },
+          {
+            "width": 1536,
+            "required": 5312512,
+            "peak": 12533608
           }
         ]
       },

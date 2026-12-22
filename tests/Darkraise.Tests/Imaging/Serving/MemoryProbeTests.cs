@@ -105,7 +105,8 @@ public sealed class MemoryProbeTests
     }
 
     // Writes tests/assets/verification/serving-memory.json from fresh probe runs (Task 1, step 3.4). Opt-in: it runs
-    // every fit size of every variant.
+    // every fit size of every variant. A format keeps its committed divisor, which no probe run measures, and the
+    // allowance is fitted beside it, as Decode_peaks_fit_the_share checks it.
     [Fact]
     public void Measure_serving_memory()
     {
@@ -117,6 +118,7 @@ public sealed class MemoryProbeTests
         {
             long fixedBytes = 0;
             long rowMultiple = 0;
+            long divisor = CommittedDivisor(format.Key);
             var measured = new JsonObject();
             foreach ((string name, Variant v) in format)
             {
@@ -125,10 +127,16 @@ public sealed class MemoryProbeTests
                 foreach (int quarter in (int[])[1, 2, 3])
                 {
                     string file = v.Write(temp.Path, v.Width * quarter / 4, v.Height * quarter / 4);
-                    MemoryProbeResult r = MemoryProbeRunner.Run("decode", "--source", file);
+                    MemoryProbeResult r = MemoryProbeRunner.Run(
+                        "decode",
+                        "--source",
+                        file,
+                        "--divisor",
+                        divisor.ToString(Culture)
+                    );
                     Assert.Equal("ok", r.Outcome);
                     long rowBytes = r.DetailNumber("storedWidth") * r.DetailNumber("bytesPerPixel");
-                    long excess = r.Peak - r.DetailNumber("required") - r.DetailNumber("sourceBytes");
+                    long excess = r.Peak - divisor * r.DetailNumber("required") - r.DetailNumber("sourceBytes");
                     points.Add((rowBytes, excess));
                     sizes.Add(
                         new JsonObject
@@ -154,7 +162,7 @@ public sealed class MemoryProbeTests
             {
                 ["fixedBytes"] = (Math.Max(0, fixedBytes) + 4095) / 4096 * 4096,
                 ["rowMultiple"] = rowMultiple,
-                ["divisor"] = 1,
+                ["divisor"] = divisor,
                 ["measured"] = measured,
             };
             if (AnimatedIds.Contains(format.Key))
@@ -207,7 +215,22 @@ public sealed class MemoryProbeTests
             new TiffEncoderOptions { Compression = TiffCompression.Zip }
         ),
         ["tiff-tiled"] = new("tiff", 2048, 1536, PixelFormat.Rgb8, new EncoderOptions(), Writer: TiledTiff),
-        ["tiff-jpeg"] = new("tiff", 2048, 1536, PixelFormat.Rgb8, new EncoderOptions(), Writer: JpegTiff),
+        ["tiff-jpeg"] = new(
+            "tiff",
+            2048,
+            1536,
+            PixelFormat.Rgb8,
+            new EncoderOptions(),
+            Writer: image => JpegTiff(image, new JpegEncoderOptions())
+        ),
+        ["tiff-jpeg-progressive"] = new(
+            "tiff",
+            2048,
+            1536,
+            PixelFormat.Rgb8,
+            new EncoderOptions(),
+            Writer: image => JpegTiff(image, new JpegEncoderOptions { Progressive = true })
+        ),
     };
 
     // Uncompressed tiles of 256 x 256 pixels, which the encoder does not write; the decoder holds a row of them.
@@ -238,12 +261,13 @@ public sealed class MemoryProbeTests
         return file.Build();
     }
 
-    // One strip of baseline 4:2:0 JPEG (compression 7) in YCbCr, which the encoder does not write; the decoder holds
-    // the whole segment.
-    private static byte[] JpegTiff(PixelBuffer image)
+    // One strip of 4:2:0 JPEG (compression 7) in YCbCr, which the encoder does not write; the decoder holds the whole
+    // decoded segment. A progressive segment's coefficient store comes beside it, which the JPEG decoder checks against
+    // the whole limit as TIFF checks the page: the reason for the row's divisor of 2.
+    private static byte[] JpegTiff(PixelBuffer image, JpegEncoderOptions options)
     {
         using var jpeg = new MemoryStream();
-        CodecRegistry.CreateDefault().Encode("jpeg", [new EncodeFrame(image)], jpeg, new JpegEncoderOptions());
+        CodecRegistry.CreateDefault().Encode("jpeg", [new EncodeFrame(image)], jpeg, options);
         var file = new TiffTestFile();
         file.Add(file.Page(image.Width, 1, samples: 3, photometric: 6))
             .Remove(257)
@@ -255,6 +279,12 @@ public sealed class MemoryProbeTests
             .Short(530, 2, 2)
             .Strip(jpeg.ToArray());
         return file.Build();
+    }
+
+    private static long CommittedDivisor(string formatId)
+    {
+        JsonNode table = JsonNode.Parse(File.ReadAllText(VerificationAssets.Path("serving-memory.json")))!;
+        return (long?)table["decoders"]?[formatId]?["divisor"] ?? 1;
     }
 
     private static JsonObject DecoderRow(string formatId)
