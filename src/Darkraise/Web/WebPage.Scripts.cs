@@ -145,8 +145,7 @@ public sealed partial class WebPage
     // debug build.
     private const int LayoutStack = 1024 * 1024;
 
-    private bool IsLayoutStale(Load page) =>
-        _layoutDirty || page.Styles.IsDirty || page.Styles.Version != _laidOutStyles;
+    private bool IsLayoutStale(Load page) => _layoutDirty || page.Styles.IsDirty || page.Styles.Version != _laidOutStyles;
 
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
     // whether it did: never again once a layout took too long.
@@ -274,8 +273,7 @@ public sealed partial class WebPage
                 gone.Close();
             }
             _page.Leave();
-            if (_page._held.Count > 0)
-                _page._host.Post(_page.RunHeld);
+            _page.PostHeld();
         }
 
         // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's.

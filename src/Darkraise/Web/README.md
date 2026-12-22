@@ -116,7 +116,8 @@ layout is hovered with that frame.
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
   top of each scroll container around it and of the viewport, and sets `:target`; a `javascript:` link runs its code in the
-  page after the click's listeners and never reaches the host; any other link raises `NavigationRequested` with the resolved location and
+  page after the click's listeners and never reaches the host (one that a script follows runs as a task of its own in a
+  later `Update`, so a link that clicks itself leaves the page its time); any other link raises `NavigationRequested` with the resolved location and
   whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click). Submitting a form is reported, not done,
   unless a script takes its `submit` event; `method=dialog` closes the dialog around the form.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys

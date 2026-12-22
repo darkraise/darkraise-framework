@@ -1341,10 +1341,15 @@ public sealed partial class WebPage
         NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
     }
 
-    // A javascript: link's code is a task of its own, after the script that clicked it.
+    // A javascript: link's code is a task of its own: at once for the user's click, among the page's tasks for a script's, so that
+    // a link that clicks itself leaves the page time to paint and to hear its input.
     private void RunLink(Load page, string code, HtmlElement? link)
     {
-        if (page.Scripting is { } scripting && !Hold(() => scripting.RunLink(code, link)))
+        if (page.Scripting is not { } scripting)
+            return;
+        if (IsBusy)
+            scripting.Dom.QueueLink(code, link);
+        else
             scripting.RunLink(code, link);
     }
 

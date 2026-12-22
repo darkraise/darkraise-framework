@@ -720,6 +720,9 @@ internal interface IScriptPage
     // Those of them whose files are not run yet; whether the first one's is read, and its turn.
     IEnumerable<HtmlElement> InsertedScripts { get; }
 
+    // Runs a javascript: link's code.
+    void RunLink(string code, HtmlElement? link);
+
     bool HasReadScript { get; }
 
     void RunReadScript();

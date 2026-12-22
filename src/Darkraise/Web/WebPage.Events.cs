@@ -18,6 +18,7 @@ public sealed partial class WebPage
     private readonly record struct Held(Load? Page, Action Run, bool IsMove, TimeSpan At);
 
     private readonly LinkedList<Held> _held = new();
+    private bool _heldPosted;
 
     // When the held input that runs now was made.
     private TimeSpan? _inputAt;
@@ -68,6 +69,18 @@ public sealed partial class WebPage
         else
             RunHeld();
         return _held.Count > 0;
+    }
+
+    private void PostHeld()
+    {
+        if (_heldPosted || _held.Count == 0)
+            return;
+        _heldPosted = true;
+        _host.Post(() =>
+        {
+            _heldPosted = false;
+            RunHeld();
+        });
     }
 
     // Input whose page was replaced or taken away while it waited is dropped: the next page is not what the user acted on.
