@@ -1216,7 +1216,7 @@ public sealed partial class WebPage
             case "Enter" when !control && field.Kind == FormFieldKind.TextField:
                 Commit(field);
                 if (IsLive(page))
-                    SubmitFrom(page, field.Element);
+                    SubmitFrom(page, field);
                 return true;
             case "Escape":
                 return CancelDialog(page);
@@ -1259,11 +1259,22 @@ public sealed partial class WebPage
                 return true;
             case FormFieldKind.TextField or FormFieldKind.TextArea when field.IsReadOnly && key is "PageUp" or "PageDown":
                 return false;
+            case FormFieldKind.TextField
+            or FormFieldKind.Color
+                when key == "Enter" && (field.Kind == FormFieldKind.Color || TypedFields.IsFile(field.Element)):
+                Click(page, field.Element, new ClickSource(null));
+                return true;
             case FormFieldKind.TextField or FormFieldKind.TextArea:
                 TextKey(field, key);
                 if (key == "Enter" && field.Kind == FormFieldKind.TextField && IsLive(page))
-                    SubmitFrom(page, field.Element);
+                    SubmitFrom(page, field);
                 return key != "Escape";
+            case FormFieldKind.CheckBox
+            or FormFieldKind.Radio
+            or FormFieldKind.Range
+            or FormFieldKind.ListBox when key == "Enter":
+                SubmitFrom(page, field);
+                return true;
             case FormFieldKind.CheckBox or FormFieldKind.Radio when key == " ":
                 // A checked radio button hears nothing, as in Chrome.
                 if (!press.IsRepeat && !(field.Kind == FormFieldKind.Radio && field.IsChecked))

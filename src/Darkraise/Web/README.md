@@ -282,7 +282,8 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   of them and `lostpointercapture` when it ends;
 - for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
-  cancelling it toggles it back; Enter in a text field clicks its form's submit button;
+  cancelling it toggles it back; Enter in a field clicks its form's submit button, but for a drop-down, which opens,
+  and a color or file field, which it clicks;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
   `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.

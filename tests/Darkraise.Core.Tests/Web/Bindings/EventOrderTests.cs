@@ -195,6 +195,38 @@ public sealed class EventOrderTests
         Assert.Equal("focus a , focusin a , blur a b, focusout a b, focus b a, focusin b a", page.Eval("log.join(', ')"));
     }
 
+    // Each pair is a field and what Enter in it does in Chrome 150.
+    [Fact]
+    public void Enter_submits_from_the_fields_that_do()
+    {
+        using Scripted.Page page = Scripted.Open(
+            """
+            <form><input type=checkbox id=c><input type=radio id=r><input type=range id=g><input type=date id=d>
+            <select id=l size=3><option>1</select><select id=o><option>1</select><input type=color id=co><input type=file id=fi>
+            <button id=s>go</button></form><form><input type=checkbox id=c2><input id=x></form>
+            """,
+            Logger + "addEventListener('submit', e => e.preventDefault());"
+        );
+        foreach (string field in new[] { "c", "r", "g", "d", "l", "o", "co", "fi", "c2" })
+        {
+            page.View.FocusElement("#" + field);
+            page.Eval("take()");
+            page.View.DispatchKey(new WebKeyEvent("Enter"));
+            string then = field switch
+            {
+                "o" or "c2" => "",
+                "co" or "fi" => $", click {field}",
+                _ => ", click s, submit ",
+            };
+            Settle(page);
+            Assert.StartsWith($"keydown {field}{then}", page.Eval("log.join(', ')"));
+            Assert.Equal(
+                then.Contains("submit", StringComparison.Ordinal) ? "true" : "false",
+                page.Eval("log.some(l => l.startsWith('submit'))")
+            );
+        }
+    }
+
     [Fact]
     public void Forms_submit_and_reset_as_their_controls_ask()
     {

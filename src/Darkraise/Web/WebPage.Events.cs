@@ -522,10 +522,11 @@ public sealed partial class WebPage
             page.Add(at, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.FormNotSent);
     }
 
-    // Enter in a text field clicks the form's first submit button, or submits a form that has none and no other text field.
-    private void SubmitFrom(Load page, HtmlElement field)
+    // Enter in a field clicks the form's first submit button; in a text field it also submits a form that has none and no
+    // other text field.
+    private void SubmitFrom(Load page, FormFieldState field)
     {
-        if (DomBindings.FormOf(field) is not { } form)
+        if (DomBindings.FormOf(field.Element) is not { } form)
             return;
         int fields = 0;
         foreach (HtmlElement control in DomBindings.Controls(form).Cast<HtmlElement>())
@@ -543,7 +544,7 @@ public sealed partial class WebPage
             if (control.LocalName == "input" && FieldOf(control) is { IsText: true })
                 fields++;
         }
-        if (fields <= 1)
+        if (field.IsText && fields <= 1)
             Submit(page, form, null, byScript: false);
     }
 
