@@ -1080,6 +1080,7 @@ public partial class Window : ContainerControl
             child.OnThemeChanged();
             if (child is ContainerControl cc)
                 PropagateThemeChange(cc);
+            child.RunTokenBindings();
         }
     }
 

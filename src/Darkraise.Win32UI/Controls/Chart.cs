@@ -19,7 +19,11 @@ public class Chart : Control, IFrameTickable
         // Breathing room between the rounded surface and the painted content
         // (legend, axis labels, plot) — Chart.js / recharts reserve a similar
         // inset. Overridable via Padding (set to zero for a flush layout).
-        Padding = new Padding(Tokens.SpacingMd);
+        BindTokens(t =>
+        {
+            if (Padding == _defaultPadding)
+                Padding = _defaultPadding = new Padding(t.SpacingMd);
+        });
         _durationMs = EnterDurationMs;
     }
 
@@ -33,6 +37,7 @@ public class Chart : Control, IFrameTickable
         Donut,
     }
 
+    private Padding _defaultPadding;
     private readonly List<ChartSeries> _series = [];
 
     // Legend-toggled entries: series indices (cartesian) or slice indices (pie/donut).

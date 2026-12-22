@@ -200,9 +200,17 @@ public abstract partial class Control : IDisposable
     /// </summary>
     private void SyncThemeIfStale()
     {
-        if (_themeGeneration != ThemeManager.Generation)
+        if (!IsThemeStale)
+            return;
+        // A binding may measure what is under this control, which attaches after it: bring that up to date first.
+        if (TokenBindings.TryGetValue(this, out _))
+            BatchHostLayouts(() => ContainerControl.RefreshThemeTree(this));
+        else
             OnThemeChanged();
     }
+
+    /// <summary>Whether this control missed a theme change while it was in no window.</summary>
+    internal bool IsThemeStale => _themeGeneration != ThemeManager.Generation;
 
     /// <summary>
     /// Whether this control can receive keyboard focus.
@@ -1776,6 +1784,42 @@ public abstract partial class Control : IDisposable
     /// cached pixel-sized rasters, and anything anchored to a position that the new scale invalidates.
     /// </summary>
     protected internal virtual void OnUiScaleChanged() { }
+
+    // Beside the controls, not in a field of each: almost none has a binding, and every control would pay for the field.
+    private static readonly ConditionalWeakTable<Control, List<Action<ThemeTokens>>> TokenBindings = new();
+
+    /// <summary>
+    /// Runs <paramref name="apply"/> with the active tokens now, and again after each theme change once this control and
+    /// everything in it have taken the new tokens up; the window then lays out once. For a padding, margin, gap, width or
+    /// height read from the tokens: one that is only assigned when a view is built keeps the density it was built at.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="apply"/> only assigns sizes; it may not add or remove controls. A window, a popover and a
+    /// <see cref="NotificationBanner"/> are refused: they own a window handle and take the change from
+    /// <see cref="ThemeManager.TokensChanged"/>, so bind a control inside them. A control hosted in a
+    /// <see cref="ListBox"/> row or a <see cref="TreeView"/> node is not reached by a change.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The control owns a window handle.</exception>
+    public void BindTokens(Action<ThemeTokens> apply)
+    {
+        ArgumentNullException.ThrowIfNull(apply);
+        if (this is Window or Popover or NotificationBanner)
+            throw new NotSupportedException($"A {GetType().Name} takes a theme change itself: bind a control inside it.");
+        TokenBindings.GetOrCreateValue(this).Add(apply);
+        apply(ThemeManager.Current);
+    }
+
+    /// <summary>
+    /// Runs what <see cref="BindTokens"/> took. A walk that calls <see cref="OnThemeChanged"/> runs it once the control's
+    /// subtree is done.
+    /// </summary>
+    internal void RunTokenBindings()
+    {
+        if (!TokenBindings.TryGetValue(this, out var bindings))
+            return;
+        foreach (var apply in bindings)
+            apply(ThemeManager.Current);
+    }
 
     protected internal virtual void OnThemeChanged()
     {

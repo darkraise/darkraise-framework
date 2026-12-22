@@ -1189,6 +1189,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     {
         if (Content is not null)
         {
+            // Content is in no tree while the popover is closed, so it missed a theme change since; attaching it would
+            // bring it up to date only after this measure.
+            if (Content.IsThemeStale)
+                RefreshThemeTree(Content);
             var insets = GetContentInsets();
             int padW = insets.Left + insets.Right;
             int padH = insets.Top + insets.Bottom;

@@ -62,10 +62,15 @@ public class Banner : Panel
     private Rectangle? _trimmedMessageArea;
     private Point? _pointer;
     private UnfadedTooltip? _messageTooltip;
+    private Padding _defaultPadding;
 
     public Banner()
     {
-        Padding = new Padding(Tokens.SpacingLg, Tokens.SpacingSm);
+        BindTokens(t =>
+        {
+            if (Padding == _defaultPadding)
+                Padding = _defaultPadding = new Padding(t.SpacingLg, t.SpacingSm);
+        });
     }
 
     public SemanticVariant Variant

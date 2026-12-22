@@ -1,5 +1,6 @@
 using Darkraise.Git.Conflicts;
 using Darkraise.Mvvm;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -52,16 +53,9 @@ public sealed partial class MergePanes
 
     internal Button NextButton => _next;
 
-    private Panel BuildCounterRow()
+    private Inline BuildCounterRow()
     {
-        var row = new Panel
-        {
-            Layout = new StackLayout(Orientation.Horizontal, Tokens.SpacingXs)
-            {
-                Justify = StackJustify.End,
-                Align = StackAlign.Center,
-            },
-        };
+        var row = new Inline { Gap = StackGap.Xs, Justify = StackJustify.End };
         row.Add(_counter);
         row.Add(_previous);
         row.Add(_next);

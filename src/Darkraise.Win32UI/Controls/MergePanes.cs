@@ -95,9 +95,8 @@ public sealed partial class MergePanes : ContainerControl
     {
         var headerDock = new DockLayout();
         var header = new Panel { Layout = headerDock };
-        caption.Padding = Padding.Zero with { Left = Tokens.SpacingSm };
+        header.BindTokens(t => caption.Padding = detail.Padding = Padding.Zero with { Left = t.SpacingSm });
         caption.VAlign = 1;
-        detail.Padding = Padding.Zero with { Left = Tokens.SpacingSm };
         detail.VAlign = 1;
         header.Add(tick);
         header.Add(caption);

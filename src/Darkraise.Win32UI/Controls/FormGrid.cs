@@ -19,7 +19,7 @@ public class FormGrid : Panel
 
     public FormGrid()
     {
-        Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingSm);
+        BindTokens(t => Layout = new StackLayout(Orientation.Vertical, t.SpacingSm));
     }
 
     /// <summary>Appends a row that labels <paramref name="field"/> and returns it.</summary>

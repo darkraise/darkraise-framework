@@ -99,6 +99,11 @@ refresh their own tree and repaint when the theme changes. Controls that cache t
 via `ThemeManager.TokensChanged` and resync; note that `ThemeManager.Initialize()` does *not* fire `TokensChanged`.
 Suppress echo when your own handler writes back a value that re-raises the event.
 
+**A size assigned from the tokens is a snapshot.** A padding, margin, gap, width or height assigned when a view is built
+keeps the density of that moment. Assign it in `BindTokens`, which runs now and again after each theme change, inside the
+window's one pass and after everything under the control: `row.BindTokens(t => row.Padding = new Padding(t.SpacingLg));`.
+It only assigns sizes, it does not add or remove controls. `StackPanel` and `Inline` follow with their `Gap` by themselves.
+
 **`BoxStyle.ClipChildren` defaults to true, and panels clip child shadows.** A child's drop shadow painted outside
 its bounds is silently cut off by a clipping parent. Overlays get shadows from the elevation ramp on their own
 surface; do not rely on a shadow escaping a panel.

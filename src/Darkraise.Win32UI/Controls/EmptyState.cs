@@ -54,12 +54,15 @@ public sealed class EmptyState : Panel, IFrameTickable
     /// <summary>Creates an empty state that stacks its glyph, title, description and actions in the centre.</summary>
     public EmptyState()
     {
-        Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingSm)
+        BindTokens(t =>
         {
-            Align = StackAlign.Center,
-            Justify = StackJustify.Center,
-        };
-        _action.Margin = Margin.Zero with { Top = Tokens.SpacingMd - Tokens.SpacingSm };
+            Layout = new StackLayout(Orientation.Vertical, t.SpacingSm)
+            {
+                Align = StackAlign.Center,
+                Justify = StackJustify.Center,
+            };
+            _action.Margin = Margin.Zero with { Top = t.SpacingMd - t.SpacingSm };
+        });
         _action.Click += () => Action?.Invoke();
         Add(_icon);
         Add(_text);

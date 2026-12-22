@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Control.BindTokens(apply)`: runs `apply` with the active tokens now and again after each theme change, once the control
+  and everything in it have taken the change up, so a padding, margin, gap, width or height a view reads from the tokens
+  follows a live density change. The window still lays out once. A window, a popover and a `NotificationBanner` are
+  refused: bind a control inside them.
 - `CommitGraph.Focus()`: gives the graph the keyboard, as `ListBox.Focus()` does.
 - `Resizable.SeedLeftPreferredWidth` (protected): a subclass resolves its preferred width from its own extent inside
   `PerformLayout`, without asking the host for another layout.
@@ -1183,6 +1187,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Banner`, `Chart`, `CodeDisplay`, `EmptyState`, `FormGrid`, `MergePanes` and `StatusLine` follow a live density change:
+  their paddings and gaps, and the editor's font size, kept the density they were built at. A padding or a font size the
+  caller set stays, and `CodeDisplay.ResetZoom` goes back to the size that follows.
+- `Popover`: content that missed a theme change while the popover was closed takes it up before it is measured, so the
+  popover opens at the size of its content.
 - `CheckBox` and `RadioButton`: the indicator lies on whole pixels. In a row with an odd spare height it was centred half a
   pixel off, so its 1px border smeared over two rows and lost about half its contrast.
 - `Tooltip`, and the row tooltips of `ListBox` and `TreeView`: they open over the content of a `Popover` too. The content has
