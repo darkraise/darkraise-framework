@@ -75,7 +75,8 @@ small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
 A pass has a `LayoutBudget`. Its steps (boxes built, laid out and measured, characters measured, lines, tracks, cells and
 display items) go to the style engine's meter, which a page uses to end the pass by an exception once its time is up; the
 boxes of the layout before are untouched, since every pass builds its own. Loops that a page can make long call
-`LayoutContext.Step`. What the pass keeps is estimated and held to three sizes, each reported once in
+`LayoutContext.Step`. A long value (a function of many arguments, a list of transforms, shadows, layers or font families)
+counts its parts each time it is worked out, and keeps the last result for the next box of its style. What the pass keeps is estimated and held to three sizes, each reported once in
 `DocumentLayout.Issues`:
 
 | Size | Most | Past it |

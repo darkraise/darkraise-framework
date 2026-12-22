@@ -73,6 +73,7 @@ internal static class ListMarkers
             case CssKeyword { Name: "none" }:
                 return null;
             case CssValueList list:
+                marker.Step(list.Items.Count);
                 return (TextOf(list), false);
         }
         switch (item.Get(BoxStyles.ListStyleType))

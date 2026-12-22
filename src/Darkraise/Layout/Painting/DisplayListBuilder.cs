@@ -710,7 +710,7 @@ internal sealed class DisplayListBuilder
 
     private void AddShadow(HtmlElement? element, ComputedStyle style, CssShadow shadow, DisplayRect rect, BoxRadii radii)
     {
-        DisplayColor color = DisplayColor.Of(shadow.Color.Resolve(style.Color, style.UsesDarkScheme));
+        DisplayColor color = DisplayColor.Of(style.ResolveColor(shadow.Color));
         if (color.IsTransparent)
             return;
         Add(

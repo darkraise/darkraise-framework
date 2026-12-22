@@ -426,6 +426,7 @@ internal sealed class BoxTreeBuilder(
         // The text of one string is that string, which every element of the rule shares.
         if (list.Items is [var only])
             return TextOf(only);
+        style.Step(list.Items.Count);
         var text = new StringBuilder();
         foreach (CssValue item in list.Items)
             text.Append(TextOf(item));

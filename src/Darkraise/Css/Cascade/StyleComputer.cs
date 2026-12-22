@@ -25,7 +25,13 @@ internal sealed class CascadedValues
 }
 
 /// <summary>The element-independent inputs of computed values.</summary>
-internal sealed record StyleEnvironment(CssMedia Media, double RootFontSize, double ExRatio, double ChRatio);
+internal sealed record StyleEnvironment(
+    CssMedia Media,
+    double RootFontSize,
+    double ExRatio,
+    double ChRatio,
+    Selectors.ISelectorMeter? Meter
+);
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
 internal static class StyleComputer
@@ -132,12 +138,16 @@ internal static class StyleComputer
             fontSize * environment.ChRatio,
             environment.Media.ViewportWidth,
             environment.Media.ViewportHeight
-        );
+        )
+        {
+            Meter = environment.Meter,
+        };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
         bool dark = UsesDark(values[ColorScheme.Id], environment.Media);
         CssColor parentColor = parent?.Color ?? CssColor.Black;
         CssValue colorValue = Inherit(specified, ColorProperty, parent) ?? specified[ColorProperty.Id]!;
+        environment.Meter?.Step((colorValue as CssColorValue)?.Size ?? 0);
         CssColor color = colorValue is CssColorValue c ? c.Resolve(parentColor, dark) : parentColor;
         values[ColorProperty.Id] = new CssAbsoluteColor(color);
 
@@ -326,7 +336,10 @@ internal static class StyleComputer
                     parentSize * environment.ChRatio,
                     environment.Media.ViewportWidth,
                     environment.Media.ViewportHeight
-                );
+                )
+                {
+                    Meter = environment.Meter,
+                };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:
                 return Relative(1);
@@ -487,9 +500,11 @@ internal static class StyleComputer
             case CssNumeric numeric:
                 return Absolutize(numeric, lengths);
             case CssColorValue color:
+                lengths.Meter?.Step(color.Size);
                 return ComputeColor(color, dark);
             case CssValueList list:
             {
+                lengths.Meter?.Step(list.Items.Count);
                 CssValue[]? items = null;
                 for (int i = 0; i < list.Items.Count; i++)
                 {
@@ -505,6 +520,7 @@ internal static class StyleComputer
                 return arguments.SequenceEqual(function.Arguments) ? function : new CssFunctionValue(function.Name, arguments);
             }
             case CssShadow shadow:
+                lengths.Meter?.Step(shadow.Color.Size);
                 return new CssShadow(
                     Absolutize(shadow.OffsetX, lengths),
                     Absolutize(shadow.OffsetY, lengths),
@@ -537,10 +553,12 @@ internal static class StyleComputer
             case { HasPercent: false, Kind: CssNumericKind.Number }:
                 return CssNumeric.Number(numeric.Resolve(lengths, 0));
             case CssNumericSum sum:
+                lengths.Meter?.Step(sum.Terms.Count);
                 return new CssNumericSum([.. sum.Terms.Select(t => Absolutize(t, lengths))], sum.Kind);
             case CssNumericProduct product:
                 return new CssNumericProduct(Absolutize(product.Term, lengths), product.Factor);
             case CssNumericMinMax minMax:
+                lengths.Meter?.Step(minMax.Arguments.Count);
                 return new CssNumericMinMax(minMax.IsMax, [.. minMax.Arguments.Select(a => Absolutize(a, lengths))], minMax.Kind);
             case CssNumericClamp clamp:
                 return new CssNumericClamp(

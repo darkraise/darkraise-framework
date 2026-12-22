@@ -38,6 +38,17 @@ internal sealed class DeclarationBlock(IReadOnlyList<CascadeDeclaration> items)
 
     internal IReadOnlyList<CascadeDeclaration> Items { get; } = items;
 
+    // What applying the block sets: a shorthand sets a value for each of its longhands.
+    internal int ValueCount { get; } =
+        items.Sum(d =>
+            Math.Max(
+                1,
+                d.Parsed.Status == CssDeclarationStatus.NeedsSubstitution
+                    ? d.Parsed.Property!.Longhands.Count
+                    : d.Parsed.Values.Count
+            )
+        );
+
     internal bool HasImportant { get; } = items.Any(d => d.Important);
 
     internal bool HasNormal { get; } = items.Any(d => !d.Important);

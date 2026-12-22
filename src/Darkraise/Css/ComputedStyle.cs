@@ -1,3 +1,4 @@
+using System.Numerics;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 
@@ -74,7 +75,24 @@ public sealed class ComputedStyle
 
     internal CssValue Get(CssProperty property) => _values[property.Id];
 
-    internal CssColor ResolveColor(CssValue value) => value is CssColorValue color ? color.Resolve(Color, UsesDarkScheme) : Color;
+    internal CssColor ResolveColor(CssValue? value)
+    {
+        if (value is not CssColorValue color)
+            return Color;
+        Step(color.Size);
+        return color.Resolve(Color, UsesDarkScheme);
+    }
+
+    // Tells the page's meter of a walk over so many parts of a value: every box of the style may make it.
+    internal void Step(int parts)
+    {
+        if (parts > 1)
+            Lengths.Meter?.Step(parts);
+    }
+
+    // The matrix of the transform list, and the border box size it was made for unless it is the same for every size: the
+    // boxes that share a style mostly share it too.
+    internal (float Width, float Height, bool AnySize, Matrix3x2 Matrix)? TransformMatrix { get; set; }
 
     /// <summary>
     /// Gets a property's value as Chrome's <c>getComputedStyle()</c> writes it for a value that does not depend on

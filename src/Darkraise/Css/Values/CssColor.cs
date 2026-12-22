@@ -49,6 +49,9 @@ internal abstract class CssColorValue : CssValue
 {
     private protected CssColorValue() { }
 
+    /// <summary>How many colours and functions the value holds, itself included.</summary>
+    internal virtual int Size => 1;
+
     /// <summary>The colour, given the element's <c>color</c> and whether its used colour scheme is dark.</summary>
     internal abstract CssColor Resolve(CssColor currentColor, bool dark);
 }
@@ -151,6 +154,8 @@ internal sealed class CssColorMix(
 
     internal double AlphaMultiplier { get; } = alphaMultiplier;
 
+    internal override int Size { get; } = 1 + first.Size + second.Size;
+
     internal override CssColor Resolve(CssColor currentColor, bool dark) =>
         CssColorSpaces.Mix(
             Space,
@@ -169,6 +174,8 @@ internal sealed class CssLightDark(CssColorValue light, CssColorValue dark) : Cs
     internal CssColorValue Light { get; } = light;
 
     internal CssColorValue Dark { get; } = dark;
+
+    internal override int Size { get; } = 1 + light.Size + dark.Size;
 
     internal CssColorValue Of(bool dark) => dark ? Dark : Light;
 

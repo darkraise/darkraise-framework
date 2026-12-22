@@ -123,6 +123,26 @@ public sealed class LayoutBudgetTests
         Assert.Equal(LayoutIssueKind.DisplaySize, layout.Issues[0].Kind);
     }
 
+    // What is worked out for each box counts, however long one value makes it, and boxes that share a style work it out once.
+    [Theory]
+    [InlineData("transform:", "rotate(1deg)", " ", ";background:red")]
+    [InlineData("width:min(", "1px", ",", ")")]
+    [InlineData("margin-left:min(100%,", "1px", ",", ")")]
+    [InlineData("font-family:", "a", ",", "")]
+    [InlineData("text-shadow:", "0 0 red", ",", "")]
+    [InlineData("background-image:", "none", ",", "")]
+    [InlineData("content:", "''", " ", "")]
+    public void A_long_value_is_counted(string start, string part, string separator, string end)
+    {
+        string Page(int parts, int boxes) =>
+            $"<style>p::before {{ content: 'a' }} p, p::before {{ {start}{string.Join(separator, Enumerable.Repeat(part, parts))}{end} }}</style>"
+            + Repeat("<p>a</p>", boxes);
+        long steps = StepsOf(Page(4000, 1)) - StepsOf(Page(2, 1));
+        Assert.True(steps > 3900, $"{steps} steps");
+        if (start[0] is 't' or 'w' or 'm' && !start.StartsWith("text", StringComparison.Ordinal))
+            Assert.InRange(StepsOf(Page(4000, 100)) - StepsOf(Page(2, 100)), steps, steps * 2);
+    }
+
     [Theory]
     [InlineData("<g transform='", "rotate(1) ", "'/>")]
     [InlineData("<rect width='", "          ", "9'/>")]
