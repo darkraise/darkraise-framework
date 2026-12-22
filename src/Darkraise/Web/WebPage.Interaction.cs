@@ -353,18 +353,24 @@ public sealed partial class WebPage
         return true;
     }
 
-    // A fragment's target goes to the top; a focused element is scrolled the least that shows it. Whether there was one.
+    // A fragment's target goes to the top; a focused element is scrolled into view where it is out of it. Whether there was one.
     private bool ApplyPendingScroll()
     {
         if (_scrollTarget is not { } target || _layout is not { } layout)
             return false;
         _scrollTarget = null;
-        ScrollIntoView(layout, target, _scrollTargetIsFragment ? "start" : "nearest", "nearest");
+        ScrollIntoView(
+            layout,
+            target,
+            _scrollTargetIsFragment ? "start" : "shown",
+            _scrollTargetIsFragment ? "nearest" : "touched"
+        );
         return true;
     }
 
+    // The least that shows it; what is longer than the view is brought in by its nearer end, and left where it covers it.
     private static float Nearest(float start, float end, float view) =>
-        start < 0 ? start
+        start < 0 ? Math.Min(0, Math.Max(start, end - view))
         : end > view ? Math.Min(end - view, start)
         : 0;
 

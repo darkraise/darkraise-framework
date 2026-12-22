@@ -1,4 +1,5 @@
 using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Bindings;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
 using static Darkraise.Tests.Web.Page.WebInteraction;
@@ -396,5 +397,26 @@ public sealed class WebFocusTests
         Click(page, "#p");
         page.Update();
         Assert.Null(page.FocusedElement);
+    }
+
+    // Chrome's: out of view goes to the middle, partly in view to the nearer edge; sideways what shows at all stays.
+    [Theory]
+    [InlineData("top: 500px; height: 20px", 0, 0, 460)]
+    [InlineData("top: 90px; height: 20px", 0, 0, 10)]
+    [InlineData("top: 90px; height: 20px", 100, 0, 90)]
+    [InlineData("top: 40px; height: 20px", 0, 0, 0)]
+    [InlineData("top: 50px; height: 300px", 0, 0, 50)]
+    [InlineData("top: 50px; height: 300px", 300, 0, 250)]
+    [InlineData("top: 50px; height: 300px", 100, 0, 100)]
+    [InlineData("left: 195px; width: 40px", 0, 0, 0)]
+    [InlineData("left: 200px; width: 40px", 0, 120, 0)]
+    [InlineData("left: 300px; width: 400px", 0, 400, 0)]
+    public void Focus_scrolls_what_is_out_of_view_to_the_middle(string place, int from, int x, int y)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=s style='position: relative; width: 200px; height: 100px; overflow: hidden'><div style='width: 2000px; height: 2000px'></div>"
+                + $"<button id=t style='position: absolute; left: 0; top: 0; width: 40px; height: 20px; padding: 0; border: 0; {place}'></button></div>"
+        );
+        Assert.Equal($"{x} {y}", page.Eval($"(s.scrollTop = {from}, t.focus(), s.scrollLeft + ' ' + s.scrollTop)"));
     }
 }

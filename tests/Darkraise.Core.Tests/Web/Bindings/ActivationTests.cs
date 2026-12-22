@@ -225,7 +225,7 @@ public sealed class ActivationTests
     // A scroll the script asks for afterwards goes from there, and stays.
     [Theory]
     [InlineData("low.focus({ preventScroll: true })", "0")]
-    [InlineData("low.focus()", "2420")]
+    [InlineData("low.focus()", "2710")]
     [InlineData("(low.focus(), scrollTo(0, 0))", "0")]
     [InlineData("(location.hash = 'end', scrollBy(0, -1000))", "2020")]
     [InlineData("location.hash = 'end'", "3020")]

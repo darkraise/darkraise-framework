@@ -308,6 +308,9 @@ public sealed partial class WebPage
             "start" => start,
             "end" => end - view,
             "center" => (start + end - view) / 2,
+            // Where the focus goes: out of view to the middle, down also from the edge; sideways one that shows at all stays.
+            "shown" or "touched" when end <= 0 || start >= view => (start + end - view) / 2,
+            "touched" => 0,
             _ => Nearest(start, end, view),
         };
 
