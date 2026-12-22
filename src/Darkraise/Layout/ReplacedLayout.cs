@@ -51,12 +51,17 @@ internal static class ReplacedLayout
     // Chrome's overlay-free scrollbar, which a text area reserves in its width.
     private const float ScrollbarWidth = 15;
 
-    // Chrome's drop-down arrow area and a list box's (arrow-free) option padding with its scrollbar.
+    // Chrome's drop-down arrow area, and the padding at an option's sides in a list box.
     private const float SelectArrow = 20;
-    private const float ListBoxExtra = 19;
+    private const float OptionPadding = 4;
 
-    // What a list box's row adds to its font's line.
-    internal const float OptionExtra = 3;
+    // What a list box insets a group's options more than its label.
+    private const float GroupIndent = 18;
+
+    // A colour input's swatch: its border's two sides, and the room Chrome leaves beside and above it, both sides.
+    private const float SwatchBorder = 2;
+    private const float SwatchInsetX = 4;
+    private const float SwatchInsetY = 8;
 
     private static readonly char[] ViewBoxSeparators = [' ', ',', '\t', '\n', '\r', '\f'];
 
@@ -147,56 +152,54 @@ internal static class ReplacedLayout
             case ReplacedKind.Range:
                 return (129, 16, null);
             case ReplacedKind.Color:
-                return (44, 23, null);
-            case ReplacedKind.Progress:
-                return (BoxStyles.Snap(10 * style.FontSize), BoxStyles.Snap(style.FontSize), null);
-            case ReplacedKind.Meter:
-                return (BoxStyles.Snap(5 * style.FontSize), BoxStyles.Snap(style.FontSize), null);
+                return (SwatchInsetX + SwatchBorder, SwatchInsetY + SwatchBorder, null);
+            // The user agent sheet gives a bar its size.
+            case ReplacedKind.Progress or ReplacedKind.Meter:
+                return (0, 0, null);
         }
         FontInfo font = context.FontOf(style);
         float charWidth = font.Metrics.ZeroAdvance;
         switch (box.Replaced)
         {
             case ReplacedKind.TextField:
-                return (MathF.Ceiling(SizeAttribute(element, "size", 20) * charWidth - 1f / 128), font.LineHeight, null);
+                if (TypedFields.Natural(element, font, context) is var (typedWidth, typedHeight))
+                    return (typedWidth, typedHeight, null);
+                return (WholePixels(SizeAttribute(element, "size", 20) * charWidth), font.LineHeight, null);
             case ReplacedKind.TextArea:
-                float columns = MathF.Ceiling(SizeAttribute(element, "cols", 20) * charWidth - 1f / 128);
+                float columns = WholePixels(SizeAttribute(element, "cols", 20) * charWidth);
                 return (columns + ScrollbarWidth, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
             case ReplacedKind.Select:
-                return (
-                    MathF.Ceiling(WidestOption(element, font, context) - 1f / 128) + SelectArrow,
-                    font.NormalLineHeight + 2,
-                    null
-                );
+                float widest = WholePixels(WidestOption(element, font, context, isList: false) ?? 0);
+                return DrawsArrow(box)
+                    ? (widest + SelectArrow, SelectLine(box, font) + 2, null)
+                    : (widest, SelectLine(box, font), null);
             default:
                 int rows = SizeAttribute(element, "size", 0) is > 1 and var n ? n : 4;
-                return (
-                    MathF.Ceiling(WidestOption(element, font, context) - 1f / 128) + ListBoxExtra,
-                    rows * (font.LineHeight + OptionExtra),
-                    null
-                );
+                return WidestOption(element, font, context, isList: true) is { } label
+                    ? (BoxStyles.Snap(label) + OptionPadding, rows * OptionHeight(font), null)
+                    : (0, rows * (font.Ascent + font.Descent + 1), null);
         }
     }
+
+    internal static float WholePixels(float width) => MathF.Ceiling(width - 1f / 128);
+
+    // A list box's row in Chrome: an option's line, at least 1.2em, and a pixel, whatever the select's line height.
+    internal static float OptionHeight(FontInfo font) => BoxStyles.Snap(Math.Max(font.NormalLineHeight, 1.2f * font.Size) + 1);
+
+    // Whether a drop-down select shows its arrow and keeps room for it, rather than leaving both to the page.
+    internal static bool DrawsArrow(LayoutBox box) =>
+        box.Replaced == ReplacedKind.Select && box.Style.Keyword(BoxStyles.Appearance) != "none";
+
+    // A drop-down select's line: a normal one leaves out the font's line gap.
+    private static float SelectLine(LayoutBox box, FontInfo font) =>
+        box.Style.Get(BoxStyles.LineHeight) is CssKeyword ? font.Ascent + font.Descent : font.LineHeight;
 
     // Images, media and embedded content, which the specification calls replaced elements: not form fields or markers.
     private static bool IsMedia(ReplacedKind kind) =>
         kind is ReplacedKind.Image or ReplacedKind.Svg or ReplacedKind.Embedded or ReplacedKind.Audio;
 
-    // Whether Chrome's user agent sheet gives the box a width and a height, so that nothing stretches it.
-    internal static bool HasSetSize(ReplacedKind kind) =>
-        kind is ReplacedKind.Color or ReplacedKind.Progress or ReplacedKind.Meter;
-
     // The boxes and fields a grid area stretches under normal alignment; media keep their size unless a page asks.
-    internal static bool StretchesAsBox(ReplacedKind kind) =>
-        kind
-            is ReplacedKind.None
-                or ReplacedKind.TextField
-                or ReplacedKind.TextArea
-                or ReplacedKind.Select
-                or ReplacedKind.ListBox
-                or ReplacedKind.CheckBox
-                or ReplacedKind.Radio
-                or ReplacedKind.Range;
+    internal static bool StretchesAsBox(ReplacedKind kind) => !IsMedia(kind) && kind != ReplacedKind.MarkerSymbol;
 
     // Whether a percentage makes the box's min-content contribution zero (CSS Sizing 3 §5.2.2). Chrome compresses media
     // by width and max-width, a form field by width alone, and a checkbox or radio button never.
@@ -224,14 +227,17 @@ internal static class ReplacedLayout
         {
             case ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range:
                 return box.Height;
+            // The bottom of the swatch.
+            case ReplacedKind.Color:
+                return box.ContentTop + SwatchInsetY / 2 + Math.Max(SwatchBorder, box.ContentHeight - SwatchInsetY);
+            case ReplacedKind.TextField when TypedFields.IsFile(box.Element!):
+                return box.ContentTop + TypedFields.FileButtonEdge + context.FontOf(box.Style).Ascent;
             case ReplacedKind.TextField or ReplacedKind.Select:
                 FontInfo font = context.FontOf(box.Style);
-                float line = box.Replaced == ReplacedKind.Select ? font.NormalLineHeight : font.LineHeight;
-                float inner = box.Replaced == ReplacedKind.Select ? line + 2 : line;
+                float line = box.Replaced == ReplacedKind.Select ? SelectLine(box, font) : font.LineHeight;
                 float above = font.Ascent + BoxStyles.Snap((line - font.Ascent - font.Descent) / 2);
-                float lead = box.Replaced == ReplacedKind.Select ? 1 : 0;
                 // The inner editor is centred in a taller box.
-                return box.ContentTop + BoxStyles.Snap((box.ContentHeight - inner) / 2) + lead + above;
+                return box.ContentTop + BoxStyles.Snap((box.ContentHeight - line) / 2) + above;
             default:
                 return null;
         }
@@ -356,31 +362,31 @@ internal static class ReplacedLayout
             : fallback;
     }
 
-    // The widest option label, measured in the select's font, white space collapsed.
-    private static float WidestOption(HtmlElement select, FontInfo font, LayoutContext context)
+    // The widest row of a select's list, in the select's font: null without one. A drop-down measures its options, those
+    // of a group behind four spaces; a list box measures a group's label too.
+    private static float? WidestOption(HtmlElement select, FontInfo font, LayoutContext context, bool isList)
     {
-        float widest = 0;
-        foreach (HtmlElement option in Options(select))
+        float? widest = null;
+        void Add(HtmlElement row, string text, float indent)
         {
-            string label =
-                option.GetAttributeValue("label")
-                ?? string.Join(' ', option.InnerText.Split(WhiteSpace, StringSplitOptions.RemoveEmptyEntries));
-            if (label.Length > 0)
-                widest = Math.Max(widest, context.AdvanceOf(font, label));
+            if (row.GetAttributeValue("label") is { Length: > 0 } label)
+                text = label;
+            else
+                text = string.Join(' ', text.Split(WhiteSpace, StringSplitOptions.RemoveEmptyEntries));
+            widest = Math.Max(widest ?? 0, (text.Length > 0 ? context.AdvanceOf(font, text) : 0) + indent);
         }
-        return widest;
-    }
-
-    private static IEnumerable<HtmlElement> Options(HtmlElement select)
-    {
         for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
         {
             if (child.LocalName == "option")
-                yield return child;
-            else if (child.LocalName == "optgroup")
-                for (HtmlElement? option = child.FirstElementChild; option is not null; option = option.NextElementSibling)
-                    if (option.LocalName == "option")
-                        yield return option;
+                Add(child, child.InnerText, 0);
+            if (child.LocalName != "optgroup")
+                continue;
+            if (isList)
+                Add(child, "", 0);
+            for (HtmlElement? option = child.FirstElementChild; option is not null; option = option.NextElementSibling)
+                if (option.LocalName == "option")
+                    Add(option, option.InnerText, isList ? GroupIndent : 4 * context.SpaceAdvance(font));
         }
+        return widest;
     }
 }

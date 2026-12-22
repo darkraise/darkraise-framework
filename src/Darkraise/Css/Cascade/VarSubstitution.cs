@@ -64,6 +64,7 @@ internal static class CssMemory
             CssNumeric numeric => Object + Of(numeric.Written ?? "") + Parts(numeric),
             CssAbsoluteColor or CssCurrentColor or CssSystemColor => Object,
             CssColorMix mix => (2 * Object) + Of(mix.First) + Of(mix.Second),
+            CssLightDark scheme => Object + Of(scheme.Light) + Of(scheme.Dark),
             CssValueList list => Object + Of(list.Items),
             CssFunctionValue function => Object + Of(function.Name) + Of(function.Arguments),
             CssString text => Object + Of(text.Text),

@@ -202,11 +202,18 @@ internal sealed class BoxTreeBuilder(
         if (display is "table-column" or "table-column-group")
             return;
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
-        BoxKind kind = KindOf(display, replaced != ReplacedKind.None);
+        // One the page draws itself is an ordinary box.
+        if (replaced is ReplacedKind.CheckBox or ReplacedKind.Radio && style.Keyword(BoxStyles.Appearance) == "none")
+            replaced = ReplacedKind.None;
+        string? label = ReplacedLayout.ButtonLabel(element);
+        bool button = name == "button" || label is not null;
+        BoxKind kind = KindOf(display, atomic: button || replaced != ReplacedKind.None);
         var box = new LayoutBox(kind, style, element)
         {
-            Part = replaced == ReplacedKind.None ? PartOf(display) : TablePart.None,
+            // A button's content is laid out in a box of its own, so a table display gives it no grid.
+            Part = replaced == ReplacedKind.None && !button ? PartOf(display) : TablePart.None,
             Replaced = replaced,
+            IsButton = button,
             IsOutOfFlow = IsOutOfFlow(style),
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
         };
@@ -215,11 +222,10 @@ internal sealed class BoxTreeBuilder(
             AddMarker(element, style, box);
         if (replaced != ReplacedKind.None)
             return;
-        if (ReplacedLayout.ButtonLabel(element) is { } label)
+        if (label is not null)
         {
-            // Its label is its content, so a table display gives it no grid: it lays out as a block.
-            box.Part = TablePart.None;
-            if (_budget.TakeText(label) is { Length: > 0 } shown)
+            // An empty label still has its line.
+            if (_budget.TakeText(label.Length > 0 ? label : "\u200B") is { Length: > 0 } shown)
                 box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = shown });
             box.ChildrenInline = box.Children.Count > 0;
             return;
@@ -385,10 +391,10 @@ internal sealed class BoxTreeBuilder(
             item.Marker = marker;
     }
 
-    private static BoxKind KindOf(string display, bool replaced) =>
+    private static BoxKind KindOf(string display, bool atomic) =>
         display switch
         {
-            "inline" => replaced ? BoxKind.Atomic : BoxKind.Inline,
+            "inline" => atomic ? BoxKind.Atomic : BoxKind.Inline,
             "inline-block" or "inline-flex" or "inline-grid" or "inline-table" or "-webkit-inline-box" => BoxKind.Atomic,
             _ => BoxKind.Block,
         };
@@ -399,7 +405,7 @@ internal sealed class BoxTreeBuilder(
         string display = style.Keyword(BoxStyles.Display);
         if (display is "none" || ContentText(style) is not { } text || !_budget.TakeBox())
             return;
-        BoxKind kind = KindOf(display == "contents" ? "inline" : display, replaced: false);
+        BoxKind kind = KindOf(display == "contents" ? "inline" : display, atomic: false);
         var box = new LayoutBox(kind, style, null) { Part = PartOf(display), IsOutOfFlow = IsOutOfFlow(style) };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
         if (_budget.TakeText(text) is { Length: > 0 } shown)

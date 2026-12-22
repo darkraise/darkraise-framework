@@ -185,10 +185,12 @@ internal static class BlockLayout
         }
         else if (specified is { } given)
             width = given;
-        else if (shrinkToFit)
+        else if (shrinkToFit || box.FitsContent)
         {
             (float min, float max) = ContentIntrinsic(box, context);
             width = Math.Min(Math.Max(min, available), max);
+            if (!shrinkToFit)
+                specified = width;
         }
         else
             width = Math.Max(0, available);
@@ -341,6 +343,8 @@ internal static class BlockLayout
             clamped = Math.Max(sizing.MinHeight, Math.Min(content + pending.Value, sizing.MaxHeight));
             box.Height = clamped + sizing.BpHeight;
         }
+        if (box.IsButton && !box.HasItems && box.ContentHeight - box.ContentExtent is > 0 and var room)
+            TableLayout.ShiftContent(box, BoxStyles.Snap(room / 2));
         ListMarkers.PlaceOutside(box, context);
         // An empty box with no height, border or padding: its margins collapse through it (CSS 2.1 §8.3.1).
         through &=
@@ -469,6 +473,7 @@ internal static class BlockLayout
             return box.HidesContent;
         ComputedStyle style = box.Style;
         return box.IsScrollContainer
+            || box.FitsContent
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"
@@ -508,10 +513,12 @@ internal static class BlockLayout
         Layout(box, cbWidth, cbHeight, context, shrinkToFit: true);
         if (box.Replaced == ReplacedKind.MarkerSymbol)
             box.Margin = ListMarkers.InsideSymbolMargins(box);
+        // A button with no line of text sits on its content box's bottom edge.
         box.Baseline =
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
             // A scroll container's baseline is its bottom margin edge for a block container alone (CSS 2.1 §10.8.1);
             // a flex or grid container keeps its items'.
+            : box.IsButton ? LastBaseline(box) ?? box.Height - box.Border.Bottom - box.Padding.Bottom
             : box.HasContainerBaseline ? box.ContainerBaseline
             : box.IsScrollContainer ? null
             : LastBaseline(box);

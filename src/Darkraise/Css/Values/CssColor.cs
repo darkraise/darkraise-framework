@@ -162,3 +162,17 @@ internal sealed class CssColorMix(
 
     public override string ToString() => $"color-mix(in {Space}, {First}, {Second} {SecondWeight * 100}%)";
 }
+
+/// <summary>A <c>light-dark()</c>: the first colour under a light scheme, the second under a dark one.</summary>
+internal sealed class CssLightDark(CssColorValue light, CssColorValue dark) : CssColorValue
+{
+    internal CssColorValue Light { get; } = light;
+
+    internal CssColorValue Dark { get; } = dark;
+
+    internal CssColorValue Of(bool dark) => dark ? Dark : Light;
+
+    internal override CssColor Resolve(CssColor currentColor, bool dark) => Of(dark).Resolve(currentColor, dark);
+
+    public override string ToString() => $"light-dark({Light}, {Dark})";
+}

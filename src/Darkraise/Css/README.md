@@ -63,8 +63,8 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   units as these), fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
   sum of absolute lengths is one length); a product needs a number on one side, as in Chrome.
 - Colours: hex, the 148 named colours, `transparent`, `currentColor`, the system colours (light and dark, as headless
-  Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, and
-  `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65` (oklab when none is named).
+  Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`,
+  `light-dark()`, and `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65` (oklab when none is named).
   The legacy syntaxes round to 8 bits, alpha included, as Chrome stores them; `none` is zero; a colour outside sRGB
   is clipped when drawn.
 - Chrome 150 accepts every value the tests list exactly where this grammar does
@@ -117,7 +117,9 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
 trimmed to the supported elements, with Chrome 150's form-control values), the document's `style` elements and `style`
 attributes, cascaded by origin, importance, specificity and order. `ComputedStyle.GetPropertyValue` writes a value as
 Chrome's `getComputedStyle()` does for a value that does not depend on layout; the cascade internals are in
-`Css/Cascade` (`Darkraise.Css.Cascade`).
+`Css/Cascade` (`Darkraise.Css.Cascade`). As in Chrome, a form control that keeps its `appearance` is a block or an
+inline block, a checkbox or radio button has no padding or border, and a drop-down select or button input a normal
+`line-height`, whatever the page's rules say.
 
 ```csharp
 string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";

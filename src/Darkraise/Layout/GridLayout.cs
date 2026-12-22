@@ -995,8 +995,7 @@ internal static class GridLayout
         }
 
         private bool StretchesInline(LayoutBox child, float area) =>
-            !ReplacedLayout.HasSetSize(child.Replaced)
-            && child.Style.Margin(3, area) is not null
+            child.Style.Margin(3, area) is not null
             && child.Style.Margin(1, area) is not null
             && (
                 SelfAlignment(child, inline: true) == "stretch"

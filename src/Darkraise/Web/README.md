@@ -181,7 +181,8 @@ declarations of the `style` attribute as longhands, by index and under their CSS
 as Chrome does, values normalized and shorthands put together again where their longhands allow. A property or value
 outside the subset is reported. Logical properties are written as the physical ones they set. `getComputedStyle` gives
 shorthands too, and the used value of `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's
-tracks, `transform` (a matrix) and `transform-origin` where the element has a box. An element of an inline `svg` keeps
+tracks, `transform` (a matrix) and `transform-origin` where the element has a box; an automatic `min-width` or
+`min-height` is `0px` but on a flex or grid item. An element of an inline `svg` keeps
 SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup.
 
 Members for fields and lists:

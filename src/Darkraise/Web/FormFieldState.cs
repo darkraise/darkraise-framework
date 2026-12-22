@@ -88,8 +88,9 @@ public sealed class FormFieldState
     /// <summary>Gets whether the field has the page's focus.</summary>
     public bool IsFocused { get; internal set; }
 
-    // A read-only field takes the focus, the caret and a selection, but no edit and no editor.
-    internal bool IsReadOnly => IsText && Element.HasAttribute("readonly");
+    // A read-only field takes the focus, the caret and a selection, but no edit and no editor. Nothing is typed into a
+    // file input.
+    internal bool IsReadOnly => IsText && (Element.HasAttribute("readonly") || TypedFields.IsFile(Element));
 
     internal bool IsText => Kind is FormFieldKind.TextField or FormFieldKind.TextArea;
 

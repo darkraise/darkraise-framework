@@ -211,6 +211,14 @@ internal sealed class CssValueWriter
             _text.Append(name);
         else if (color is CssColorMix mix)
             Mix(mix);
+        else if (color is CssLightDark scheme)
+        {
+            _text.Append("light-dark(");
+            Color(scheme.Light);
+            _text.Append(", ");
+            Color(scheme.Dark);
+            _text.Append(')');
+        }
         else
             _text.Append(color.ToString());
     }

@@ -510,6 +510,9 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
     private CssValue Used(ComputedStyle style, CssProperty property)
     {
         CssValue computed = style.Get(property);
+        // An automatic minimum size is one of a flex or grid item's alone (CSS Sizing 3 §3.2.2).
+        if (property.Name is "min-width" or "min-height" && computed is CssKeyword { Name: "auto" })
+            return IsItem() ? computed : Px(0);
         if (pseudo is not null)
             return computed;
         switch (property.Name)
@@ -550,6 +553,12 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
                 return computed;
         }
     }
+
+    private bool IsItem() =>
+        pseudo is null
+        && element.ParentElement is { } parent
+        && Dom.Page.StyleOf(parent, null)?.BlockifiesChildren == true
+        && Box() is { IsOutOfFlow: false };
 
     private LayoutBox? Box() => Dom.Page.Layout()?.BoxOf(element);
 

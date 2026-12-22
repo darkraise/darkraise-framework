@@ -603,7 +603,8 @@ internal sealed class DisplayListBuilder
             true,
             true,
             !ReferenceEquals(box, _canvasSource)
-                && box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range),
+                && box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio)
+                && !(box.Replaced == ReplacedKind.Range && style.Keyword(BoxStyles.Appearance) != "none"),
             box.CollapsedEdges
         );
         if (box.Legend is { } legend && _items.Count > first && _items[^1] is BorderItem border)
@@ -1338,6 +1339,9 @@ internal sealed class DisplayListBuilder
             case ReplacedKind.MarkerSymbol:
                 PaintSymbol(box);
                 break;
+            case ReplacedKind.TextField when element is not null && TypedFields.IsFile(element):
+                PaintFileButton(element, style, content);
+                break;
             case ReplacedKind.TextField:
             case ReplacedKind.TextArea:
             case ReplacedKind.Select:
@@ -1359,19 +1363,20 @@ internal sealed class DisplayListBuilder
                     : box.Replaced == ReplacedKind.Progress ? Gauge.Progress(element)
                     : box.Replaced == ReplacedKind.Meter ? Gauge.Meter(element)
                     : default;
-                Add(
-                    new FormFieldItem(element, FieldKind(box.Replaced), fieldBounds, accent)
-                    {
-                        HasAccentColor = accentSet,
-                        UsesDarkScheme = style.UsesDarkScheme,
-                        IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
-                        IsDisabled = element?.HasAttribute("disabled") == true,
-                        Value = field?.Fraction ?? gauge.Fraction,
-                        Level = gauge.Level,
-                        Text = field?.Text,
-                        IsPlaceholder = field?.IsPlaceholder ?? false,
-                    }
-                );
+                if (!isSelect || ReplacedLayout.DrawsArrow(box))
+                    Add(
+                        new FormFieldItem(element, FieldKind(box.Replaced), fieldBounds, accent)
+                        {
+                            HasAccentColor = accentSet,
+                            UsesDarkScheme = style.UsesDarkScheme,
+                            IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
+                            IsDisabled = element is not null && FormStates.IsDisabled(element),
+                            Value = field?.Fraction ?? gauge.Fraction,
+                            Level = gauge.Level,
+                            Text = field?.Text,
+                            IsPlaceholder = field?.IsPlaceholder ?? false,
+                        }
+                    );
                 if (field?.List is { } list)
                     PaintOptions(element!, box, content, list);
                 if (field?.Text is { Length: > 0 } text && box.Replaced is not (ReplacedKind.ListBox or ReplacedKind.Range))
@@ -1379,6 +1384,38 @@ internal sealed class DisplayListBuilder
                 break;
         }
     }
+
+    // A file input shows a button and, as a page never has a file to show, the words for none.
+    private void PaintFileButton(HtmlElement element, ComputedStyle style, DisplayRect content)
+    {
+        FontInfo font = _context.FontOf(style);
+        bool dark = style.UsesDarkScheme;
+        bool disabled = FormStates.IsDisabled(element);
+        DisplayColor Paint(string name)
+        {
+            DisplayColor color = DisplayColor.Of(CssSystemColor.ByName[name].Resolve(style.Color, dark));
+            return disabled ? color with { A = color.A * DisabledOpacity } : color;
+        }
+        float baseline = content.Y + TypedFields.FileButtonEdge + font.Ascent;
+        var button = new DisplayRect(
+            content.X,
+            content.Y,
+            _context.AdvanceOf(font, TypedFields.FileButton) + 2 * TypedFields.FileButtonSide,
+            font.NormalLineHeight + 2 * TypedFields.FileButtonEdge
+        );
+        var side = new BorderSide(2, BorderLineStyle.Outset, Paint("buttonborder"));
+        _items.Add(new PushClipItem(element, content, default));
+        _items.Add(new FillItem(element, button, default, Paint("buttonface")));
+        _items.Add(new BorderItem(element, button, default, side, side, side, side));
+        Add(
+            FieldRun(element, font, TypedFields.FileButton, button.X + TypedFields.FileButtonSide, baseline, Paint("buttontext"))
+        );
+        float label = button.Right + TypedFields.FileButtonGap;
+        AddFieldRun(FieldRun(element, font, TypedFields.NoFile, label, baseline, DisplayColor.Of(style.Color)));
+        _items.Add(PopItem.Instance);
+    }
+
+    private const float DisabledOpacity = 0.3f;
 
     // Chrome's inset of a drop-down select's text from its content box.
     private const float SelectTextInset = 4;
@@ -1411,7 +1448,7 @@ internal sealed class DisplayListBuilder
         else
         {
             float baseline = content.Y + MathF.Floor((content.Height - font.Ascent - font.Descent) / 2) + font.Ascent;
-            float x = content.X + (box.Replaced == ReplacedKind.Select ? SelectTextInset : 0);
+            float x = content.X + (ReplacedLayout.DrawsArrow(box) ? SelectTextInset : 0);
             AddFieldRun(FieldRun(element, font, text.ReplaceLineEndings(" "), x, baseline, color));
         }
         _items.Add(PopItem.Instance);
@@ -1426,7 +1463,7 @@ internal sealed class DisplayListBuilder
     private void PaintOptions(HtmlElement element, LayoutBox box, DisplayRect content, FieldOptions list)
     {
         FontInfo font = _context.FontOf(box.Style);
-        list.RowHeight = font.LineHeight + ReplacedLayout.OptionExtra;
+        list.RowHeight = ReplacedLayout.OptionHeight(font);
         int rows = Math.Max(1, (int)MathF.Round(content.Height / list.RowHeight));
         if (list.Selected >= 0)
             list.Top = Math.Clamp(list.Top, Math.Max(0, list.Selected - rows + 1), list.Selected);
@@ -1447,7 +1484,7 @@ internal sealed class DisplayListBuilder
                 );
             if (list.Labels[option].Length == 0)
                 continue;
-            float baseline = top + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2) + font.Ascent;
+            float baseline = top + MathF.Floor((font.NormalLineHeight - font.Ascent - font.Descent) / 2) + font.Ascent;
             DisplayColor text = list.Disabled[option] ? color with { A = color.A / 2 } : color;
             AddFieldRun(FieldRun(element, font, list.Labels[option], content.X + OptionInset, baseline, text));
         }

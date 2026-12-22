@@ -70,6 +70,23 @@ public sealed partial class ElementGeometryTests
         Assert.Equal(expected, ElementPages.Answer(page, source));
     }
 
+    // An automatic minimum size computes to 0px anywhere but on a flex or grid item in the flow.
+    [Theory]
+    [InlineData("<div><p id=p>x</p></div>", "0px,0px")]
+    [InlineData("<div style='display:flex'><p id=p>x</p></div>", "auto,auto")]
+    [InlineData("<div style='display:inline-grid'><div style='display:contents'><p id=p>x</p></div></div>", "auto,auto")]
+    [InlineData("<div style='display:flex'><p id=p style='position:absolute'>x</p></div>", "0px,0px")]
+    [InlineData("<div style='display:flex'><p id=p style='display:none'>x</p></div>", "0px,0px")]
+    [InlineData("<div style='display:flex'><p id=p style='min-height:9px'>x</p></div>", "auto,9px")]
+    public void Automatic_minimum_sizes_are_those_of_flex_and_grid_items(string html, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(html, "");
+        Assert.Equal(
+            expected,
+            page.Eval("(s => [s.minWidth, s.minHeight].join())(getComputedStyle(document.getElementById('p')))")
+        );
+    }
+
     // Reading a computed style brings the styles up to date, but not the layout, which is then still made again.
     [Fact]
     public void A_style_read_after_a_change_does_not_hide_it_from_the_layout()

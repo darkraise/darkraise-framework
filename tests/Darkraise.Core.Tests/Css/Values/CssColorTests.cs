@@ -93,6 +93,9 @@ public sealed class CssColorTests
     [InlineData("rgb(calc(1px) 0 0)")]
     [InlineData("rgba()")]
     [InlineData("oklch(1 2)")]
+    [InlineData("light-dark(red)")]
+    [InlineData("light-dark(red blue)")]
+    [InlineData("light-dark(red, blue, lime)")]
     public void Malformed_colours_do_not_parse(string css) => Assert.Null(CssColorParser.Parse(Reader(css)));
 
     [Fact]

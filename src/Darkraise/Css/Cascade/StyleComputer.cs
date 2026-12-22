@@ -68,6 +68,25 @@ internal static class StyleComputer
         ),
     ];
 
+    private static readonly CssProperty Appearance = CssProperties.Find("appearance")!;
+
+    // What a checkbox or radio button the user agent draws takes from no rule.
+    private static readonly CssProperty[] CheckEdges =
+    [
+        .. new[] { "top", "right", "bottom", "left" }.SelectMany(side =>
+            new[]
+            {
+                CssProperties.Find($"padding-{side}")!,
+                CssProperties.Find($"border-{side}-width")!,
+                CssProperties.Find($"border-{side}-style")!,
+                CssProperties.Find($"border-{side}-color")!,
+            }
+        ),
+        .. new[] { "top-left", "top-right", "bottom-right", "bottom-left" }.Select(corner =>
+            CssProperties.Find($"border-{corner}-radius")!
+        ),
+    ];
+
     private static readonly CssValue[] InitialValues = [.. CssProperties.Longhands.Select(p => p.Initial)];
 
     internal static ComputedStyle Compute(
@@ -130,6 +149,7 @@ internal static class StyleComputer
             values[id] = Inherit(specified, property, parent) ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
         }
 
+        AdjustControl(values, cascaded.UserAgent?[Appearance.Id].Value, lengths, dark);
         FixBorderWidths(values);
         bool originallyInline =
             values[Display.Id] is CssKeyword { Name: var original } && original.StartsWith("inline", StringComparison.Ordinal);
@@ -386,6 +406,31 @@ internal static class StyleComputer
             _ => 3,
         };
 
+    // What a page's rules do not change on a form control, one whose user agent rules give it an appearance, while it
+    // keeps one (Chrome's LayoutTheme): it is a block or an inline block, a checkbox or radio button has no padding or
+    // border, and a drop-down select or a button input keeps the normal line height.
+    private static void AdjustControl(CssValue[] values, CssValue? userAgent, in CssLengthContext lengths, bool dark)
+    {
+        string used = (values[Appearance.Id] as CssKeyword)?.Name ?? "none";
+        if (used.StartsWith("-internal-", StringComparison.Ordinal))
+            values[Appearance.Id] = CssKeyword.Of("auto");
+        if (used == "none" || userAgent is not CssKeyword { Name: not "none" } control)
+            return;
+        if (values[Display.Id] is CssKeyword { Name: var display })
+            values[Display.Id] = display switch
+            {
+                "list-item" or "table" => CssKeyword.Of("block"),
+                "inline" or "inline-table" => CssKeyword.Of("inline-block"),
+                _ when display.StartsWith("table-", StringComparison.Ordinal) => CssKeyword.Of("inline-block"),
+                _ => values[Display.Id],
+            };
+        if (control.Name == "-internal-line")
+            values[LineHeight.Id] = InitialValues[LineHeight.Id];
+        if (control.Name == "-internal-check")
+            foreach (CssProperty property in CheckEdges)
+                values[property.Id] = Absolutize(InitialValues[property.Id], lengths, dark);
+    }
+
     // A border whose style draws nothing has no width; a width snaps to whole device pixels, a
     // thinner one than a pixel rounding up to one (CSS Values 4 §6.1.3, as Chrome computes it).
     private static void FixBorderWidths(CssValue[] values)
@@ -523,6 +568,7 @@ internal static class StyleComputer
             CssAbsoluteColor => color,
             CssCurrentColor => color,
             CssColorMix mix when NeedsCurrentColor(mix) => color,
+            CssLightDark scheme => ComputeColor(scheme.Of(dark), dark),
             _ => new CssAbsoluteColor(color.Resolve(CssColor.Black, dark)),
         };
 
@@ -531,6 +577,7 @@ internal static class StyleComputer
         {
             CssCurrentColor => true,
             CssColorMix mix => NeedsCurrentColor(mix.First) || NeedsCurrentColor(mix.Second),
+            CssLightDark scheme => NeedsCurrentColor(scheme.Light) || NeedsCurrentColor(scheme.Dark),
             _ => false,
         };
 }
