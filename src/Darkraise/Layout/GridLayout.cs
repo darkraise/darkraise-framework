@@ -95,6 +95,9 @@ internal static class GridLayout
         internal int AutoFitStart = -1;
         internal int AutoFitEnd = -1;
 
+        // How often an auto repetition repeats.
+        internal int Repetitions;
+
         // The explicit grid's size: the template's tracks, or more when grid-template-areas has more.
         internal int ExplicitCount;
 
@@ -115,6 +118,8 @@ internal static class GridLayout
                 lines.Sort();
             }
         }
+
+        internal UsedTracks Used() => new([.. Tracks.Select(track => track.Used)], Offset, Repetitions);
 
         internal TrackSize SizeOf(int line)
         {
@@ -213,6 +218,7 @@ internal static class GridLayout
             for (int i = 0; i < _items.Count; i++)
                 FinalLayout(_items[i]);
             SetBaseline();
+            box.Tracks = (columns.Used(), _axes[Rows].Used());
             return content;
         }
 
@@ -305,7 +311,7 @@ internal static class GridLayout
             if (_style.Get(template) is not CssValueList list)
                 return;
             float gap = _style.Gap(gapProperty, space);
-            int repetitions = AutoRepetitions(list, space, gap);
+            int repetitions = axis.Repetitions = AutoRepetitions(list, space, gap);
             foreach (CssValue item in list.Items)
             {
                 if (axis.Explicit.Count >= LayoutLimits.MaxGridTracks)

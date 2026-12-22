@@ -170,10 +170,7 @@ internal static class PaintStyles
             ox += (float)originX.Resolve(style.Lengths, width);
             oy += (float)originY.Resolve(style.Lengths, height);
         }
-        Matrix3x2 m = Matrix3x2.CreateTranslation(-ox, -oy);
-        if (style.Get(Transform) is CssValueList functions)
-            for (int i = functions.Items.Count - 1; i >= 0; i--)
-                m *= Function((CssFunctionValue)functions.Items[i], style, width, height);
+        Matrix3x2 m = Matrix3x2.CreateTranslation(-ox, -oy) * style.TransformList(width, height);
         if (style.Get(Scale) is CssValueList { Items: [CssNumeric sx, CssNumeric sy, ..] })
             m *= Matrix3x2.CreateScale(Factor(sx, style), Factor(sy, style));
         if (style.Get(Rotate) is CssNumeric angle)
@@ -181,6 +178,16 @@ internal static class PaintStyles
         if (style.Get(Translate) is CssValueList { Items: [CssNumeric tx, CssNumeric ty, ..] })
             m *= Matrix3x2.CreateTranslation((float)tx.Resolve(style.Lengths, width), (float)ty.Resolve(style.Lengths, height));
         return m * Matrix3x2.CreateTranslation(ox, oy);
+    }
+
+    // The transform property's own matrix, about the box's corner, for a border box of that size.
+    internal static Matrix3x2 TransformList(this ComputedStyle style, float width, float height)
+    {
+        Matrix3x2 m = Matrix3x2.Identity;
+        if (style.Get(Transform) is CssValueList functions)
+            for (int i = functions.Items.Count - 1; i >= 0; i--)
+                m *= Function((CssFunctionValue)functions.Items[i], style, width, height);
+        return m;
     }
 
     private static Matrix3x2 Function(CssFunctionValue function, ComputedStyle style, float width, float height)

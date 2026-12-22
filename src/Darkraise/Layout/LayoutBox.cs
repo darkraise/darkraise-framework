@@ -41,6 +41,12 @@ internal readonly record struct BoxEdges(float Top, float Right, float Bottom, f
     internal float Vertical => Top + Bottom;
 }
 
+/// <summary>
+/// One axis of a grid as laid out: each track's size, the index of the template's first track (implicit ones may come
+/// before it) and how often an auto repetition repeated.
+/// </summary>
+internal sealed record UsedTracks(float[] Sizes, int First, int Repetitions);
+
 /// <summary>A rectangle in CSS pixels.</summary>
 internal readonly record struct LayoutRect(float X, float Y, float Width, float Height)
 {
@@ -104,6 +110,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
     // viewport.
     internal LayoutBox? ContainingBlock { get; set; }
+
+    // A positioned box's used top, right, bottom and left (Positioning); null for a static or a sticky box.
+    internal BoxEdges? Insets { get; set; }
+
+    // A grid container's used columns and rows (GridLayout); null for any other box.
+    internal (UsedTracks Columns, UsedTracks Rows)? Tracks { get; set; }
 
     // overflow other than visible and clip, on a box that is not the root's or the body's whose overflow the viewport
     // takes (CSS Overflow 3 §3.3), and not replaced.
