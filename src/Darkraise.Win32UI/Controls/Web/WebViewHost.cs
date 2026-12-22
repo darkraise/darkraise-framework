@@ -8,13 +8,10 @@ namespace Darkraise.Win32UI.Controls.Web;
 // the control's pump, background work runs on the thread pool, and the clock is a monotonic stopwatch.
 internal sealed class WebViewHost : IWebHost
 {
-    private const int MaxAlertsWaiting = 4;
-
     private readonly SynchronizationContext _context;
     private readonly Action _afterPost;
     private readonly Func<string, bool> _setClipboard;
     private readonly Func<IntPtr> _owner;
-    private int _alertsWaiting;
     private readonly long _start = Stopwatch.GetTimestamp();
 
     internal WebViewHost(Action afterPost, Func<string, bool> setClipboard, Func<IntPtr> owner)
@@ -51,23 +48,6 @@ internal sealed class WebViewHost : IWebHost
 
     public bool SetClipboardText(string text) => _setClipboard(text);
 
-    // Shown once the script's task has ended: a message box runs a message loop, which must not reach the page while its
-    // script is running. A script that alerts without end shows a few and no more.
-    public void ShowAlert(string message)
-    {
-        if (_alertsWaiting >= MaxAlertsWaiting)
-            return;
-        _alertsWaiting++;
-        Post(() =>
-        {
-            try
-            {
-                NativeMethods.MessageBoxW(_owner(), message, null, 0);
-            }
-            finally
-            {
-                _alertsWaiting--;
-            }
-        });
-    }
+    // The page's own words, so the caption says whose they are.
+    public void ShowAlert(string message) => NativeMethods.MessageBoxW(_owner(), message, "Message from the page", 0);
 }

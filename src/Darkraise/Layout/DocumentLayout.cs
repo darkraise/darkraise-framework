@@ -182,6 +182,9 @@ internal sealed class DocumentLayout
 
     private readonly Dictionary<LayoutBox, (float Width, float Height)> _scrollSizes = new(ReferenceEqualityComparer.Instance);
 
+    // The lines each text area's text wraps to, counted once for a text.
+    private readonly Dictionary<LayoutBox, (string Text, int Lines)> _areaLines = new(ReferenceEqualityComparer.Instance);
+
     // What scrollWidth and scrollHeight read: a scroll container's scrollable area, any other box's content where it
     // passes its padding box, a text area's lines.
     internal (float Width, float Height) ScrollSizeOf(LayoutBox box)
@@ -190,7 +193,12 @@ internal sealed class DocumentLayout
         {
             FontInfo font = context.FontOf(box.Style);
             string text = context.Fields?.Invoke(area) is { IsPlaceholder: false } field ? field.Text ?? "" : "";
-            int lines = Math.Max(1, DisplayListBuilder.FieldLines(context, font, text, box.ContentWidth).Count());
+            if (!_areaLines.TryGetValue(box, out (string Text, int Lines) known) || known.Text != text)
+                _areaLines[box] = known = (
+                    text,
+                    Math.Max(1, DisplayListBuilder.FieldLines(context, font, text, box.ContentWidth).Count())
+                );
+            int lines = known.Lines;
             return (box.ClientWidth, Math.Max(box.ClientHeight, lines * font.LineHeight + box.Padding.Vertical));
         }
         if (box.IsScrollContainer)

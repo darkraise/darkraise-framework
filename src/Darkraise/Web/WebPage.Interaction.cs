@@ -391,6 +391,8 @@ public sealed partial class WebPage
     {
         _fields = [];
         _activatedAt = null;
+        _alerts.Clear();
+        _alertsShown = 0;
         _scrolled = new(ReferenceEqualityComparer.Instance);
         _selection = null;
         _focused = null;

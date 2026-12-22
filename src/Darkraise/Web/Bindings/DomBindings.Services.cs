@@ -11,7 +11,7 @@ namespace Darkraise.Web.Bindings;
 internal sealed partial class DomBindings
 {
     private JsObject _stylePrototype = null!;
-    private JsObject _storagePrototype = null!;
+    public JsObject StoragePrototype { get; private set; } = null!;
 
     private void AddServices()
     {
@@ -141,7 +141,7 @@ internal sealed partial class DomBindings
 
     private void AddStorage()
     {
-        JsObject p = _storagePrototype = new JsObject(Realm.ObjectPrototype);
+        JsObject p = StoragePrototype = new JsObject(Realm.ObjectPrototype);
         Interface("Storage", p, null, null);
         Getter(p, "length", static (_, self, _) => StorageThis(self).Area.Count);
         Method(
@@ -317,7 +317,8 @@ internal sealed class DomStorage(JsObject prototype, DomBindings dom) : JsObject
             );
     }
 
-    private bool IsItem(in PropertyKey key) => !key.IsSymbol && !Prototype!.HasProperty(key);
+    // Storage's own members, whatever prototype a script gave this object, none included.
+    private bool IsItem(in PropertyKey key) => !key.IsSymbol && !dom.StoragePrototype.HasProperty(key);
 
     internal override void Trace(HeapTracer tracer)
     {

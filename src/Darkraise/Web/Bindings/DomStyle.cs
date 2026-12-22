@@ -94,7 +94,7 @@ internal abstract class DomStyleObject(JsObject prototype, DomBindings dom) : Js
             Set(name, descriptor.Value.IsNull ? "" : DomBindings.Text(dom.Realm, descriptor.Value), important: false);
             return true;
         }
-        if (!base.TryGetOwnProperty(key, out _) && !key.TryGetIndex(out _) && !Prototype!.HasProperty(key))
+        if (!base.TryGetOwnProperty(key, out _) && !key.TryGetIndex(out _) && Prototype?.HasProperty(key) != true)
             dom.Page.Report(PageIssueKind.Css, $"Unsupported property {RuntimeIssues.Cut(Dashed(key.Name))}.");
         return base.DefineOwnProperty(key, descriptor);
     }

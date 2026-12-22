@@ -337,7 +337,7 @@ public sealed partial class WebPage
         public void Alert(string message)
         {
             if (IsShown)
-                _page._host.ShowAlert(message.Length <= MaxAlert ? message : string.Concat(message.AsSpan(0, MaxAlert), "…"));
+                _page.QueueAlert(_load, message.Length <= MaxAlert ? message : string.Concat(message.AsSpan(0, MaxAlert), "…"));
         }
 
         public object OriginOf(HtmlElement element)

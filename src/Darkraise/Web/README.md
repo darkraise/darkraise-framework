@@ -140,7 +140,8 @@ in scope; an error stands at its element. An attribute of an event outside the D
 UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
 other than Escape and the modifiers in the last five seconds. A refused navigation is reported; a fragment of the page
-needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part.
+needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. Messages of
+`alert` are shown one after another from a post, after the script's task, and at most ten until the user acts on the page.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
 heap wherever a script holds one of them. A member that walks nodes counts each as a step of its task, selector queries
 through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a

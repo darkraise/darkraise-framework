@@ -167,7 +167,38 @@ public sealed class ActivationTests
     {
         using Scripted.Page page = Scripted.Open("");
         page.Eval("[alert('hi'), alert(), alert(null), alert('x'.repeat(10000))]");
+        page.Host.RunUntilIdle();
         Assert.Equal(["hi", "", "null"], page.Host.Alerts.Take(3));
         Assert.Equal(4097, page.Host.Alerts[3].Length);
+    }
+
+    [Fact]
+    public void Alerts_without_the_user_are_few_however_often_they_are_closed()
+    {
+        using Scripted.Page page = Scripted.Open("", "setInterval(() => alert('again'), 1);");
+        for (int i = 0; i < 100; i++)
+        {
+            page.Advance(5);
+            page.Host.RunUntilIdle();
+        }
+        Assert.Equal(10, page.Host.Alerts.Count);
+        Assert.Contains(
+            page.ScriptIssues,
+            item => item.Message == "The page showed 10 messages in a row: the rest are left out."
+        );
+        page.View.DispatchKey(new WebKeyEvent("a"));
+        page.Advance(5);
+        page.Host.RunUntilIdle();
+        Assert.Equal(11, page.Host.Alerts.Count);
+    }
+
+    [Fact]
+    public void Alerts_of_a_page_that_is_gone_are_not_shown()
+    {
+        using Scripted.Page page = Scripted.Open("");
+        page.Eval("[alert(1), alert(2)]");
+        page.View.Unload();
+        page.Host.RunUntilIdle();
+        Assert.Empty(page.Host.Alerts);
     }
 }

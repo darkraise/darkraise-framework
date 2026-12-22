@@ -194,7 +194,7 @@ public sealed class ElementStateTests
     }
 
     private const string Big =
-        "var r = document.createElement('div'), t = document.createElement('textarea'), s = document.createElement('select'); r.className = 'a '.repeat(600000); for (let i = 0; i < 5000; i++) { r.append(document.createElement('i')); s.append(document.createElement('option')); } t.value = 'x'.repeat(2000000); document.body.append(r, s);";
+        "var r = document.createElement('div'), t = document.createElement('textarea'), s = document.createElement('select'); r.className = 'a '.repeat(600000); for (let i = 0; i < 5000; i++) { r.append(document.createElement('i')); s.append(document.createElement('option')); } t.value = 'x'.repeat(2000000); document.body.append(r, s, t);";
 
     [Theory]
     [InlineData("r.innerHTML;")]
@@ -209,6 +209,7 @@ public sealed class ElementStateTests
     [InlineData("scrollTo(0, n); r.scrollTop = n;")]
     [InlineData("getComputedStyle(r).width; r.style.width = n + 'px';")]
     [InlineData("location.hash = n;")]
+    [InlineData("t.scrollHeight;")]
     public void Members_over_large_elements_read_the_clock(string work)
     {
         using Scripted.Page page = Scripted.Open(
@@ -252,6 +253,34 @@ public sealed class ElementStateTests
             (ScriptErrorKind.Limit, true),
             (error?.Kind, error?.Message.Contains("in one task", StringComparison.Ordinal))
         );
+    }
+
+    // A script can take the prototype of any object it reaches.
+    [Theory]
+    [InlineData("localStorage")]
+    [InlineData("d.style")]
+    [InlineData("getComputedStyle(d)")]
+    [InlineData("d.dataset")]
+    [InlineData("d.classList")]
+    [InlineData("d.children")]
+    [InlineData("d.childNodes")]
+    [InlineData("d.getBoundingClientRect()")]
+    [InlineData("d")]
+    [InlineData("document")]
+    [InlineData("navigator")]
+    [InlineData("location")]
+    [InlineData("matchMedia('all')")]
+    [InlineData("window")]
+    public void Objects_without_a_prototype_still_answer(string source)
+    {
+        using Scripted.Page page = Scripted.Open("<div id=d class=a data-b=c>x</div>", "var d = document.getElementById('d');");
+        ScriptResult result = page.View.Dom!.Engine.Evaluate(
+            $"var keep = Object, o = {source}; keep.setPrototypeOf(o, null); o.foo = 1; o.getItem = 2; "
+                + "var seen = [o.foo, 'foo' in o, 'nope' in o, keep.keys(o).length >= 0, delete o.foo, o.nope]; for (const k in o) ; seen.length"
+        );
+        Assert.Null(result.Error);
+        Assert.Equal("6", result.Value.ToString());
+        page.View.Update();
     }
 
     // Nested past any native stack: made, copied, written and measured without recursion.

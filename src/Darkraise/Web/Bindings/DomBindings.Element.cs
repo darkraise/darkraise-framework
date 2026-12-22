@@ -586,7 +586,16 @@ internal sealed partial class DomBindings
             return default;
         if (IsViewport(element))
             return (layout.ScrollWidth, layout.ScrollHeight);
-        return BlockBox(element) is { } box ? layout.ScrollSizeOf(box) : default;
+        if (BlockBox(element) is not { } box)
+            return default;
+        // A text area's text is measured whole, any other box's content walked: one long step, checked right after.
+        if (element.LocalName == "textarea" && Page.FieldOf(element) is { } field)
+        {
+            Heap.Allocate(16L * field.Value.Length);
+            Heap.Step(field.Value.Length / 16);
+        }
+        Realm.Interpreter.RequestCheck();
+        return layout.ScrollSizeOf(box);
     }
 
     // The nearest positioned ancestor, or a table or cell above a static element, or the body; none for a fixed element,

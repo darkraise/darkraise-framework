@@ -20,13 +20,62 @@ public sealed partial class WebPage
     // A script's click() is running: what it activates is the script's doing, not the user's.
     private bool _scriptedClick;
 
+    // How many messages a page shows before the user acts on it again: closing one is not acting on the page.
+    private const int MaxAlerts = 10;
+
+    private readonly Queue<(Load Page, string Message)> _alerts = new();
+    private int _alertsShown;
+    private bool _alerting;
+
+    // Shown one after another once the script's task has ended: the host's message box may run a message loop, which
+    // must not reach the page while its script is running.
+    private void QueueAlert(Load page, string message)
+    {
+        if (_alertsShown >= MaxAlerts)
+        {
+            page.Runtime.Add(
+                PageIssueKind.Limit,
+                $"The page showed {MaxAlerts} messages in a row: the rest are left out.",
+                page.FileName
+            );
+            return;
+        }
+        _alertsShown++;
+        _alerts.Enqueue((page, message));
+        if (_alerts.Count == 1 && !_alerting)
+            _host.Post(ShowNextAlert);
+    }
+
+    private void ShowNextAlert()
+    {
+        if (
+            _disposed
+            || _alerting
+            || Environment.CurrentManagedThreadId != _ownerThread
+            || !_alerts.TryDequeue(out (Load Page, string Message) alert)
+        )
+            return;
+        _alerting = true;
+        try
+        {
+            if (ReferenceEquals(_current, alert.Page))
+                _host.ShowAlert(alert.Message);
+        }
+        finally
+        {
+            _alerting = false;
+        }
+        if (_alerts.Count > 0)
+            _host.Post(ShowNextAlert);
+    }
+
     private bool HasActivation => _activatedAt is { } at && _host.Now - at <= ActivationLifetime;
 
     // A trusted key press other than Escape or a modifier alone, a button going down or up.
     private void Activated(WebKeyEvent key)
     {
         if (key.Key is not ("Escape" or "Shift" or "Control" or "Alt" or "Meta" or "AltGraph" or "CapsLock" or "Fn"))
-            _activatedAt = _host.Now;
+            Activate();
         _usedPointer = false;
     }
 
@@ -34,8 +83,14 @@ public sealed partial class WebPage
     {
         if (pointer.Action is not (WebPointerAction.Down or WebPointerAction.Up))
             return;
-        _activatedAt = _host.Now;
+        Activate();
         _usedPointer = true;
+    }
+
+    private void Activate()
+    {
+        _activatedAt = _host.Now;
+        _alertsShown = 0;
     }
 
     // Leaving the page at a script's request needs activation; moving to a fragment of it does not.

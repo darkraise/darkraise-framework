@@ -26,7 +26,10 @@ public interface IWebHost
     /// <returns>Whether the clipboard took it.</returns>
     bool SetClipboardText(string text);
 
-    /// <summary>Shows the user a message from the page's script (<c>alert</c>).</summary>
-    /// <param name="message">The message.</param>
+    /// <summary>
+    /// Shows the user a message from the page's script (<c>alert</c>) and returns once it is closed. The page calls it from
+    /// a post, never while a script runs, one message at a time, and only a few without the user acting on the page.
+    /// </summary>
+    /// <param name="message">The message, whose text is the page's: show it as the page's own words.</param>
     void ShowAlert(string message);
 }
