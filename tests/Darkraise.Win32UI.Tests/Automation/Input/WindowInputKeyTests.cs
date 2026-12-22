@@ -44,6 +44,22 @@ public sealed class WindowInputKeyTests : IDisposable
     }
 
     [Fact]
+    public void HoldsFocus_OnlyWhenTheWindowItselfHasIt()
+    {
+        _sink.Focus = Top;
+        Assert.True(WindowInput.HoldsFocus(_window));
+
+        foreach (var focus in new nint[] { Edit, Elsewhere, 0 })
+        {
+            _sink.Focus = focus;
+            Assert.False(WindowInput.HoldsFocus(_window));
+        }
+
+        // No focus window and no window are both 0, which must not read as "it has the focus".
+        Assert.False(WindowInput.HoldsFocus(default));
+    }
+
+    [Fact]
     public void SendText_LineBreaksAreOneReturn()
     {
         WindowInput.SendText(_window, "a\r\nb\nc\rd");

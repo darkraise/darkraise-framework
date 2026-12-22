@@ -241,6 +241,14 @@ public static class WindowInput
         return new WindowHandle(target);
     }
 
+    /// <summary>
+    /// Whether <paramref name="window"/> itself holds its thread's keyboard focus, as the window of a Chromium, Electron
+    /// or Qt app does after a click inside it: keys that <see cref="SendText"/> and <see cref="SendKeys"/> return the
+    /// window for then reach the app. False when a control inside it has the focus, and when nothing in it has.
+    /// </summary>
+    public static bool HoldsFocus(WindowHandle window) =>
+        !window.IsNull && WindowInputSink.Current.FocusWindow(window.Handle) == window.Handle;
+
     static nint KeyTarget(WindowInputSink sink, nint window)
     {
         var focus = sink.FocusWindow(window);
