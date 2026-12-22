@@ -335,6 +335,26 @@ public sealed class WebFocusTests
         }
     }
 
+    // A change listener that renders its rows anew takes the edited field away, and the focus still goes where it was going.
+    [Fact]
+    public void A_change_that_renders_the_edited_field_anew_keeps_the_focus_moving()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<div id=l><input id=a></div><input id=add><script>const l = document.getElementById('l');"
+                + "l.onchange = () => { l.innerHTML = '<input id=a>'; };</script>"
+        );
+        using (page)
+        {
+            Click(page, "#a");
+            page.DispatchTextInput("x");
+            Click(page, "#add");
+            Assert.Equal("add", page.FocusedElement!.Id);
+            page.DispatchTextInput("new");
+            Assert.Equal("new", page.FocusedField!.Value);
+        }
+    }
+
     [Fact]
     public void Focus_scrolls_the_scroll_containers_around_the_element()
     {

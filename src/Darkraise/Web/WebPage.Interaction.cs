@@ -822,25 +822,33 @@ public sealed partial class WebPage
             page.Styles.SetFocused(element, visible);
             return;
         }
-        if (_focused is { } old)
+        if (_focused is { } old && FieldOf(old) is { } left)
         {
-            if (FieldOf(old) is { } left)
+            left.IsFocused = false;
+            if (left.IsText)
+                Commit(left);
+            if (!IsLive(page) || _focused is not null && _focused != old)
+                return;
+            // A change listener that rendered its list anew took the old field away: the focus still goes where it was going.
+            if (_focused is null && element is not null)
             {
-                left.IsFocused = false;
-                if (left.IsText)
-                    Commit(left);
-                if (!IsLive(page) || _focused != old)
+                LayOut(page);
+                if (!IsFocusable(element))
                     return;
             }
+        }
+        HtmlElement? from = _focused;
+        if (from is not null)
+        {
             _focused = null;
             _editorWanted = false;
             if (page.Scripting is not null)
             {
                 page.Styles.SetFocused(null, visible: false);
                 _paintDirty = true;
-                FireFocus(page, old, "blur", element);
+                FireFocus(page, from, "blur", element);
                 if (IsLive(page) && _focused is null)
-                    FireFocus(page, old, "focusout", element);
+                    FireFocus(page, from, "focusout", element);
                 if (!IsLive(page) || _focused is not null)
                     return;
                 if (element is not null && DomBindings.RootOf(element) is not HtmlDocument)
@@ -873,12 +881,12 @@ public sealed partial class WebPage
         _paintDirty = true;
         if (element is null)
             return;
-        FireFocus(page, element, "focus", old: null);
+        FireFocus(page, element, "focus", from);
         if (IsLive(page) && _focused == element)
-            FireFocus(page, element, "focusin", old: null);
+            FireFocus(page, element, "focusin", from);
     }
 
-    private static void FireFocus(Load page, HtmlElement target, string type, HtmlElement? old)
+    private static void FireFocus(Load page, HtmlElement target, string type, HtmlElement? related)
     {
         if (page.Scripting is { Dom: { } dom } && dom.Hears(target, type))
             dom.Fire(
@@ -887,7 +895,7 @@ public sealed partial class WebPage
                 type,
                 bubbles: type is "focusin" or "focusout",
                 cancelable: false,
-                ("relatedTarget", dom.Wrap(old))
+                ("relatedTarget", dom.Wrap(related))
             );
     }
 
