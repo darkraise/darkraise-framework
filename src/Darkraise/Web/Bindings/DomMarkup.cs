@@ -19,7 +19,7 @@ internal static class DomMarkup
         if (own)
         {
             Open(text, root);
-            if (root is HtmlElement { LocalName: var name } && IsVoid(name))
+            if (root is HtmlElement only && IsVoid(only))
                 return text.ToString();
         }
         // Walked by hand, not by recursion: a script can nest nodes to any depth.
@@ -37,7 +37,7 @@ internal static class DomMarkup
             }
             Heap.Step();
             Open(text, next);
-            if (next is HtmlElement element && !IsVoid(element.LocalName))
+            if (next is HtmlElement element && !IsVoid(element))
             {
                 parents.Push(next);
                 next = FirstChild(next);
@@ -95,8 +95,9 @@ internal static class DomMarkup
     internal static string NameOf(HtmlElement element, HtmlAttribute attribute) =>
         element.IsSvg ? InlineSvg.AttributeName(attribute.Name) : attribute.Name;
 
-    private static bool IsVoid(string name) =>
-        name
+    private static bool IsVoid(HtmlElement element) =>
+        element is { IsSvg: false, IsMathMl: false }
+        && element.LocalName
             is "area"
                 or "base"
                 or "basefont"
