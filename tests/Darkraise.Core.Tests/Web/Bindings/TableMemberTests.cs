@@ -114,6 +114,35 @@ public sealed class TableMemberTests
         "make('i').insertAdjacentElement('beforeend', 'b')",
         "!TypeError: Failed to execute 'insertAdjacentElement' on 'Element': parameter 2 is not of type 'Element'."
     )]
+    [InlineData(
+        "(() => { const x = make('table', '<caption>c</caption><colgroup></colgroup><thead id=o></thead><tbody></tbody><tfoot id=q></tfoot><tbody></tbody>'); x.tHead = make('thead'); x.tFoot = make('tfoot'); x.caption = make('caption'); return x.outerHTML })()",
+        "\"<table><caption></caption><colgroup></colgroup><thead></thead><tbody></tbody><tbody></tbody><tfoot></tfoot></table>\""
+    )]
+    [InlineData(
+        "(() => { const x = make('table', '<thead></thead><tbody></tbody>'), h = x.tHead; x.tHead = h; x.tFoot = null; x.caption = null; const a = x.innerHTML; x.tHead = null; return [a, x.innerHTML] })()",
+        """["<thead></thead><tbody></tbody>","<tbody></tbody>"]"""
+    )]
+    [InlineData(
+        "make('table').tHead = make('div')",
+        "!TypeError: Failed to set the 'tHead' property on 'HTMLTableElement': Failed to convert value to 'HTMLTableSectionElement'."
+    )]
+    [InlineData(
+        "make('table').tFoot = make('thead')",
+        "!HierarchyRequestError: Failed to set the 'tFoot' property on 'HTMLTableElement': Not a tfoot element."
+    )]
+    [InlineData(
+        "make('table').caption = 'x'",
+        "!TypeError: Failed to set the 'caption' property on 'HTMLTableElement': Failed to convert value to 'HTMLTableCaptionElement'."
+    )]
+    [InlineData("make('tr').deleteCell(-1)", "undefined")]
+    [InlineData(
+        "(() => { const o = make('output'), l = o.htmlFor; o.setAttribute('for', 'a b'); l.add('c'); l.remove('a'); return [String(l), l.length, l[0], l === o.htmlFor, o.outerHTML] })()",
+        """["b c",2,"b",true,"<output for=\"b c\"></output>"]"""
+    )]
+    [InlineData(
+        "(() => { const o = make('output'); o.htmlFor = 'x'; o.className = 'k'; o.classList.add('m'); return o.outerHTML })()",
+        "\"<output for=\\\"x\\\" class=\\\"k m\\\"></output>\""
+    )]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, FieldPages.Script);
