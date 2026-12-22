@@ -10,29 +10,68 @@ namespace Darkraise.Scripting.Runtime;
 /// </summary>
 internal static class TextFunctions
 {
+    // What a string operation writes: held to the longest string and counted as it grows.
+    private readonly struct Output(int length)
+    {
+        private readonly StringBuilder _text = Counted(length);
+
+        private static StringBuilder Counted(int length)
+        {
+            Heap.Allocate(Heap.StringBytes(length));
+            return new StringBuilder(length);
+        }
+
+        public void Append(char c)
+        {
+            if (_text.Length >= Realm.MaxStringLength)
+                throw JsException.Range("Invalid string length");
+            int capacity = _text.Capacity;
+            _text.Append(c);
+            if (_text.Capacity != capacity)
+                Heap.Allocate(sizeof(char) * (long)(_text.Capacity - capacity));
+        }
+
+        public void Append(int codePoint)
+        {
+            if (codePoint <= 0xFFFF)
+            {
+                Append((char)codePoint);
+                return;
+            }
+            var rune = new Rune(codePoint);
+            Span<char> pair = stackalloc char[2];
+            rune.EncodeToUtf16(pair);
+            Append(pair[0]);
+            Append(pair[1]);
+        }
+
+        public override string ToString() => _text.ToString();
+    }
+
     // Case mapping.
 
     public static string ToUpper(string text)
     {
         if (IsAscii(text))
             return text.ToUpperInvariant();
-        Heap.Allocate(Heap.StringBytes(text.Length));
-        var result = new StringBuilder(text.Length);
+        var result = new Output(text.Length);
         for (int i = 0; i < text.Length; i++)
         {
+            Heap.Pace(i);
             int codePoint = CodePointAt(text, i);
-            int index = SpecialCasing.UpperCodePoints.BinarySearch(codePoint);
+            if (codePoint > 0xFFFF)
+                i++;
+            int index = codePoint < 0xDF ? -1 : SpecialCasing.UpperCodePoints.BinarySearch(codePoint);
             if (index >= 0)
-                result.Append(SpecialCasing.UpperTexts[index]);
+            {
+                foreach (char c in SpecialCasing.UpperTexts[index])
+                    result.Append(c);
+            }
             // .NET's invariant mapping leaves out the two that reach ASCII.
             else if (codePoint is 0x131 or 0x17F)
                 result.Append(codePoint == 0x131 ? 'I' : 'S');
-            else if (Rune.IsValid(codePoint))
-                result.Append(Rune.ToUpperInvariant(new Rune(codePoint)).ToString());
             else
-                result.Append((char)codePoint);
-            if (codePoint > 0xFFFF)
-                i++;
+                result.Append(Rune.IsValid(codePoint) ? Rune.ToUpperInvariant(new Rune(codePoint)).Value : codePoint);
         }
         return result.ToString();
     }
@@ -41,21 +80,22 @@ internal static class TextFunctions
     {
         if (IsAscii(text))
             return text.ToLowerInvariant();
-        Heap.Allocate(Heap.StringBytes(text.Length));
-        var result = new StringBuilder(text.Length);
+        var result = new Output(text.Length);
         for (int i = 0; i < text.Length; i++)
         {
+            Heap.Pace(i);
             int codePoint = CodePointAt(text, i);
             if (codePoint == 0x130)
-                result.Append("i\u0307");
+            {
+                result.Append('i');
+                result.Append('\u0307');
+            }
             else if (codePoint == 0x212A)
                 result.Append('k');
             else if (codePoint == 0x3A3)
                 result.Append(IsFinalSigma(text, i) ? 'ς' : 'σ');
-            else if (Rune.IsValid(codePoint))
-                result.Append(Rune.ToLowerInvariant(new Rune(codePoint)).ToString());
             else
-                result.Append((char)codePoint);
+                result.Append(Rune.IsValid(codePoint) ? Rune.ToLowerInvariant(new Rune(codePoint)).Value : codePoint);
             if (codePoint > 0xFFFF)
                 i++;
         }
@@ -67,17 +107,20 @@ internal static class TextFunctions
     {
         int before = index - 1;
         while (before >= 0 && IsCaseIgnorable(text[before]))
-            before--;
+            Heap.Pace(before--);
         if (before < 0 || !IsCased(text[before]))
             return false;
         int after = index + 1;
         while (after < text.Length && IsCaseIgnorable(text[after]))
-            after++;
+            Heap.Pace(after++);
         return after >= text.Length || !IsCased(text[after]);
     }
 
     private static bool IsCased(char c) =>
-        char.IsUpper(c) || char.IsLower(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.TitlecaseLetter;
+        c is 'ª' or 'º'
+        || char.IsUpper(c)
+        || char.IsLower(c)
+        || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.TitlecaseLetter;
 
     private static bool IsCaseIgnorable(char c) =>
         c is '\'' or '.' or ':' or '\u00B7' or '\u2018' or '\u2019' or '\u2024' or '\u2027' or '\u00AD'
@@ -98,63 +141,102 @@ internal static class TextFunctions
     // Normalization: NFD, and NFC composed from it. The compatibility forms have no data here and are the canonical
     // ones.
 
+    // Below the first nothing decomposes, below the second nothing is a mark or composes with what is before it.
+    private const int FirstDecomposed = 0xC0;
+    private const int FirstMark = 0x300;
+
     public static string Normalize(string text, bool compose)
     {
-        // Nothing below these decomposes, and nothing composes with them.
-        char limit = compose ? '\u0300' : '\u00C0';
+        char limit = (char)(compose ? FirstMark : FirstDecomposed);
         if (!text.AsSpan().ContainsAnyExceptInRange('\0', (char)(limit - 1)))
             return text;
-        Heap.Allocate(Heap.HeaderBytes + 2L * sizeof(int) * text.Length);
+        Heap.Allocate(Heap.HeaderBytes + (long)sizeof(int) * text.Length);
         var codePoints = new List<int>(text.Length);
         for (int i = 0; i < text.Length; i++)
         {
+            Heap.Pace(i);
             int codePoint = CodePointAt(text, i);
             if (codePoint > 0xFFFF)
                 i++;
             Decompose(codePoint, codePoints);
         }
-        // Canonical ordering: each run of marks sorted by combining class, stably.
         for (int start = 0; start < codePoints.Count; )
         {
-            if (UnicodeProperties.GetCombiningClass(codePoints[start]) == 0)
-            {
-                start++;
-                continue;
-            }
-            int end = start + 1;
-            while (end < codePoints.Count && UnicodeProperties.GetCombiningClass(codePoints[end]) != 0)
-                end++;
-            if (end - start > 1)
-            {
-                int[] run = [.. codePoints.GetRange(start, end - start).OrderBy(UnicodeProperties.GetCombiningClass)];
-                for (int i = 0; i < run.Length; i++)
-                    codePoints[start + i] = run[i];
-            }
-            start = end;
+            Heap.Pace(start);
+            start = CombiningClass(codePoints[start]) == 0 ? start + 1 : OrderMarks(codePoints, start);
         }
         if (compose)
             Compose(codePoints);
-        var result = new StringBuilder(codePoints.Count);
-        foreach (int codePoint in codePoints)
+        var result = new Output(codePoints.Count);
+        for (int i = 0; i < codePoints.Count; i++)
         {
-            if (Rune.IsValid(codePoint))
-                result.Append(new Rune(codePoint).ToString());
-            else
-                result.Append((char)codePoint);
+            Heap.Pace(i);
+            result.Append(codePoints[i]);
         }
         return result.ToString();
     }
 
+    private static int CombiningClass(int codePoint) =>
+        codePoint < FirstMark ? 0 : UnicodeProperties.GetCombiningClass(codePoint);
+
     private static void Decompose(int codePoint, List<int> output)
     {
-        if (!UnicodeProperties.TryDecompose(codePoint, out int first, out int second))
+        if (codePoint < FirstDecomposed || !UnicodeProperties.TryDecompose(codePoint, out int first, out int second))
         {
+            if (output.Count == output.Capacity)
+                Heap.Allocate(2L * sizeof(int) * output.Capacity);
             output.Add(codePoint);
             return;
         }
         Decompose(first, output);
         if (second != 0)
             Decompose(second, output);
+    }
+
+    // Canonical ordering of the run of marks at a place: by combining class, stably. Returns the run's end.
+    private static int OrderMarks(List<int> codePoints, int start)
+    {
+        // The classes are below 256, so counting sorts a run of any length in one pass.
+        const int Classes = 256;
+        const int LongRun = 32;
+        int end = start + 1;
+        bool ordered = true;
+        for (; end < codePoints.Count && CombiningClass(codePoints[end]) is > 0 and int cc; end++)
+        {
+            Heap.Pace(end);
+            ordered &= CombiningClass(codePoints[end - 1]) <= cc;
+        }
+        if (ordered)
+            return end;
+        if (end - start <= LongRun)
+        {
+            for (int i = start + 1; i < end; i++)
+            {
+                int mark = codePoints[i];
+                int j = i - 1;
+                for (; j >= start && CombiningClass(codePoints[j]) > CombiningClass(mark); j--)
+                    codePoints[j + 1] = codePoints[j];
+                codePoints[j + 1] = mark;
+            }
+            return end;
+        }
+        Heap.Allocate(2 * Heap.HeaderBytes + sizeof(int) * (long)(Classes + end - start));
+        int[] run = [.. codePoints.GetRange(start, end - start)];
+        var places = new int[Classes];
+        for (int i = 0; i < run.Length; i++)
+        {
+            Heap.Pace(i);
+            places[CombiningClass(run[i])]++;
+        }
+        int place = start;
+        for (int i = 0; i < places.Length; i++)
+            (places[i], place) = (place, place + places[i]);
+        for (int i = 0; i < run.Length; i++)
+        {
+            Heap.Pace(i);
+            codePoints[places[CombiningClass(run[i])]++] = run[i];
+        }
+        return end;
     }
 
     private static void Compose(List<int> codePoints)
@@ -164,9 +246,10 @@ internal static class TextFunctions
         int write = 0;
         for (int read = 0; read < codePoints.Count; read++)
         {
+            Heap.Pace(read);
             int codePoint = codePoints[read];
-            int cc = UnicodeProperties.GetCombiningClass(codePoint);
-            bool blocked = lastClass != -1 && (lastClass == 0 || lastClass >= cc);
+            int cc = CombiningClass(codePoint);
+            bool blocked = codePoint < FirstMark || (lastClass != -1 && (lastClass == 0 || lastClass >= cc));
             if (starter >= 0 && !blocked && UnicodeProperties.TryCompose(codePoints[starter], codePoint, out int composed))
             {
                 codePoints[starter] = composed;
@@ -207,105 +290,208 @@ internal static class TextFunctions
         public long Primary;
         public int Secondary;
         public int Tertiary;
-        public string? Digits;
+
+        // A run of digits compared as a number: where its first digit but zero is, and how many follow from there.
+        public int DigitsStart;
+        public int DigitsLength;
+        public bool IsNumber;
     }
 
+    private const int ElementBytes = 40;
     private const int MarkWeight = 100;
     private const int ExpansionWeight = 50;
 
-    // An element and the decomposed text it came from, per character compared.
-    private const int ElementBytes = 32 + 2 * sizeof(char);
+    private enum Level
+    {
+        Primary,
+        Secondary,
+        Tertiary,
+    }
+
+    // The elements of the characters no mark or expansion makes longer, made once with the default options.
+    private static readonly Element[] s_simple = SimpleElements();
+
+    private static Element[] SimpleElements()
+    {
+        var simple = new Element[FirstDecomposed];
+        var elements = new List<Element>();
+        for (int c = 0; c < simple.Length; c++)
+        {
+            elements.Clear();
+            AddElement(c, elements, default, expansionCase: -1);
+            simple[c] = elements switch
+            {
+                [Element one] => one,
+                [] => default,
+                // Longer: read as the characters past them are.
+                _ => new Element { Primary = -1 },
+            };
+        }
+        return simple;
+    }
 
     public static int Compare(string a, string b, CollationOptions options)
     {
         if (string.Equals(a, b, StringComparison.Ordinal))
             return 0;
-        Heap.Allocate(ElementBytes * ((long)a.Length + b.Length));
-        List<Element> left = Elements(a, options);
-        List<Element> right = Elements(b, options);
-        int order = ComparePrimary(left, right);
+        int start = SharedStart(a, b, options.Numeric);
+        int order = CompareLevel(a, b, start, options, Level.Primary);
         if (order == 0 && options.Sensitivity is Sensitivity.Accent or Sensitivity.Variant)
-            order = CompareLevel(left, right, static e => e.Secondary, primaryOnly: false);
+            order = CompareLevel(a, b, start, options, Level.Secondary);
         if (order == 0 && options.Sensitivity is Sensitivity.Case or Sensitivity.Variant)
-            order = CompareLevel(left, right, static e => e.Tertiary, primaryOnly: true);
+            order = CompareLevel(a, b, start, options, Level.Tertiary);
         return Math.Sign(order);
     }
 
-    private static int ComparePrimary(List<Element> left, List<Element> right)
+    // How much of the start both texts have in common, up to a place where no mark and no digit reaches across.
+    private static int SharedStart(string a, string b, bool numeric)
     {
-        int i = 0;
-        int j = 0;
+        static bool Joins(string text, int at) => at < text.Length && text[at] >= FirstMark;
+
+        int shared = a.AsSpan().CommonPrefixLength(b);
+        while (shared > 0 && (Joins(a, shared) || Joins(b, shared) || (numeric && char.IsAsciiDigit(a[shared - 1]))))
+            Heap.Pace(shared--);
+        return shared;
+    }
+
+    // The first difference of the texts' weights at one level: the primary ones and the tertiary ones of the letters,
+    // the secondary ones of the letters and the marks.
+    private static int CompareLevel(string a, string b, int start, CollationOptions options, Level level)
+    {
+        var left = new ElementReader(a, start, options);
+        var right = new ElementReader(b, start, options);
         while (true)
         {
-            while (i < left.Count && left[i].Primary == 0)
-                i++;
-            while (j < right.Count && right[j].Primary == 0)
-                j++;
-            if (i == left.Count || j == right.Count)
-                return (i == left.Count ? 0 : 1) - (j == right.Count ? 0 : 1);
-            Element x = left[i++];
-            Element y = right[j++];
-            if (x.Digits is { } xd && y.Digits is { } yd)
+            bool hasLeft = left.MoveNext(level == Level.Secondary);
+            bool hasRight = right.MoveNext(level == Level.Secondary);
+            if (!hasLeft || !hasRight)
+                return (hasLeft ? 1 : 0) - (hasRight ? 1 : 0);
+            Element x = left.Current;
+            Element y = right.Current;
+            int order = level switch
             {
-                int order = xd.Length != yd.Length ? xd.Length - yd.Length : string.CompareOrdinal(xd, yd);
-                if (order != 0)
-                    return order;
-            }
-            else if (x.Primary != y.Primary)
-                return x.Primary < y.Primary ? -1 : 1;
+                Level.Secondary => x.Secondary - y.Secondary,
+                Level.Tertiary => x.Tertiary - y.Tertiary,
+                _ when x.IsNumber && y.IsNumber => CompareNumbers(a, x, b, y),
+                _ => x.Primary.CompareTo(y.Primary),
+            };
+            if (order != 0)
+                return order;
         }
     }
 
-    private static int CompareLevel(List<Element> left, List<Element> right, Func<Element, int> weight, bool primaryOnly)
+    private static int CompareNumbers(string a, Element x, string b, Element y)
     {
-        IEnumerable<int> Weights(List<Element> elements) =>
-            elements.Where(e => primaryOnly ? e.Primary != 0 : e.Primary != 0 || e.Secondary != 0).Select(weight);
-        using IEnumerator<int> x = Weights(left).GetEnumerator();
-        using IEnumerator<int> y = Weights(right).GetEnumerator();
-        while (true)
+        Heap.StepText(x.DigitsLength);
+        return x.DigitsLength != y.DigitsLength
+            ? x.DigitsLength - y.DigitsLength
+            : a.AsSpan(x.DigitsStart, x.DigitsLength).SequenceCompareTo(b.AsSpan(y.DigitsStart, y.DigitsLength));
+    }
+
+    // The collation elements of a text, read as they are asked for: at most one character and its marks ahead.
+    private struct ElementReader(string text, int start, CollationOptions options)
+    {
+        private readonly bool _simple = !options.IgnorePunctuation && !options.UpperFirst;
+        private int _position = start;
+
+        // The elements of the last character and its marks, and how many of them were given.
+        private List<Element>? _read;
+        private List<int>? _codePoints;
+        private int _given;
+
+        public Element Current { get; private set; }
+
+        // The next letter, or the next letter or mark.
+        public bool MoveNext(bool marks)
         {
-            bool hasX = x.MoveNext();
-            bool hasY = y.MoveNext();
-            if (!hasX || !hasY)
-                return (hasX ? 1 : 0) - (hasY ? 1 : 0);
-            if (x.Current != y.Current)
-                return x.Current - y.Current;
+            while (true)
+            {
+                while (_read is not null && _given < _read.Count)
+                {
+                    Current = _read[_given++];
+                    if (Current.Primary != 0 || (marks && Current.Secondary != 0))
+                        return true;
+                }
+                if (_position >= text.Length)
+                    return false;
+                Heap.Pace(_position);
+                char c = text[_position];
+                if (options.Numeric && char.IsAsciiDigit(c))
+                {
+                    Current = Number();
+                    return true;
+                }
+                if (_simple && c < FirstDecomposed && s_simple[c].Primary >= 0)
+                {
+                    _position++;
+                    Current = s_simple[c];
+                    if (Current.Primary != 0 || (marks && Current.Secondary != 0))
+                        return true;
+                    continue;
+                }
+                ReadCharacter();
+            }
+        }
+
+        private Element Number()
+        {
+            int start = _position;
+            for (; _position < text.Length && char.IsAsciiDigit(text[_position]); _position++)
+                Heap.Pace(_position);
+            // Zeros in front do not count, but a zero alone does.
+            while (start < _position - 1 && text[start] == '0')
+                start++;
+            return new Element
+            {
+                Primary = (long)CollationTable.FirstDigit << 22,
+                DigitsStart = start,
+                DigitsLength = _position - start,
+                IsNumber = true,
+            };
+        }
+
+        // A character and the marks on it, decomposed and in canonical order.
+        private void ReadCharacter()
+        {
+            _read ??= [];
+            _codePoints ??= [];
+            _read.Clear();
+            _codePoints.Clear();
+            _given = 0;
+            do
+            {
+                int before = _codePoints.Count;
+                int codePoint = CodePointAt(text, _position);
+                Decompose(codePoint, _codePoints);
+                if (before > 0 && CombiningClass(_codePoints[before]) == 0)
+                {
+                    _codePoints.RemoveRange(before, _codePoints.Count - before);
+                    break;
+                }
+                _position += codePoint > 0xFFFF ? 2 : 1;
+                Heap.Pace(_position);
+            } while (_position < text.Length && text[_position] >= FirstMark);
+            for (int i = 0; i < _codePoints.Count; )
+                i = CombiningClass(_codePoints[i]) == 0 ? i + 1 : OrderMarks(_codePoints, i);
+            // A mark on a character that is ignored is ignored with it.
+            if (options.IgnorePunctuation && IsPunctuation(UnicodeProperties.GetGeneralCategory(_codePoints[0])))
+                return;
+            foreach (int codePoint in _codePoints)
+            {
+                if (_read.Count == _read.Capacity)
+                    Heap.Allocate(2L * ElementBytes * _read.Capacity);
+                AddElement(codePoint, _read, options, expansionCase: -1);
+            }
         }
     }
 
-    private static List<Element> Elements(string text, CollationOptions options)
-    {
-        string decomposed = Normalize(text, compose: false);
-        var elements = new List<Element>(decomposed.Length);
-        for (int i = 0; i < decomposed.Length; i++)
-        {
-            int codePoint = CodePointAt(decomposed, i);
-            if (codePoint > 0xFFFF)
-            {
-                i++;
-                AddElement(codePoint, elements, options, expansionCase: -1);
-                continue;
-            }
-            if (options.Numeric && char.IsAsciiDigit(decomposed[i]))
-            {
-                int start = i;
-                while (i + 1 < decomposed.Length && char.IsAsciiDigit(decomposed[i + 1]))
-                    i++;
-                string digits = decomposed[start..(i + 1)].TrimStart('0');
-                elements.Add(
-                    new Element { Primary = (long)CollationTable.FirstDigit << 22, Digits = digits.Length == 0 ? "0" : digits }
-                );
-                continue;
-            }
-            AddElement(codePoint, elements, options, expansionCase: -1);
-        }
-        return elements;
-    }
+    private static bool IsPunctuation(GeneralCategory category) =>
+        category is (>= GeneralCategory.Pc and <= GeneralCategory.Ps) or >= GeneralCategory.Zl;
 
     private static void AddElement(int codePoint, List<Element> elements, CollationOptions options, int expansionCase)
     {
         GeneralCategory category = UnicodeProperties.GetGeneralCategory(codePoint);
-        if (options.IgnorePunctuation && category is >= GeneralCategory.Pc and <= GeneralCategory.Ps or >= GeneralCategory.Zl)
+        if (options.IgnorePunctuation && IsPunctuation(category))
             return;
         int index = CollationTable.CodePoints.BinarySearch(codePoint);
         if (index >= 0)

@@ -138,4 +138,51 @@ public sealed class WorkTests
         // Uncounted, 4,096 instructions between readings would let hundreds of rounds through at each.
         Assert.InRange(engine.Evaluate("n").Value.AsNumber(), 1, 20);
     }
+
+    // One call over a long text reads the clock while it runs, not only before and after.
+    [Theory]
+    [InlineData("é", "s.normalize('NFD');")]
+    [InlineData("e\u0323\u0302", "s.normalize('NFC');")]
+    [InlineData("\u0301\u0316", "s.normalize('NFC');")]
+    [InlineData("é", "s.toUpperCase();")]
+    [InlineData("Ω", "s.toLowerCase();")]
+    [InlineData("\u0301", "('a' + s + 'Σ').toLowerCase();")]
+    [InlineData("é", "s.localeCompare('e' + s);")]
+    [InlineData("-", "s.localeCompare('a', 'en', { ignorePunctuation: true });")]
+    [InlineData("1", "('0' + s).localeCompare(s + '1', 'en', { numeric: true });")]
+    [InlineData("é", "escape(s);")]
+    [InlineData("é", "s.isWellFormed();")]
+    [InlineData(" ", "s.trim();")]
+    [InlineData("ab", "/(a*?)*$/.test(s);")]
+    public void One_call_over_a_long_text_reads_the_clock(string unit, string call)
+    {
+        int readings = 0;
+        var engine = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Clock = () =>
+                {
+                    readings++;
+                    return TimeSpan.Zero;
+                },
+                Limits = new ScriptLimits { MaxTaskAllocation = long.MaxValue, MaxLiveBytes = long.MaxValue },
+            }
+        );
+        Assert.Null(engine.Evaluate($"var s = '{unit}'.repeat(1 << 18); s[0];").Error);
+        readings = 0;
+        Assert.Null(engine.Evaluate(call).Error);
+        Assert.InRange(readings, 12, int.MaxValue);
+    }
+
+    // Two texts are compared up to their first difference, and Latin letters without making anything.
+    [Fact]
+    public void Comparing_short_texts_allocates_next_to_nothing()
+    {
+        var engine = new ScriptEngine();
+        engine.Evaluate("var a = 'src/components/Müller 10.tsx', b = 'src/components/Müller 9.tsx'; a.localeCompare(b);");
+        engine.Evaluate("var f = () => { for (let i = 0; i < 1000; i++) a.localeCompare(b); }; f();");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(engine.Evaluate("f()").Error);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 512 * 1024);
+    }
 }

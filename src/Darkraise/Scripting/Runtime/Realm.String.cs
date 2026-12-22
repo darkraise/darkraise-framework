@@ -286,6 +286,7 @@ internal sealed partial class Realm
                 var result = new StringBuilder(text);
                 for (int i = FirstLoneSurrogate(text); i < text.Length; i++)
                 {
+                    Heap.Pace(i);
                     if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                         i++;
                     else if (char.IsSurrogate(text[i]))
@@ -359,6 +360,7 @@ internal sealed partial class Realm
     {
         for (int i = 0; i < text.Length; i++)
         {
+            Heap.Pace(i);
             if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                 i++;
             else if (char.IsSurrogate(text[i]))
@@ -372,9 +374,9 @@ internal sealed partial class Realm
         int first = 0;
         int last = text.Length;
         while (start && first < last && NumberFormatter.IsWhiteSpace(text[first]))
-            first++;
+            Heap.Pace(first++);
         while (end && last > first && NumberFormatter.IsWhiteSpace(text[last - 1]))
-            last--;
+            Heap.Pace(last--);
         return first == 0 && last == text.Length ? text : Allocated(text[first..last]);
     }
 
