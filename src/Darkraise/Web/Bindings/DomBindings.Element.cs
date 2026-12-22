@@ -318,7 +318,8 @@ internal sealed partial class DomBindings
                 HtmlElement element = ElementThis(self);
                 RequireArguments(arguments, 1, "toggleAttribute", "Element");
                 string name = Of(realm).AttributeName(Text(realm, arguments[0]), "toggleAttribute");
-                bool value = arguments.Length > 1 ? Operations.ToBoolean(arguments[1]) : !element.HasAttribute(name);
+                JsValue force = Argument(arguments, 1);
+                bool value = force.IsUndefined ? !element.HasAttribute(name) : Operations.ToBoolean(force);
                 SetFlag(element, name, value);
                 return value;
             }

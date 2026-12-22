@@ -32,6 +32,8 @@ internal sealed partial class DomBindings
     {
         string method = add ? "addEventListener" : "removeEventListener";
         RequireArguments(arguments, 2, method, "EventTarget");
+        if (arguments[1] is { ObjectOrNull: null, IsUndefined: false, IsNull: false })
+            throw JsException.Type($"Failed to execute '{method}' on 'EventTarget': parameter 2 is not of type 'Object'.");
         EventListeners? listeners = Of(realm).ListenersOf(self, add);
         if (listeners is null || arguments[1].ObjectOrNull is not { } callback)
             return JsValue.Undefined;

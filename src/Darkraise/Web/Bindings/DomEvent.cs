@@ -180,6 +180,8 @@ internal sealed class DomEvent : JsObject
 
     public bool Cancelable { get; set; }
 
+    public bool Composed { get; set; }
+
     // Made by the page, not by a script.
     public bool IsTrusted { get; init; }
 

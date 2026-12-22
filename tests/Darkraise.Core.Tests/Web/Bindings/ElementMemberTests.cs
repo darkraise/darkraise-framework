@@ -14,6 +14,10 @@ public sealed partial class ElementMemberTests
         "true,true,true,false,false"
     )]
     [InlineData(
+        "[m.toggleAttribute('hidden', undefined), m.toggleAttribute('hidden', undefined), m.toggleAttribute('hidden', null)].join()",
+        "true,false,false"
+    )]
+    [InlineData(
         "m.setAttribute('', 'x')",
         "!InvalidCharacterError: Failed to execute 'setAttribute' on 'Element': '' is not a valid attribute name."
     )]
@@ -126,7 +130,6 @@ public sealed partial class ElementMemberTests
         using Scripted.Page page = ElementPages.Open();
         Assert.Equal(expected, ElementPages.Answer(page, source));
     }
-}
 
     // Chrome 150's answers for the same page.
     [Theory]
@@ -159,3 +162,4 @@ public sealed partial class ElementMemberTests
         );
         Assert.Equal(expected, ElementPages.Answer(page, source));
     }
+}

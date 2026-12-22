@@ -37,6 +37,10 @@ public sealed class EventDispatchTests
         "on(d, 'o', () => out.push('once'), { once: true }); d.dispatchEvent(new Event('o')); d.dispatchEvent(new Event('o'))",
         "once"
     )]
+    [InlineData(
+        "out.push(new Event('x', { composed: true }).composed, new Event('x').composed, new Event('x', null).bubbles, Event.AT_TARGET, new Event('x').BUBBLING_PHASE, Object.keys(Event).join(' '))",
+        "true,false,false,2,3,NONE CAPTURING_PHASE AT_TARGET BUBBLING_PHASE"
+    )]
     // A handler set again after null is the newest listener; one replaced keeps its place.
     [InlineData(
         "const f = n => () => out.push(n); k.onclick = f('a'); on(k, 'click', f('b')); k.onclick = null; k.onclick = f('c'); k.click(); k.onclick = f('d'); k.click()",
@@ -121,6 +125,14 @@ public sealed class EventDispatchTests
     [InlineData(
         "Event('x')",
         "TypeError: Failed to construct 'Event': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
+    )]
+    [InlineData(
+        "new CustomEvent('x', 5)",
+        "TypeError: Failed to construct 'CustomEvent': The provided value is not of type 'CustomEventInit'."
+    )]
+    [InlineData(
+        "$('d').addEventListener('x', 'f')",
+        "TypeError: Failed to execute 'addEventListener' on 'EventTarget': parameter 2 is not of type 'Object'."
     )]
     [InlineData(
         "EventTarget()",
