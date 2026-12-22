@@ -1225,7 +1225,7 @@ public sealed partial class WebPage
 
     private void StepNumber(FormFieldState field, bool up)
     {
-        if (field.IsReadOnly || field.Stepped(up) is not { } value || value == field.Value)
+        if (field.IsReadOnly || field.Stepped(up ? 1 : -1) is not { } value || value == field.Value)
             return;
         field.Value = value;
         field.SelectionStart = field.SelectionEnd = value.Length;

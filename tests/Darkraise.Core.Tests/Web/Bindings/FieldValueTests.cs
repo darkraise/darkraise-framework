@@ -108,6 +108,22 @@ public sealed class FieldValueTests
         "(() => { const i = input('range'); i.min = -5; i.max = 5; const a = i.value; i.max = 50; i.setAttribute('value', '7'); return [a, i.value] })()",
         """["5","7"]"""
     )]
+    [InlineData(
+        "[['number', '5', { min: 0, max: 10, step: 3 }], ['number', '4', { min: 1, step: 2 }], ['number', '', { min: 3, max: 10 }], ['number', '9', { max: 2 }], ['number', '2', { min: 5, max: 1 }], ['range', '.5', { min: 0, max: 1, step: .1 }], ['date', '2024-02-28', {}], ['date', '', {}], ['date', '2024-01-01', { step: 7 }], ['month', '2024-12', {}], ['week', '2024-W52', {}], ['time', '10:00', { step: 1 }], ['time', '23:59', {}], ['datetime-local', '2024-01-01T00:00', {}]].map(([type, value, more]) => ['stepUp', 'stepDown'].map(name => { const i = input(type); Object.entries(more).forEach(e => i.setAttribute(...e)); i.value = value; i.readOnly = true; i[name](); return i.value }).join(' '))",
+        """["6 3","5 3","3 3","9 2","2 2","0.6 0.4","2024-02-29 2024-02-27","1970-01-02 1969-12-31","2024-01-04 2023-12-28","2025-01 2024-11","2025-W01 2024-W51","10:00:01 09:59:59","23:59 23:58","2024-01-01T00:01 2023-12-31T23:59"]"""
+    )]
+    [InlineData(
+        "(() => { const i = input('number', '0.1'); i.step = .2; i.stepUp(3); const a = i.value; i.stepUp(-2); return [a, i.value, i.stepDown.length] })()",
+        """["0.6","0.2",0]"""
+    )]
+    [InlineData(
+        "input('text', '1').stepUp()",
+        "!InvalidStateError: Failed to execute 'stepUp' on 'HTMLInputElement': This form element is not steppable."
+    )]
+    [InlineData(
+        "(() => { const i = input('number', '1'); i.step = 'any'; i.stepDown() })()",
+        "!InvalidStateError: Failed to execute 'stepDown' on 'HTMLInputElement': This form element does not have an allowed value step."
+    )]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, FieldPages.Script);

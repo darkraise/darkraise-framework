@@ -658,31 +658,57 @@ public sealed class FormFieldState
             ? most
             : null;
 
-    // A number field's value one step up or down (HTML §4.10.5.4): the next one that is a whole number of steps from min, or
-    // else from the markup's value, and within min and max. Null when there is none.
-    internal string? Stepped(bool up)
+    // The value of a number, a range or a date and time field a count of steps up, or down for a negative one (HTML
+    // §4.10.5.4): on the steps from min, or else from the markup's value, and within min and max. The first step of a value
+    // off them goes to the next one on them, as Chrome counts. Null when that changes nothing or there is none.
+    internal string? Stepped(int count)
     {
-        decimal? least = Exact(Element.GetAttributeValue("min"));
-        decimal? most = Exact(Element.GetAttributeValue("max"));
-        decimal step = Exact(Element.GetAttributeValue("step")) is > 0 and var given ? given : 1;
-        decimal from = least ?? Exact(Element.GetAttributeValue("value")) ?? 0;
-        decimal value = Exact(Value) ?? 0;
-        if (least > most)
+        string type = DomBindings.InputType(Element);
+        // The unit of the step attribute, the step without one, and where steps start without a min or a value.
+        (decimal unit, decimal usual, decimal origin) = type switch
+        {
+            "date" => (86_400_000m, 1, 0),
+            "week" => (604_800_000m, 1, -259_200_000m),
+            "time" or "datetime-local" => (1000m, 60, 0),
+            _ => (1m, 1, 0),
+        };
+        decimal? least = Read(Element.GetAttributeValue("min"));
+        decimal? most = Read(Element.GetAttributeValue("max"));
+        decimal from = least ?? Read(Element.GetAttributeValue("value")) ?? origin;
+        if (type == "range")
+        {
+            least ??= 0;
+            most = Math.Max(most ?? 100, least.Value);
+        }
+        else if (type == "time")
+            (least, most) = (least ?? 0, most ?? 86_399_999);
+        if (least > most || count == 0)
             return null;
+        decimal value = Read(Value) ?? 0;
+        bool up = count > 0;
         try
         {
+            decimal step = (Exact(Element.GetAttributeValue("step")) is > 0 and var given ? given : usual) * unit;
             decimal steps = (value - from) / step;
-            decimal next = from + (up ? Math.Floor(steps) + 1 : Math.Ceiling(steps) - 1) * step;
+            decimal next = from + ((up ? Math.Floor(steps) : Math.Ceiling(steps)) + count) * step;
             if (next < least)
-                next = least.Value;
+                next = from + Math.Ceiling((least.Value - from) / step) * step;
             if (next > most)
                 next = from + Math.Floor((most.Value - from) / step) * step;
-            return Value.Length == 0 || (up ? next > value : next < value) ? Plain(next) : null;
+            if (Value.Length > 0 && (up ? next <= value : next >= value))
+                return null;
+            string text = DateFieldValue.Is(type) ? DateFieldValue.Format(type, (double)next) : Plain(next);
+            return text.Length > 0 ? text : null;
         }
         catch (OverflowException)
         {
             return null;
         }
+
+        decimal? Read(string? text) =>
+            text is null ? null
+            : DateFieldValue.Is(type) ? (decimal?)DateFieldValue.Parse(type, text)
+            : Exact(text);
     }
 
     // Decimal, so that three steps of 0.1 are 0.3.

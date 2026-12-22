@@ -398,6 +398,8 @@ internal sealed partial class DomBindings
             }
         );
         ReflectBoolean(p, "defaultChecked", "checked");
+        Step(p, "stepUp", 1);
+        Step(p, "stepDown", -1);
         foreach (string name in new[] { "min", "max", "step", "alt", "accept" })
             Reflect(p, name);
         Getter(
@@ -433,6 +435,32 @@ internal sealed partial class DomBindings
             }
         );
     }
+
+    // stepUp and stepDown.
+    private void Step(JsObject p, string name, int direction) =>
+        Method(
+            p,
+            name,
+            0,
+            (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                JsValue given = Argument(arguments, 0);
+                int count = given.IsUndefined ? 1 : Operations.ToInt32(Operations.ToNumber(realm, given));
+                DomBindings dom = Of(realm);
+                string type = InputType(element);
+                string? refusal =
+                    type is not ("number" or "range") && !DateFieldValue.Is(type) ? "This form element is not steppable."
+                    : (element.GetAttributeValue("step") ?? "").Equals("any", StringComparison.OrdinalIgnoreCase)
+                        ? "This form element does not have an allowed value step."
+                    : null;
+                if (refusal is not null)
+                    throw dom.Error("InvalidStateError", name, "HTMLInputElement", refusal);
+                if (dom.FieldOf(self) is { } field && field.Stepped(unchecked(count * direction)) is { } value)
+                    dom.SetFieldText(field, value);
+                return JsValue.Undefined;
+            }
+        );
 
     private string InputValue(JsValue self) =>
         FieldOf(self) is { IsCheckable: false } field ? field.Value

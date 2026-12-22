@@ -214,7 +214,8 @@ Members for fields and lists:
   (`FormFieldState`) follows the standard's steps as options come, go and are marked, and shows its first enabled option
   when a drop-down is left without one.
 - `value` is sanitized by the input's type (HTML §4.10.5.1) when it is read from the markup, set by a script or the type
-  changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`). `select()` focuses the field.
+  changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`), and `stepUp`
+  and `stepDown` step them, numbers and ranges without an event. `select()` focuses the field.
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
   classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
 
