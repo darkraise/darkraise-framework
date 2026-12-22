@@ -37,6 +37,15 @@ public sealed class EventDispatchTests
         "on(d, 'o', () => out.push('once'), { once: true }); d.dispatchEvent(new Event('o')); d.dispatchEvent(new Event('o'))",
         "once"
     )]
+    // A handler set again after null is the newest listener; one replaced keeps its place.
+    [InlineData(
+        "const f = n => () => out.push(n); k.onclick = f('a'); on(k, 'click', f('b')); k.onclick = null; k.onclick = f('c'); k.click(); k.onclick = f('d'); k.click()",
+        "b,c,b,d"
+    )]
+    [InlineData(
+        "on(k, 'click', () => { k.onclick = null; k.onclick = () => out.push('new'); }, { once: true }); k.onclick = () => out.push('old'); k.click(); out.push('|'); k.click()",
+        "|,new"
+    )]
     // Targets a script makes.
     [InlineData(
         "const t = new EventTarget(); on(t, 'a', function (e) { e.preventDefault(); out.push(this === t, e.target === t, e.eventPhase, e.composedPath()[0] === t, e.composedPath().length); }); out.push(t.dispatchEvent(new Event('a', { cancelable: true })), String(t))",
