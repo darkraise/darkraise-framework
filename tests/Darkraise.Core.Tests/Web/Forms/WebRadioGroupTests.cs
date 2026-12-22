@@ -45,7 +45,7 @@ public sealed class WebRadioGroupTests
         {
             var html = new StringBuilder();
             for (int i = 0; i < groups; i++)
-                html.Append($"<input type=radio name=r{i}>");
+                html.Append("<input type=radio name=r").Append(i).Append('>');
             using Scripted.Page page = Scripted.Open(html.ToString(), "const all = [...document.querySelectorAll('input')];");
             page.Eval("all[0].checked = true");
             long before = GC.GetAllocatedBytesForCurrentThread();
