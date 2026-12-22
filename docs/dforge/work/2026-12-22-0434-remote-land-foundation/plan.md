@@ -4,6 +4,7 @@
 **Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 1 of 12
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 12 confirmed and fixed, 0 refuted
 **Approved:** 2026-12-22
+**Branch:** feat/remote-rm0
 **Closed:** -
 
 ## What reading the code found
@@ -75,7 +76,7 @@
 
 ## Phases
 
-### Phase 1: Replay onto the new history
+### Phase 1: Replay onto the new history (done)
 Delivers: asked 1, 2 · Changes: branch `feat/remote-rm0`, no file · about 1 KB to read
 - Take the new head from `git replay --ref-action=print --onto 38788a539 5e166392d..auto/remote-test-servers` (third
   word of its line) and `git switch -c feat/remote-rm0 <new head>`. The two uncommitted entries (`.superpowers/` and one
@@ -190,3 +191,8 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
 - 2026-12-22, approval: the owner approved the plan and took the recommended answer to all three decisions.
   `origin/master` was still `db408f9eb`, and the replay, rehearsed again with the document commits, kept an identical
   tree.
+- 2026-12-22, phase 1: `feat/remote-rm0` was made from `5ee7531d4`, the replay of `auto/remote-test-servers`
+  (`4a257f368`) onto `38788a539`: 55 commits on each side, no difference between the two trees, the old base not
+  reachable. The old branches were not touched.
+- 2026-12-22 · Owner's files: `tests/assets/verification/fuzz/jpeg-decode/corpus/b6d2554ba060a9beebac12e585b1e5b3666879b4`,
+  `.superpowers/run/core-native.journal`
