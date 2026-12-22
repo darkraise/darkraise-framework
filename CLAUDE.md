@@ -254,7 +254,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
   - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
   - `Input/` - `Clipboard`, `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`
   - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder`, `ImageData`, `PixelColor`, `ColorFinder`
-  - `Ocr/` - `IOcrEngine`, `OcrFinder`, `OcrResult`, `OcrText`, `OcrWord`
+  - `Ocr/` - `OcrFinder`, `OcrText`, `OcrResult`, `OcrWord`; `IOcrEngine` with `WindowsOcrEngine` (Windows.Media.Ocr by vtable slots, `WindowsOcrInterop`; `OcrTiles` for large pictures) and `TesseractOcrEngine` (an installed one, by function pointers)
   - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
   - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
   - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`

@@ -431,9 +431,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   showcase with `--showcase`, in dark and light on `windows-latest` and uploads artifact `captures`;
   `tools/ci-capture.sh` dispatches it on the pushed branch, downloads the PNGs and prints their local paths.
   `tools/capture.sh` now refuses off Windows and names `tools/ci-capture.sh`.
+- Text recognition (`Darkraise.Win32UI.Automation.Ocr`), with no package and nothing bundled:
+  - `WindowsOcrEngine` reads with the recognition that is part of Windows, in the language given by its tag or the
+    user's own; `InstalledLanguages` lists what Windows can read. It works under NativeAOT. Small pictures get a margin,
+    large ones are read in overlapping tiles.
+  - `TesseractOcrEngine` reads with an installed Tesseract 5.2 or later, found in the folder given, through the registry
+    or in its usual folder; `GetInstalledLanguages` lists the languages it has data for.
+  - Either throws an `AutomationException` that says why when it cannot read, where an empty answer means no text.
+  - `OcrText` gains `Mode` (`Contains`, `WholeWords`, `Regex` with a limit of one second) and `Exact`.
+  - `OcrFinder.Find` and `FindAll` also take a picture (`ImageData`) and its place on the screen.
 
 ### Changed
 
+- **Breaking:** `IOcrEngine.Recognize` takes an `ImageData` and a `CancellationToken` in place of PNG bytes, and scale 0
+  leaves the scale to the engine, which names the ones worth trying in `AutomaticScales` (one, unless it says otherwise).
+- **Breaking:** `OcrFinder` compares letter by letter with spaces ignored: letters are equal ignoring case, and `I l 1 |`
+  and `O o 0` count as equal, because recognition mixes them up ("OK" is read as "0K"). A text without a space is put
+  together only from whole words: "View" is found in "Vi ew", but "OK" is not found in "Go Kart". In Chinese and
+  Japanese, which have no spaces, it is found anywhere in a line.
+  `new OcrText(text) { Exact = true }` compares as before. A text that is empty throws an `ArgumentException`.
+- `OcrFinder.Recognize` takes a `CancellationToken`, and its scale is 0 by default (was 2). `Wait` does not read a picture
+  again that did not change.
 - **Breaking:** `ResampleFilter` moved from `Darkraise.Imaging.Transforms` to `Darkraise.Imaging.Resampling` and
   gained `Box` and `Mitchell`; the existing members keep their values. Replace the `using` of
   `Darkraise.Imaging.Transforms` with `Darkraise.Imaging.Resampling` where only the filter is used.
@@ -1100,6 +1118,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `AddEmailNotifier`, `AddTelegramNotifier` and the empty `AddAutomationCore`. Nothing replaces it.
   `Darkraise.Win32UI.Automation` keeps input, windows, image search, triggers and the OCR contracts (`IOcrEngine`,
   `OcrFinder`); `Darkraise.Telegram` and `Darkraise.Mailing` send messages.
+- **Breaking:** `OcrText.ToCaseInsensitive` and the prefix `**i ` of a text to find: the comparison ignores case by
+  default, and a text is now taken as it is written.
 - `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
   `Darkraise.Win32UI.Controls.TrayIcon`, created on a thread that runs a message loop.
 - **Breaking:** the old image codec seam: `IImageCodecPlugin`, `IImageCodecBackend`, `IRasterSink`,
@@ -1112,6 +1132,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `OcrFinder.Find`, `FindAll` and `Wait` return the place of the text they found; they returned the rectangle of
+  everything that was read, so `OcrResult.MouseClick` clicked its middle. `skip` finds the later places, counted in
+  reading order, and `FindAll` returns one result for each.
 - `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
   `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to
