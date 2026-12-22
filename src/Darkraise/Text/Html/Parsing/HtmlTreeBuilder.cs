@@ -581,6 +581,11 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
+        if (TakeBeforeHtml(token))
+        {
+            return;
+        }
+
         // Anything else — switch to BeforeHtml (implicit doctype) and reprocess.
         _mode = InsertionMode.BeforeHtml;
         DispatchToken(token);
@@ -590,8 +595,25 @@ internal sealed class HtmlTreeBuilder
     // Insertion mode: BeforeHtml
     // =========================================================================
 
+    // Before the html element a comment belongs to the document and white space to nothing; neither ends the mode.
+    private bool TakeBeforeHtml(HtmlToken token)
+    {
+        if (token is CommentToken comment)
+        {
+            _document.AppendChild(NewComment(comment.Data, comment));
+            return true;
+        }
+
+        return IsWhitespaceTextToken(token);
+    }
+
     private void ProcessBeforeHtml(HtmlToken token)
     {
+        if (token is DoctypeToken || TakeBeforeHtml(token))
+        {
+            return;
+        }
+
         if (token is StartTagToken { TagName: "html" } htmlTag)
         {
             var htmlElement = CreateElementFromTag(htmlTag);
@@ -629,6 +651,11 @@ internal sealed class HtmlTreeBuilder
         {
             InsertComment(commentBeforeHead);
             return;
+        }
+
+        if (token is DoctypeToken)
+        {
+            return; // Parse error — ignore.
         }
 
         if (token is StartTagToken { TagName: "html" } htmlBeforeHead)
@@ -753,9 +780,9 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken)
+        if (token is EndTagToken or StartTagToken { TagName: "head" })
         {
-            return; // Parse error — ignore stray end tags in head.
+            return; // Parse error — ignore stray end tags and a second head.
         }
 
         // Anything else — close <head> implicitly and reprocess.
@@ -874,7 +901,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken endAfterHead && endAfterHead.TagName is not ("body" or "html" or "br"))
+        if (
+            token is StartTagToken { TagName: "head" }
+            || token is EndTagToken endAfterHead && endAfterHead.TagName is not ("body" or "html" or "br")
+        )
         {
             return; // Parse error — ignore.
         }
@@ -1405,9 +1435,9 @@ internal sealed class HtmlTreeBuilder
         var combined = string.Concat(_pendingTableText);
         _pendingTableText.Clear();
 
-        if (combined.Length > 0 && (!_options.TrimWhitespace || !string.IsNullOrWhiteSpace(combined)))
+        if (combined.Length > 0 && (!_options.TrimWhitespace || !TextToken.IsHtmlWhitespace(combined)))
         {
-            if (string.IsNullOrWhiteSpace(combined))
+            if (TextToken.IsHtmlWhitespace(combined))
             {
                 // Pure whitespace inside a table — insert directly without foster parenting.
                 InsertNode(NewText(combined));

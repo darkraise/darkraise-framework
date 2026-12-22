@@ -22,5 +22,7 @@ public sealed class TextToken(string text) : HtmlToken
     /// Gets a value indicating whether <see cref="Text"/> consists entirely of whitespace
     /// characters (space, tab, CR, LF, or form-feed).
     /// </summary>
-    public bool IsWhitespace => string.IsNullOrWhiteSpace(Text);
+    public bool IsWhitespace => IsHtmlWhitespace(Text);
+
+    internal static bool IsHtmlWhitespace(string text) => !text.AsSpan().ContainsAnyExcept(" \t\r\n\f");
 }

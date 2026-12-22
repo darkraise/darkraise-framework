@@ -123,7 +123,7 @@ public sealed class HtmlParserTests
 
         if (html.StartsWith("<!--", StringComparison.Ordinal))
         {
-            var comment = Assert.IsType<HtmlComment>(root.ChildNodes.First());
+            var comment = Assert.IsType<HtmlComment>(doc.ChildNodes.First());
             Assert.Equal(" c ", comment.Data);
         }
 
