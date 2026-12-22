@@ -577,10 +577,14 @@ public sealed class TriggerManager : IDisposable
         _keyboardHook = Sync(
             _keyboardHook,
             _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0,
-            () => Counted(_environment.KeyboardHook(OnKeyboardEvent))
+            () =>
+            {
+                ForgetTypedText();
+                return Counted(_environment.KeyboardHook(OnKeyboardEvent));
+            }
         );
         _mouseHook = Sync(_mouseHook, _mouseTriggers.Count > 0, () => Counted(_environment.MouseHook(OnMouseEvent)));
-        // The other triggers follow the foreground window for their scopes.
+        // The other triggers follow the foreground window for their scopes, and an autotext for the end of the typed text.
         _winEventHook = Sync(
             _winEventHook,
             _windowTriggers.Count > 0 || _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0 || _mouseTriggers.Count > 0,
@@ -615,7 +619,10 @@ public sealed class TriggerManager : IDisposable
         if (!data.IsInjected && HoldIfExpanding(data))
             return true;
         if (Disabled)
+        {
+            ForgetTypedText();
             return false;
+        }
         bool blocked = false;
 
         // Snapshot trigger lists under lock to avoid race conditions
@@ -654,6 +661,8 @@ public sealed class TriggerManager : IDisposable
             _swallowedDowns.Add(data.Key);
             return true;
         }
+        if (autotextSnapshot.Length == 0)
+            ForgetTypedText();
         if (autotextSnapshot.Length == 0 || data.IsKeyUp)
             return false;
 
@@ -690,12 +699,16 @@ public sealed class TriggerManager : IDisposable
             }
         }
         else if (IsResetKey(data.Key))
-        {
-            lock (_typedCharsLock)
-                _typedChars.Clear();
-        }
+            ForgetTypedText();
 
         return false;
+    }
+
+    // Also when keys go by unread: what stands before the caret is then unknown, and an expansion would erase that instead.
+    void ForgetTypedText()
+    {
+        lock (_typedCharsLock)
+            _typedChars.Clear();
     }
 
     // ending: whether an ending key was pressed, which completes Character and Key triggers; otherwise a character
@@ -719,8 +732,7 @@ public sealed class TriggerManager : IDisposable
             if (trigger.Scope is not null && !inScope.Contains(trigger))
                 continue;
 
-            lock (_typedCharsLock)
-                _typedChars.Clear();
+            ForgetTypedText();
 
             var erase = (trigger.Flags & AutotextOptions.DontErase) == 0 ? trigger.Text.Length : 0;
             var replacement = trigger.Replacement;
@@ -1089,6 +1101,9 @@ public sealed class TriggerManager : IDisposable
 
     internal void OnForegroundChanged(nint hwnd)
     {
+        // Text typed in the window before is not in this one, so expanding it here would erase something else.
+        if (hwnd != _foreground)
+            ForgetTypedText();
         _foreground = hwnd;
         RefreshScopes();
     }

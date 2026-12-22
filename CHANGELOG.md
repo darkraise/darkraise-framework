@@ -1248,6 +1248,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the release of a key still waits for its press when that is held.
 - `TriggerManager` autotext: `AutotextTrigger.Scope` is read. A trigger with one expanded in every window; it now expands
   only while a window in its scope is in the foreground.
+- `TriggerManager` autotext: text typed in one window no longer expands after a change to another, where the expansion
+  erased as many characters of that window's own text. Neither does text typed before the manager was stopped, paused or
+  left without an autotext, once keys have gone by that it did not read.
 - `AutomationFaults.Report` no longer throws when a trace listener does, such as one that writes to a full disk. The
   exception ended the process, or the replay of the keys an autotext expansion had held.
 - `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
