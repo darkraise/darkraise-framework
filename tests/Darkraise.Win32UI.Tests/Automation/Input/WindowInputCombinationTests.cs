@@ -450,6 +450,20 @@ public sealed class WindowInputCombinationTests : IDisposable
     }
 
     [Fact]
+    public void Detach_AfterTheWindowIsGone_UsesTheThreadRememberedAtTheAttach()
+    {
+        using var window = new PumpedTestWindow(nameof(Detach_AfterTheWindowIsGone_UsesTheThreadRememberedAtTheAttach));
+        var sink = new WindowInputSink();
+        Assert.True(sink.Attach(window.Handle, true));
+
+        // Only the window goes: its thread keeps running its message loop until the test window is disposed.
+        window.Close();
+        Assert.True(new WindowHandle(window.Handle).WaitForClosed(5, TestContext.Current.CancellationToken));
+
+        Assert.True(sink.Attach(window.Handle, false));
+    }
+
+    [Fact]
     public void SecondRoundTripFails_RestoresAndDetaches()
     {
         _sink.RoundTripSliceAnswers = i => i == 1 ? RoundTripAnswer.Failed : null;
@@ -514,11 +528,16 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
     }
 
-    [Fact]
-    public void RestoreFailsDuringAnotherError_MarksTheErrorInFlight()
+    [Theory]
+    [InlineData("restore")]
+    [InlineData("detach")]
+    public void RestoreFailsDuringAnotherError_MarksTheErrorInFlight(string failing)
     {
         _sink.RoundTripResults[1] = false;
-        _sink.SetKeyStateResults[1] = false;
+        if (failing == "restore")
+            _sink.SetKeyStateResults[1] = false;
+        else
+            _sink.DetachResult = false;
 
         var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 

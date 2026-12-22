@@ -289,6 +289,7 @@ public sealed class WindowInputMouseTests : IDisposable
         _sink.Minimized.Add(Top);
         AssertRefused(WindowInputFailure.Minimized, () => WindowInput.Wheel(_window, new AutoPoint(5, 5), 0));
         _sink.Minimized.Clear();
+        AssertRefused(WindowInputFailure.OutsideClientArea, () => WindowInput.Wheel(_window, new AutoPoint(200, 50), 0));
 
         WindowInput.Wheel(_window, new AutoPoint(5, 5), 0);
 
