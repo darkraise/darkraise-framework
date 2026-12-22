@@ -1797,7 +1797,8 @@ public abstract partial class Control : IDisposable
     /// <paramref name="apply"/> only assigns sizes; it may not add or remove controls. A window, a popover and a
     /// <see cref="NotificationBanner"/> are refused: they own a window handle and take the change from
     /// <see cref="ThemeManager.TokensChanged"/>, so bind a control inside them. A control hosted in a
-    /// <see cref="ListBox"/> row or a <see cref="TreeView"/> node is not reached by a change.
+    /// <see cref="ListBox"/> row or a <see cref="TreeView"/> node is not reached by a change. A control in no window runs
+    /// <paramref name="apply"/> when it is next attached or its popover opens, not at the change.
     /// </remarks>
     /// <exception cref="NotSupportedException">The control owns a window handle.</exception>
     public void BindTokens(Action<ThemeTokens> apply)
