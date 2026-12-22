@@ -86,9 +86,11 @@ the scope list, whose items these are:
   to 18 are taken, so "Remote review" cannot stay gate 11. The one Linux job is now some twenty parallel jobs, most of
   them bounded at 12 minutes, so the Remote steps have no job to sit in; `aot-framework` took up to 882 of its 900
   seconds in green runs. Acceptance files moved to `tests/Darkraise.Acceptance.Tests`.
-- **The spike's verdicts** (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`): X25519, Ed25519 and ML-KEM-768 pass
-  for vectors, emitted code and cost. ChaCha20-Poly1305 misses its bar in the default NativeAOT build (1.354 against
-  1.5) and passes under the JIT and with `x86-64-v3`.
+- **The spike's verdicts** (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`): X25519 and
+  ML-KEM-768 pass for vectors and emitted code, and X25519 and Ed25519 together pass the cost bar. Ed25519's vectors
+  pass too, but its emitted code was not read, nor that of ChaCha20 and Poly1305: part 2 reads them.
+  ChaCha20-Poly1305 misses its bar in the default NativeAOT build (1.354 against 1.5) and passes under the JIT and with
+  `x86-64-v3`.
 - **The servers' offers** (`docs/dforge/notes/2026-12-09-remote-test-servers.md`): Dropbear is reachable under `Modern`
   only with ChaCha20-Poly1305 and strict key exchange. Of the hosted runners only Windows has a platform `MLKem`.
 
