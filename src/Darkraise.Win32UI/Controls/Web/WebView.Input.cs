@@ -89,8 +89,12 @@ public sealed partial class WebView
             return;
         _held = ButtonOf(button);
         CaptureMouse();
+        Control? open = _editor;
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, cssX, cssY, _held, Modifiers(), _clicks));
         Pump();
+        // The press that opened the live editor puts its caret, as a press in it does.
+        if (button == MouseButton.Left && _editor is TextBox box && !ReferenceEquals(box, open))
+            box.PlaceCaret(x - box.X, y - box.Y);
     }
 
     /// <inheritdoc/>

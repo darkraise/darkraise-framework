@@ -95,9 +95,13 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
     private FormFieldState? _field;
     private bool _syncing;
 
+    // The selection the page had when the editor last took it: until the page has another, the user's own stays.
+    private (int Start, int End) _taken;
+
     public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
     {
-        if (!ReferenceEquals(_field, field) || _box is null)
+        bool opened = !ReferenceEquals(_field, field) || _box is null;
+        if (opened)
         {
             Close();
             _field = field;
@@ -108,26 +112,33 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
                 if (_syncing || view.Page is not { } page || !ReferenceEquals(_field, field) || _box is not { } box)
                     return;
                 page.SetFieldValue(field, text, box.CaretIndex);
+                _taken = (field.SelectionStart, field.SelectionEnd);
                 view.Pump();
             };
             _box.HostKeyDown = view.EditorKeyDown;
             _box.HostKeyUp = view.ReleaseKey;
         }
+        TextBox box = _box!;
+        (int Start, int End) selection = (field.SelectionStart, field.SelectionEnd);
+        bool selects = opened || selection != _taken || box.Text != field.Value;
         _syncing = true;
         try
         {
-            if (_box.Text != field.Value)
-                _box.Text = field.Value;
+            if (box.Text != field.Value)
+                box.Text = field.Value;
             // An input method composing at the caret would be cut off by setting the same selection again.
-            if (_box.SelectedRange != (field.SelectionStart, field.SelectionEnd))
-                _box.Select(field.SelectionStart, field.SelectionEnd - field.SelectionStart);
+            if (selects && box.SelectedRange != selection)
+                box.Select(selection.Start, selection.End - selection.Start);
+            _taken = selection;
         }
         finally
         {
             _syncing = false;
         }
-        view.AttachEditor(_box, field.Element, placement);
-        _box.Focus();
+        view.AttachEditor(box, field.Element, placement);
+        box.Focus();
+        if (selects)
+            box.ScrollToCaret();
     }
 
     public void CloseEditor(FormFieldState field)

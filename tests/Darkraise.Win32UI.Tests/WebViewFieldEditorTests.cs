@@ -148,6 +148,30 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal(["ab", "cd"], PageTexts());
     }
 
+    // The page knows the caret only from the last edit: a field that moves would take the user's back to where that was.
+    [Fact]
+    public void A_field_that_moves_leaves_the_caret_the_user_placed_and_a_script_s_selection_is_taken()
+    {
+        _web.Load(
+            "<div id=d style='height: 10px'></div><input id=t value=hello><script>const d = document.querySelector('#d');"
+                + "setTimeout(() => { d.style.height = '40px'; }, 100);"
+                + "setTimeout(() => { d.style.height = '60px'; document.querySelector('#t').setSelectionRange(1, 4); }, 200);</script>"
+        );
+        Focus("#t");
+        TextBox editor = Editor!;
+        int y = editor.Y;
+        Assert.Equal((5, 5), editor.SelectedRange);
+        editor.Select(2, 0);
+
+        _web.Run(TimeSpan.FromMilliseconds(100));
+        Assert.Same(editor, Editor);
+        Assert.Equal(y + 30, editor.Y);
+        Assert.Equal((2, 2), editor.SelectedRange);
+
+        _web.Run(TimeSpan.FromMilliseconds(100));
+        Assert.Equal((1, 4), editor.SelectedRange);
+    }
+
     // A page may ask for any size: DirectWrite refuses none of a font, and a row of none has a text area draw one at every pixel.
     [Theory]
     [InlineData("font: 0px/0 Georgia", 1, 0, 1)]

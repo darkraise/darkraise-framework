@@ -361,13 +361,35 @@ public partial class TextBox : Control, IFrameTickable
 
         if (_editHandle != IntPtr.Zero)
         {
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)selStart, (IntPtr)selEnd);
+            SetNativeSelection(selStart, selEnd);
             _pendingSelection = null;
         }
         else
         {
             _pendingSelection = (selStart, selEnd);
         }
+    }
+
+    private void SetNativeSelection(int start, int end) =>
+        NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)start, (IntPtr)end);
+
+    /// <summary>Scrolls a text area to its caret, which <see cref="Select"/> leaves where it is.</summary>
+    internal void ScrollToCaret()
+    {
+        if (_editHandle == IntPtr.Zero)
+            return;
+        NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SCROLLCARET, IntPtr.Zero, IntPtr.Zero);
+        Invalidate();
+    }
+
+    /// <summary>Puts the caret where a press at a point of the field puts it.</summary>
+    internal void PlaceCaret(int x, int y)
+    {
+        if (_editHandle == IntPtr.Zero)
+            return;
+        int index = CharIndexFromPoint(x, y);
+        SetNativeSelection(index, index);
+        Invalidate();
     }
 
     /// <summary>
@@ -977,7 +999,7 @@ public partial class TextBox : Control, IFrameTickable
         // counterpart to the initial window text passed to CreateWindowExW above.
         if (_pendingSelection is { } pending)
         {
-            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)pending.Start, (IntPtr)pending.End);
+            SetNativeSelection(pending.Start, pending.End);
             _pendingSelection = null;
         }
 
