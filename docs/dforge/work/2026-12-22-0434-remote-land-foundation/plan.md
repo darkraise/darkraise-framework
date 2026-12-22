@@ -235,3 +235,12 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   the CRLF failure the phase names. `test_gates_manifest.py` passes, and `test_workflows.py` fails where the baseline does.
 - 2026-12-22, phase 5: `CLAUDE.md`'s suite size counts `darkraise-core-tests` as the old 6,660 did, without Timing, Webview
   and RemoteServer (6,850); the project's entry gives all 7,906.
+- 2026-12-22, Verify: this session's prompt names the same two Owner's files; the journal is unchanged (SHA-256
+  `04d13961…`) and the fuzz seed shows no change. A fetch found `origin/master` still at `db408f9eb`, which the head
+  contains, so nothing was merged. The prompt forbids a push in the run: what needs one is an `on CI` row of the report.
+- 2026-12-22, Verify: six reviewers (dforge:judge-fable) and one judge (dforge:judge-opus) read the diff. Of 24 findings
+  the judge confirmed one as Medium, the design's sentence on the spike's verdicts, which said that Ed25519's emitted code
+  had been read; it is corrected. The other 23 are Low, listed in `verify.md` and left. All are in
+  `evidence/review-findings.md`.
+- 2026-12-22, Verify: the report is `verify.md`. Every gate that runs here passes; gates 5, 10, 13, 15 and 16 and the CI half
+  of A1 to A3 and A6 wait for the first push of `feat/remote-rm0`, so the plan stays open.
