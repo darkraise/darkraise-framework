@@ -39,6 +39,9 @@ internal sealed class Heap(Realm realm)
 
     public bool MeasureDue => _unmeasuredBytes >= _measureEvery;
 
+    // What the running task may still allocate.
+    public long TaskBytesLeft => Math.Max(0, realm.Limits.MaxTaskAllocation - _taskBytes);
+
     // Starts a task; Leave takes back what it returns.
     public Heap? Enter()
     {

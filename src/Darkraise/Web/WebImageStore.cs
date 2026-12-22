@@ -165,6 +165,23 @@ public sealed class WebImageStore
             Finish();
     }
 
+    // Past these an image's source is not looked up any more: a script can name another one without end.
+    private const int MaxSources = 4096;
+    private const long MaxSourceText = 256L * 1024 * 1024;
+    private long _sourceText;
+
+    // A script set an image's source: its header is read now, for complete and naturalWidth, whether it is drawn or not.
+    internal void Request(HtmlElement element)
+    {
+        if (!_closed && IsImage(element) && element.GetAttributeValue("src") is { Length: > 0 } source)
+            Lookup(source, element);
+    }
+
+    // Whether an image has no source, or its header was read or failed.
+    internal bool IsComplete(HtmlElement element) =>
+        element.GetAttributeValue("src") is not { Length: > 0 } source
+        || _bySource.TryGetValue(source, out Entry? entry) && entry.Status != Status.Reading;
+
     // The natural size layout gives an img or input type=image element, upright, in CSS pixels.
     internal ImageSize? SizeOf(HtmlElement element) =>
         element.GetAttributeValue("src") is { Length: > 0 } source && _bySource.TryGetValue(source, out Entry? entry)
@@ -279,6 +296,9 @@ public sealed class WebImageStore
     {
         if (_bySource.TryGetValue(source, out Entry? known))
             return known;
+        if (_entries.Count >= MaxSources || _sourceText + source.Length > MaxSourceText)
+            return _refused ??= Refused(element);
+        _sourceText += source.Length;
         WebReference resolved = WebReference.Resolve(source, _baseDirectory);
         if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
             return _bySource[source] = shared;
@@ -293,6 +313,17 @@ public sealed class WebImageStore
         _byLocation[resolved.Location] = entry;
         _headersPending++;
         ReadHeader(entry);
+        return entry;
+    }
+
+    private Entry? _refused;
+
+    // The entry of every image past the caps.
+    private Entry Refused(HtmlElement element)
+    {
+        var entry = new Entry("", element, "");
+        entry.Fail((PageIssueKind.Limit, "The page names more images than it can show: the rest are left out."));
+        _entries.Add(entry);
         return entry;
     }
 

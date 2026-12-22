@@ -81,6 +81,10 @@ internal sealed class ScriptSource(string text)
     // Where the host found the script (a page's script element), carried to the errors placed in it.
     public object? Origin { get; init; }
 
+    // The objects an event handler attribute's code looks its free names up in before the globals, the nearest first;
+    // null for any other script.
+    public JsObject[]? Scope { get; init; }
+
     public (int Line, int Column) Locate(int offset)
     {
         _lineStarts ??= LineStarts(Text);

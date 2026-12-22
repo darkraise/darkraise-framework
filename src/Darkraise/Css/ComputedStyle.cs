@@ -103,7 +103,8 @@ internal static class ComputedValueWriter
         return builder.ToString();
     }
 
-    private static void Write(StringBuilder builder, CssValue value, ComputedStyle style, bool boxShadow)
+    // Without a style the value is a specified one, whose colours stay as they are written.
+    internal static void Write(StringBuilder builder, CssValue value, ComputedStyle? style, bool boxShadow)
     {
         switch (value)
         {
@@ -111,10 +112,10 @@ internal static class ComputedValueWriter
                 builder.Append(Number(literal.Value)).Append(Unit(literal.Unit));
                 break;
             case CssNumeric math:
-                builder.Append("calc").Append(math.ToString());
+                builder.Append(math is CssNumericMinMax or CssNumericClamp ? "" : "calc").Append(math.ToString());
                 break;
             case CssColorValue color:
-                builder.Append(color.Resolve(style.Color, style.UsesDarkScheme).ToString());
+                builder.Append(Color(color, style));
                 break;
             case CssString text when IsIdentifierSequence(text.Text):
                 builder.Append(text.Text);
@@ -123,7 +124,7 @@ internal static class ComputedValueWriter
                 Selectors.CssSerializer.WriteString(builder, text.Text);
                 break;
             case CssShadow shadow:
-                builder.Append(shadow.Color.Resolve(style.Color, style.UsesDarkScheme).ToString()).Append(' ');
+                builder.Append(Color(shadow.Color, style)).Append(' ');
                 Write(builder, shadow.OffsetX, style, boxShadow);
                 builder.Append(' ');
                 Write(builder, shadow.OffsetY, style, boxShadow);
@@ -162,6 +163,9 @@ internal static class ComputedValueWriter
         }
     }
 
+    private static string Color(CssColorValue color, ComputedStyle? style) =>
+        (style is null ? color.ToString() : color.Resolve(style.Color, style.UsesDarkScheme).ToString()) ?? "";
+
     // Chrome writes a font family name that is one identifier unquoted.
     private static bool IsIdentifierSequence(string name)
     {
@@ -193,4 +197,31 @@ internal static class ComputedValueWriter
             CssUnit.Percent => "%",
             _ => unit.ToString().ToLowerInvariant(),
         };
+}
+
+/// <summary>Writes a declared value as an inline style's property gives it back.</summary>
+internal static class SpecifiedValueWriter
+{
+    // A keyword or a colour's name is written lowercase, as it is, not as what it stands for; a number and any other
+    // colour in one form; the rest as it was written.
+    internal static string Write(CssValue value, IReadOnlyList<CssComponentValue> written) =>
+        value switch
+        {
+            CssKeyword or CssColorValue when written is [CssToken { Kind: CssTokenKind.Ident } name] =>
+                name.Value.ToLowerInvariant(),
+            CssNumericLiteral or CssColorValue or CssUrl => Write(value),
+            _ => CssComponentWriter.Write(written),
+        };
+
+    internal static string Write(CssValue value)
+    {
+        var builder = new StringBuilder();
+        if (value is CssUrl url)
+        {
+            Selectors.CssSerializer.WriteString(builder.Append("url("), url.Address);
+            return builder.Append(')').ToString();
+        }
+        ComputedValueWriter.Write(builder, value, null, boxShadow: true);
+        return builder.ToString();
+    }
 }

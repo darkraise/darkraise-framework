@@ -83,6 +83,32 @@ public sealed class ScriptEngine
         });
     }
 
+    // An event handler attribute's text as a function of these parameters, its free names looked up in the scope's objects
+    // before the globals (HTML §8.1.8.1); or the syntax error that keeps it from being one.
+    internal (JsFunction? Function, ScriptError? Error) CompileHandler(
+        string source,
+        string name,
+        IReadOnlyList<string> parameters,
+        JsObject[] scope,
+        object? origin
+    )
+    {
+        if (StoppedBy is not null)
+            return (null, StoppedBy);
+        ProgramCode code;
+        try
+        {
+            ScriptProgram program = ScriptParser.ParseHandler(source, name, parameters, Limits);
+            code = Compiler.Compile(program, new ScriptSource(source) { Origin = origin, Scope = scope });
+        }
+        catch (ScriptSyntaxException e)
+        {
+            return (null, e.ToError().WithOrigin(origin));
+        }
+        ScriptResult made = RunTask(() => _realm.Interpreter.RunProgram(code.Code));
+        return (made.Value.ObjectOrNull as JsFunction, made.Error);
+    }
+
     /// <summary>
     /// Runs the queued promise jobs until none is left, as one task, then hands each promise that was rejected and still
     /// has no handler to <see cref="ScriptEngineOptions.UnhandledRejection"/>, in the order they were rejected.

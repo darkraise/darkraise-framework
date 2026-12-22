@@ -1,9 +1,11 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
@@ -15,7 +17,9 @@ public sealed partial class WebPage
     private double _deviceScale = 1;
     private double _zoom = 1;
     private CssColorScheme _colorScheme;
-    private Dictionary<HtmlElement, FormFieldState> _fields = new(ReferenceEqualityComparer.Instance);
+
+    // Kept as long as the element is: a script can make fields without end, and drop them.
+    private ConditionalWeakTable<HtmlElement, FormFieldState> _fields = [];
     private Dictionary<HtmlElement, (float X, float Y)> _scrolled = new(ReferenceEqualityComparer.Instance);
     private TextSelection? _selection;
     private HtmlElement? _focused;
@@ -262,12 +266,7 @@ public sealed partial class WebPage
             _paintDirty = true;
             return true;
         }
-        if (page.Document.QuerySelector(selectors) is not { } element || _layout.ScrollerOf(element) is not { } box)
-            return false;
-        _layout.ScrollTo(element, x, y);
-        _scrolled[element] = (box.ScrollX, box.ScrollY);
-        _paintDirty = true;
-        return true;
+        return page.Document.QuerySelector(selectors) is { } element && ScrollElement(_layout, element, x, y);
     }
 
     /// <summary>
@@ -304,6 +303,8 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(fragment);
         if (_current is not { } page)
             return false;
+        if (page.Scripting is { } scripting)
+            scripting.Dom.Hash = fragment.Length == 0 ? "" : "#" + fragment;
         string name = Uri.UnescapeDataString(fragment);
         HtmlElement? target =
             name.Length == 0
@@ -370,7 +371,11 @@ public sealed partial class WebPage
         foreach ((HtmlElement element, (float x, float y)) in _scrolled.ToList())
         {
             if (_layout.ScrollerOf(element) is null)
+            {
+                if (DomBindings.RootOf(element) is not HtmlDocument)
+                    _scrolled.Remove(element);
                 continue;
+            }
             _layout.ScrollTo(element, x, y);
         }
     }
@@ -384,7 +389,8 @@ public sealed partial class WebPage
 
     private void ClearInteraction()
     {
-        _fields = new(ReferenceEqualityComparer.Instance);
+        _fields = [];
+        _activatedAt = null;
         _scrolled = new(ReferenceEqualityComparer.Instance);
         _selection = null;
         _focused = null;
@@ -429,7 +435,7 @@ public sealed partial class WebPage
             return field;
         field = FormFieldState.FromMarkup(element);
         if (field is not null)
-            _fields[element] = field;
+            _fields.Add(element, field);
         return field;
     }
 
@@ -543,6 +549,7 @@ public sealed partial class WebPage
     private void Changed(FormFieldState field, bool change)
     {
         _paintDirty = true;
+        field.IsDirty = true;
         Fire(field.Element, "input");
         if (change)
             Commit(field);
@@ -563,6 +570,7 @@ public sealed partial class WebPage
         if (field.IsChecked == value)
             return;
         field.IsChecked = value;
+        field.IsCheckedDirty = true;
         _current?.Styles.CheckedStateChanged(field.Element);
         _paintDirty = true;
     }
@@ -807,6 +815,7 @@ public sealed partial class WebPage
         CheckAccess();
         if (_current is null || key.Key is null)
             return false;
+        Activated(key);
         bool shift = (key.Modifiers & WebModifiers.Shift) != 0;
         bool control = (key.Modifiers & WebModifiers.Control) != 0;
         if (key.Key == "Tab")
@@ -972,7 +981,10 @@ public sealed partial class WebPage
             {
                 if (key == " ")
                     return false;
-                Navigate(href, newWindow);
+                if (_scriptedClick)
+                    NavigateFromScript(page, href);
+                else
+                    Navigate(href, newWindow);
                 return true;
             }
             if (FormStates.CanBeDisabled(e) && FormStates.IsDisabled(e))
@@ -1008,13 +1020,10 @@ public sealed partial class WebPage
             if (e.LocalName == "button" || (e.LocalName == "input" && ReplacedLayout.ButtonLabel(e) is not null))
             {
                 string type = (e.GetAttributeValue("type") ?? (e.LocalName == "button" ? "submit" : "")).ToLowerInvariant();
-                if (type is "submit" or "image" && e.Closest("form") is not null)
-                    page.Add(
-                        e.SourcePosition,
-                        PageIssueSeverity.NotShown,
-                        PageIssueKind.Html,
-                        "Form submission is not supported: the form was not sent."
-                    );
+                if (type is "submit" or "image" && e.Closest("form") is not null && _scriptedClick)
+                    page.Runtime.Add(PageIssueKind.Html, ReportClassification.FormNotSent, page.LocationOf(e.SourcePosition));
+                else if (type is "submit" or "image" && e.Closest("form") is not null)
+                    page.Add(e.SourcePosition, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.FormNotSent);
                 return true;
             }
         }
@@ -1060,6 +1069,7 @@ public sealed partial class WebPage
             return false;
         if (!float.IsFinite(pointer.X) || !float.IsFinite(pointer.Y))
             return false;
+        Activated(pointer);
         HtmlElement? hit = frame.HitTest(pointer.X, pointer.Y);
         switch (pointer.Action)
         {

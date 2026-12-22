@@ -84,6 +84,15 @@ internal static class FormStates
         return option == (lastSelected ?? firstEnabled);
     }
 
+    // The index of the first option a select's markup selects, among its options in order; -1 for none.
+    internal static int SelectedByMarkup(HtmlElement select, List<HtmlElement> options)
+    {
+        if (select.HasAttribute("multiple") || DisplaySize(select) > 1)
+            return options.FindIndex(option => option.HasAttribute("selected"));
+        int last = options.FindLastIndex(option => option.HasAttribute("selected"));
+        return last >= 0 ? last : options.FindIndex(option => !IsDisabled(option));
+    }
+
     private static int DisplaySize(HtmlElement select) =>
         int.TryParse(select.GetAttributeValue("size"), out int size) && size > 0 ? size : 1;
 

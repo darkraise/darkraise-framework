@@ -1209,7 +1209,7 @@ internal sealed class DisplayListBuilder
         if (box.Replaced == ReplacedKind.TextArea)
         {
             float top = content.Y + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2);
-            foreach (string line in FieldLines(font, text, content.Width))
+            foreach (string line in FieldLines(_context, font, text, content.Width))
             {
                 if (top >= clip.Bottom)
                     break;
@@ -1275,7 +1275,7 @@ internal sealed class DisplayListBuilder
     }
 
     // Each paragraph is measured once; a line ends at the last space that fits, or mid-word when none does.
-    private IEnumerable<string> FieldLines(FontInfo font, string text, float width)
+    internal static IEnumerable<string> FieldLines(LayoutContext context, FontInfo font, string text, float width)
     {
         foreach (string paragraph in text.ReplaceLineEndings("\n").Split('\n'))
         {
@@ -1285,7 +1285,7 @@ internal sealed class DisplayListBuilder
                 continue;
             }
             float[] carets = new float[paragraph.Length + 1];
-            _context.Measurer.MeasureRun(font.Handle, paragraph, carets, out _);
+            context.Measurer.MeasureRun(font.Handle, paragraph, carets, out _);
             int start = 0;
             while (start < paragraph.Length)
             {

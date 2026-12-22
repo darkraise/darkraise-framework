@@ -17,4 +17,16 @@ public interface IWebHost
     /// <summary>Queues work to run off the owner thread: file reads and image decodes.</summary>
     /// <param name="work">The work; it reports its result through <see cref="Post"/>.</param>
     void RunBackground(Action work);
+
+    /// <summary>
+    /// Puts text on the clipboard for the page's script, which the page allows only just after the user clicked or
+    /// pressed a key.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>Whether the clipboard took it.</returns>
+    bool SetClipboardText(string text);
+
+    /// <summary>Shows the user a message from the page's script (<c>alert</c>).</summary>
+    /// <param name="message">The message.</param>
+    void ShowAlert(string message);
 }

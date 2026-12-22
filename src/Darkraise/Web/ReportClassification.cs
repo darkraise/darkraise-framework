@@ -13,7 +13,7 @@ internal static class ReportClassification
 {
     internal const string ScriptNotRun = "Scripts do not run (scripting is not supported yet).";
     internal const string ModuleNotRun = "Module scripts do not run.";
-    internal const string HandlerNotRun = "Event handler attributes do not run (scripting is not supported yet).";
+    internal const string FormNotSent = "Form submission is not supported: the form was not sent.";
     internal const string TimerCodeNotRun = "Timer code given as a string does not run (eval is not supported).";
 
     // Elements the renderer leaves out (the plan's out-of-scope list): each is drawn as an empty box or not at all.
@@ -123,6 +123,9 @@ internal static class ReportClassification
         if (limits.HasFlag(HtmlParseLimits.Attributes))
             yield return "An element has more attributes than the parser keeps: the rest are dropped.";
     }
+
+    internal static string HandlerNotRun(string attribute) =>
+        $"Event handler attribute {WebReference.Shown(attribute)} does not run: its event is not supported.";
 
     internal static string UnsupportedElement(string name) => $"Unsupported element <{name}> is not shown.";
 

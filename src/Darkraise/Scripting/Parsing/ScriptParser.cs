@@ -31,6 +31,17 @@ internal static class ScriptParser
             return new ParseResult(null, e.ToError());
         }
     }
+
+    // An event handler attribute's text as the body of a function.
+    public static ScriptProgram ParseHandler(string source, string name, IReadOnlyList<string> parameters, ScriptLimits limits) =>
+        source.Length <= limits.MaxSourceLength
+            ? Parser.ParseHandler(source, name, parameters, limits, CancellationToken.None)
+            : throw new ScriptSyntaxException(
+                ScriptErrorKind.Limit,
+                $"The script is longer than {limits.MaxSourceLength} characters",
+                1,
+                1
+            );
 }
 
 /// <summary>A parsed program, or the error that stopped the parse.</summary>

@@ -547,6 +547,10 @@ public sealed class WebImageStoreTests
 
         public void Post(Action callback) => _inner.Post(callback);
 
+        public bool SetClipboardText(string text) => false;
+
+        public void ShowAlert(string message) { }
+
         public void RunBackground(Action work) =>
             _inner.RunBackground(() =>
             {

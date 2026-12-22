@@ -64,6 +64,41 @@ internal sealed partial class Parser
         return program;
     }
 
+    // An event handler attribute's text as the body of a function of these parameters: a program whose only statement
+    // is the function. The text cannot leave the body, as it could if a function's text were written around it.
+    public static ScriptProgram ParseHandler(
+        string source,
+        string name,
+        IReadOnlyList<string> parameters,
+        ScriptLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        var parser = new Parser(source, limits, cancellationToken);
+        ScriptProgram program = parser.ParseHandlerProgram(name, parameters);
+        ScopeResolver.Resolve(program);
+        return program;
+    }
+
+    private ScriptProgram ParseHandlerProgram(string name, IReadOnlyList<string> parameters)
+    {
+        _scope = new Scope(ScopeKind.Program, null, null);
+        Next();
+        Token start = _token;
+        var function = new FunctionNode(Finish(new Identifier(name), start), FunctionKind.Normal, isAsync: false);
+        FunctionState outer = EnterFunction(function, allowSuperProperty: false, allowSuperCall: false, allowNewTarget: true);
+        foreach (string parameter in parameters)
+            function.Parameters.Add(Finish(new Identifier(parameter), start));
+        DeclareParameters(function, strictDuplicates: false);
+        List<Statement> body = [];
+        ParseDirectivesAndBody(body, TokenKind.EndOfInput, onStrict: directive => OnFunctionStrict(function, directive));
+        function.Body = Finish(new BlockStatement(body, null), start);
+        LeaveFunction(function, outer);
+        Finish(function, start);
+        Statement statement = Finish(new ExpressionStatement(Finish(new FunctionExpression(function), start)), start);
+        return Finish(new ScriptProgram([statement], strict: false, _scope), start);
+    }
+
     private ScriptProgram ParseProgram()
     {
         _scope = new Scope(ScopeKind.Program, null, null);

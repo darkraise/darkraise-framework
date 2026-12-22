@@ -53,6 +53,13 @@ internal static class WebChecks
                 Scripts_change_the_page
             )
         );
+        checks.Add(
+            new(
+                "Web/Bindings",
+                "A script reads and changes attributes, styles, fields, storage and geometry, and copies once a key was pressed",
+                Elements_answer_a_script
+            )
+        );
     }
 
     private static void Scripts_change_the_page(CheckContext context)
@@ -86,6 +93,46 @@ internal static class WebChecks
             $"report [{string.Join("; ", items)}]"
         );
     }
+
+    // Element members, a handler attribute compiled in its element's scope, a field and the clipboard, natively.
+    private static void Elements_answer_a_script(CheckContext context)
+    {
+        var host = new ManualWebHost();
+        var options = new WebPageOptions
+        {
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+        };
+        using WebPage page = WebPage.Create(options, host);
+        page.LoadHtml(ElementPage, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        string[] items = [.. page.Report.Items.Select(item => item.Message)];
+        context.Require(items.Length == 0, $"report [{string.Join("; ", items)}]");
+        string expected = "card on|7|color: blue; width: 40px;|40|rgb(0, 0, 255)|<b>x</b>|typed|k 1|a|d";
+        context.Require(host.Alerts is [var said] && said == expected, $"the script said [{string.Join("|", host.Alerts)}]");
+        page.Update();
+        page.DispatchKey(new WebKeyEvent("a"));
+        host.Advance(TimeSpan.FromMilliseconds(5));
+        page.Update();
+        context.Require(host.ClipboardText == "copied", $"the clipboard holds '{host.ClipboardText}'");
+    }
+
+    private const string ElementPage = """
+        <!doctype html><html><body><div id="d" class="card" style="color: red" onclick="return id"></div><input id="i"><select id="s"><option>a</select>
+        <script>
+        const d = document.getElementById('d'), i = document.getElementById('i');
+        d.classList.add('on');
+        d.dataset.count = 7;
+        d.style.color = 'BLUE';
+        d.style.width = '40px';
+        d.innerHTML = '<b>x</b>';
+        i.value = 'typed';
+        localStorage.k = 1;
+        alert([d.className, d.getAttribute('data-count'), d.style.cssText, d.offsetWidth, getComputedStyle(d).color,
+          d.innerHTML, i.value, Object.keys(localStorage) + ' ' + localStorage.length,
+          document.getElementById('s').value, d.onclick()].join('|'));
+        setTimeout(() => navigator.clipboard.writeText('copied'), 5);
+        </script></body></html>
+        """;
 
     private static void Page_loads_and_reports(CheckContext context)
     {

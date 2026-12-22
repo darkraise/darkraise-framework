@@ -26,7 +26,10 @@ public sealed class WindowLimitTests
     [InlineData("for (let i = 0; i < 5000; i++) addEventListener('x', () => {});", "addEventListener('x', Object);")]
     [InlineData("for (let i = 0; i < 5000; i++) addEventListener('x', () => {});", "removeEventListener('y', Object);")]
     [InlineData("var q = matchMedia('all'); for (let i = 0; i < 5000; i++) q.addListener(() => {});", "q.addListener(Object);")]
-    [InlineData("var q = matchMedia('all'); for (let i = 0; i < 5000; i++) q.addListener(() => {});", "q.removeListener(Object);")]
+    [InlineData(
+        "var q = matchMedia('all'); for (let i = 0; i < 5000; i++) q.addListener(() => {});",
+        "q.removeListener(Object);"
+    )]
     public void Searches_of_the_windows_lists_read_the_clock(string setup, string work)
     {
         using Scripted.Page page = Scripted.Open("");
@@ -57,7 +60,10 @@ public sealed class WindowLimitTests
         Assert.Equal(3, Assert.Single(issues, item => item.Message == "Error: same").Count);
         Assert.Equal(1004, issues.Sum(item => item.Count));
         PageReportItem rest = issues[^1];
-        Assert.Equal((PageIssueKind.Limit, "The scripts ran into more different errors than the report keeps."), (rest.Kind, rest.Message));
+        Assert.Equal(
+            (PageIssueKind.Limit, "The scripts ran into more different errors than the report keeps."),
+            (rest.Kind, rest.Message)
+        );
     }
 
     [Fact]
@@ -65,9 +71,7 @@ public sealed class WindowLimitTests
     {
         using Scripted.Page page = Scripted.Open("<div style='height:5000px'></div>", "var n = 0;");
         page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(400);
-        ScriptResult result = page.View.Dom!.Engine.Evaluate(
-            "for (;;) { n++; document.body.append('x'); scrollTo(0, n); }"
-        );
+        ScriptResult result = page.View.Dom!.Engine.Evaluate("for (;;) { n++; document.body.append('x'); scrollTo(0, n); }");
         page.Host.AdvancePerCheck = TimeSpan.Zero;
         Assert.Equal(ScriptErrorKind.Timeout, result.Error?.Kind);
         Assert.InRange(page.View.Dom!.Engine.Evaluate("n").Value.AsNumber(), 1, 3);

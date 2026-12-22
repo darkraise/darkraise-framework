@@ -102,6 +102,10 @@ internal sealed partial class Interpreter(Realm realm)
 
     public TimeSpan Deadline { get; set; } = TimeSpan.MaxValue;
 
+    // What is left of the running task's time, for a built-in that can stop at a deadline of its own; MaxValue outside
+    // a task.
+    public TimeSpan TimeLeft => Deadline == TimeSpan.MaxValue ? TimeSpan.MaxValue : Deadline - _realm.Clock();
+
     // Where the running code is: the instruction the innermost frame executes.
     public SourcePosition CurrentPosition => _current is { } f ? f.Template.PositionAt(f.Pc) : default;
 
@@ -472,19 +476,22 @@ internal sealed partial class Interpreter(Realm realm)
                     break;
                 }
                 case OpCode.LoadGlobal:
-                    s[sp++] = realm.GetGlobal(t.Keys[code[pc++]].Name);
+                    s[sp++] = realm.GetGlobal(t.Keys[code[pc++]].Name, t.Source.Scope);
                     break;
                 case OpCode.TypeofGlobal:
-                    s[sp++] = realm.TypeofGlobal(t.Keys[code[pc++]].Name);
+                    s[sp++] = realm.TypeofGlobal(t.Keys[code[pc++]].Name, t.Source.Scope);
                     break;
                 case OpCode.StoreGlobal:
-                    realm.SetGlobal(t.Keys[code[pc++]].Name, s[--sp], t.Strict);
+                    realm.SetGlobal(t.Keys[code[pc++]].Name, s[--sp], t.Strict, t.Source.Scope);
                     break;
                 case OpCode.InitGlobalLexical:
                     realm.InitializeGlobalLexical(t.Keys[code[pc++]].Name, s[--sp]);
                     break;
                 case OpCode.DeleteGlobal:
                     s[sp++] = realm.DeleteGlobal(t.Keys[code[pc++]].Name);
+                    break;
+                case OpCode.LoadScopeThis:
+                    s[sp++] = Realm.ScopeOf(t.Source.Scope, t.Keys[code[pc++]].Name)?.AsValue() ?? JsValue.Undefined;
                     break;
                 case OpCode.ThrowConstAssign:
                     throw JsException.Type("Assignment to constant variable.");

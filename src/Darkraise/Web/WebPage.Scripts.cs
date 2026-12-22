@@ -118,7 +118,7 @@ public sealed partial class WebPage
     // microtask checkpoint.
     private void RunScripts(Load load)
     {
-        if (load.Scripts.Count == 0)
+        if (load.Scripts.Count == 0 && !load.HasHandlers)
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;
@@ -163,7 +163,8 @@ public sealed partial class WebPage
     }
 
     // Where an error stands in the page's files: its script's start, plus the error's line and column in it.
-    private sealed record ScriptOrigin(string? File, int Line, int Column);
+    // An event handler attribute's errors all stand at its element, whose attributes have no position of their own.
+    private sealed record ScriptOrigin(string? File, int Line, int Column, bool IsAttribute = false);
 
     private static ScriptOrigin OriginOf(Load load, PageScript script)
     {
@@ -207,7 +208,7 @@ public sealed partial class WebPage
             if (text is null)
                 return;
             Dom.CurrentScript = script.Element;
-            ScriptResult result = Engine.EvaluateScript(text, OriginOf(_load, script));
+            ScriptResult result = Engine.EvaluateScript(text, WebPage.OriginOf(_load, script));
             Dom.CurrentScript = null;
             if (result.Error is { } error)
                 Failed(error);
@@ -223,20 +224,126 @@ public sealed partial class WebPage
 
         public (float X, float Y) Scroll => (_page._scrollX, _page._scrollY);
 
-        public void ScrollTo(float x, float y)
+        // More than a message box shows.
+        private const int MaxAlert = 4096;
+
+        public bool IsShown => ReferenceEquals(_page._current, _load);
+
+        public StyleEngine Styles => _load.Styles;
+
+        public WebImageStore Images => _load.Images;
+
+        public StorageArea Storage => _page.StorageOf(_load);
+
+        // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after.
+        public DocumentLayout? Layout()
         {
-            if (!ReferenceEquals(_page._current, _load))
-                return;
-            // A layout is one long step: the script's deadline is checked right after it.
+            if (!IsShown)
+                return null;
             if (_page.LayOut(_load))
                 Engine.Realm.Interpreter.RequestCheck();
-            if (_page._layout is not { } layout)
+            return _page._layout;
+        }
+
+        public void ScrollTo(HtmlElement? element, float x, float y)
+        {
+            if (Layout() is not { } layout)
                 return;
-            layout.ScrollTo(null, x, y);
-            if (layout.ScrollX == _page._scrollX && layout.ScrollY == _page._scrollY)
+            Engine.Realm.Interpreter.RequestCheck();
+            if (element is null)
+                _page.ScrollPage(layout, x, y);
+            else
+                _page.ScrollElement(layout, element, x, y);
+        }
+
+        public void ScrollIntoView(HtmlElement element, string block, string inline)
+        {
+            if (Layout() is not { } layout)
                 return;
-            (_page._scrollX, _page._scrollY) = (layout.ScrollX, layout.ScrollY);
-            _page._paintDirty = true;
+            Engine.Realm.Interpreter.RequestCheck();
+            _page.ScrollIntoView(layout, element, block, inline);
+        }
+
+        public void Focus(HtmlElement? element, bool scroll)
+        {
+            if (IsShown)
+                _page.FocusFromScript(_load, element, scroll);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void Click(HtmlElement element)
+        {
+            if (IsShown)
+                _page.ClickFromScript(element);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public string SelectedText
+        {
+            get
+            {
+                if (!IsShown)
+                    return "";
+                if (_page._focused is { } focused && _page.FieldOf(focused) is { IsText: true, IsPassword: false } text)
+                {
+                    int end = Math.Min(text.SelectionEnd, text.Value.Length);
+                    return text.Value[Math.Min(text.SelectionStart, end)..end];
+                }
+                return _page.SelectedText;
+            }
+        }
+
+        // Reading a select's options, a radio button's group and what a click activates walk the document at worst: the
+        // script's deadline is checked right after.
+        public FormFieldState? FieldOf(HtmlElement element)
+        {
+            FormFieldState? field = IsShown ? _page.FieldOf(element) : null;
+            if (field is { IsStale: true })
+                Engine.Realm.Interpreter.RequestCheck();
+            return field;
+        }
+
+        public void FieldSet(FormFieldState field) => _page.FieldSetByScript(field);
+
+        public void SetChecked(FormFieldState field, bool value)
+        {
+            _page.SetCheckedByScript(field, value);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void MarkupChanged(HtmlElement element, string? attribute)
+        {
+            if (IsShown)
+                _page.MarkupChanged(_load, element, attribute);
+        }
+
+        public void ElementRemoved()
+        {
+            if (IsShown)
+                _page.DropRemoved();
+        }
+
+        public bool HasActivation => IsShown && _page.HasActivation;
+
+        public void Navigate(string href)
+        {
+            if (IsShown)
+                _page.NavigateFromScript(_load, href);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public bool CopyText(string text) => IsShown && _page._host.SetClipboardText(text);
+
+        public void Alert(string message)
+        {
+            if (IsShown)
+                _page._host.ShowAlert(message.Length <= MaxAlert ? message : string.Concat(message.AsSpan(0, MaxAlert), "…"));
+        }
+
+        public object OriginOf(HtmlElement element)
+        {
+            HtmlSourcePosition at = element.SourcePosition;
+            return new ScriptOrigin(_load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1), IsAttribute: true);
         }
 
         public HtmlElement? FocusedElement => ReferenceEquals(_page._current, _load) ? _page._focused : null;
@@ -254,8 +361,11 @@ public sealed partial class WebPage
             string? location = _load.FileName;
             if (error.Origin is ScriptOrigin origin)
             {
-                int line = origin.Line + error.Line - 1;
-                int column = error.Line == 1 ? origin.Column + error.Column - 1 : error.Column;
+                int line = origin.IsAttribute ? origin.Line : origin.Line + error.Line - 1;
+                int column =
+                    origin.IsAttribute ? origin.Column
+                    : error.Line == 1 ? origin.Column + error.Column - 1
+                    : error.Column;
                 location = origin.File is null ? $"{line}:{column}" : $"{origin.File}:{line}:{column}";
             }
             bool limit = error.Kind is ScriptErrorKind.Limit or ScriptErrorKind.Timeout;

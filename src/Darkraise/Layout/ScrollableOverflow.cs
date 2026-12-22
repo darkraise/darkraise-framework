@@ -35,6 +35,17 @@ internal sealed class ScrollableOverflow
         return measure._initial is { } initial ? area.Union(initial) : area;
     }
 
+    // The scrollable size of one box that is no scroll container, as scrollWidth and scrollHeight read it.
+    internal static (float Width, float Height) SizeOf(LayoutBox box)
+    {
+        var measure = new ScrollableOverflow();
+        LayoutRect? content = box.ChildrenInline ? measure.Inline(box.Children, 0, 0) : measure.Children(box.Children, 0, 0);
+        if (measure._pending.Remove(box, out LayoutRect waiting))
+            content = Join(content, waiting);
+        SetScrollSize(box, 0, 0, content);
+        return (box.ScrollWidth, box.ScrollHeight);
+    }
+
     private static LayoutRect? Join(LayoutRect? a, LayoutRect b) => a is { } r ? r.Union(b) : b;
 
     // A block or atomic box whose flow container's border box is at (originX, originY): its border box, and its

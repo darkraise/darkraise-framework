@@ -195,8 +195,34 @@ internal sealed partial class Realm
         return exception;
     }
 
-    public JsValue GetGlobal(string name)
+    // The members of Element's @@unscopables: a handler attribute's `remove` is not its element's method.
+    private static readonly HashSet<string> Unscopable = new(StringComparer.Ordinal)
     {
+        "after",
+        "append",
+        "before",
+        "prepend",
+        "remove",
+        "replaceChildren",
+        "replaceWith",
+        "slot",
+    };
+
+    // The object of a handler attribute's scope that has a name, or null for a global's.
+    public static JsObject? ScopeOf(JsObject[]? scope, string name)
+    {
+        if (scope is null || Unscopable.Contains(name))
+            return null;
+        foreach (JsObject obj in scope)
+            if (obj.HasProperty(name))
+                return obj;
+        return null;
+    }
+
+    public JsValue GetGlobal(string name, JsObject[]? scope = null)
+    {
+        if (ScopeOf(scope, name) is { } holder)
+            return holder.Get(name);
         if (_lexicals.TryGetValue(name, out GlobalLexical? lexical))
             return lexical.Value.IsEmpty ? throw DeadZone(name) : lexical.Value;
         if (GlobalObject.TryGetOwnProperty(name, out PropertyDescriptor own) && !own.IsAccessor)
@@ -206,15 +232,23 @@ internal sealed partial class Realm
         return GlobalObject.Get(name);
     }
 
-    public string TypeofGlobal(string name)
+    public string TypeofGlobal(string name, JsObject[]? scope = null)
     {
+        if (ScopeOf(scope, name) is { } holder)
+            return Operations.TypeOf(holder.Get(name));
         if (_lexicals.TryGetValue(name, out GlobalLexical? lexical))
             return lexical.Value.IsEmpty ? throw DeadZone(name) : Operations.TypeOf(lexical.Value);
         return GlobalObject.HasProperty(name) ? Operations.TypeOf(GlobalObject.Get(name)) : "undefined";
     }
 
-    public void SetGlobal(string name, JsValue value, bool strict)
+    public void SetGlobal(string name, JsValue value, bool strict, JsObject[]? scope = null)
     {
+        if (ScopeOf(scope, name) is { } holder)
+        {
+            if (!holder.Set(name, value, holder.AsValue()) && strict)
+                throw JsException.Type($"Cannot assign to read only property '{name}' of object '#<{holder.Class}>'");
+            return;
+        }
         if (_lexicals.TryGetValue(name, out GlobalLexical? lexical))
         {
             if (lexical.Value.IsEmpty)

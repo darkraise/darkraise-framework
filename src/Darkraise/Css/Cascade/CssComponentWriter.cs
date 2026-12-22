@@ -43,7 +43,7 @@ internal static class CssComponentWriter
             CssTokenKind.Ident or CssTokenKind.Delim => token.Value.Length,
             CssTokenKind.AtKeyword or CssTokenKind.Hash => token.Value.Length + 1,
             CssTokenKind.String => token.Value.Length + 2,
-            CssTokenKind.Url => token.Value.Length + 5,
+            CssTokenKind.Url => token.Value.Length + 7,
             CssTokenKind.Number or CssTokenKind.Percentage or CssTokenKind.Dimension => Number(token).Length + token.Unit.Length,
             CssTokenKind.Cdo => 4,
             CssTokenKind.Cdc => 3,
@@ -90,13 +90,20 @@ internal static class CssComponentWriter
                 CssSerializer.WriteIdentifier(builder.Append('@'), token.Value);
                 break;
             case CssTokenKind.Hash:
-                builder.Append('#').Append(token.Value);
+                // A colour's digits need no escape, which an identifier's first one would get.
+                builder.Append('#');
+                if (token.Value.All(char.IsAsciiHexDigit))
+                    builder.Append(token.Value);
+                else
+                    CssSerializer.WriteIdentifier(builder, token.Value);
                 break;
             case CssTokenKind.String:
                 CssSerializer.WriteString(builder, token.Value);
                 break;
             case CssTokenKind.Url:
-                builder.Append("url(").Append(token.Value).Append(')');
+                // Quoted, as Chrome writes it: the address can hold what would end an unquoted one.
+                CssSerializer.WriteString(builder.Append("url("), token.Value);
+                builder.Append(')');
                 break;
             case CssTokenKind.Delim:
                 builder.Append(token.Value);
@@ -108,7 +115,7 @@ internal static class CssComponentWriter
                 builder.Append(Number(token)).Append('%');
                 break;
             case CssTokenKind.Dimension:
-                builder.Append(Number(token)).Append(token.Unit);
+                CssSerializer.WriteIdentifier(builder.Append(Number(token)), token.Unit);
                 break;
             case CssTokenKind.Whitespace:
                 builder.Append(' ');

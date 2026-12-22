@@ -49,10 +49,12 @@ internal sealed partial class DomBindings
         else
             capture = Operations.ToBoolean(options);
         Heap.Step(listeners.Items.Count);
-        int at = listeners.Items.FindIndex(l => l.Type == type && ReferenceEquals(l.Callback, callback) && l.Capture == capture);
+        int at = listeners.Items.FindIndex(l =>
+            !l.IsHandler && l.Type == type && ReferenceEquals(l.Callback, callback) && l.Capture == capture
+        );
         if (add && at < 0)
         {
-            Heap.Allocate(Heap.ValueBytes + 16);
+            Heap.Allocate(EventListener.Bytes);
             listeners.Items.Add(new EventListener(type, callback, capture, once, passive));
         }
         else if (!add && at >= 0)
@@ -225,6 +227,22 @@ internal sealed partial class DomBindings
         }
     }
 
+    // The same with what the templates among them hold, the root's own included, whatever their order.
+    private static IEnumerable<HtmlNode> WalkContents(HtmlNode root)
+    {
+        var pending = new Stack<HtmlNode>();
+        pending.Push(root);
+        if (root is HtmlElement { CreatedTemplateContent: { } own })
+            pending.Push(own);
+        while (pending.TryPop(out HtmlNode? top))
+            foreach (HtmlNode node in Walk(top))
+            {
+                yield return node;
+                if (node is HtmlElement { CreatedTemplateContent: { } content })
+                    pending.Push(content);
+            }
+    }
+
     private static IEnumerable<HtmlElement> Elements(HtmlNode root) => Walk(root).OfType<HtmlElement>();
 
     private static string? NullableText(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
@@ -290,7 +308,7 @@ internal sealed partial class DomBindings
     private static long SubtreeSize(HtmlNode node)
     {
         long bytes = SizeOf(node);
-        foreach (HtmlNode descendant in Walk(node))
+        foreach (HtmlNode descendant in WalkContents(node))
             bytes += SizeOf(descendant);
         return bytes;
     }
@@ -566,9 +584,23 @@ internal sealed partial class DomBindings
         return DomList.Static(NodeListPrototype, this, found).AsValue();
     }
 
-    // One query's context: its elements share the sibling positions counted, and its walks count against the task.
-    private static SelectorContext QueryContext(HtmlNode root) =>
-        new() { Scope = root as HtmlElement, Meter = TaskMeter.Instance };
+    // One query's context, with the states the page is in (what is checked, focused, hovered, targeted): its elements
+    // share the sibling positions counted, and its walks count against the task.
+    private SelectorContext QueryContext(HtmlNode root)
+    {
+        SelectorContext page = Page.Styles.Context;
+        return new SelectorContext
+        {
+            Scope = root as HtmlElement,
+            Hovered = page.Hovered,
+            Active = page.Active,
+            Focused = page.Focused,
+            FocusVisible = page.FocusVisible,
+            Target = page.Target,
+            IsChecked = page.IsChecked,
+            Meter = TaskMeter.Instance,
+        };
+    }
 
     private sealed class TaskMeter : ISelectorMeter
     {
@@ -588,7 +620,7 @@ internal sealed partial class DomBindings
     }
 
     // CSS text about to be parsed: a token for each character at worst.
-    private static void ChargeCss(string text)
+    internal static void ChargeCss(string text)
     {
         Heap.Allocate(64L * text.Length);
         Heap.Step(text.Length / 16);
@@ -660,7 +692,7 @@ internal sealed partial class DomBindings
         return JsValue.Undefined;
     }
 
-    // Element: its tree members (the rest is phase 31's).
+    // Element's tree members.
 
     private void AddElement()
     {
@@ -678,7 +710,8 @@ internal sealed partial class DomBindings
                 HtmlElement element = ElementThis(self);
                 RequireArguments(arguments, 1, "matches", "Element");
                 DomBindings dom = Of(realm);
-                return dom.Selector(Text(realm, arguments[0]), "matches", "Element").Matches(element, QueryContext(element));
+                CssSelector selector = dom.Selector(Text(realm, arguments[0]), "matches", "Element");
+                return selector.Matches(element, dom.QueryContext(element));
             }
         );
         Method(
@@ -691,7 +724,7 @@ internal sealed partial class DomBindings
                 RequireArguments(arguments, 1, "closest", "Element");
                 DomBindings dom = Of(realm);
                 CssSelector selector = dom.Selector(Text(realm, arguments[0]), "closest", "Element");
-                SelectorContext context = QueryContext(element);
+                SelectorContext context = dom.QueryContext(element);
                 for (HtmlElement? candidate = element; candidate is not null; candidate = candidate.ParentElement)
                 {
                     Heap.Step();
@@ -732,10 +765,10 @@ internal sealed partial class DomBindings
             .AsValue();
     }
 
-    private static readonly char[] AsciiWhitespace = [' ', '\t', '\n', '\f', '\r'];
+    internal static readonly char[] AsciiWhitespace = [' ', '\t', '\n', '\f', '\r'];
 
     // The words of a text, whitespace between them: one for every two characters at worst.
-    private static string[] Words(string text)
+    internal static string[] Words(string text)
     {
         Heap.Allocate(16L * text.Length);
         Heap.StepText(text.Length);
@@ -755,8 +788,7 @@ internal sealed partial class DomBindings
         return true;
     }
 
-    private static List<HtmlNode> Collect(HtmlNode root, Func<HtmlElement, bool> match) =>
-        [.. Elements(root).Where(match)];
+    private static List<HtmlNode> Collect(HtmlNode root, Func<HtmlElement, bool> match) => [.. Elements(root).Where(match)];
 
     private JsValue ChildNodesOf(DomNode wrapper) =>
         (wrapper.ChildNodes ??= DomList.Live(NodeListPrototype, this, wrapper.Node, ChildList)).AsValue();

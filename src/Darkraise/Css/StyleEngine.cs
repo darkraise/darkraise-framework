@@ -850,6 +850,7 @@ public sealed class StyleEngine : IDisposable
             Forget(removed);
             foreach (HtmlElement descendant in removed.DescendantElements())
                 Forget(descendant);
+            DropStates();
         }
         if (TouchesSheets(parent, child))
             _sheetsDirty = true;
@@ -859,10 +860,29 @@ public sealed class StyleEngine : IDisposable
             _allDirty = true;
     }
 
+    // An element taken out of the document is no longer hovered, active, focused or targeted, nor are its ancestors
+    // through it.
+    private void DropStates()
+    {
+        bool IsGone(HtmlElement? element) => element is not null && !IsConnected(element);
+        if (!IsGone(Context.Hovered) && !IsGone(Context.Active) && !IsGone(Context.Focused) && !IsGone(Context.Target))
+            return;
+        if (IsGone(Context.Hovered))
+            Context.Hovered = null;
+        if (IsGone(Context.Active))
+            Context.Active = null;
+        if (IsGone(Context.Focused))
+            Context.Focused = null;
+        if (IsGone(Context.Target))
+            Context.Target = null;
+        _allDirty = true;
+    }
+
     private void Forget(HtmlElement element)
     {
         _styles.Remove(element);
         _dirty.Remove(element);
+        _countedStyles.Remove(element);
     }
 
     private void OnAttributeChanged(HtmlElement element, string name)

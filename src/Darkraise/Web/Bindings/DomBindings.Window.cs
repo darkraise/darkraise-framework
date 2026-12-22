@@ -70,9 +70,9 @@ internal sealed partial class DomBindings
         Getter(global, "scrollY", static (realm, _, _) => (double)Of(realm).Page.Scroll.Y);
         Getter(global, "pageXOffset", static (realm, _, _) => (double)Of(realm).Page.Scroll.X);
         Getter(global, "pageYOffset", static (realm, _, _) => (double)Of(realm).Page.Scroll.Y);
-        Method(global, "scrollTo", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(realm, arguments, relative: false));
-        Method(global, "scroll", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(realm, arguments, relative: false));
-        Method(global, "scrollBy", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(realm, arguments, relative: true));
+        Method(global, "scrollTo", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(arguments, relative: false));
+        Method(global, "scroll", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(arguments, relative: false));
+        Method(global, "scrollBy", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(arguments, relative: true));
 
         Method(global, "setTimeout", 1, static (realm, _, arguments) => Of(realm).SetTimer(realm, arguments, repeat: false));
         Method(global, "setInterval", 1, static (realm, _, arguments) => Of(realm).SetTimer(realm, arguments, repeat: true));
@@ -129,28 +129,33 @@ internal sealed partial class DomBindings
         AddLocation(global);
     }
 
-    // Scrolling the page: scrollTo(x, y), or an options object's left and top (behavior is always instant).
-    private JsValue ScrollWindow(Realm realm, ReadOnlySpan<JsValue> arguments, bool relative)
+    // Scrolling the page.
+    private JsValue ScrollWindow(ReadOnlySpan<JsValue> arguments, bool relative)
     {
-        (float x, float y) = relative ? (0f, 0f) : Page.Scroll;
+        if (ScrollTarget(arguments, Page.Scroll, relative) is { } to)
+            Page.ScrollTo(null, to.X, to.Y);
+        return JsValue.Undefined;
+    }
+
+    // Where scrollTo(x, y), or an options object's left and top, leads (behavior is always instant); null for neither.
+    private (float X, float Y)? ScrollTarget(ReadOnlySpan<JsValue> arguments, (float X, float Y) from, bool relative)
+    {
+        (float x, float y) = relative ? (0f, 0f) : from;
         if (arguments.Length >= 2)
         {
-            x = Coordinate(realm, arguments[0]);
-            y = Coordinate(realm, arguments[1]);
+            x = Coordinate(Realm, arguments[0]);
+            y = Coordinate(Realm, arguments[1]);
         }
         else if (Argument(arguments, 0).ObjectOrNull is { } options)
         {
             if (options.HasProperty("left"))
-                x = Coordinate(realm, options.Get("left"));
+                x = Coordinate(Realm, options.Get("left"));
             if (options.HasProperty("top"))
-                y = Coordinate(realm, options.Get("top"));
+                y = Coordinate(Realm, options.Get("top"));
         }
         else
-            return JsValue.Undefined;
-        if (relative)
-            (x, y) = (Page.Scroll.X + x, Page.Scroll.Y + y);
-        Page.ScrollTo(x, y);
-        return JsValue.Undefined;
+            return null;
+        return relative ? (from.X + x, from.Y + y) : (x, y);
     }
 
     private static float Coordinate(Realm realm, JsValue value)
@@ -364,7 +369,7 @@ internal sealed partial class DomBindings
                     && !list.Listeners.Items.Exists(l => ReferenceEquals(l.Callback, callback))
                 )
                 {
-                    Heap.Allocate(Heap.ValueBytes + 16);
+                    Heap.Allocate(EventListener.Bytes);
                     list.Listeners.Items.Add(new EventListener("change", callback, false, false, false));
                 }
                 return JsValue.Undefined;
@@ -433,12 +438,24 @@ internal sealed partial class DomBindings
         global.Add("performance", performance.AsValue(), PropertyFlags.Default);
     }
 
-    // location, read only here: setting the hash and navigating come with phase 31.
+    // location: another address asks the host to leave the page, a fragment scrolls it.
     private void AddLocation(JsObject global)
     {
         var location = new JsObject(Realm.ObjectPrototype);
         location.Add(Realm.SymbolToStringTag, "Location", PropertyFlags.Configurable);
-        Getter(location, "href", static (realm, _, _) => Of(realm).Href());
+        Getter(location, "href", static (realm, _, _) => Of(realm).Href(), Navigate);
+        Method(location, "assign", 1, Navigate);
+        Method(location, "replace", 1, Navigate);
+        Method(
+            location,
+            "reload",
+            0,
+            static (realm, _, _) =>
+            {
+                Of(realm).Page.Navigate(Of(realm).Page.Address);
+                return JsValue.Undefined;
+            }
+        );
         Getter(location, "protocol", static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.Scheme + ":" : "about:");
         Getter(location, "host", static (_, _, _) => "");
         Getter(location, "hostname", static (_, _, _) => "");
@@ -446,9 +463,24 @@ internal sealed partial class DomBindings
         Getter(location, "origin", static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.Scheme + "://" : "null");
         Getter(location, "pathname", static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.AbsolutePath : "blank");
         Getter(location, "search", static (_, _, _) => "");
-        Getter(location, "hash", static (realm, _, _) => Of(realm).Hash);
+        Getter(
+            location,
+            "hash",
+            static (realm, _, _) => Of(realm).Hash,
+            static (realm, _, arguments) =>
+            {
+                Of(realm).Page.Navigate("#" + Fragment(Text(realm, Argument(arguments, 0))));
+                return JsValue.Undefined;
+            }
+        );
         Method(location, "toString", 0, static (realm, _, _) => Of(realm).Href());
-        global.Add("location", location.AsValue(), PropertyFlags.Enumerable);
+        Getter(global, "location", (_, _, _) => location.AsValue(), Navigate);
+    }
+
+    private static JsValue Navigate(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        Of(realm).Page.Navigate(Text(realm, Argument(arguments, 0)));
+        return JsValue.Undefined;
     }
 
     private string Href() => Page.Address + Hash;

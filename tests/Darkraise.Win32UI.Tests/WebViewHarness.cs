@@ -25,7 +25,11 @@ internal sealed class WebViewHarness : IDisposable
             TextMeasurer = new FontFileTextMeasurer(BoxFont.Value),
             Host = Host,
             Modifiers = () => Held,
-            ClipboardSetter = Copied.Add,
+            ClipboardSetter = text =>
+            {
+                Copied.Add(text);
+                return true;
+            },
             OpenSelectPopup = (field, at) => Popups.Add((field, at)),
             MoveFocusOut = reverse => FocusLeft.Add(reverse),
             WatchFiles = (files, changed) =>

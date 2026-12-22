@@ -77,12 +77,6 @@ public sealed class WindowScriptTests
                 (PageIssueKind.Script, "Module scripts do not run.", "page.html:6:1", 1),
                 (
                     PageIssueKind.Script,
-                    "Event handler attributes do not run (scripting is not supported yet).",
-                    "page.html:10:14",
-                    2
-                ),
-                (
-                    PageIssueKind.Script,
                     "TypeError: Cannot read properties of undefined (reading 'name')",
                     $"page.html:11:{8 + column}",
                     1

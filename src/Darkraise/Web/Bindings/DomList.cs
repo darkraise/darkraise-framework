@@ -95,18 +95,81 @@ internal sealed class DomList : JsObject
         OrderKeys(keys, Enumerable.Range(0, Items.Count).Select(i => (uint)i), null);
 }
 
-/// <summary>The listeners added to an event target, in the order added (dispatch reads them, phase 32).</summary>
+/// <summary>
+/// The listeners added to an event target, its on&lt;event&gt; handlers among them, in the order added (dispatch reads
+/// them).
+/// </summary>
 internal sealed class EventListeners
 {
     public List<EventListener> Items { get; } = [];
 
+    public EventListener? Handler(string type)
+    {
+        Heap.Step(Items.Count);
+        return Items.Find(listener => listener.IsHandler && listener.Type == type);
+    }
+
+    // Sets a handler to a callback or to an attribute's text, in its place when the target has one; neither removes it.
+    public void SetHandler(string type, JsObject? callback, string? source, HtmlElement? element)
+    {
+        EventListener? handler = Handler(type);
+        if (callback is null && source is null && element is null)
+        {
+            // A handler set to null stays, empty, so that the attribute it had does not come back.
+            if (handler is not null)
+                (handler.Callback, handler.Source) = (null, null);
+            return;
+        }
+        if (handler is null)
+        {
+            Heap.Allocate(EventListener.Bytes);
+            Items.Add(handler = new EventListener(type, null, false, false, false) { IsHandler = true });
+        }
+        (handler.Callback, handler.Source, handler.Element) = (callback, source, element);
+    }
+
+    public EventListener AddFirst(string type, string source, HtmlElement element)
+    {
+        Heap.Allocate(EventListener.Bytes);
+        var handler = new EventListener(type, null, false, false, false)
+        {
+            IsHandler = true,
+            Source = source,
+            Element = element,
+        };
+        Items.Insert(0, handler);
+        return handler;
+    }
+
     public void Trace(HeapTracer tracer)
     {
-        tracer.Add((long)Items.Count * (Heap.ValueBytes + 16));
+        tracer.Add((long)Items.Count * EventListener.Bytes);
         foreach (EventListener listener in Items)
             tracer.Visit(listener.Callback);
     }
 }
 
 /// <summary>One listener: its event type, callback and options.</summary>
-internal sealed record EventListener(string Type, JsObject Callback, bool Capture, bool Once, bool Passive);
+internal sealed class EventListener(string type, JsObject? callback, bool capture, bool once, bool passive)
+{
+    public const int Bytes = Heap.ObjectBytes + 24;
+
+    public string Type { get; } = type;
+
+    // Null for a handler that was set to null or whose text did not compile.
+    public JsObject? Callback { get; set; } = callback;
+
+    public bool Capture { get; } = capture;
+
+    public bool Once { get; } = once;
+
+    public bool Passive { get; } = passive;
+
+    // An on<event> handler, of which a target has one for each event.
+    public bool IsHandler { get; init; }
+
+    // A handler attribute's text until it is compiled, and its element.
+    public string? Source { get; set; }
+
+    public HtmlElement? Element { get; set; }
+}

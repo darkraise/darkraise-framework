@@ -155,13 +155,18 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     // select's popup opens; how the focus leaves the control; how files are watched; how a text field is edited.
     internal IWebHost Host
     {
-        get => _host ??= new WebViewHost(Pump);
+        get =>
+            _host ??= new WebViewHost(
+                Pump,
+                text => ClipboardSetter(text),
+                () => (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle
+            );
         set => _host = value;
     }
 
     internal Func<WebModifiers> Modifiers { get; set; } = ReadModifiers;
 
-    internal Action<string> ClipboardSetter { get; set; }
+    internal Func<string, bool> ClipboardSetter { get; set; }
 
     internal Action<FormFieldState, Rectangle> OpenSelectPopup { get; set; }
 

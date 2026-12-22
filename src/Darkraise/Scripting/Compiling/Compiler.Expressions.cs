@@ -570,6 +570,11 @@ internal sealed partial class Compiler
                 // (a?.b)() calls b on a, as a.b() does.
                 CompileChain(() => CompileCallee(chain.Expression), values: 2);
                 break;
+            // A handler attribute's `submit()` calls the form's method on the form.
+            case Identifier { Binding: null } name when _source.Scope is not null:
+                CompileExpression(name);
+                Code.Emit(OpCode.LoadScopeThis, 1, KeyIndex(name.Name));
+                break;
             default:
                 CompileExpression(callee);
                 Code.Emit(OpCode.PushUndefined, 1);

@@ -1,0 +1,883 @@
+using System.Buffers;
+using Darkraise.Layout;
+using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+using Darkraise.Text.Html.Parsing;
+
+namespace Darkraise.Web.Bindings;
+
+// Element's and HTMLElement's members: attributes, markup, classes, data, style, geometry, scrolling, focus and click.
+internal sealed partial class DomBindings
+{
+    // What Chrome makes of one parsed node, about: what is left of the task's memory caps how many a text may make.
+    private const int ParsedNodeBytes = 256;
+
+    private JsObject _tokenListPrototype = null!;
+    private JsObject _stringMapPrototype = null!;
+    private JsObject _rectPrototype = null!;
+
+    private void AddElementMembers()
+    {
+        AddTokenList();
+        _stringMapPrototype = new JsObject(Realm.ObjectPrototype);
+        Interface("DOMStringMap", _stringMapPrototype, null, null);
+        _rectPrototype = new JsObject(Realm.ObjectPrototype);
+        Interface("DOMRect", _rectPrototype, null, null);
+
+        JsObject p = ElementPrototype;
+        Reflect(p, "id");
+        Reflect(p, "className", "class");
+        Getter(
+            p,
+            "classList",
+            static (realm, self, _) => Of(realm).TokensOf(ElementWrapper(self)).AsValue(),
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "class", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        AddAttributes(p);
+        AddMarkup(p);
+        AddGeometry(p);
+        AddScrolling(p);
+
+        p = HtmlElementPrototype;
+        Getter(
+            p,
+            "dataset",
+            static (realm, self, _) =>
+            {
+                DomNode node = ElementWrapper(self);
+                return (node.Dataset ??= new DomDataset(Of(realm)._stringMapPrototype, Of(realm), ElementThis(self))).AsValue();
+            }
+        );
+        Getter(
+            p,
+            "style",
+            static (realm, self, _) => Of(realm).StyleOf(ElementWrapper(self)).AsValue(),
+            static (realm, self, arguments) =>
+            {
+                Of(realm).StyleOf(ElementWrapper(self)).CssText = Text(realm, Argument(arguments, 0));
+                return JsValue.Undefined;
+            }
+        );
+        ReflectBoolean(p, "hidden");
+        Reflect(p, "title");
+        Reflect(p, "lang");
+        Reflect(p, "dir");
+        ReflectNumber(p, "tabIndex", "tabindex", static e => DefaultTabIndex(e));
+        // innerText is textContent's (the DOM surface): what the page renders of it is not looked at.
+        Getter(p, "innerText", static (_, self, _) => TextContent(ElementThis(self)), SetTextContent);
+        Method(
+            p,
+            "focus",
+            0,
+            static (realm, self, arguments) =>
+            {
+                bool scroll = !(
+                    Argument(arguments, 0).ObjectOrNull is { } options && Operations.ToBoolean(options.Get("preventScroll"))
+                );
+                Of(realm).Page.Focus(ElementThis(self), scroll);
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "blur",
+            0,
+            static (realm, self, _) =>
+            {
+                DomBindings dom = Of(realm);
+                if (ReferenceEquals(dom.Page.FocusedElement, ElementThis(self)))
+                    dom.Page.Focus(null, scroll: false);
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "click",
+            0,
+            static (realm, self, _) =>
+            {
+                Of(realm).Page.Click(ElementThis(self));
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    private static int DefaultTabIndex(HtmlElement element) =>
+        element.LocalName is "button" or "input" or "select" or "textarea" or "summary"
+        || element.LocalName is "a" or "area" && element.HasAttribute("href")
+            ? 0
+            : -1;
+
+    // Reflected attributes (HTML §2.6).
+
+    private void Reflect(JsObject p, string name, string? attribute = null)
+    {
+        string key = attribute ?? name.ToLowerInvariant();
+        Getter(
+            p,
+            name,
+            (_, self, _) => ElementThis(self).GetAttributeValue(key) ?? "",
+            (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                SetAttribute(element, key, Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    private void ReflectBoolean(JsObject p, string name, string? attribute = null)
+    {
+        string key = attribute ?? name.ToLowerInvariant();
+        Getter(
+            p,
+            name,
+            (_, self, _) => ElementThis(self).HasAttribute(key),
+            (_, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                SetFlag(element, key, Operations.ToBoolean(Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    private void ReflectNumber(JsObject p, string name, string attribute, Func<HtmlElement, int> fallback) =>
+        Getter(
+            p,
+            name,
+            (_, self, _) =>
+            {
+                HtmlElement element = ElementThis(self);
+                return int.TryParse(element.GetAttributeValue(attribute)?.Trim(), out int number) ? number : fallback(element);
+            },
+            (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                int number = Operations.ToInt32(Operations.ToNumber(realm, Argument(arguments, 0)));
+                SetAttribute(element, attribute, number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return JsValue.Undefined;
+            }
+        );
+
+    internal static void SetAttribute(HtmlElement element, string name, string value)
+    {
+        Heap.Allocate(Heap.HeaderBytes + Heap.StringBytes(name.Length) + Heap.StringBytes(value.Length));
+        element.SetAttribute(name, value);
+    }
+
+    private static void SetFlag(HtmlElement element, string name, bool value)
+    {
+        if (!value)
+            element.RemoveAttribute(name);
+        else if (!element.HasAttribute(name))
+            SetAttribute(element, name, "");
+    }
+
+    private void AddAttributes(JsObject p)
+    {
+        Method(
+            p,
+            "getAttribute",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 1, "getAttribute", "Element");
+                return element.GetAttributeValue(Text(realm, arguments[0])) is { } value ? value : JsValue.Null;
+            }
+        );
+        Method(
+            p,
+            "hasAttribute",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 1, "hasAttribute", "Element");
+                return element.HasAttribute(Text(realm, arguments[0]));
+            }
+        );
+        Method(p, "hasAttributes", 0, static (_, self, _) => ElementThis(self).AttributeCount > 0);
+        Method(
+            p,
+            "getAttributeNames",
+            0,
+            static (realm, self, _) =>
+            {
+                HtmlElement element = ElementThis(self);
+                Heap.Step(element.AttributeCount);
+                var names = new JsArray(realm.ArrayPrototype);
+                foreach (HtmlAttribute attribute in element.Attributes)
+                    names.Append(attribute.Name);
+                return names.AsValue();
+            }
+        );
+        Method(
+            p,
+            "setAttribute",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 2, "setAttribute", "Element");
+                string name = Of(realm).AttributeName(Text(realm, arguments[0]), "setAttribute");
+                SetAttribute(element, name, Text(realm, arguments[1]));
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "removeAttribute",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 1, "removeAttribute", "Element");
+                element.RemoveAttribute(Text(realm, arguments[0]));
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "toggleAttribute",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 1, "toggleAttribute", "Element");
+                string name = Of(realm).AttributeName(Text(realm, arguments[0]), "toggleAttribute");
+                bool value = arguments.Length > 1 ? Operations.ToBoolean(arguments[1]) : !element.HasAttribute(name);
+                SetFlag(element, name, value);
+                return value;
+            }
+        );
+    }
+
+    internal static readonly SearchValues<char> NotInAttributeNames = SearchValues.Create(" \t\n\f\r\0/=>");
+
+    private string AttributeName(string name, string method)
+    {
+        if (name.Length == 0 || name.AsSpan().ContainsAny(NotInAttributeNames))
+            throw Error("InvalidCharacterError", method, "Element", $"'{name}' is not a valid attribute name.");
+        return AsciiLower(name);
+    }
+
+    // Markup.
+
+    private void AddMarkup(JsObject p)
+    {
+        Getter(
+            p,
+            "innerHTML",
+            static (_, self, _) => DomMarkup.Inner(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                JsValue value = Argument(arguments, 0);
+                string markup = value.IsNull ? "" : Text(realm, value);
+                DomBindings dom = Of(realm);
+                HtmlDocumentFragment parsed = dom.Parse(markup, element);
+                ReplaceAll(element.TemplateContent ?? (HtmlNode)element, parsed.FirstChild is null ? null : parsed);
+                return JsValue.Undefined;
+            }
+        );
+        Getter(
+            p,
+            "outerHTML",
+            static (_, self, _) => DomMarkup.Outer(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                string markup = Text(realm, Argument(arguments, 0));
+                DomBindings dom = Of(realm);
+                if (element.ParentNode is not { } parent)
+                    return JsValue.Undefined;
+                if (parent is HtmlDocument)
+                    throw realm.DomException(
+                        "NoModificationAllowedError",
+                        "Failed to set the 'outerHTML' property on 'Element': This element's parent is a Document, which may not be modified."
+                    );
+                HtmlElement context = parent as HtmlElement ?? dom.Document.CreateElement("body");
+                dom.Replace(parent, element, dom.Parse(markup, context), "outerHTML", "Element");
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "insertAdjacentHTML",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 2, "insertAdjacentHTML", "Element");
+                string where = Text(realm, arguments[0]).ToLowerInvariant();
+                string markup = Text(realm, arguments[1]);
+                Of(realm).InsertAdjacent(element, where, markup);
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    private void InsertAdjacent(HtmlElement element, string where, string markup)
+    {
+        const string Method = "insertAdjacentHTML";
+        bool outside = where is "beforebegin" or "afterend";
+        if (!outside && where is not ("afterbegin" or "beforeend"))
+            throw Error(
+                "SyntaxError",
+                Method,
+                "Element",
+                $"The value provided ('{where}') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'."
+            );
+        HtmlNode target = outside ? element.ParentNode! : element.TemplateContent ?? (HtmlNode)element;
+        if (target is null or HtmlDocument)
+            throw Error("NoModificationAllowedError", Method, "Element", "The element has no parent.");
+        HtmlDocumentFragment parsed = Parse(markup, target as HtmlElement ?? element);
+        HtmlNode? before = where switch
+        {
+            "beforebegin" => element,
+            "afterbegin" => target.FirstChild,
+            "afterend" => element.NextSibling,
+            _ => null,
+        };
+        Insert(target, parsed, before, Method, "Element");
+    }
+
+    // Parses markup as an element's children, held to the task's time and memory: the parser stops at as many nodes as
+    // the memory left can hold, since misnested formatting can make far more nodes than the text has tags.
+    private HtmlDocumentFragment Parse(string markup, HtmlElement context)
+    {
+        Heap.Allocate(2L * markup.Length);
+        Heap.Step(markup.Length / 16);
+        TimeSpan left = Realm.Interpreter.TimeLeft;
+        if (left <= TimeSpan.Zero)
+            throw Realm.Interpreter.TimedOut();
+        long nodes = Math.Clamp(Realm.Heap.TaskBytesLeft / ParsedNodeBytes, 1, HtmlParser.DefaultOptions.MaxNodes);
+        using var deadline = left == TimeSpan.MaxValue ? null : new CancellationTokenSource(left);
+        HtmlDocumentFragment fragment;
+        try
+        {
+            fragment = HtmlParser.ParseFragmentInto(
+                markup,
+                context,
+                new HtmlParserOptions { MaxNodes = (int)nodes },
+                deadline?.Token ?? CancellationToken.None
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            throw Realm.Interpreter.TimedOut();
+        }
+        // A parse that used the nodes left to it reached the task's memory; the parser's own caps are reported.
+        if (fragment.LimitsHit.HasFlag(HtmlParseLimits.Nodes) && nodes < HtmlParser.DefaultOptions.MaxNodes)
+            Heap.Allocate(Realm.Heap.TaskBytesLeft + 1);
+        foreach (string message in ReportClassification.Of(fragment.LimitsHit))
+            Page.Report(PageIssueKind.Limit, message);
+        Heap.Allocate(SubtreeSize(fragment));
+        return fragment;
+    }
+
+    // DOMTokenList: classList.
+
+    private void AddTokenList()
+    {
+        JsObject p = _tokenListPrototype = new JsObject(Realm.ObjectPrototype);
+        Interface("DOMTokenList", p, null, null);
+        Getter(p, "length", static (_, self, _) => TokensThis(self).Tokens.Count);
+        Getter(
+            p,
+            "value",
+            static (_, self, _) => TokensThis(self).Element.GetAttributeValue("class") ?? "",
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(TokensThis(self).Element, "class", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "item",
+            1,
+            static (realm, self, arguments) =>
+            {
+                List<string> tokens = TokensThis(self).Tokens;
+                double index = Operations.ToIntegerOrInfinity(Operations.ToNumber(realm, Argument(arguments, 0)));
+                return index >= 0 && index < tokens.Count ? tokens[(int)index] : JsValue.Null;
+            }
+        );
+        Method(
+            p,
+            "contains",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DomTokens list = TokensThis(self);
+                RequireArguments(arguments, 1, "contains", "DOMTokenList");
+                return list.Contains(Text(realm, arguments[0]));
+            }
+        );
+        Method(p, "add", 0, static (realm, self, arguments) => Of(realm).ChangeTokens(self, arguments, add: true));
+        Method(p, "remove", 0, static (realm, self, arguments) => Of(realm).ChangeTokens(self, arguments, add: false));
+        Method(
+            p,
+            "toggle",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DomTokens list = TokensThis(self);
+                RequireArguments(arguments, 1, "toggle", "DOMTokenList");
+                string token = Of(realm).Token(Text(realm, arguments[0]), "toggle");
+                bool has = list.Contains(token);
+                bool wanted = Argument(arguments, 1).IsUndefined ? !has : Operations.ToBoolean(arguments[1]);
+                if (wanted != has)
+                    list.Change(wanted ? tokens => tokens.Add(token) : tokens => tokens.Remove(token));
+                return wanted;
+            }
+        );
+        Method(
+            p,
+            "replace",
+            2,
+            static (realm, self, arguments) =>
+            {
+                DomTokens list = TokensThis(self);
+                RequireArguments(arguments, 2, "replace", "DOMTokenList");
+                string old = Of(realm).Token(Text(realm, arguments[0]), "replace");
+                string token = Of(realm).Token(Text(realm, arguments[1]), "replace");
+                if (!list.Contains(old))
+                    return false;
+                list.Change(tokens =>
+                {
+                    int at = tokens.IndexOf(old);
+                    int other = tokens.IndexOf(token);
+                    tokens[at] = token;
+                    if (other >= 0 && other != at)
+                        tokens.RemoveAt(Math.Max(at, other));
+                });
+                return true;
+            }
+        );
+        Method(p, "toString", 0, static (_, self, _) => TokensThis(self).Element.GetAttributeValue("class") ?? "");
+        p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
+        foreach (string name in new[] { "forEach", "entries", "keys", "values" })
+            p.Add(name, Realm.ArrayPrototype.Get(name), Operation);
+    }
+
+    private DomTokens TokensOf(DomNode wrapper) =>
+        wrapper.ClassList ??= new DomTokens(_tokenListPrototype, (HtmlElement)wrapper.Node);
+
+    private static DomTokens TokensThis(JsValue self) =>
+        self.ObjectOrNull as DomTokens ?? throw JsException.Type("Illegal invocation");
+
+    private JsValue ChangeTokens(JsValue self, ReadOnlySpan<JsValue> arguments, bool add)
+    {
+        DomTokens list = TokensThis(self);
+        var given = new List<string>(arguments.Length);
+        foreach (JsValue argument in arguments)
+            given.Add(Token(Text(Realm, argument), add ? "add" : "remove"));
+        list.Change(tokens =>
+        {
+            foreach (string token in given)
+            {
+                Heap.Step(1 + tokens.Count);
+                if (!add)
+                    tokens.Remove(token);
+                else if (!tokens.Contains(token))
+                    tokens.Add(token);
+            }
+        });
+        return JsValue.Undefined;
+    }
+
+    private string Token(string token, string method)
+    {
+        if (token.Length == 0)
+            throw Error("SyntaxError", method, "DOMTokenList", "The token provided must not be empty.");
+        if (token.IndexOfAny(AsciiWhitespace) >= 0)
+            throw Error(
+                "InvalidCharacterError",
+                method,
+                "DOMTokenList",
+                $"The token provided ('{token}') contains HTML space characters, which are not valid in tokens."
+            );
+        return token;
+    }
+
+    // Geometry, of the layout made when a member is read after a change (CSSOM View).
+
+    private void AddGeometry(JsObject p)
+    {
+        Method(
+            p,
+            "getBoundingClientRect",
+            0,
+            static (realm, self, _) =>
+            {
+                DomBindings dom = Of(realm);
+                LayoutRect box = dom.Page.Layout()?.BorderBox(ElementThis(self)) ?? default;
+                var rect = new JsObject(dom._rectPrototype);
+                foreach (
+                    (string name, float value) in (ReadOnlySpan<(string, float)>)
+                        [
+                            ("x", box.X),
+                            ("y", box.Y),
+                            ("width", box.Width),
+                            ("height", box.Height),
+                            ("top", box.Y),
+                            ("right", box.Right),
+                            ("bottom", box.Bottom),
+                            ("left", box.X),
+                        ]
+                )
+                    rect.Add(name, (double)value, PropertyFlags.Enumerable);
+                return rect.AsValue();
+            }
+        );
+        Number(p, "clientWidth", static (dom, e) => dom.ClientSize(e).Width);
+        Number(p, "clientHeight", static (dom, e) => dom.ClientSize(e).Height);
+        Number(p, "clientLeft", static (dom, e) => dom.BlockBox(e)?.Border.Left ?? 0);
+        Number(p, "clientTop", static (dom, e) => dom.BlockBox(e)?.Border.Top ?? 0);
+        Number(p, "scrollWidth", static (dom, e) => dom.ScrollSize(e).Width);
+        Number(p, "scrollHeight", static (dom, e) => dom.ScrollSize(e).Height);
+
+        p = HtmlElementPrototype;
+        Number(p, "offsetWidth", static (dom, e) => dom.Page.Layout()?.UntransformedBox(e)?.Width ?? 0);
+        Number(p, "offsetHeight", static (dom, e) => dom.Page.Layout()?.UntransformedBox(e)?.Height ?? 0);
+        Number(p, "offsetLeft", static (dom, e) => dom.Offset(e).X);
+        Number(p, "offsetTop", static (dom, e) => dom.Offset(e).Y);
+        Getter(
+            p,
+            "offsetParent",
+            static (realm, self, _) =>
+            {
+                DomBindings dom = Of(realm);
+                HtmlElement element = ElementThis(self);
+                return dom.Page.Layout() is { } layout ? dom.Wrap(OffsetParent(layout, element)) : JsValue.Null;
+            }
+        );
+    }
+
+    // A geometry member that rounds to whole CSS pixels.
+    private void Number(JsObject p, string name, Func<DomBindings, HtmlElement, float> value) =>
+        Getter(p, name, (realm, self, _) => Math.Floor(value(Of(realm), ElementThis(self)) + 0.5));
+
+    private bool IsViewport(HtmlElement element) => ReferenceEquals(element, Document.DocumentElement);
+
+    // An element's box, unless it is inline, whose client and scroll sizes are zero.
+    private LayoutBox? BlockBox(HtmlElement element) =>
+        Page.Layout()?.BoxOf(element) is { Kind: BoxKind.Block or BoxKind.Atomic } box ? box : null;
+
+    private (float Width, float Height) ClientSize(HtmlElement element)
+    {
+        if (IsViewport(element))
+            return Page.Layout() is { } layout ? (layout.ViewportWidth, layout.ViewportHeight) : default;
+        return BlockBox(element) is { } box ? (box.ClientWidth, box.ClientHeight) : default;
+    }
+
+    private (float Width, float Height) ScrollSize(HtmlElement element)
+    {
+        if (Page.Layout() is not { } layout)
+            return default;
+        if (IsViewport(element))
+            return (layout.ScrollWidth, layout.ScrollHeight);
+        return BlockBox(element) is { } box ? layout.ScrollSizeOf(box) : default;
+    }
+
+    // The nearest positioned ancestor, or a table or cell above a static element, or the body; none for a fixed element,
+    // the body itself and an element without a box.
+    private static HtmlElement? OffsetParent(DocumentLayout layout, HtmlElement element)
+    {
+        if (
+            layout.UntransformedBox(element) is null
+            || element.LocalName is "body" or "html"
+            || layout.BoxOf(element)?.Position == "fixed"
+        )
+            return null;
+        bool isStatic = layout.BoxOf(element)?.Position is null or "static";
+        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        {
+            Heap.Step();
+            if (e.LocalName == "body" || layout.BoxOf(e) is { } box && (box.Position != "static" || box.IsTransformed))
+                return e;
+            if (isStatic && e.LocalName is "td" or "th" or "table")
+                return e;
+        }
+        return null;
+    }
+
+    // Where the border box stands from its offset parent's padding box, or from the document's start, with nothing
+    // scrolled between them.
+    private (float X, float Y) Offset(HtmlElement element)
+    {
+        if (Page.Layout() is not { } layout || layout.UntransformedBox(element) is not { } box)
+            return default;
+        HtmlElement? parent = OffsetParent(layout, element);
+        float x = box.X;
+        float y = box.Y;
+        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+        {
+            Heap.Step();
+            if (!IsViewport(e) && layout.ScrollerOf(e) is { } scroller)
+                (x, y) = (x + scroller.ScrollX, y + scroller.ScrollY);
+            if (ReferenceEquals(e, parent))
+                break;
+        }
+        if (parent is null || parent.LocalName == "body" && layout.BoxOf(parent)?.Position is null or "static")
+            return layout.BoxOf(element)?.Position == "fixed" ? (x, y) : (x + layout.ScrollX, y + layout.ScrollY);
+        LayoutRect origin = layout.UntransformedBox(parent) ?? default;
+        BoxEdges border = layout.BoxOf(parent)?.Border ?? default;
+        return (x - origin.X - border.Left, y - origin.Y - border.Top);
+    }
+
+    // Scrolling.
+
+    private void AddScrolling(JsObject p)
+    {
+        ScrollOffset(p, "scrollLeft", static offset => offset.X, static (offset, x) => (x, offset.Y));
+        ScrollOffset(p, "scrollTop", static offset => offset.Y, static (offset, y) => (offset.X, y));
+        Method(p, "scrollTo", 0, static (realm, self, arguments) => Of(realm).ScrollElement(self, arguments, relative: false));
+        Method(p, "scroll", 0, static (realm, self, arguments) => Of(realm).ScrollElement(self, arguments, relative: false));
+        Method(p, "scrollBy", 0, static (realm, self, arguments) => Of(realm).ScrollElement(self, arguments, relative: true));
+        Method(
+            p,
+            "scrollIntoView",
+            0,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                JsValue argument = Argument(arguments, 0);
+                string block = "start";
+                string inline = "nearest";
+                if (argument.ObjectOrNull is { } options)
+                {
+                    block = Alignment(realm, options.Get("block"), block);
+                    inline = Alignment(realm, options.Get("inline"), inline);
+                }
+                else if (!argument.IsUndefined && !Operations.ToBoolean(argument))
+                    block = "end";
+                Of(realm).Page.ScrollIntoView(element, block, inline);
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    private static string Alignment(Realm realm, JsValue value, string fallback)
+    {
+        if (value.IsUndefined)
+            return fallback;
+        string text = Text(realm, value);
+        return text is "start" or "center" or "end" or "nearest"
+            ? text
+            : throw JsException.Type(
+                $"Failed to execute 'scrollIntoView' on 'Element': Failed to read the 'block' property from 'ScrollIntoViewOptions': The provided value '{text}' is not a valid enum value of type ScrollLogicalPosition."
+            );
+    }
+
+    private (float X, float Y) ScrollOf(HtmlElement element)
+    {
+        if (Page.Layout() is not { } layout)
+            return default;
+        if (IsViewport(element))
+            return Page.Scroll;
+        return layout.ScrollerOf(element) is { } box ? (box.ScrollX, box.ScrollY) : default;
+    }
+
+    private void ScrollOffset(
+        JsObject p,
+        string name,
+        Func<(float X, float Y), float> read,
+        Func<(float X, float Y), float, (float X, float Y)> write
+    ) =>
+        Getter(
+            p,
+            name,
+            (realm, self, _) => (double)read(Of(realm).ScrollOf(ElementThis(self))),
+            (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                float value = Coordinate(realm, Argument(arguments, 0));
+                DomBindings dom = Of(realm);
+                (float x, float y) = write(dom.ScrollOf(element), value);
+                dom.Page.ScrollTo(dom.IsViewport(element) ? null : element, x, y);
+                return JsValue.Undefined;
+            }
+        );
+
+    private JsValue ScrollElement(JsValue self, ReadOnlySpan<JsValue> arguments, bool relative)
+    {
+        HtmlElement element = ElementThis(self);
+        (float X, float Y) from = ScrollOf(element);
+        if (ScrollTarget(arguments, from, relative) is { } to)
+            Page.ScrollTo(IsViewport(element) ? null : element, to.X, to.Y);
+        return JsValue.Undefined;
+    }
+}
+
+/// <summary>An element's class list: its tokens read from the attribute, which every change writes back.</summary>
+internal sealed class DomTokens(JsObject prototype, HtmlElement element) : JsObject(prototype)
+{
+    private string? _text;
+    private List<string> _tokens = [];
+
+    public HtmlElement Element => element;
+
+    // The attribute's distinct words, in order.
+    public List<string> Tokens
+    {
+        get
+        {
+            string text = element.GetAttributeValue("class") ?? "";
+            if (ReferenceEquals(text, _text))
+                return _tokens;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            _tokens = [.. DomBindings.Words(text).Where(seen.Add)];
+            _text = text;
+            return _tokens;
+        }
+    }
+
+    public bool Contains(string token)
+    {
+        List<string> tokens = Tokens;
+        Heap.Step(tokens.Count);
+        return tokens.Contains(token);
+    }
+
+    // DOM §7.1, the update steps: an absent attribute stays absent while no token is there.
+    public void Change(Action<List<string>> change)
+    {
+        List<string> tokens = [.. Tokens];
+        Heap.Allocate((long)tokens.Count * IntPtr.Size);
+        change(tokens);
+        if (tokens.Count == 0 && !element.HasAttribute("class"))
+            return;
+        DomBindings.SetAttribute(element, "class", string.Join(' ', tokens));
+    }
+
+    public override bool MayHaveIndices => true;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Add(_tokens.Count * Heap.StringBytes(8) + 2L * (_text?.Length ?? 0));
+        DomBindings.TraceTree(tracer, element);
+    }
+
+    public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
+    {
+        if (key.TryGetIndex(out uint index) && index < Tokens.Count)
+        {
+            descriptor = PropertyDescriptor.Data(_tokens[(int)index], PropertyFlags.Enumerable | PropertyFlags.Configurable);
+            return true;
+        }
+        return base.TryGetOwnProperty(key, out descriptor);
+    }
+
+    public override bool DefineOwnProperty(in PropertyKey key, in PropertyDescriptor descriptor) =>
+        !key.TryGetIndex(out _) && base.DefineOwnProperty(key, descriptor);
+
+    public override void CollectOwnKeys(List<PropertyKey> keys) =>
+        OrderKeys(keys, Enumerable.Range(0, Tokens.Count).Select(i => (uint)i), null);
+}
+
+/// <summary>An element's <c>data-*</c> attributes as properties: <c>dataset.fullName</c> is <c>data-full-name</c>.</summary>
+internal sealed class DomDataset(JsObject prototype, DomBindings dom, HtmlElement element) : JsObject(prototype)
+{
+    private const string Prefix = "data-";
+
+    private static string AttributeOf(string name)
+    {
+        Heap.Allocate(Heap.StringBytes(2L * name.Length + Prefix.Length));
+        var text = new System.Text.StringBuilder(Prefix, name.Length + 16);
+        foreach (char c in name)
+            if (c is >= 'A' and <= 'Z')
+                text.Append('-').Append((char)(c + 32));
+            else
+                text.Append(c);
+        return text.ToString();
+    }
+
+    // The property name of an attribute, or null for one that is no data-* attribute.
+    private static string? NameOf(string attribute)
+    {
+        if (!attribute.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var text = new System.Text.StringBuilder();
+        for (int i = Prefix.Length; i < attribute.Length; i++)
+            if (attribute[i] == '-' && i + 1 < attribute.Length && attribute[i + 1] is >= 'a' and <= 'z')
+                text.Append((char)(attribute[++i] - 32));
+            else
+                text.Append(attribute[i]);
+        return text.ToString();
+    }
+
+    // -a in a name is no property: its attribute would read back as A.
+    private static bool HasDashedLetter(string name)
+    {
+        for (int i = 0; i + 1 < name.Length; i++)
+            if (name[i] == '-' && name[i + 1] is >= 'a' and <= 'z')
+                return true;
+        return false;
+    }
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        DomBindings.TraceTree(tracer, element);
+    }
+
+    public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
+    {
+        if (!key.IsSymbol && !HasDashedLetter(key.Name) && element.GetAttributeValue(AttributeOf(key.Name)) is { } value)
+        {
+            descriptor = PropertyDescriptor.Data(value);
+            return true;
+        }
+        return base.TryGetOwnProperty(key, out descriptor);
+    }
+
+    public override bool DefineOwnProperty(in PropertyKey key, in PropertyDescriptor descriptor)
+    {
+        if (key.IsSymbol)
+            return base.DefineOwnProperty(key, descriptor);
+        string name = key.Name;
+        string value = DomBindings.Text(dom.Realm, descriptor.Value);
+        if (HasDashedLetter(name))
+            throw dom.Realm.DomException(
+                "SyntaxError",
+                $"Failed to set a named property '{name}' on 'DOMStringMap': '{name}' is not a valid property name."
+            );
+        if (name.AsSpan().ContainsAny(DomBindings.NotInAttributeNames))
+            throw dom.Realm.DomException(
+                "InvalidCharacterError",
+                $"Failed to set a named property '{name}' on 'DOMStringMap': '{AttributeOf(name)}' is not a valid attribute name."
+            );
+        DomBindings.SetAttribute(element, AttributeOf(name), value);
+        return true;
+    }
+
+    public override bool Delete(in PropertyKey key)
+    {
+        if (key.IsSymbol || HasDashedLetter(key.Name))
+            return base.Delete(key);
+        element.RemoveAttribute(AttributeOf(key.Name));
+        return true;
+    }
+
+    public override bool MayHaveIndices => true;
+
+    public override void CollectOwnKeys(List<PropertyKey> keys)
+    {
+        Heap.Step(element.AttributeCount);
+        base.CollectOwnKeys(keys);
+        foreach (HtmlAttribute attribute in element.Attributes)
+            if (NameOf(attribute.Name) is { } name)
+                keys.Add(name);
+    }
+}

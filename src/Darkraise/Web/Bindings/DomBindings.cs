@@ -1,3 +1,5 @@
+using Darkraise.Css;
+using Darkraise.Layout;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
@@ -13,8 +15,10 @@ internal sealed partial class DomBindings
     private const PropertyFlags Attribute = PropertyFlags.Enumerable | PropertyFlags.Configurable;
     private const PropertyFlags Operation = PropertyFlags.Default;
 
-    // A node's estimated size, counted when a script makes one and when the live heap is measured.
+    // A node's estimated size, counted when a script makes one and when the live heap is measured; an element holds a
+    // table of its attributes and its two names besides.
     private const int NodeBytes = 96;
+    private const int ElementBytes = 128;
 
     private readonly Mutations _mutations;
 
@@ -24,7 +28,7 @@ internal sealed partial class DomBindings
         Realm = engine.Realm;
         Document = document;
         Page = page;
-        _mutations = new Mutations(document.MutationObserver);
+        _mutations = new Mutations(this, document.MutationObserver);
         document.MutationObserver = _mutations;
         Realm.Host = this;
         Realm.TraceHost = Trace;
@@ -81,9 +85,13 @@ internal sealed partial class DomBindings
         AddChildNode(CharacterDataPrototype);
         AddChildNode(DocumentTypePrototype);
         AddLists();
+        AddElementMembers();
+        AddElementTypes();
         AddDocument();
         DocumentValue = Wrap(document);
         AddWindow();
+        AddServices();
+        AddHandlers();
     }
 
     public ScriptEngine Engine { get; }
@@ -142,7 +150,7 @@ internal sealed partial class DomBindings
     private JsObject PrototypeOf(HtmlNode node) =>
         node switch
         {
-            HtmlElement => HtmlElementPrototype,
+            HtmlElement element => _elementPrototypes.GetValueOrDefault(element.LocalName, HtmlElementPrototype),
             HtmlTextNode => TextPrototype,
             HtmlComment => CommentPrototype,
             HtmlDocument => HtmlDocumentPrototype,
@@ -187,7 +195,7 @@ internal sealed partial class DomBindings
         switch (node)
         {
             case HtmlElement element:
-                bytes += Heap.StringBytes(element.TagName.Length);
+                bytes += ElementBytes + 2 * Heap.StringBytes(element.TagName.Length);
                 foreach (HtmlAttribute attribute in element.Attributes)
                     bytes +=
                         Heap.HeaderBytes + Heap.StringBytes(attribute.Name.Length) + Heap.StringBytes(attribute.Value.Length);
@@ -214,7 +222,16 @@ internal sealed partial class DomBindings
                 throw JsException.Type(
                     $"Failed to construct '{name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
                 ),
-            construct ?? ((_, _, _) => throw JsException.Type("Illegal constructor"))
+            construct
+                ?? (
+                    (_, _, _) =>
+                        throw JsException.Type(
+                            name.StartsWith("HTML", StringComparison.Ordinal)
+                            && name.EndsWith("Element", StringComparison.Ordinal)
+                                ? $"Failed to construct '{name}': Illegal constructor"
+                                : "Illegal constructor"
+                        )
+                )
         );
         constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
         prototype.Add("constructor", constructor.AsValue(), PropertyFlags.Hidden);
@@ -282,13 +299,13 @@ internal sealed partial class DomBindings
     private void Getter(JsObject target, string name, NativeCall get, NativeCall? set = null) =>
         target.AddAccessor(
             name,
-            new NativeFunction(Realm, $"get {name}", 0, get),
-            set is null ? null : new NativeFunction(Realm, $"set {name}", 1, set),
+            new NativeFunction(Realm, $"get {name}", 0, Branded(target, get)),
+            set is null ? null : new NativeFunction(Realm, $"set {name}", 1, Branded(target, set)),
             Attribute
         );
 
     private void Method(JsObject target, string name, int length, NativeCall call) =>
-        target.Add(name, new NativeFunction(Realm, name, length, call).AsValue(), Operation);
+        target.Add(name, new NativeFunction(Realm, name, length, Branded(target, call)).AsValue(), Operation);
 
     internal static JsValue Argument(ReadOnlySpan<JsValue> arguments, int index) =>
         index < arguments.Length ? arguments[index] : JsValue.Undefined;
@@ -313,6 +330,9 @@ internal sealed partial class DomBindings
 
     internal static HtmlElement ElementThis(JsValue self) =>
         (self.ObjectOrNull as DomNode)?.Node as HtmlElement ?? throw JsException.Type("Illegal invocation");
+
+    private static DomNode ElementWrapper(JsValue self) =>
+        self.ObjectOrNull is DomNode { Node: HtmlElement } node ? node : throw JsException.Type("Illegal invocation");
 
     private static HtmlNode CharacterDataThis(JsValue self) =>
         (self.ObjectOrNull as DomNode)?.Node is { } node and (HtmlTextNode or HtmlComment)
@@ -350,8 +370,9 @@ internal sealed partial class DomBindings
         Realm.DomException(name, $"Failed to execute '{method}' on '{type}': {message}");
 
     // Counts the document's mutations for the live collections, and passes each on, then counts the steps of what the
-    // style engine did: it walks up to the root, and through a child put in or taken out.
-    private sealed class Mutations(IHtmlMutationObserver? next) : IHtmlMutationObserver
+    // style engine did: it walks up to the root, and through a child put in or taken out. The page learns which
+    // element's markup changed.
+    private sealed class Mutations(DomBindings dom, IHtmlMutationObserver? next) : IHtmlMutationObserver
     {
         public long Version;
 
@@ -359,6 +380,7 @@ internal sealed partial class DomBindings
         {
             Version++;
             next?.ChildInserted(parent, child);
+            Changed(parent, null);
             Charge(parent, child);
         }
 
@@ -366,6 +388,8 @@ internal sealed partial class DomBindings
         {
             Version++;
             next?.ChildRemoved(parent, child);
+            dom.Page.ElementRemoved();
+            Changed(parent, null);
             Charge(parent, child);
         }
 
@@ -373,6 +397,9 @@ internal sealed partial class DomBindings
         {
             Version++;
             next?.AttributeChanged(element, name, oldValue);
+            Changed(element, name);
+            if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
+                dom.HandlerAttributeChanged(element, name);
             Charge(element, null);
         }
 
@@ -380,7 +407,14 @@ internal sealed partial class DomBindings
         {
             Version++;
             next?.CharacterDataChanged(node);
+            Changed(node.ParentNode, null);
             Charge(node, null);
+        }
+
+        private void Changed(HtmlNode? node, string? attribute)
+        {
+            if (node is HtmlElement element)
+                dom.Page.MarkupChanged(element, attribute);
         }
 
         private static void Charge(HtmlNode from, HtmlNode? child)
@@ -406,37 +440,114 @@ internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom
 
     public EventListeners? Listeners { get; set; }
 
+    // A select's options or a form's controls.
+    public DomList? Options { get; set; }
+
+    public DomTokens? ClassList { get; set; }
+
+    public DomDataset? Dataset { get; set; }
+
+    public DomStyle? Style { get; set; }
+
+    // The state of the form field this element is, once a script asked for it.
+    public FormFieldState? Field { get; set; }
+
+    // A dialog's: what it was closed with, and whether showModal opened it.
+    public string ReturnValue { get; set; } = "";
+
+    public bool IsModal { get; set; }
+
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
         tracer.Visit(ChildNodes);
         tracer.Visit(Children);
+        tracer.Visit(Options);
+        tracer.Visit(ClassList);
+        tracer.Visit(Dataset);
+        tracer.Visit(Style);
+        if (Field is { IsStale: false } field)
+            tracer.VisitReference(field.Value);
+        tracer.VisitReference(ReturnValue);
         Listeners?.Trace(tracer);
         DomBindings.TraceTree(tracer, Node);
     }
 }
 
-/// <summary>What a page gives its scripts: its clock, viewport, scrolling, focus, address and report.</summary>
+/// <summary>
+/// What a page gives its scripts: its clock, viewport, styles and layout, scrolling, focus and fields, its address and
+/// storage, what the host does for it, and its report.
+/// </summary>
 internal interface IScriptPage
 {
     TimeSpan Now { get; }
 
-    Darkraise.Css.CssMedia Media { get; }
+    CssMedia Media { get; }
 
     double DevicePixelRatio { get; }
 
+    // False once the page shows another document or none, as after a host took it away while a script asked to leave it.
+    bool IsShown { get; }
+
+    StyleEngine Styles { get; }
+
+    // The document's layout, made first when the document changed; null when the page shows another document.
+    DocumentLayout? Layout();
+
     (float X, float Y) Scroll { get; }
 
-    // Lays the page out first when it changed.
-    void ScrollTo(float x, float y);
+    // Scrolls the page (null) or a scroll container, clamped.
+    void ScrollTo(HtmlElement? element, float x, float y);
+
+    // Block and inline: start, center, end or nearest.
+    void ScrollIntoView(HtmlElement element, string block, string inline);
 
     HtmlElement? FocusedElement { get; }
+
+    void Focus(HtmlElement? element, bool scroll);
+
+    // The selected text of the focused field, else of the page.
+    string SelectedText { get; }
+
+    // What a click on the element does, without the user's activation.
+    void Click(HtmlElement element);
+
+    // A form field's state, or null for any other element.
+    FormFieldState? FieldOf(HtmlElement element);
+
+    // A script changed a field's state.
+    void FieldSet(FormFieldState field);
+
+    void SetChecked(FormFieldState field, bool value);
+
+    // A script changed an element's attribute or, with none named, its content.
+    void MarkupChanged(HtmlElement element, string? attribute);
+
+    // An element left the document, and what the user was doing with it ends.
+    void ElementRemoved();
+
+    WebImageStore Images { get; }
+
+    StorageArea Storage { get; }
+
+    // The user clicked or pressed a key in the last seconds.
+    bool HasActivation { get; }
+
+    // Refused, and reported, when it leaves the page without activation.
+    void Navigate(string href);
+
+    bool CopyText(string text);
+
+    void Alert(string message);
 
     // The page's address: a file URL, or about:blank for markup loaded without a file.
     string Address { get; }
 
+    // Where errors of the element's handler attributes stand.
+    object OriginOf(HtmlElement element);
+
     void Report(PageIssueKind kind, string message);
 
     // A script, timer, frame or job ended with an error.
-    void Failed(Darkraise.Scripting.ScriptError error);
+    void Failed(ScriptError error);
 }

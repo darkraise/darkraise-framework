@@ -394,12 +394,11 @@ public class HtmlElement : HtmlNode
 
         if (deep)
         {
-            CopyTemplateContentTo(clone);
-
-            // Iterative deep clone to avoid stack overflow on deeply nested trees.
+            // Iterative deep clone to avoid stack overflow on deeply nested trees, template contents included.
             // Each stack frame tracks: (sourceParent, cloneParent, nextSourceChild).
             var stack = new Stack<(HtmlNode source, HtmlNode cloneParent, HtmlNode? nextChild)>();
             stack.Push((this, clone, _firstChild));
+            PushTemplateContent(this, clone);
 
             while (stack.Count > 0)
             {
@@ -416,7 +415,7 @@ public class HtmlElement : HtmlNode
                 };
                 if (nextChild is HtmlElement sourceElement)
                 {
-                    sourceElement.CopyTemplateContentTo((HtmlElement)childClone);
+                    PushTemplateContent(sourceElement, (HtmlElement)childClone);
                 }
 
                 cloneParent.AppendChild(childClone);
@@ -429,17 +428,15 @@ public class HtmlElement : HtmlNode
                 if (nextChild._firstChild is not null)
                     stack.Push((nextChild, childClone, nextChild._firstChild));
             }
+
+            void PushTemplateContent(HtmlElement source, HtmlElement copy)
+            {
+                if (source._templateContent?.FirstChild is { } first)
+                    stack.Push((source._templateContent, copy.TemplateContent!, first));
+            }
         }
 
         return clone;
-    }
-
-    private void CopyTemplateContentTo(HtmlElement clone)
-    {
-        if (_templateContent?.FirstChild is not null)
-        {
-            clone.TemplateContent!.AppendChild(_templateContent.Clone(deep: true));
-        }
     }
 
     private HtmlElement CloneShallow()

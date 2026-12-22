@@ -1,0 +1,173 @@
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Bindings;
+
+// D11: leaving the page and writing the clipboard need a click or a key press of the user in the last five seconds.
+[Trait("Category", "Webview")]
+public sealed class ActivationTests
+{
+    private const string Body =
+        "<a id=away href='other.html'>away</a><a id=here href='#end'>here</a><button id=b>b</button><div style='height:3000px'></div><p id=end>end</p>";
+
+    private static (Scripted.Page Page, List<string> Left) Open()
+    {
+        Scripted.Page page = Scripted.Open(Body);
+        var left = new List<string>();
+        page.View.NavigationRequested += (_, e) => left.Add(e.Href);
+        return (page, left);
+    }
+
+    [Theory]
+    [InlineData("location.href = 'other.html'")]
+    [InlineData("location = 'other.html'")]
+    [InlineData("window.location = 'https://example.com/'")]
+    [InlineData("location.assign('other.html')")]
+    [InlineData("location.replace('other.html')")]
+    [InlineData("location.reload()")]
+    [InlineData("document.getElementById('away').click()")]
+    [InlineData("location.href = 'other.html#end'")]
+    public void Leaving_the_page_needs_the_user(string source)
+    {
+        (Scripted.Page page, List<string> left) = Open();
+        using (page)
+        {
+            page.Eval(source);
+            Assert.Empty(left);
+            Assert.Contains(
+                page.ScriptIssues,
+                item => item.Message.EndsWith("was refused: no click or key press led to it.", StringComparison.Ordinal)
+            );
+            Assert.True(
+                page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, 700, 500, WebPointerButton.Primary))
+            );
+            page.Eval(source);
+            Assert.Single(left);
+        }
+    }
+
+    [Theory]
+    [InlineData("location.hash = 'end'")]
+    [InlineData("location.href = '#end'")]
+    [InlineData("document.getElementById('here').click()")]
+    public void A_fragment_of_the_page_needs_no_activation(string source)
+    {
+        (Scripted.Page page, List<string> left) = Open();
+        using (page)
+        {
+            page.Eval(source);
+            page.View.Update();
+            Assert.Equal("#end true", page.Eval("[location.hash, scrollY > 2000].join(' ')"));
+            Assert.Empty(left);
+            Assert.Empty(page.ScriptIssues);
+        }
+    }
+
+    [Fact]
+    public void The_users_own_click_on_a_fragment_link_sets_the_hash()
+    {
+        (Scripted.Page page, _) = Open();
+        using (page)
+        {
+            page.View.FocusElement("#here");
+            page.View.DispatchKey(new WebKeyEvent("Enter"));
+            Assert.Equal("#end", page.Eval("location.hash"));
+        }
+    }
+
+    private const string Copy =
+        "var said; navigator.clipboard.writeText('text').then(() => said = 'written', e => said = e.name + ' ' + e.code);";
+
+    private static string Written(Scripted.Page page)
+    {
+        page.Eval(Copy.Replace("var said; ", "(said = '', ", StringComparison.Ordinal).TrimEnd(';') + ")");
+        page.View.Dom!.Engine.RunMicrotasks();
+        return page.Eval("said");
+    }
+
+    public static TheoryData<WebKeyEvent, bool> Keys =>
+        new()
+        {
+            { new WebKeyEvent("a"), true },
+            { new WebKeyEvent("Enter"), true },
+            { new WebKeyEvent("Escape"), false },
+            { new WebKeyEvent("Shift", WebModifiers.Shift), false },
+            { new WebKeyEvent("Control", WebModifiers.Control), false },
+        };
+
+    [Theory]
+    [MemberData(nameof(Keys))]
+    public void Keys_grant_activation_but_escape_and_modifiers(WebKeyEvent key, bool granted)
+    {
+        using Scripted.Page page = Scripted.Open(Body, "var said;");
+        page.View.DispatchKey(key);
+        Assert.Equal(granted ? "written" : "NotAllowedError 0", Written(page));
+        Assert.Equal(granted ? "text" : null, page.Host.ClipboardText);
+    }
+
+    [Theory]
+    [InlineData(WebPointerAction.Down, true)]
+    [InlineData(WebPointerAction.Up, true)]
+    [InlineData(WebPointerAction.Move, false)]
+    [InlineData(WebPointerAction.Wheel, false)]
+    [InlineData(WebPointerAction.Leave, false)]
+    public void Buttons_grant_activation_and_moves_do_not(WebPointerAction action, bool granted)
+    {
+        using Scripted.Page page = Scripted.Open(Body, "var said;");
+        page.View.DispatchPointer(new WebPointerEvent(action, 5, 5) { DeltaY = 10 });
+        Assert.Equal(granted ? "written" : "NotAllowedError 0", Written(page));
+    }
+
+    [Fact]
+    public void Activation_ends_after_five_seconds_and_with_the_page()
+    {
+        using Scripted.Page page = Scripted.Open(Body, "var said;");
+        page.View.DispatchKey(new WebKeyEvent("a"));
+        page.Host.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal("written", Written(page));
+        page.Host.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal("NotAllowedError 0", Written(page));
+
+        page.View.DispatchKey(new WebKeyEvent("a"));
+        page.View.LoadHtml("<script>var said;</script>", AppContext.BaseDirectory);
+        page.Host.RunUntilIdle();
+        Assert.Equal("NotAllowedError 0", Written(page));
+    }
+
+    [Fact]
+    public void Exec_command_copies_the_fields_selection()
+    {
+        using Scripted.Page page = Scripted.Open("<input id=i value='some text'>", "var i = document.getElementById('i');");
+        Assert.Equal("false", page.Eval("(i.focus(), i.setSelectionRange(5, 9), document.execCommand('copy'))"));
+        page.View.DispatchKey(new WebKeyEvent("Shift"));
+        page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, 700, 500));
+        Assert.Equal("true", page.Eval("(i.focus(), i.setSelectionRange(5, 9), document.execCommand('copy'))"));
+        Assert.Equal("text", page.Host.ClipboardText);
+    }
+
+    // The rest of the script then runs on a page that is gone.
+    [Fact]
+    public void A_host_may_take_the_page_away_while_a_script_leaves_it()
+    {
+        Scripted.Page page = Scripted.Open(Body, "var b = document.getElementById('b');");
+        var engine = page.View.Dom!.Engine;
+        page.View.NavigationRequested += (_, _) => page.View.Dispose();
+        page.View.DispatchKey(new WebKeyEvent("a"));
+        var result = engine.Evaluate(
+            "location.href = 'other.html'; b.focus(); b.click(); b.scrollIntoView(); b.style.color = 'red'; localStorage.a = 1; "
+                + "alert(1); scrollTo(0, 9); location.hash = 'x'; new Image().src = 'a.png'; "
+                + "[getComputedStyle(b).color, b.offsetWidth, b.matches(':focus'), document.execCommand('copy')].join('|')"
+        );
+        Assert.Null(result.Error);
+        Assert.Equal("|0|false|false", result.Value.ToString());
+        Assert.Empty(page.Host.Alerts);
+    }
+
+    [Fact]
+    public void Alert_reaches_the_host()
+    {
+        using Scripted.Page page = Scripted.Open("");
+        page.Eval("[alert('hi'), alert(), alert(null), alert('x'.repeat(10000))]");
+        Assert.Equal(["hi", "", "null"], page.Host.Alerts.Take(3));
+        Assert.Equal(4097, page.Host.Alerts[3].Length);
+    }
+}

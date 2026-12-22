@@ -31,7 +31,19 @@ public sealed class FormFieldState
     /// Gets the value: a text field's or text area's text, a range's number, a select's chosen option's value; for a
     /// checkbox or radio button its <c>value</c> attribute, or <c>on</c>.
     /// </summary>
-    public string Value { get; internal set; } = "";
+    public string Value
+    {
+        get
+        {
+            ReadStale();
+            return _value;
+        }
+        internal set
+        {
+            ReadStale();
+            _value = value;
+        }
+    }
 
     /// <summary>Gets where a text field's selection starts, in UTF-16 units; equal to the end for a caret.</summary>
     public int SelectionStart { get; internal set; }
@@ -43,10 +55,29 @@ public sealed class FormFieldState
     public bool IsChecked { get; internal set; }
 
     /// <summary>Gets a select's chosen option's index among <see cref="Options"/>, or -1 for none.</summary>
-    public int SelectedIndex { get; internal set; } = -1;
+    public int SelectedIndex
+    {
+        get
+        {
+            ReadStale();
+            return _selectedIndex;
+        }
+        internal set
+        {
+            ReadStale();
+            _selectedIndex = value;
+        }
+    }
 
     /// <summary>Gets a select's options' labels, in order (those inside an <c>optgroup</c> included).</summary>
-    public IReadOnlyList<string> Options { get; private set; } = [];
+    public IReadOnlyList<string> Options
+    {
+        get
+        {
+            ReadStale();
+            return _options;
+        }
+    }
 
     /// <summary>Gets a text field's placeholder, or null.</summary>
     public string? Placeholder => Element.GetAttributeValue("placeholder");
@@ -67,10 +98,39 @@ public sealed class FormFieldState
     internal bool IsCheckable => Kind is FormFieldKind.CheckBox or FormFieldKind.Radio;
 
     // A select's option elements, in the order of Options.
-    internal IReadOnlyList<HtmlElement> OptionElements { get; private set; } = [];
+    internal IReadOnlyList<HtmlElement> OptionElements
+    {
+        get
+        {
+            ReadStale();
+            return _optionElements;
+        }
+    }
 
     // What a list box shows of its options; null for any other field.
-    internal FieldOptions? List { get; private set; }
+    internal FieldOptions? List
+    {
+        get
+        {
+            ReadStale();
+            return _list;
+        }
+    }
+
+    // The user or a script changed the value or the choice, or the checkedness: the markup's no longer shows (HTML's
+    // dirty flags).
+    internal bool IsDirty { get; set; }
+
+    internal bool IsCheckedDirty { get; set; }
+
+    // A select's options changed in the markup: they are read again when next asked for, however many changes came.
+    internal bool IsStale { get; private set; }
+
+    private string _value = "";
+    private int _selectedIndex = -1;
+    private IReadOnlyList<string> _options = [];
+    private List<HtmlElement> _optionElements = [];
+    private FieldOptions? _list;
 
     // The value when the field took focus (or last fired change): change fires when it differs.
     internal string CommittedValue { get; set; } = "";
@@ -105,9 +165,7 @@ public sealed class FormFieldState
         switch (fieldKind)
         {
             case FormFieldKind.TextArea:
-                // The parser leaves a newline that starts the content; the standard drops it.
-                string text = element.InnerText;
-                field.Value = text.StartsWith('\n') ? text[1..] : text;
+                field.Value = AreaText(element);
                 break;
             case FormFieldKind.Select or FormFieldKind.ListBox:
                 field.ReadOptions();
@@ -128,6 +186,89 @@ public sealed class FormFieldState
         return field;
     }
 
+    // The field's markup changed: an attribute of its own, or its content (null) or an option's.
+    internal void MarkupChanged(string? attribute)
+    {
+        switch (Kind)
+        {
+            case FormFieldKind.Select or FormFieldKind.ListBox:
+                IsStale = true;
+                return;
+            case FormFieldKind.CheckBox or FormFieldKind.Radio:
+                if (attribute == "value")
+                    Value = Element.GetAttributeValue("value") ?? "on";
+                else if (attribute == "checked" && !IsCheckedDirty)
+                    IsChecked = FormStates.IsChecked(Element, SelectorContext.None);
+                return;
+            case FormFieldKind.Range when attribute is "min" or "max" or "step" or "value":
+                double value = RangeValue;
+                ReadRange();
+                if (IsDirty)
+                    Value = Format(Snap(value));
+                return;
+            case FormFieldKind.TextArea when attribute is null && !IsDirty:
+                SetText(AreaText(Element));
+                return;
+            case FormFieldKind.TextField or FormFieldKind.Color when attribute == "value" && !IsDirty:
+                SetText(StripNewlines(Element.GetAttributeValue("value") ?? ""));
+                return;
+        }
+    }
+
+    // A value set by the markup or a script: the caret goes to its end, and it is what `change` compares with.
+    internal void SetText(string value)
+    {
+        if (value != Value)
+        {
+            Value = value;
+            SelectionStart = SelectionEnd = value.Length;
+        }
+        CommittedValue = value;
+    }
+
+    // The state the markup gives, as a form's reset does.
+    internal void Reset()
+    {
+        IsDirty = IsCheckedDirty = false;
+        switch (Kind)
+        {
+            case FormFieldKind.Select or FormFieldKind.ListBox:
+                IsStale = true;
+                break;
+            case FormFieldKind.CheckBox or FormFieldKind.Radio:
+                MarkupChanged("checked");
+                break;
+            case FormFieldKind.TextArea:
+                MarkupChanged(null);
+                break;
+            default:
+                MarkupChanged("value");
+                break;
+        }
+    }
+
+    private void ReadStale()
+    {
+        if (!IsStale)
+            return;
+        IsStale = false;
+        HtmlElement? chosen = IsDirty && _selectedIndex >= 0 ? _optionElements[_selectedIndex] : null;
+        bool none = IsDirty && chosen is null;
+        ReadOptions();
+        int at = chosen is null ? -1 : _optionElements.IndexOf(chosen);
+        if (at < 0 && !none)
+            return;
+        _selectedIndex = at;
+        _value = at >= 0 ? OptionValue(_optionElements[at]) : "";
+    }
+
+    // The parser leaves a newline that starts the content; the standard drops it.
+    private static string AreaText(HtmlElement element)
+    {
+        string text = element.InnerText;
+        return text.StartsWith('\n') ? text[1..] : text;
+    }
+
     private static bool IsHidden(HtmlElement element) =>
         element.GetAttributeValue("type")?.Equals("hidden", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -145,12 +286,12 @@ public sealed class FormFieldState
             else if (child.LocalName == "optgroup")
                 options.AddRange(child.Children.Where(option => option.LocalName == "option"));
         }
-        OptionElements = options;
-        Options = [.. options.Select(Label)];
-        SelectedIndex = options.FindIndex(option => FormStates.IsChecked(option, SelectorContext.None));
-        Value = SelectedIndex >= 0 ? OptionValue(options[SelectedIndex]) : "";
+        _optionElements = options;
+        _options = [.. options.Select(Label)];
+        _selectedIndex = FormStates.SelectedByMarkup(Element, options);
+        _value = _selectedIndex >= 0 ? OptionValue(options[_selectedIndex]) : "";
         if (Kind == FormFieldKind.ListBox)
-            List = new FieldOptions(Options, [.. options.Select(FormStates.IsDisabled)]);
+            _list = new FieldOptions(_options, [.. options.Select(FormStates.IsDisabled)]);
     }
 
     private static string Label(HtmlElement option) =>

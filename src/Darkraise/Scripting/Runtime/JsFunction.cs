@@ -60,6 +60,8 @@ internal sealed class ScriptFunction : JsFunction
         base.Trace(tracer);
         tracer.Visit(Environment);
         tracer.Visit(HomeObject);
+        foreach (JsObject scope in Template.Source.Scope ?? [])
+            tracer.Visit(scope);
     }
 
     public override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments) =>

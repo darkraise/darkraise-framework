@@ -6,6 +6,7 @@ using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
@@ -63,6 +64,8 @@ public sealed partial class WebPage : IDisposable
     internal DocumentLayout? Layout => _layout;
 
     internal DisplayList? Frame => _frame;
+
+    internal int RuntimeIssueCount => _current?.Runtime.Items.Count ?? 0;
 
     /// <summary>Creates a page owned by the calling thread.</summary>
     /// <param name="options">How the page measures text, reads files and what it is shown in.</param>
@@ -454,7 +457,17 @@ public sealed partial class WebPage : IDisposable
             HtmlSourcePosition location = element.SourcePosition;
             foreach (HtmlAttribute attribute in element.Attributes)
                 if (attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) && attribute.Name.Length > 2)
-                    load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.HandlerNotRun);
+                {
+                    if (DomBindings.IsHandler(attribute.Name.ToLowerInvariant()))
+                        load.HasHandlers = true;
+                    else
+                        load.Add(
+                            location,
+                            PageIssueSeverity.NotShown,
+                            PageIssueKind.Script,
+                            ReportClassification.HandlerNotRun(attribute.Name)
+                        );
+                }
             string name = element.LocalName;
             if (name == "script")
             {
@@ -634,6 +647,12 @@ public sealed partial class WebPage : IDisposable
         internal List<PageScript> Scripts { get; } = [];
 
         internal PageScripting? Scripting { get; set; }
+
+        // The storage of markup loaded without a file.
+        internal StorageArea? Storage { get; set; }
+
+        // An element has a handler attribute, so the page needs its engine even without a script element.
+        internal bool HasHandlers { get; set; }
 
         // What the scripts ran into: errors, limits, code that does not run.
         internal RuntimeIssues Runtime { get; } = new();

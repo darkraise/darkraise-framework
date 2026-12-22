@@ -231,7 +231,7 @@ public sealed class PageReportTests
     public void Markup_locations_have_no_file_name()
     {
         using var page = WebPage.Create(WebPages.Options(), new ManualWebHost());
-        page.LoadHtml("<p onclick=x()>A</p>", Path.GetTempPath());
+        page.LoadHtml("<p ondragstart=x()>A</p>", Path.GetTempPath());
 
         PageReportItem item = Assert.Single(page.Report.Items);
         Assert.Equal("1:1", item.Location);

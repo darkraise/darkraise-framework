@@ -1,0 +1,162 @@
+using System.Text;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Web.Bindings;
+
+// The HTML standard's fragment serialization (§13.3), as innerHTML and outerHTML read it: the writer of
+// Darkraise.Text.Html refuses raw text that holds its own end tag, which a script can make and browsers write. Each node
+// is a step of the task, and the text counts against its memory as it grows.
+internal static class DomMarkup
+{
+    internal static string Inner(HtmlNode node) => Write(node, own: false);
+
+    internal static string Outer(HtmlNode node) => Write(node, own: true);
+
+    private static string Write(HtmlNode root, bool own)
+    {
+        var text = new Builder();
+        if (own)
+        {
+            Open(text, root);
+            if (root is HtmlElement { LocalName: var name } && IsVoid(name))
+                return text.ToString();
+        }
+        // Walked by hand, not by recursion: a script can nest nodes to any depth.
+        var parents = new Stack<HtmlNode>();
+        HtmlNode? next = FirstChild(root);
+        while (true)
+        {
+            if (next is null)
+            {
+                if (!parents.TryPop(out HtmlNode? parent))
+                    break;
+                Close(text, parent);
+                next = parent.NextSibling;
+                continue;
+            }
+            Heap.Step();
+            Open(text, next);
+            if (next is HtmlElement element && !IsVoid(element.LocalName))
+            {
+                parents.Push(next);
+                next = FirstChild(next);
+            }
+            else
+                next = next.NextSibling;
+        }
+        if (own)
+            Close(text, root);
+        return text.ToString();
+    }
+
+    private static HtmlNode? FirstChild(HtmlNode node) =>
+        node is HtmlElement { CreatedTemplateContent: { } content } ? content.FirstChild : node.FirstChild;
+
+    private static void Open(Builder text, HtmlNode node)
+    {
+        switch (node)
+        {
+            case HtmlElement element:
+                text.Append("<").Append(element.LocalName);
+                foreach (HtmlAttribute attribute in element.Attributes)
+                {
+                    text.Append(" ").Append(attribute.Name).Append("=\"");
+                    Escape(text, attribute.Value, quotes: true);
+                    text.Append("\"");
+                }
+                text.Append(">");
+                break;
+            case HtmlTextNode { ParentNode: HtmlElement parent } raw when IsRaw(parent.LocalName):
+                text.Append(raw.Text);
+                break;
+            case HtmlTextNode data:
+                Escape(text, data.Text, quotes: false);
+                break;
+            case HtmlComment comment:
+                text.Append("<!--").Append(comment.Data).Append("-->");
+                break;
+            case HtmlDocumentType type:
+                text.Append("<!DOCTYPE ").Append(type.Name).Append(">");
+                break;
+        }
+    }
+
+    private static void Close(Builder text, HtmlNode node)
+    {
+        if (node is HtmlElement element)
+            text.Append("</").Append(element.LocalName).Append(">");
+    }
+
+    private static bool IsVoid(string name) =>
+        name
+            is "area"
+                or "base"
+                or "basefont"
+                or "bgsound"
+                or "br"
+                or "col"
+                or "embed"
+                or "frame"
+                or "hr"
+                or "img"
+                or "input"
+                or "keygen"
+                or "link"
+                or "meta"
+                or "param"
+                or "source"
+                or "track"
+                or "wbr";
+
+    private static bool IsRaw(string name) =>
+        name is "style" or "script" or "xmp" or "iframe" or "noembed" or "noframes" or "plaintext" or "noscript";
+
+    private static void Escape(Builder text, string value, bool quotes)
+    {
+        int start = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            string? escaped = value[i] switch
+            {
+                '&' => "&amp;",
+                '\u00A0' => "&nbsp;",
+                '<' => "&lt;",
+                '>' => "&gt;",
+                '"' when quotes => "&quot;",
+                _ => null,
+            };
+            if (escaped is null)
+                continue;
+            text.Append(value, start, i - start).Append(escaped);
+            start = i + 1;
+        }
+        text.Append(value, start, value.Length - start);
+    }
+
+    // Counts what it appends before it does.
+    private sealed class Builder
+    {
+        private readonly StringBuilder _text = new();
+
+        public Builder Append(string value) => Append(value, 0, value.Length);
+
+        public Builder Append(string value, int start, int count)
+        {
+            if (count == 0)
+                return this;
+            if (_text.Length + (long)count > Realm.MaxStringLength)
+                throw JsException.Range("Invalid string length");
+            Heap.Allocate(2L * count);
+            Heap.StepText(count);
+            _text.Append(value, start, count);
+            return this;
+        }
+
+        public override string ToString()
+        {
+            Heap.Allocate(Heap.StringBytes(_text.Length));
+            return _text.ToString();
+        }
+    }
+}

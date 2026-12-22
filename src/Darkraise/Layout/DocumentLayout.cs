@@ -155,6 +155,51 @@ internal sealed class DocumentLayout
         return new LayoutRect(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
     }
 
+    // The element's border box before any transform, which offsetWidth and offsetLeft read.
+    internal LayoutRect? UntransformedBox(HtmlElement element) => _boxes.TryGetValue(element, out LayoutRect rect) ? rect : null;
+
+    private Dictionary<HtmlElement, LayoutBox>? _principal;
+
+    // The element's principal box, or null for one without (display: none or contents); found once for the layout.
+    internal LayoutBox? BoxOf(HtmlElement element)
+    {
+        if (_principal is null)
+        {
+            _principal = new(ReferenceEqualityComparer.Instance);
+            var pending = new Stack<LayoutBox>();
+            if (Root is not null)
+                pending.Push(Root);
+            while (pending.TryPop(out LayoutBox? box))
+            {
+                if (box is { Element: { } owner, IsAnonymous: false, IsMarker: false, Kind: not BoxKind.Text })
+                    _principal.TryAdd(owner, box);
+                for (int i = box.Children.Count - 1; i >= 0; i--)
+                    pending.Push(box.Children[i]);
+            }
+        }
+        return _principal.GetValueOrDefault(element);
+    }
+
+    private readonly Dictionary<LayoutBox, (float Width, float Height)> _scrollSizes = new(ReferenceEqualityComparer.Instance);
+
+    // What scrollWidth and scrollHeight read: a scroll container's scrollable area, any other box's content where it
+    // passes its padding box, a text area's lines.
+    internal (float Width, float Height) ScrollSizeOf(LayoutBox box)
+    {
+        if (box.Replaced == ReplacedKind.TextArea && box.Element is { } area && Context is { } context)
+        {
+            FontInfo font = context.FontOf(box.Style);
+            string text = context.Fields?.Invoke(area) is { IsPlaceholder: false } field ? field.Text ?? "" : "";
+            int lines = Math.Max(1, DisplayListBuilder.FieldLines(context, font, text, box.ContentWidth).Count());
+            return (box.ClientWidth, Math.Max(box.ClientHeight, lines * font.LineHeight + box.Padding.Vertical));
+        }
+        if (box.IsScrollContainer)
+            return (box.ScrollWidth, box.ScrollHeight);
+        if (!_scrollSizes.TryGetValue(box, out (float, float) size))
+            _scrollSizes[box] = size = ScrollableOverflow.SizeOf(box);
+        return size;
+    }
+
     // The element's box when it is a scroll container, with its scroll offset and scrollable size; null otherwise.
     internal LayoutBox? ScrollerOf(HtmlElement element) => _scrollers.GetValueOrDefault(element);
 

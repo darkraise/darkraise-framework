@@ -122,8 +122,25 @@ yet. `type=module` scripts, network scripts and timer code given as a string do 
 time a script reaches a node and kept on it, and Chrome's exceptions (`DOMException` names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `textContent`, clones, live `childNodes`, `children` and
-`getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location` (read
-only), timers, animation frames and `queueMicrotask`. `addEventListener` keeps its listeners; none is dispatched yet.
+`getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location`,
+timers, animation frames and `queueMicrotask`. `addEventListener` keeps its listeners; none is dispatched yet.
+
+Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
+`DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
+`click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
+`template`, `details` and `dialog`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
+script that sets them fires no event. Reading geometry lays the page out when it changed. `style` holds the
+declarations of the `style` attribute under their CSS and camel case names; a property or value outside the subset is
+reported, and the colour of a longhand set through a shorthand reads as `rgb()`.
+
+An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
+in scope; an error stands at its element. An attribute of an event outside the DOM surface is reported.
+
+`localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
+UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
+`navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
+other than Escape and the modifiers in the last five seconds. A refused navigation is reported; a fragment of the page
+needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
 heap wherever a script holds one of them. A member that walks nodes counts each as a step of its task, selector queries
 through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a

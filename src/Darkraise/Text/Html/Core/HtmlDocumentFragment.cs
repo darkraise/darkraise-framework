@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Text.Html.Parsing;
 using Darkraise.Text.Html.Serialization;
 
 namespace Darkraise.Text.Html.Core;
@@ -13,6 +14,9 @@ internal sealed class HtmlDocumentFragment : HtmlNode
     {
         _ownerDocument = ownerDocument;
     }
+
+    // The caps the parse that made this fragment reached.
+    internal HtmlParseLimits LimitsHit { get; init; }
 
     public override HtmlNodeType NodeType => HtmlNodeType.DocumentFragment;
 

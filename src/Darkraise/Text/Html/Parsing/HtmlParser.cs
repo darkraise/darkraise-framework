@@ -179,7 +179,7 @@ public sealed class HtmlParser
         ArgumentNullException.ThrowIfNull(context);
 
         var parsed = ParseFragmentCore(html, context, options ?? DefaultOptions, cancellationToken);
-        var fragment = new HtmlDocumentFragment(context.OwnerDocument);
+        var fragment = new HtmlDocumentFragment(context.OwnerDocument) { LimitsHit = parsed.LimitsHit };
         if (parsed.Body?.FirstElementChild is { } contextCopy)
         {
             var source = contextCopy.TemplateContent ?? (HtmlNode)contextCopy;

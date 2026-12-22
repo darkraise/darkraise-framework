@@ -10,6 +10,7 @@ public sealed class ManualWebHost : IWebHost
 {
     private readonly Queue<Action> _queue = new();
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
+    private readonly List<string> _alerts = [];
     private TimeSpan _now;
 
     /// <inheritdoc/>
@@ -31,6 +32,12 @@ public sealed class ManualWebHost : IWebHost
         }
     }
 
+    /// <summary>Gets the text a page's script put on the clipboard last, or null.</summary>
+    public string? ClipboardText { get; private set; }
+
+    /// <summary>Gets the messages a page's script showed with <c>alert</c>, in order.</summary>
+    public IReadOnlyList<string> Alerts => _alerts;
+
     /// <summary>Moves the clock forward.</summary>
     /// <param name="time">The time to add; not negative.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="time"/> is negative.</exception>
@@ -47,6 +54,16 @@ public sealed class ManualWebHost : IWebHost
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="work"/> is null.</exception>
     public void RunBackground(Action work) => Enqueue(work);
+
+    /// <inheritdoc/>
+    public bool SetClipboardText(string text)
+    {
+        ClipboardText = text;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void ShowAlert(string message) => _alerts.Add(message);
 
     /// <summary>
     /// Runs queued posts and background work, and what they queue in turn, until none remain.

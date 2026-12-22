@@ -39,6 +39,7 @@ internal enum OpCode
     StoreGlobal, // [key] value →
     InitGlobalLexical, // [key] value →
     DeleteGlobal, // [key] → boolean
+    LoadScopeThis, // [key] → the scope object a handler attribute's free name is found on, or undefined
     ThrowConstAssign, // [key] → (throws)
     PushEnv, // [template] (a new environment of the template's slots)
     PopEnv,
