@@ -349,38 +349,35 @@ internal sealed partial class DomBindings
             p,
             "valueAsNumber",
             static (realm, self, _) =>
-                InputType(ElementThis(self)) is "number" or "range" && FloatOf(Of(realm).InputValue(self)) is { } number
-                    ? number
-                    : double.NaN,
+            {
+                string type = InputType(ElementThis(self));
+                double? number =
+                    type is "number" or "range" ? FormFieldState.ParseNumber(Of(realm).InputValue(self))
+                    : DateFieldValue.Is(type) ? DateFieldValue.Parse(type, Of(realm).InputValue(self))
+                    : null;
+                return number ?? double.NaN;
+            },
             static (realm, self, arguments) =>
             {
-                HtmlElement element = ElementThis(self);
+                string type = InputType(ElementThis(self));
                 double number = Operations.ToNumber(realm, Argument(arguments, 0));
-                if (InputType(element) is not ("number" or "range"))
+                if (double.IsInfinity(number))
+                    throw JsException.Type(
+                        "Failed to set the 'valueAsNumber' property on 'HTMLInputElement': The value provided is infinite."
+                    );
+                if (type is not ("number" or "range") && !DateFieldValue.Is(type))
                     throw realm.DomException(
                         "InvalidStateError",
                         "Failed to set the 'valueAsNumber' property on 'HTMLInputElement': This input element does not support Number values."
                     );
-                string text = double.IsNaN(number) ? "" : Operations.ToString(realm, number);
+                string text =
+                    double.IsNaN(number) ? ""
+                    : DateFieldValue.Is(type) ? DateFieldValue.Format(type, number)
+                    : Operations.ToString(realm, number);
                 return SetInputValue(realm, self, [text]);
             }
         );
     }
-
-    // HTML's rules for a valid floating-point number, which .NET's parser is wider than.
-    private static double? FloatOf(string text) =>
-        text.Length > 0
-        && (char.IsAsciiDigit(text[0]) || text[0] is '-' or '.')
-        && char.IsAsciiDigit(text[^1])
-        && double.TryParse(
-            text,
-            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
-            CultureInfo.InvariantCulture,
-            out double value
-        )
-        && double.IsFinite(value)
-            ? value
-            : null;
 
     private string InputValue(JsValue self) =>
         FieldOf(self) is { IsCheckable: false } field ? field.Value
@@ -391,22 +388,12 @@ internal sealed partial class DomBindings
     private static JsValue SetInputValue(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         HtmlElement element = ElementThis(self);
-        JsValue value = Argument(arguments, 0);
-        string text = value.IsNull ? "" : Text(realm, value);
+        string text = TextOrEmpty(realm, Argument(arguments, 0));
         DomBindings dom = Of(realm);
         if (dom.FieldOf(self) is not { IsCheckable: false } field)
         {
             SetAttribute(element, "value", text);
             return JsValue.Undefined;
-        }
-        if (field.Kind == FormFieldKind.Range)
-            text = FormFieldState.Format(field.Snap(FloatOf(text) ?? (field.Minimum + field.Maximum) / 2));
-        else
-        {
-            Heap.StepText(text.Length);
-            text = FormFieldState.StripNewlines(text);
-            if (InputType(element) == "number" && FloatOf(text) is null)
-                text = "";
         }
         dom.SetFieldText(field, text);
         return JsValue.Undefined;
@@ -414,6 +401,10 @@ internal sealed partial class DomBindings
 
     private void SetFieldText(FormFieldState field, string text)
     {
+        Heap.StepText(text.Length);
+        if (field.Kind == FormFieldKind.Color)
+            ChargeCss(text);
+        text = field.Sanitize(text);
         bool changed = field.Value != text;
         field.IsDirty = true;
         field.SetText(text);
@@ -447,6 +438,10 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBindings dom = Of(realm);
+                HtmlElement element = ElementThis(self);
+                if (RootOf(element) is HtmlDocument)
+                    dom.Page.Focus(element, scroll: false);
+                // A focus listener may have changed the field.
                 if (dom.FieldOf(self) is { IsText: true } field)
                     dom.SetSelection(field, 0, field.Value.Length);
                 return JsValue.Undefined;
@@ -459,11 +454,26 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 DomBindings dom = Of(realm);
+                RequireSelection(realm, self, "execute 'setSelectionRange' on");
                 if (dom.FieldOf(self) is { IsText: true } field)
                     dom.SetSelection(field, Position(realm, arguments, 0), Position(realm, arguments, 1));
                 return JsValue.Undefined;
             }
         );
+    }
+
+    // The fields whose selection scripts read and set: of the inputs, those of plain text.
+    private static bool HasSelection(HtmlElement element) =>
+        element.LocalName == "textarea" || InputType(element) is "text" or "search" or "url" or "tel" or "password";
+
+    private static void RequireSelection(Realm realm, JsValue self, string what)
+    {
+        HtmlElement element = ElementThis(self);
+        if (!HasSelection(element))
+            throw realm.DomException(
+                "InvalidStateError",
+                $"Failed to {what} 'HTMLInputElement': The input element's type ('{InputType(element)}') does not support selection."
+            );
     }
 
     private static int Position(Realm realm, ReadOnlySpan<JsValue> arguments, int index) =>
@@ -485,9 +495,11 @@ internal sealed partial class DomBindings
         Getter(
             p,
             name,
-            (realm, self, _) => Of(realm).FieldOf(self) is { IsText: true } field ? read(field) : JsValue.Null,
+            (realm, self, _) =>
+                HasSelection(ElementThis(self)) && Of(realm).FieldOf(self) is { IsText: true } field ? read(field) : JsValue.Null,
             (realm, self, arguments) =>
             {
+                RequireSelection(realm, self, $"set the '{name}' property on");
                 DomBindings dom = Of(realm);
                 if (dom.FieldOf(self) is { IsText: true } field)
                 {
@@ -513,12 +525,10 @@ internal sealed partial class DomBindings
             static (realm, self, _) => Of(realm).FieldOf(self)?.Value ?? "",
             static (realm, self, arguments) =>
             {
-                JsValue value = Argument(arguments, 0);
-                string text = value.IsNull ? "" : Text(realm, value);
-                Heap.StepText(text.Length);
+                string text = TextOrEmpty(realm, Argument(arguments, 0));
                 DomBindings dom = Of(realm);
                 if (dom.FieldOf(self) is { } field)
-                    dom.SetFieldText(field, text.ReplaceLineEndings("\n"));
+                    dom.SetFieldText(field, text);
                 return JsValue.Undefined;
             }
         );

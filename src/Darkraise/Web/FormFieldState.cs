@@ -1,5 +1,6 @@
 using System.Globalization;
 using Darkraise.Css.Selectors;
+using Darkraise.Css.Values;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
@@ -193,7 +194,7 @@ public sealed class FormFieldState
                 field.ReadRange();
                 break;
             default:
-                field.Value = StripNewlines(element.GetAttributeValue("value") ?? "");
+                field.Value = field.Sanitize(element.GetAttributeValue("value") ?? "");
                 break;
         }
         field.SelectionStart = field.SelectionEnd = field.Value.Length;
@@ -225,7 +226,11 @@ public sealed class FormFieldState
                 SetText(AreaText(Element));
                 return;
             case FormFieldKind.TextField or FormFieldKind.Color when attribute == "value" && !IsDirty:
-                SetText(StripNewlines(Element.GetAttributeValue("value") ?? ""));
+                SetText(Sanitize(Element.GetAttributeValue("value") ?? ""));
+                return;
+            // Another type of text field, or one that takes several addresses, keeps the value as far as it is one of its own.
+            case FormFieldKind.TextField when attribute is "type" or "multiple":
+                SetText(Sanitize(Value));
                 return;
         }
     }
@@ -246,7 +251,7 @@ public sealed class FormFieldState
         else if (!IsSelect && !IsCheckable && !old.IsSelect && !old.IsCheckable)
         {
             IsDirty = old.IsDirty;
-            SetText(StripNewlines(old.Value));
+            SetText(Sanitize(old.Value));
         }
     }
 
@@ -386,6 +391,56 @@ public sealed class FormFieldState
     private static bool IsHidden(HtmlElement element) =>
         element.GetAttributeValue("type")?.Equals("hidden", StringComparison.OrdinalIgnoreCase) == true;
 
+    // A value as the field's kind and type keep it (HTML §4.10.5.1, the value sanitization algorithms).
+    internal string Sanitize(string value)
+    {
+        switch (Kind)
+        {
+            case FormFieldKind.TextArea:
+                return value.Replace("\r\n", "\n").Replace('\r', '\n');
+            case FormFieldKind.Range:
+                return Format(Snap(ParseNumber(value) ?? (Minimum + Maximum) / 2));
+            case FormFieldKind.Color:
+                var reader = new CssValueReader(CssDeclarationParser.Components(value));
+                (byte r, byte g, byte b, _) =
+                    CssColorParser.Parse(reader) is CssAbsoluteColor color && reader.AtEnd ? color.Color.ToBytes() : default;
+                return $"#{r:x2}{g:x2}{b:x2}";
+            case FormFieldKind.TextField:
+                break;
+            default:
+                return value;
+        }
+        string type = DomBindings.InputType(Element);
+        if (DateFieldValue.Is(type))
+            return DateFieldValue.Sanitize(type, value);
+        return type switch
+        {
+            "number" => ParseNumber(value) is null ? "" : value,
+            "url" => StripNewlines(value).Trim(DomBindings.AsciiWhitespace),
+            "email" when Element.HasAttribute("multiple") => string.Join(
+                ',',
+                StripNewlines(value).Split(',').Select(address => address.Trim(DomBindings.AsciiWhitespace))
+            ),
+            "email" => StripNewlines(value).Trim(DomBindings.AsciiWhitespace),
+            _ => StripNewlines(value),
+        };
+    }
+
+    // HTML's rules for a valid floating-point number, which .NET's parser is wider than.
+    internal static double? ParseNumber(string text) =>
+        text.Length > 0
+        && (char.IsAsciiDigit(text[0]) || text[0] is '-' or '.')
+        && char.IsAsciiDigit(text[^1])
+        && double.TryParse(
+            text,
+            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
+            CultureInfo.InvariantCulture,
+            out double value
+        )
+        && double.IsFinite(value)
+            ? value
+            : null;
+
     // A text input's value holds no line breaks (HTML §4.10.5.1.2).
     internal static string StripNewlines(string value) =>
         value.Contains('\n') || value.Contains('\r') ? value.Replace("\r", "").Replace("\n", "") : value;
@@ -452,7 +507,8 @@ public sealed class FormFieldState
         value = Math.Clamp(value, Minimum, Maximum);
         if (Step <= 0)
             return value;
-        double steps = Math.Floor((value - Minimum) / Step + 0.5);
+        // A tie that binary fractions leave just short of one still goes up: 0.35 is 3.4999999999999996 steps of 0.1.
+        double steps = Math.Floor(Math.Round((value - Minimum) / Step, 9) + 0.5);
         double snapped = Minimum + steps * Step;
         // A step that only rounding puts past the maximum is the maximum's.
         if (snapped > Maximum + Step * 1e-6)
