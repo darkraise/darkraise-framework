@@ -184,7 +184,8 @@ Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML`
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
 `link`, `style`, `script`, `template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with
-their rows and cells, and a link's address by its parts. A field's value and checkedness are `FormFieldState`'s, the
+their rows and cells, and a link's address by its parts (`WebAddress`, read, escaped
+and set as the URL standard has it). A field's value and checkedness are `FormFieldState`'s, the
 ones the user sees; a script that sets them fires no event. An image loads from the moment a script makes it or sets
 its `src`, and its `load` or `error` event is dropped when it names another source, or none, before the event is due.
 A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or

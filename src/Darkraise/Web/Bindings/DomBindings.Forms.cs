@@ -1204,87 +1204,49 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, _) => ElementThis(self).GetAttributeValue("href") is { } href ? Of(realm).Absolute(href) : ""
         );
-        Part("protocol", static uri => uri.Scheme + ":", none: ":");
-        Part("username", static uri => HasAuthority(uri) ? uri.UserInfo.Split(':')[0] : "");
-        Part("host", static uri => HostOf(uri));
-        Part("hostname", static uri => HasAuthority(uri) ? uri.Host : "");
-        Part("port", static uri => uri.IsDefaultPort || uri.Port < 0 ? "" : uri.Port.ToString(CultureInfo.InvariantCulture));
-        Part("pathname", static uri => PathOf(uri));
-        Part(
-            "origin",
-            static uri =>
-                uri.IsFile ? "file://"
-                : HasAuthority(uri) ? $"{uri.Scheme}://{HostOf(uri)}"
-                : "null"
-        );
-        Part("search", static uri => uri.Query is "?" ? "" : uri.Query, static (uri, value) => (value, uri.Fragment));
-        Part("hash", static uri => uri.Fragment is "#" ? "" : uri.Fragment, static (uri, value) => (uri.Query, value));
+        Part("protocol", static address => address.Scheme + ":", none: ":");
+        Part("username", static address => address.Username);
+        Part("password", static address => address.Password);
+        Part("host", static address => address.Host);
+        Part("hostname", static address => address.Hostname ?? "");
+        Part("port", static address => address.Port?.ToString(CultureInfo.InvariantCulture) ?? "");
+        Part("pathname", static address => address.Path);
+        Part("search", static address => address.Query is { Length: > 0 } query ? "?" + query : "");
+        Part("hash", static address => address.Fragment is { Length: > 0 } fragment ? "#" + fragment : "");
+        Getter(p, "origin", static (realm, self, _) => Of(realm).AddressOf(ElementThis(self))?.Origin ?? "");
 
-        void Part(
-            string name,
-            Func<Uri, string> read,
-            Func<Uri, string, (string Query, string Fragment)>? write = null,
-            string none = ""
-        ) =>
+        void Part(string name, Func<WebAddress, string> read, string none = "") =>
             Getter(
                 p,
                 name,
-                (realm, self, _) => Of(realm).AddressOf(ElementThis(self)) is { } uri ? read(uri) : none,
-                write is null
-                    ? null
-                    : (realm, self, arguments) =>
-                    {
-                        HtmlElement element = ElementThis(self);
-                        string value = Text(realm, Argument(arguments, 0));
-                        if (Of(realm).AddressOf(element) is not { } uri)
-                            return JsValue.Undefined;
-                        char mark = name == "hash" ? '#' : '?';
-                        value = value is "" || value[0] == mark ? value : mark + value;
-                        if (value.Length == 1)
-                            value = "";
-                        (string query, string fragment) = write(uri, name == "search" ? value.Replace("#", "%23") : value);
-                        string whole = uri.GetComponents(
-                            UriComponents.AbsoluteUri & ~UriComponents.Query & ~UriComponents.Fragment,
-                            UriFormat.UriEscaped
-                        );
-                        if (Uri.TryCreate(whole + query + fragment, UriKind.Absolute, out Uri? changed))
-                            SetAttribute(element, "href", changed.AbsoluteUri);
-                        return JsValue.Undefined;
-                    }
+                (realm, self, _) => Of(realm).AddressOf(ElementThis(self)) is { } address ? read(address) : none,
+                (realm, self, arguments) =>
+                {
+                    HtmlElement element = ElementThis(self);
+                    string value = Text(realm, Argument(arguments, 0));
+                    Heap.StepText(value.Length);
+                    if (Of(realm).AddressOf(element)?.With(name, value) is { } changed)
+                        SetAttribute(element, "href", changed.ToString());
+                    return JsValue.Undefined;
+                }
             );
     }
 
-    // Not so of mailto: and data:, where .NET may still find a host in a mail address.
-    private static bool HasAuthority(Uri uri) => uri.AbsoluteUri.AsSpan(uri.Scheme.Length + 1).StartsWith("//");
+    private WebAddress? AddressOf(HtmlElement link) => link.GetAttributeValue("href") is { } href ? ReadAddress(href) : null;
 
-    private static string HostOf(Uri uri) =>
-        !HasAuthority(uri) ? ""
-        : uri.IsDefaultPort || uri.Port < 0 ? uri.Host
-        : $"{uri.Host}:{uri.Port}";
-
-    // An address without an authority has the whole of what stands before its query for a path.
-    private static string PathOf(Uri uri)
+    private WebAddress? ReadAddress(string text)
     {
-        if (HasAuthority(uri))
-            return uri.AbsolutePath;
-        string address = uri.AbsoluteUri;
-        int start = uri.Scheme.Length + 1;
-        int end = address.AsSpan(start).IndexOfAny('?', '#');
-        return end < 0 ? address[start..] : address[start..(start + end)];
+        Heap.StepText(text.Length);
+        Heap.Allocate(Heap.StringBytes(text.Length));
+        return WebAddress.Parse(text, WebAddress.Parse(Page.Address, null));
     }
 
-    private Uri? AddressOf(HtmlElement link) =>
-        link.GetAttributeValue("href") is { } href && Uri.TryCreate(Absolute(href), UriKind.Absolute, out Uri? uri) ? uri : null;
-
+    // An address in full; one that is none is as it is written.
     private string Absolute(string reference)
     {
-        string text = reference.Trim(AsciiWhitespace);
-        if (text.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-            return text;
-        string address =
-            AddressUri() is { } file && Uri.TryCreate(file, text, out Uri? resolved) ? resolved.AbsoluteUri
-            : Uri.TryCreate(text, UriKind.Absolute, out Uri? absolute) ? absolute.AbsoluteUri
-            : text;
+        if (WebAddress.IsPlainData(reference))
+            return reference;
+        string address = ReadAddress(reference)?.ToString() ?? reference;
         Heap.Allocate(Heap.StringBytes(address.Length));
         return address;
     }
