@@ -1394,7 +1394,6 @@ public sealed class AotMatrixAcceptanceTests
             Assert.Contains(expected, folders);
         Dictionary<string, string> allowlist = new()
         {
-            ["Imaging/Codecs/Tiff"] = Reason,
             ["Data"] = "the data module's own app",
             ["Jobs/Storage/Database"] = "the data module's own app",
             ["Imaging/Codecs/Avif/Av1/Bitstream"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",

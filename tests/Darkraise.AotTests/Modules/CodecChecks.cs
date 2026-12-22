@@ -16,6 +16,7 @@ using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -47,6 +48,7 @@ internal static class CodecChecks
         typeof(DdsCodec),
         typeof(AvifCodec),
         typeof(HeicCodec),
+        typeof(TiffCodec),
     ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =

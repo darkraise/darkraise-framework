@@ -1,0 +1,263 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Darkraise.Imaging.Tests.Codecs.Tiff;
+
+// Writes TIFF files entry by entry for the codec's tests: classic or BigTIFF, either byte order, entries in the order
+// added (duplicates and unsorted tags included), values stored as given, so malformed files can be written as easily
+// as sound ones. Each directory is written after its values, its strip data and the directories its pointers name.
+internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
+{
+    public bool Little { get; } = little;
+
+    public bool BigTiff { get; } = bigTiff;
+
+    public List<TiffTestDirectory> Chain { get; } = [];
+
+    // Replaces the header's first-directory offset.
+    public ulong? FirstOverride { get; set; }
+
+    public TiffTestDirectory Add(TiffTestDirectory directory)
+    {
+        Chain.Add(directory);
+        return directory;
+    }
+
+    public TiffTestDirectory NewDirectory() => new(this);
+
+    // A sound page: its size, samples and photometric, uncompressed data of zeros in one strip.
+    public TiffTestDirectory Page(int width, int height, int bitsPerSample = 8, int samples = 1, int photometric = 1)
+    {
+        TiffTestDirectory page = NewDirectory()
+            .Long(256, (uint)width)
+            .Long(257, (uint)height)
+            .Short(258, [.. Enumerable.Repeat(bitsPerSample, samples)])
+            .Short(259, 1)
+            .Short(262, photometric)
+            .Short(277, samples)
+            .Long(278, (uint)height);
+        int rowBytes = ((width * bitsPerSample * samples) + 7) / 8;
+        return page.Strip(new byte[rowBytes * height]);
+    }
+
+    public byte[] Build()
+    {
+        var output = new List<byte>(new byte[BigTiff ? 16 : 8]);
+        var nextFields = new List<(int At, TiffTestDirectory Directory)>();
+        foreach (TiffTestDirectory directory in Chain)
+            Place(directory, output, nextFields);
+
+        byte[] file = [.. output];
+        file[0] = file[1] = Little ? (byte)'I' : (byte)'M';
+        Write(file.AsSpan(2), 2, BigTiff ? 43UL : 42UL);
+        if (BigTiff)
+        {
+            Write(file.AsSpan(4), 2, 8);
+            Write(file.AsSpan(8), 8, FirstOverride ?? (ulong)(Chain.Count == 0 ? 0 : Chain[0].Offset));
+        }
+        else
+        {
+            Write(file.AsSpan(4), 4, FirstOverride ?? (ulong)(Chain.Count == 0 ? 0 : Chain[0].Offset));
+        }
+
+        var indexes = new Dictionary<TiffTestDirectory, int>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < Chain.Count; i++)
+            indexes.TryAdd(Chain[i], i);
+        foreach ((int at, TiffTestDirectory directory) in nextFields)
+        {
+            int index = indexes.GetValueOrDefault(directory, -1);
+            ulong next = directory.NextOverride ?? (index >= 0 && index + 1 < Chain.Count ? (ulong)Chain[index + 1].Offset : 0UL);
+            Write(file.AsSpan(at), BigTiff ? 8 : 4, next);
+        }
+
+        return file;
+    }
+
+    public byte[] Encode(ushort type, IReadOnlyList<ulong> values)
+    {
+        int size = TypeSize(type);
+        var bytes = new byte[size * values.Count];
+        for (int i = 0; i < values.Count; i++)
+            Write(bytes.AsSpan(i * size), size, values[i]);
+        return bytes;
+    }
+
+    public void Write(Span<byte> destination, int size, ulong value)
+    {
+        for (int i = 0; i < size; i++)
+        {
+            int shift = 8 * (Little ? i : size - 1 - i);
+            destination[i] = (byte)(value >> shift);
+        }
+    }
+
+    internal static int TypeSize(ushort type) =>
+        type switch
+        {
+            1 or 2 or 6 or 7 => 1,
+            3 or 8 => 2,
+            4 or 9 or 11 or 13 => 4,
+            5 or 10 or 12 or 16 or 17 or 18 => 8,
+            _ => 0,
+        };
+
+    private void Place(TiffTestDirectory directory, List<byte> output, List<(int, TiffTestDirectory)> nextFields)
+    {
+        int fieldSize = BigTiff ? 8 : 4;
+        var fields = new List<byte[]>();
+        foreach (TiffTestEntry entry in directory.Entries)
+        {
+            var field = new byte[fieldSize];
+            if (entry.Child is { } child)
+            {
+                Place(child, output, nextFields);
+                Write(field, fieldSize, (ulong)child.Offset);
+            }
+            else if (entry.Field is { } raw)
+            {
+                Write(field, fieldSize, raw);
+            }
+            else if (entry.Value.Length <= fieldSize)
+            {
+                entry.Value.CopyTo(field, 0);
+            }
+            else
+            {
+                Align(output);
+                Write(field, fieldSize, (ulong)output.Count);
+                output.AddRange(entry.Value);
+            }
+
+            fields.Add(field);
+        }
+
+        Align(output);
+        directory.Offset = output.Count;
+        int countSize = BigTiff ? 8 : 2;
+        var table = new byte[countSize + (directory.Entries.Count * (BigTiff ? 20 : 12)) + fieldSize];
+        Write(table, countSize, directory.CountOverride ?? (ulong)directory.Entries.Count);
+        int at = countSize;
+        for (int i = 0; i < directory.Entries.Count; i++)
+        {
+            TiffTestEntry entry = directory.Entries[i];
+            Write(table.AsSpan(at), 2, entry.Tag);
+            Write(table.AsSpan(at + 2), 2, entry.Type);
+            Write(table.AsSpan(at + 4), BigTiff ? 8 : 4, entry.Count);
+            fields[i].CopyTo(table, at + (BigTiff ? 12 : 8));
+            at += BigTiff ? 20 : 12;
+        }
+
+        nextFields.Add((directory.Offset + at, directory));
+        output.AddRange(table);
+        foreach ((int index, byte[] data) in directory.StripData)
+        {
+            Align(output);
+            int offset = output.Count;
+            output.AddRange(data);
+            int field = directory.Offset + countSize + (index * (BigTiff ? 20 : 12)) + (BigTiff ? 12 : 8);
+            Write(CollectionsMarshal.AsSpan(output).Slice(field, fieldSize), fieldSize, (ulong)offset);
+        }
+    }
+
+    private static void Align(List<byte> output)
+    {
+        if (output.Count % 2 != 0)
+            output.Add(0);
+    }
+}
+
+internal sealed record TiffTestEntry(ushort Tag, ushort Type, ulong Count, byte[] Value)
+{
+    // A pointer to a directory written before this one's table.
+    public TiffTestDirectory? Child { get; init; }
+
+    // The value field as stored, whatever the count and type say.
+    public ulong? Field { get; init; }
+}
+
+internal sealed class TiffTestDirectory(TiffTestFile file)
+{
+    public List<TiffTestEntry> Entries { get; } = [];
+
+    // Strip data written after the table; the entry at the index gets its offset.
+    public List<(int EntryIndex, byte[] Data)> StripData { get; } = [];
+
+    public int Offset { get; set; }
+
+    public ulong? NextOverride { get; set; }
+
+    public ulong? CountOverride { get; set; }
+
+    public TiffTestDirectory Entry(ushort tag, ushort type, IReadOnlyList<ulong> values)
+    {
+        Entries.Add(new TiffTestEntry(tag, type, (ulong)values.Count, file.Encode(type, values)));
+        return this;
+    }
+
+    public TiffTestDirectory Short(ushort tag, params int[] values) => Entry(tag, 3, [.. values.Select(v => (ulong)v)]);
+
+    public TiffTestDirectory Long(ushort tag, params uint[] values) => Entry(tag, 4, [.. values.Select(v => (ulong)v)]);
+
+    public TiffTestDirectory Rational(ushort tag, uint numerator, uint denominator)
+    {
+        var value = new byte[8];
+        file.Write(value, 4, numerator);
+        file.Write(value.AsSpan(4), 4, denominator);
+        Entries.Add(new TiffTestEntry(tag, 5, 1, value));
+        return this;
+    }
+
+    public TiffTestDirectory Ascii(ushort tag, string text)
+    {
+        byte[] value = [.. Encoding.ASCII.GetBytes(text), 0];
+        Entries.Add(new TiffTestEntry(tag, 2, (ulong)value.Length, value));
+        return this;
+    }
+
+    public TiffTestDirectory Bytes(ushort tag, ushort type, byte[] value)
+    {
+        int size = TiffTestFile.TypeSize(type);
+        Entries.Add(new TiffTestEntry(tag, type, (ulong)(size == 0 ? value.Length : value.Length / size), value));
+        return this;
+    }
+
+    // An entry whose value field holds raw, whatever its type and count.
+    public TiffTestDirectory Raw(ushort tag, ushort type, ulong count, ulong field)
+    {
+        Entries.Add(new TiffTestEntry(tag, type, count, []) { Field = field });
+        return this;
+    }
+
+    public TiffTestDirectory Pointer(ushort tag, TiffTestDirectory child, ushort type = 4)
+    {
+        Entries.Add(new TiffTestEntry(tag, type, 1, []) { Child = child });
+        return this;
+    }
+
+    // Sets StripOffsets and StripByteCounts to one strip holding data.
+    public TiffTestDirectory Strip(byte[] data)
+    {
+        Remove(273);
+        Remove(279);
+        Entries.Add(new TiffTestEntry(273, 4, 1, new byte[4]));
+        StripData.Add((Entries.Count - 1, data));
+        return Long(279, (uint)data.Length);
+    }
+
+    public TiffTestDirectory Remove(ushort tag)
+    {
+        int index = Entries.FindIndex(e => e.Tag == tag);
+        if (index >= 0)
+        {
+            Entries.RemoveAt(index);
+            StripData.RemoveAll(s => s.EntryIndex == index);
+            for (int i = 0; i < StripData.Count; i++)
+            {
+                if (StripData[i].EntryIndex > index)
+                    StripData[i] = (StripData[i].EntryIndex - 1, StripData[i].Data);
+            }
+        }
+
+        return this;
+    }
+}

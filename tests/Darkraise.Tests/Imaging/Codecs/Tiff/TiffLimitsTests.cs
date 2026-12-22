@@ -1,0 +1,210 @@
+using System.Buffers.Binary;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Tiff;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Codecs.Tiff;
+
+// D14's caps on what Identify reads: each is hit by a file that would read or allocate past it without the cap.
+public sealed class TiffLimitsTests
+{
+    [Fact]
+    public void More_directories_than_MaxFrames_fail_the_file_empty_ones_included()
+    {
+        var limits = new DecodeLimits { MaxFrames = 3 };
+        Assert.Equal(3, TiffIdentifyTests.Identify(Pages(3, emptyAfter: false), limits).FrameCount);
+        Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(Pages(4, emptyAfter: false), limits));
+
+        // An empty directory ends the chain, but it is a directory read, so it counts.
+        Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(Pages(3, emptyAfter: true), limits));
+        Assert.Equal(2, TiffIdentifyTests.Identify(Pages(2, emptyAfter: true), limits).FrameCount);
+    }
+
+    [Fact]
+    public void A_chain_of_tiny_directories_stops_at_the_default_MaxFrames()
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(1, 1));
+        for (int i = 0; i < DecodeLimits.Default.MaxFrames; i++)
+            tiff.Add(tiff.NewDirectory().Short(254, 0));
+
+        var refused = Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
+        Assert.Contains("MaxFrames", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Overlapping_full_directories_are_stopped_by_the_parsed_entry_total()
+    {
+        byte[] file = OverlappingDirectories(400);
+        var refused = Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(file));
+        Assert.Contains("MaxMetadataBytes", refused.Message, StringComparison.Ordinal);
+
+        // Without the total the walk reads every directory, 400 times the same 49 KB of entries.
+        var unbounded = new DecodeLimits { MaxMetadataBytes = long.MaxValue };
+        Assert.Throws<MalformedFileException>(() => TiffIdentifyTests.Identify(file, unbounded));
+        int directories = 0;
+        TiffCheckpoints.Hook = (checkpoint, _) => directories += checkpoint == TiffCheckpoint.Directory ? 1 : 0;
+        try
+        {
+            Assert.ThrowsAny<FileFormatException>(() => TiffIdentifyTests.Identify(file, unbounded));
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+
+        Assert.Equal(401, directories);
+    }
+
+    [Fact]
+    public void More_than_16_samples_a_pixel_are_refused()
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(1, 1, samples: 17));
+
+        var refused = Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
+        Assert.Contains("SamplesPerPixel 17", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(70_000, 1)]
+    [InlineData(1, 70_000)]
+    [InlineData(20_000, 20_000)]
+    public void A_page_past_an_image_limit_is_refused(int width, int height)
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.NewDirectory().Long(256, (uint)width).Long(257, (uint)height).Short(262, 1).Long(273, 8).Long(279, 1));
+
+        Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(tiff.Build()));
+    }
+
+    [Theory]
+    [InlineData(65_536u, 16u, false)]
+    [InlineData(65_552u, 16u, true)]
+    [InlineData(16u, 65_552u, true)]
+    public void A_tile_side_is_limited_to_the_image_limit_rounded_up_to_16(uint tileWidth, uint tileLength, bool refused)
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(
+            tiff.NewDirectory()
+                .Long(256, 1)
+                .Long(257, 1)
+                .Short(262, 1)
+                .Long(322, tileWidth)
+                .Long(323, tileLength)
+                .Long(324, 8)
+                .Long(325, 1)
+        );
+        byte[] file = tiff.Build();
+
+        if (refused)
+            Assert.Throws<ImageLimitExceededException>(() => TiffIdentifyTests.Identify(file));
+        else
+            Assert.Equal(1, TiffIdentifyTests.Identify(file).Width);
+    }
+
+    [Fact]
+    public void Metadata_past_MaxMetadataBytes_fails_the_file()
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(2, 2)).Bytes(34675, 7, new byte[1000]);
+        byte[] file = tiff.Build();
+
+        Assert.Equal(1000, TiffIdentifyTests.Identify(file, new DecodeLimits { MaxMetadataBytes = 1000 }).IccProfile!.Length);
+        Assert.Throws<ImageLimitExceededException>(() =>
+            TiffIdentifyTests.Identify(file, new DecodeLimits { MaxMetadataBytes = 999 })
+        );
+    }
+
+    [Fact]
+    public void Cancellation_is_checked_for_each_directory()
+    {
+        byte[] file = Pages(3, emptyAfter: false);
+        var seen = new List<long>();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Directory)
+                seen.Add(value);
+        };
+        try
+        {
+            TiffIdentifyTests.Identify(file);
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+
+        Assert.Equal([0L, 1L, 2L], seen);
+
+        using var cancellation = new CancellationTokenSource();
+        TiffCheckpoints.Hook = (_, value) =>
+        {
+            if (value == 1)
+                cancellation.Cancel();
+        };
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => TiffIdentifyTests.Identify(file, null, cancellation.Token));
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+    }
+
+    [Fact]
+    public void A_file_cut_anywhere_fails_with_a_file_format_exception_only()
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(5, 3, samples: 3, photometric: 2))
+            .Ascii(305, "darkraise")
+            .Bytes(700, 1, "<x:xmpmeta xmlns:x='adobe:ns:meta/'/>"u8.ToArray())
+            .Pointer(34665, tiff.NewDirectory().Ascii(36867, "2026:12:22 10:00:00"));
+        tiff.Add(tiff.Page(2, 2));
+        byte[] whole = tiff.Build();
+
+        for (int length = 0; length < whole.Length; length++)
+        {
+            try
+            {
+                TiffIdentifyTests.Identify(whole[..length]);
+            }
+            catch (FileFormatException e)
+                when (e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException) { }
+        }
+    }
+
+    // count pages of one row each, chained, then an empty directory when asked.
+    private static byte[] Pages(int count, bool emptyAfter)
+    {
+        var tiff = new TiffTestFile();
+        for (int i = 0; i < count; i++)
+            tiff.Add(tiff.Page(4, 1));
+        if (emptyAfter)
+            tiff.Add(tiff.NewDirectory());
+        return tiff.Build();
+    }
+
+    // Directories of 4,096 entries at 12-byte steps, each table overlapping the next: directory i's next-directory
+    // field falls in record i + 4096 and names directory i + 1, so the file holds count directories and a last
+    // one whose table runs past the end.
+    private static byte[] OverlappingDirectories(int count)
+    {
+        const int Base = 8;
+        const int Entries = 4096;
+        int records = Entries + count;
+        var file = new byte[Base + (records * 12)];
+        "II*\0"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), Base);
+        for (int r = 0; r < records; r++)
+        {
+            Span<byte> record = file.AsSpan(Base + (r * 12), 12);
+            BinaryPrimitives.WriteUInt16LittleEndian(record, Entries);
+            if (r >= Entries)
+                BinaryPrimitives.WriteUInt32LittleEndian(record[2..], (uint)(Base + (12 * (r - Entries + 1))));
+        }
+
+        return file;
+    }
+}
