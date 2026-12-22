@@ -1207,6 +1207,13 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     internal void HighlightFirstEnabled() =>
         UpdateHighlight(RovingIndex.First(_items.Count, IsNavigable), openSubmenu: false, HighlightSource.Keyboard);
 
+    /// <summary>Highlight a row as the keyboard does, scrolling it into view; nothing for a row that cannot be chosen.</summary>
+    internal void Highlight(int row)
+    {
+        if (row >= 0 && row < _items.Count && IsNavigable(row))
+            UpdateHighlight(row, openSubmenu: false, HighlightSource.Keyboard);
+    }
+
     bool IKeyboardNavigableOverlay.HandleNavigationKey(int keyCode) => HandleNavKey(keyCode);
 
     bool IKeyboardNavigableOverlay.HandleNavigationChar(char c) => HandleNavChar(c);

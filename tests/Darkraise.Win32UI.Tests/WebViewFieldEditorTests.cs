@@ -180,6 +180,22 @@ public sealed class WebViewFieldEditorTests : IDisposable
         }
     }
 
+    // Down then goes to the option after it, as in a browser, and not to the first.
+    [Fact]
+    public void A_select_s_list_opens_on_its_chosen_option()
+    {
+        _web.Load("<select id=s><option>one<option selected>two<option disabled>three</select>");
+        FormFieldState select = _web.Page.FieldOf("#s")!;
+
+        ContextMenu menu = _web.View.OptionsMenu(select);
+        var popup = new MenuPopup(menu.Items, onDismiss: null);
+        popup.Highlight(2);
+        Assert.Equal(-1, popup.HighlightedIndexForTest);
+        popup.Highlight(menu.OpensOn!.Value);
+
+        Assert.Equal(1, popup.HighlightedIndexForTest);
+    }
+
     [Fact]
     public void A_password_is_hidden_while_it_is_typed()
     {

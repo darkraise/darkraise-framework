@@ -21,6 +21,9 @@ public class ContextMenu : IDisposable
     /// </summary>
     public bool FadesOut { get; set; } = true;
 
+    /// <summary>The row highlighted when the menu opens, as a select's list opens on its chosen option; none when null.</summary>
+    internal int? OpensOn { get; init; }
+
     /// <summary>
     /// Render this menu to premultiplied BGRA (4 bytes/pixel, row-major from the top) at the size it
     /// would open at, WITHOUT showing it. Null when the menu is empty or the host has no Direct2D.
@@ -64,6 +67,9 @@ public class ContextMenu : IDisposable
             FadesOut = FadesOut,
         };
         _popup.Show(screenX, screenY);
+        // Once the popup has its size, so that a long menu scrolls to the row.
+        if (OpensOn is { } row)
+            _popup?.Highlight(row);
     }
 
     /// <summary>

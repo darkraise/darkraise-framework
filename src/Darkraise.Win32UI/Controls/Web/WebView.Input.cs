@@ -464,7 +464,24 @@ public sealed partial class WebView
     // Escape closes it unchanged.
     private void ShowSelectPopup(FormFieldState select, Rectangle at)
     {
-        var menu = new ContextMenu();
+        ContextMenu menu = OptionsMenu(select);
+        menu.Closed += menu.Dispose;
+        (IntPtr host, float hostX, float hostY, float scaleX, float scaleY) = CoordinateMapper.ToHwndClient(this);
+        if (host == IntPtr.Zero)
+            return;
+        float dpi = DpiUtil.ScaleFor(host);
+        var point = new Core.POINT
+        {
+            X = DpiUtil.ToPhysical((int)(hostX + at.X * scaleX), dpi),
+            Y = DpiUtil.ToPhysical((int)(hostY + at.Bottom * scaleY), dpi),
+        };
+        NativeMethods.ClientToScreen(host, ref point);
+        menu.Show(host, point.X, point.Y, this);
+    }
+
+    internal ContextMenu OptionsMenu(FormFieldState select)
+    {
+        var menu = new ContextMenu { OpensOn = select.SelectedIndex };
         IReadOnlyList<Darkraise.Text.Html.Core.HtmlElement> options = select.Element.QuerySelectorAll("option");
         for (int i = 0; i < select.Options.Count; i++)
         {
@@ -479,17 +496,6 @@ public sealed partial class WebView
                 }
             );
         }
-        menu.Closed += menu.Dispose;
-        (IntPtr host, float hostX, float hostY, float scaleX, float scaleY) = CoordinateMapper.ToHwndClient(this);
-        if (host == IntPtr.Zero)
-            return;
-        float dpi = DpiUtil.ScaleFor(host);
-        var point = new Core.POINT
-        {
-            X = DpiUtil.ToPhysical((int)(hostX + at.X * scaleX), dpi),
-            Y = DpiUtil.ToPhysical((int)(hostY + at.Bottom * scaleY), dpi),
-        };
-        NativeMethods.ClientToScreen(host, ref point);
-        menu.Show(host, point.X, point.Y, this);
+        return menu;
     }
 }
