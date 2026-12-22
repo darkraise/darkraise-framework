@@ -21,6 +21,8 @@ internal static class InlineSvg
 {
     private const string XlinkNamespace = "http://www.w3.org/1999/xlink";
 
+    private const int CharactersPerStep = 64;
+
     private static readonly CssProperty[] Paint =
     [
         CssProperties.Find("fill")!,
@@ -65,7 +67,10 @@ internal static class InlineSvg
             + "yChannelSelector zoomAndPan"
     );
 
-    /// <summary>Serializes <paramref name="svg"/>, its size set to the drawn content box.</summary>
+    /// <summary>
+    /// Serializes <paramref name="svg"/>, its size set to the drawn content box. The text ends early, past
+    /// <see cref="SvgDocument.MaxBytes"/> characters, when it is longer than a document may be.
+    /// </summary>
     /// <param name="svg">The outer svg element.</param>
     /// <param name="styles">The page's style engine.</param>
     /// <param name="width">The content box's width in CSS pixels.</param>
@@ -92,8 +97,12 @@ internal static class InlineSvg
             return;
         for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
+            if (builder.Length > SvgDocument.MaxBytes)
+                return;
+            styles.Meter?.Step(1);
             if (node is HtmlTextNode text)
             {
+                styles.Meter?.Step(text.Text.Length / CharactersPerStep);
                 builder.Append(Escape(text.Text, attribute: false));
                 continue;
             }
@@ -119,6 +128,7 @@ internal static class InlineSvg
     {
         foreach (HtmlAttribute attribute in element.Attributes)
         {
+            styles.Meter?.Step(1 + attribute.Value.Length / CharactersPerStep);
             string name = attribute.Name;
             if (
                 name is "style" or "class" or "xmlns"

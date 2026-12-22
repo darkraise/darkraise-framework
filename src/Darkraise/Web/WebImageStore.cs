@@ -675,6 +675,11 @@ public sealed class WebImageStore
         entry.Rows.Clear();
         if (hasText)
             entry.Rows.Add((PageIssueKind.Html, "SVG text is not shown."));
+        if (text.Length > SvgDocument.MaxBytes)
+        {
+            entry.Fail((PageIssueKind.Limit, "Inline SVG is not shown: it is too large."));
+            return entry;
+        }
         SvgSanitized sanitized = SvgSanitizer.Sanitize(System.Text.Encoding.UTF8.GetBytes(text));
         AddRemovals(entry, sanitized.Removed, "Inline SVG");
         SvgDocumentInfo? info = null;
