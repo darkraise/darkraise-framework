@@ -241,4 +241,18 @@ public sealed class FlexLayoutTests
         LayoutRect rect = Rect(document, layout, "x");
         Assert.Equal((width, height), (rect.Width, rect.Height));
     }
+
+    // A percentage of a row's indefinite height is no auto height: it neither resolves nor stretches.
+    [Theory]
+    [InlineData("", "50%", 16)]
+    [InlineData("min-height:60px", "100%", 16)]
+    [InlineData("height:60px", "50%", 30)]
+    [InlineData("", "auto", 40)]
+    public void A_percentage_height_stretches_no_row_item(string container, string height, float expected)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;{container}'><div id=x style='height:{height}'>a</div><div style='height:40px'>b</div></div>"
+        );
+        Assert.Equal(expected, Rect(document, layout, "x").Height);
+    }
 }

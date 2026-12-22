@@ -264,10 +264,10 @@ internal static class FlexLayout
                 : align is "baseline" or "last baseline" && (item.CrossStart is null || item.CrossEnd is null) ? "flex-start"
                 : align;
             CssProperty crossSize = _row ? BoxStyles.Height : BoxStyles.Width;
-            float? crossBasis = _row ? definiteHeight : width;
+            // A percentage of an indefinite height is no auto height: it stretches nothing.
             item.Stretch =
                 item.Align == "stretch"
-                && (anonymous || style.LengthOrNull(crossSize, crossBasis) is null && !style.IsSizingKeyword(crossSize))
+                && (anonymous || style.IsAuto(crossSize) && !style.IsSizingKeyword(crossSize))
                 && item.CrossStart is not null
                 && item.CrossEnd is not null;
 
