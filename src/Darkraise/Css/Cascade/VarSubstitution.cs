@@ -1,3 +1,5 @@
+using Darkraise.Css.Values;
+
 namespace Darkraise.Css.Cascade;
 
 /// <summary>A custom property's computed value: its tokens with every <c>var()</c> substituted.</summary>
@@ -33,7 +35,7 @@ internal sealed class VarBudget
 }
 
 /// <summary>
-/// Resolves one element's custom properties and substitutes <c>var()</c> (CSS Variables 1 §3): properties in a cycle
+/// Resolves one element's custom properties and substitutes <c>var()</c> and <c>env()</c> (CSS Variables 1 §3): properties in a cycle
 /// are invalid, and so is a substitution past <see cref="MaxLength"/> characters, <see cref="MaxDepth"/> nested
 /// references or <see cref="MaxNesting"/> nested blocks, or one past the element's <see cref="MaxElementLength"/> or
 /// the document's <see cref="VarBudget"/>.
@@ -62,6 +64,21 @@ internal sealed class VarResolver(
     private const int ValueLength = 6;
     private const int BlockLength = 4;
     private const int ListLength = 8;
+
+    // The environment variables (CSS Environment Variables 1 §2.1) a view without cut-outs has: every inset is 0.
+    private static readonly string[] SafeAreaInsets =
+    [
+        "safe-area-inset-top",
+        "safe-area-inset-right",
+        "safe-area-inset-bottom",
+        "safe-area-inset-left",
+        "safe-area-max-inset-top",
+        "safe-area-max-inset-right",
+        "safe-area-max-inset-bottom",
+        "safe-area-max-inset-left",
+    ];
+
+    private static readonly List<CssComponentValue> NoInset = CssDeclarationParser.Components("0px");
 
     private enum State : byte
     {
@@ -191,8 +208,10 @@ internal sealed class VarResolver(
             IReadOnlyList<CssComponentValue>? inner;
             switch (value)
             {
-                case CssFunction function when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase):
-                    if (Var(function, depth, level, ref extent) is not { } spliced)
+                case CssFunction function
+                    when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase)
+                        || function.Name.Equals("env", StringComparison.OrdinalIgnoreCase):
+                    if (Reference(function, depth, level, ref extent) is not { } spliced)
                         return null;
                     if (values.Count == 1)
                         return spliced;
@@ -273,9 +292,10 @@ internal sealed class VarResolver(
         return copy;
     }
 
-    // var( <custom-property-name> [, <fallback>]? )
-    private IReadOnlyList<CssComponentValue>? Var(CssFunction function, int depth, int level, ref Extent extent)
+    // var( <custom-property-name> [, <fallback>]? ) and env( <custom-ident> <integer>* [, <fallback>]? )
+    private IReadOnlyList<CssComponentValue>? Reference(CssFunction function, int depth, int level, ref Extent extent)
     {
+        bool isEnvironment = function.Name.Equals("env", StringComparison.OrdinalIgnoreCase);
         IReadOnlyList<CssComponentValue> arguments = function.Arguments;
         int i = 0;
         while (i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Whitespace })
@@ -283,17 +303,28 @@ internal sealed class VarResolver(
         if (
             i >= arguments.Count
             || arguments[i] is not CssToken { Kind: CssTokenKind.Ident } nameToken
-            || !nameToken.Value.StartsWith("--", StringComparison.Ordinal)
+            || (!isEnvironment && !nameToken.Value.StartsWith("--", StringComparison.Ordinal))
         )
             return null;
         i++;
-        while (i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Whitespace })
+        while (
+            i < arguments.Count
+            && (
+                arguments[i] is CssToken { Kind: CssTokenKind.Whitespace }
+                || (isEnvironment && arguments[i] is CssToken { Kind: CssTokenKind.Number })
+            )
+        )
             i++;
         bool hasFallback = i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Comma };
         if (!hasFallback && i < arguments.Count)
             return null;
 
-        if (Get(nameToken.Value, depth + 1) is { } value)
+        if (isEnvironment && Array.IndexOf(SafeAreaInsets, nameToken.Value) >= 0)
+        {
+            extent.Length += CssComponentWriter.Length(NoInset[0]);
+            return Fits(extent) ? NoInset : null;
+        }
+        if (!isEnvironment && Get(nameToken.Value, depth + 1) is { } value)
         {
             if (value.Depth + 1 > MaxDepth)
             {

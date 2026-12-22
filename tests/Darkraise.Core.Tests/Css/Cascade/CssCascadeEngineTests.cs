@@ -63,6 +63,23 @@ public sealed class CssCascadeEngineTests
         );
     }
 
+    [Theory]
+    [InlineData("max(16px, env(safe-area-inset-bottom))", "16px")]
+    [InlineData("calc(4px + ENV(safe-area-inset-top, 20px))", "4px")]
+    [InlineData("env(titlebar-area-height, 9px)", "9px")]
+    [InlineData("env(viewport-segment-width 0 0, var(--gap))", "7px")]
+    [InlineData("env(--mine, 3px)", "3px")]
+    [InlineData("env(titlebar-area-height)", "0px")]
+    [InlineData("env()", "0px")]
+    public void An_environment_variable_is_a_length_of_zero_or_its_fallback(string value, string padding)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>#a {{ --gap: 7px; --pad: {value}; padding-top: {value}; padding-left: var(--pad) }}</style><div id=a></div>"
+        );
+        Assert.Equal(padding, Value(engine, document, "a", "padding-top"));
+        Assert.Equal(padding, Value(engine, document, "a", "padding-left"));
+    }
+
     [Fact]
     public void Var_references_nested_over_32_levels_are_invalid()
     {

@@ -101,13 +101,16 @@ internal static class CssDeclarationParser
     internal static List<CssComponentValue> Components(string text) =>
         CssParser.ParseComponentValues(text, CssLimits.Default, CancellationToken.None);
 
+    // Whether the value names something substituted later: a custom property or an environment variable.
     internal static bool ContainsVar(IReadOnlyList<CssComponentValue> values)
     {
         foreach (CssComponentValue value in values)
         {
             switch (value)
             {
-                case CssFunction function when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase):
+                case CssFunction function
+                    when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase)
+                        || function.Name.Equals("env", StringComparison.OrdinalIgnoreCase):
                     return true;
                 case CssFunction function when ContainsVar(function.Arguments):
                     return true;

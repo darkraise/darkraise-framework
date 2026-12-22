@@ -52,7 +52,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 - The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
   initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
   `transition*`, `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
-  value holding `var()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
   other prefixed name is unknown.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
@@ -131,7 +131,8 @@ string size = style.GetPropertyValue("font-size");
   element's substitutions have built 1 MiB of text, or one restyle's 64 MiB (each rebuilt block counted as up to 12
   characters more, for its memory), the next ones are invalid too; a custom
   property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
-  property's inherited or initial value, as in Chrome.
+  property's inherited or initial value, as in Chrome. `env()` is substituted with it: the `safe-area-inset-*`
+  variables are `0px`, and any other name takes its fallback.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
