@@ -17,6 +17,28 @@ public sealed class DocumentTreeTests
     private static Scripted.Page Open(string script = "", WebLimits? limits = null) =>
         Scripted.Open(Body, Names + script, limits: limits);
 
+    // What a browser shows instead of a frame or without scripts is text, whose open tags do not reach past it.
+    [Fact]
+    public void Fallback_markup_makes_no_elements()
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            """
+            <!doctype html><head><noscript><style>p { color: red }</style></noscript><title>t</title></head>
+            <body><iframe><p>a</iframe><noembed><b></noembed><noframes><b></noframes><noscript><p>b</noscript><p id=p>x</p><script>
+            const p = document.getElementById('p'), d = document.createElement('div');
+            d.innerHTML = '<noscript><i></noscript><u></u>';</script>
+            """
+        );
+        Assert.Equal("BODY rgb(0, 0, 0)", page.Eval("p.parentNode.tagName + ' ' + getComputedStyle(p).color"));
+        Assert.Equal(
+            "<p>a|<b>|<b>|<p>b",
+            page.Eval(
+                "['iframe', 'noembed', 'noframes', 'body > noscript'].map(s => document.querySelector(s).innerHTML).join('|')"
+            )
+        );
+        Assert.Equal("t,2,<i>", page.Eval("[document.title, d.children.length, d.firstChild.textContent]"));
+    }
+
     [Fact]
     public void Each_node_has_one_wrapper_with_its_interfaces()
     {

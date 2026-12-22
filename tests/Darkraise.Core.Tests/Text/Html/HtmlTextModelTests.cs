@@ -14,9 +14,9 @@ public class HtmlTextModelTests
     private const string RawSource = "if (a < b && c) x(\"<p>&amp;\");";
 
     // noscript is left out: parsed alone it goes into head, where the tree builder closes it at its first text (register row 10).
-    private static readonly string[] EscapedTextElements = ["p", "pre", "iframe", "noframes", "title", "textarea"];
+    private static readonly string[] EscapedTextElements = ["p", "pre", "title", "textarea"];
 
-    private static readonly string[] RawElements = ["script", "style", "xmp"];
+    private static readonly string[] RawElements = ["script", "style", "xmp", "iframe", "noembed", "noframes"];
 
     private static readonly string[] PlainDocuments =
     [
@@ -159,6 +159,9 @@ public class HtmlTextModelTests
     [InlineData("<textarea><b>x</b></textarea>", "textarea", "<b>x</b>")]
     [InlineData("<xmp><xmp></xmp>", "xmp", "<xmp>")]
     [InlineData("<title>a </titlex> b</title>", "title", "a </titlex> b")]
+    [InlineData("<iframe src=x><p>a &amp; <b>b</iframe>", "iframe", "<p>a &amp; <b>b")]
+    [InlineData("<noframes><p>a</noframes>", "noframes", "<p>a")]
+    [InlineData("<noembed><p>a</noembed>", "noembed", "<p>a")]
     public void A_less_than_sign_in_raw_text_is_kept(string source, string name, string expected)
     {
         Assert.Equal(expected, SingleText(FirstElement(source, name)).Text);

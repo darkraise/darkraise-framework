@@ -217,6 +217,7 @@ internal sealed class HtmlTreeBuilder
         "noframes",
         "xmp",
         "iframe",
+        "noembed",
         "textarea",
         "plaintext",
     };
@@ -902,7 +903,7 @@ internal sealed class HtmlTreeBuilder
         {
             var name = startInHead.TagName;
 
-            if (name == "noscript")
+            if (name == "noscript" && !_options.RunsScripts)
             {
                 InsertElement(startInHead);
                 _mode = InsertionMode.InHeadNoscript;
@@ -918,7 +919,7 @@ internal sealed class HtmlTreeBuilder
                 return;
             }
 
-            if (HeadContentElements.Contains(name))
+            if (HeadContentElements.Contains(name) || name == "noscript")
             {
                 if (RawTextElements.Contains(name))
                 {

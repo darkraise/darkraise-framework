@@ -132,7 +132,7 @@ public abstract class HtmlNode
     /// <summary>
     /// Gets the HTML markup representing the content of this node (its children),
     /// not including the node's own opening and closing tags. Text and attribute values are escaped, except text
-    /// inside <c>script</c>, <c>style</c> and <c>xmp</c>; a tree of any nesting depth is written.
+    /// inside raw-text elements such as <c>script</c>; a tree of any nesting depth is written.
     /// </summary>
     public abstract string InnerHtml { get; }
 
