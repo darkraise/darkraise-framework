@@ -404,13 +404,18 @@ public sealed class WindowInputCombinationTests : IDisposable
     [Fact]
     public void RoundTrip_ThrowsCanceled_WithinOneSlice()
     {
-        _sink.RoundTripSliceAnswers = _ => RoundTripAnswer.TimedOut;
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var clock = Stopwatch.StartNew();
+        using var cancel = new CancellationTokenSource();
+        _sink.RoundTripSliceAnswers = i =>
+        {
+            if (i == 1)
+                cancel.Cancel();
+            return RoundTripAnswer.TimedOut;
+        };
 
         Assert.ThrowsAny<OperationCanceledException>(() => _sink.RoundTrip(Edit, 2000, cancel.Token));
 
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 100 + WindowInput.RoundTripSliceMilliseconds + 100);
+        // The slice that was running when the Stop came is the last one.
+        Assert.Equal(2, Slices().Count());
         Assert.All(Slices(), s => Assert.InRange(s.Ms, 1, WindowInput.RoundTripSliceMilliseconds));
     }
 
@@ -510,12 +515,11 @@ public sealed class WindowInputCombinationTests : IDisposable
     public void SharedBudgetRunsOut_RestoresAndDetaches()
     {
         _sink.RoundTripSliceAnswers = _ => RoundTripAnswer.TimedOut;
-        var clock = Stopwatch.StartNew();
 
         var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
         Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
-        Assert.InRange(clock.ElapsedMilliseconds, 1700, 2300);
+        Assert.Equal(2000, Slices().Sum(s => s.Ms));
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
         Assert.Equal([("Attach", (nint)0)], _sink.Calls.TakeLast(1).Select(c => (c.Member, c.WParam)));
     }
@@ -581,11 +585,10 @@ public sealed class WindowInputCombinationTests : IDisposable
         using var cancel = new CancellationTokenSource();
         _sink.CancelAfter(5, cancel);
         _sink.RoundTripAnswersAfterCancel(Timeout.InfiniteTimeSpan);
-        var clock = Stopwatch.StartNew();
 
         var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
 
-        Assert.InRange(clock.ElapsedMilliseconds, WindowInput.StopWaitMilliseconds - 150, WindowInput.StopWaitMilliseconds + 150);
+        Assert.Equal(WindowInput.StopWaitMilliseconds, Slices().Sum(s => s.Ms));
         Assert.Equal(true, stopped.Data[WindowInput.KeysNotTakenData]);
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
         Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
