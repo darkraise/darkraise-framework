@@ -3,7 +3,7 @@ using Darkraise.Web;
 
 namespace Darkraise.Tests.Web.Bindings;
 
-// Style sheets and images that scripts put into the page. Chrome logs the same.
+// Scripts, style sheets and images that scripts put into the page. Chrome logs the same.
 [Trait("Category", "Webview")]
 public sealed class InsertedResourceTests
 {
@@ -18,6 +18,64 @@ public sealed class InsertedResourceTests
             $"<!doctype html><body>{body}<script>{Setup}</script><script>{script}</script></body>",
             folder: folder.Path
         );
+
+    [Theory]
+    [InlineData("s.text = 'log(1, document.currentScript === s)'; document.body.append(s); log(2)", "1 true|2")]
+    [InlineData("document.body.append(s); s.append('log(1)'); s.append('log(2)')", "1")]
+    [InlineData("s.type = 'text/plain'; s.text = 'log(1)'; document.body.append(s); s.type = ''; s.append(';log(2)')", "1|2")]
+    [InlineData(
+        "s.text = 'log(1)'; const c = s.cloneNode(true); document.body.append(s, c); document.body.append(s.cloneNode(true))",
+        "1|1"
+    )]
+    [InlineData("s.text = 'log(1)'; make('div').append(s); log(s.async, (s.async = false, s.async)); s.remove()", "true false")]
+    [InlineData("const d = make('div', { innerHTML: '<script>log(1)<\\/script>' }); document.body.append(d); log(2)", "2")]
+    [InlineData("s.text = 'throw new Error(1)'; document.body.append(s); log(2)", "2")]
+    [InlineData("Promise.resolve().then(() => log(3)); s.text = 'log(1)'; document.body.append(s); log(2)", "1|2|3")]
+    public void A_script_a_script_made_runs_once_it_is_in_the_document(string script, string expected)
+    {
+        using var folder = new TempFolder();
+        using Scripted.Page page = Open(folder, "", "const s = make('script'); " + script);
+        Assert.Equal(expected, string.Join("|", page.Log));
+    }
+
+    [Fact]
+    public void Script_files_a_script_puts_in_run_in_order_before_the_windows_load()
+    {
+        using var folder = new TempFolder();
+        folder.Write("a.js", "log('a runs', document.currentScript.id)");
+        folder.Write("b.js", "log('b runs'); document.body.append(make('script', { src: 'gone too.js' }))");
+        using Scripted.Page page = Open(
+            folder,
+            "",
+            "onload = () => log('window');"
+                + "for (const src of ['a.js', 'gone.js', 'b.js', '']) document.body.append(told(make('script', { id: 'x', src }), src));"
+                + "document.body.append(make('script', { type: 'module', text: 'log(0)' })); log('first')"
+        );
+        page.Settle();
+        Assert.Equal(["first", " error", "a runs x", "a.js load", "gone.js error", "b runs", "b.js load", "window"], page.Log);
+        Assert.Equal(
+            [
+                "Script  not loaded: The reference is empty.",
+                "Module scripts do not run.",
+                "Script gone.js not loaded: The file does not exist.",
+                "Script gone too.js not loaded: The file does not exist.",
+            ],
+            page.View.Report.Items.Select(item => item.Message)
+        );
+        Assert.All(page.View.Report.Items, item => Assert.Equal(1, item.Count));
+    }
+
+    [Fact]
+    public void Scripts_that_put_in_scripts_without_end_run_into_the_call_limit()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            "var n = 0; function again() { n++; const s = document.createElement('script'); s.text = 'again()'; document.body.append(s); }"
+        );
+        page.View.Dom!.Engine.Evaluate("again()");
+        Assert.InRange(int.Parse(page.Eval("n"), System.Globalization.CultureInfo.InvariantCulture), 10, 1000);
+        Assert.Contains(page.ScriptIssues, item => item.Message.StartsWith("RangeError", StringComparison.Ordinal));
+    }
 
     private static TempFolder Sheets()
     {

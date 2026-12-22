@@ -30,7 +30,7 @@ internal sealed partial class DomBindings
     private (double Width, double Height, CssColorScheme Scheme) _mediaSeen;
     private TimeSpan _nextTurn;
 
-    // The window's load event waits for the images and style sheets the scripts asked for.
+    // The window's load event waits for the images, style sheets and scripts the scripts asked for.
     private bool _awaitsLoad;
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
@@ -51,7 +51,7 @@ internal sealed partial class DomBindings
         {
             if (!IsRunnable)
                 return null;
-            if (_events.Count > 0 || _awaitsLoad && !Page.IsReading || Page.HasScrolled)
+            if (_events.Count > 0 || Page.HasReadScript || _awaitsLoad && !Page.IsReading || Page.HasScrolled)
                 return Page.Now;
             TimeSpan? due = _frames.Count > 0 ? Page.Now : null;
             while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
@@ -294,6 +294,11 @@ internal sealed partial class DomBindings
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
                 node.Toggle = null;
             Dispatch(e, target);
+            worked = true;
+        }
+        if (Page.HasReadScript && IsRunnable && !(worked && Page.Now >= until))
+        {
+            Page.RunReadScript();
             worked = true;
         }
         if (_awaitsLoad && _events.Count == 0 && IsRunnable && !Page.IsReading)

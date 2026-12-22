@@ -40,6 +40,11 @@ public sealed partial class WebPage
 
         // A file's text once read; null when it could not be.
         public string? Text { get; set; }
+
+        // Where the reading of an inserted script's file is.
+        public bool IsAsked { get; set; }
+
+        public bool IsRead { get; set; }
     }
 
     private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location, bool runs)
@@ -202,6 +207,8 @@ public sealed partial class WebPage
         private readonly ScriptPace _pace = new();
         private readonly List<(HtmlElement Link, bool Loaded)> _links;
 
+        // The scripts that scripts put into the document and whose files are read, one at a time, the first first.
+        private readonly Queue<PageScript> _inserted = new();
         private bool _toldHeld;
 
         // A script changed the document since the last layout.
@@ -282,6 +289,7 @@ public sealed partial class WebPage
             if (Engine.StoppedBy is null)
                 return;
             Dom.ClearTasks();
+            _inserted.Clear();
         }
 
         public bool AreTimersHeld => _pace.IsHeld(_page._host.Now);
@@ -295,16 +303,103 @@ public sealed partial class WebPage
             string? text = script.File is null ? script.Element.InnerText : script.Text;
             if (text is null || !IsShown || Engine.StoppedBy is not null)
                 return;
+            HtmlElement? outer = Dom.CurrentScript;
             Dom.CurrentScript = script.Element;
-            ScriptResult result = Engine.EvaluateScript(text, WebPage.OriginOf(_load, script));
-            Dom.CurrentScript = null;
+            ScriptResult result;
+            try
+            {
+                result = Engine.EvaluateScript(text, WebPage.OriginOf(_load, script));
+            }
+            finally
+            {
+                Dom.CurrentScript = outer;
+            }
             if (result.Error is { } error)
                 Dom.Failed(error);
-            if (Engine.RunMicrotasks() is { } late)
-                Dom.Failed(late);
+            Dom.Checkpoint();
         }
 
-        public bool IsReading => Images.IsReadingRequested || _load.IsReadingSheets || Styles.HasNewLinks;
+        // HTML §4.12.1: an inline script runs before the call that inserted it returns, any other once its file is read.
+        public void RunInserted(HtmlElement element)
+        {
+            if ((element.GetAttributeValue("type") ?? "").Trim().Equals("module", StringComparison.OrdinalIgnoreCase))
+            {
+                Report(PageIssueKind.Script, ReportClassification.ModuleNotRun);
+                return;
+            }
+            if (element.GetAttributeValue("src") is not { } src)
+            {
+                Run(new PageScript(element, deferred: false, null));
+                return;
+            }
+            WebReference file = WebReference.Resolve(src, _load.BaseDirectory);
+            if (!file.IsLoadable)
+            {
+                NotLoaded(src, file, null);
+                Settled(element, loaded: false);
+                return;
+            }
+            _inserted.Enqueue(new PageScript(element, deferred: false, file));
+            ReadInserted();
+        }
+
+        private void NotLoaded(string src, WebReference file, string? reason)
+        {
+            (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, file, reason);
+            Report(kind, message);
+        }
+
+        private void ReadInserted()
+        {
+            if (!_inserted.TryPeek(out PageScript? script) || script.IsAsked)
+                return;
+            script.IsAsked = true;
+            IResourceLoader loader = _page._options.ResourceLoader;
+            int maxBytes = _page._options.Limits.MaxResourceBytes;
+            WebReference file = script.File!.Value;
+            _page._host.RunBackground(() =>
+            {
+                ResourceLoadResult? result = Read(loader, file.Location, maxBytes, _load.Token);
+                _page._host.Post(() =>
+                {
+                    if (!_page.Continue(_load))
+                        return;
+                    if (result is { IsLoaded: true })
+                        script.Text = DecodeText(result.Content.Span);
+                    else
+                        NotLoaded(
+                            script.Element.GetAttributeValue("src") ?? "",
+                            file,
+                            result?.Reason ?? "The file could not be read."
+                        );
+                    script.IsRead = true;
+                });
+            });
+        }
+
+        public IEnumerable<HtmlElement> InsertedScripts => _inserted.Select(script => script.Element);
+
+        public bool HasReadScript => _inserted.TryPeek(out PageScript? script) && script.IsRead;
+
+        public void RunReadScript()
+        {
+            if (!HasReadScript)
+                return;
+            PageScript script = _inserted.Dequeue();
+            Run(script);
+            if (!IsShown)
+                return;
+            Dom.Fire(
+                script.Element,
+                EventInterface.Event,
+                script.Text is null ? "error" : "load",
+                bubbles: false,
+                cancelable: false
+            );
+            ReadInserted();
+        }
+
+        public bool IsReading => Images.IsReadingRequested || _load.IsReadingSheets || Styles.HasNewLinks || _inserted.Count > 0;
 
         public TimeSpan Now => _page._host.Now;
 

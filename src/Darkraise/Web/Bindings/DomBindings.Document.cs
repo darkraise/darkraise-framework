@@ -80,7 +80,13 @@ internal sealed partial class DomBindings
                         );
                 HtmlElement element = document.CreateElement(AsciiLower(name));
                 Heap.Allocate(SizeOf(element));
-                return Of(realm).Wrap(element);
+                JsValue wrapped = Of(realm).Wrap(element);
+                if (element.LocalName == "script")
+                {
+                    DomNode script = This(wrapped);
+                    script.IsUnstarted = script.ForcesAsync = true;
+                }
+                return wrapped;
             }
         );
         Method(

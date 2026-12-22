@@ -141,7 +141,10 @@ document's classic scripts run once its load completes, after its sheets, image 
 (`<script src>`, read in the background with the sheets) are read: in document order, then the `defer` and `async`
 ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` engine per document held to
 `WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
-yet. `type=module` scripts, network scripts and timer code given as a string do not run and are reported. The DOM is in
+yet. A script that a script makes with `createElement` runs once it is in the document with a text or a `src`: an inline
+one before the call that put it there returns, a local file once it is read, one after the other in the order they were
+put in (`async` is not told apart), with its `load` or `error` event. One that `innerHTML` writes never runs, as in Chrome.
+`type=module` scripts, network scripts and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
 `Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), a wrapper made the first
 time a script reaches a node and kept on it, and Chrome's exceptions (`DOMException` names and messages). The window,
@@ -154,7 +157,7 @@ also by its `name`), behind the window's own members and the scripts' variables 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
-`link`, `style`, `template`, `details`, `dialog`, `progress` and `meter`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
+`link`, `style`, `script`, `template`, `details`, `dialog`, `progress` and `meter`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
 script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`.
 A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or `error`
 event; a sheet whose `media` does not match is not read until it does, and counts as loaded. Reading geometry lays the page out when it changed. `style` holds the
@@ -213,8 +216,8 @@ A trusted event goes from the window down to its target and back up, with `preve
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a text field clicks its form's submit button;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
-  `hashchange`; `load` and `error` of an image or a `link`, `DOMContentLoaded`, the window's
-  `load` once the images and sheets its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
+  `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
+  `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
 Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `toggle` of a dialog.
 

@@ -56,6 +56,7 @@ internal sealed partial class DomBindings
         AddImage(ElementType("HTMLImageElement", "img"));
         AddLink(ElementType("HTMLLinkElement", "link"));
         AddStyle(ElementType("HTMLStyleElement", "style"));
+        AddScript(ElementType("HTMLScriptElement", "script"));
         JsObject template = ElementType("HTMLTemplateElement", "template");
         Getter(template, "content", static (realm, self, _) => Of(realm).Wrap(ElementThis(self).TemplateContent));
         ReflectBoolean(ElementType("HTMLDetailsElement", "details"), "open");
@@ -669,6 +670,27 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+    }
+
+    private void AddScript(JsObject p)
+    {
+        Address(p, "src");
+        Reflect(p, "type");
+        Reflect(p, "charset");
+        ReflectBoolean(p, "defer");
+        ReflectBoolean(p, "noModule");
+        Getter(
+            p,
+            "async",
+            static (_, self, _) => ElementWrapper(self).ForcesAsync || ElementThis(self).HasAttribute("async"),
+            static (realm, self, arguments) =>
+            {
+                ElementWrapper(self).ForcesAsync = false;
+                SetFlag(ElementThis(self), "async", Operations.ToBoolean(Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
+        Getter(p, "text", static (_, self, _) => TextOf(ElementThis(self)), SetTextContent);
     }
 
     private void AddImage(JsObject p)

@@ -22,6 +22,9 @@ internal sealed partial class DomBindings
 
     private readonly Mutations _mutations;
 
+    // Scripts put into the document by the call that runs, which run when it is done.
+    private readonly List<HtmlElement> _inserted = [];
+
     public DomBindings(ScriptEngine engine, HtmlDocument document, IScriptPage page)
     {
         Engine = engine;
@@ -305,12 +308,47 @@ internal sealed partial class DomBindings
         target.AddAccessor(
             name,
             new NativeFunction(Realm, $"get {name}", 0, Branded(target, get)),
-            set is null ? null : new NativeFunction(Realm, $"set {name}", 1, Branded(target, set)),
+            set is null ? null : new NativeFunction(Realm, $"set {name}", 1, Branded(target, ThenInserted(set))),
             Attribute
         );
 
     private void Method(JsObject target, string name, int length, NativeCall call) =>
-        target.Add(name, new NativeFunction(Realm, name, length, Branded(target, call)).AsValue(), Operation);
+        target.Add(name, new NativeFunction(Realm, name, length, Branded(target, ThenInserted(call))).AsValue(), Operation);
+
+    private NativeCall ThenInserted(NativeCall call) =>
+        (realm, self, arguments) =>
+        {
+            JsValue result = call(realm, self, arguments);
+            if (_inserted.Count > 0)
+                RunInserted();
+            return result;
+        };
+
+    private void RunInserted()
+    {
+        HtmlElement[] scripts = [.. _inserted];
+        _inserted.Clear();
+        foreach (HtmlElement script in scripts)
+        {
+            Heap.Step();
+            if (WrapperOf(script) is not { IsUnstarted: true } wrapper || RootOf(script) is not HtmlDocument)
+                continue;
+            // A script without text, or of a type that is no script's, may still become one that runs.
+            if (!script.HasAttribute("src") && TextOf(script).Length == 0)
+                continue;
+            if (!ReportClassification.ScriptTypes.Contains((script.GetAttributeValue("type") ?? "").Trim()))
+                continue;
+            wrapper.IsUnstarted = false;
+            Page.RunInserted(script);
+        }
+    }
+
+    private static string TextOf(HtmlElement script)
+    {
+        string text = script.InnerText;
+        Heap.Allocate(Heap.StringBytes(text.Length));
+        return text;
+    }
 
     internal static JsValue Argument(ReadOnlySpan<JsValue> arguments, int index) =>
         index < arguments.Length ? arguments[index] : JsValue.Undefined;
@@ -387,10 +425,22 @@ internal sealed partial class DomBindings
             next?.ChildInserted(parent, child);
             Changed(parent, null);
             RootOf(parent);
-            // Markup a script wrote brings images, which load from now on.
+            // Markup a script wrote brings images, which load from now on, and nodes it made bring scripts.
             foreach (HtmlNode node in Walk(child).Prepend(child))
                 if (node is HtmlElement { LocalName: "img" or "input" } image)
                     dom.Page.Images.Ask(image, again: false);
+                else
+                    MayRun(node);
+            MayRun(parent);
+        }
+
+        private void MayRun(HtmlNode node)
+        {
+            if (node is HtmlElement { LocalName: "script" } script && dom.WrapperOf(script) is { IsUnstarted: true })
+            {
+                Heap.Allocate(IntPtr.Size);
+                dom._inserted.Add(script);
+            }
         }
 
         public void ChildRemoved(HtmlNode parent, HtmlNode child)
@@ -413,6 +463,8 @@ internal sealed partial class DomBindings
                 dom.HandlerAttributeChanged(element, name);
             if (element.LocalName == "details" && name.Equals("open", StringComparison.OrdinalIgnoreCase))
                 dom.DetailsChanged(element, oldValue is not null);
+            if (name.Equals("src", StringComparison.OrdinalIgnoreCase))
+                MayRun(element);
             RootOf(element);
         }
 
@@ -463,6 +515,12 @@ internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom
 
     // Its click() is running (HTML's click in progress flag).
     public bool IsClicking { get; set; }
+
+    // A script element that a script made and that has not run (HTML's already started flag, the other way round), and
+    // whether its async property is still the one it was made with.
+    public bool IsUnstarted { get; set; }
+
+    public bool ForcesAsync { get; set; }
 
     // A details element's toggle event while it waits.
     public DomEvent? Toggle { get; set; }
@@ -571,6 +629,16 @@ internal interface IScriptPage
     WebImageStore Images { get; }
 
     StorageArea Storage { get; }
+
+    // Runs a script element that a script made and put into the document, or has its file read for a later turn.
+    void RunInserted(HtmlElement script);
+
+    // Those of them whose files are not run yet; whether the first one's is read, and its turn.
+    IEnumerable<HtmlElement> InsertedScripts { get; }
+
+    bool HasReadScript { get; }
+
+    void RunReadScript();
 
     // Whether something the window's load event waits for is still being read.
     bool IsReading { get; }
