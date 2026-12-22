@@ -511,9 +511,10 @@ jobs:
 
       - uses: ./.github/actions/setup-dotnet
 
+      # Both builds leave the Webview tests out, which run in a job of their own: compiled natively they take minutes.
       - name: Build the framework tests
         id: core-tests
-        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2 -p:WebviewTests=false
 
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
@@ -529,7 +530,7 @@ jobs:
         timeout-minutes: 11
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
-          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
+          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:WebviewTests=false
 
       - name: Framework tests (linux-x64)
         if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}

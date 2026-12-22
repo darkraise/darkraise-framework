@@ -82,6 +82,9 @@ class WebviewJobTests(unittest.TestCase):
         for job, name in ((pool, "Framework tests (JIT)"), (pool, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
             with self.subTest(step=name):
                 self.assertIn("--not-trait Category=Timing --not-trait Category=Webview ", flat(job[name][1]))
+        # Neither of the pool's two builds compiles them, whose lists of tests have to agree.
+        for name in ("Build the framework tests", "Publish the framework tests"):
+            self.assertIn(" -m:2 -p:WebviewTests=false", flat(pool[name][1]), name)
         shard = "\n".join(next(step for step in steps(self.portable["test"]) if step[0].startswith("      - name: Test (")))
         self.assertEqual(2, shard.count('--filter-not-trait "Category=Webview"'))
 
