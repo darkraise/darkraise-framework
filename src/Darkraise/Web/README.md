@@ -3,7 +3,8 @@
 `Darkraise.Web` is the webview renderer's page runtime (`docs/dforge/plans/2026-12-17-webview.md`, D4, D5, D11,
 D12 and D13): it loads a local page and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
-`Darkraise.Text.Html`, the image modules and `Darkraise.IO`. Scripts do not run yet: they are found and reported.
+`Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`. Classic scripts run, with the DOM of
+[Scripts](#scripts); event handlers do not run yet.
 
 ## Pages
 
@@ -108,14 +109,38 @@ asks for a new frame through `Update`.
   field once it is painted and on top (`OpenEditor` with its content box, font and colours), and to remove it when the
   field loses focus, moves or is covered; it opens again on the next click or focus.
 
+## Scripts
+
+The document's classic scripts run once its load completes, after its sheets, image headers and local script files
+(`<script src>`, read in the background with the sheets) are read: in document order, then the `defer` and `async`
+ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` engine per document held to
+`WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
+yet. `type=module` scripts, network scripts and timer code given as a string do not run and are reported. The DOM is in
+`Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
+`Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), a wrapper made the first
+time a script reaches a node and kept on it, and Chrome's exceptions (`DOMException` names and messages). The window,
+document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
+creation, navigation, insertion and removal, `textContent`, clones, live `childNodes`, `children` and
+`getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location` (read
+only), timers, animation frames and `queueMicrotask`. `addEventListener` keeps its listeners; none is dispatched yet.
+Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
+heap wherever a script holds one of them.
+
+Timers and animation frames run in `Update()`, against `IWebHost.Now`: the timers due by then in order of due time and
+of scheduling, then the animation frames asked for so far, each a task with its microtask checkpoint. What they schedule
+waits for the next update, so a callback that reschedules itself with no delay cannot hold the page; nested timers and
+intervals are held to 4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now
+while an animation frame waits), or null.
+
 ## Report
 
 `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
-blocked network references, missing or refused files, scripts and event handler attributes not run, and limits
-reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
+blocked network references, missing or refused files, scripts and event handler attributes not run, script errors
+(`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
-first in document order, then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
+first in document order, then what the scripts ran into in the order it happened, then the style sheets', then
+layout's. `@font-face` files are not loaded: a network one is
 reported blocked, a local one not supported, and the text falls back to the measurer's fonts.

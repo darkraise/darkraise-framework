@@ -357,13 +357,36 @@ internal sealed partial class Realm
         );
     }
 
-    private JsException DataCloneError(string message)
+    private JsException DataCloneError(string message) => DomException("DataCloneError", message);
+
+    // A DOMException of a name, with the legacy code the standard gives it (0 for the newer names).
+    public JsException DomException(string name, string message)
     {
         var error = new JsError(_domExceptionPrototype!) { Position = Interpreter.CurrentPosition };
         AddStackTo(error);
         error.Add("message", message, PropertyFlags.Hidden);
-        error.Add("name", "DataCloneError", PropertyFlags.Hidden);
-        error.Add("code", 25, PropertyFlags.Hidden);
+        error.Add("name", name, PropertyFlags.Hidden);
+        error.Add(
+            "code",
+            name switch
+            {
+                "IndexSizeError" => 1,
+                "HierarchyRequestError" => 3,
+                "WrongDocumentError" => 4,
+                "InvalidCharacterError" => 5,
+                "NotFoundError" => 8,
+                "NotSupportedError" => 9,
+                "InvalidStateError" => 11,
+                "SyntaxError" => 12,
+                "InvalidModificationError" => 13,
+                "NamespaceError" => 14,
+                "InvalidAccessError" => 15,
+                "QuotaExceededError" => 22,
+                "DataCloneError" => 25,
+                _ => 0,
+            },
+            PropertyFlags.Hidden
+        );
         return new JsException(error.AsValue());
     }
 

@@ -123,8 +123,12 @@ internal sealed class HeapTracer(int mark)
     private readonly Stack<HeapItem> _pending = new();
     private readonly HashSet<string> _strings = new(ReferenceEqualityComparer.Instance);
     private long _bytes;
+    private HashSet<object>? _seen;
 
     public void Add(long bytes) => _bytes += bytes;
+
+    // For what a host's items refer to that is no HeapItem (a document's nodes): true the first time an object is seen.
+    public bool FirstVisit(object item) => (_seen ??= new HashSet<object>(ReferenceEqualityComparer.Instance)).Add(item);
 
     public void Visit(HeapItem? item)
     {

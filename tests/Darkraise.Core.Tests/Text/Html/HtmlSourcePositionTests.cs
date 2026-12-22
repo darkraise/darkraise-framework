@@ -28,6 +28,24 @@ public sealed class HtmlSourcePositionTests
         Assert.Equal(new HtmlSourcePosition(3, 18), b.NextSibling!.SourcePosition);
     }
 
+    // Raw text starts just after its start tag, so a script's errors can be placed in the page.
+    [Fact]
+    public void Script_style_and_title_text_carry_where_their_content_starts()
+    {
+        var document = HtmlParser.Parse("<title>T</title>\n<script type=x>let a;</script><style>\np{}</style><script>open");
+
+        HtmlElement[] raw = [.. document.DescendantElements().Where(e => e.LocalName is "title" or "script" or "style")];
+        Assert.Equal(
+            [
+                new HtmlSourcePosition(1, 8),
+                new HtmlSourcePosition(2, 16),
+                new HtmlSourcePosition(2, 38),
+                new HtmlSourcePosition(3, 20),
+            ],
+            raw.Select(e => e.FirstChild!.SourcePosition)
+        );
+    }
+
     [Fact]
     public void Implied_elements_and_nodes_made_in_code_have_no_position()
     {

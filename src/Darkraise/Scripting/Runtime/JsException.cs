@@ -78,6 +78,9 @@ internal sealed class ScriptSource(string text)
 
     public string Text { get; } = text;
 
+    // Where the host found the script (a page's script element), carried to the errors placed in it.
+    public object? Origin { get; init; }
+
     public (int Line, int Column) Locate(int offset)
     {
         _lineStarts ??= LineStarts(Text);

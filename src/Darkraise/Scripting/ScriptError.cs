@@ -57,6 +57,11 @@ public sealed class ScriptError
     /// <summary>Gets the 1-based column where the error was found, in UTF-16 code units.</summary>
     public int Column { get; }
 
+    // Where the host found the script the error is placed in (ScriptSource.Origin), or null.
+    internal object? Origin { get; init; }
+
+    internal ScriptError WithOrigin(object? origin) => new(Kind, Name, Message, Line, Column) { Origin = origin };
+
     /// <summary>Returns <c>Name: Message (line:column)</c>.</summary>
     public override string ToString() => $"{Name}: {Message} ({Line}:{Column})";
 }

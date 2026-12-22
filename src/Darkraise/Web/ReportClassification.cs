@@ -14,6 +14,7 @@ internal static class ReportClassification
     internal const string ScriptNotRun = "Scripts do not run (scripting is not supported yet).";
     internal const string ModuleNotRun = "Module scripts do not run.";
     internal const string HandlerNotRun = "Event handler attributes do not run (scripting is not supported yet).";
+    internal const string TimerCodeNotRun = "Timer code given as a string does not run (eval is not supported).";
 
     // Elements the renderer leaves out (the plan's out-of-scope list): each is drawn as an empty box or not at all.
     internal static readonly IReadOnlySet<string> UnsupportedElements = new HashSet<string>(StringComparer.Ordinal)

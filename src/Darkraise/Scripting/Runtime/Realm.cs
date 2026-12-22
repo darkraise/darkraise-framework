@@ -61,6 +61,12 @@ internal sealed partial class Realm
 
     public JsObject GlobalObject { get; }
 
+    // What the program the engine runs in keeps here (a page's bindings), and how the heap walk reaches the script
+    // objects it holds (a document's wrappers, its timers).
+    public object? Host { get; set; }
+
+    public Action<HeapTracer>? TraceHost { get; set; }
+
     public JsSymbol SymbolIterator { get; } = new("Symbol.iterator");
 
     public JsSymbol SymbolToPrimitive { get; } = new("Symbol.toPrimitive");
@@ -104,6 +110,7 @@ internal sealed partial class Realm
         TraceRegExps(tracer);
         tracer.Visit(_datePrototype);
         TraceIntl(tracer);
+        TraceHost?.Invoke(tracer);
         Interpreter.Trace(tracer);
     }
 
@@ -138,20 +145,21 @@ internal sealed partial class Realm
         public readonly bool IsConst = isConst;
     }
 
-    // GlobalDeclarationInstantiation: refuses a name declared twice across scripts, then makes the bindings.
-    public void DeclareGlobals(ProgramCode program)
+    // GlobalDeclarationInstantiation: refuses a name declared twice across scripts, then makes the bindings. A refusal
+    // is placed at the script's start, since no code of it runs.
+    public void DeclareGlobals(ProgramCode program, SourcePosition at)
     {
         foreach ((string name, _) in program.LexicalNames)
         {
             if (_lexicals.ContainsKey(name))
-                throw JsException.Syntax($"Identifier '{name}' has already been declared");
+                throw Redeclared(name, at);
             if (GlobalObject.TryGetOwnProperty(name, out PropertyDescriptor existing) && !existing.Configurable)
-                throw JsException.Syntax($"Identifier '{name}' has already been declared");
+                throw Redeclared(name, at);
         }
         foreach (string name in program.VarNames.Concat(program.Functions.Select(f => f.Name)))
         {
             if (_lexicals.ContainsKey(name))
-                throw JsException.Syntax($"Identifier '{name}' has already been declared");
+                throw Redeclared(name, at);
         }
         foreach ((string name, bool isConst) in program.LexicalNames)
             _lexicals[name] = new GlobalLexical(isConst);
@@ -178,6 +186,13 @@ internal sealed partial class Realm
                 );
             }
         }
+    }
+
+    private static JsException Redeclared(string name, SourcePosition at)
+    {
+        JsException exception = JsException.Syntax($"Identifier '{name}' has already been declared");
+        exception.Position = at;
+        return exception;
     }
 
     public JsValue GetGlobal(string name)

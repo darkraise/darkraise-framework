@@ -1,0 +1,415 @@
+using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Web.Bindings;
+
+// The DOM a page's scripts see (D11): an interface object and a prototype for each kind of node, a wrapper made the
+// first time a script reaches a node and kept on it (HtmlNode.RuntimeData), the window's members on the global object,
+// and the document's mutation count, against which the live collections rebuild. One per loaded document.
+internal sealed partial class DomBindings
+{
+    // WebIDL: attributes are enumerable and configurable accessors, operations writable, enumerable and configurable.
+    private const PropertyFlags Attribute = PropertyFlags.Enumerable | PropertyFlags.Configurable;
+    private const PropertyFlags Operation = PropertyFlags.Default;
+
+    // A node's estimated size, counted when a script makes one and when the live heap is measured.
+    private const int NodeBytes = 96;
+
+    private readonly Mutations _mutations;
+
+    public DomBindings(ScriptEngine engine, HtmlDocument document, IScriptPage page)
+    {
+        Engine = engine;
+        Realm = engine.Realm;
+        Document = document;
+        Page = page;
+        _mutations = new Mutations(document.MutationObserver);
+        document.MutationObserver = _mutations;
+        Realm.Host = this;
+        Realm.TraceHost = Trace;
+
+        JsObject objectPrototype = Realm.ObjectPrototype;
+        EventTargetPrototype = new JsObject(objectPrototype);
+        NodePrototype = new JsObject(EventTargetPrototype);
+        CharacterDataPrototype = new JsObject(NodePrototype);
+        TextPrototype = new JsObject(CharacterDataPrototype);
+        CommentPrototype = new JsObject(CharacterDataPrototype);
+        ElementPrototype = new JsObject(NodePrototype);
+        HtmlElementPrototype = new JsObject(ElementPrototype);
+        DocumentPrototype = new JsObject(NodePrototype);
+        HtmlDocumentPrototype = new JsObject(DocumentPrototype);
+        FragmentPrototype = new JsObject(NodePrototype);
+        DocumentTypePrototype = new JsObject(NodePrototype);
+        NodeListPrototype = new JsObject(objectPrototype);
+        CollectionPrototype = new JsObject(objectPrototype);
+
+        NativeFunction eventTarget = Interface("EventTarget", EventTargetPrototype, null, null);
+        NativeFunction node = Interface("Node", NodePrototype, eventTarget, null);
+        NativeFunction characterData = Interface("CharacterData", CharacterDataPrototype, node, null);
+        Interface(
+            "Text",
+            TextPrototype,
+            characterData,
+            static (realm, arguments, newTarget) => NewText(realm, arguments, newTarget)
+        );
+        Interface(
+            "Comment",
+            CommentPrototype,
+            characterData,
+            static (realm, arguments, newTarget) => NewComment(realm, arguments, newTarget)
+        );
+        NativeFunction element = Interface("Element", ElementPrototype, node, null);
+        Interface("HTMLElement", HtmlElementPrototype, element, null);
+        NativeFunction documentInterface = Interface("Document", DocumentPrototype, node, null);
+        Interface("HTMLDocument", HtmlDocumentPrototype, documentInterface, null);
+        Interface("DocumentFragment", FragmentPrototype, node, static (realm, _, newTarget) => NewFragment(realm, newTarget));
+        Interface("DocumentType", DocumentTypePrototype, node, null);
+        Interface("NodeList", NodeListPrototype, null, null);
+        Interface("HTMLCollection", CollectionPrototype, null, null);
+        AddNodeConstants(node);
+        AddNodeConstants(NodePrototype);
+
+        AddEventTarget();
+        AddNode();
+        AddCharacterData();
+        AddElement();
+        AddParentNode(ElementPrototype);
+        AddParentNode(DocumentPrototype);
+        AddParentNode(FragmentPrototype);
+        AddChildNode(ElementPrototype);
+        AddChildNode(CharacterDataPrototype);
+        AddChildNode(DocumentTypePrototype);
+        AddLists();
+        AddDocument();
+        DocumentValue = Wrap(document);
+        AddWindow();
+    }
+
+    public ScriptEngine Engine { get; }
+
+    public Realm Realm { get; }
+
+    public HtmlDocument Document { get; }
+
+    public IScriptPage Page { get; }
+
+    public JsValue DocumentValue { get; }
+
+    // Changes with every mutation of the document's nodes, attached or not.
+    public long Version => _mutations.Version;
+
+    public JsObject EventTargetPrototype { get; }
+
+    public JsObject NodePrototype { get; }
+
+    public JsObject CharacterDataPrototype { get; }
+
+    public JsObject TextPrototype { get; }
+
+    public JsObject CommentPrototype { get; }
+
+    public JsObject ElementPrototype { get; }
+
+    public JsObject HtmlElementPrototype { get; }
+
+    public JsObject DocumentPrototype { get; }
+
+    public JsObject HtmlDocumentPrototype { get; }
+
+    public JsObject FragmentPrototype { get; }
+
+    public JsObject DocumentTypePrototype { get; }
+
+    public JsObject NodeListPrototype { get; }
+
+    public JsObject CollectionPrototype { get; }
+
+    public static DomBindings Of(Realm realm) => (DomBindings)realm.Host!;
+
+    // The wrapper of a node, made the first time and kept on it.
+    public JsValue Wrap(HtmlNode? node)
+    {
+        if (node is null)
+            return JsValue.Null;
+        if (node.RuntimeData is DomNode existing)
+            return existing.AsValue();
+        var wrapper = new DomNode(PrototypeOf(node), node, this);
+        node.RuntimeData = wrapper;
+        return wrapper.AsValue();
+    }
+
+    private JsObject PrototypeOf(HtmlNode node) =>
+        node switch
+        {
+            HtmlElement => HtmlElementPrototype,
+            HtmlTextNode => TextPrototype,
+            HtmlComment => CommentPrototype,
+            HtmlDocument => HtmlDocumentPrototype,
+            HtmlDocumentFragment => FragmentPrototype,
+            HtmlDocumentType => DocumentTypePrototype,
+            _ => NodePrototype,
+        };
+
+    // What the heap walk reaches besides the global object: the window's listeners and timers. The document's nodes are
+    // reached through its wrapper.
+    private void Trace(HeapTracer tracer)
+    {
+        tracer.Visit(DocumentValue);
+        TraceWindow(tracer);
+    }
+
+    // A node's whole tree, each node once per walk: its size and its wrapper, whichever node a script holds.
+    internal static void TraceTree(HeapTracer tracer, HtmlNode start)
+    {
+        if (!tracer.FirstVisit(start))
+            return;
+        var pending = new Stack<HtmlNode>();
+        pending.Push(start);
+        while (pending.TryPop(out HtmlNode? node))
+        {
+            tracer.Add(SizeOf(node));
+            if (node.RuntimeData is DomNode wrapper)
+                tracer.Visit(wrapper);
+            if (node.ParentNode is { } parent && tracer.FirstVisit(parent))
+                pending.Push(parent);
+            for (HtmlNode? child = node.FirstChild; child is not null; child = child.NextSibling)
+                if (tracer.FirstVisit(child))
+                    pending.Push(child);
+            if (node is HtmlElement { CreatedTemplateContent: { } content } && tracer.FirstVisit(content))
+                pending.Push(content);
+        }
+    }
+
+    internal static long SizeOf(HtmlNode node)
+    {
+        long bytes = NodeBytes;
+        switch (node)
+        {
+            case HtmlElement element:
+                bytes += Heap.StringBytes(element.TagName.Length);
+                foreach (HtmlAttribute attribute in element.Attributes)
+                    bytes +=
+                        Heap.HeaderBytes + Heap.StringBytes(attribute.Name.Length) + Heap.StringBytes(attribute.Value.Length);
+                break;
+            case HtmlTextNode text:
+                bytes += Heap.StringBytes(text.Text.Length);
+                break;
+            case HtmlComment comment:
+                bytes += Heap.StringBytes(comment.Data.Length);
+                break;
+        }
+        return bytes;
+    }
+
+    // Interface objects.
+
+    private NativeFunction Interface(string name, JsObject prototype, JsObject? parent, NativeConstruct? construct)
+    {
+        var constructor = new NativeFunction(
+            Realm,
+            name,
+            0,
+            (_, _, _) =>
+                throw JsException.Type(
+                    $"Failed to construct '{name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
+                ),
+            construct ?? ((_, _, _) => throw JsException.Type("Illegal constructor"))
+        );
+        constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
+        prototype.Add("constructor", constructor.AsValue(), PropertyFlags.Hidden);
+        prototype.Add(Realm.SymbolToStringTag, name, PropertyFlags.Configurable);
+        if (parent is not null)
+            constructor.SetPrototype(parent);
+        Realm.GlobalObject.Add(name, constructor.AsValue(), PropertyFlags.Hidden);
+        return constructor;
+    }
+
+    private static void AddNodeConstants(JsObject target)
+    {
+        (string Name, int Value)[] constants =
+        [
+            ("ELEMENT_NODE", 1),
+            ("ATTRIBUTE_NODE", 2),
+            ("TEXT_NODE", 3),
+            ("CDATA_SECTION_NODE", 4),
+            ("PROCESSING_INSTRUCTION_NODE", 7),
+            ("COMMENT_NODE", 8),
+            ("DOCUMENT_NODE", 9),
+            ("DOCUMENT_TYPE_NODE", 10),
+            ("DOCUMENT_FRAGMENT_NODE", 11),
+        ];
+        foreach ((string name, int value) in constants)
+            target.Add(name, value, PropertyFlags.Enumerable);
+    }
+
+    private static JsValue NewText(Realm realm, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        DomBindings dom = Of(realm);
+        string data = arguments.Length > 0 && !arguments[0].IsUndefined ? Text(realm, arguments[0]) : "";
+        HtmlTextNode text = dom.Document.CreateTextNode(data);
+        Heap.Allocate(SizeOf(text));
+        return dom.Construct(text, newTarget, dom.TextPrototype);
+    }
+
+    private static JsValue NewComment(Realm realm, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        DomBindings dom = Of(realm);
+        string data = arguments.Length > 0 && !arguments[0].IsUndefined ? Text(realm, arguments[0]) : "";
+        HtmlComment comment = dom.Document.CreateComment(data);
+        Heap.Allocate(SizeOf(comment));
+        return dom.Construct(comment, newTarget, dom.CommentPrototype);
+    }
+
+    private static JsValue NewFragment(Realm realm, JsObject newTarget)
+    {
+        DomBindings dom = Of(realm);
+        var fragment = new HtmlDocumentFragment(dom.Document);
+        Heap.Allocate(SizeOf(fragment));
+        return dom.Construct(fragment, newTarget, dom.FragmentPrototype);
+    }
+
+    // A node made by `new`, whose wrapper takes the prototype of new.target, so a class can extend it.
+    private JsValue Construct(HtmlNode node, JsObject newTarget, JsObject fallback)
+    {
+        var wrapper = new DomNode(Realm.PrototypeFor(newTarget, fallback), node, this);
+        node.RuntimeData = wrapper;
+        return wrapper.AsValue();
+    }
+
+    // Members.
+
+    private void Getter(JsObject target, string name, NativeCall get, NativeCall? set = null) =>
+        target.AddAccessor(
+            name,
+            new NativeFunction(Realm, $"get {name}", 0, get),
+            set is null ? null : new NativeFunction(Realm, $"set {name}", 1, set),
+            Attribute
+        );
+
+    private void Method(JsObject target, string name, int length, NativeCall call) =>
+        target.Add(name, new NativeFunction(Realm, name, length, call).AsValue(), Operation);
+
+    internal static JsValue Argument(ReadOnlySpan<JsValue> arguments, int index) =>
+        index < arguments.Length ? arguments[index] : JsValue.Undefined;
+
+    // A string a script passed, counted as the string it makes.
+    internal static string Text(Realm realm, JsValue value)
+    {
+        string text = Operations.ToString(realm, value);
+        Heap.Allocate(Heap.StringBytes(text.Length));
+        return text;
+    }
+
+    internal static void RequireArguments(ReadOnlySpan<JsValue> arguments, int count, string method, string type)
+    {
+        if (arguments.Length < count)
+            throw JsException.Type(
+                $"Failed to execute '{method}' on '{type}': {count} argument{(count == 1 ? "" : "s")} required, but only {arguments.Length} present."
+            );
+    }
+
+    internal static DomNode This(JsValue self) => self.ObjectOrNull as DomNode ?? throw JsException.Type("Illegal invocation");
+
+    internal static HtmlElement ElementThis(JsValue self) =>
+        (self.ObjectOrNull as DomNode)?.Node as HtmlElement ?? throw JsException.Type("Illegal invocation");
+
+    internal static HtmlNode NodeArgument(ReadOnlySpan<JsValue> arguments, int index, string method, string type)
+    {
+        RequireArguments(arguments, index + 1, method, type);
+        return (arguments[index].ObjectOrNull as DomNode)?.Node
+            ?? throw JsException.Type($"Failed to execute '{method}' on '{type}': parameter {index + 1} is not of type 'Node'.");
+    }
+
+    internal static HtmlNode? NullableNodeArgument(ReadOnlySpan<JsValue> arguments, int index, string method, string type)
+    {
+        RequireArguments(arguments, index + 1, method, type);
+        JsValue value = arguments[index];
+        if (value.IsNull || value.IsUndefined)
+            return null;
+        return (value.ObjectOrNull as DomNode)?.Node
+            ?? throw JsException.Type($"Failed to execute '{method}' on '{type}': parameter {index + 1} is not of type 'Node'.");
+    }
+
+    internal JsException Error(string name, string method, string type, string message) =>
+        Realm.DomException(name, $"Failed to execute '{method}' on '{type}': {message}");
+
+    // Counts the document's mutations for the live collections, and passes each on.
+    private sealed class Mutations(IHtmlMutationObserver? next) : IHtmlMutationObserver
+    {
+        public long Version;
+
+        public void ChildInserted(HtmlNode parent, HtmlNode child)
+        {
+            Version++;
+            next?.ChildInserted(parent, child);
+        }
+
+        public void ChildRemoved(HtmlNode parent, HtmlNode child)
+        {
+            Version++;
+            next?.ChildRemoved(parent, child);
+        }
+
+        public void AttributeChanged(HtmlElement element, string name, string? oldValue)
+        {
+            Version++;
+            next?.AttributeChanged(element, name, oldValue);
+        }
+
+        public void CharacterDataChanged(HtmlNode node)
+        {
+            Version++;
+            next?.CharacterDataChanged(node);
+        }
+    }
+}
+
+/// <summary>A node as a script sees it: its own properties on top of its interface's prototype.</summary>
+internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsObject(prototype)
+{
+    public HtmlNode Node { get; } = node;
+
+    public DomBindings Dom { get; } = dom;
+
+    // The live lists a script asked for, the same object each time.
+    public DomList? ChildNodes { get; set; }
+
+    public DomList? Children { get; set; }
+
+    public EventListeners? Listeners { get; set; }
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Visit(ChildNodes);
+        tracer.Visit(Children);
+        Listeners?.Trace(tracer);
+        DomBindings.TraceTree(tracer, Node);
+    }
+}
+
+/// <summary>What a page gives its scripts: its clock, viewport, scrolling, focus, address and report.</summary>
+internal interface IScriptPage
+{
+    TimeSpan Now { get; }
+
+    Darkraise.Css.CssMedia Media { get; }
+
+    double DevicePixelRatio { get; }
+
+    (float X, float Y) Scroll { get; }
+
+    // Lays the page out first when it changed.
+    void ScrollTo(float x, float y);
+
+    HtmlElement? FocusedElement { get; }
+
+    // The page's address: a file URL, or about:blank for markup loaded without a file.
+    string Address { get; }
+
+    void Report(PageIssueKind kind, string message);
+
+    // A script, timer, frame or job ended with an error.
+    void Failed(Darkraise.Scripting.ScriptError error);
+}

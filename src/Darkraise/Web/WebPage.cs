@@ -13,7 +13,8 @@ namespace Darkraise.Web;
 /// A page: it loads a local HTML file or markup with its local style sheets, styles and lays it out, and gives the
 /// display list to paint. It belongs to the thread that created it (the owner thread): every member must be called
 /// there, and parsing, style and layout run there whatever context a caller awaits on; file reads run as the host's
-/// background work and come back through <see cref="IWebHost.Post"/>. Scripts do not run yet: they are reported.
+/// background work and come back through <see cref="IWebHost.Post"/>. Classic scripts run when the load completes, and
+/// the timers and animation frames they leave run in <see cref="Update"/>; event handlers do not run yet.
 /// </summary>
 /// <example>
 /// <code>
@@ -150,29 +151,10 @@ public sealed partial class WebPage : IDisposable
         CheckAccess();
         if (_current is not { } page || _layoutStopped is not null)
             return null;
-        if (_layoutDirty || page.Styles.IsDirty)
-        {
-            TimeSpan start = _host.Now;
-            CssMedia media = Media;
-            _layout = DocumentLayout.Run(
-                page.Document,
-                page.Styles,
-                _options.TextMeasurer,
-                _options.LineBreaker,
-                (float)media.ViewportWidth,
-                (float)media.ViewportHeight,
-                page.Images.SizeOf,
-                _options.Limits.MaxBoxLayouts,
-                PaintOf
-            );
-            TimeSpan spent = _host.Now - start;
-            RestoreScrolling();
-            _selection?.Invalidate();
-            _layoutDirty = false;
-            _paintDirty = true;
-            if (spent > _options.Limits.LayoutTimeout)
-                _layoutStopped = spent;
-        }
+        page.Scripting?.Dom.RunDue();
+        if (!ReferenceEquals(_current, page) || _layoutStopped is not null)
+            return null;
+        LayOut(page);
         if (ApplyPendingScroll())
             _paintDirty = true;
         if (page.Images.Advance())
@@ -374,6 +356,7 @@ public sealed partial class WebPage : IDisposable
             load.Token
         );
         Scan(load);
+        LoadScripts(load);
         load.Images.ReadHeaders(
             document,
             () =>
@@ -395,7 +378,7 @@ public sealed partial class WebPage : IDisposable
     // A load completes once its sheets are read and its images' headers.
     private void TryComplete(Load load)
     {
-        if (load.SheetsRead && load.HeadersRead && ReferenceEquals(_loading, load))
+        if (load.SheetsRead && load.HeadersRead && load.ScriptsRead && ReferenceEquals(_loading, load))
             Complete(load);
     }
 
@@ -446,11 +429,11 @@ public sealed partial class WebPage : IDisposable
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
         _layoutDirty = true;
+        RunScripts(load);
         load.Finish(WebLoadResult.Loaded);
     }
 
-    // The document's scripts, handler attributes and unsupported elements, found once after parsing: none of them
-    // changes while scripts do not run.
+    // The document's scripts, handler attributes and unsupported elements, found once after parsing.
     private static void Scan(Load load)
     {
         if (load.Document.DocumentElement is not { } root)
@@ -473,27 +456,6 @@ public sealed partial class WebPage : IDisposable
                 load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.UnsupportedElement(name));
             }
         }
-    }
-
-    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location)
-    {
-        string type = (script.GetAttributeValue("type") ?? "").Trim();
-        if (!ReportClassification.ScriptTypes.Contains(type))
-            return;
-        if (script.GetAttributeValue("src") is { } src)
-        {
-            WebReference resolved = WebReference.Resolve(src, load.BaseDirectory);
-            if (!resolved.IsLoadable)
-            {
-                (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, resolved, null);
-                load.Add(location, PageIssueSeverity.NotShown, kind, message);
-                return;
-            }
-        }
-        string notRun = type.Equals("module", StringComparison.OrdinalIgnoreCase)
-            ? ReportClassification.ModuleNotRun
-            : ReportClassification.ScriptNotRun;
-        load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, notRun);
     }
 
     private PageReport BuildReport(Load page)
@@ -538,6 +500,9 @@ public sealed partial class WebPage : IDisposable
         }
         foreach (Located item in located.OrderBy(item => item.At.Line).ThenBy(item => item.At.Column))
             log.Add(item.Severity, item.Kind, item.Message, page.LocationOf(item.At), item.Count);
+        // What the scripts ran into, in the order it happened.
+        foreach ((PageIssueKind kind, string message, string? location) in page.Runtime)
+            log.Add(PageIssueSeverity.NotShown, kind, message, location);
         foreach ((CssIssue issue, PageIssueKind kind, string message) in styles)
         {
             PageIssueSeverity severity =
@@ -651,6 +616,16 @@ public sealed partial class WebPage : IDisposable
         internal bool SheetsRead { get; set; }
 
         internal bool HeadersRead { get; set; }
+
+        internal bool ScriptsRead { get; set; }
+
+        // The document's classic scripts, in document order, and once they run, their engine and DOM.
+        internal List<PageScript> Scripts { get; } = [];
+
+        internal PageScripting? Scripting { get; set; }
+
+        // What the scripts ran into: errors, limits, code that does not run.
+        internal List<(PageIssueKind Kind, string Message, string? Location)> Runtime { get; } = [];
 
         internal Dictionary<SheetKey, SheetResult> Sheets { get; } = [];
 

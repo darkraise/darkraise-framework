@@ -120,6 +120,10 @@ internal sealed class HtmlTokenizer
     // Lower-case name of the element that will terminate the current raw-content region.
     private string _rawEndTagName = string.Empty;
 
+    // Where the current raw-text or script region's content starts: just after its start tag.
+    private int _rawLine;
+    private int _rawColumn;
+
     // A token that must be returned on the next ConsumeNextToken call, deferred so that a
     // raw-content TextToken can be emitted before the end tag that closes the region.
     private HtmlToken? _deferred;
@@ -1132,7 +1136,7 @@ internal sealed class HtmlTokenizer
         {
             // Emit the raw-content text first; defer the end tag to the next call.
             _deferred = endTag;
-            return new TextToken(rawContent) { Line = _tokenLine, Column = _tokenColumn };
+            return new TextToken(rawContent) { Line = _rawLine, Column = _rawColumn };
         }
 
         return endTag;
@@ -1211,7 +1215,7 @@ internal sealed class HtmlTokenizer
                 _rawEndTagName = string.Empty;
                 _state = TokenizerState.Data;
 
-                return raw.Length > 0 ? new TextToken(raw) { Line = _tokenLine, Column = _tokenColumn } : null;
+                return raw.Length > 0 ? new TextToken(raw) { Line = _rawLine, Column = _rawColumn } : null;
             }
 
             case TokenizerState.CDATASection:
@@ -1263,6 +1267,7 @@ internal sealed class HtmlTokenizer
         {
             _rawEndTagName = startTag.TagName.ToLowerInvariant();
             _rawBuffer.Clear();
+            (_rawLine, _rawColumn) = (_line, _column);
             _state = _rawEndTagName == "script" ? TokenizerState.ScriptData : TokenizerState.RawText;
         }
     }

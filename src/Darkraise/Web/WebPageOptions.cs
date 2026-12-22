@@ -46,4 +46,7 @@ public sealed class WebPageOptions
 
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
+
+    // What receives the scripts' console messages, for tests; null drops them.
+    internal Action<Darkraise.Scripting.ScriptConsoleLevel, string>? ScriptConsole { get; init; }
 }

@@ -1,0 +1,77 @@
+using Darkraise.Css;
+using Darkraise.Scripting;
+using Darkraise.Tests.Layout;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Bindings;
+
+// Pages whose scripts run, through a manual host: what they log, and expressions evaluated in their global scope.
+internal static class Scripted
+{
+    internal static WebPageOptions Options(List<string> log, double width = 800, double height = 600, WebLimits? limits = null) =>
+        new()
+        {
+            TextMeasurer = WebUnitLayout.Measurer(),
+            Media = new CssMedia { ViewportWidth = width, ViewportHeight = height },
+            Limits = limits ?? WebLimits.Default,
+            ScriptConsole = (_, line) => log.Add(line),
+        };
+
+    // A body and a script at its end, loaded and laid out once.
+    internal static Page Open(
+        string body,
+        string script = "",
+        double width = 800,
+        double height = 600,
+        WebLimits? limits = null
+    ) =>
+        OpenHtml(
+            $"<!doctype html><html><head><title>Test</title></head><body>{body}<script>{script}</script></body></html>",
+            width,
+            height,
+            limits
+        );
+
+    internal static Page OpenHtml(string html, double width = 800, double height = 600, WebLimits? limits = null)
+    {
+        var log = new List<string>();
+        var host = new ManualWebHost();
+        WebPage page = WebPage.Create(Options(log, width, height, limits), host);
+        Task<WebLoadResult> load = page.LoadHtml(html, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        Assert.True(load.IsCompletedSuccessfully);
+        page.Update();
+        return new Page(page, host, log);
+    }
+
+    internal sealed record Page(WebPage View, ManualWebHost Host, List<string> Log) : IDisposable
+    {
+        // An expression's value as String() gives it; the evaluation must not throw.
+        public string Eval(string source)
+        {
+            ScriptResult result = View.Dom!.Engine.Evaluate($"String({source})");
+            Assert.Null(result.Error);
+            return result.Value.ToString();
+        }
+
+        // The error a script throws, as "Name: message".
+        public string Throws(string source)
+        {
+            ScriptResult result = View.Dom!.Engine.Evaluate(source);
+            Assert.NotNull(result.Error);
+            return $"{result.Error!.Name}: {result.Error.Message}";
+        }
+
+        // Moves the clock and updates the page, as the host does at its next wake.
+        public void Advance(double milliseconds)
+        {
+            Host.Advance(TimeSpan.FromMilliseconds(milliseconds));
+            View.Update();
+        }
+
+        public IEnumerable<PageReportItem> ScriptIssues =>
+            View.Report.Items.Where(item => item.Kind is PageIssueKind.Script or PageIssueKind.Limit);
+
+        public void Dispose() => View.Dispose();
+    }
+}

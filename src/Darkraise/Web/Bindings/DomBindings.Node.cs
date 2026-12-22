@@ -1,0 +1,744 @@
+using Darkraise.Css;
+using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Web.Bindings;
+
+// EventTarget's registration, Node, CharacterData, the ParentNode and ChildNode mixins, the tree members of Element,
+// and the NodeList and HTMLCollection prototypes.
+internal sealed partial class DomBindings
+{
+    // EventTarget: listeners are kept for dispatch (phase 32); none is called yet.
+
+    private void AddEventTarget()
+    {
+        Method(
+            EventTargetPrototype,
+            "addEventListener",
+            2,
+            static (realm, self, arguments) => Listen(realm, self, arguments, true)
+        );
+        Method(
+            EventTargetPrototype,
+            "removeEventListener",
+            2,
+            static (realm, self, arguments) => Listen(realm, self, arguments, false)
+        );
+    }
+
+    private static JsValue Listen(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments, bool add)
+    {
+        string method = add ? "addEventListener" : "removeEventListener";
+        RequireArguments(arguments, 2, method, "EventTarget");
+        EventListeners? listeners = Of(realm).ListenersOf(self, add);
+        if (listeners is null || arguments[1].ObjectOrNull is not { } callback)
+            return JsValue.Undefined;
+        string type = Text(realm, arguments[0]);
+        bool capture = false,
+            once = false,
+            passive = false;
+        JsValue options = Argument(arguments, 2);
+        if (options.ObjectOrNull is { } bag)
+        {
+            capture = Operations.ToBoolean(bag.Get("capture"));
+            once = Operations.ToBoolean(bag.Get("once"));
+            passive = Operations.ToBoolean(bag.Get("passive"));
+        }
+        else
+            capture = Operations.ToBoolean(options);
+        int at = listeners.Items.FindIndex(l => l.Type == type && ReferenceEquals(l.Callback, callback) && l.Capture == capture);
+        if (add && at < 0)
+        {
+            Heap.Allocate(Heap.ValueBytes + 16);
+            listeners.Items.Add(new EventListener(type, callback, capture, once, passive));
+        }
+        else if (!add && at >= 0)
+            listeners.Items.RemoveAt(at);
+        return JsValue.Undefined;
+    }
+
+    // Node.
+
+    private void AddNode()
+    {
+        JsObject p = NodePrototype;
+        Getter(p, "nodeType", static (_, self, _) => NodeType(This(self).Node));
+        Getter(p, "nodeName", static (_, self, _) => NodeName(This(self).Node));
+        Getter(
+            p,
+            "nodeValue",
+            static (_, self, _) => This(self).Node is HtmlTextNode or HtmlComment ? This(self).Node.NodeValue! : JsValue.Null,
+            static (realm, self, arguments) =>
+            {
+                HtmlNode node = This(self).Node;
+                if (node is HtmlTextNode or HtmlComment)
+                    node.NodeValue = NullableText(realm, Argument(arguments, 0));
+                return JsValue.Undefined;
+            }
+        );
+        Getter(p, "textContent", static (realm, self, _) => TextContent(This(self).Node), SetTextContent);
+        Getter(p, "parentNode", static (realm, self, _) => Of(realm).Wrap(This(self).Node.ParentNode));
+        Getter(p, "parentElement", static (realm, self, _) => Of(realm).Wrap(This(self).Node.ParentNode as HtmlElement));
+        Getter(p, "childNodes", static (realm, self, _) => Of(realm).ChildNodesOf(This(self)));
+        Getter(p, "firstChild", static (realm, self, _) => Of(realm).Wrap(This(self).Node.FirstChild));
+        Getter(p, "lastChild", static (realm, self, _) => Of(realm).Wrap(This(self).Node.LastChild));
+        Getter(p, "previousSibling", static (realm, self, _) => Of(realm).Wrap(This(self).Node.PreviousSibling));
+        Getter(p, "nextSibling", static (realm, self, _) => Of(realm).Wrap(This(self).Node.NextSibling));
+        Getter(
+            p,
+            "ownerDocument",
+            static (realm, self, _) =>
+                This(self).Node is HtmlDocument ? JsValue.Null : Of(realm).Wrap(This(self).Node.OwnerDocument)
+        );
+        Getter(p, "isConnected", static (_, self, _) => RootOf(This(self).Node) is HtmlDocument);
+        Method(p, "hasChildNodes", 0, static (_, self, _) => This(self).Node.FirstChild is not null);
+        Method(p, "getRootNode", 0, static (realm, self, _) => Of(realm).Wrap(RootOf(This(self).Node)));
+        Method(
+            p,
+            "contains",
+            1,
+            static (_, self, arguments) =>
+            {
+                HtmlNode node = This(self).Node;
+                if ((Argument(arguments, 0).ObjectOrNull as DomNode)?.Node is not { } other)
+                    return false;
+                for (HtmlNode? n = other; n is not null; n = n.ParentNode)
+                    if (ReferenceEquals(n, node))
+                        return true;
+                return false;
+            }
+        );
+        Method(
+            p,
+            "isSameNode",
+            1,
+            static (_, self, arguments) => ReferenceEquals(Argument(arguments, 0).ObjectOrNull, self.ObjectOrNull)
+        );
+        Method(
+            p,
+            "appendChild",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlNode parent = This(self).Node;
+                HtmlNode node = NodeArgument(arguments, 0, "appendChild", "Node");
+                Of(realm).Insert(parent, node, null, "appendChild");
+                return arguments[0];
+            }
+        );
+        Method(
+            p,
+            "insertBefore",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlNode parent = This(self).Node;
+                HtmlNode node = NodeArgument(arguments, 0, "insertBefore", "Node");
+                HtmlNode? child = NullableNodeArgument(arguments, 1, "insertBefore", "Node");
+                Of(realm).Insert(parent, node, child, "insertBefore");
+                return arguments[0];
+            }
+        );
+        Method(
+            p,
+            "removeChild",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlNode parent = This(self).Node;
+                HtmlNode child = NodeArgument(arguments, 0, "removeChild", "Node");
+                if (!ReferenceEquals(child.ParentNode, parent))
+                    throw Of(realm)
+                        .Error("NotFoundError", "removeChild", "Node", "The node to be removed is not a child of this node.");
+                parent.RemoveChild(child);
+                return arguments[0];
+            }
+        );
+        Method(
+            p,
+            "replaceChild",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlNode parent = This(self).Node;
+                HtmlNode node = NodeArgument(arguments, 0, "replaceChild", "Node");
+                HtmlNode child = NodeArgument(arguments, 1, "replaceChild", "Node");
+                Of(realm).Replace(parent, child, node, "replaceChild");
+                return arguments[1];
+            }
+        );
+        Method(
+            p,
+            "cloneNode",
+            0,
+            static (realm, self, arguments) =>
+            {
+                HtmlNode node = This(self).Node;
+                bool deep = Operations.ToBoolean(Argument(arguments, 0));
+                if (node is HtmlDocument)
+                    throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "Documents cannot be cloned.");
+                Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
+                return Of(realm).Wrap(node.Clone(deep));
+            }
+        );
+    }
+
+    // The DOM's numbers, which HtmlNodeType's are not.
+    private static int NodeType(HtmlNode node) =>
+        node switch
+        {
+            HtmlElement => 1,
+            HtmlTextNode => 3,
+            HtmlComment => 8,
+            HtmlDocument => 9,
+            HtmlDocumentType => 10,
+            HtmlDocumentFragment => 11,
+            _ => 2,
+        };
+
+    private static string NodeName(HtmlNode node) => node is HtmlDocumentType doctype ? doctype.Name : node.NodeName;
+
+    internal static HtmlNode RootOf(HtmlNode node)
+    {
+        HtmlNode root = node;
+        while (root.ParentNode is { } parent)
+            root = parent;
+        return root;
+    }
+
+    private static string? NullableText(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
+
+    private static JsValue TextContent(HtmlNode node)
+    {
+        switch (node)
+        {
+            case HtmlDocument or HtmlDocumentType:
+                return JsValue.Null;
+            case HtmlTextNode or HtmlComment:
+                return node.NodeValue!;
+        }
+        var text = new System.Text.StringBuilder();
+        foreach (HtmlNode descendant in node.Descendants())
+        {
+            Heap.Step();
+            if (descendant is HtmlTextNode part)
+            {
+                Heap.Allocate(2L * part.Text.Length);
+                text.Append(part.Text);
+            }
+        }
+        Heap.Allocate(Heap.StringBytes(text.Length));
+        return text.ToString();
+    }
+
+    private static JsValue SetTextContent(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        HtmlNode node = This(self).Node;
+        JsValue value = Argument(arguments, 0);
+        string text = value.IsNull || value.IsUndefined && arguments.Length == 0 ? "" : Text(realm, value);
+        switch (node)
+        {
+            case HtmlDocument or HtmlDocumentType:
+                return JsValue.Undefined;
+            case HtmlTextNode or HtmlComment:
+                node.NodeValue = text;
+                return JsValue.Undefined;
+        }
+        ReplaceAll(node, text.Length == 0 ? null : Of(realm).NewText(text));
+        return JsValue.Undefined;
+    }
+
+    private HtmlTextNode NewText(string text)
+    {
+        HtmlTextNode node = Document.CreateTextNode(text);
+        Heap.Allocate(SizeOf(node));
+        return node;
+    }
+
+    // Replaces a node's children with one node, or none.
+    private static void ReplaceAll(HtmlNode parent, HtmlNode? node)
+    {
+        while (parent.LastChild is { } child)
+        {
+            Heap.Step();
+            parent.RemoveChild(child);
+        }
+        if (node is not null)
+            parent.AppendChild(node);
+    }
+
+    private static long SubtreeSize(HtmlNode node)
+    {
+        long bytes = SizeOf(node);
+        foreach (HtmlNode descendant in node.Descendants())
+        {
+            Heap.Step();
+            bytes += SizeOf(descendant);
+        }
+        return bytes;
+    }
+
+    // The standard's pre-insertion validity, then the insertion, with Chrome's messages.
+    private void Insert(HtmlNode parent, HtmlNode node, HtmlNode? child, string method, string type = "Node")
+    {
+        CheckInsertion(parent, node, child, method, type);
+        if (ReferenceEquals(child, node))
+            child = node.NextSibling;
+        if (child is null)
+            parent.AppendChild(node);
+        else
+            parent.InsertBefore(node, child);
+    }
+
+    private void CheckInsertion(
+        HtmlNode parent,
+        HtmlNode node,
+        HtmlNode? child,
+        string method,
+        string type,
+        HtmlNode? replaced = null
+    )
+    {
+        if (parent is not (HtmlDocument or HtmlDocumentFragment or HtmlElement))
+            throw Error("HierarchyRequestError", method, type, "This node type does not support this method.");
+        for (HtmlNode? n = parent; n is not null; n = n.ParentNode)
+            if (ReferenceEquals(n, node))
+                throw Error("HierarchyRequestError", method, type, "The new child element contains the parent.");
+        if (child is not null && !ReferenceEquals(child.ParentNode, parent))
+            throw Error(
+                "NotFoundError",
+                method,
+                type,
+                replaced is not null
+                    ? "The node to be replaced is not a child of this node."
+                    : "The node before which the new node is to be inserted is not a child of this node."
+            );
+        bool text = node is HtmlTextNode;
+        if (
+            node is not (HtmlDocumentFragment or HtmlDocumentType or HtmlElement or HtmlTextNode or HtmlComment)
+            || text && parent is HtmlDocument
+            || node is HtmlDocumentType && parent is not HtmlDocument
+        )
+            throw Error(
+                "HierarchyRequestError",
+                method,
+                type,
+                $"Nodes of type '{NodeName(node)}' may not be inserted inside nodes of type '{NodeName(parent)}'."
+            );
+        if (parent is not HtmlDocument document)
+            return;
+        int elements = node switch
+        {
+            HtmlElement => 1,
+            HtmlDocumentFragment fragment => fragment.ChildNodes.Count(c => c is HtmlElement),
+            _ => 0,
+        };
+        if (node is HtmlDocumentFragment frame && frame.ChildNodes.Any(c => c is HtmlTextNode))
+            throw Error(
+                "HierarchyRequestError",
+                method,
+                type,
+                "Nodes of type '#text' may not be inserted inside nodes of type '#document'."
+            );
+        if (
+            elements > 1
+            || elements == 1
+                && document.ChildNodes.Any(c => c is HtmlElement && !ReferenceEquals(c, replaced) && !ReferenceEquals(c, node))
+        )
+            throw Error("HierarchyRequestError", method, type, "Only one element on document allowed.");
+        if (node is HtmlDocumentType && document.ChildNodes.Any(c => c is HtmlDocumentType && !ReferenceEquals(c, replaced)))
+            throw Error("HierarchyRequestError", method, type, "Only one doctype on document allowed.");
+    }
+
+    private void Replace(HtmlNode parent, HtmlNode child, HtmlNode node, string method, string type = "Node")
+    {
+        CheckInsertion(parent, node, child, method, type, replaced: child);
+        if (ReferenceEquals(child, node))
+            return;
+        HtmlNode? reference = child.NextSibling;
+        if (ReferenceEquals(reference, node))
+            reference = node.NextSibling;
+        parent.RemoveChild(child);
+        if (reference is null)
+            parent.AppendChild(node);
+        else
+            parent.InsertBefore(node, reference);
+    }
+
+    // CharacterData.
+
+    private void AddCharacterData()
+    {
+        JsObject p = CharacterDataPrototype;
+        Getter(
+            p,
+            "data",
+            static (_, self, _) => This(self).Node.NodeValue!,
+            static (realm, self, arguments) =>
+            {
+                This(self).Node.NodeValue = NullableText(realm, Argument(arguments, 0));
+                return JsValue.Undefined;
+            }
+        );
+        Getter(p, "length", static (_, self, _) => This(self).Node.NodeValue!.Length);
+        Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(This(self).Node)));
+        Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(This(self).Node)));
+    }
+
+    private static HtmlElement? PreviousElement(HtmlNode node)
+    {
+        for (HtmlNode? n = node.PreviousSibling; n is not null; n = n.PreviousSibling)
+            if (n is HtmlElement element)
+                return element;
+        return null;
+    }
+
+    private static HtmlElement? NextElement(HtmlNode node)
+    {
+        for (HtmlNode? n = node.NextSibling; n is not null; n = n.NextSibling)
+            if (n is HtmlElement element)
+                return element;
+        return null;
+    }
+
+    // ParentNode: Document, DocumentFragment and Element.
+
+    private void AddParentNode(JsObject p)
+    {
+        string type =
+            ReferenceEquals(p, DocumentPrototype) ? "Document"
+            : ReferenceEquals(p, FragmentPrototype) ? "DocumentFragment"
+            : "Element";
+        Getter(p, "children", static (realm, self, _) => Of(realm).ChildrenOf(This(self)));
+        Getter(p, "firstElementChild", static (realm, self, _) => Of(realm).Wrap(FirstElement(This(self).Node)));
+        Getter(p, "lastElementChild", static (realm, self, _) => Of(realm).Wrap(LastElement(This(self).Node)));
+        Getter(p, "childElementCount", static (_, self, _) => This(self).Node.ChildNodes.Count(c => c is HtmlElement));
+        Method(
+            p,
+            "append",
+            0,
+            (realm, self, arguments) =>
+            {
+                HtmlNode parent = This(self).Node;
+                DomBindings dom = Of(realm);
+                dom.Insert(parent, dom.NodeOf(arguments, null), null, "append", type);
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "prepend",
+            0,
+            (realm, self, arguments) =>
+            {
+                HtmlNode parent = This(self).Node;
+                DomBindings dom = Of(realm);
+                dom.Insert(parent, dom.NodeOf(arguments, null), parent.FirstChild, "prepend", type);
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "replaceChildren",
+            0,
+            (realm, self, arguments) =>
+            {
+                HtmlNode parent = This(self).Node;
+                DomBindings dom = Of(realm);
+                HtmlNode node = dom.NodeOf(arguments, null);
+                dom.CheckInsertion(parent, node, null, "replaceChildren", type);
+                ReplaceAll(parent, node);
+                return JsValue.Undefined;
+            }
+        );
+        Method(p, "querySelector", 1, (realm, self, arguments) => Of(realm).QueryOne(This(self).Node, arguments, type));
+        Method(p, "querySelectorAll", 1, (realm, self, arguments) => Of(realm).QueryAll(This(self).Node, arguments, type));
+    }
+
+    private static HtmlElement? FirstElement(HtmlNode node)
+    {
+        for (HtmlNode? n = node.FirstChild; n is not null; n = n.NextSibling)
+            if (n is HtmlElement element)
+                return element;
+        return null;
+    }
+
+    private static HtmlElement? LastElement(HtmlNode node)
+    {
+        for (HtmlNode? n = node.LastChild; n is not null; n = n.PreviousSibling)
+            if (n is HtmlElement element)
+                return element;
+        return null;
+    }
+
+    // The nodes or strings a ParentNode or ChildNode method was given, as one node: a fragment when more than one.
+    private HtmlNode NodeOf(ReadOnlySpan<JsValue> arguments, HashSet<HtmlNode>? given)
+    {
+        if (arguments.Length == 1)
+            return One(arguments[0], given);
+        var fragment = new HtmlDocumentFragment(Document);
+        Heap.Allocate(SizeOf(fragment));
+        foreach (JsValue argument in arguments)
+        {
+            Heap.Step();
+            HtmlNode node = One(argument, given);
+            if (node is HtmlDocumentFragment || node is HtmlDocument or HtmlDocumentType)
+                CheckInsertion(fragment, node, null, "append", "DocumentFragment");
+            fragment.AppendChild(node);
+        }
+        return fragment;
+    }
+
+    private HtmlNode One(JsValue value, HashSet<HtmlNode>? given)
+    {
+        if ((value.ObjectOrNull as DomNode)?.Node is { } node)
+        {
+            given?.Add(node);
+            return node;
+        }
+        return NewText(Text(Realm, value));
+    }
+
+    private JsValue QueryOne(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        RequireArguments(arguments, 1, "querySelector", type);
+        CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelector", type);
+        foreach (HtmlElement element in root.DescendantElements())
+        {
+            Heap.Step();
+            if (Matches(selector, element, root))
+                return Wrap(element);
+        }
+        return JsValue.Null;
+    }
+
+    private JsValue QueryAll(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        RequireArguments(arguments, 1, "querySelectorAll", type);
+        CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelectorAll", type);
+        var found = new List<HtmlNode>();
+        foreach (HtmlElement element in root.DescendantElements())
+        {
+            Heap.Step();
+            if (Matches(selector, element, root))
+                found.Add(element);
+        }
+        return DomList.Static(NodeListPrototype, this, found).AsValue();
+    }
+
+    private static bool Matches(CssSelector selector, HtmlElement element, HtmlNode root) =>
+        selector.Matches(element, Darkraise.Css.Selectors.SelectorContext.None.WithScope(root as HtmlElement));
+
+    private CssSelector Selector(string text, string method, string type) =>
+        CssSelector.TryParse(text, out CssSelector? selector)
+            ? selector
+            : throw Error("SyntaxError", method, type, $"'{text}' is not a valid selector.");
+
+    // ChildNode: Element, CharacterData and DocumentType.
+
+    private void AddChildNode(JsObject p)
+    {
+        string type =
+            ReferenceEquals(p, ElementPrototype) ? "Element"
+            : ReferenceEquals(p, CharacterDataPrototype) ? "CharacterData"
+            : "DocumentType";
+        Method(
+            p,
+            "remove",
+            0,
+            static (_, self, _) =>
+            {
+                HtmlNode node = This(self).Node;
+                node.ParentNode?.RemoveChild(node);
+                return JsValue.Undefined;
+            }
+        );
+        Method(p, "before", 0, (realm, self, arguments) => Of(realm).Before(This(self).Node, arguments, type));
+        Method(p, "after", 0, (realm, self, arguments) => Of(realm).After(This(self).Node, arguments, type));
+        Method(p, "replaceWith", 0, (realm, self, arguments) => Of(realm).ReplaceWith(This(self).Node, arguments, type));
+    }
+
+    private JsValue Before(HtmlNode node, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        if (node.ParentNode is not { } parent)
+            return JsValue.Undefined;
+        var given = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
+        HtmlNode inserted = NodeOf(arguments, given);
+        HtmlNode? previous = node.PreviousSibling;
+        while (previous is not null && given.Contains(previous))
+            previous = previous.PreviousSibling;
+        Insert(parent, inserted, previous is null ? parent.FirstChild : previous.NextSibling, "before", type);
+        return JsValue.Undefined;
+    }
+
+    private JsValue After(HtmlNode node, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        if (node.ParentNode is not { } parent)
+            return JsValue.Undefined;
+        var given = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
+        HtmlNode inserted = NodeOf(arguments, given);
+        HtmlNode? next = node.NextSibling;
+        while (next is not null && given.Contains(next))
+            next = next.NextSibling;
+        Insert(parent, inserted, next, "after", type);
+        return JsValue.Undefined;
+    }
+
+    private JsValue ReplaceWith(HtmlNode node, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        if (node.ParentNode is not { } parent)
+            return JsValue.Undefined;
+        var given = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
+        HtmlNode inserted = NodeOf(arguments, given);
+        HtmlNode? next = node.NextSibling;
+        while (next is not null && given.Contains(next))
+            next = next.NextSibling;
+        if (ReferenceEquals(node.ParentNode, parent))
+            Replace(parent, node, inserted, "replaceWith", type);
+        else
+            Insert(parent, inserted, next, "replaceWith", type);
+        return JsValue.Undefined;
+    }
+
+    // Element: its tree members (the rest is phase 31's).
+
+    private void AddElement()
+    {
+        JsObject p = ElementPrototype;
+        Getter(p, "tagName", static (_, self, _) => ElementThis(self).TagName);
+        Getter(p, "localName", static (_, self, _) => ElementThis(self).LocalName);
+        Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(ElementThis(self))));
+        Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(ElementThis(self))));
+        Method(
+            p,
+            "matches",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 1, "matches", "Element");
+                DomBindings dom = Of(realm);
+                return dom.Selector(Text(realm, arguments[0]), "matches", "Element").Matches(element);
+            }
+        );
+        Method(
+            p,
+            "closest",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 1, "closest", "Element");
+                DomBindings dom = Of(realm);
+                CssSelector selector = dom.Selector(Text(realm, arguments[0]), "closest", "Element");
+                for (HtmlElement? candidate = element; candidate is not null; candidate = candidate.ParentElement)
+                {
+                    Heap.Step();
+                    if (Matches(selector, candidate, element))
+                        return dom.Wrap(candidate);
+                }
+                return JsValue.Null;
+            }
+        );
+        Method(
+            p,
+            "getElementsByTagName",
+            1,
+            static (realm, self, arguments) => Of(realm).ByTagName(ElementThis(self), arguments, "Element")
+        );
+        Method(
+            p,
+            "getElementsByClassName",
+            1,
+            static (realm, self, arguments) => Of(realm).ByClassName(ElementThis(self), arguments, "Element")
+        );
+    }
+
+    private JsValue ByTagName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        RequireArguments(arguments, 1, "getElementsByTagName", type);
+        string name = Text(Realm, arguments[0]);
+        string lower = name.ToLowerInvariant();
+        return DomList.Live(CollectionPrototype, this, root, r => Collect(r, e => name == "*" || e.LocalName == lower)).AsValue();
+    }
+
+    private JsValue ByClassName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
+    {
+        RequireArguments(arguments, 1, "getElementsByClassName", type);
+        string[] names = Text(Realm, arguments[0]).Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
+        return DomList
+            .Live(CollectionPrototype, this, root, r => names.Length == 0 ? [] : Collect(r, e => names.All(e.ClassList.Contains)))
+            .AsValue();
+    }
+
+    private static List<HtmlNode> Collect(HtmlNode root, Func<HtmlElement, bool> match)
+    {
+        var found = new List<HtmlNode>();
+        foreach (HtmlElement element in root.DescendantElements())
+        {
+            Heap.Step();
+            if (match(element))
+                found.Add(element);
+        }
+        return found;
+    }
+
+    private JsValue ChildNodesOf(DomNode wrapper) =>
+        (wrapper.ChildNodes ??= DomList.Live(NodeListPrototype, this, wrapper.Node, ChildList)).AsValue();
+
+    private JsValue ChildrenOf(DomNode wrapper) =>
+        (
+            wrapper.Children ??= DomList.Live(
+                CollectionPrototype,
+                this,
+                wrapper.Node,
+                static root => [.. root.ChildNodes.Where(c => c is HtmlElement)]
+            )
+        ).AsValue();
+
+    private static List<HtmlNode> ChildList(HtmlNode root)
+    {
+        Heap.Step(root.ChildCount);
+        return [.. root.ChildNodes];
+    }
+
+    // NodeList and HTMLCollection: their iteration is Array.prototype's, as in browsers.
+
+    private void AddLists()
+    {
+        foreach (JsObject p in new[] { NodeListPrototype, CollectionPrototype })
+        {
+            Getter(p, "length", static (_, self, _) => ListThis(self).Items.Count);
+            Method(
+                p,
+                "item",
+                1,
+                static (realm, self, arguments) =>
+                {
+                    List<HtmlNode> items = ListThis(self).Items;
+                    double index = Operations.ToIntegerOrInfinity(Operations.ToNumber(realm, Argument(arguments, 0)));
+                    return index >= 0 && index < items.Count ? Of(realm).Wrap(items[(int)index]) : JsValue.Null;
+                }
+            );
+            p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
+        }
+        foreach (string name in new[] { "forEach", "entries", "keys", "values" })
+            NodeListPrototype.Add(name, Realm.ArrayPrototype.Get(name), Operation);
+        Method(
+            CollectionPrototype,
+            "namedItem",
+            1,
+            static (realm, self, arguments) =>
+            {
+                string name = Text(realm, Argument(arguments, 0));
+                foreach (HtmlNode node in ListThis(self).Items)
+                    if (node is HtmlElement element && (element.Id == name || element.GetAttributeValue("name") == name))
+                        return Of(realm).Wrap(element);
+                return JsValue.Null;
+            }
+        );
+    }
+
+    private static DomList ListThis(JsValue self) => self.ObjectOrNull as DomList ?? throw JsException.Type("Illegal invocation");
+}

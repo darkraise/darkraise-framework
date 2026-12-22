@@ -54,26 +54,31 @@ public sealed class ScriptEngine
     /// <param name="cancellationToken">Cancels reading the script; once it runs, only its deadline stops it.</param>
     /// <exception cref="ArgumentNullException">When <paramref name="source"/> is null.</exception>
     /// <exception cref="OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled while the script is read.</exception>
-    public ScriptResult Evaluate(string source, CancellationToken cancellationToken = default)
+    public ScriptResult Evaluate(string source, CancellationToken cancellationToken = default) =>
+        EvaluateScript(source, null, cancellationToken);
+
+    // A script the host found somewhere: its errors carry the origin (ScriptError.Origin).
+    internal ScriptResult EvaluateScript(string source, object? origin, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
         ParseResult parsed = ScriptParser.Parse(source, Limits, cancellationToken);
         if (parsed.Error is { } syntaxError)
-            return new ScriptResult(JsValue.Undefined, syntaxError);
+            return new ScriptResult(JsValue.Undefined, syntaxError.WithOrigin(origin));
+        var script = new ScriptSource(source) { Origin = origin };
         ProgramCode program;
         try
         {
-            program = Compiler.Compile(parsed.Program!, new ScriptSource(source));
+            program = Compiler.Compile(parsed.Program!, script);
         }
         catch (ScriptSyntaxException e)
         {
-            return new ScriptResult(JsValue.Undefined, e.ToError());
+            return new ScriptResult(JsValue.Undefined, e.ToError().WithOrigin(origin));
         }
         return RunTask(() =>
         {
-            _realm.DeclareGlobals(program);
+            _realm.DeclareGlobals(program, new SourcePosition(script, 0));
             return _realm.Interpreter.RunProgram(program.Code);
         });
     }
@@ -114,7 +119,7 @@ public sealed class ScriptEngine
         {
             (int line, int column) = Locate(e.Position);
             string name = e.Kind == ScriptErrorKind.Timeout ? "TimeoutError" : "RangeError";
-            var error = new ScriptError(e.Kind, name, e.Message, line, column);
+            var error = new ScriptError(e.Kind, name, e.Message, line, column) { Origin = e.Position.Source?.Origin };
             if (e.StopsEngine)
                 StoppedBy = error;
             return new ScriptResult(JsValue.Undefined, error);
@@ -143,7 +148,8 @@ public sealed class ScriptEngine
         }
     }
 
-    private ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
+    // The error a host reports for an exception it caught itself (a job of its own that threw).
+    internal ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
 
     // A thrown or rejected value, placed where its error object was made, else at the fallback.
     private static ScriptError ErrorOf(JsValue value, SourcePosition fallback)
@@ -159,7 +165,7 @@ public sealed class ScriptEngine
         }
         else
             message = value.ToString();
-        return new ScriptError(ScriptErrorKind.Exception, name, message, line, column);
+        return new ScriptError(ScriptErrorKind.Exception, name, message, line, column) { Origin = position.Source?.Origin };
     }
 
     // A string data property, read without running any getter.

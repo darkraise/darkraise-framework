@@ -1,0 +1,260 @@
+using Darkraise.Css;
+using Darkraise.Layout;
+using Darkraise.Scripting;
+using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
+
+namespace Darkraise.Web;
+
+// The page's scripts (D11): classic scripts found in the document, local files read with the sheets, run in document
+// order once the load completes (deferred and async ones after the others), and the timers and animation frames they
+// leave, run by Update.
+public sealed partial class WebPage
+{
+    /// <summary>
+    /// Gets when the page's scripts next have timers or animation frames due, on the host's clock
+    /// (<see cref="IWebHost.Now"/>): the host calls <see cref="Update"/> then, which runs them. Null when none waits.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public TimeSpan? NextWake
+    {
+        get
+        {
+            CheckAccess();
+            return _current?.Scripting?.Dom.NextWake;
+        }
+    }
+
+    // The loaded page's DOM bindings and engine, for tests; null when it has no script.
+    internal DomBindings? Dom => _current?.Scripting?.Dom;
+
+    // A classic script of the document: its element, where its text starts and, for a file, the file.
+    private sealed class PageScript(HtmlElement element, bool deferred, WebReference? file)
+    {
+        public HtmlElement Element { get; } = element;
+
+        public bool Deferred { get; } = deferred;
+
+        public WebReference? File { get; } = file;
+
+        // A file's text once read; null when it could not be.
+        public string? Text { get; set; }
+    }
+
+    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location)
+    {
+        string type = (script.GetAttributeValue("type") ?? "").Trim();
+        if (!ReportClassification.ScriptTypes.Contains(type))
+            return;
+        if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
+        {
+            load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ModuleNotRun);
+            return;
+        }
+        if (script.GetAttributeValue("src") is not { } src)
+        {
+            load.Scripts.Add(new PageScript(script, deferred: false, null));
+            return;
+        }
+        WebReference resolved = WebReference.Resolve(src, load.BaseDirectory);
+        if (!resolved.IsLoadable)
+        {
+            (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, resolved, null);
+            load.Add(location, PageIssueSeverity.NotShown, kind, message);
+            return;
+        }
+        // async runs as defer (D11).
+        bool deferred = script.HasAttribute("defer") || script.HasAttribute("async");
+        load.Scripts.Add(new PageScript(script, deferred, resolved));
+    }
+
+    // Reads the scripts' files in the background; the load completes once they are read.
+    private void LoadScripts(Load load)
+    {
+        List<PageScript> files = [.. load.Scripts.Where(script => script.File is not null)];
+        if (files.Count == 0)
+        {
+            load.ScriptsRead = true;
+            return;
+        }
+        IResourceLoader loader = _options.ResourceLoader;
+        int maxBytes = _options.Limits.MaxResourceBytes;
+        int pending = files.Count;
+        foreach (PageScript script in files)
+        {
+            WebReference file = script.File!.Value;
+            _host.RunBackground(() =>
+            {
+                ResourceLoadResult? result = Read(loader, file.Location, maxBytes, load.Token);
+                _host.Post(() =>
+                {
+                    if (!Continue(load))
+                        return;
+                    if (result is { IsLoaded: true })
+                        script.Text = DecodeText(result.Content.Span);
+                    else
+                    {
+                        string src = script.Element.GetAttributeValue("src") ?? "";
+                        (PageIssueKind kind, string message) = ReportClassification.Unloaded(
+                            "script",
+                            src,
+                            file,
+                            result?.Reason ?? "The file could not be read."
+                        );
+                        load.Add(script.Element.SourcePosition, PageIssueSeverity.NotShown, kind, message);
+                    }
+                    if (--pending == 0)
+                    {
+                        load.ScriptsRead = true;
+                        TryComplete(load);
+                    }
+                });
+            });
+        }
+    }
+
+    // Runs the document's scripts, the classic ones in order and then the deferred ones, each followed by its
+    // microtask checkpoint.
+    private void RunScripts(Load load)
+    {
+        if (load.Scripts.Count == 0)
+            return;
+        var scripting = new PageScripting(this, load);
+        load.Scripting = scripting;
+        foreach (PageScript script in load.Scripts.Where(script => !script.Deferred))
+            scripting.Run(script);
+        scripting.Dom.ReadyState = "interactive";
+        foreach (PageScript script in load.Scripts.Where(script => script.Deferred))
+            scripting.Run(script);
+        scripting.Dom.ReadyState = "complete";
+    }
+
+    // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it.
+    private void LayOut(Load page)
+    {
+        if (!_layoutDirty && !page.Styles.IsDirty)
+            return;
+        TimeSpan start = _host.Now;
+        CssMedia media = Media;
+        _layout = DocumentLayout.Run(
+            page.Document,
+            page.Styles,
+            _options.TextMeasurer,
+            _options.LineBreaker,
+            (float)media.ViewportWidth,
+            (float)media.ViewportHeight,
+            page.Images.SizeOf,
+            _options.Limits.MaxBoxLayouts,
+            PaintOf
+        );
+        TimeSpan spent = _host.Now - start;
+        RestoreScrolling();
+        _selection?.Invalidate();
+        _layoutDirty = false;
+        _paintDirty = true;
+        if (spent > _options.Limits.LayoutTimeout)
+            _layoutStopped = spent;
+    }
+
+    // Where an error stands in the page's files: its script's start, plus the error's line and column in it.
+    private sealed record ScriptOrigin(string? File, int Line, int Column);
+
+    private static ScriptOrigin OriginOf(Load load, PageScript script)
+    {
+        if (script.File is { } file)
+            return new ScriptOrigin(load.Shown(file.Location), 1, 1);
+        HtmlSourcePosition at = script.Element.FirstChild is { SourcePosition.IsKnown: true } text
+            ? text.SourcePosition
+            : script.Element.SourcePosition;
+        return new ScriptOrigin(load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1));
+    }
+
+    // The page's side of its scripts: the engine and its DOM, and what the bindings ask of the page.
+    private sealed class PageScripting : IScriptPage
+    {
+        private readonly WebPage _page;
+        private readonly Load _load;
+
+        public PageScripting(WebPage page, Load load)
+        {
+            _page = page;
+            _load = load;
+            Engine = new ScriptEngine(
+                new ScriptEngineOptions
+                {
+                    Limits = page._options.Limits.Scripts,
+                    Clock = () => page._host.Now,
+                    Console = page._options.ScriptConsole,
+                    UnhandledRejection = error => Report(error, rejected: true),
+                }
+            );
+            Dom = new DomBindings(Engine, load.Document, this);
+        }
+
+        public ScriptEngine Engine { get; }
+
+        public DomBindings Dom { get; }
+
+        public void Run(PageScript script)
+        {
+            string? text = script.File is null ? script.Element.InnerText : script.Text;
+            if (text is null)
+                return;
+            Dom.CurrentScript = script.Element;
+            ScriptResult result = Engine.EvaluateScript(text, OriginOf(_load, script));
+            Dom.CurrentScript = null;
+            if (result.Error is { } error)
+                Failed(error);
+            if (Engine.RunMicrotasks() is { } late)
+                Failed(late);
+        }
+
+        public TimeSpan Now => _page._host.Now;
+
+        public CssMedia Media => _page.Media;
+
+        public double DevicePixelRatio => _page._zoom * _page._deviceScale;
+
+        public (float X, float Y) Scroll => (_page._scrollX, _page._scrollY);
+
+        public void ScrollTo(float x, float y)
+        {
+            if (!ReferenceEquals(_page._current, _load))
+                return;
+            _page.LayOut(_load);
+            if (_page._layout is not { } layout)
+                return;
+            layout.ScrollTo(null, x, y);
+            if (layout.ScrollX == _page._scrollX && layout.ScrollY == _page._scrollY)
+                return;
+            (_page._scrollX, _page._scrollY) = (layout.ScrollX, layout.ScrollY);
+            _page._paintDirty = true;
+        }
+
+        public HtmlElement? FocusedElement => ReferenceEquals(_page._current, _load) ? _page._focused : null;
+
+        public string Address =>
+            _load.FileName is { } name ? new Uri(Path.Combine(_load.BaseDirectory, name)).AbsoluteUri : "about:blank";
+
+        public void Report(PageIssueKind kind, string message) => _load.Runtime.Add((kind, message, _load.FileName));
+
+        public void Failed(ScriptError error) => Report(error, rejected: false);
+
+        private void Report(ScriptError error, bool rejected)
+        {
+            string? location = _load.FileName;
+            if (error.Origin is ScriptOrigin origin)
+            {
+                int line = origin.Line + error.Line - 1;
+                int column = error.Line == 1 ? origin.Column + error.Column - 1 : error.Column;
+                location = origin.File is null ? $"{line}:{column}" : $"{origin.File}:{line}:{column}";
+            }
+            bool limit = error.Kind is ScriptErrorKind.Limit or ScriptErrorKind.Timeout;
+            string message = limit || error.Name.Length == 0 ? error.Message : $"{error.Name}: {error.Message}";
+            if (rejected)
+                message = "Uncaught (in promise) " + message;
+            _load.Runtime.Add((limit ? PageIssueKind.Limit : PageIssueKind.Script, message, location));
+        }
+    }
+}

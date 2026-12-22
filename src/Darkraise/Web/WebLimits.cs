@@ -1,5 +1,6 @@
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Scripting;
 
 namespace Darkraise.Web;
 
@@ -23,9 +24,22 @@ public sealed class WebLimits
     private long _maxImagePixels = 64 * 1024 * 1024;
     private long _imageMemoryBudget = 512L * 1024 * 1024;
     private long _maxAnimationBytes = 256L * 1024 * 1024;
+    private ScriptLimits _scripts = ScriptLimits.Default;
 
     /// <summary>The default caps.</summary>
     public static WebLimits Default { get; } = new();
+
+    /// <summary>Gets the caps the page's scripts are held to. Defaults to <see cref="ScriptLimits.Default"/>.</summary>
+    /// <exception cref="ArgumentNullException">When set to null.</exception>
+    public ScriptLimits Scripts
+    {
+        get => _scripts;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _scripts = value;
+        }
+    }
 
     /// <summary>
     /// Gets the box layouts one pass may make before flex and grid layout stop measuring their items (nested

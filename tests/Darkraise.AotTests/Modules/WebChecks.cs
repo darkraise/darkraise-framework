@@ -22,7 +22,21 @@ internal static class WebChecks
         </body></html>
         """;
 
-    internal static void Register(List<Check> checks) =>
+    // A script that builds and queries nodes, leaves a timer and an animation frame, and ends with an error.
+    private const string ScriptedPage = """
+        <!DOCTYPE html><html><body><ul id=list></ul><p id=out></p>
+        <script>
+        const list = document.getElementById('list'), out = document.getElementById('out');
+        for (const name of ['a', 'b', 'c']) { const li = document.createElement('li'); li.append(name); list.appendChild(li); }
+        out.textContent = [list.children.length, document.querySelectorAll('li').length, list.textContent].join();
+        setTimeout(() => list.lastChild.remove(), 10);
+        requestAnimationFrame(t => out.append(' frame ' + t));
+        null.x;
+        </script></body></html>
+        """;
+
+    internal static void Register(List<Check> checks)
+    {
         checks.Add(
             new(
                 "Web",
@@ -31,6 +45,47 @@ internal static class WebChecks
                 Page_loads_and_reports
             )
         );
+        checks.Add(
+            new(
+                "Web/Bindings",
+                "A page's script builds, queries and paints nodes, its animation frame and timer run on the host's clock, and"
+                    + " its error is reported where it stands",
+                Scripts_change_the_page
+            )
+        );
+    }
+
+    private static void Scripts_change_the_page(CheckContext context)
+    {
+        var host = new ManualWebHost();
+        var options = new WebPageOptions
+        {
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+        };
+        using WebPage page = WebPage.Create(options, host);
+        Task<WebLoadResult> load = page.LoadHtml(ScriptedPage, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        context.Require(load.IsCompletedSuccessfully, $"load ended {load.Status}");
+        string[] Texts(DisplayList? frame) => [.. frame?.Items.OfType<TextRunItem>().Select(run => run.Text) ?? []];
+
+        string[] first = Texts(page.Update());
+        context.Require(
+            first.Contains("3,3,abc") && first.Contains(" frame 0") && first.Contains("c"),
+            $"the first frame painted [{string.Join("|", first)}]"
+        );
+        context.Require(page.NextWake == TimeSpan.FromMilliseconds(10), $"the timer is due at {page.NextWake}");
+        host.Advance(TimeSpan.FromMilliseconds(10));
+        string[] later = Texts(page.Update());
+        context.Require(
+            !later.Contains("c") && later.Contains("b") && page.NextWake is null,
+            $"after the timer [{string.Join("|", later)}]"
+        );
+        string[] items = [.. page.Report.Items.Select(item => $"{item.Kind} {item.Message} {item.Location}")];
+        context.Require(
+            items is ["Script TypeError: Cannot read properties of null (reading 'x') 8:6"],
+            $"report [{string.Join("; ", items)}]"
+        );
+    }
 
     private static void Page_loads_and_reports(CheckContext context)
     {
