@@ -69,7 +69,9 @@ Limits (`WebLimits`, each reported): an image of more than `MaxImagePixels` (64 
 out at its size and drawn empty; decoded pixels are held under `ImageMemoryBudget` (512 MiB), each decode's full size
 reserved before it starts, with images the latest display list did not draw evicted first, least recently drawn
 first; an image that still does not fit is drawn empty until room is made; an animation whose frames pass
-`MaxAnimationBytes` (256 MiB) shows its first frame.
+`MaxAnimationBytes` (256 MiB) shows its first frame. A page names at most 4,096 sources, or 256 Mi characters of them, at
+a time: past that the sources no image in the document names are given back, and only then are new ones refused. An
+inline `svg` is let go when it leaves the document. An empty `src` fails with an `error` event and no line in the report.
 
 SVG files and inline `svg` elements are drawn by `WebPageOptions.SvgRasterizer` (none by default: SVG is laid out,
 drawn empty and reported). Before an SVG reaches it, the DOCTYPE (its entities included), processing instructions,

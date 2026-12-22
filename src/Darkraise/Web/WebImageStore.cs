@@ -76,6 +76,7 @@ public sealed class WebImageStore
     private readonly List<Entry> _entries = [];
     private readonly Queue<Entry> _waiting = new();
     private readonly List<Entry> _animated = [];
+    private HtmlDocument? _document;
     private int _headersPending;
     private Action? _headersDone;
     private long _paints;
@@ -101,6 +102,7 @@ public sealed class WebImageStore
         _token = token;
         _alive = alive;
         _changed = changed;
+        _empty = new Entry("", new HtmlElement("img"), "") { Status = Status.Broken };
     }
 
     /// <summary>Gets when an animated image drawn in the latest display list next shows another frame, or null.</summary>
@@ -161,21 +163,32 @@ public sealed class WebImageStore
     internal void ReadHeaders(HtmlDocument document, Action done)
     {
         _headersDone = done;
-        if (document.DocumentElement is { } root)
-            foreach (HtmlElement element in root.DescendantElements().Prepend(root))
-                if (IsImage(element) && element.GetAttributeValue("src") is { Length: > 0 } source)
-                {
-                    _requested.Add(element, new Request(source, Lookup(source, element)));
-                    _named.Add(element);
-                }
+        _document = document;
+        foreach (HtmlElement element in ConnectedImages())
+        {
+            string source = element.GetAttributeValue("src")!;
+            _requested.Add(element, new Request(source, EntryOf(source, element)));
+            _named.Add(element);
+        }
         if (_headersPending == 0)
             Finish();
     }
 
-    // Past these an image's source is not looked up any more: a script can name another one without end.
+    // The images in the document that name a source, an empty one too.
+    private IEnumerable<HtmlElement> ConnectedImages() =>
+        _document?.DocumentElement is { } root
+            ? root.DescendantElements().Prepend(root).Where(element => IsImage(element) && element.HasAttribute("src"))
+            : [];
+
+    // Past these an image's source is not looked up any more until older ones are given back: a script can name another
+    // one without end.
     private const int MaxSources = 4096;
     private const long MaxSourceText = 256L * 1024 * 1024;
     private long _sourceText;
+
+    // Giving back walks the document: one in this many of the sources looked up at a cap does it.
+    private const int LookupsPerRelease = 64;
+    private int _untilRelease;
 
     // The source each image was last asked for with, the images the document came with, and what is told of each image
     // once its source has loaded or failed.
@@ -199,11 +212,11 @@ public sealed class WebImageStore
     // load event, whether it is drawn or not. One that only moves in the document is not asked for again.
     internal void Ask(HtmlElement element, bool again)
     {
-        if (_closed || !IsImage(element) || element.GetAttributeValue("src") is not { Length: > 0 } source)
+        if (_closed || !IsImage(element) || element.GetAttributeValue("src") is not { } source)
             return;
         if (_requested.TryGetValue(element, out Request? known) && known.Source == source && !(again && known.IsSettled))
             return;
-        Entry entry = Lookup(source, element);
+        Entry entry = EntryOf(source, element);
         var request = new Request(source, entry);
         _requested.AddOrUpdate(element, request);
         if (entry.Status == Status.Reading)
@@ -229,16 +242,24 @@ public sealed class WebImageStore
         Settled?.Invoke(element, request.Entry.Status != Status.Broken);
     }
 
+    // HTML §4.8.4.3: an empty source fails without a read, and without a line in the report.
+    private readonly Entry _empty;
+
+    private Entry EntryOf(string source, HtmlElement element) => source.Length == 0 ? _empty : Lookup(source, element);
+
+    // The entry of an image's source; one given back is still known to the images that asked for it.
+    private Entry? Known(HtmlElement element) =>
+        element.GetAttributeValue("src") is not { Length: > 0 } source ? null
+        : _bySource.TryGetValue(source, out Entry? entry) ? entry
+        : _requested.TryGetValue(element, out Request? request) && request.Source == source ? request.Entry
+        : null;
+
     // Whether an image has no source, or its header was read or failed.
     internal bool IsComplete(HtmlElement element) =>
-        element.GetAttributeValue("src") is not { Length: > 0 } source
-        || _bySource.TryGetValue(source, out Entry? entry) && entry.Status != Status.Reading;
+        element.GetAttributeValue("src") is not { Length: > 0 } || Known(element) is { } entry && entry.Status != Status.Reading;
 
     // The natural size layout gives an img or input type=image element, upright, in CSS pixels.
-    internal ImageSize? SizeOf(HtmlElement element) =>
-        element.GetAttributeValue("src") is { Length: > 0 } source && _bySource.TryGetValue(source, out Entry? entry)
-            ? entry.Size
-            : null;
+    internal ImageSize? SizeOf(HtmlElement element) => Known(element)?.Size;
 
     // The natural size of a background layer's image: its header is read when a paint first meets it, which brings a new layout.
     internal ImageSize? BackgroundSize(CssUrl url, HtmlElement? element) =>
@@ -279,7 +300,34 @@ public sealed class WebImageStore
             if (entry.Frames is { Length: > 1 })
                 entry.ShownFrame = FrameAt(entry, _host.Now);
         }
+        DropRemoved();
         Pump();
+    }
+
+    // An inline svg out of the document is drawn no more; one put back later is drawn anew.
+    private void DropRemoved()
+    {
+        List<HtmlElement>? removed = null;
+        foreach ((HtmlElement element, Entry entry) in _inline)
+            if (entry.Met != _paints && !IsConnected(element))
+                (removed ??= []).Add(element);
+        if (removed is null)
+            return;
+        foreach (HtmlElement element in removed)
+        {
+            _inline.Remove(element, out Entry? entry);
+            Drop(entry!);
+            entry!.IsDropped = true;
+        }
+        _entries.RemoveAll(entry => entry.IsDropped);
+    }
+
+    private bool IsConnected(HtmlElement element)
+    {
+        HtmlNode node = element;
+        while (node.ParentNode is { } parent)
+            node = parent;
+        return ReferenceEquals(node, _document);
     }
 
     // Moves animations drawn in the latest list to the frame the clock gives; true when one changed.
@@ -361,8 +409,16 @@ public sealed class WebImageStore
     {
         string key = Key(source, sheet);
         if (_bySource.TryGetValue(key, out Entry? known))
+        {
+            known.Met = _paints;
             return known;
-        if (_entries.Count >= MaxSources || _sourceText + key.Length > MaxSourceText)
+        }
+        if (IsFull(key) && --_untilRelease <= 0)
+        {
+            _untilRelease = LookupsPerRelease;
+            Release();
+        }
+        if (IsFull(key))
             return _refused ??= Refused(element);
         _sourceText += key.Length;
         WebReference resolved = WebReference.Resolve(
@@ -372,8 +428,11 @@ public sealed class WebImageStore
                 : _baseDirectory
         );
         if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
+        {
+            shared.Met = _paints;
             return _bySource[key] = shared;
-        var entry = new Entry(source, element, resolved.Location);
+        }
+        var entry = new Entry(source, element, resolved.Location) { Met = _paints };
         _entries.Add(entry);
         _bySource[key] = entry;
         if (!resolved.IsLoadable)
@@ -385,6 +444,45 @@ public sealed class WebImageStore
         _headersPending++;
         ReadHeader(entry);
         return entry;
+    }
+
+    // The inline svgs are in the document, which bounds them.
+    private bool IsFull(string key) => _entries.Count - _inline.Count >= MaxSources || _sourceText + key.Length > MaxSourceText;
+
+    // Gives back the sources that no image in the document names, and that were neither met nor drawn since the last
+    // paint: a script put others in their place.
+    private void Release()
+    {
+        HashSet<Entry> named = new(ReferenceEqualityComparer.Instance);
+        foreach (HtmlElement element in ConnectedImages())
+            if (_bySource.TryGetValue(element.GetAttributeValue("src")!, out Entry? entry))
+                named.Add(entry);
+        foreach (Entry entry in _entries)
+        {
+            if (
+                entry.IsInline
+                || entry == _refused
+                || entry.Met == _paints
+                || entry.LastUsed == _paints
+                || entry.Status == Status.Reading
+                || entry.Queued
+                || entry.Decoding
+                || named.Contains(entry)
+            )
+                continue;
+            Drop(entry);
+            entry.IsDropped = true;
+        }
+        _entries.RemoveAll(entry => entry.IsDropped);
+        foreach ((string key, Entry entry) in _bySource)
+            if (entry.IsDropped)
+            {
+                _bySource.Remove(key);
+                _sourceText -= key.Length;
+            }
+        foreach ((string location, Entry entry) in _byLocation)
+            if (entry.IsDropped)
+                _byLocation.Remove(location);
     }
 
     private Entry? _refused;
@@ -556,6 +654,7 @@ public sealed class WebImageStore
             _inline[element] = entry;
             _entries.Add(entry);
         }
+        entry.Met = _paints;
         if (_options.SvgRasterizer is null)
         {
             if (entry.Status != Status.Refused)
@@ -737,6 +836,12 @@ public sealed class WebImageStore
         _reserved -= reserved;
         DecodesInFlight--;
         entry.Decoding = false;
+        if (entry.IsDropped)
+        {
+            result.Dispose();
+            Pump();
+            return;
+        }
         // An inline SVG may have changed since the job began: its drawing is shown until the new one replaces it.
         bool stale = job.SvgDocument is not null && !ReferenceEquals(job.SvgDocument, entry.SvgDocument);
         if (result.Failure is { } failure)
@@ -753,7 +858,9 @@ public sealed class WebImageStore
             _held += entry.HeldBytes;
             entry.DecodedSize = new SizeI(frames[0].Buffer.Width, frames[0].Buffer.Height);
             entry.RasterSize = stale ? default : job.Target;
-            if (result.FirstFrameOnly)
+            if (result.FirstFrameOnly && !entry.TellsFirstFrame)
+            {
+                entry.TellsFirstFrame = true;
                 entry.Rows.Add(
                     (
                         PageIssueKind.Limit,
@@ -762,6 +869,7 @@ public sealed class WebImageStore
                             : $"Animation {entry.Shown} shows its first frame: its frames need more than {_options.Limits.MaxAnimationBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes."
                     )
                 );
+            }
             if (frames.Length > 1)
             {
                 entry.Started = _host.Now;
@@ -1107,6 +1215,14 @@ public sealed class WebImageStore
         internal bool IsSvg { get; set; }
 
         internal bool IsInline { get; init; }
+
+        // The paint in or after which it was last looked up, and whether the store let go of it.
+        internal long Met { get; set; }
+
+        internal bool IsDropped { get; set; }
+
+        // The report says that only its first frame is shown.
+        internal bool TellsFirstFrame { get; set; }
 
         internal string? SvgText { get; set; }
 
