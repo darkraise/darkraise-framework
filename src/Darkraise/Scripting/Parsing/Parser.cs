@@ -207,6 +207,7 @@ internal sealed partial class Parser
     {
         if (++_depth > _limits.MaxNesting)
             throw NestingError(_token.Start);
+        Interpreter.EnsureStack();
     }
 
     private void Leave() => _depth--;

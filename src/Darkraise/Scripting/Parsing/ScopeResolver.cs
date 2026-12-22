@@ -33,6 +33,7 @@ internal sealed class ScopeResolver
     private void Visit(Node? node)
     {
         Heap.Step();
+        Interpreter.EnsureStack();
         switch (node)
         {
             case null:

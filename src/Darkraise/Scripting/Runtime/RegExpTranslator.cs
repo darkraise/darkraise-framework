@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Darkraise.Scripting.Runtime;
@@ -115,6 +116,13 @@ internal sealed class RegExpTranslator
 
     private static InvalidPatternException TooLarge() => new("Regular expression too large");
 
+    // V8 gives a pattern whose nesting does not fit the native stack the same message.
+    private static void CheckStack()
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw TooLarge();
+    }
+
     // The tree.
 
     private abstract class Node;
@@ -200,6 +208,7 @@ internal sealed class RegExpTranslator
     {
         if (++_depth > MaxDepth)
             throw TooLarge();
+        CheckStack();
         var branches = new List<Node> { ParseAlternative() };
         while (Peek() == '|' && !AtEnd)
         {
@@ -964,6 +973,7 @@ internal sealed class RegExpTranslator
     // text again, so a capture repeated there could record a number of positions growing with the square of the text.
     private static void CheckRepeatedCaptures(Node node, bool repeated, bool optional, int lookaround, int depth)
     {
+        CheckStack();
         switch (node)
         {
             case Sequence sequence:
@@ -1009,6 +1019,7 @@ internal sealed class RegExpTranslator
     private static long EmptyIterations(Node node, long outer)
     {
         const long Cap = 1L << 40;
+        CheckStack();
         switch (node)
         {
             case Sequence sequence:
@@ -1062,6 +1073,7 @@ internal sealed class RegExpTranslator
     private void Weigh(Node node, long outer, bool inLoop, Weight weight)
     {
         const long Cap = 1L << 40;
+        CheckStack();
         switch (node)
         {
             case Sequence sequence:
@@ -1138,8 +1150,10 @@ internal sealed class RegExpTranslator
         return pushes;
     }
 
-    private static bool MatchesEmpty(Node node) =>
-        node switch
+    private static bool MatchesEmpty(Node node)
+    {
+        CheckStack();
+        return node switch
         {
             Sequence sequence => sequence.Items.All(MatchesEmpty),
             Alternation alternation => alternation.Branches.Any(MatchesEmpty),
@@ -1149,6 +1163,7 @@ internal sealed class RegExpTranslator
             Backreference => true,
             _ => false,
         };
+    }
 
     // The .NET pattern.
 
@@ -1157,6 +1172,7 @@ internal sealed class RegExpTranslator
     {
         if (output.Length > MaxTranslatedLength)
             throw TooLarge();
+        CheckStack();
         switch (node)
         {
             case Sequence sequence:

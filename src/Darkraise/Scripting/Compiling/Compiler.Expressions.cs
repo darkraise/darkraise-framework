@@ -1,4 +1,5 @@
 using Darkraise.Scripting.Parsing;
+using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Scripting.Compiling;
 
@@ -29,6 +30,7 @@ internal sealed partial class Compiler
     // Leaves the expression's value on the stack. An anonymous function or class takes `name` as its name.
     private void CompileExpression(Expression expression, string? name = null)
     {
+        Interpreter.EnsureStack();
         switch (expression)
         {
             case NumberLiteral number:
@@ -108,7 +110,7 @@ internal sealed partial class Compiler
                 CompileChain(() => CompileExpression(chain.Expression), values: 1);
                 return;
             case RegExpLiteral literal:
-                if (Runtime.Realm.CheckPattern(literal.Pattern, literal.Flags) is { } invalid)
+                if (Realm.CheckPattern(literal.Pattern, literal.Flags) is { } invalid)
                     throw Unsupported(invalid, expression);
                 Code.At(expression.Start);
                 Code.Emit(OpCode.NewRegExp, 1, StringConstant(literal.Pattern), StringConstant(literal.Flags));

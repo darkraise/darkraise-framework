@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Css.Cascade;
 
 /// <summary>A custom property's computed value: its tokens with every <c>var()</c> substituted.</summary>
@@ -250,7 +252,7 @@ internal sealed class VarResolver(
         extent.Nesting = Math.Max(extent.Nesting, level + 1);
         if (!Fits(extent))
             return null;
-        if (_open >= MaxOpen)
+        if (_open >= MaxOpen || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             Fail(CssIssueKind.InvalidVariable, "var() substitution nested too deep");
             return null;

@@ -1,4 +1,5 @@
 using Darkraise.Scripting.Parsing;
+using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Scripting.Compiling;
 
@@ -6,6 +7,7 @@ internal sealed partial class Compiler
 {
     private void CompileStatement(Statement statement, List<string>? labels = null)
     {
+        Interpreter.EnsureStack();
         Code.At(statement.Start);
         switch (statement)
         {

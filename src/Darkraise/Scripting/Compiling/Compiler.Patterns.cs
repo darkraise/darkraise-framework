@@ -29,6 +29,7 @@ internal sealed partial class Compiler
     // Pops the value into the target: a binding, a member or a pattern. `source` is the expression the value came from.
     private void CompileBinding(Expression target, bool initialize, Expression? source = null, bool nested = false)
     {
+        Interpreter.EnsureStack();
         switch (target)
         {
             case Identifier identifier:
