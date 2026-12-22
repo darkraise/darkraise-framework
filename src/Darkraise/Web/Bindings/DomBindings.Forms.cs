@@ -68,7 +68,22 @@ internal sealed partial class DomBindings
         Reflect(button, "value");
         FieldType(button, static (_, e) => ButtonType(e));
         JsObject fieldset = ElementType("HTMLFieldSetElement", "fieldset");
+        Reflect(fieldset, "name");
         ReflectBoolean(fieldset, "disabled");
+        Getter(fieldset, "type", static (_, _, _) => "fieldset");
+        Getter(fieldset, "form", static (realm, self, _) => Of(realm).Wrap(FormOf(ElementThis(self))));
+        Getter(
+            fieldset,
+            "elements",
+            static (_, self, _) =>
+                ElementWrapper(self)
+                    .List(
+                        "elements",
+                        static node =>
+                            node.Dom.Collection(node.Node, static root => Collect(root, IsListed), () => node.Dom.ElementVersion)
+                    )
+                    .AsValue()
+        );
         ReflectBoolean(ElementType("HTMLOptGroupElement", "optgroup"), "disabled");
         JsObject label = ElementType("HTMLLabelElement", "label");
         Reflect(label, "htmlFor", "for");

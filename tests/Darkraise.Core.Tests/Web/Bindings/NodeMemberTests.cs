@@ -65,6 +65,10 @@ public sealed class NodeMemberTests
         "[document.doctype.name, document.doctype.publicId, document.doctype.systemId, navigator.language, navigator.languages, navigator.languages === navigator.languages, Object.isFrozen(navigator.languages)]",
         """["html","","","en-US",["en-US"],true,true]"""
     )]
+    [InlineData(
+        "(() => { const f = make('fieldset', '<input name=a><fieldset name=in><button></button></fieldset><input type=image><p>'); f.name = 'n'; const form = make('form'); form.append(f); return [f.type, f.name, f.form === form, String(f.elements), f.elements.length, f.elements.a === f.elements[0], f.elements === f.elements, make('fieldset').form] })()",
+        """["fieldset","n",true,"[object HTMLCollection]",4,true,true,null]"""
+    )]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, FieldPages.Script);
