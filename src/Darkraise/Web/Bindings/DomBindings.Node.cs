@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
 using Darkraise.Scripting;
@@ -187,17 +188,198 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 HtmlNode node = This(self).Node;
-                bool deep = Operations.ToBoolean(Argument(arguments, 0));
                 if (node is HtmlDocument)
                     throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "Documents cannot be cloned.");
-                Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
-                HtmlNode clone = node.Clone(deep);
-                clone.SetOwnerDocument(Of(realm).Document);
-                Of(realm).CopyFields(node, clone);
-                Of(realm).CopyUnstarted(node, clone);
-                return Of(realm).Wrap(clone);
+                return Of(realm).Copy(node, Operations.ToBoolean(Argument(arguments, 0)));
             }
         );
+        Method(
+            p,
+            "normalize",
+            0,
+            static (_, self, _) =>
+            {
+                Normalize(This(self).Node);
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "isEqualNode",
+            1,
+            static (_, self, arguments) =>
+            {
+                HtmlNode node = This(self).Node;
+                return NullableNodeArgument(arguments, 0, "isEqualNode", "Node") is { } other && AreEqual(node, other);
+            }
+        );
+        Method(
+            p,
+            "compareDocumentPosition",
+            1,
+            static (_, self, arguments) =>
+                (int)PositionOf(NodeArgument(arguments, 0, "compareDocumentPosition", "Node"), This(self).Node)
+        );
+        Getter(p, "baseURI", static (realm, self, _) => This(self).Dom.Page.Address);
+    }
+
+    private JsValue Copy(HtmlNode node, bool deep)
+    {
+        Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
+        HtmlNode clone = node.Clone(deep);
+        clone.SetOwnerDocument(Document);
+        CopyFields(node, clone);
+        CopyUnstarted(node, clone);
+        return Wrap(clone);
+    }
+
+    // Each run of adjacent texts becomes its first one, and empty texts go.
+    private static void Normalize(HtmlNode root)
+    {
+        List<HtmlTextNode> texts = [.. Walk(root).OfType<HtmlTextNode>()];
+        Heap.Allocate((long)texts.Count * IntPtr.Size);
+        foreach (HtmlTextNode text in texts)
+        {
+            // It went with the one before it.
+            if (text.ParentNode is not { } parent)
+                continue;
+            if (text.Text.Length == 0)
+            {
+                parent.RemoveChild(text);
+                continue;
+            }
+            if (text.NextSibling is not HtmlTextNode)
+                continue;
+            var whole = new System.Text.StringBuilder(text.Text);
+            while (text.NextSibling is HtmlTextNode next)
+            {
+                Heap.Step();
+                Heap.Allocate(2L * next.Text.Length);
+                whole.Append(next.Text);
+                parent.RemoveChild(next);
+            }
+            Heap.Allocate(Heap.StringBytes(whole.Length));
+            text.Text = whole.ToString();
+        }
+    }
+
+    // The standard's equality of two trees, walked side by side since scripts nest them to any depth. What templates hold
+    // does not count.
+    private static bool AreEqual(HtmlNode first, HtmlNode second)
+    {
+        var pending = new Stack<(HtmlNode First, HtmlNode Second)>();
+        pending.Push((first, second));
+        while (pending.TryPop(out (HtmlNode First, HtmlNode Second) pair))
+        {
+            Heap.Step();
+            if (ReferenceEquals(pair.First, pair.Second))
+                continue;
+            if (!AreAlike(pair.First, pair.Second) || pair.First.ChildCount != pair.Second.ChildCount)
+                return false;
+            for (
+                (HtmlNode? a, HtmlNode? b) = (pair.First.FirstChild, pair.Second.FirstChild);
+                a is not null && b is not null;
+                (a, b) = (a.NextSibling, b.NextSibling)
+            )
+            {
+                Heap.Step();
+                pending.Push((a, b));
+            }
+        }
+        return true;
+    }
+
+    private static bool AreAlike(HtmlNode first, HtmlNode second)
+    {
+        switch (first, second)
+        {
+            case (HtmlElement a, HtmlElement b):
+                if (
+                    LocalNameOf(a) != LocalNameOf(b)
+                    || PrefixOf(a) != PrefixOf(b)
+                    || NamespaceOf(a) != NamespaceOf(b)
+                    || a.AttributeCount != b.AttributeCount
+                )
+                    return false;
+                foreach (HtmlAttribute attribute in a.Attributes)
+                {
+                    Heap.StepText(attribute.Value.Length);
+                    if (b.GetAttributeValue(attribute.Name) != attribute.Value)
+                        return false;
+                }
+                return true;
+            case (HtmlTextNode, HtmlTextNode) or (HtmlComment, HtmlComment):
+                Heap.StepText(first.NodeValue!.Length);
+                return first.NodeValue == second.NodeValue;
+            case (HtmlDocumentType a, HtmlDocumentType b):
+                return a.Name == b.Name && a.PublicId == b.PublicId && a.SystemId == b.SystemId;
+            default:
+                return first is HtmlDocument && second is HtmlDocument
+                    || first is HtmlDocumentFragment && second is HtmlDocumentFragment;
+        }
+    }
+
+    // Node's DOCUMENT_POSITION constants.
+    [Flags]
+    private enum TreePosition
+    {
+        Same = 0,
+        Disconnected = 1,
+        Preceding = 2,
+        Following = 4,
+        Contains = 8,
+        ContainedBy = 16,
+        ImplementationSpecific = 32,
+    }
+
+    // Where a node stands seen from another.
+    private static TreePosition PositionOf(HtmlNode node, HtmlNode from)
+    {
+        if (ReferenceEquals(node, from))
+            return TreePosition.Same;
+        (HtmlNode a, HtmlNode b) = (node, from);
+        int levels = Depth(node) - Depth(from);
+        for (; levels > 0; levels--)
+            a = a.ParentNode!;
+        for (; levels < 0; levels++)
+            b = b.ParentNode!;
+        if (ReferenceEquals(a, b))
+            return ReferenceEquals(a, node)
+                ? TreePosition.Contains | TreePosition.Preceding
+                : TreePosition.ContainedBy | TreePosition.Following;
+        while (!ReferenceEquals(a.ParentNode, b.ParentNode))
+        {
+            Heap.Step();
+            (a, b) = (a.ParentNode!, b.ParentNode!);
+        }
+        // Two trees come in any order that stays the same.
+        if (a.ParentNode is null)
+            return TreePosition.Disconnected
+                | TreePosition.ImplementationSpecific
+                | (
+                    RuntimeHelpers.GetHashCode(a) < RuntimeHelpers.GetHashCode(b)
+                        ? TreePosition.Preceding
+                        : TreePosition.Following
+                );
+        for ((HtmlNode? x, HtmlNode? y) = (a, b); ; (x, y) = (x.NextSibling, y.NextSibling))
+        {
+            Heap.Step();
+            if (x is null || ReferenceEquals(y, a))
+                return TreePosition.Following;
+            if (y is null || ReferenceEquals(x, b))
+                return TreePosition.Preceding;
+        }
+    }
+
+    private static int Depth(HtmlNode node)
+    {
+        int depth = 0;
+        for (HtmlNode? parent = node.ParentNode; parent is not null; parent = parent.ParentNode)
+        {
+            Heap.Step();
+            depth++;
+        }
+        return depth;
     }
 
     // The clone of a script that has not run can run.

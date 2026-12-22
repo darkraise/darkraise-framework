@@ -349,6 +349,11 @@ internal sealed partial class DomBindings
         var navigator = new JsObject(navigatorPrototype);
         Getter(navigatorPrototype, "clipboard", (_, _, _) => clipboard.AsValue());
         Getter(navigatorPrototype, "language", static (_, _, _) => "en-US");
+        var languages = new JsArray(Realm.ArrayPrototype, ["en-US"]);
+        languages.Restrict(freeze: true);
+        Getter(navigatorPrototype, "languages", (_, _, _) => languages.AsValue());
+        Getter(navigatorPrototype, "maxTouchPoints", static (_, _, _) => 0);
+        Getter(navigatorPrototype, "vendor", static (_, _, _) => "");
         Getter(navigatorPrototype, "onLine", static (_, _, _) => false);
         Getter(navigatorPrototype, "platform", static (_, _, _) => "");
         Getter(navigatorPrototype, "userAgent", static (_, _, _) => "Mozilla/5.0 (compatible; Darkraise)");

@@ -201,7 +201,8 @@ SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and m
 of the HTML and SVG namespaces, so a script can build an `svg` node by node, and it is drawn again after each change; an
 element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
 with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
-A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke.
+A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke. `checkVisibility` answers by an
+element's styles and its closed `details`. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
 
 Members for fields and lists:
 

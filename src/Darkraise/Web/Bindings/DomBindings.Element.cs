@@ -1,5 +1,7 @@
 using System.Buffers;
+using Darkraise.Css;
 using Darkraise.Layout;
+using Darkraise.Layout.Painting;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
@@ -640,6 +642,8 @@ internal sealed partial class DomBindings
         Number(p, "scrollWidth", static (dom, e) => dom.ScrollSize(e).Width);
         Number(p, "scrollHeight", static (dom, e) => dom.ScrollSize(e).Height);
 
+        Method(p, "checkVisibility", 0, static (realm, self, arguments) => Of(realm).IsRendered(ElementThis(self), arguments));
+
         p = HtmlElementPrototype;
         Number(p, "offsetWidth", static (dom, e) => dom.Page.Layout()?.UntransformedBox(e)?.Width ?? 0);
         Number(p, "offsetHeight", static (dom, e) => dom.Page.Layout()?.UntransformedBox(e)?.Height ?? 0);
@@ -660,6 +664,51 @@ internal sealed partial class DomBindings
     // A geometry member that rounds to whole CSS pixels.
     private void Number(JsObject p, string name, Func<DomBindings, HtmlElement, float> value) =>
         Getter(p, name, (realm, self, _) => Math.Floor(value(Of(realm), ElementThis(self)) + 0.5));
+
+    // checkVisibility: whether an element is rendered, and, when the options ask, neither hidden nor transparent.
+    private bool IsRendered(HtmlElement element, ReadOnlySpan<JsValue> arguments)
+    {
+        JsValue options = Argument(arguments, 0);
+        if (options is { ObjectOrNull: null, IsUndefined: false, IsNull: false })
+            throw JsException.Type(
+                "Failed to execute 'checkVisibility' on 'Element': The provided value is not of type 'CheckVisibilityOptions'."
+            );
+        bool Asks(string name) => options.ObjectOrNull is { } bag && Operations.ToBoolean(bag.Get(name));
+        bool opacity = Asks("checkOpacity") | Asks("opacityProperty");
+        bool visibility = Asks("checkVisibilityCSS") | Asks("visibilityProperty");
+        if (
+            RootOf(element) is not HtmlDocument
+            || Page.StyleOf(element, null) is not { } own
+            || own.Keyword(BoxStyles.Display) == "contents"
+            || visibility && !own.IsVisible()
+        )
+            return false;
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        {
+            Heap.Step();
+            if (
+                Page.StyleOf(e, null) is not { } style
+                || style.Keyword(BoxStyles.Display) == "none"
+                || opacity && style.OpacityOf() == 0
+                || e.ParentElement is { LocalName: "details" } details && !details.HasAttribute("open") && !IsFirstSummary(e)
+            )
+                return false;
+        }
+        return true;
+    }
+
+    private static bool IsFirstSummary(HtmlElement element)
+    {
+        if (element.LocalName != "summary")
+            return false;
+        for (HtmlElement? before = PreviousElement(element); before is not null; before = PreviousElement(before))
+        {
+            Heap.Step();
+            if (before.LocalName == "summary")
+                return false;
+        }
+        return true;
+    }
 
     private bool IsViewport(HtmlElement element) => ReferenceEquals(element, Document.DocumentElement);
 
