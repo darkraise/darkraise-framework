@@ -100,8 +100,10 @@ class ReferenceFileTests(unittest.TestCase):
             for v in variants:
                 with self.subTest(page=page, variant=v["name"]):
                     ref = reference(folder, page, v["name"])
-                    self.assertEqual(marked, len(ref["probes"]))
-                    paths = {e["path"] for e in ref["elements"]}
+                    own = {f"{p['selector']} at {p['at'][0]}, {p['at'][1]}" for p in v.get("probes", [])}
+                    self.assertEqual(marked + len(own), len(ref["probes"]))
+                    paths = {e["path"] for e in ref["elements"]} | own
+                    self.assertLessEqual(own, {p["path"] for p in ref["probes"]})
                     for p in ref["probes"]:
                         self.assertIn(p["path"], paths)
                         self.assertEqual(3, len(p["rgb"]))
