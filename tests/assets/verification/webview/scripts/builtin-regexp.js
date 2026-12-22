@@ -110,3 +110,15 @@ for (const [pattern, flags, text] of [
 // The case table is Unicode's simple one, which i alone keeps from mapping a letter past ASCII to one in it.
 for (const [pattern, text] of [["\u212a", "k"], ["k", "\u212a"], ["\u017f", "s"], ["[a-z]", "\u0130"], ["\u0130", "i"], ["\u00df", "\u1e9e"], ["\u03c3", "\u03c2"], ["\u03b8", "\u03f4"], ["\u01c4", "\u01c5"], ["\u{10400}", "\u{10428}"], ["\\W", "\u017f"], ["[^x]", "X"], ["(\u00e9)\\1", "\u00e9\u00c9"]])
   console.log(show(pattern), show(text), new RegExp(pattern, "i").test(text), new RegExp(pattern, "iu").test(text));
+
+// Under u, no part of a pattern matches half of a surrogate pair, wherever the match comes back to; a lone half is a
+// character of its own.
+(() => {
+  const e = "\u{1F600}";
+  const twice = [".", "\\W", "\\S", "\\D", "\\P{L}", "[^a]", "[^\\s]", "[^]", "[\\s\\S]", "[^\\x00-\\x7F]", "[\\x80-\\u{10ffff}]"];
+  console.log(twice.map((atom) => [new RegExp(`^${atom}{2}$`, "u").test(e), new RegExp(`^${atom}{2}$`, "u").test(e + e)].join()));
+  console.log(/^.{4,}$/u.test(e + "ab"), `${e.match(/^(.)(.)$/u)}`, /[^\x00-\x7F]{2}/u.test(`a${e}b`), /^(?:.|(?<=.)\W)+$/u.exec(e)[0].length);
+  console.log(/[\ud83d]/u.test(e), /[^\ud83d]/u.test(e), /[\ude00]$/u.test(e), /[\u{d000}-\u{e000}]/u.test(e), /[\ud83d]/.test(e));
+  for (const text of ["\ud83d", "\ude00", "\ude00\ud83d", "\ud83d\ud83d\ude00"])
+    console.log(text.match(/./gu).length, text.match(/[^a]/gu).length, text.match(/[\ud800-\udfff]/gu)?.length, /(?<=^.)$/u.test(text));
+})();
