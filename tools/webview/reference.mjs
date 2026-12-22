@@ -282,6 +282,14 @@ const COLLECT = `(() => {
   return { elements, probes, checks, text: text.join('\\n'), scroll: [round(scrollX), round(scrollY)], title: document.title };
 })()`;
 
+// A variant's own probes: points that show what its steps change, from the top left of an element's border box.
+const probesOf = (probes) => `(${JSON.stringify(probes)}).map(({ selector, at }) => {
+  const el = document.querySelector(selector);
+  if (!el) throw new Error('no element matches the probe ' + selector);
+  const r = el.getBoundingClientRect();
+  return { path: selector + ' at ' + at.join(', '), x: r.left + at[0], y: r.top + at[1] };
+})`;
+
 const KEYS = {
   Escape: { code: "Escape", keyCode: 27 }, Enter: { code: "Enter", keyCode: 13, text: "\r" }, Tab: { code: "Tab", keyCode: 9 },
   ArrowLeft: { code: "ArrowLeft", keyCode: 37 }, ArrowUp: { code: "ArrowUp", keyCode: 38 },
@@ -423,6 +431,7 @@ async function capture(cdp, page, variant, fontSheet, covered, version, screensh
     }
 
     const state = await tab.evaluate(COLLECT);
+    if (variant.probes) state.probes.push(...(await tab.evaluate(probesOf(variant.probes))));
     const outside = [...new Set([...state.text].filter((ch) => /\S/.test(ch) && !covered(ch.codePointAt(0))))];
     if (outside.length > 0) {
       throw new Error(`text outside the box font: ${outside.map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ")}`);

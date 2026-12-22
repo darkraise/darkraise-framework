@@ -30,6 +30,9 @@ gate commit). Everything here was made for this repository; nothing is copied fr
 - `steps`, in order, after the load: `{ "click": selector }`, `{ "hover": selector }`, `{ "key": name }`,
   `{ "type": { "selector", "text" } }`, `{ "range": { "selector", "value" } }`, `{ "scroll": { "selector": selector or
   "page", "x", "y" } }`, `{ "advance": milliseconds }`. Steps appear only on scripted, sticky or hover pages.
+- `probes`, for a variant whose scripts or steps change little: `{ "selector", "at": [x, y] }` is a point from the top left
+  of an element's border box whose colour must be within 2 levels of Chrome's. `pixel_compare.py` fails a variant whose
+  Chrome capture the variant it goes on from would pass for (the longest beginning of its steps, else the plain page).
 
 ## Marks
 

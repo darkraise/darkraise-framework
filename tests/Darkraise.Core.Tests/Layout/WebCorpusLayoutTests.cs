@@ -54,6 +54,7 @@ public sealed class WebCorpusLayoutTests
     [InlineData("blind/variant-picker", "scripted-1280")]
     [InlineData("blind/variant-picker", "picked")]
     [InlineData("pages/ab-toggle", "show-b")]
+    [InlineData("pages/ab-toggle", "key-b")]
     [InlineData("pages/ab-toggle", "key-b-then-a")]
     [InlineData("pages/before-after-slider", "slider-30")]
     [InlineData("pages/cards-from-data", "scripted-1280")]

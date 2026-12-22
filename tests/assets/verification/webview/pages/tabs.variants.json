@@ -7,7 +7,8 @@
     },
     {
       "name": "tab-hover", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
-      "steps": [{ "hover": "#tab-obj" }]
+      "steps": [{ "hover": "#tab-obj" }],
+      "probes": [{ "selector": "#tab-obj", "at": [13, 20] }]
     }
   ]
 }

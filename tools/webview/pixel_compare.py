@@ -7,7 +7,9 @@
 
 A variant passes when (a) at most 0.5 % of the frame differs by more than 32 levels in a channel, (b) every
 data-check="exact" region matches exactly and every data-check="close" region within 2 levels, and (c) every probe is
-within 2 levels of Chrome's value. Regions and probes come from reference.mjs --screenshots DIR --no-references, which
+within 2 levels of Chrome's value. A scripted or stepped variant has to show what its scripts or steps change: it fails when
+Chrome's own capture of the variant it goes on from (the longest beginning of its steps, else the plain page) passes in its
+place; such a variant names a point to look at in its "probes". Regions and probes come from reference.mjs --screenshots DIR --no-references, which
 writes <page>.<variant>.png and <page>.<variant>.regions.json for each variant.
 
 `pages` prints the compared pages' file names, one per line, for reference.mjs --page. `run` captures every variant of the
@@ -258,6 +260,20 @@ def all_variants(pages=None):
     return found
 
 
+def goes_on_from(variant, variants):
+    """The variant whose state this one starts from: the same page, size and colours with the longest beginning of its steps."""
+    earlier = [
+        v
+        for v in variants
+        if v is not variant
+        and (v.folder, v.page, v.width, v.height, v.color_scheme)
+        == (variant.folder, variant.page, variant.width, variant.height, variant.color_scheme)
+        and (len(v.steps), v.scripts) < (len(variant.steps), variant.scripts)
+        and v.steps == variant.steps[: len(v.steps)]
+    ]
+    return max(earlier, key=lambda v: (len(v.steps), v.scripts), default=None)
+
+
 def capture(viewer, variant, out, box_font, scenario_dir):
     args = [*viewer, "--capture", out, "--size", f"{variant.width}x{variant.height}", "--color-scheme", variant.color_scheme]
     if box_font:
@@ -297,7 +313,12 @@ def run(viewer, chrome_dir, out_dir, pages=None, real_fonts=False):
                 with open(regions_file, encoding="utf-8") as f:
                     regions = json.load(f)
                 diff = Image(0, 0, bytearray())
-                verdict = compare(read_png(ours_path), read_png(chrome_png), regions, diff)
+                chrome = read_png(chrome_png)
+                verdict = compare(read_png(ours_path), chrome, regions, diff)
+                before = goes_on_from(variant, variants)
+                before_png = os.path.join(chrome_dir, f"{before.stem}.png") if before else ""
+                if os.path.exists(before_png) and compare(read_png(before_png), chrome, regions).passed:
+                    verdict.failures.append(f"proves nothing: Chrome's own {before.name} passes in its place")
                 if not verdict.passed:
                     if diff.width:
                         write_png(os.path.join(diff_dir, f"{variant.stem}.png"), diff)

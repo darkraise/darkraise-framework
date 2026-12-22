@@ -49,5 +49,7 @@
     {"path":"/html[1]/body[1]/section[3]/dl[1]/dd[4]","box":null},
     {"path":"/html[1]/body[1]/script[1]","box":null}
   ],
-  "probes": []
+  "probes": [
+    {"path":"#tab-obj at 13, 20","rgb":[243,245,248]}
+  ]
 }

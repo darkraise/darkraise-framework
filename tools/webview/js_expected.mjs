@@ -65,6 +65,10 @@ function main(argv) {
     }
   }
   const scripts = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".js") && f !== PRELUDE).sort() : [];
+  if (scripts.length === 0) {
+    console.error(`no scripts in ${dir}`);
+    process.exit(2);
+  }
   let failed = 0;
   for (const file of scripts) {
     const out = join(dir, `${basename(file, ".js")}.expected.txt`);

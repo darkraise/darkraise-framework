@@ -1,7 +1,10 @@
 {
   "variants": [
     { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
-    { "name": "scripted-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true },
+    {
+      "name": "scripted-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "probes": [{ "selector": "[data-bg=checker]", "at": [61, 23] }]
+    },
     {
       "name": "range-25", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
       "steps": [{ "range": { "selector": "#range", "value": 25 } }]
