@@ -23,13 +23,15 @@ public sealed partial class WebPage
     // When the held input that runs now was made.
     private TimeSpan? _inputAt;
 
-    // The pointer's last place in the view, the element told of it, the buttons down, and the element that captured it.
+    // The pointer's last place in the view, the element told of it, the buttons down, the element that captured it for the
+    // events to come, and the one that was told so and has not lost it yet.
     private (float X, float Y)? _pointer;
     private HtmlElement? _over;
     private int _buttons;
     private int _pressCount;
     private bool _mouseBlocked;
     private HtmlElement? _capture;
+    private HtmlElement? _captured;
 
     // A key whose keydown a script cancelled types no text.
     private bool _textBlocked;
@@ -117,7 +119,7 @@ public sealed partial class WebPage
 
     private bool FirePointer(
         Load page,
-        HtmlElement? target,
+        HtmlNode? target,
         string type,
         in WebPointerEvent pointer,
         HtmlElement? related = null,
@@ -127,12 +129,14 @@ public sealed partial class WebPage
     {
         if (target is null || page.Scripting is not { Dom: { } dom } || !dom.Hears(target, type))
             return true;
-        bool isPointer = type is "click" or "contextmenu" || type.StartsWith("pointer", StringComparison.Ordinal);
+        bool tellsOfCapture = type is "gotpointercapture" or "lostpointercapture";
+        bool isPointer =
+            tellsOfCapture || type is "click" or "contextmenu" || type.StartsWith("pointer", StringComparison.Ordinal);
         EventInterface kind =
             isPointer ? EventInterface.Pointer
             : type == "wheel" ? EventInterface.Wheel
             : EventInterface.Mouse;
-        DomEvent e = dom.Make(kind, type, bubbles, cancelable: bubbles && type != "pointercancel");
+        DomEvent e = dom.Make(kind, type, bubbles, cancelable: bubbles && !tellsOfCapture && type != "pointercancel");
         SetModifiers(e, pointer.Modifiers);
         bool isMove = pointer.Action is WebPointerAction.Move or WebPointerAction.Leave;
         (string, JsValue)[] values =
@@ -141,7 +145,7 @@ public sealed partial class WebPage
             ("clientY", pointer.Y),
             ("screenX", pointer.X),
             ("screenY", pointer.Y),
-            ("button", isMove ? (type == "pointermove" ? -1 : 0) : ButtonNumber(pointer.Button)),
+            ("button", isMove ? (tellsOfCapture || type == "pointermove" ? -1 : 0) : ButtonNumber(pointer.Button)),
             ("buttons", _buttons),
             ("detail", detail),
             ("relatedTarget", dom.Wrap(related)),
@@ -191,6 +195,24 @@ public sealed partial class WebPage
         e.Set("shiftKey", (modifiers & WebModifiers.Shift) != 0);
         e.Set("altKey", (modifiers & WebModifiers.Alt) != 0);
         e.Set("metaKey", (modifiers & WebModifiers.Meta) != 0);
+    }
+
+    // Before an event of the pointer, the element that no longer captures it is told, and then the one that does now (Pointer
+    // Events 3 §4.1.3.2): what a script asks for counts from the next event on.
+    private void SettleCapture(Load page, in WebPointerEvent pointer)
+    {
+        if (ReferenceEquals(_captured, _capture))
+            return;
+        if (_captured is { } lost)
+        {
+            _captured = null;
+            bool isGone = DomBindings.RootOf(lost) is not HtmlDocument;
+            FirePointer(page, isGone ? page.Document : lost, "lostpointercapture", pointer);
+        }
+        if (!IsLive(page) || _capture is not { } got)
+            return;
+        _captured = got;
+        FirePointer(page, got, "gotpointercapture", pointer);
     }
 
     // Moves :hover and tells the elements the pointer left and reached, as Chrome orders it: the pointer events before the
@@ -533,6 +555,7 @@ public sealed partial class WebPage
         _buttons = 0;
         _mouseBlocked = false;
         _capture = null;
+        _captured = null;
         _textBlocked = false;
         _toldScroll = default;
         _toldScrolls.Clear();

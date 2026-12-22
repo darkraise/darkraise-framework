@@ -1377,6 +1377,10 @@ public sealed partial class WebPage
         if (_current is not { } page || _frame is not { } frame)
             return false;
         Activated(pointer);
+        if (pointer.Action is WebPointerAction.Move or WebPointerAction.Down or WebPointerAction.Up)
+            SettleCapture(page, pointer);
+        if (!IsLive(page))
+            return true;
         HtmlElement? hit = frame.HitTest(pointer.X, pointer.Y, IsOutOfReach);
         HtmlElement? target = _capture ?? hit ?? (Modal is null ? page.Document.DocumentElement : null);
         switch (pointer.Action)
@@ -1542,7 +1546,12 @@ public sealed partial class WebPage
             return true;
         _mouseBlocked = false;
         if (_buttons == 0)
+        {
             _capture = null;
+            SettleCapture(page, pointer);
+            if (!IsLive(page))
+                return true;
+        }
         HtmlElement? pressed = _pressed;
         FormFieldState? select = _pressedSelect;
         _pressed = null;
@@ -1589,16 +1598,15 @@ public sealed partial class WebPage
         if (_buttons == 0)
             return false;
         HtmlElement? target = _capture ?? _over ?? page.Document.DocumentElement;
+        var pointer = new WebPointerEvent(WebPointerAction.Cancel, _pointer?.X ?? 0, _pointer?.Y ?? 0);
         _buttons = 0;
-        FirePointer(
-            page,
-            target,
-            "pointercancel",
-            new WebPointerEvent(WebPointerAction.Cancel, _pointer?.X ?? 0, _pointer?.Y ?? 0)
-        );
+        FirePointer(page, target, "pointercancel", pointer);
         if (!IsLive(page))
             return true;
         _capture = null;
+        SettleCapture(page, pointer);
+        if (!IsLive(page))
+            return true;
         _mouseBlocked = false;
         _pressed = null;
         _pressedSelect = null;

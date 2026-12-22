@@ -447,4 +447,44 @@ public sealed class EventOrderTests
         page.View.Update();
         Assert.Equal("in,out 100", page.Eval("log + ' ' + x.offsetWidth"));
     }
+
+    // Chrome's order: told of its capture before the next event, and of the loss before the click.
+    [Fact]
+    public void The_element_that_captures_the_pointer_is_told_when_it_gets_and_loses_it()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Ids
+                + """
+                b.addEventListener('pointerdown', () => b.setPointerCapture(1));
+                b.addEventListener('dblclick', () => 0);
+                for (const t of ['gotpointercapture', 'lostpointercapture', 'pointermove', 'mouseup', 'click'])
+                  addEventListener(t, e => log.push([t, e.target.id ?? '#document', e.button, b.hasPointerCapture(1)].join(' ')));
+                """
+        );
+        WebInteraction.Down(page.View, (120, 30));
+        Assert.Equal("", page.Eval("log.splice(0)"));
+        WebInteraction.Move(page.View, (500, 400));
+        Assert.Equal("gotpointercapture b -1 true,pointermove b -1 true", page.Eval("log.splice(0)"));
+        WebInteraction.Up(page.View, (500, 400));
+        Assert.Equal("mouseup b 0 true,lostpointercapture b 0 false,click b 0 false", page.Eval("log.splice(0)"));
+
+        WebInteraction.Drag(page.View, (120, 30), (125, 30));
+        page.Eval("log.splice(0)");
+        WebInteraction.Down(page.View, (120, 30));
+        WebInteraction.Move(page.View, (125, 30));
+        page.Eval("b.releasePointerCapture(1)");
+        WebInteraction.Move(page.View, (126, 30));
+        page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Cancel, 0, 0));
+        Assert.Equal(
+            "gotpointercapture b -1 true,pointermove b -1 true,lostpointercapture b -1 false,pointermove b -1 false",
+            page.Eval("log.splice(0)")
+        );
+
+        WebInteraction.Down(page.View, (120, 30));
+        WebInteraction.Move(page.View, (125, 30));
+        page.Eval("(b.remove(), log.splice(0))");
+        page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Cancel, 0, 0));
+        Assert.Equal("lostpointercapture #document 0 false", page.Eval("log.splice(0)"));
+    }
 }

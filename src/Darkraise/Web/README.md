@@ -247,7 +247,8 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
 
 - for the pointer: `pointerover`, `pointerenter`, `pointermove`, `pointerdown`, `pointerup`, `pointerleave`, `pointerout`
   and the mouse events after each, `click`, `dblclick`, `contextmenu` (after the button is up, as on Windows), `wheel`;
-  `setPointerCapture` keeps them at one element while a button is down;
+  `setPointerCapture` keeps them at one element while a button is down, which hears `gotpointercapture` before the next
+  of them and `lostpointercapture` when it ends;
 - for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a text field clicks its form's submit button;
