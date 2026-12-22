@@ -189,7 +189,7 @@ B4. Tests: padding that leaves no payload, padding longer than the packet, one f
 sealed class SshIdentification(RemoteLimits limits, int maxLinesBefore, RemoteEndpoint? endpoint = null)  // reads a peer's identification out of what was received; the scripted server allows no line before it
 {   static string Client;  // "SSH-2.0-Darkraise_" and the version of Darkraise.dll in digits and dots (RFC 4253 4.2 forbids a space or a hyphen there)
     bool TryRead(ReadOnlySpan<byte> received, out int consumed);  ReadOnlyMemory<byte> Line;  string? LastLine; }  // takes whole lines, true once it was among them; its bytes without the line end; the last line before it, escaped
-enum ChaChaPlace { AsListed, Last, Absent }  // of ChaCha20 in the offer, T2
+enum ChaChaPlace { AsListed, BehindGcm, Absent }  // of ChaCha20 in the offer, T2
 sealed record KexLists  // the names in a KEXINIT, in their order; languages are sent empty and not kept. Offer: X3; ForRekey: the same without the markers
 {   required IReadOnlyList<string> KeyExchanges {init};  required IReadOnlyList<string> HostKeys {init};  required IReadOnlyList<string> CiphersToServer {init};  required IReadOnlyList<string> CiphersToClient {init};
     required IReadOnlyList<string> MacsToServer {init};  required IReadOnlyList<string> MacsToClient {init};  IReadOnlyList<string> CompressionToServer {init} = ["none"];  IReadOnlyList<string> CompressionToClient {init} = ["none"];
@@ -257,7 +257,9 @@ T1. `ConnectAsync` returns when both sides' first NEWKEYS have passed. It regist
     reports, `Identification`, `KeyExchange` and `HostKeyVerification`.
 T2. This side's identification leaves at once. Both lines enter `H` as the bytes on the wire, never as a string encoded again. When the stream ends before the server's, the `RemoteConnectionException` quotes `LastLine`: there a server says why
     it refuses. The verifier is then asked for its known key types, once per connection, and the KEXINIT leaves without waiting for the server's, but for one case: when ChaCha20 leads the policy's ciphers and is not the only one, it waits for
-    it, at most 500 ms on `Time`. A server without strict key exchange then gets `ChaChaPlace.Absent`; when nothing came in time, `Last`, so that an old server picks AES. Test: such a peer whose KEXINIT comes after 600 ms connects with AES.
+    it, at most 500 ms on `Time`. A server without strict key exchange then gets `ChaChaPlace.Absent`; when nothing came in time, `BehindGcm`: it moves
+    behind the last GCM cipher and stays in front of counter mode, so that an old server picks AES-GCM, while a Dropbear, which shares no MAC for counter mode with `Modern`, is not lost. Tests: an old peer whose KEXINIT comes after 600 ms connects with
+    AES-GCM, one with the lists of `dropbear-2026.94` in `offers.json` with ChaCha20.
 T3. One receive loop reads into one pooled buffer (132 KiB, grown only for a declared packet that needs more), opens packets in place and calls `OnPacket` synchronously. It never awaits the socket for sending. One send loop owns the sealer. A
     round fills one output buffer of 132 KiB, room for four full packets, and writes and flushes it in one go: before each packet the transport's own come first (key exchange, DISCONNECT, owed replies, keep-alive), then `TakePacket`, until it
     returns 0 or a full packet no longer fits. Any message but a CHANNEL_DATA has at most 32,768 bytes of payload (RFC 4253 6.1): one that would be longer fails its caller with an `ArgumentException` before it is queued.
