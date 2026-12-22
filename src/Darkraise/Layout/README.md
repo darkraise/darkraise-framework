@@ -50,20 +50,25 @@ orientations 5-8; none known is an empty box), an outer `svg` has its `viewBox` 
 size is set (300x150 without either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` shows its
 fallback content while scripts do not run. Fields take Chrome 150's sizes from their font: a text field is `size`
 average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar wide and
-`rows` lines high, a select its widest option and 20 px; checkboxes and radios are 13x13, ranges 129x16, progress bars
-10em x 1em and meters 5em x 1em. A percentage width leaves a replaced element or field no min-content width, and a
-percentage `max-width` a replaced element, so a fluid image never widens its track or item; checkboxes, radios and
-ranges sit on their bottom border edge and text fields and selects on their text's baseline. Button inputs are inline
-blocks around their label. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
+`rows` lines high, a select its widest option and 20 px, a list box its widest row and one row of at least 1.2em per
+line; checkboxes and radios are 13x13 and ranges 129x16; the user agent sheet sizes colour inputs, progress bars and
+meters. `TypedFields` sizes the inputs Chrome builds from parts: a number field with `min` and `max` by the longest of
+them and its `step`, a date or time field by its fields and indicator (`DateFieldValue` parses their values), a file
+input by its button and label, which `DisplayListBuilder` paints. A checkbox or radio button with `appearance: none`
+is an ordinary box, and such a select has no arrow. A percentage width leaves a replaced element or field no
+min-content width, and a percentage `max-width` a replaced element, so a fluid image never widens its track or item;
+checkboxes, radios and ranges sit on their bottom border edge and text fields and selects on their text's baseline.
+Button inputs are inline blocks around their label; a button centres its content in its height, and as a block is as
+wide as its content. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
 circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman none`, strings and
 `::marker` `content` (any other counter style counts in decimal and is reported), puts an inside marker first in the
 item's line and an outside one before its first line, where an item with no line gets one. `Positioning` runs after
 the flow: relative offsets, then absolutely positioned and fixed boxes in their containing blocks (the padding box of
-the nearest positioned or transformed ancestor; for fixed boxes the nearest transformed one or the viewport) from the static position the flow noted; a box that was
-inline-level keeps its place on its line and a block-level one starts the next line, as in Chrome. Content nested
-deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included, the parser's own cap) gets no box and is
-reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a small frame, so a tree at the limit lays
-out on a 512 KiB stack in Debug.
+the nearest positioned or transformed ancestor; for fixed boxes the nearest transformed one or the viewport) from the
+static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one starts
+the next line, as in Chrome. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included,
+the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a
+small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
 
 ## Scroll containers and sticky positioning
 

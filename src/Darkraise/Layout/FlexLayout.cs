@@ -262,7 +262,6 @@ internal static class FlexLayout
             float? crossBasis = _row ? definiteHeight : width;
             item.Stretch =
                 item.Align == "stretch"
-                && !ReplacedLayout.HasSetSize(child.Replaced)
                 && (anonymous || style.LengthOrNull(crossSize, crossBasis) is null && !style.IsSizingKeyword(crossSize))
                 && item.CrossStart is not null
                 && item.CrossEnd is not null;

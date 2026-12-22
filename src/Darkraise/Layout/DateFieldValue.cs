@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Darkraise.Web;
+namespace Darkraise.Layout;
 
 /// <summary>
 /// The values of the date and time inputs (HTML §2.3.5): the text each type takes, and the number it stands for, months
@@ -28,6 +28,15 @@ internal static class DateFieldValue
                 ? InRange((day * Day) + at)
                 : null,
         };
+
+    // The year of a valid text of a type that has one, or null.
+    internal static int? Year(string type, string text) =>
+        type != "time" && Parse(type, text) is not null
+            ? int.Parse(text.AsSpan(0, text.IndexOf('-')), CultureInfo.InvariantCulture)
+            : null;
+
+    // The milliseconds past the whole minute of a time's or a date and time's text; 0 for one that is not valid.
+    internal static long PastMinute(string type, string text) => Modulo((long)(Parse(type, text) ?? 0), 60_000);
 
     // A text as its field keeps it: a date and time has a T between them and no seconds that are zero.
     internal static string Sanitize(string type, string text) =>

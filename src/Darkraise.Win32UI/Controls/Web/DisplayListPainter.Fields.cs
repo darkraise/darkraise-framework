@@ -18,6 +18,8 @@ internal sealed partial class DisplayListPainter
     private static readonly Color LightTrack = new(239, 239, 239);
     private static readonly Color DarkFill = new(59, 59, 59);
 
+    private static readonly Color SwatchBorder = new(119, 119, 119);
+
     // The least contrast an accent has with the control it is drawn on (WCAG's for graphics).
     private const double AccentContrast = 3;
 
@@ -194,6 +196,12 @@ internal sealed partial class DisplayListPainter
             && int.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb)
         )
             color = new Color((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-        context.FillRectangle(r.X + 2, r.Y + 2, Math.Max(0, r.Width - 4), Math.Max(0, r.Height - 4), color);
+        // Chromium's swatch: a pixel of border inside 2 px at its sides and 4 px above and below.
+        float x = r.X + 2;
+        float y = r.Y + 4;
+        float width = Math.Max(2, r.Width - 4);
+        float height = Math.Max(2, r.Height - 8);
+        context.FillRectangle(x, y, width, height, SwatchBorder);
+        context.FillRectangle(x + 1, y + 1, width - 2, height - 2, color);
     }
 }

@@ -87,6 +87,26 @@ public sealed class PaintedContentTests
         Assert.DoesNotContain(list.Items.OfType<FillItem>(), fill => fill.Color == Red);
     }
 
+    // Without a native appearance a field has the page's box and no part of the user agent's.
+    [Theory]
+    [InlineData("<input type=checkbox style='appearance:none;width:9px;height:9px;background:red'>")]
+    [InlineData("<select style='appearance:none;background:red'><option>x</select>")]
+    public void A_field_of_the_pages_own_paints_its_background_alone(string html)
+    {
+        (_, DisplayList list) = Paint.Load(html);
+        Assert.Empty(list.Items.OfType<FormFieldItem>());
+        Assert.Contains(list.Items.OfType<FillItem>(), fill => fill.Color == Red);
+    }
+
+    [Fact]
+    public void A_file_input_paints_its_button_and_label()
+    {
+        (_, DisplayList list) = Paint.Load("<body style='margin:0'><input type=file disabled>");
+        Assert.Equal(["Choose File", "No file chosen"], list.Items.OfType<TextRunItem>().Select(run => run.Text));
+        Assert.Equal(0.3f, list.Items.OfType<FillItem>().Last().Color.A, 0.01f);
+        Assert.Equal(BorderLineStyle.Outset, Assert.Single(list.Items.OfType<BorderItem>()).Top.Style);
+    }
+
     [Fact]
     public void An_ellipsis_replaces_the_text_that_does_not_fit()
     {

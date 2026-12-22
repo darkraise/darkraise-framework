@@ -18,7 +18,7 @@ internal readonly record struct FontInfo(
     float Size
 )
 {
-    // The line height `normal` gives: what a drop-down select is sized by, whatever its line-height.
+    // The line height `normal` gives.
     internal float NormalLineHeight => Ascent + Descent + MathF.Floor(Metrics.LineGap + 0.5f);
 }
 
