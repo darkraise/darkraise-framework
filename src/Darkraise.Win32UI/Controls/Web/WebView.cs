@@ -401,6 +401,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                     DeviceScale = DeviceScale,
                     Scrollbars = _bars,
                     Now = Host.Now,
+                    Edited = _edited,
                 }
             );
         }

@@ -1,8 +1,10 @@
 using Darkraise.Web;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
+using Rectangle = Darkraise.Win32UI.Layout.Rectangle;
 
 namespace Darkraise.Win32UI.Tests;
 
@@ -121,6 +123,61 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Same(_web.View, _router.FocusedControl);
         _web.View.OnChar('x');
         Assert.Equal("x", _web.Page.FocusedField!.Value);
+    }
+
+    // The page's text stays as it was when the editor takes it over, at every zoom.
+    [Fact]
+    public void The_editor_draws_in_the_page_s_font_colour_and_line_height_and_the_page_leaves_that_text_out()
+    {
+        _web.Load(
+            "<textarea id=t style='font: bold 20px/30px Georgia; color: rgb(255,0,0)'>ab</textarea><p>cd</p><input id=e placeholder=ef>"
+        );
+        Focus("#t");
+
+        var red = new Color(255, 0, 0);
+        Assert.Equal(new HostTextStyle("Georgia", 20, 700 << 16, red, 30), Editor!.HostText);
+        Assert.Equal(["cd", "ef"], PageTexts());
+
+        _web.View.Zoom = 2;
+        Assert.Equal(new HostTextStyle("Georgia", 40, 700 << 16, red, 60), Editor!.HostText);
+
+        // A placeholder is the page's to draw until something is typed.
+        Focus("#e");
+        Assert.Equal(["ab", "cd", "ef"], PageTexts());
+        Editor!.SimulateTypedTextForTest("x");
+        Assert.Equal(["ab", "cd"], PageTexts());
+    }
+
+    private string[] PageTexts()
+    {
+        var context = new RecordingDrawingContext();
+        _web.View.OnPaintContent(context, new Rectangle(0, 0, 400, 300));
+        return [.. context.ShapedDraws.Select(run => run.Text)];
+    }
+
+    // The field's own inset would shift the text to the right of the page's.
+    [Fact]
+    public void A_field_with_a_host_s_look_starts_its_text_at_its_edge_in_the_host_s_font()
+    {
+        var look = new HostTextStyle("Georgia", 20, 700 << 16, new Color(255, 0, 0), 30);
+        foreach (
+            TextBox field in new[]
+            {
+                new TextBox { Flat = true },
+                new Textarea { Flat = true },
+            }
+        )
+        {
+            field.Text = "ab";
+            field.HostText = look;
+            var context = new RecordingDrawingContext();
+
+            field.OnPaintContent(context, new Rectangle(5, 7, 200, 60));
+
+            RecordingDrawingContext.RecordedText text = Assert.Single(context.Texts);
+            Assert.Equal(("ab", "Georgia", 20f, 700 << 16), (text.Text, text.FontFamily, text.FontSize, text.FontStyle));
+            Assert.Equal((look.Color, 5f, 7f, 200f), (text.Color, text.X, text.Y, text.W));
+        }
     }
 
     [Fact]

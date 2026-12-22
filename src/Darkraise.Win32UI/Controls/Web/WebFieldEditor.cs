@@ -1,6 +1,8 @@
 using Darkraise.Layout.Painting;
+using Darkraise.Text.Html.Core;
 using Darkraise.Web;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Rectangle = Darkraise.Win32UI.Layout.Rectangle;
 
 namespace Darkraise.Win32UI.Controls.Web;
@@ -11,10 +13,13 @@ public sealed partial class WebView
 {
     private readonly EditorRelay _editorRelay;
     private Control? _editor;
-    private DisplayRect _editorAt;
+    private FieldEditorPlacement? _editorAt;
+
+    // The field whose text the live editor draws in the page's place.
+    private HtmlElement? _edited;
 
     // Places the live editor over its field's content box, scaled by the zoom.
-    internal void AttachEditor(Control editor, FieldEditorPlacement placement)
+    internal void AttachEditor(Control editor, HtmlElement field, FieldEditorPlacement placement)
     {
         if (!ReferenceEquals(_editor, editor))
         {
@@ -22,7 +27,7 @@ public sealed partial class WebView
             _editor = editor;
             Add(editor);
         }
-        _editorAt = placement.Bounds;
+        (_edited, _editorAt) = (field, placement);
         ArrangeEditor();
     }
 
@@ -30,7 +35,7 @@ public sealed partial class WebView
     {
         if (editor is null || !ReferenceEquals(_editor, editor))
             return;
-        _editor = null;
+        (_editor, _edited, _editorAt) = (null, null, null);
         InputRouter? router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         bool focused = router?.FocusedControl is { } control && ReferenceEquals(control, editor);
         Remove(editor);
@@ -42,11 +47,23 @@ public sealed partial class WebView
 
     private void ArrangeEditor()
     {
-        if (_editor is null)
+        if (_editor is null || _editorAt is not { } placement)
             return;
-        Rectangle at = ToControl(_editorAt);
-        _editor.ArrangeOverride(at);
+        if (_editor is TextBox box)
+            box.HostText = TextLookOf(placement);
+        _editor.ArrangeOverride(ToControl(placement.Bounds));
         Invalidate();
+    }
+
+    // The page's own font, colour and line height, so that the text stays as it was when the editor takes it over.
+    private HostTextStyle? TextLookOf(FieldEditorPlacement placement)
+    {
+        if (_measurer is not { } measurer)
+            return null;
+        WebTextFont font = measurer.FontOf(measurer.ResolveFont(placement.Font));
+        float zoom = (float)_zoom;
+        Color color = DisplayListPainter.ToColor(placement.Color);
+        return new HostTextStyle(font.Family, font.Size * zoom, font.FontStyle, color, placement.LineHeight * zoom);
     }
 
     private sealed class EditorRelay(WebView view) : IFieldEditorHost
@@ -60,8 +77,8 @@ public sealed partial class WebView
     }
 }
 
-// The live editor: a borderless text box or text area over the focused field, bound to its value both ways. Its text
-// takes the theme's font and colours, not the page's (a gap left to the Windows bring-up).
+// The live editor: a borderless text box or text area over the focused field, bound to its value both ways, whose text it
+// draws as the page does.
 internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
 {
     private TextBox? _box;
@@ -99,7 +116,7 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         {
             _syncing = false;
         }
-        view.AttachEditor(_box, placement);
+        view.AttachEditor(_box, field.Element, placement);
         _box.Focus();
     }
 

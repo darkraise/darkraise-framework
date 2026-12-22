@@ -22,6 +22,9 @@ internal sealed record WebPaintOptions
     public WebScrollbars? Scrollbars { get; init; }
 
     public TimeSpan Now { get; init; }
+
+    /// <summary>The text field a live editor lies over, whose value the editor draws.</summary>
+    public HtmlElement? Edited { get; init; }
 }
 
 // Maps a page's display list onto IDrawingContext and IShapedTextContext (D8): the list is in CSS pixels, so the frame
@@ -40,6 +43,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
     private bool _darkPage;
     private bool _dark;
     private IShapedTextContext? _shaper;
+    private HtmlElement? _edited;
     private DisplayRect _cull;
     private bool _culling;
 
@@ -67,6 +71,10 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         _scale = zoom * (options.DeviceScale > 0 && float.IsFinite(options.DeviceScale) ? options.DeviceScale : 1);
         _darkPage = list.UsesDarkScheme;
         _shaper = context as IShapedTextContext;
+        // The page keeps drawing a placeholder until something is typed over it.
+        _edited = list.Items.OfType<FormFieldItem>().Any(field => field.Element == options.Edited && field.IsPlaceholder)
+            ? null
+            : options.Edited;
         _cull = new DisplayRect(0, 0, list.Width, list.Height);
         _culling = true;
         uint outer = context.SaveState();
@@ -139,7 +147,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
             case ImageItem image when Visible(image.Clip):
                 PaintImage(context, image, images);
                 break;
-            case TextRunItem run:
+            case TextRunItem run when run.Element is null || run.Element != _edited:
                 PaintRun(context, run);
                 break;
             case DecorationItem decoration when Visible(decoration.Bounds):
@@ -568,7 +576,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         }
     }
 
-    private static Color ToColor(DisplayColor color)
+    internal static Color ToColor(DisplayColor color)
     {
         static byte Byte(float value) => (byte)MathF.Round(Math.Clamp(float.IsNaN(value) ? 0 : value, 0, 1) * 255);
         return new Color(Byte(color.R), Byte(color.G), Byte(color.B), Byte(color.A));

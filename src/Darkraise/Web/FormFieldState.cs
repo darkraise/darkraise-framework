@@ -384,11 +384,13 @@ public interface IFieldEditorHost
 /// <param name="Background">The field's background colour.</param>
 /// <param name="IsMultiLine">Whether the field is a text area.</param>
 /// <param name="IsPassword">Whether the field hides what is typed.</param>
+/// <param name="LineHeight">The height of a line of the field's text.</param>
 public sealed record FieldEditorPlacement(
     DisplayRect Bounds,
     FontQuery Font,
     DisplayColor Color,
     DisplayColor Background,
     bool IsMultiLine,
-    bool IsPassword = false
+    bool IsPassword = false,
+    float LineHeight = 0
 );

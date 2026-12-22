@@ -169,7 +169,8 @@ public sealed class WebFocusTests
     {
         var editor = new RecordingEditor();
         (WebPage page, _) = Open(
-            Base + "<input id=t value=hello style='font-size: 20px'><button id=b>b</button><textarea id=a></textarea>",
+            Base
+                + "<input id=t value=hello style='font-size: 20px; line-height: 30px'><button id=b>b</button><textarea id=a></textarea>",
             Options(editor)
         );
         using (page)
@@ -181,7 +182,7 @@ public sealed class WebFocusTests
             FieldEditorPlacement placement = editor.Placement!;
             FormFieldItem item = page.Frame!.Items.OfType<FormFieldItem>().First(i => i.Element!.Id == "t");
             Assert.Equal(item.Bounds, placement.Bounds);
-            Assert.Equal(20, placement.Font.Size);
+            Assert.Equal((20, 30), (placement.Font.Size, placement.LineHeight));
             Assert.False(placement.IsMultiLine);
             Assert.Equal((5, 5), (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd));
 

@@ -622,8 +622,32 @@ public partial class TextBox : Control, IFrameTickable
         }
     }
 
+    private HostTextStyle? _hostText;
+
+    /// <summary>The look a host gives the field's text; null for the field's own.</summary>
+    internal HostTextStyle? HostText
+    {
+        get => _hostText;
+        set
+        {
+            if (_hostText == value)
+                return;
+            _hostText = value;
+            OnTextFontChanged();
+        }
+    }
+
     /// <summary>The family the field's text is painted, measured and hit-tested in.</summary>
-    private protected string TextFontFamily => _mono ? ThemeTokens.FontFamilyMono : Tokens.FontFamily;
+    private protected string TextFontFamily => _hostText?.Family ?? (_mono ? ThemeTokens.FontFamilyMono : Tokens.FontFamily);
+
+    private protected float TextFontSize => _hostText?.Size ?? Tokens.FontSizeMd;
+
+    private protected int TextFontStyle => _hostText?.FontStyle ?? 0;
+
+    private protected Color TextColor => _hostText?.Color ?? Tokens.Foreground;
+
+    // The gap between the content box and the text on each side.
+    private int TextInset => _hostText is null ? InnerTextPadding : 0;
 
     private protected virtual void OnTextFontChanged()
     {
@@ -984,8 +1008,9 @@ public partial class TextBox : Control, IFrameTickable
 
         FreeEditFont();
 
-        var fontSize = Tokens.FontSizeMd;
-        var weight = Tokens.FontWeightNormal;
+        float fontSize = MathF.Round(TextFontSize);
+        int weight = _hostText is { } host ? host.FontStyle >> 16 : Tokens.FontWeightNormal;
+        uint italic = (TextFontStyle & 2) != 0 ? 1u : 0u;
 
         _editFont = NativeMethods.CreateFontW(
             -(int)fontSize,
@@ -993,7 +1018,7 @@ public partial class TextBox : Control, IFrameTickable
             0,
             0,
             weight,
-            0,
+            italic,
             0,
             0,
             NativeConstants.DEFAULT_CHARSET,
@@ -1125,7 +1150,7 @@ public partial class TextBox : Control, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        var padding = InnerTextPadding;
+        var padding = TextInset;
         float textX = contentArea.X + padding;
         // A control squeezed below its minimum size (e.g. the DockPane collapsed under this
         // TextBox) can drive padding + affix width past the available content width. MeasureText
@@ -1133,7 +1158,8 @@ public partial class TextBox : Control, IFrameTickable
         // every downstream consumer (SetClip's int cast below, the caret/selection math) in the
         // same non-negative domain instead of relying solely on the measurer to paper over it.
         float textW = MathF.Max(0f, contentArea.Width - padding * 2 - ClearReserve);
-        var fontSize = Tokens.FontSizeMd;
+        float fontSize = TextFontSize;
+        int fontStyle = TextFontStyle;
 
         // Display text — mask with PasswordChar for password mode
         string displayText = IsPassword && !string.IsNullOrEmpty(_text) ? new string(PasswordChar, _text.Length) : _text;
@@ -1183,7 +1209,7 @@ public partial class TextBox : Control, IFrameTickable
         if (hasSelection && selStart > selEnd)
             (selStart, selEnd) = (selEnd, selStart);
 
-        float lineH = ctx.MeasureText("M", TextFontFamily, fontSize, 0, textW).Height;
+        float lineH = ctx.MeasureText("M", TextFontFamily, fontSize, fontStyle, textW).Height;
         float textY = contentArea.Y + (contentArea.Height - lineH) / 2f;
 
         const float caretW = 1.5f;
@@ -1191,7 +1217,7 @@ public partial class TextBox : Control, IFrameTickable
         if (_editHasFocus && !string.IsNullOrEmpty(displayText) && caretPos > 0)
         {
             string beforeCaret = displayText[..Math.Min(caretPos, displayText.Length)];
-            caretOffset = ctx.MeasureText(beforeCaret, TextFontFamily, fontSize, 0, textW).Width;
+            caretOffset = ctx.MeasureText(beforeCaret, TextFontFamily, fontSize, fontStyle, textW).Width;
         }
 
         // Horizontal scroll keeps the caret inside the visible content area; the offset shifts
@@ -1203,7 +1229,7 @@ public partial class TextBox : Control, IFrameTickable
         }
         else
         {
-            float fullW = ctx.MeasureText(displayText, TextFontFamily, fontSize, 0, textW).Width;
+            float fullW = ctx.MeasureText(displayText, TextFontFamily, fontSize, fontStyle, textW).Width;
             if (caretOffset - _scrollX > textW - caretW)
                 _scrollX = caretOffset - (textW - caretW);
             else if (caretOffset < _scrollX)
@@ -1231,8 +1257,8 @@ public partial class TextBox : Control, IFrameTickable
                 string before = displayText[..Math.Min(selStart, displayText.Length)];
                 string selected = displayText[Math.Min(selStart, displayText.Length)..Math.Min(selEnd, displayText.Length)];
 
-                float beforeW = before.Length > 0 ? ctx.MeasureText(before, TextFontFamily, fontSize, 0, textW).Width : 0;
-                float selectedW = ctx.MeasureText(selected, TextFontFamily, fontSize, 0, textW).Width;
+                float beforeW = before.Length > 0 ? ctx.MeasureText(before, TextFontFamily, fontSize, fontStyle, textW).Width : 0;
+                float selectedW = ctx.MeasureText(selected, TextFontFamily, fontSize, fontStyle, textW).Width;
 
                 ctx.FillRectangle(drawX + beforeW, textY, selectedW, lineH, Tokens.TextSelectionFill);
             }
@@ -1245,8 +1271,8 @@ public partial class TextBox : Control, IFrameTickable
                 displayText,
                 TextFontFamily,
                 fontSize,
-                0,
-                Tokens.Foreground,
+                fontStyle,
+                TextColor,
                 drawX,
                 contentArea.Y,
                 textW + _scrollX,
@@ -1264,7 +1290,7 @@ public partial class TextBox : Control, IFrameTickable
         // the current state. The earlier code self-invalidated each paint,
         // which produced a render-driven CPU loop.
         if (_editHasFocus && !hasSelection && (OwnerWindow?.CaretBlinkVisible ?? true))
-            ctx.FillRectangle(drawX + caretOffset, textY, caretW, lineH, Tokens.Foreground);
+            ctx.FillRectangle(drawX + caretOffset, textY, caretW, lineH, TextColor);
 
         ctx.ResetClip();
 
@@ -1645,8 +1671,7 @@ public partial class TextBox : Control, IFrameTickable
     /// TextBox ignores <paramref name="y"/>; <see cref="Textarea"/> overrides this to resolve the
     /// clicked line before measuring the column.
     /// </summary>
-    protected virtual int CharIndexFromPoint(int x, int y) =>
-        GetCharIndexFromX(x - LocalContentBox().X - InnerTextPadding + _scrollX);
+    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - LocalContentBox().X - TextInset + _scrollX);
 
     private int GetCharIndexFromX(float clickX)
     {
@@ -1655,7 +1680,7 @@ public partial class TextBox : Control, IFrameTickable
         // DWrite's HitTestPoint resolves the click in a single layout pass —
         // replacing the prior O(N²) per-character substring measurement loop.
         string display = IsPassword ? new string(PasswordChar, _text.Length) : _text;
-        return DWriteTextMeasurer.Instance.HitTestPoint(display, TextFontFamily, Tokens.FontSizeMd, 0, clickX, 0f);
+        return DWriteTextMeasurer.Instance.HitTestPoint(display, TextFontFamily, TextFontSize, TextFontStyle, clickX, 0f);
     }
 
     public override Size MeasureOverride(Size available)

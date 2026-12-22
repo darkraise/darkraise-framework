@@ -1585,7 +1585,8 @@ public sealed partial class WebPage
             DisplayColor.Of(style.Color),
             style.Color(PaintStyles.BackgroundColor),
             field.Kind == FormFieldKind.TextArea,
-            field.IsPassword
+            field.IsPassword,
+            _layout?.Context?.FontOf(style).LineHeight ?? 0
         );
         _editorOpen = field;
         _editorBounds = item.Bounds;

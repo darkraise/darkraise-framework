@@ -231,9 +231,9 @@ public class Textarea : TextBox, IScrollable
 
     // ── Geometry ──
 
-    private const int Border = 1;
-    private static int PadX => Tokens.SpacingSm + 1;
-    private static int PadTop => Tokens.SpacingSm;
+    private int Border => HostText is null ? 1 : 0;
+    private int PadX => HostText is null ? Tokens.SpacingSm + 1 : 0;
+    private int PadTop => HostText is null ? Tokens.SpacingSm : 0;
     private int CounterStripHeight => ShowCounter ? (int)Tokens.FontSizeSm + 8 : 0;
 
     private float LineHeight
@@ -242,6 +242,8 @@ public class Textarea : TextBox, IScrollable
         {
             if (LineHeightOverrideForTest > 0)
                 return LineHeightOverrideForTest;
+            if (HostText is { LineHeight: > 0 } host)
+                return host.LineHeight;
             if (_lineHeight <= 0)
             {
                 float h = ThemeRenderer.MeasureText("Mg", TextFontFamily, Tokens.FontSizeMd).Height;
@@ -318,7 +320,9 @@ public class Textarea : TextBox, IScrollable
         var (_, _, w, h) = TextRegion(PaintedArea());
         // Size the EDIT a hair narrower than the painted text width so its wrap never produces a
         // line that the D2D draw would clip on the trailing edge. Kept offscreen — D2D paints it.
-        int innerW = Math.Max(1, (int)w - 2);
+        // Its font has a whole pixel size, which wraps like a host's fractional one at a width in proportion.
+        float scale = HostText is null ? 1 : MathF.Round(TextFontSize) / TextFontSize;
+        int innerW = Math.Max(1, (int)(w * scale) - 2);
         int innerH = Math.Max(1, (int)h);
         NativeMethods.MoveWindow(NativeEditHandle, -9999, -9999, innerW, innerH, false);
     }
@@ -367,7 +371,8 @@ public class Textarea : TextBox, IScrollable
 
     private void PaintText(IDrawingContext ctx, Rectangle contentArea)
     {
-        var fontSize = Tokens.FontSizeMd;
+        float fontSize = TextFontSize;
+        int fontStyle = TextFontStyle;
         float lineH = LineHeight;
         var (tx, ty, tw, th) = TextRegion(contentArea);
 
@@ -395,7 +400,7 @@ public class Textarea : TextBox, IScrollable
         if (edit == IntPtr.Zero)
         {
             // Pre-handle fallback: wrap the raw value so something sensible shows before the EDIT exists.
-            ctx.DrawText(Text, TextFontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
+            ctx.DrawText(Text, TextFontFamily, fontSize, fontStyle, TextColor, tx, ty, tw, th, 0, 0, wordWrap: true);
             return;
         }
 
@@ -439,9 +444,11 @@ public class Textarea : TextBox, IScrollable
             // Selection fill is a translucent rectangle drawn BEHIND the text in one pass — never
             // redraw a recolored substring on top (that double-draws the glyphs and ghosts).
             if (hasSel)
-                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize, TextFontFamily);
+                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize, TextFontFamily, fontStyle);
 
-            ctx.DrawText(line, TextFontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
+            // A host's line height leaves its space half above and half below the text, as CSS does.
+            int vAlign = HostText is null ? 0 : 1;
+            ctx.DrawText(line, TextFontFamily, fontSize, fontStyle, TextColor, tx, ly, tw, lineH, 0, vAlign);
         }
 
         // Caret. Its position is kept even while the blink hides it or a selection replaces it: the IME anchors there.
@@ -449,7 +456,7 @@ public class Textarea : TextBox, IScrollable
         {
             UpdateImeCaret(caret);
             if (!hasSel && (OwnerWindow?.CaretBlinkVisible ?? true))
-                ctx.FillRectangle(caret.X, caret.Y, caret.Width, caret.Height, Tokens.Foreground);
+                ctx.FillRectangle(caret.X, caret.Y, caret.Width, caret.Height, TextColor);
         }
     }
 
@@ -468,7 +475,8 @@ public class Textarea : TextBox, IScrollable
         float ly,
         float lineH,
         float fontSize,
-        string? fontFamily = null
+        string? fontFamily = null,
+        int fontStyle = 0
     )
     {
         fontFamily ??= Tokens.FontFamily;
@@ -479,8 +487,8 @@ public class Textarea : TextBox, IScrollable
         int s = Math.Clamp(lo - lineStart, 0, line.Length);
         int e = Math.Clamp(hi - lineStart, 0, line.Length);
 
-        float xs = s > 0 ? ctx.MeasureText(line[..s], fontFamily, fontSize, 0).Width : 0;
-        float xe = e > 0 ? ctx.MeasureText(line[..e], fontFamily, fontSize, 0).Width : 0;
+        float xs = s > 0 ? ctx.MeasureText(line[..s], fontFamily, fontSize, fontStyle).Width : 0;
+        float xe = e > 0 ? ctx.MeasureText(line[..e], fontFamily, fontSize, fontStyle).Width : 0;
         // When the selection continues past this display line, extend the highlight a touch to show
         // the wrap/newline is included.
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
@@ -530,7 +538,7 @@ public class Textarea : TextBox, IScrollable
         int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
         string line = GetEditLine(caretLine, lineLen);
         int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
-        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, 0).Width : 0);
+        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, TextFontStyle).Width : 0);
         return new RectangleF(cx, cy, 1.5f, lineH);
     }
 
@@ -623,7 +631,9 @@ public class Textarea : TextBox, IScrollable
 
         float clickX = x - tx;
         int col =
-            clickX <= 0 ? 0 : DWriteTextMeasurer.Instance.HitTestPoint(line, TextFontFamily, Tokens.FontSizeMd, 0, clickX, 0f);
+            clickX <= 0
+                ? 0
+                : DWriteTextMeasurer.Instance.HitTestPoint(line, TextFontFamily, TextFontSize, TextFontStyle, clickX, 0f);
         col = Math.Clamp(col, 0, line.Length);
         return lineStart + col;
     }
