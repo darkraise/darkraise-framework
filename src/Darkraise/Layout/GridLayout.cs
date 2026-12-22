@@ -991,9 +991,8 @@ internal static class GridLayout
                 && BlockSize(item, area, areaHeight) is { } height
             )
             {
-                float bpHeight = border.Vertical + padding.Vertical;
-                double ratioWidth = borderBox ? (height + bpHeight) * ratio - bp : height * ratio;
-                return Math.Max(min, Math.Min(Math.Max(0, BoxStyles.Snap(ratioWidth)), max));
+                float ratioWidth = style.Transfer(height, ratio, bp, border.Vertical + padding.Vertical);
+                return Math.Max(min, Math.Min(ratioWidth, max));
             }
             bool stretch = StretchesInline(child, area);
             if (child.Replaced != ReplacedKind.None && !stretch)

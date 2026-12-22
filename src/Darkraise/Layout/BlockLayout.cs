@@ -173,10 +173,12 @@ internal static class BlockLayout
         float bpWidth = border.Horizontal + padding.Horizontal;
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = !anonymous && style.IsBorderBox();
+        double? ratio = anonymous || box.Replaced != ReplacedKind.None ? null : style.Ratio();
 
         float available = cbWidth - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
         float? specified =
             contentWidth
+            ?? (ratio is null ? null : RatioWidth(box, null, cbHeight, bpWidth, bpHeight, context))
             ?? (anonymous ? null : ContentWidth(box, BoxStyles.Width, cbWidth, available, bpWidth, borderBox, context));
         float? replacedHeight = null;
         // A replaced box given a width (a flex item's) takes the height its ratio gives that width.
@@ -202,6 +204,13 @@ internal static class BlockLayout
         }
         else
             width = Math.Max(0, available);
+        if (contentWidth is null && ratio is not null && box.Part == TablePart.None && style.IsAuto(BoxStyles.Width))
+        {
+            (float narrowest, float widest) = RatioLimits(box, cbHeight, bpWidth, bpHeight);
+            float limited = Math.Max(narrowest, Math.Min(width, widest));
+            if (limited != width)
+                specified = width = limited;
+        }
         // A table's width and a cell's (its columns') are final.
         float used =
             anonymous || box.Part is TablePart.Table or TablePart.Cell
@@ -241,12 +250,11 @@ internal static class BlockLayout
         float? specifiedHeight = anonymous ? (box.HidesContent ? 0 : null) : style.LengthOrNull(BoxStyles.Height, cbHeight);
         if (specifiedHeight is { } h && borderBox)
             specifiedHeight = Math.Max(0, h - bpHeight);
-        double? ratio = anonymous ? null : style.Ratio();
         indefiniteHeight &= specifiedHeight is null && ratio is null;
         specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
         float? ratioHeight =
             specifiedHeight is null && ratio is { } r
-                ? Math.Max(0, BoxStyles.Snap(borderBox ? (used + bpWidth) / r - bpHeight : used / r))
+                ? style.Transfer(used, 1 / r, bpHeight, bpWidth)
                 : null;
         float minHeight = anonymous
             ? 0
@@ -284,6 +292,47 @@ internal static class BlockLayout
             CanCollapseTop = !root && border.Top == 0 && padding.Top == 0,
             CanCollapseBottom = !root && border.Bottom == 0 && padding.Bottom == 0,
         };
+    }
+
+    // The content width an aspect ratio gives an auto or keyword width from a definite height, the given one or the style's;
+    // null without either. Under an auto minimum it is a box's min-content width at least (CSS Sizing 4 §4.2), not a field's.
+    internal static float? RatioWidth(
+        LayoutBox box,
+        float? contentHeight,
+        float? cbHeight,
+        float bpWidth,
+        float bpHeight,
+        LayoutContext context
+    )
+    {
+        ComputedStyle style = box.Style;
+        contentHeight ??= Adjust(style.LengthOrNull(BoxStyles.Height, cbHeight), style.IsBorderBox(), bpHeight);
+        if (style.Ratio() is not { } ratio || !style.IsAuto(BoxStyles.Width) || contentHeight is not { } height)
+            return null;
+        float width = style.Transfer(ClampHeight(style, height, cbHeight, bpHeight), ratio, bpWidth, bpHeight);
+        return box.Replaced == ReplacedKind.None && style.IsAuto(BoxStyles.MinWidth) && !box.IsScrollContainer
+            ? Math.Max(width, ContentIntrinsic(box, context).Min)
+            : width;
+    }
+
+    // What an aspect ratio makes of the min and max heights: limits of a width that follows no height.
+    internal static (float Min, float Max) RatioLimits(LayoutBox box, float? cbHeight, float bpWidth, float bpHeight)
+    {
+        ComputedStyle style = box.Style;
+        if (style.Ratio() is not { } ratio)
+            return (0, float.PositiveInfinity);
+        float? Limit(CssProperty property) =>
+            Adjust(style.LengthOrNull(property, cbHeight), style.IsBorderBox(), bpHeight) is { } height
+                ? style.Transfer(height, ratio, bpWidth, bpHeight)
+                : null;
+        return (Limit(BoxStyles.MinHeight) ?? 0, Limit(BoxStyles.MaxHeight) ?? float.PositiveInfinity);
+    }
+
+    private static float ClampHeight(ComputedStyle style, float height, float? cbHeight, float bpHeight)
+    {
+        bool borderBox = style.IsBorderBox();
+        height = Math.Min(height, Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? height);
+        return Math.Max(height, Adjust(style.LengthOrNull(BoxStyles.MinHeight, cbHeight), borderBox, bpHeight) ?? 0);
     }
 
     // A fieldset's rendered legend: shrink-to-fit at the content box's inline start, in the block-start border, which is
@@ -342,7 +391,7 @@ internal static class BlockLayout
         through &= box.Replaced == ReplacedKind.None;
         box.ContentExtent = sizing.CanCollapseBottom ? content : content + pending.Value;
         float? specifiedHeight = sizing.SpecifiedHeight;
-        float height = specifiedHeight ?? (sizing.RatioHeight is { } ratioH ? Math.Max(ratioH, content) : content);
+        float height = specifiedHeight ?? (sizing.RatioHeight is not { } ratioH ? content : HoldsContent(box) ? Math.Max(ratioH, content) : ratioH);
         float clamped = Math.Max(sizing.MinHeight, Math.Min(height, sizing.MaxHeight));
         box.Height = clamped + sizing.BpHeight;
 
@@ -369,6 +418,10 @@ internal static class BlockLayout
             && sizing.RatioHeight is null;
         return new CollapsedMargins(top, bottom, through);
     }
+
+    // Whether an automatic minimum height keeps the height an aspect ratio gives a box from cutting its content.
+    private static bool HoldsContent(LayoutBox box) =>
+        !box.IsScrollContainer && box.Style.IsAuto(BoxStyles.MinHeight) && box.Style.IsAuto(BoxStyles.Height);
 
     // Stacks block-level children; returns the content height.
     private static float LayoutChildren(
@@ -653,6 +706,7 @@ internal static class BlockLayout
             // A table is never narrower than its min-content width.
             : fixedWidth is { } tw && box.Part == TablePart.Table ? Same(Math.Max(tw, ContentIntrinsic(box, context).Min))
             : fixedWidth is { } fw ? (fw, fw)
+            : !anonymous && box.Part == TablePart.None && style.Ratio() is not null ? RatioIntrinsic(box, keywordWidths, bp, context)
             : keywordWidths ?? ContentIntrinsic(box, context);
         if (!anonymous)
             (min, max) = ClampIntrinsic(box, min, max, bp, borderBox, context);
@@ -666,6 +720,22 @@ internal static class BlockLayout
     {
         float width = ReplacedSize(box, null, null, 300, context).Width;
         return (ReplacedLayout.IsCompressible(box) ? 0 : width, width);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (float Min, float Max) RatioIntrinsic(
+        LayoutBox box,
+        (float Min, float Max)? keywordWidths,
+        float bpWidth,
+        LayoutContext context
+    )
+    {
+        float bpHeight = box.Style.BorderWidths().Vertical + box.Style.PaddingEdges(null).Vertical;
+        if (RatioWidth(box, null, null, bpWidth, bpHeight, context) is { } width)
+            return Same(width);
+        (float min, float max) = keywordWidths ?? ContentIntrinsic(box, context);
+        (float least, float most) = RatioLimits(box, null, bpWidth, bpHeight);
+        return (Math.Max(least, Math.Min(min, most)), Math.Max(least, Math.Min(max, most)));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

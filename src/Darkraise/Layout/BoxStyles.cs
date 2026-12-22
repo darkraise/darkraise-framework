@@ -156,6 +156,18 @@ internal static class BoxStyles
         return null;
     }
 
+    // The size of a content box on one axis that an aspect ratio, as that axis over the other, makes of its size on the other
+    // axis: a ratio is one of border boxes under box-sizing, but with auto always of content boxes (CSS Sizing 4 §4.1).
+    internal static float Transfer(this ComputedStyle style, float size, double ratio, float bp, float otherBp) =>
+        Math.Max(
+            0,
+            Snap(
+                style.IsBorderBox() && style.Get(AspectRatio) is not CssValueList { Separator: CssSeparator.Space }
+                    ? (size + otherBp) * ratio - bp
+                    : size * ratio
+            )
+        );
+
     internal static bool IsLineClamped(this ComputedStyle style, out int lines)
     {
         lines = style.Get(LineClamp) is CssNumericLiteral { Value: var n } ? (int)n : 0;

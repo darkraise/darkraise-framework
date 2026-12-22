@@ -214,4 +214,31 @@ public sealed class FlexLayoutTests
         LayoutRect rect = Rect(document, layout, "x");
         Assert.Equal((width, height), (rect.Width, rect.Height));
     }
+
+    // Chrome's size of an item with an aspect ratio in a 300 px container.
+    [Theory]
+    [InlineData("flex-direction:column", "aspect-ratio:2", "", 300, 150)]
+    [InlineData("flex-direction:column", "aspect-ratio:2;max-width:100px", "x", 100, 50)]
+    [InlineData("flex-direction:column;align-items:start", "aspect-ratio:2;height:40px", "x", 80, 40)]
+    [InlineData("flex-direction:column;height:50px", "aspect-ratio:2", "x", 300, 150)]
+    [InlineData("flex-direction:column;height:50px", "aspect-ratio:2;min-height:0", "x", 300, 50)]
+    [InlineData("flex-direction:column", "aspect-ratio:4", "<div style='height:90px'></div>", 300, 90)]
+    [InlineData("", "aspect-ratio:2;height:40px", "x", 80, 40)]
+    [InlineData("height:60px", "aspect-ratio:2", "x", 120, 60)]
+    [InlineData("", "aspect-ratio:1;height:40px;padding:5px;box-sizing:border-box", "", 40, 40)]
+    [InlineData("align-items:start", "aspect-ratio:1;width:fit-content;max-height:30px", "a word", 30, 30)]
+    public void An_item_takes_its_main_size_from_its_ratio(
+        string container,
+        string item,
+        string content,
+        float width,
+        float height
+    )
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;width:300px;{container}'><div id=x style='{item}'>{content}</div></div>"
+        );
+        LayoutRect rect = Rect(document, layout, "x");
+        Assert.Equal((width, height), (rect.Width, rect.Height));
+    }
 }
