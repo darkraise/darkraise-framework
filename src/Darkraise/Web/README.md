@@ -15,15 +15,17 @@ whatever context the caller awaits on; `LoadHtml(html, baseDirectory)` parses ma
 local sheets the document links and imports in the background, building the rules again until none is missing, and
 completes its task with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
 load cancels an earlier one; until it completes, the page shown so far stays. Markup is parsed with
-`HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. `Update()` restyles, lays out and
-paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
-or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
-`Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout
-pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating; a
-restyle is ended there instead, with the layout before it kept on screen, because selectors such as `:has()` can cost the
-square of the document's size. A restyle that a script forces ends with its task when that is sooner, and is done again
-later. A page reads at most 1,024 style sheets, or 32 Mi characters of them; the rest are reported and left out.
-`Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
+`HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped.
+`Update()` restyles, lays out and paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls
+the page, `ScrollTo` puts the page or a scroll container at an offset, and `HitTest` finds the element at a point.
+`Title` is the document's title, and `Images.IsDecoding` says whether an image is still being decoded, which a host
+capturing the page waits out. A layout pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is
+shown and the page stops updating; a restyle is ended there instead, with the layout before it kept on screen, because
+selectors such as `:has()` can cost the square of the document's size. A restyle that a script forces ends with its
+task when that is sooner, and is done again later. A page has at most 1,024 style sheets, or 32 Mi characters of them,
+at a time: those no link or `@import` names any more are given back for others, and the rest are reported and left
+out. `Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives
+later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
 until `RunUntilIdle()` runs them there in order, and its clock moves only through `Advance` and, for a test of
@@ -114,10 +116,11 @@ layout is hovered with that frame.
   rendered white space and a line break between blocks. The display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
-  top of each scroll container around it and of the viewport, and sets `:target`; a `javascript:` link runs its code in the
-  page after the click's listeners and never reaches the host; any other link raises `NavigationRequested` with the resolved location and
-  whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click). Submitting a form is reported, not done,
-  unless a script takes its `submit` event; `method=dialog` closes the dialog around the form.
+  top of each scroll container around it and of the viewport, and sets `:target`; a `javascript:` link runs its code
+  in the page after the click's listeners and never reaches the host; any other link raises `NavigationRequested` with
+  the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
+  address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
+  `method=dialog` closes the dialog around the form.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
@@ -168,17 +171,20 @@ also by its `name`), behind the window's own members and the scripts' variables 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
-`link`, `style`, `script`, `template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with their rows and cells, and a
-link's address by its parts. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
-script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`.
-A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or `error`
-event; a sheet whose `media` does not match is not read until it does, and counts as loaded. Reading geometry lays the page out when it changed. `style` holds the
-declarations of the `style` attribute as longhands, by index and under their CSS and camel case names; it writes them
-as Chrome does, values normalized and shorthands put together again where their longhands allow. A property or value
-outside the subset is reported. Logical properties are written as the physical ones they set. `getComputedStyle` gives
-shorthands too, and the used value of `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's
-tracks, `transform` (a matrix) and `transform-origin` where the element has a box. An element of an inline `svg` keeps
-SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup.
+`link`, `style`, `script`, `template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with
+their rows and cells, and a link's address by its parts. A field's value and checkedness are `FormFieldState`'s, the
+ones the user sees; a script that sets them fires no event. An image loads from the moment a script makes it or sets
+its `src`, and its `load` or `error` event is dropped when it names another source, or none, before the event is due.
+A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or
+`error` event; a sheet whose `media` does not match is not read until it does, and counts as loaded. A `rel=preload`
+link has the file it names read for those events alone, and shows a style sheet once a script turns it into one.
+Reading geometry lays the page out when it changed. `style` holds the declarations of the `style` attribute as
+longhands, by index and under their CSS and camel case names; it writes them as Chrome does, values normalized and
+shorthands put together again where their longhands allow. A property or value outside the subset is reported. Logical
+properties are written as the physical ones they set. `getComputedStyle` gives shorthands too, and the used value of
+`width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's tracks, `transform` (a matrix) and
+`transform-origin` where the element has a box. An element of an inline `svg` keeps SVG's spelling (`linearGradient`,
+`viewBox`) in `tagName`, attribute names and markup.
 
 Members for fields and lists:
 
@@ -199,18 +205,19 @@ in scope; an error stands at its element. An attribute of an event outside the D
 `localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
 UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
-other than Escape and the modifiers in the last five seconds. The page is left when the script ends, for the last address it
-gave, and that uses the activation up. A refused navigation is reported; a fragment of the page
-needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's
-message box closes, and at most ten are shown until the user acts on the page.
-Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
-heap wherever a script holds one of them, with the custom properties of its elements and the style attributes the style
-engine keeps parsed. A member that walks nodes counts each as a step of its task, selector queries
-through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a
-script forces is followed by the deadline check. A new member keeps to this: `Walk` and `Elements` for a subtree,
-`Heap.Step` in a loop over siblings, ancestors or a list, `ChargeCss` before CSS text is parsed. A member starts with
-512 KiB of native stack left at least, and a layout from inside a script with 1 MiB, else the script gets a `RangeError`;
-a walk that recurses over elements stops at `WebLimits.MaxTreeDepth`, since scripts nest them deeper than the parser does.
+other than Escape and the modifiers in the last five seconds. The page is left when the script and the input it runs
+for have ended, for the last address given, a clicked link's own among them, and that uses the activation up. Setting
+a part of `location` leaves it too. A refused navigation is reported; a fragment of the page needs none.
+`IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's message
+box closes, and at most ten are shown until the user acts on the page. Nodes a script makes are counted against the
+task's allocation cap, and a document's nodes are measured with the live heap wherever a script holds one of them,
+with the custom properties of its elements and the style attributes the style engine keeps parsed. A member that walks
+nodes counts each as a step of its task, selector queries through the matcher's meter, so a walk over a large document
+reads the clock as a script's own loop does; a layout a script forces is followed by the deadline check. A new member
+keeps to this: `Walk` and `Elements` for a subtree, `Heap.Step` in a loop over siblings, ancestors or a list,
+`ChargeCss` before CSS text is parsed. A member starts with 512 KiB of native stack left at least, and a layout from
+inside a script with 1 MiB, else the script gets a `RangeError`; a walk that recurses over elements stops at
+`WebLimits.MaxTreeDepth`, since scripts nest them deeper than the parser does.
 
 Timers and animation frames run in `Update()`, against `IWebHost.Now`: the events queued and the timers due by then, in
 order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
