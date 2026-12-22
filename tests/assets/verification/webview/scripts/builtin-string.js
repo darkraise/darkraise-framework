@@ -41,3 +41,10 @@ console.log("a".localeCompare("B", undefined, { caseFirst: "upper" }), "a".local
 for (const name of ["at", "charAt", "concat", "includes", "indexOf", "padStart", "repeat", "replace", "slice", "split", "trim", "toUpperCase", "localeCompare", "normalize"])
   console.log(name, String.prototype[name].length, attempt(() => String.prototype[name].call(null)), attempt(() => String.prototype[name].call(12, 1)));
 console.log(String.prototype.toUpperCase.call(true), String.prototype.slice.call({ toString: () => "object" }, 1, 3), String.prototype.at.call(123, -1));
+for (const [a, b, ...rest] of [
+  ["a10", "a9", "en-u-kn"], ["a10", "a9", "en-u-kn-false"], ["a10", "a9", "en-u-kn-false", { numeric: true }], ["a", "A", "en-u-kf-upper"], ["a", "A", ["en-US-u-kf-upper"], { caseFirst: "false" }], ["a", "b", "en_US"], ["a", "b", [1]],
+  ["co-op", "coop"], ["cote\u0301", "cot\u00e9"], ["cote\u0301x", "cot\u00e9y"], ["a\u0301\u0323", "a\u0323\u0301"], ["\u00c6b", "aeb"], ["file010", "file10", undefined, { numeric: true }], ["file2b", "file10a", undefined, { numeric: true }],
+  ["x1", "x\u0301"], ["resume", "re\u0301sume\u0301", undefined, { sensitivity: "base" }], ["a.\u0301b", "ab", undefined, { ignorePunctuation: true }], ["a", "b", undefined, { sensitivity: "x" }],
+])
+  console.log(show([a, b, ...rest]), attempt(() => a.localeCompare(b, ...rest)));
+console.log("\u00aa\u03a3".toLowerCase(), "\u1e69\u0323".normalize("NFD").length, ("a" + "\u0301\u0316".repeat(40)).normalize("NFC").lastIndexOf("\u0316"), "\u1112\u1161\u11ab".normalize("NFC").length, "\u{1d15e}".normalize("NFC").length);

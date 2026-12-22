@@ -135,9 +135,79 @@ internal sealed partial class Realm
 
     private static string CheckLocale(string tag)
     {
-        bool valid =
-            tag.Length > 0 && tag.Split('-').All(part => part.Length is > 0 and <= 8 && part.All(char.IsAsciiLetterOrDigit));
-        return valid ? tag : throw JsException.Range($"Incorrect locale information provided");
+        Heap.StepText(tag.Length);
+        return IsLocale(tag) ? tag : throw JsException.Range("Incorrect locale information provided");
+    }
+
+    private static bool IsAlphanumeric(ReadOnlySpan<char> part)
+    {
+        foreach (char c in part)
+        {
+            if (!char.IsAsciiLetterOrDigit(c))
+                return false;
+        }
+        return true;
+    }
+
+    // A Unicode locale identifier: a language, a script, a region and variants, then extensions, each a letter or a digit
+    // with subtags of its own, and private use to the end.
+    private static bool IsLocale(string tag)
+    {
+        int index = 0;
+        char extension = '\0';
+        bool open = false;
+        int last = 0;
+        foreach (Range range in tag.AsSpan().Split('-'))
+        {
+            ReadOnlySpan<char> part = tag.AsSpan(range);
+            if (part.Length is 0 or > 8 || !IsAlphanumeric(part))
+                return false;
+            if (index++ == 0)
+            {
+                if (part.Length is 1 or 4 || part.ContainsAnyInRange('0', '9'))
+                    return false;
+                continue;
+            }
+            if (part.Length == 1 && extension != 'x')
+            {
+                if (open)
+                    return false;
+                extension = char.ToLowerInvariant(part[0]);
+                open = true;
+                continue;
+            }
+            open = false;
+            if (extension != '\0')
+                continue;
+            int kind =
+                part.Length == 4 && !part.ContainsAnyInRange('0', '9') ? 1
+                : part.Length == 2 && !part.ContainsAnyInRange('0', '9') ? 2
+                : part.Length == 3 && !part.ContainsAnyExceptInRange('0', '9') ? 2
+                : part.Length >= 5 || (part.Length == 4 && char.IsAsciiDigit(part[0])) ? 3
+                : 0;
+            // One script, one region, then the variants.
+            if (kind <= last && kind != 3)
+                return false;
+            last = kind;
+        }
+        return !open;
+    }
+
+    // The value of a keyword of a locale's `u` extension: "" when it has none, null when it is not there.
+    private static string? LocaleKeyword(string locale, string key)
+    {
+        string tag = locale.ToLowerInvariant();
+        int start = tag.IndexOf("-u-", StringComparison.Ordinal);
+        int privateUse = tag.IndexOf("-x-", StringComparison.Ordinal);
+        if (start < 0 || (privateUse >= 0 && privateUse < start))
+            return null;
+        string[] parts = tag[(start + 3)..].Split('-');
+        for (int i = 0; i < parts.Length && parts[i].Length > 1; i++)
+        {
+            if (parts[i] == key)
+                return i + 1 < parts.Length && parts[i + 1].Length > 2 ? parts[i + 1] : "";
+        }
+        return null;
     }
 }
 

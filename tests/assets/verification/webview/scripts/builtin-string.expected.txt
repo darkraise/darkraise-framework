@@ -46,3 +46,22 @@ toUpperCase 0 !TypeError "12"
 localeCompare 1 !TypeError 1
 normalize 0 !TypeError !RangeError
 TRUE bj 3
+["a10", "a9", "en-u-kn"] 1
+["a10", "a9", "en-u-kn-false"] -1
+["a10", "a9", "en-u-kn-false", {numeric: true}] 1
+["a", "A", "en-u-kf-upper"] 1
+["a", "A", ["en-US-u-kf-upper"], {caseFirst: "false"}] -1
+["a", "b", "en_US"] !RangeError
+["a", "b", [1]] !TypeError
+["co-op", "coop"] -1
+["coté", "coté"] 0
+["cotéx", "cotéy"] -1
+["ạ́", "ạ́"] 0
+["Æb", "aeb"] 1
+["file010", "file10", undefined, {numeric: true}] 0
+["file2b", "file10a", undefined, {numeric: true}] -1
+["x1", "x́"] 1
+["resume", "résumé", undefined, {sensitivity: "base"}] 0
+["a.́b", "ab", undefined, {ignorePunctuation: true}] 0
+["a", "b", undefined, {sensitivity: "x"}] !RangeError
+ªς 4 40 1 4

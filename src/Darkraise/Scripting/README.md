@@ -75,7 +75,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   (`SpecialCasing.g.cs`), `normalize` gives NFC and NFD from core's Unicode data (the compatibility forms are the
   canonical ones), and `localeCompare` compares as ICU's en-US collation at three levels, with the `numeric`,
   `sensitivity`, `ignorePunctuation` and `caseFirst` options (`CollationTable.g.cs`, for the Latin, Greek and Cyrillic
-  letters, punctuation and common symbols; other characters by code point). `node tools/webview/text_tables.mjs`
+  letters, punctuation and common symbols; other characters by code point), and by the `kn` and `kf` keywords of its
+  locale, which is checked and otherwise ignored. It reads both texts only up to their first difference. `node tools/webview/text_tables.mjs`
   writes both tables from Node (`--check` compares).
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
   copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers) and keeps shared values
