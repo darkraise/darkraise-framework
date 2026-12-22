@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Primitives;
@@ -143,6 +144,83 @@ public sealed class TiffFrameTests
         Assert.Contains("ICC profile", refused.Message, StringComparison.Ordinal);
         Assert.Contains("MaxInputBytes", refused.Message, StringComparison.Ordinal);
         Assert.Equal([0, 1], frames.Asked);
+    }
+
+    [Fact]
+    public void A_colour_map_later_pages_share_counts_against_MaxInputBytes_each_time_it_is_read()
+    {
+        // Page 0's 393,216-byte map is read with its description, uncharged; each later page reads it again, and with
+        // the 2-byte strips the third read passes 1,000,000 bytes.
+        using IByteSource source = ByteSource.FromMemory(SharedColorMap(pages: 4));
+        var frames = new Frames();
+        Codec.DecodeFrames(source, new DecodeRequest(), frames, Ct);
+        Assert.Equal(4, frames.Sinks.Count);
+
+        frames = new Frames();
+        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            Codec.DecodeFrames(source, new DecodeRequest { Limits = new DecodeLimits { MaxInputBytes = 1_000_000 } }, frames, Ct)
+        );
+
+        Assert.Contains("TIFF page 3, ColorMap", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("MaxInputBytes", refused.Message, StringComparison.Ordinal);
+        Assert.Equal([0, 1, 2], frames.Asked);
+    }
+
+    [Fact]
+    public void Cancellation_is_checked_before_each_later_page_is_read()
+    {
+        using IByteSource source = ByteSource.FromMemory(ThreePages());
+        var directories = new List<long>();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Directory)
+                directories.Add(value);
+        };
+        try
+        {
+            Codec.DecodeFrames(source, new DecodeRequest(), new Frames(), Ct);
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+
+        // The walk's three directories, then the two later pages as they are read for decoding.
+        Assert.Equal([0L, 1L, 2L, 1L, 2L], directories);
+
+        // Cancelled at page 1's only band: page 2 is not begun.
+        using var cancellation = new CancellationTokenSource();
+        int bands = 0;
+        TiffCheckpoints.Hook = (checkpoint, _) =>
+        {
+            if (checkpoint == TiffCheckpoint.Band && ++bands == 2)
+                cancellation.Cancel();
+        };
+        var frames = new Frames();
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                Codec.DecodeFrames(source, new DecodeRequest(), frames, cancellation.Token)
+            );
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+
+        Assert.Equal([0, 1], frames.Asked);
+    }
+
+    // pages 1x1 palette pages of 16 bits; each after the first names the first one's ColorMap.
+    private static byte[] SharedColorMap(int pages)
+    {
+        var tiff = new TiffTestFile();
+        TiffTestDirectory first = tiff.Add(tiff.Page(1, 1, bitsPerSample: 16, photometric: 3).Short(320, new int[3 << 16]));
+        byte[] alone = tiff.Build();
+        uint map = BinaryPrimitives.ReadUInt32LittleEndian(alone.AsSpan(first.Offset + 2 + ((first.Entries.Count - 1) * 12) + 8));
+        for (int i = 1; i < pages; i++)
+            tiff.Add(tiff.Page(1, 1, bitsPerSample: 16, photometric: 3).Raw(320, 3, 3 << 16, map));
+        return tiff.Build();
     }
 
     // Three pages of one strip each: 4x3 gray, 5x2 16-bit gray and 2x1 RGB.

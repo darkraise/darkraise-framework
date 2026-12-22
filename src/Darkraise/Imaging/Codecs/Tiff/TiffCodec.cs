@@ -22,8 +22,8 @@ public sealed class TiffCodec : IImageCodec
 
     internal const string DirectoryDamagedCode = "tiff.directory-damaged";
 
-    // A band holds at most this many rows and aims at this many bytes: the token is checked and the sink written once
-    // a band.
+    // A band holds at most this many rows and aims at this many bytes: the token is checked once a band, and a strip
+    // page's sink written once a band. A tile's band counts its stored bytes, since rows below the image are decoded too.
     private const int BandRows = 256;
     private const int BandBytes = 1 << 20;
 
@@ -96,7 +96,7 @@ public sealed class TiffCodec : IImageCodec
     /// <param name="source">The encoded file.</param>
     /// <param name="request">The page, the region in that page's coordinates, and the limits.</param>
     /// <param name="sink">Receives the header and the rows.</param>
-    /// <param name="cancellationToken">Checked for each directory of the chain, before each band of strip rows and before each tile.</param>
+    /// <param name="cancellationToken">Checked for each directory read, before each tile and before each band of rows, a tile's included.</param>
     /// <returns>
     /// What <see cref="Identify"/> returns, with the warnings <c>tiff.directory-damaged</c> when the chain ends early
     /// at a damaged directory and <c>tiff.metadata-ignored</c> when page 0's metadata was left out.
@@ -125,7 +125,7 @@ public sealed class TiffCodec : IImageCodec
     /// <param name="source">The encoded file.</param>
     /// <param name="request">The first page, the region in each page's own coordinates, and the limits.</param>
     /// <param name="sink">Receives each page; a page it declines ends the decode.</param>
-    /// <param name="cancellationToken">Checked for each directory of the chain, before each band of strip rows and before each tile.</param>
+    /// <param name="cancellationToken">Checked for each directory read, before each tile and before each band of rows, a tile's included.</param>
     /// <returns>What <see cref="Decode"/> returns.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The first page does not exist, or the region misses a page; the pages before that one were delivered.
@@ -208,8 +208,13 @@ public sealed class TiffCodec : IImageCodec
         int last = all ? chain.Pages.Count - 1 : request.Frame;
         for (int index = request.Frame; index <= last; index++)
         {
-            TiffPage page =
-                index == 0 ? first : TiffPage.Read(chain.Reader, chain.Reader.ReadIfd(chain.Pages[index]), index, limits);
+            TiffPage page = first;
+            if (index > 0)
+            {
+                TiffCheckpoints.Check(TiffCheckpoint.Directory, index, cancellationToken);
+                page = TiffPage.Read(chain.Reader, chain.Reader.ReadIfd(chain.Pages[index]), index, limits, budget);
+            }
+
             RefuseUnread(page);
             var whole = new RectI(0, 0, page.Width, page.Height);
             RectI extent = request.Region is { } region ? RectI.Intersect(region, whole) : whole;
@@ -319,6 +324,7 @@ public sealed class TiffCodec : IImageCodec
         private readonly int _pixelBytes;
         private readonly int _stride;
         private readonly int _bandRows;
+        private readonly int _tileBandRows;
 
         public PageRaster(IByteSource source, TiffReader reader, TiffPage page, TiffBudget budget)
         {
@@ -344,6 +350,7 @@ public sealed class TiffCodec : IImageCodec
             _storedBytes = (int)stored;
             _stride = (int)stride;
             _bandRows = (int)bandRows;
+            _tileBandRows = (int)Math.Clamp(BandBytes / stored, 1, BandRows);
         }
 
         public void Decode(ImageHeader header, IPixelSink sink, CancellationToken cancellationToken)
@@ -443,6 +450,11 @@ public sealed class TiffCodec : IImageCodec
                         Open(decoders, tile, perPlane);
                         for (int r = 0; r < _page.SegmentHeight; r++)
                         {
+                            if (r > 0 && r % _tileBandRows == 0)
+                            {
+                                TiffCheckpoints.Check(TiffCheckpoint.Band, y + r, cancellationToken);
+                            }
+
                             if (r >= rows)
                             {
                                 Skip(decoders, stored);

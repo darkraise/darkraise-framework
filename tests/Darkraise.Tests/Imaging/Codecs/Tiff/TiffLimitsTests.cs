@@ -345,6 +345,44 @@ public sealed class TiffLimitsTests
         }
     }
 
+    [Fact]
+    public void Cancellation_is_checked_before_each_band_of_a_tall_tile_rows_below_the_image_included()
+    {
+        // A 1x1 image in one 16x1024 tile: a stored row of 16 bytes, so a band of 256 rows.
+        byte[] file = Tiled(1, 1, 16, 1024, _ => new byte[16 * 1024]);
+        var bands = new List<long>();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Band)
+                bands.Add(value);
+        };
+        try
+        {
+            TiffMappingTests.Decode(file);
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+
+        Assert.Equal([256L, 512L, 768L], bands);
+
+        using var cancellation = new CancellationTokenSource();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Band && value == 512)
+                cancellation.Cancel();
+        };
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => TiffMappingTests.Decode(file, null, cancellation.Token));
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+    }
+
     // A gray page of tiles, the bytes of each given by its index.
     private static byte[] Tiled(int width, int height, int tileWidth, int tileHeight, Func<int, byte[]> tile)
     {

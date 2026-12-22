@@ -5,7 +5,8 @@ internal enum TiffCheckpoint
     // Value: the index in the main chain of the directory about to be read.
     Directory,
 
-    // Value: the first row of the band of rows about to be decoded.
+    // Value: the first row of the band of rows about to be decoded, counted from the top of the image; in a tile, from its
+    // second band on, rows below the image are counted on.
     Band,
 
     // Value: the index in its plane of the tile about to be decoded.

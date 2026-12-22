@@ -97,12 +97,14 @@ internal sealed class TiffPage
 
     public bool WhiteIsZero => Photometric == 0;
 
-    public static TiffPage Read(TiffReader reader, TiffIfd directory, int index, DecodeLimits limits)
+    // budget is given for a later page of a decode, whose ColorMap counts against MaxInputBytes each time it is read,
+    // because every page can name the same map (D14).
+    public static TiffPage Read(TiffReader reader, TiffIfd directory, int index, DecodeLimits limits, TiffBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(limits);
-        var tags = new Tags(reader, directory, index);
+        var tags = new Tags(reader, directory, index, budget);
 
         // libtiff reads SamplesPerPixel first and Compression second, then the tags that size the directory.
         int spp = (int)(tags.One(TiffTags.SamplesPerPixel, ushort.MaxValue) ?? 1);
@@ -518,7 +520,7 @@ internal sealed class TiffPage
         };
 
     // A directory's tags read as libtiff's TIFFReadDirEntry* functions read them.
-    private readonly struct Tags(TiffReader reader, TiffIfd directory, int index)
+    private readonly struct Tags(TiffReader reader, TiffIfd directory, int index, TiffBudget? budget)
     {
         public MalformedFileException Malformed(string what) => new($"TIFF page {index}: {what}.");
 
@@ -674,6 +676,7 @@ internal sealed class TiffPage
                     return [];
                 }
 
+                budget?.Read((long)entry.StoredSize, $"TIFF page {index}, ColorMap");
                 long[] values = reader.ReadInt64s(entry);
                 var map = new ushort[values.Length];
                 for (int i = 0; i < values.Length; i++)
