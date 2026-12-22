@@ -330,7 +330,8 @@ internal static class GridLayout
                     child.StaticY = box.ContentTop;
                     continue;
                 }
-                _items.Add(new Item(child));
+                if (!ReferenceEquals(child, box.Legend))
+                    _items.Add(new Item(child));
             }
             Place();
             BuildTracks(Columns);

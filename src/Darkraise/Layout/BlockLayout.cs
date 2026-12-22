@@ -59,6 +59,12 @@ internal static class BlockLayout
         internal bool FormattingRoot;
         internal bool CanCollapseTop;
         internal bool CanCollapseBottom;
+
+        // The min and max heights a flex or grid container's items see: a fieldset keeps its own from them, since Chrome
+        // lays them out in an anonymous box inside it.
+        internal bool KeepsHeights;
+
+        internal readonly (float Min, float Max) ItemHeights => KeepsHeights ? (0, float.PositiveInfinity) : (MinHeight, MaxHeight);
     }
 
     // Lays out a block-level box whose containing block is cbWidth wide (and cbHeight high, when definite). Its
@@ -116,12 +122,14 @@ internal static class BlockLayout
         }
         else if (box.IsFlexContainer)
         {
-            content = FlexLayout.Layout(box, sizing.Used, sizing.Definite, sizing.MinHeight, sizing.MaxHeight, context);
+            (float least, float most) = sizing.ItemHeights;
+            content = FlexLayout.Layout(box, sizing.Used, sizing.Definite, least, most, context);
             through = false;
         }
         else if (box.IsGridContainer)
         {
-            content = GridLayout.Layout(box, sizing.Used, sizing.Definite, sizing.MinHeight, sizing.MaxHeight, context);
+            (float least, float most) = sizing.ItemHeights;
+            content = GridLayout.Layout(box, sizing.Used, sizing.Definite, least, most, context);
             through = false;
         }
         else
@@ -272,6 +280,7 @@ internal static class BlockLayout
             MaxHeight = maxHeight,
             BpHeight = bpHeight,
             FormattingRoot = root,
+            KeepsHeights = IsFieldset(box) && !indefiniteHeight,
             CanCollapseTop = !root && border.Top == 0 && padding.Top == 0,
             CanCollapseBottom = !root && border.Bottom == 0 && padding.Bottom == 0,
         };
@@ -284,17 +293,21 @@ internal static class BlockLayout
     private static void PlaceLegend(LayoutBox box, LayoutBox legend, ref Sizing sizing, LayoutContext context)
     {
         Layout(legend, sizing.Used, null, context, shrinkToFit: true, formattingRoot: true);
-        legend.X = box.ContentLeft + legend.Margin.Left;
-        float space = legend.Height + legend.Margin.Bottom;
+        // Auto margins take the free width as a block's do.
+        ComputedStyle style = legend.Style;
+        bool autoLeft = style.Margin(3, sizing.Used) is null;
+        float share = autoLeft && style.Margin(1, sizing.Used) is null ? 0.5f : 1;
+        float free = autoLeft ? Math.Max(0, sizing.Used - legend.Width - legend.Margin.Horizontal) * share : 0;
+        legend.X = box.ContentLeft + legend.Margin.Left + free;
         float border = box.Border.Top;
+        legend.Y = Math.Max(0, BoxStyles.Snap((border - legend.Height) / 2));
+        float space = legend.Y + legend.Height + legend.Margin.Bottom;
         if (space <= border)
         {
-            legend.Y = BoxStyles.Snap((border - space) / 2);
             box.DecorationShift = 0;
             box.LegendSpace = 0;
             return;
         }
-        legend.Y = 0;
         float extra = space - border;
         box.LegendSpace = extra;
         box.DecorationShift = Math.Max(0, BoxStyles.Snap((legend.Height - border) / 2));
@@ -466,6 +479,8 @@ internal static class BlockLayout
         };
     }
 
+    private static bool IsFieldset(LayoutBox box) => box.Element is { LocalName: "fieldset" };
+
     // A block formatting context root: margins do not collapse through its edges.
     internal static bool EstablishesFormattingContext(LayoutBox box)
     {
@@ -474,7 +489,7 @@ internal static class BlockLayout
         ComputedStyle style = box.Style;
         return box.IsScrollContainer
             || box.FitsContent
-            || box.Element is { LocalName: "fieldset" }
+            || IsFieldset(box)
             || style.Keyword(BoxStyles.Display)
                 is "flow-root"
                     or "flex"
@@ -579,7 +594,7 @@ internal static class BlockLayout
             return null;
         }
         foreach (LayoutBox child in box.Children)
-            if (child.IsBlockLevel && FirstBaseline(child, context) is { } baseline)
+            if (child.IsBlockLevel && !ReferenceEquals(child, box.Legend) && FirstBaseline(child, context) is { } baseline)
                 return child.Y + baseline;
         return null;
     }
@@ -673,6 +688,15 @@ internal static class BlockLayout
 
     private static (float, float) Same(float width) => (width, width);
 
+    // A fieldset is as wide as its legend at least.
+    private static (float Min, float Max) WithLegend(LayoutBox box, (float Min, float Max) items, LayoutContext context)
+    {
+        if (box.Legend is not { } legend)
+            return items;
+        (float min, float max) = Intrinsic(legend, context);
+        return (Math.Max(items.Min, min), Math.Max(items.Max, max));
+    }
+
     // The min-content and max-content widths of a box's content box.
     internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context)
     {
@@ -681,9 +705,9 @@ internal static class BlockLayout
         if (box.ChildrenInline)
             return InlineLayout.Intrinsic(box, context);
         if (box.IsFlexContainer)
-            return FlexLayout.Intrinsic(box, context);
+            return WithLegend(box, FlexLayout.Intrinsic(box, context), context);
         if (box.IsGridContainer)
-            return GridLayout.Intrinsic(box, context);
+            return WithLegend(box, GridLayout.Intrinsic(box, context), context);
         if (box.Part == TablePart.Table && box.Table is not null)
             return TableLayout.Intrinsic(box, context);
         float min = 0;

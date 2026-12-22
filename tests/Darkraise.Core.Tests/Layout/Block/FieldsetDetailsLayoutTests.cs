@@ -145,6 +145,38 @@ public sealed class FieldsetDetailsLayoutTests
         AssertBox(document, layout, "after", 0, 50, 1280, 5);
     }
 
+    // The legend is no item of a flex or grid fieldset, wherever it stands among the children: the items start below it.
+    [Theory]
+    [InlineData("flex", "", 12, 52, 26)]
+    [InlineData("inline-flex", "", 12, 52, 26)]
+    [InlineData("flex;max-height:14px", "", 12, 52, 26)]
+    [InlineData("flex;flex-direction:column", "", 12, 12, 36)]
+    [InlineData("grid", "", 12, 12, 36)]
+    [InlineData("flex", "margin-left:auto", 340, 52, 26)]
+    [InlineData("flex", "margin:0 auto", 176, 52, 26)]
+    public void A_flex_or_grid_fieldset_seats_its_legend_in_the_border(
+        string display,
+        string legend,
+        float legendX,
+        float secondX,
+        float secondY
+    )
+    {
+        string rendered = $"<legend id=l style='padding:0;line-height:16px;{legend}'>Leg</legend>";
+        const string first = "<div id=a style='height:10px;width:40px'></div>";
+        const string second = "<div id=b style='height:10px;width:40px'></div>";
+        foreach (string children in new[] { rendered + first + second, first + rendered + second })
+        {
+            (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+                Sheet
+                    + $"<div style='width:400px'><fieldset style='margin:0;padding:10px;border:2px solid;display:{display}'>{children}</fieldset></div>"
+            );
+            AssertBox(document, layout, "l", legendX, 0, 48, 16);
+            AssertBox(document, layout, "a", 12, 26, 40, 10);
+            AssertBox(document, layout, "b", secondX, secondY, 40, 10);
+        }
+    }
+
     private static void AssertBox(HtmlDocument document, DocumentLayout layout, string id, float x, float y, float w, float h)
     {
         LayoutRect box = layout.BorderBox(document.GetElementById(id)!)!.Value;

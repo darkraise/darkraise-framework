@@ -208,7 +208,9 @@ internal sealed class BoxTreeBuilder(
             replaced = ReplacedKind.None;
         string? label = ReplacedLayout.ButtonLabel(element);
         bool button = name == "button" || label is not null;
-        BoxKind kind = KindOf(display, atomic: button || replaced != ReplacedKind.None);
+        // A legend is a block and a fieldset at least an inline block, whatever their display (HTML §15.3.13).
+        BoxKind kind =
+            name == "legend" ? BoxKind.Block : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
         var box = new LayoutBox(kind, style, element)
         {
             // A button's content is laid out in a box of its own, so a table display gives it no grid.
@@ -232,14 +234,33 @@ internal sealed class BoxTreeBuilder(
             return;
         }
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
-        if (kind != BoxKind.Inline)
+        if (
+            name == "fieldset"
+            && box.Part == TablePart.None
+            && box.Children.Find(child => child.Element is { LocalName: "legend" } && !child.IsOutOfFlow) is { } legend
+        )
+            SeatLegend(box, legend);
+        else if (kind != BoxKind.Inline)
             Fix(box);
-        if (name == "fieldset" && !box.ChildrenInline && !style.IsFlexContainer() && !style.IsGridContainer())
-            box.Legend = box.Children.Find(child =>
-                child.Element is { LocalName: "legend" } && child.Kind == BoxKind.Block && !child.IsOutOfFlow
-            );
-        else if (name == "details" && !element.HasAttribute("open"))
+        if (name == "details" && !element.HasAttribute("open"))
             HideContent(element, box);
+    }
+
+    // A fieldset's rendered legend is none of its content: what is around it makes one run of inline content, or its items.
+    private void SeatLegend(LayoutBox fieldset, LayoutBox legend)
+    {
+        fieldset.Children.Remove(legend);
+        Fix(fieldset);
+        if (fieldset.ChildrenInline)
+        {
+            LayoutBox? run = new(BoxKind.Block, fieldset.Style, null) { IsAnonymous = true, ChildrenInline = true };
+            run.Children.AddRange(fieldset.Children);
+            fieldset.Children.Clear();
+            fieldset.ChildrenInline = false;
+            Close(fieldset, ref run, IsCollapsibleWhiteSpace);
+        }
+        fieldset.Children.Insert(0, legend);
+        fieldset.Legend = legend;
     }
 
     // A closed details element shows its first summary child; the rest goes after it into the box of no height that

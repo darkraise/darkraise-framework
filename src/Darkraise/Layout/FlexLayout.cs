@@ -35,7 +35,7 @@ internal static class FlexLayout
         int count = 0;
         foreach (LayoutBox child in box.Children)
         {
-            if (child.IsOutOfFlow)
+            if (child.IsOutOfFlow || ReferenceEquals(child, box.Legend))
                 continue;
             (float childMin, float childMax) = BlockLayout.Intrinsic(child, context);
             if (row)
@@ -183,6 +183,8 @@ internal static class FlexLayout
                     child.StaticY = box.ContentTop;
                     continue;
                 }
+                if (ReferenceEquals(child, box.Legend))
+                    continue;
                 var item = new Item(child);
                 Setup(item);
                 _items.Add(item);
