@@ -39,6 +39,17 @@ public sealed partial class WebPage
     private string _dragStart = "";
     private HtmlElement? _scrollTarget;
     private bool _scrollTargetIsFragment;
+
+    // Where Tab goes on from, and the element pressed last, around which the keys scroll while nothing has the focus.
+    private FocusStart? _start;
+    private HtmlElement? _pressedLast;
+
+    // The elements with autofocus that scripts put into the document since the last update, and whether one took the focus or
+    // came too late: a document gives it once.
+    private const int MaxAutofocusing = 256;
+
+    private readonly List<HtmlElement> _autofocusing = [];
+    private bool _autofocusSpent;
     private bool _editorWanted;
     private FormFieldState? _editorOpen;
     private FieldEditorPlacement? _editorPlacement;
@@ -338,6 +349,7 @@ public sealed partial class WebPage
         if (target is null && name.Length > 0 && !name.Equals("top", StringComparison.OrdinalIgnoreCase))
             return false;
         page.Styles.SetTarget(target);
+        _start = target is null ? null : new FocusStart(target);
         if (target is null)
         {
             _scrollTarget = null;
@@ -451,6 +463,10 @@ public sealed partial class WebPage
         _selecting = false;
         _dragging = null;
         _scrollTarget = null;
+        _start = null;
+        _pressedLast = null;
+        _autofocusing.Clear();
+        _autofocusSpent = false;
         _editorWanted = false;
         _cursor = "default";
     }
@@ -665,6 +681,8 @@ public sealed partial class WebPage
 
     private bool Type(string text)
     {
+        if (_current is not { } page || !FixFocus(page))
+            return false;
         if (_textBlocked || text.Length == 0 || FocusedField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field)
             return false;
         Insert(field, field.Kind == FormFieldKind.TextArea ? text.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(text));
@@ -837,6 +855,8 @@ public sealed partial class WebPage
     {
         if (_current is not { } page)
             return;
+        if (element is not null)
+            _start = new FocusStart(element);
         if (element == _focused)
         {
             page.Styles.SetFocused(element, visible);
@@ -919,6 +939,29 @@ public sealed partial class WebPage
             );
     }
 
+    // What a new layout changes of the focus. Whether the page is still the one shown.
+    private bool SettleFocus(Load page)
+    {
+        LayOut(page);
+        Autofocus(page);
+        if (!IsLive(page) || !FixFocus(page))
+            return false;
+        LayOut(page);
+        return true;
+    }
+
+    // An element that was disabled or hidden, or made inert, loses the focus (HTML §6.6.3, the focus fixup): no key reaches it
+    // any more. Whether the page is still the one shown.
+    private bool FixFocus(Load page)
+    {
+        if (_focused is not { } focused)
+            return true;
+        LayOut(page);
+        if (_layout is not null && _layoutStopped is null && !IsFocusable(focused))
+            Focus(null, visible: false, byKey: false);
+        return IsLive(page);
+    }
+
     // Whether an element takes focus from a click (Tab also needs a tabindex of 0 or more).
     private bool IsFocusable(HtmlElement element)
     {
@@ -980,49 +1023,74 @@ public sealed partial class WebPage
         return [.. stops.Where(e => TabIndex(e) > 0).OrderBy(e => TabIndex(e)), .. stops.Where(e => (TabIndex(e) ?? 0) == 0)];
     }
 
+    // Where Tab starts (HTML §6.6.3, the sequential focus navigation starting point): the node focused or pressed last or a
+    // fragment names, or once that is gone the place where it stood, in a parent, after a sibling or first.
+    private readonly record struct FocusStart(HtmlNode? Node, HtmlNode? Parent = null, HtmlNode? Previous = null)
+    {
+        public FocusStart AfterRemoval(HtmlNode parent, HtmlNode? previous) =>
+            DomBindings.RootOf(Node ?? Parent!) is not HtmlDocument ? new FocusStart(null, parent, previous)
+            : Previous is not null && !ReferenceEquals(Previous.ParentNode, Parent) ? this with { Previous = previous }
+            : this;
+    }
+
+    private void NodeRemoved(HtmlNode parent, HtmlNode? previous)
+    {
+        DropRemoved(parent as HtmlElement);
+        _start = _start?.AfterRemoval(parent, previous);
+        if (_pressedLast is not null && DomBindings.RootOf(_pressedLast) is not HtmlDocument)
+            _pressedLast = parent as HtmlElement;
+    }
+
     private bool MoveFocus(bool backwards)
     {
         if (_current?.Document is not { } document)
             return false;
         var radios = new RadioGroups(document);
         List<HtmlElement> order = TabOrder(document, radios);
-        int at = _focused is null ? -1 : order.IndexOf(_focused);
-        if (at < 0 && _focused is not null && radios.Of(_focused) is { Count: > 0 } group)
+        FocusStart? start = _start ?? (_focused is null ? null : new FocusStart(_focused));
+        var from = start?.Node as HtmlElement;
+        int at = from is null ? -1 : order.IndexOf(from);
+        if (at < 0 && from is not null && radios.Of(from) is { Count: > 0 } group)
             at = order.FindIndex(e => ReferenceEquals(radios.Of(e), group));
         int next =
-            _focused is null ? (backwards ? order.Count - 1 : 0)
-            : at < 0 ? StopBeside(_focused, order, backwards)
+            start is null ? (backwards ? order.Count - 1 : 0)
+            : at < 0 ? StopBeside(document, start.Value, order, backwards)
             : backwards ? at - 1
             : at + 1;
         if (next < 0 || next >= order.Count)
         {
             Focus(null, false, byKey: true);
+            if (_focused is null)
+                _start = null;
             return false;
         }
         Focus(order[next], visible: true, byKey: true);
         return true;
     }
 
-    // The stop before or after, in document order, an element that is none itself (a clicked tabindex="-1"); -1 for none.
-    private int StopBeside(HtmlElement element, List<HtmlElement> order, bool backwards)
+    // The stop before or after, in document order, a place that is none itself; -1 for none.
+    private static int StopBeside(HtmlDocument document, FocusStart start, List<HtmlElement> order, bool backwards)
     {
+        // The place where a node stood is right after the last node before it, which can be a stop.
+        HtmlNode last = start.Node ?? start.Previous ?? start.Parent!;
+        if (start.Previous is not null)
+            while (last.LastChild is { } inner)
+                last = inner;
         var stops = new HashSet<HtmlElement>(order);
         HtmlElement? before = null;
         bool passed = false;
-        foreach (HtmlElement e in _current!.Document.DocumentElement!.DescendantElements())
+        foreach (HtmlNode node in document.Descendants())
         {
-            if (e == element)
-            {
-                if (backwards)
-                    break;
-                passed = true;
-            }
-            else if (stops.Contains(e))
+            bool isLast = ReferenceEquals(node, last);
+            if (node is HtmlElement e && stops.Contains(e) && !(isLast && start.Node is not null))
             {
                 if (passed)
                     return order.IndexOf(e);
                 before = e;
             }
+            if (isLast && backwards)
+                break;
+            passed |= isLast;
         }
         return backwards && before is not null ? order.IndexOf(before) : -1;
     }
@@ -1067,7 +1135,7 @@ public sealed partial class WebPage
     private bool ReleaseKey(WebKeyEvent key)
     {
         _textBlocked = false;
-        return _current is { } page && !FireKey(page, "keyup", key);
+        return _current is { } page && (!FixFocus(page) || !FireKey(page, "keyup", key));
     }
 
     private bool PressKey(WebKeyEvent key)
@@ -1075,6 +1143,8 @@ public sealed partial class WebPage
         if (_current is not { } page)
             return false;
         Activated(key);
+        if (!FixFocus(page))
+            return true;
         _textBlocked = !FireKey(page, "keydown", key);
         if (_textBlocked || !IsLive(page))
             return true;
@@ -1146,7 +1216,7 @@ public sealed partial class WebPage
         bool isLink = focused.LocalName is "a" or "area" && focused.HasAttribute("href");
         if (key.Key != "Enter" && (key.Key != " " || isLink) || !isLink && !IsSummary(focused) && !IsButton(focused))
             return false;
-        if (!key.IsRepeat || key.Key == "Enter")
+        if ((!key.IsRepeat || key.Key == "Enter") && !IsDisabledControl(focused))
             Click(page, focused, new ClickSource(null, NewWindow: newWindow));
         return true;
     }
@@ -1170,7 +1240,7 @@ public sealed partial class WebPage
                     Click(page, field.Element, new ClickSource(null));
                 return true;
             case FormFieldKind.Radio when key is "ArrowUp" or "ArrowLeft" or "ArrowDown" or "ArrowRight":
-                List<FormFieldState> group = [.. Group(field).Where(r => !r.IsDisabled)];
+                List<FormFieldState> group = [.. Group(field).Where(r => IsFocusable(r.Element))];
                 int at = group.IndexOf(field);
                 int step = key is "ArrowDown" or "ArrowRight" ? 1 : -1;
                 FormFieldState next = group[((at + step) % group.Count + group.Count) % group.Count];
@@ -1469,6 +1539,7 @@ public sealed partial class WebPage
         page.Styles.SetActive(hit);
         if (!goes)
             return true;
+        _pressedLast = hit;
         FormFieldState? field = hit is null ? null : FieldOf(hit);
         if (field is { Kind: FormFieldKind.Select })
             _pressedSelect = field;
@@ -1484,6 +1555,11 @@ public sealed partial class WebPage
         for (HtmlElement? e = hit; e is not null && focusable is null; e = e.ParentElement)
             if (IsFocusable(e))
                 focusable = e;
+        if (focusable is null && hit is not null)
+        {
+            HtmlTextNode? text = TextUnder(frame, pointer.X, pointer.Y);
+            _start = new FocusStart(ReferenceEquals(text?.ParentNode, hit) ? text : hit);
+        }
         Focus(focusable, visible: false, byKey: false);
         if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;

@@ -1141,9 +1141,9 @@ public sealed class StyleEngine : IDisposable
             engine.OnChildInserted(parent, child);
         }
 
-        public void ChildRemoved(HtmlNode parent, HtmlNode child)
+        public void ChildRemoved(HtmlNode parent, HtmlNode child, HtmlNode? previous)
         {
-            Next?.ChildRemoved(parent, child);
+            Next?.ChildRemoved(parent, child, previous);
             engine.OnChildRemoved(parent, child);
         }
 

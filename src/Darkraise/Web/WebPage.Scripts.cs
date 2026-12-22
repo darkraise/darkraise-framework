@@ -622,10 +622,16 @@ public sealed partial class WebPage
                 _page.MarkupChanged(_load, element, attribute);
         }
 
-        public void ElementRemoved(HtmlNode parent)
+        public void NodeRemoved(HtmlNode parent, HtmlNode? previous)
         {
             if (IsShown)
-                _page.DropRemoved(parent as HtmlElement);
+                _page.NodeRemoved(parent, previous);
+        }
+
+        public void AutofocusCame(HtmlElement element)
+        {
+            if (IsShown)
+                _page.AutofocusCame(_load, element);
         }
 
         public bool HasActivation => IsShown && _page.HasActivation;
@@ -651,7 +657,8 @@ public sealed partial class WebPage
             return new ScriptOrigin(_load.FileName, Math.Max(at.Line, 1), Math.Max(at.Column, 1), IsAttribute: true);
         }
 
-        public HtmlElement? FocusedElement => ReferenceEquals(_page._current, _load) ? _page._focused : null;
+        // A control loses the focus at once when it is disabled; what else that does waits for the next key or frame.
+        public HtmlElement? FocusedElement => IsShown && _page._focused is { } at && !IsDisabledControl(at) ? at : null;
 
         public string Address =>
             _load.FileName is { } name ? new Uri(Path.Combine(_load.BaseDirectory, name)).AbsoluteUri : "about:blank";

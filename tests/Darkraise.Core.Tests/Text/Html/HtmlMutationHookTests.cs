@@ -18,7 +18,7 @@ public sealed class HtmlMutationHookTests
             Dirty.Add(parent);
         }
 
-        public void ChildRemoved(HtmlNode parent, HtmlNode child)
+        public void ChildRemoved(HtmlNode parent, HtmlNode child, HtmlNode? previous)
         {
             Records.Add($"-{Name(parent)}/{Name(child)}");
             Dirty.Add(parent);

@@ -283,7 +283,7 @@ public abstract class HtmlNode
         child._previousSibling = null;
         child._nextSibling = null;
         _childCount--;
-        Observer?.ChildRemoved(this, child);
+        Observer?.ChildRemoved(this, child, prev);
         return child;
     }
 

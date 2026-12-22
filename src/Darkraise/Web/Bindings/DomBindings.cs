@@ -468,6 +468,8 @@ internal sealed partial class DomBindings
                     MayRun(element);
                 if (attached && ids is not null)
                     AddId(ids, element, element.GetAttributeValue("id"));
+                if (attached && element.HasAttribute("autofocus"))
+                    dom.Page.AutofocusCame(element);
                 dom.RememberName(element);
                 if (element.GetAttributeValue("style") is { } style)
                     ChargeStyle(style);
@@ -485,12 +487,12 @@ internal sealed partial class DomBindings
             }
         }
 
-        public void ChildRemoved(HtmlNode parent, HtmlNode child)
+        public void ChildRemoved(HtmlNode parent, HtmlNode child, HtmlNode? previous)
         {
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             dom.TreeChanged(child);
-            next?.ChildRemoved(parent, child);
-            dom.Page.ElementRemoved(parent);
+            next?.ChildRemoved(parent, child, previous);
+            dom.Page.NodeRemoved(parent, previous);
             Changed(parent, null);
             if (RootOf(parent) is not HtmlDocument)
                 ids = null;
@@ -707,8 +709,11 @@ internal interface IScriptPage
     // A script changed an element's attribute or, with none named, its content.
     void MarkupChanged(HtmlElement element, string? attribute);
 
-    // An element left the document, and what the user was doing with it ends.
-    void ElementRemoved(HtmlNode parent);
+    // A node left a parent, where it stood after a sibling, or first: what the user was doing with it ends.
+    void NodeRemoved(HtmlNode parent, HtmlNode? previous);
+
+    // An element that asks for the focus came into the document.
+    void AutofocusCame(HtmlElement element);
 
     WebImageStore Images { get; }
 
