@@ -1100,10 +1100,11 @@ SOFTWARE.
 ## libtiff
 
 The CCITT fax decoder and its tables in `Darkraise` (`IO/Compression/CcittFaxDecoder.cs` and
-`IO/Compression/CcittFaxTables.cs`) are ported from [libtiff](https://gitlab.com/libtiff/libtiff) 4.7.1, taken from
+`IO/Compression/CcittFaxTables.cs`) and the TIFF codec's YCbCr to RGB conversion
+(`Imaging/Codecs/Tiff/TiffYCbCr.cs`) are ported from [libtiff](https://gitlab.com/libtiff/libtiff) 4.7.1, taken from
 its release archive `https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz`
 (SHA-256 `f698d94f3103da8ca7438d84e0344e453fe0ba3b7486e04c5bf7a9a3fabe9b69`): its `libtiff/tif_fax3.c`,
-`libtiff/tif_fax3.h` and `tools/mkg3states.c`, whose fax decoder support is derived, with permission, from the code
+`libtiff/tif_fax3.h`, `tools/mkg3states.c` and `libtiff/tif_color.c`, whose fax decoder support is derived, with permission, from the code
 in Frank Cringle's viewfax program, Copyright (C) 1990, 1995 Frank D. Cringle. The TIFF conformance corpus in `tests/assets/verification/conformance/tiff/cases/` holds files
 of that archive's `test/images`, unchanged and under the same licence, and the `depth/` pictures of libtiff's
 `pics-3.8.0.tar.gz`, which are in the public domain; the corpus' `source.json` pins both archives.

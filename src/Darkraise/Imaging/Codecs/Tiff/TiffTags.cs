@@ -37,7 +37,9 @@ internal static class TiffTags
     internal const ushort JpegTables = 347;
     internal const ushort JpegInterchangeFormat = 513;
     internal const ushort JpegInterchangeFormatLength = 514;
+    internal const ushort YCbCrCoefficients = 529;
     internal const ushort YCbCrSubsampling = 530;
+    internal const ushort ReferenceBlackWhite = 532;
     internal const ushort Xmp = 700;
     internal const ushort Iptc = 33723;
     internal const ushort PhotoshopResources = 34377;

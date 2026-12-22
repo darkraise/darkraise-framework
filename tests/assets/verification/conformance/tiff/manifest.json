@@ -46,8 +46,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "bigtiff-lzw-tiles",
@@ -122,8 +121,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "cielab-08-extra",
@@ -142,8 +140,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "cielab-08-planar",
@@ -161,8 +158,7 @@
         "layout-planar",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "cielab-16",
@@ -180,8 +176,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "cielab-16-lzw-be",
@@ -199,8 +194,7 @@
         "layout-chunky",
         "layout-strips",
         "order-be"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "cmyk-s08",
@@ -2834,8 +2828,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "icclab-16",
@@ -2853,8 +2846,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-be",
@@ -2872,8 +2864,7 @@
         "layout-chunky",
         "layout-strips",
         "order-be"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-cmyk",
@@ -2891,8 +2882,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-cut",
@@ -2913,8 +2903,7 @@
         "layout-strips",
         "order-le",
         "damage-jpeg-cut"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-gray",
@@ -2932,8 +2921,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-gray-12",
@@ -2952,8 +2940,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-gray-tiles",
@@ -2971,8 +2958,7 @@
         "layout-chunky",
         "layout-tiles",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-gray-white",
@@ -2991,8 +2977,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-last-strip-tall",
@@ -3013,8 +2998,7 @@
         "layout-strips",
         "order-le",
         "damage-jpeg-last-strip"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-no-tables",
@@ -3032,8 +3016,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-rgb",
@@ -3051,8 +3034,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-rgb-12",
@@ -3071,8 +3053,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-rgb-planar",
@@ -3090,8 +3071,7 @@
         "layout-planar",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-rgb-planar-tiles",
@@ -3109,8 +3089,7 @@
         "layout-planar",
         "layout-tiles",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-small-frame",
@@ -3131,8 +3110,7 @@
         "layout-strips",
         "order-le",
         "damage-jpeg-small-frame"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-ycbcr-12",
@@ -3151,8 +3129,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-ycbcr-1x1",
@@ -3170,8 +3147,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-ycbcr-2x1",
@@ -3189,8 +3165,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-ycbcr-2x2",
@@ -3208,8 +3183,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-ycbcr-2x2-q50",
@@ -3227,8 +3201,7 @@
         "layout-chunky",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-ycbcr-2x2-tiles",
@@ -3246,8 +3219,7 @@
         "layout-chunky",
         "layout-tiles",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "jpeg-ycbcr-planar",
@@ -3265,8 +3237,7 @@
         "layout-planar",
         "layout-strips",
         "order-le"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "libtiff-32bpp-none",
@@ -3467,8 +3438,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-libtiff"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "libtiff-rgb-3c-16b",
@@ -5145,6 +5115,7 @@
       "input": "cases/refuse-jpeg-components.tif",
       "sha256": "2f955db82b0c2bf47c821b8906b99128745c0e2272971746d6b8d6931a843990",
       "outcome": "refuse",
+      "exception": "MalformedFileException",
       "referenceMessage": "page 0: strip 0: JPEGPreDecode: Improper JPEG component count",
       "groups": [
         "compression-jpeg",
@@ -5161,6 +5132,7 @@
       "input": "cases/refuse-jpeg-precision.tif",
       "sha256": "ad2b0b2479c55c76d37dcd0fbf66c880cd2965fa9cf592e9e3a843f42a05f912",
       "outcome": "refuse",
+      "exception": "MalformedFileException",
       "referenceMessage": "page 0: strip 0: JPEGPreDecode: Improper JPEG data precision",
       "groups": [
         "compression-jpeg",
@@ -5177,6 +5149,7 @@
       "input": "cases/refuse-jpeg-tall-frame.tif",
       "sha256": "46584327ea577cb3b818269f82fbe7bf79d079ab3a19642d7c33b3ff02a138d2",
       "outcome": "refuse",
+      "exception": "MalformedFileException",
       "referenceMessage": "page 0: strip 0: JPEGPreDecode: JPEG strip/tile size exceeds expected dimensions, expected 40x8, got 40x16",
       "groups": [
         "compression-jpeg",
@@ -5977,8 +5950,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-1x1"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-1x2",
@@ -5997,8 +5969,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-1x2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-1x4",
@@ -6017,8 +5988,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-1x4"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-2x1",
@@ -6037,8 +6007,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-2x1"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-2x1-rec709",
@@ -6057,8 +6026,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-2x1"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-2x2",
@@ -6077,8 +6045,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-2x2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-2x2-lzw",
@@ -6097,8 +6064,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-2x2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-2x2-odd",
@@ -6118,8 +6084,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-2x2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-2x2-tiles",
@@ -6138,8 +6103,7 @@
         "layout-tiles",
         "order-le",
         "ycbcr-2x2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-2x4",
@@ -6158,8 +6122,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-2x4"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-4x1",
@@ -6178,8 +6141,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-4x1"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-4x2",
@@ -6198,8 +6160,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-4x2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-4x2-deflate-be",
@@ -6218,8 +6179,7 @@
         "layout-strips",
         "order-be",
         "ycbcr-4x2"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-4x4",
@@ -6238,8 +6198,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-4x4"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "ycbcr-planar",
@@ -6258,8 +6217,7 @@
         "layout-strips",
         "order-le",
         "ycbcr-1x1"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     }
   ]
 }

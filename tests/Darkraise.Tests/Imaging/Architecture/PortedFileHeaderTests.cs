@@ -58,6 +58,7 @@ public sealed class PortedFileHeaderTests
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
         ("IO/Compression/CcittFaxTables.cs", Libtiff + " (tools/mkg3states.c", "libtiff 4.7.1"),
         ("IO/Compression/CcittFaxDecoder.cs", Libtiff + " (libtiff/tif_fax3.c", "libtiff 4.7.1"),
+        ("Imaging/Codecs/Tiff/TiffYCbCr.cs", Libtiff + " (libtiff/tif_color.c", "libtiff 4.7.1"),
         ("Imaging/Codecs/Dct/JpegIdct.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Reduced.cs", LibjpegTurbo + "jidctred.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Vector.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),

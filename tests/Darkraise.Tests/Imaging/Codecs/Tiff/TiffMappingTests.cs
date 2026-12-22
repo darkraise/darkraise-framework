@@ -266,21 +266,115 @@ public sealed class TiffMappingTests
         Assert.Equal(chunky, pixels);
     }
 
+    // With target, through a ConvertingSink to that format, which takes D4's offer of a Lab page.
     internal static (PixelFormat Format, byte[] Pixels) Decode(
         byte[] file,
         DecodeLimits? limits = null,
+        PixelFormat? target = null,
         CancellationToken cancellationToken = default
     )
     {
         using IByteSource source = ByteSource.FromMemory(file);
         using var sink = new BufferSink();
-        new TiffCodec().Decode(source, new DecodeRequest { Limits = limits ?? DecodeLimits.Default }, sink, cancellationToken);
+        IPixelSink into = target is { } format ? new ConvertingSink(sink, format) : sink;
+        new TiffCodec().Decode(source, new DecodeRequest { Limits = limits ?? DecodeLimits.Default }, into, cancellationToken);
         using PixelBuffer buffer = sink.TakeBuffer();
         int rowBytes = buffer.Width * buffer.Format.BytesPerPixel(0);
         var pixels = new byte[rowBytes * buffer.Height];
         for (int y = 0; y < buffer.Height; y++)
             buffer.GetRow(0, y)[..rowBytes].CopyTo(pixels.AsSpan(y * rowBytes));
         return (buffer.Format, pixels);
+    }
+
+    // libtiff's tables with the default coefficients and ReferenceBlackWhite map Y to itself, and neutral chroma (128)
+    // adds nothing. Cr 228 is 100 above it: red gains (91881 x 100 + 32768) >> 16 = 140 and green
+    // (-46802 x 100 + 32768) >> 16 = -71, the fixed-point 1.402 = FIX(2 - 2 x 0.299) and
+    // -0.714 = -FIX(0.299 x 1.402 / 0.587); blue is unchanged, and red clamps at 255.
+    [Fact]
+    public void YCbCr_1x4_units_hold_a_column_of_four_lumas_and_one_chroma_pair()
+    {
+        byte[] units = [10, 20, 30, 40, 128, 128, 100, 110, 120, 130, 128, 228];
+
+        (PixelFormat format, byte[] pixels) = Decode(YCbCrPage(2, 4, 1, 4, units));
+
+        Assert.Equal(PixelFormat.Rgb8, format);
+        Assert.Equal(
+            (byte[])[10, 10, 10, 240, 29, 100, 20, 20, 20, 250, 39, 110, 30, 30, 30, 255, 49, 120, 40, 40, 40, 255, 59, 130],
+            pixels
+        );
+    }
+
+    [Fact]
+    public void YCbCr_2x4_units_hold_four_rows_of_two_lumas_and_one_chroma_pair()
+    {
+        byte[] units = [1, 2, 3, 4, 5, 6, 7, 8, 128, 128, 100, 101, 102, 103, 104, 105, 106, 107, 128, 228];
+
+        (PixelFormat format, byte[] pixels) = Decode(YCbCrPage(4, 4, 2, 4, units));
+
+        Assert.Equal(PixelFormat.Rgb8, format);
+        byte[] expected = new byte[4 * 4 * 3];
+        for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++)
+        {
+            int luma = x < 2 ? 1 + (y * 2) + x : 100 + (y * 2) + (x - 2);
+            byte[] rgb = x < 2 ? [(byte)luma, (byte)luma, (byte)luma] : [(byte)(luma + 140), (byte)(luma - 71), (byte)luma];
+            rgb.CopyTo(expected, ((y * 4) + x) * 3);
+        }
+
+        Assert.Equal(expected, pixels);
+    }
+
+    [Fact]
+    public void CIELab_and_ICCLab_are_delivered_in_ColorTransform_s_encoding()
+    {
+        var lab8 = new PixelFormat(ColorModel.Lab, SampleType.UInt8);
+        var lab16 = new PixelFormat(ColorModel.Lab, SampleType.UInt16);
+
+        // CIELab's a and b are signed: 0, -1 and -128 are delivered as 128, 127 and 0, and 127 as 255.
+        (PixelFormat format, byte[] pixels) = Decode(Page(2, 8, 3, 8, [255, 0x00, 0xFF, 0, 0x80, 0x7F]));
+        Assert.Equal(lab8, format);
+        Assert.Equal((byte[])[255, 128, 127, 0, 0, 255], pixels);
+
+        // ICCLab's 8-bit encoding is the delivered one.
+        (format, pixels) = Decode(Page(2, 8, 3, 9, [255, 0x00, 0xFF, 0, 0x80, 0x7F]));
+        Assert.Equal(lab8, format);
+        Assert.Equal((byte[])[255, 0x00, 0xFF, 0, 0x80, 0x7F], pixels);
+
+        // At 16 bits CIELab's a and b count 1/256: ((s + 32768) x 257 + 128) / 256, clamped.
+        (format, pixels) = Decode(Page(2, 16, 3, 8, Row(16, true, 65535, 0x0000, 0x7FFF, 0, 0x8000, 0xFFFF)));
+        Assert.Equal(lab16, format);
+        Assert.Equal((ushort[])[65535, 32896, 65535, 0, 0, 32895], Wide(pixels));
+
+        // ICCLab's older 16-bit encoding tops out at 0xFF00: (v x 257 + 128) / 256, clamped, for every channel.
+        (format, pixels) = Decode(Page(2, 16, 3, 9, Row(16, true, 0xFF00, 0x8000, 0xFFFF, 0, 0x0100, 0x7F80)));
+        Assert.Equal(lab16, format);
+        Assert.Equal((ushort[])[65535, 32896, 65535, 0, 257, 32768], Wide(pixels));
+    }
+
+    // D50 white and black land on sRGB's white and black; L = 50.2 (stored 128) is Y = (66.196 / 116)^3 = 0.1858,
+    // encoded as 0.4683, which is 119.4 at 8 bits.
+    [Fact]
+    public void A_Lab_page_is_converted_to_sRGB_when_the_sink_takes_the_RGB_offer()
+    {
+        byte[] file = Page(3, 8, 3, 8, [255, 0, 0, 0, 0, 0, 128, 0, 0]);
+
+        (PixelFormat format, byte[] pixels) = Decode(file, target: PixelFormat.Rgb8);
+        Assert.Equal(PixelFormat.Rgb8, format);
+        Assert.Equal((byte[])[255, 255, 255, 0, 0, 0, 119, 119, 119], pixels);
+
+        (format, pixels) = Decode(file, target: PixelFormat.Rgb16);
+        Assert.Equal(PixelFormat.Rgb16, format);
+        Assert.Equal(65535, Wide(pixels)[0]);
+        Assert.Equal(0, Wide(pixels)[3]);
+        Assert.InRange(Wide(pixels)[6], 119 * 257, 120 * 257);
+    }
+
+    // A YCbCr page of one strip of data units.
+    private static byte[] YCbCrPage(int width, int height, int horizontal, int vertical, byte[] units)
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(width, height, 8, 3, 6)).Strip(units).Short(530, horizontal, vertical);
+        return tiff.Build();
     }
 
     // One page of one row.

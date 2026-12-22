@@ -48,14 +48,26 @@ internal sealed class TiffSegmentTable
     private readonly long[] _counts;
     private readonly TiffPage _page;
     private readonly TiffBudget _budget;
+    private readonly DecodeLimits _limits;
+    private readonly long _segmentRowBytes;
     private CcittFaxDecoder? _fax;
+    private byte[]? _jpegTables;
 
-    private TiffSegmentTable(TiffPage page, long[] offsets, long[] counts, TiffBudget budget)
+    private TiffSegmentTable(
+        TiffPage page,
+        long[] offsets,
+        long[] counts,
+        TiffBudget budget,
+        DecodeLimits limits,
+        long segmentRowBytes
+    )
     {
         _page = page;
         _offsets = offsets;
         _counts = counts;
         _budget = budget;
+        _limits = limits;
+        _segmentRowBytes = segmentRowBytes;
     }
 
     // Whether the page's LZW data is the old LSB-first variant: libtiff decides it once a page, from the first two bytes
@@ -65,20 +77,28 @@ internal sealed class TiffSegmentTable
     // The page's first damaged line of CCITT data (D8), as its segment and the fax decoder name it, or null.
     public string? FaxDamage { get; private set; }
 
-    // segmentRowBytes is a stored row of one segment: a strip's or a tile's width of one plane, or of every sample.
+    // The page's first damaged JPEG segment (D9), or null.
+    public string? JpegDamage { get; private set; }
+
+    // segmentRowBytes is a stored row of one segment: a strip's or a tile's width of one plane, or of every sample, or
+    // a row of data units, which holds rowsPerStored rows of pixels. deliveredPixelBytes is the largest pixel the page
+    // may be delivered in.
     public static TiffSegmentTable Read(
         IByteSource source,
         TiffReader reader,
         TiffPage page,
         long segmentRowBytes,
-        TiffBudget budget
+        int rowsPerStored,
+        int deliveredPixelBytes,
+        TiffBudget budget,
+        DecodeLimits limits
     )
     {
-        Charge(page, segmentRowBytes, budget);
+        Charge(page, segmentRowBytes, rowsPerStored, deliveredPixelBytes, budget);
         long[] offsets = AllocationHook.Allocate<long>(page.SegmentCount);
         long[] counts = AllocationHook.Allocate<long>(page.SegmentCount);
         reader.ReadInt64s(page.OffsetsEntry, offsets);
-        long segmentBytes = segmentRowBytes * page.SegmentHeight;
+        long segmentBytes = segmentRowBytes * ((page.SegmentHeight + (long)rowsPerStored - 1) / rowsPerStored);
         if (page.ByteCountsEntry is { } entry)
         {
             reader.ReadInt64s(entry, counts);
@@ -103,10 +123,25 @@ internal sealed class TiffSegmentTable
             );
         }
 
-        return new TiffSegmentTable(page, offsets, counts, budget)
+        var table = new TiffSegmentTable(page, offsets, counts, budget, limits, segmentRowBytes)
         {
             LegacyLzw = page.Compression == 5 && StartsLegacyLzw(source, offsets[0], counts[0], page.ReverseBits),
         };
+        if (page.JpegTables is { } tables)
+        {
+            // libtiff ignores a JPEGTables it cannot read, so the segments must then hold their own tables.
+            try
+            {
+                budget.Read((long)tables.StoredSize, $"TIFF page {page.Index}, JPEGTables");
+                table._jpegTables = reader.ReadBytes(tables);
+            }
+            catch (MalformedFileException)
+            {
+                table._jpegTables = null;
+            }
+        }
+
+        return table;
     }
 
     // cancellationToken is checked before each line of CCITT data (D14).
@@ -127,8 +162,11 @@ internal sealed class TiffSegmentTable
             throw new MalformedFileException($"{name} holds no bytes.");
         }
 
-        _budget.Read(count, name);
-        var input = new TiffSegmentInput(source, offset, count, _page.ReverseBits, name);
+        // A JPEG segment is read whole with the page's tables spliced in front, each time it opens.
+        _budget.Read(count + (_page.Compression == 7 ? _jpegTables?.Length ?? 0 : 0), name);
+
+        // The JPEG codec asks libtiff for no bit reversal: its bytes are read as stored.
+        var input = new TiffSegmentInput(source, offset, count, _page.ReverseBits && _page.Compression != 7, name);
         return _page.Compression switch
         {
             1 => new TiffSegmentDecoder.Raw(input, name),
@@ -136,19 +174,89 @@ internal sealed class TiffSegmentTable
             5 => new TiffSegmentDecoder.Lzw(input, LegacyLzw, name),
             8 or 32946 => new TiffSegmentDecoder.Deflate(input, name),
             2 or 3 or 4 => OpenFax(input, count, name, cancellationToken),
+            7 => OpenJpeg(input, count, segment, name, cancellationToken),
             _ => throw new UnreachableException($"Compression {_page.Compression} has no row decoder."),
         };
     }
 
     internal void NoteFaxDamage(string what) => FaxDamage ??= what;
 
-    // A CCITT segment's bytes are read whole (D8) into the page's one fax decoder, which carries from one segment to the
-    // next what libtiff carries across a directory's strips.
-    private TiffSegmentDecoder.Fax OpenFax(TiffSegmentInput input, long count, string name, CancellationToken cancellationToken)
+    // D9 and D14: a segment's samples are decoded whole, at most the larger of MaxPixels and 1,048,576 pixels, into
+    // rows the segment decoder hands out one at a time. A strip holds its own rows, the page's last one as few as are
+    // left; a tile holds every row of the tile.
+    private TiffSegmentDecoder.Jpeg OpenJpeg(
+        TiffSegmentInput input,
+        long count,
+        long segment,
+        string name,
+        CancellationToken cancellationToken
+    )
+    {
+        int width = _page.SegmentWidth;
+        long strip = segment % _page.SegmentsDown;
+        int height = _page.Tiled
+            ? _page.SegmentHeight
+            : (int)Math.Min(_page.SegmentHeight, _page.Height - (strip * _page.SegmentHeight));
+        long pixels = (long)width * _page.SegmentHeight;
+        long cap = Math.Max(_limits.MaxPixels, 1L << 20);
+        if (pixels > cap)
+        {
+            input.Dispose();
+            throw new ImageLimitExceededException(
+                $"{name} holds {width}x{_page.SegmentHeight} pixels of JPEG data; a JPEG strip or tile is limited to {cap} pixels."
+            );
+        }
+
+        if (_segmentRowBytes * height > Array.MaxLength)
+        {
+            input.Dispose();
+            throw new ImageLimitExceededException(
+                $"{name} decodes to {_segmentRowBytes * height} bytes of samples, more than an array holds."
+            );
+        }
+
+        byte[] data = ReadWhole(input, count, name, "JPEG");
+        byte[] rows = CodecBuffers.Rent((int)(_segmentRowBytes * height));
+        try
+        {
+            string? damage = TiffJpegStream.Decode(
+                data.AsSpan(0, (int)count),
+                _jpegTables,
+                _page,
+                width,
+                height,
+                !_page.Tiled && strip == _page.SegmentsDown - 1,
+                rows,
+                (int)_segmentRowBytes,
+                _limits,
+                name,
+                cancellationToken
+            );
+            if (damage is not null)
+            {
+                JpegDamage ??= damage;
+            }
+        }
+        catch
+        {
+            CodecBuffers.Return(rows);
+            throw;
+        }
+        finally
+        {
+            CodecBuffers.Return(data);
+        }
+
+        return new TiffSegmentDecoder.Jpeg(rows, (int)_segmentRowBytes, name);
+    }
+
+    // A segment's bytes, whole, in a rented buffer.
+    private static byte[] ReadWhole(TiffSegmentInput input, long count, string name, string kind)
     {
         if (count > Array.MaxLength)
         {
-            throw new ImageLimitExceededException($"{name} holds {count} bytes of CCITT data, more than an array holds.");
+            input.Dispose();
+            throw new ImageLimitExceededException($"{name} holds {count} bytes of {kind} data, more than an array holds.");
         }
 
         byte[] data = CodecBuffers.Rent((int)count);
@@ -169,6 +277,14 @@ internal sealed class TiffSegmentTable
             input.Dispose();
         }
 
+        return data;
+    }
+
+    // A CCITT segment's bytes are read whole (D8) into the page's one fax decoder, which carries from one segment to the
+    // next what libtiff carries across a directory's strips.
+    private TiffSegmentDecoder.Fax OpenFax(TiffSegmentInput input, long count, string name, CancellationToken cancellationToken)
+    {
+        byte[] data = ReadWhole(input, count, name, "CCITT");
         ReadOnlyMemory<byte> bytes = data.AsMemory(0, (int)count);
         if (_fax is null)
         {
@@ -191,14 +307,15 @@ internal sealed class TiffSegmentTable
 
     // D14: the page's bytes and 16 bytes for each segment's offset and count, before either is allocated. A page's bytes
     // are the larger of what it delivers and what its segments decompress to: a page can store many samples it does not
-    // deliver, and every stored byte is decompressed. Strips decompress the page's rows; tiles every row of every tile.
-    private static void Charge(TiffPage page, long segmentRowBytes, TiffBudget budget)
+    // deliver, and every stored byte is decompressed. Strips decompress the page's rows; tiles every row of every tile;
+    // a row of data units counts once for the rows of pixels it holds.
+    private static void Charge(TiffPage page, long segmentRowBytes, int rowsPerStored, int deliveredPixelBytes, TiffBudget budget)
     {
         long rows = page.Tiled
-            ? (long)page.SegmentHeight * page.SegmentCount
-            : (long)page.Height * (page.SegmentCount / page.SegmentsDown);
+            ? ((page.SegmentHeight + (long)rowsPerStored - 1) / rowsPerStored) * page.SegmentCount
+            : ((page.Height + (long)rowsPerStored - 1) / rowsPerStored) * (page.SegmentCount / page.SegmentsDown);
         Int128 stored = (Int128)segmentRowBytes * rows;
-        Int128 delivered = (Int128)page.Width * page.Height * page.Format.BytesPerPixel(0);
+        Int128 delivered = (Int128)page.Width * page.Height * deliveredPixelBytes;
         Int128 arrays = (Int128)page.SegmentCount * 16;
         budget.Decompress(
             Int128.Max(stored, delivered) + arrays,
@@ -596,6 +713,20 @@ internal abstract class TiffSegmentDecoder : IDisposable
     // decoder reads FillOrder 2's lowest bit first, which the input's reversal of them gives too. A damaged line is
     // completed as libtiff completes it and the rows after a premature end are zero samples (D8); the first damaged
     // line is noted on the table for the page's warning.
+    // A JPEG segment's rows, decoded whole when it opened.
+    internal sealed class Jpeg(byte[] rows, int rowBytes, string name) : TiffSegmentDecoder(name)
+    {
+        private int _row;
+
+        public override void ReadRow(Span<byte> row)
+        {
+            rows.AsSpan(_row * rowBytes, rowBytes).CopyTo(row);
+            _row++;
+        }
+
+        protected override void Release() => CodecBuffers.Return(rows);
+    }
+
     internal sealed class Fax(
         TiffSegmentTable table,
         CcittFaxDecoder decoder,

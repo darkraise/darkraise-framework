@@ -6,10 +6,13 @@ namespace Darkraise.Imaging.Codecs.Tiff;
 
 // D3's mapping of a page's stored rows to its delivered format, with D5's alpha: integers scaled by rounding to
 // nearest, WhiteIsZero inverted on the stored value, signed samples moved by their sign bit, integers above 16 bits
-// and 24-bit floats widened to Float32, palettes looked up by libtiff's rule. A stored row arrives as TiffPredictor
-// leaves it: samples of 16, 24 and 32 bits little-endian, every other depth packed most significant bit first. A
-// planar page's row is one stored row of each plane, back to back. The conversions of floats follow the reference
-// tool's (tools/conformance/tiff_reference.c), bit for bit.
+// and 24-bit floats widened to Float32, palettes looked up by libtiff's rule, YCbCr through libtiff's tables with
+// chroma replicated, and Lab in the encoding ColorTransform reads, or converted to sRGB when the sink took D4's offer.
+// A stored row arrives as TiffPredictor leaves it: samples of 16, 24 and 32 bits little-endian, every other depth
+// packed most significant bit first; a JPEG segment's rows arrive as the JPEG decoder gives them, at 8 or 16 bits. A
+// planar page's row is one stored row of each plane, back to back, and a row of subsampled YCbCr is a row of data
+// units, which holds VerticalSubsampling rows of pixels. The conversions of floats follow the reference tool's
+// (tools/conformance/tiff_reference.c), bit for bit.
 internal sealed class TiffSampleRows
 {
     private readonly Kind _kind;
@@ -26,33 +29,64 @@ internal sealed class TiffSampleRows
     private readonly byte[]? _palette;
     private readonly bool _copy;
     private readonly bool _planar;
+    private readonly int _indexShift;
+    private readonly TiffYCbCr? _ycbcr;
+    private readonly int _unitWidth;
+    private readonly int _unitHeight;
+    private readonly bool _iccLab;
+    private readonly bool _labToSrgb;
 
-    public TiffSampleRows(TiffPage page)
+    // output is the page's format, or for a Lab page the RGB format the sink chose from D4's offer.
+    public TiffSampleRows(TiffPage page, PixelFormat output)
     {
         ArgumentNullException.ThrowIfNull(page);
-        _bits = page.BitsPerSample;
+        _bits = page.StoredBits;
         _samples = page.SamplesPerPixel;
         _planar = page.Planar;
         Planes = _planar ? _samples : 1;
-        SegmentRowBytes = (((long)page.SegmentWidth * (_planar ? 1 : _samples) * _bits) + 7) / 8;
         _invert = page.WhiteIsZero;
         _signFlip = page.SampleFormat == 2 ? 1u << (_bits - 1) : 0;
         _inMax = _bits == 32 ? uint.MaxValue : (1UL << _bits) - 1;
-        _outBytes = page.Format.SampleType switch
+        _outBytes = output.SampleType switch
         {
             SampleType.UInt8 => 1,
             SampleType.Float32 => 4,
             _ => 2,
         };
+        if (page.Units)
+        {
+            _unitWidth = page.HorizontalSubsampling;
+            _unitHeight = page.VerticalSubsampling;
+            RowsPerStored = _unitHeight;
+            SegmentRowBytes = (((long)page.SegmentWidth + _unitWidth - 1) / _unitWidth) * ((_unitWidth * _unitHeight) + 2);
+        }
+        else
+        {
+            RowsPerStored = 1;
+            SegmentRowBytes = (((long)page.SegmentWidth * (_planar ? 1 : _samples) * _bits) + 7) / 8;
+        }
+
         switch (page.Model)
         {
             case TiffModel.Palette:
                 _kind = Kind.Palette;
                 _channels = [0];
-                _palette = Palette(page.ColorMap!, _bits);
+                _palette = Palette(page.ColorMap!, page.BitsPerSample);
+                _indexShift = _bits - page.BitsPerSample;
                 break;
             case TiffModel.Cmyk:
                 _channels = [0, 1, 2, 3];
+                break;
+            case TiffModel.YCbCr when page.YCbCr is { } tables:
+                _kind = page.Units ? Kind.Units : Kind.YCbCr;
+                _ycbcr = tables;
+                _channels = [0, 1, 2];
+                break;
+            case TiffModel.Lab:
+                _kind = Kind.Lab;
+                _channels = [0, 1, 2];
+                _iccLab = page.Photometric == 9;
+                _labToSrgb = output.ColorModel == ColorModel.Rgb;
                 break;
             default:
                 _colours = page.Colours;
@@ -63,7 +97,7 @@ internal sealed class TiffSampleRows
                 break;
         }
 
-        if (page.Model != TiffModel.Palette)
+        if (_kind is not (Kind.Palette or Kind.YCbCr or Kind.Units or Kind.Lab))
         {
             _kind =
                 page.SampleFormat == 3
@@ -115,6 +149,9 @@ internal sealed class TiffSampleRows
         Float24,
         Float32,
         Palette,
+        YCbCr,
+        Units,
+        Lab,
     }
 
     // A stored row of one segment, a strip's or a tile's width, of one plane on a planar page, padded to a whole byte
@@ -124,8 +161,12 @@ internal sealed class TiffSampleRows
     // The stored rows a row of pixels takes: one a plane.
     public int Planes { get; }
 
-    // Converts the first width pixels of one segment's stored row (each plane's, on a planar page).
-    public void Convert(ReadOnlySpan<byte> stored, Span<byte> output, int width)
+    // The rows of pixels one stored row holds: the vertical subsampling for data units, else 1.
+    public int RowsPerStored { get; }
+
+    // Converts the first width pixels of one segment's stored row (each plane's, on a planar page); subRow is the row of
+    // pixels within a row of data units.
+    public void Convert(ReadOnlySpan<byte> stored, Span<byte> output, int width, int subRow = 0)
     {
         if (_copy)
         {
@@ -133,14 +174,29 @@ internal sealed class TiffSampleRows
             return;
         }
 
-        if (_kind == Kind.Palette)
+        switch (_kind)
         {
-            for (int x = 0; x < width; x++)
-            {
-                _palette.AsSpan((int)SampleOf(stored, x, 0) * 3, 3).CopyTo(output[(x * 3)..]);
-            }
+            case Kind.Palette:
+                ConvertPalette(stored, output, width);
+                return;
+            case Kind.YCbCr:
+                for (int x = 0; x < width; x++)
+                {
+                    _ycbcr!.ToRgb(
+                        (int)SampleOf(stored, x, 0),
+                        (int)SampleOf(stored, x, 1),
+                        (int)SampleOf(stored, x, 2),
+                        output.Slice(x * 3, 3)
+                    );
+                }
 
-            return;
+                return;
+            case Kind.Units:
+                ConvertUnits(stored, output, width, subRow);
+                return;
+            case Kind.Lab:
+                ConvertLab(stored, output, width);
+                return;
         }
 
         int o = 0;
@@ -199,6 +255,94 @@ internal sealed class TiffSampleRows
                 }
 
                 o += _outBytes;
+            }
+        }
+    }
+
+    // A 12-bit JPEG page's indices arrive widened to 16 bits, so their low bits are dropped; a 16-bit page delivers each
+    // byte of the map widened as the reference tool widens it.
+    private void ConvertPalette(ReadOnlySpan<byte> stored, Span<byte> output, int width)
+    {
+        for (int x = 0; x < width; x++)
+        {
+            ReadOnlySpan<byte> rgb = _palette.AsSpan((int)(SampleOf(stored, x, 0) >> _indexShift) * 3, 3);
+            if (_outBytes == 1)
+            {
+                rgb.CopyTo(output[(x * 3)..]);
+                continue;
+            }
+
+            for (int c = 0; c < 3; c++)
+            {
+                ushort wide = (ushort)(rgb[c] * 257);
+                MemoryMarshal.Write(output[(((x * 3) + c) * 2)..], in wide);
+            }
+        }
+    }
+
+    // A unit holds its pixels' luma, row by row, then one Cb and one Cr for all of them.
+    private void ConvertUnits(ReadOnlySpan<byte> stored, Span<byte> output, int width, int subRow)
+    {
+        int lumas = _unitWidth * _unitHeight;
+        int unitBytes = lumas + 2;
+        for (int x = 0; x < width; x++)
+        {
+            ReadOnlySpan<byte> unit = stored.Slice(x / _unitWidth * unitBytes, unitBytes);
+            _ycbcr!.ToRgb(unit[(subRow * _unitWidth) + (x % _unitWidth)], unit[lumas], unit[lumas + 1], output.Slice(x * 3, 3));
+        }
+    }
+
+    // Lab's SampleFormat is not read (it is integer at 8 and 16 bits), so its samples are never sign-flipped here.
+    private void ConvertLab(ReadOnlySpan<byte> stored, Span<byte> output, int width)
+    {
+        Span<double> lab = stackalloc double[3];
+        Span<double> rgb = stackalloc double[3];
+        for (int x = 0; x < width; x++)
+        {
+            for (int c = 0; c < 3; c++)
+            {
+                uint v = SampleOf(stored, x, c);
+                if (_bits == 8)
+                {
+                    byte delivered = TiffLab.Eight(v, c, _iccLab);
+                    if (!_labToSrgb)
+                    {
+                        output[(x * 3) + c] = delivered;
+                        continue;
+                    }
+
+                    lab[c] = c == 0 ? delivered * 100.0 / 255.0 : delivered - 128.0;
+                }
+                else
+                {
+                    ushort delivered = TiffLab.Sixteen(v, c, _iccLab);
+                    if (!_labToSrgb)
+                    {
+                        MemoryMarshal.Write(output[(((x * 3) + c) * 2)..], in delivered);
+                        continue;
+                    }
+
+                    lab[c] = c == 0 ? delivered * 100.0 / 65535.0 : (delivered / 257.0) - 128.0;
+                }
+            }
+
+            if (!_labToSrgb)
+            {
+                continue;
+            }
+
+            TiffLab.ToSrgb(lab[0], lab[1], lab[2], rgb);
+            for (int c = 0; c < 3; c++)
+            {
+                if (_outBytes == 1)
+                {
+                    output[(x * 3) + c] = (byte)Math.Round(rgb[c] * 255.0);
+                }
+                else
+                {
+                    ushort wide = (ushort)Math.Round(rgb[c] * 65535.0);
+                    MemoryMarshal.Write(output[(((x * 3) + c) * 2)..], in wide);
+                }
             }
         }
     }

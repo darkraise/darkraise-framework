@@ -87,8 +87,17 @@ internal sealed class TiffPage
     // Chunky YCbCr in JPEG, read as RGB through the JPEG decoder (D3).
     public required bool JpegRgb { get; init; }
 
-    // Chunky subsampled YCbCr, stored as data units.
+    // Chunky subsampled YCbCr, stored as data units: a unit row holds the samples of VerticalSubsampling pixel rows.
     public required bool Units { get; init; }
+
+    // The bits of a sample as the segment decoders deliver it: JPEG's 12-bit samples widened to 16, else BitsPerSample.
+    public required int StoredBits { get; init; }
+
+    // libtiff's YCbCr conversion tables, for a YCbCr page not read as RGB through the JPEG decoder.
+    public required TiffYCbCr? YCbCr { get; init; }
+
+    // A JPEG page's JPEGTables (347), when it has a usable one.
+    public required TiffEntry? JpegTables { get; init; }
 
     public required int Orientation { get; init; }
 
@@ -311,6 +320,10 @@ internal sealed class TiffPage
                     }
 
                     units = true;
+                    if (predictor != 1)
+                    {
+                        throw tags.Unsupported($"Predictor {predictor} is not supported with subsampled YCbCr");
+                    }
                 }
 
                 break;
@@ -408,6 +421,29 @@ internal sealed class TiffPage
             throw tags.Malformed(tiled ? "TileByteCounts is missing" : "StripByteCounts is missing");
         }
 
+        // A data unit never spans two strips or tiles: every strip but the last, and every tile, holds whole units.
+        if (units && (tiled ? segmentWidth % hsub != 0 || segmentHeight % vsub != 0 : down > 1 && segmentHeight % vsub != 0))
+        {
+            throw tags.Malformed(
+                tiled
+                    ? $"the tiles of {segmentWidth}x{segmentHeight} pixels are not whole {hsub}x{vsub} data units"
+                    : $"RowsPerStrip {segmentHeight} is not a multiple of the vertical subsampling {vsub}"
+            );
+        }
+
+        TiffYCbCr? ycbcr = null;
+        if (model == TiffModel.YCbCr && !jpegRgb)
+        {
+            float[] luma = tags.Floats(TiffTags.YCbCrCoefficients, 3) ?? [0.299f, 0.587f, 0.114f];
+            float[] reference = tags.Floats(TiffTags.ReferenceBlackWhite, 6) ?? [0f, 255f, 128f, 255f, 128f, 255f];
+            if (TiffYCbCr.Validate(luma, reference) is { } fault)
+            {
+                throw tags.Malformed(fault);
+            }
+
+            ycbcr = new TiffYCbCr(luma, reference);
+        }
+
         return new TiffPage
         {
             Index = index,
@@ -439,6 +475,9 @@ internal sealed class TiffPage
             VerticalSubsampling = vsub,
             JpegRgb = jpegRgb,
             Units = units,
+            StoredBits = compression == 7 ? (bps == 12 ? 16 : 8) : bps,
+            YCbCr = ycbcr,
+            JpegTables = compression == 7 ? tags.JpegTables() : null,
             Orientation = orientation,
             Format = format,
             ColorMap = model == TiffModel.Palette ? colorMap : null,
@@ -703,6 +742,57 @@ internal sealed class TiffPage
                 return null;
             }
         }
+
+        // A tag of exactly count numbers, read as TIFFFetchNormalTag reads a TIFF_SETGET_C0_FLOAT tag: any numeric type,
+        // converted as TIFFReadDirEntryFloatArray converts it (a rational with denominator 0 is 0, an SRATIONAL's
+        // denominator unsigned); null, as libtiff ignores the tag, for another count or type or an unreadable value.
+        public float[]? Floats(ushort tag, int count)
+        {
+            if (directory.Find(tag) is not { } entry || entry.Count != (ulong)count)
+            {
+                return null;
+            }
+
+            var values = new float[count];
+            try
+            {
+                if (entry.Type is 5 or 10)
+                {
+                    Span<(long Numerator, long Denominator)> pairs = stackalloc (long, long)[count];
+                    reader.ReadRationals(entry, pairs);
+                    for (int i = 0; i < count; i++)
+                    {
+                        uint denominator = (uint)pairs[i].Denominator;
+                        float numerator = entry.Type == 5 ? (uint)pairs[i].Numerator : (int)pairs[i].Numerator;
+                        values[i] = denominator == 0 ? 0f : numerator / (float)denominator;
+                    }
+                }
+                else if (IsInteger(entry.Type) || entry.Type is 11 or 12)
+                {
+                    Span<double> numbers = stackalloc double[count];
+                    reader.ReadDoubles(entry, numbers);
+                    for (int i = 0; i < count; i++)
+                    {
+                        values[i] = (float)numbers[i];
+                    }
+                }
+                else
+                {
+                    return null;
+                }
+            }
+            catch (MalformedFileException)
+            {
+                return null;
+            }
+
+            return values;
+        }
+
+        // JPEGTables as the JPEG codec keeps it: bytes, never empty. A tag of a wider type is set aside, where libtiff
+        // would narrow values that fit a byte.
+        public TiffEntry? JpegTables() =>
+            directory.Find(TiffTags.JpegTables) is { Count: > 0, Type: 1 or 2 or 6 or 7 } entry ? entry : null;
 
         public TiffEntry? LastOf(ushort first, ushort second)
         {

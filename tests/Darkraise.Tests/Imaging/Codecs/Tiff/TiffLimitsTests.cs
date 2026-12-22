@@ -263,7 +263,9 @@ public sealed class TiffLimitsTests
         };
         try
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => TiffMappingTests.Decode(file, null, cancellation.Token));
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                TiffMappingTests.Decode(file, cancellationToken: cancellation.Token)
+            );
         }
         finally
         {
@@ -337,7 +339,9 @@ public sealed class TiffLimitsTests
         };
         try
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => TiffMappingTests.Decode(file, null, cancellation.Token));
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                TiffMappingTests.Decode(file, cancellationToken: cancellation.Token)
+            );
         }
         finally
         {
@@ -375,7 +379,9 @@ public sealed class TiffLimitsTests
         };
         try
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => TiffMappingTests.Decode(file, null, cancellation.Token));
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                TiffMappingTests.Decode(file, cancellationToken: cancellation.Token)
+            );
         }
         finally
         {
@@ -470,5 +476,69 @@ public sealed class TiffLimitsTests
         }
 
         return file;
+    }
+
+    // D9 and D14: a progressive frame allocates its whole image before the sink learns its size, so a JPEG segment's
+    // frame is checked against the segment first. The page's last strip may hold a frame as tall as a whole strip,
+    // and no taller.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_JPEG_segment_claiming_a_huge_progressive_frame_is_refused_before_allocating(bool tile)
+    {
+        // SOI, a progressive SOF2 of 16000x16000 gray pixels, an SOS, a little data and EOI.
+        byte[] stream =
+        [
+            0xFF,
+            0xD8,
+            0xFF,
+            0xC2,
+            0x00,
+            0x0B,
+            0x08,
+            0x3E,
+            0x80,
+            0x3E,
+            0x80,
+            0x01,
+            0x01,
+            0x11,
+            0x00,
+            0xFF,
+            0xDA,
+            0x00,
+            0x08,
+            0x01,
+            0x01,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0xFF,
+            0xD9,
+        ];
+        var tiff = new TiffTestFile();
+        TiffTestDirectory page = tiff.Add(tiff.Page(16, tile ? 16 : 4)).Remove(259).Short(259, 7);
+        if (tile)
+            page.Long(322, 16).Long(323, 16).Segments([stream], tiles: true);
+        else
+            page.Strip(stream);
+        byte[] file = tiff.Build();
+
+        long largest = 0;
+        AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
+        try
+        {
+            var refused = Assert.Throws<MalformedFileException>(() => TiffMappingTests.Decode(file));
+            Assert.Contains("16000x16000", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.True(largest < 1 << 20, $"{largest} bytes were asked for before the refusal.");
     }
 }

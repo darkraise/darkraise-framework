@@ -135,8 +135,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-fax2d",
@@ -301,8 +300,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-quad-lzw",
@@ -372,8 +370,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-zackthecat",

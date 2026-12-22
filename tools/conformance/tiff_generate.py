@@ -938,12 +938,11 @@ def read_pam(path):
 
 
 def refusal_exception(groups):
-    """The portable codec's exception for a refusal: data that does not decode is malformed (D10), every other refusal
-    names a feature the codec does not read (D15). A damaged JPEG segment names none yet: the codec still refuses JPEG
-    compression itself."""
-    if "refuse-jpeg-malformed" in groups:
-        return None
-    return "MalformedFileException" if "refuse-cut-segment" in groups else "UnsupportedFormatException"
+    """The portable codec's exception for a refusal: data that does not decode is malformed (D10), and so is a JPEG
+    segment whose frame does not fit its page (D9); every other refusal names a feature the codec does not read
+    (D15)."""
+    malformed = "refuse-cut-segment" in groups or "refuse-jpeg-malformed" in groups
+    return "MalformedFileException" if malformed else "UnsupportedFormatException"
 
 
 def rows_for(case_id, input_path, result, tree, extension, groups, warnings=None):

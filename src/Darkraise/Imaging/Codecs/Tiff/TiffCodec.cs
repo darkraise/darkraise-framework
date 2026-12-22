@@ -24,6 +24,8 @@ public sealed class TiffCodec : IImageCodec
 
     internal const string FaxDamagedCode = "tiff.fax-damaged";
 
+    internal const string JpegDamagedCode = "tiff.jpeg-damaged";
+
     // A band holds at most this many rows and aims at this many bytes: the token is checked once a band, and a strip
     // page's sink written once a band. A tile's band counts its stored bytes, since rows below the image are decoded too.
     private const int BandRows = 256;
@@ -83,18 +85,25 @@ public sealed class TiffCodec : IImageCodec
     /// <summary>
     /// Decodes one page into <paramref name="sink"/> in the format <see cref="Identify"/> names for it, in bands of rows:
     /// strips and tiles, chunky and planar, in no compression, PackBits, LZW (both variants) or Deflate, with or without
-    /// a predictor, or in CCITT RLE, Group 3 (one- and two-dimensional) or Group 4, at every bit depth and sample format
-    /// of gray, RGB, palette and CMYK pages. An integer sample is scaled to the delivered depth by rounding to nearest,
-    /// one of more than 16 bits becomes a 0-to-1 float, a signed one is read as unsigned after its sign bit is flipped,
-    /// WhiteIsZero is inverted, and a float is delivered as stored. Of the extra samples only the first alpha one of a gray or RGB page is kept. The header carries the page's
-    /// own size, format, orientation and ICC profile, and as its extent the page's intersection with the region; the
-    /// target size is not used.
+    /// a predictor, in CCITT RLE, Group 3 (one- and two-dimensional) or Group 4, or in JPEG, at every bit depth and
+    /// sample format of gray, RGB, palette, CMYK, YCbCr and Lab pages. An integer sample is scaled to the delivered depth
+    /// by rounding to nearest, one of more than 16 bits becomes a 0-to-1 float, a signed one is read as unsigned after
+    /// its sign bit is flipped, WhiteIsZero is inverted, and a float is delivered as stored. Of the extra samples only the
+    /// first alpha one of a gray or RGB page is kept. YCbCr is converted to 8-bit RGB with libtiff's tables, the page's
+    /// coefficients and reference black and white, chroma replicated; chunky YCbCr in JPEG is converted by the JPEG
+    /// decoder. Lab is delivered in the encoding the colour module reads (8-bit L over 0 to 255 with a and b offset by
+    /// 128, 16-bit L over 0 to 65535 with a and b offset by 32768 in units of 1/257), and to a sink that chooses a
+    /// format it is also offered as RGB of either depth, converted from D50 Lab to sRGB, without the page's ICC profile.
+    /// The header carries the page's own size, format, orientation and ICC profile, and as its extent the page's
+    /// intersection with the region; the target size is not used.
     /// </summary>
     /// <remarks>
     /// A strip or tile that ends before its last row, lies past the end of the file or does not decompress fails the
     /// decode; the rows delivered before it stay delivered. CCITT data recovers as libtiff recovers it: a damaged line is
-    /// completed and decoding goes on, and the lines after a premature end are zero samples. JPEG compression, YCbCr and
-    /// Lab pages are refused with <see cref="UnsupportedFormatException"/>.
+    /// completed and decoding goes on, and the lines after a premature end are zero samples. JPEG data recovers as the
+    /// JPEG decoder recovers it, a frame smaller than its strip or tile leaves zero samples, and the last strip's frame
+    /// may be as tall as a whole strip and is cropped; a frame larger than its strip or tile, or with another component
+    /// count or precision than the page, fails the decode.
     /// </remarks>
     /// <param name="source">The encoded file.</param>
     /// <param name="request">The page, the region in that page's coordinates, and the limits.</param>
@@ -105,15 +114,17 @@ public sealed class TiffCodec : IImageCodec
     /// </param>
     /// <returns>
     /// What <see cref="Identify"/> returns, with the warnings <c>tiff.directory-damaged</c> when the chain ends early
-    /// at a damaged directory, <c>tiff.metadata-ignored</c> when page 0's metadata was left out, and
-    /// <c>tiff.fax-damaged</c> once for each page whose CCITT data is damaged.
+    /// at a damaged directory, <c>tiff.metadata-ignored</c> when page 0's metadata was left out, <c>tiff.fax-damaged</c>
+    /// once for each page whose CCITT data is damaged, and <c>tiff.jpeg-damaged</c> once for each page with a damaged
+    /// JPEG segment or a frame that does not fill its segment.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the page.</exception>
     /// <exception cref="MalformedFileException">The page's tags are inconsistent, or a strip or tile is cut, out of the file or corrupt.</exception>
     /// <exception cref="UnsupportedFormatException">The page uses a feature the codec does not read; the message names it.</exception>
     /// <exception cref="ImageLimitExceededException">
     /// The page passes an image limit, its pixels and segment table pass <see cref="DecodeLimits.MaxDecompressedBytes"/>,
-    /// or the bytes read pass <see cref="DecodeLimits.MaxInputBytes"/>.
+    /// the bytes read pass <see cref="DecodeLimits.MaxInputBytes"/>, or a JPEG strip or tile holds more pixels than the
+    /// larger of <see cref="DecodeLimits.MaxPixels"/> and 1,048,576.
     /// </exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
@@ -226,7 +237,6 @@ public sealed class TiffCodec : IImageCodec
                 page = TiffPage.Read(chain.Reader, chain.Reader.ReadIfd(chain.Pages[index]), index, limits, budget);
             }
 
-            RefuseUnread(page);
             var whole = new RectI(0, 0, page.Width, page.Height);
             RectI extent = request.Region is { } region ? RectI.Intersect(region, whole) : whole;
             if (extent.IsEmpty)
@@ -237,7 +247,7 @@ public sealed class TiffCodec : IImageCodec
                 );
             }
 
-            var raster = new PageRaster(source, chain.Reader, page, budget);
+            var raster = new PageRaster(source, chain.Reader, page, budget, limits);
             byte[]? icc =
                 index == 0
                     ? info.IccProfile
@@ -248,14 +258,35 @@ public sealed class TiffCodec : IImageCodec
                 break;
             }
 
-            var header = new ImageHeader(new SizeI(page.Width, page.Height), page.Format, page.Orientation, icc, whole);
-            raster.Decode(header, extent == whole ? pixels : new CroppingSink(pixels, extent), cancellationToken);
+            IPixelSink target = extent == whole ? pixels : new CroppingSink(pixels, extent);
+            PixelFormat format = page.Format;
+            IReadOnlyList<PixelFormat> offers = PageRaster.Offers(page);
+            if (offers.Count > 1 && target is IFormatChoosingSink chooser)
+            {
+                PixelFormat chosen = chooser.ChooseFormat(page.Format, offers);
+                format = offers.Contains(chosen) ? chosen : page.Format;
+            }
+
+            // Lab converted to sRGB (D4) is no longer described by the page's profile.
+            byte[]? profile = format == page.Format ? icc : null;
+            var header = new ImageHeader(new SizeI(page.Width, page.Height), format, page.Orientation, profile, whole);
+            raster.Decode(header, target, cancellationToken);
             if (raster.FaxDamage is { } damage)
             {
                 pageWarnings.Add(
                     new DecodeWarning(
                         FaxDamagedCode,
                         $"{damage}; the page's damaged lines are completed as libtiff completes them, and the lines after a premature end are zero samples"
+                    )
+                );
+            }
+
+            if (raster.JpegDamage is { } jpegDamage)
+            {
+                pageWarnings.Add(
+                    new DecodeWarning(
+                        JpegDamagedCode,
+                        $"{jpegDamage}; the page's samples there are what the JPEG decoder recovered, or zero where it gave none"
                     )
                 );
             }
@@ -280,20 +311,6 @@ public sealed class TiffCodec : IImageCodec
         {
             Warnings = warnings,
         };
-    }
-
-    // What the decoder does not read is refused as a feature, as the tags D15 names are.
-    private static void RefuseUnread(TiffPage page)
-    {
-        string? what =
-            page.Compression == 7 ? "JPEG compression"
-            : page.Model == TiffModel.YCbCr ? "YCbCr pages"
-            : page.Model == TiffModel.Lab ? "CIELab pages"
-            : null;
-        if (what is not null)
-        {
-            throw new UnsupportedFormatException($"TIFF page {page.Index}: decoding {what} is not supported.");
-        }
     }
 
     // Decode delivers only the page the request names, the one page Deliver begins.
@@ -341,28 +358,34 @@ public sealed class TiffCodec : IImageCodec
         private readonly IByteSource _source;
         private readonly TiffPage _page;
         private readonly bool _littleEndian;
-        private readonly TiffSampleRows _mapping;
         private readonly TiffSegmentTable _segments;
         private readonly int _storedBytes;
-        private readonly int _pixelBytes;
-        private readonly int _stride;
-        private readonly int _bandRows;
         private readonly int _tileBandRows;
+        private TiffSampleRows _mapping;
+        private int _pixelBytes;
+        private int _stride;
+        private int _bandRows;
 
-        public PageRaster(IByteSource source, TiffReader reader, TiffPage page, TiffBudget budget)
+        public PageRaster(IByteSource source, TiffReader reader, TiffPage page, TiffBudget budget, DecodeLimits limits)
         {
             _source = source;
             _page = page;
             _littleEndian = reader.LittleEndian;
-            _mapping = new TiffSampleRows(page);
-            _segments = TiffSegmentTable.Read(source, reader, page, _mapping.SegmentRowBytes, budget);
+            _mapping = new TiffSampleRows(page, page.Format);
+            int pixelBytes = Offers(page).Max(format => format.BytesPerPixel(0));
+            _segments = TiffSegmentTable.Read(
+                source,
+                reader,
+                page,
+                _mapping.SegmentRowBytes,
+                _mapping.RowsPerStored,
+                pixelBytes,
+                budget,
+                limits
+            );
             long stored = _mapping.SegmentRowBytes * _mapping.Planes;
-            _pixelBytes = page.Format.BytesPerPixel(0);
-            long stride = (long)page.Width * _pixelBytes;
-            long bandRows = page.Tiled
-                ? Math.Min(page.SegmentHeight, page.Height)
-                : Math.Clamp(BandBytes / stride, 1, Math.Min(BandRows, page.Height));
-            long largest = Math.Max(stored, stride * bandRows);
+            long stride = (long)page.Width * pixelBytes;
+            long largest = Math.Max(stored, stride * BandRowsFor(stride));
             if (largest > Array.MaxLength)
             {
                 throw new ImageLimitExceededException(
@@ -371,15 +394,36 @@ public sealed class TiffCodec : IImageCodec
             }
 
             _storedBytes = (int)stored;
-            _stride = (int)stride;
-            _bandRows = (int)bandRows;
             _tileBandRows = (int)Math.Clamp(BandBytes / stored, 1, BandRows);
         }
 
         public string? FaxDamage => _segments.FaxDamage;
 
+        public string? JpegDamage => _segments.JpegDamage;
+
+        // D4: a Lab page is also offered as RGB of its own depth and then of the other, converted to sRGB in the codec.
+        public static IReadOnlyList<PixelFormat> Offers(TiffPage page)
+        {
+            if (page.Model != TiffModel.Lab)
+            {
+                return [page.Format];
+            }
+
+            bool eight = page.Format.SampleType == SampleType.UInt8;
+            return [page.Format, eight ? PixelFormat.Rgb8 : PixelFormat.Rgb16, eight ? PixelFormat.Rgb16 : PixelFormat.Rgb8];
+        }
+
+        // header.Format is the page's format or one of its offers.
         public void Decode(ImageHeader header, IPixelSink sink, CancellationToken cancellationToken)
         {
+            if (header.Format != _page.Format)
+            {
+                _mapping = new TiffSampleRows(_page, header.Format);
+            }
+
+            _pixelBytes = header.Format.BytesPerPixel(0);
+            _stride = _page.Width * _pixelBytes;
+            _bandRows = (int)BandRowsFor(_stride);
             sink.Begin(header);
             byte[] stored = CodecBuffers.Rent(_storedBytes);
             byte[] scratch = _page.Predictor == 3 ? CodecBuffers.Rent((int)_mapping.SegmentRowBytes) : [];
@@ -407,6 +451,11 @@ public sealed class TiffCodec : IImageCodec
             }
         }
 
+        private long BandRowsFor(long stride) =>
+            _page.Tiled
+                ? Math.Min(_page.SegmentHeight, _page.Height)
+                : Math.Clamp(BandBytes / stride, 1, Math.Min(BandRows, _page.Height));
+
         private void DecodeStrips(
             IPixelSink sink,
             byte[] stored,
@@ -431,8 +480,13 @@ public sealed class TiffCodec : IImageCodec
                             TiffCheckpoints.Check(TiffCheckpoint.Band, y, cancellationToken);
                         }
 
-                        ReadRow(decoders, stored, scratch);
-                        _mapping.Convert(stored, band.AsSpan(filled * _stride, _stride), _page.Width);
+                        int unitRow = r % _mapping.RowsPerStored;
+                        if (unitRow == 0)
+                        {
+                            ReadRow(decoders, stored, scratch);
+                        }
+
+                        _mapping.Convert(stored, band.AsSpan(filled * _stride, _stride), _page.Width, unitRow);
                         filled++;
                         y++;
                         if (filled == _bandRows)
@@ -480,14 +534,28 @@ public sealed class TiffCodec : IImageCodec
                                 TiffCheckpoints.Check(TiffCheckpoint.Band, y + r, cancellationToken);
                             }
 
+                            int unitRow = r % _mapping.RowsPerStored;
                             if (r >= rows)
                             {
-                                Skip(decoders, stored);
+                                if (unitRow == 0)
+                                {
+                                    Skip(decoders, stored);
+                                }
+
                                 continue;
                             }
 
-                            ReadRow(decoders, stored, scratch);
-                            _mapping.Convert(stored, band.AsSpan((r * _stride) + (x * _pixelBytes), width * _pixelBytes), width);
+                            if (unitRow == 0)
+                            {
+                                ReadRow(decoders, stored, scratch);
+                            }
+
+                            _mapping.Convert(
+                                stored,
+                                band.AsSpan((r * _stride) + (x * _pixelBytes), width * _pixelBytes),
+                                width,
+                                unitRow
+                            );
                         }
 
                         Finish(decoders);
