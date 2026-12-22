@@ -223,7 +223,7 @@ public sealed class ImageItem : DisplayItem
     /// </summary>
     public bool IsBackground { get; init; }
 
-    /// <summary>The corner radii of <see cref="Clip"/>, for a background.</summary>
+    /// <summary>The corner radii of <see cref="Clip"/>.</summary>
     public BoxRadii ClipRadii { get; init; }
 
     /// <summary>Whether a background's image repeats across <see cref="Clip"/> horizontally.</summary>

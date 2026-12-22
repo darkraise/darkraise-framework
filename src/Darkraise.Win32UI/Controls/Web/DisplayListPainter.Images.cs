@@ -36,8 +36,7 @@ internal sealed partial class DisplayListPainter
             case WebImageState.Shown when images.FrameOf(image) is { } frame && frame.Width > 0 && frame.Height > 0:
                 byte[] pixels = PixelsOf(frame);
                 uint state = context.SaveState();
-                DisplayRect clip = Snap(image.Clip);
-                context.SetClip(clip.X, clip.Y, clip.Width, clip.Height, aliased: false);
+                ClipTo(context, Snap(image.Clip), image.ClipRadii);
                 DisplayRect to = Snap(image.Destination);
                 context.DrawImageData(
                     pixels,

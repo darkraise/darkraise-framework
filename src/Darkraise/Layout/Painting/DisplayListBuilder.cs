@@ -1212,6 +1212,15 @@ internal sealed class DisplayListBuilder
             box.ContentHeight
         );
         HtmlElement? element = box.Element;
+        // Rounded corners clip what a replaced element shows, whatever its overflow (CSS Backgrounds 3 §4.3).
+        BoxRadii corners = style
+            .RadiiOf(box.Width, box.Height)
+            .Shrink(
+                border.Top + padding.Top,
+                border.Right + padding.Right,
+                border.Bottom + padding.Bottom,
+                border.Left + padding.Left
+            );
         switch (box.Replaced)
         {
             case ReplacedKind.Image when element?.GetAttributeValue("src") is { Length: > 0 } source:
@@ -1222,6 +1231,7 @@ internal sealed class DisplayListBuilder
                 _items.Add(
                     new ImageItem(element, source, destination, content, style.Interpolation())
                     {
+                        ClipRadii = corners,
                         AltText = element.GetAttributeValue("alt"),
                         AltFont = altFont.Handle,
                         AltBaseline =
@@ -1232,7 +1242,7 @@ internal sealed class DisplayListBuilder
                 break;
             // An inline svg is drawn by the page's image store from its serialized subtree, over its content box.
             case ReplacedKind.Svg when element is not null:
-                _items.Add(new ImageItem(element, "", content, content, style.Interpolation()));
+                _items.Add(new ImageItem(element, "", content, content, style.Interpolation()) { ClipRadii = corners });
                 break;
             case ReplacedKind.MarkerSymbol:
                 PaintSymbol(box);

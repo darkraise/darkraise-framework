@@ -404,6 +404,22 @@ public sealed class WebViewPainterTests
         Assert.Equal(BitmapInterpolation.NearestNeighbor, images[1].Interpolation);
     }
 
+    [Theory]
+    [InlineData("border-radius:20px", 20, 40)]
+    [InlineData("border-radius:20px;border:4px solid;padding:6px", 10, 40)]
+    [InlineData("border-radius:50%;object-fit:cover", 20, 40)]
+    public void An_images_corners_are_rounded_with_its_box(string style, float radius, float size)
+    {
+        using var page = new Page($"<img id=a src='{RedPixels}' style='display:block;width:40px;height:40px;{style}'>");
+        page.Paint();
+        page.Settle();
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Single(context.Images);
+        RecordingDrawingContext.RecordedRect clip = Assert.Single(context.RoundedClips);
+        Assert.Equal((size, size, radius), (clip.W, clip.H, clip.Radius));
+    }
+
     [Fact]
     public void A_broken_image_draws_its_icon_with_its_alt_text_or_in_a_silver_frame_without_one()
     {
