@@ -108,11 +108,18 @@ public sealed class TiffDecodeTargetTests(ITestOutputHelper output)
         Assert.Null(verdict.ExceptionType);
     }
 
-    // The store's corpus is every conformance/tiff case of at most 4 KiB, unchanged.
+    // Until the target's first campaign the store's corpus is every conformance/tiff case of at most 4 KiB, unchanged; a
+    // campaign's take may replace it with the merge's units, which FuzzReplayTests runs.
     [Fact]
     public void Corpus_is_the_small_conformance_cases()
     {
         string[] names = [.. Directory.EnumerateFiles(StorePath("corpus")).Select(Path.GetFileName).OfType<string>()];
+        if (File.ReadLines(StorePath("campaigns.jsonl")).Any(line => line.Trim().Length > 0))
+        {
+            Assert.Contains(names, name => !name.StartsWith('.'));
+            return;
+        }
+
         var small = new List<string>();
         foreach (string id in CaseIds())
         {

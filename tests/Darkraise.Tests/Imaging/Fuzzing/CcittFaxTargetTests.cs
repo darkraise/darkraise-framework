@@ -12,13 +12,16 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Fuzzing;
 
 // D17's ccitt-fax target. Its seeds are each decoded conformance/tiff fax case's first strip behind the selector of its
-// coding and width, and seeds/fuzz-worst.ccitt; its corpus is the cases' seeds.
+// coding and width, and seeds/fuzz-worst.ccitt; until its first campaign its corpus is the cases' seeds, and a
+// campaign's take may replace that with the merge's units.
 public sealed class CcittFaxTargetTests(ITestOutputHelper output)
 {
     private static FuzzTarget CcittFax => FuzzTargets.Find("ccitt-fax") ?? throw new InvalidOperationException("no ccitt-fax");
 
     private static string StorePath(params string[] parts) =>
         VerificationAssets.Path(Path.Combine(["fuzz", "ccitt-fax", .. parts]));
+
+    private static bool Campaigned => File.ReadLines(StorePath("campaigns.jsonl")).Any(line => line.Trim().Length > 0);
 
     private static FuzzVerdict Evaluate(byte[] input)
     {
@@ -77,7 +80,8 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
 
         byte[] expected = [CcittFaxTarget.Selector(first.Coding, split: false, first.Width), .. first.Data];
         Assert.Equal(expected, File.ReadAllBytes(seed));
-        Assert.Equal(expected, File.ReadAllBytes(StorePath("corpus", id)));
+        if (!Campaigned)
+            Assert.Equal(expected, File.ReadAllBytes(StorePath("corpus", id)));
     }
 
     // The widest line of a two-dimensional coding sizes the decoder's two run arrays at 131,073 entries of 4 bytes each,
