@@ -1283,7 +1283,7 @@ internal sealed class DisplayListBuilder
     private const float SelectTextInset = 4;
 
     // A field's text in its font, clipped to its content box: one line centred in a text field or a select. A text area's
-    // lines run from the top, broken at its newlines and wrapped at spaces to its width, and show through its padding.
+    // lines run from the top, moved by its scroll offset, and show through its padding.
     private void PaintFieldText(HtmlElement element, LayoutBox box, DisplayRect content, string text, DisplayColor color)
     {
         FontInfo font = _context.FontOf(box.Style);
@@ -1295,14 +1295,16 @@ internal sealed class DisplayListBuilder
         _items.Add(new PushClipItem(element, clip, default));
         if (box.Replaced == ReplacedKind.TextArea)
         {
-            float top = content.Y + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2);
-            foreach (string line in FieldLines(_context, font, text, content.Width))
+            float first = content.Y + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2) - box.ScrollY;
+            FieldLines lines = _layout.LinesOf(box, text);
+            int above = font.LineHeight > 0 ? (int)Math.Max(0, (clip.Y - content.Y + box.ScrollY) / font.LineHeight) : 0;
+            for (int i = above; lines[i] is var (start, length); i++)
             {
+                float top = first + i * font.LineHeight;
                 if (top >= clip.Bottom)
                     break;
-                if (line.Length > 0)
-                    _items.Add(FieldRun(element, font, line, content.X, top + font.Ascent, color));
-                top += font.LineHeight;
+                if (length > 0)
+                    _items.Add(FieldRun(element, font, text.Substring(start, length), content.X, top + font.Ascent, color));
             }
         }
         else
@@ -1359,32 +1361,6 @@ internal sealed class DisplayListBuilder
         for (int i = 0; i < text.Length; i++)
             advances[i] = carets[i + 1] - carets[i];
         return new TextRunItem(element, text, font.Handle, x, baseline, advances, color);
-    }
-
-    // Each paragraph is measured once; a line ends at the last space that fits, or mid-word when none does.
-    internal static IEnumerable<string> FieldLines(LayoutContext context, FontInfo font, string text, float width)
-    {
-        foreach (string paragraph in text.ReplaceLineEndings("\n").Split('\n'))
-        {
-            if (paragraph.Length == 0)
-            {
-                yield return "";
-                continue;
-            }
-            float[] carets = new float[paragraph.Length + 1];
-            context.Measurer.MeasureRun(font.Handle, paragraph, carets, out _);
-            int start = 0;
-            while (start < paragraph.Length)
-            {
-                int end = start + 1;
-                while (end < paragraph.Length && carets[end + 1] - carets[start] <= width)
-                    end++;
-                if (end < paragraph.Length && paragraph.LastIndexOf(' ', end - 1, end - start) is int space && space > start)
-                    end = space + 1;
-                yield return paragraph[start..end].TrimEnd(' ');
-                start = end;
-            }
-        }
     }
 
     private static FormFieldKind FieldKind(ReplacedKind kind) =>

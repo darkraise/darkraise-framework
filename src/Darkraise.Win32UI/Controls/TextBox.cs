@@ -382,9 +382,6 @@ public partial class TextBox : Control, IFrameTickable
     private void SetNativeSelection(int start, int end) =>
         NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)start, (IntPtr)end);
 
-    /// <summary>Scrolls a text area to its caret, which <see cref="Select"/> leaves where it is; a single line follows it by itself.</summary>
-    internal virtual void ScrollToCaret() { }
-
     /// <summary>Puts the caret where a press at a point of the field puts it.</summary>
     internal void PlaceCaret(int x, int y)
     {

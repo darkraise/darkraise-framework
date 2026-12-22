@@ -250,10 +250,20 @@ public sealed partial class WebPage
     {
         if (layout.ScrollerOf(element) is not { } box)
             return false;
+        (float X, float Y) before = (box.ScrollX, box.ScrollY);
         layout.ScrollTo(element, x, y);
-        _scrolled[element] = (box.ScrollX, box.ScrollY);
-        _paintDirty = true;
+        (float X, float Y) now = (box.ScrollX, box.ScrollY);
+        _scrolled[element] = now;
+        _paintDirty |= now != before;
         return true;
+    }
+
+    // A text area whose text became shorter is scrolled to its new end.
+    private void SettleAreas(DocumentLayout layout)
+    {
+        foreach (HtmlElement element in _scrolled.Keys.ToList())
+            if (layout.ScrollerOf(element) is { Replaced: ReplacedKind.TextArea, ScrollY: > 0 } box)
+                ScrollElement(layout, element, 0, box.ScrollY);
     }
 
     private void ScrollPage(DocumentLayout layout, float x, float y)

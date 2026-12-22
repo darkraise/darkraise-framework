@@ -83,6 +83,46 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal("5 8", _web.Page.FocusedElement!.GetAttributeValue("title"));
     }
 
+    // The first line that shows is one place for the page and the editor, whichever moved it.
+    [Fact]
+    public void A_text_area_and_its_editor_scroll_together()
+    {
+        _web.Load(
+            "<textarea id=t style='height: 40px; font: 16px/20px WebBox'></textarea>"
+                + "<script>const t = document.querySelector('textarea'); t.value = 'x\\n'.repeat(20); const top = [];</script>"
+        );
+        Focus("#t");
+        var editor = Assert.IsType<Textarea>(Editor);
+        editor.FirstLineForTest = 0;
+
+        Script("t.scrollTop = 100");
+        Assert.Equal(5, editor.FirstLine);
+
+        editor.FirstLineForTest = 7;
+        editor.HostKeyUp!(VkTab);
+        _web.Settle();
+        Assert.Equal("140", Script("t.scrollTop"));
+        Assert.Equal(7, editor.FirstLine);
+
+        // Between two lines the editor shows the nearest and leaves the page where it is.
+        Script("t.scrollTop = 49");
+        Assert.Equal(2, editor.FirstLine);
+        editor.HostKeyUp!(VkTab);
+        Assert.Equal("49", Script("t.scrollTop"));
+
+        Script("t.value = 'short'");
+        Script("t.value = 'y\\n'.repeat(20)");
+        Assert.Equal("0", Script("t.scrollTop"));
+        Assert.Equal(0, editor.FirstLine);
+    }
+
+    private string Script(string source)
+    {
+        string value = _web.Page.Dom!.Engine.Evaluate(source).Value.ToString()!;
+        _web.Settle();
+        return value;
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -357,7 +357,7 @@ public interface IFieldEditorHost
 {
     /// <summary>
     /// Lays an editor over a field, showing its value with the caret or selection the field holds. The page asks again for
-    /// the field whose editor is open when the field moved or looks different, or a script changed its value or selection:
+    /// the field whose editor is open when the field moved or looks different, or a script changed its value, selection or scroll offset:
     /// the editor takes them over and stays.
     /// </summary>
     /// <param name="field">The focused text field.</param>
@@ -368,7 +368,10 @@ public interface IFieldEditorHost
     /// <param name="field">The field.</param>
     void CloseEditor(FormFieldState field);
 
-    /// <summary>Scrolls the text of the open editor, for the wheel over its field.</summary>
+    /// <summary>
+    /// Scrolls the text of the open editor, for the wheel over its field. The editor tells the page of every scroll of its own
+    /// through <see cref="WebPage.SetFieldScroll"/>.
+    /// </summary>
     /// <param name="field">The field.</param>
     /// <param name="deltaX">How far to the right, in CSS pixels.</param>
     /// <param name="deltaY">How far down.</param>
@@ -392,6 +395,7 @@ public interface IFieldEditorHost
 /// <param name="IsMultiLine">Whether the field is a text area.</param>
 /// <param name="IsPassword">Whether the field hides what is typed.</param>
 /// <param name="LineHeight">The height of a line of the field's text.</param>
+/// <param name="ScrollY">How far a text area's text is scrolled.</param>
 public sealed record FieldEditorPlacement(
     DisplayRect Bounds,
     FontQuery Font,
@@ -399,5 +403,6 @@ public sealed record FieldEditorPlacement(
     DisplayColor Background,
     bool IsMultiLine,
     bool IsPassword = false,
-    float LineHeight = 0
+    float LineHeight = 0,
+    float ScrollY = 0
 );

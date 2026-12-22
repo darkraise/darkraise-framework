@@ -120,6 +120,11 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
     // The selection the page had when the editor last took it: until the page has another, the user's own stays.
     private (int Start, int End) _taken;
 
+    // Where the page has a text area's text, in CSS pixels, and the editor's first line there.
+    private float _scrollY;
+    private int _firstLine;
+    private float _line = 1;
+
     public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
     {
         bool opened = !ReferenceEquals(_field, field) || _box is null;
@@ -135,15 +140,30 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
                     return;
                 page.SetFieldValue(field, text, box.CaretIndex);
                 _taken = (field.SelectionStart, field.SelectionEnd);
+                TellScroll();
                 view.Pump();
             };
-            _box.HostKeyDown = view.EditorKeyDown;
-            _box.HostKeyUp = view.ReleaseKey;
-            _box.HostPointer = view.EditorPointer;
+            // The text area scrolls itself after its caret, which the next key, its release or the pointer finds.
+            _box.HostKeyDown = key =>
+            {
+                TellScroll();
+                return view.EditorKeyDown(key);
+            };
+            _box.HostKeyUp = key =>
+            {
+                TellScroll();
+                view.ReleaseKey(key);
+            };
+            _box.HostPointer = input =>
+            {
+                TellScroll();
+                view.EditorPointer(input);
+            };
         }
         TextBox box = _box!;
         (int Start, int End) selection = (field.SelectionStart, field.SelectionEnd);
-        bool selects = opened || selection != _taken || box.Text != field.Value;
+        bool replaces = opened || box.Text != field.Value;
+        bool selects = replaces || selection != _taken;
         _syncing = true;
         try
         {
@@ -161,10 +181,24 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         // Asked first: an editor this one takes the place of loses the focus to the view.
         bool takesFocus = view.HoldsFocus;
         view.AttachEditor(box, field.Element, placement);
+        // A row of the editor is a line of the page.
+        _line = Math.Max(1, placement.LineHeight);
         if (takesFocus)
             box.Focus();
-        if (selects)
-            box.ScrollToCaret();
+        if (box is Textarea area && (replaces || placement.ScrollY != _scrollY))
+        {
+            area.ScrollToLine((int)Math.Round(placement.ScrollY / _line));
+            (_scrollY, _firstLine) = (placement.ScrollY, area.FirstLine);
+        }
+    }
+
+    // Only a move of the editor's own: the page may stand between two lines, where the editor cannot.
+    private void TellScroll()
+    {
+        if (_box is not Textarea area || _field is not { } field || view.Page is not { } page || area.FirstLine == _firstLine)
+            return;
+        _firstLine = area.FirstLine;
+        _scrollY = page.SetFieldScroll(field, _firstLine * _line);
     }
 
     public void CloseEditor(FormFieldState field)
@@ -173,8 +207,13 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             Close();
     }
 
-    public bool ScrollEditor(FormFieldState field, float deltaX, float deltaY) =>
-        ReferenceEquals(_field, field) && _box is Textarea area && area.ScrollByLines(deltaY / LinePixels);
+    public bool ScrollEditor(FormFieldState field, float deltaX, float deltaY)
+    {
+        if (!ReferenceEquals(_field, field) || _box is not Textarea area || !area.ScrollByLines(deltaY / LinePixels))
+            return false;
+        TellScroll();
+        return true;
+    }
 
     // Three lines to a notch of the wheel, as the page's own 48 pixels (UX-1).
     private const float LinePixels = 16;

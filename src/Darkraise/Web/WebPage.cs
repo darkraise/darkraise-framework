@@ -184,6 +184,7 @@ public sealed partial class WebPage : IDisposable
             SyncEditor();
             return null;
         }
+        SettleAreas(_layout);
         _frame = PaintFrame(page, _layout);
         if (FollowPointer(page, _frame) && LayOut(page))
             _frame = PaintFrame(page, _layout);

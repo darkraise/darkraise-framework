@@ -253,10 +253,10 @@ public sealed partial class WebPage
     }
 
     /// <summary>
-    /// Scrolls the page, or the first scroll container matching a selector, to an offset, as <c>scrollTo</c> does with
-    /// <c>behavior: 'instant'</c>; the next <see cref="Update"/> paints it.
+    /// Scrolls the page, or the first scroll container or text area matching a selector, to an offset, as <c>scrollTo</c>
+    /// does with <c>behavior: 'instant'</c>; the next <see cref="Update"/> paints it.
     /// </summary>
-    /// <param name="selectors">A selector list naming a scroll container, or null for the page.</param>
+    /// <param name="selectors">A selector list naming a scroll container or a text area, or null for the page.</param>
     /// <param name="x">CSS pixels from the left of the scrollable area, clamped to it.</param>
     /// <param name="y">CSS pixels from the top of the scrollable area, clamped to it.</param>
     /// <returns>Whether it scrolled there: false when no page is laid out, an offset is not finite, nothing matches, or the match does not scroll.</returns>
@@ -304,6 +304,7 @@ public sealed partial class WebPage
         if (!again || FocusedField is not { IsText: true } field)
             return;
         SetFieldSelection(field, field.Value.Length, field.Value.Length);
+        RevealCaret(field);
         _editorStale |= _editorOpen == field;
     }
 
@@ -554,6 +555,38 @@ public sealed partial class WebPage
         _paintDirty = true;
     }
 
+    /// <summary>
+    /// Tells how far the host's editor scrolled a text area's text: the page shows the text there once the editor is gone, and
+    /// its scripts read it as <c>scrollTop</c>.
+    /// </summary>
+    /// <param name="field">The text area; any other field, and one of an earlier page, is left alone.</param>
+    /// <param name="y">How far down, in CSS pixels, clamped to the text.</param>
+    /// <returns>The offset the page holds then, as a later <see cref="FieldEditorPlacement"/> of the field gives it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="field"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public float SetFieldScroll(FormFieldState field, float y)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(field);
+        if (field.Kind != FormFieldKind.TextArea || !IsCurrent(field) || _layout is not { } layout)
+            return 0;
+        if (float.IsFinite(y))
+            ScrollElement(layout, field.Element, 0, y);
+        float now = layout.ScrollerOf(field.Element)?.ScrollY ?? 0;
+        if (_editorOpen == field)
+            _editorPlacement = _editorPlacement! with { ScrollY = now };
+        return now;
+    }
+
+    // Scrolls a text area the least that shows the line its caret is on.
+    private void RevealCaret(FormFieldState field)
+    {
+        if (field.Kind != FormFieldKind.TextArea || _layout is not { } layout || layout.ScrollerOf(field.Element) is not { } box)
+            return;
+        (float top, float bottom) = layout.LineAt(box, field.SelectionEnd);
+        ScrollElement(layout, field.Element, 0, box.ScrollY + Nearest(top - box.ScrollY, bottom - box.ScrollY, box.ClientHeight));
+    }
+
     /// <summary>Chooses a select's option, as choosing it in its popup does: <c>input</c> and <c>change</c> fire when it changed.</summary>
     /// <param name="field">A select of the loaded page; one of an earlier page is left alone.</param>
     /// <param name="index">The option's index among <see cref="FormFieldState.Options"/>.</param>
@@ -609,6 +642,7 @@ public sealed partial class WebPage
         int end = Math.Min(field.SelectionEnd, value.Length);
         field.Value = string.Concat(value.AsSpan(0, start), text, value.AsSpan(end));
         field.SelectionStart = field.SelectionEnd = start + text.Length;
+        RevealCaret(field);
         _editorStale |= _editorOpen == field;
         Changed(field, change: false, inputType, text.Length > 0 ? text : null);
     }
@@ -774,7 +808,10 @@ public sealed partial class WebPage
                 visible = true;
                 _editorWanted = !field.IsReadOnly;
                 if (byKey)
+                {
                     field.SelectionStart = field.SelectionEnd = field.Value.Length;
+                    RevealCaret(field);
+                }
             }
         }
         page.Styles.SetFocused(element, visible);
@@ -1128,17 +1165,17 @@ public sealed partial class WebPage
                 break;
             case "ArrowLeft":
                 int before = start == end ? Before(field.Value, start) : start;
-                SetFieldSelection(field, before, before);
+                MoveCaret(field, before);
                 break;
             case "ArrowRight":
                 int after = start == end ? After(field.Value, end) : end;
-                SetFieldSelection(field, after, after);
+                MoveCaret(field, after);
                 break;
             case "Home":
-                SetFieldSelection(field, 0, 0);
+                MoveCaret(field, 0);
                 break;
             case "End":
-                SetFieldSelection(field, length, length);
+                MoveCaret(field, length);
                 break;
             case "Enter" when field.Kind == FormFieldKind.TextArea:
                 Replace(field, "\n", "insertLineBreak");
@@ -1147,6 +1184,12 @@ public sealed partial class WebPage
                 Commit(field);
                 break;
         }
+    }
+
+    private void MoveCaret(FormFieldState field, int place)
+    {
+        SetFieldSelection(field, place, place);
+        RevealCaret(field);
     }
 
     // The place one character before or after another, which a surrogate pair is too.
@@ -1209,7 +1252,7 @@ public sealed partial class WebPage
     /// <summary>
     /// Handles a pointer event: hover and the cursor, focus, text selection by drag and by double and triple click,
     /// a range's thumb, the activation of what was clicked (UX-4, UX-5, UX-9), and the wheel, which scrolls the innermost
-    /// scroll container under the pointer that can move, else the page (UX-1). With Ctrl held the wheel scrolls nothing: the
+    /// scroll container or text area under the pointer that can move, else the page (UX-1). With Ctrl held the wheel scrolls nothing: the
     /// page's listeners hear it, and the host zooms when the answer is false.
     /// </summary>
     /// <param name="pointer">The event.</param>
@@ -1537,8 +1580,9 @@ public sealed partial class WebPage
             ComputedStyle? style = _current?.Styles.StyleOf(e);
             float boxX = style?.GetPropertyValue("overflow-x") is "hidden" or "clip" ? 0 : dx;
             float boxY = style?.GetPropertyValue("overflow-y") is "hidden" or "clip" ? 0 : dy;
-            float maxX = Math.Max(0, box.ScrollWidth - box.ClientWidth);
-            float maxY = Math.Max(0, box.ScrollHeight - box.ClientHeight);
+            (float width, float height) = _layout.ScrollSizeOf(box);
+            float maxX = Math.Max(0, width - box.ClientWidth);
+            float maxY = Math.Max(0, height - box.ClientHeight);
             bool moves =
                 boxY > 0 && box.ScrollY < maxY
                 || boxY < 0 && box.ScrollY > 0
@@ -1546,10 +1590,7 @@ public sealed partial class WebPage
                 || boxX < 0 && box.ScrollX > 0;
             if (!moves)
                 continue;
-            _layout.ScrollTo(e, box.ScrollX + boxX, box.ScrollY + boxY);
-            _scrolled[e] = (box.ScrollX, box.ScrollY);
-            _paintDirty = true;
-            return true;
+            return ScrollElement(_layout, e, box.ScrollX + boxX, box.ScrollY + boxY);
         }
         return ScrollBy(dx, dy);
     }
@@ -1588,7 +1629,8 @@ public sealed partial class WebPage
             style.Color(PaintStyles.BackgroundColor),
             field.Kind == FormFieldKind.TextArea,
             field.IsPassword,
-            _layout?.Context?.FontOf(style).LineHeight ?? 0
+            _layout?.Context?.FontOf(style).LineHeight ?? 0,
+            _layout?.ScrollerOf(field.Element)?.ScrollY ?? 0
         );
         if (_editorOpen == field && !_editorStale && placement == _editorPlacement)
             return;
