@@ -1267,6 +1267,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   before the dwell ends no longer fires for a cursor that left the edge in between, and a cursor back at the edge
   starts a fresh visit. An autotext ending key that was swallowed (the default, without `DontErase`) has its key-up
   swallowed too, so no application sees a key-up without its key-down.
+- `WindowHandle.ClientRectInScreen` of a window laid out right to left (`WS_EX_LAYOUTRTL`) lay its own width too far
+  right, so `ScreenCapture.CaptureWindow` copied the screen beside the window, and `ImageFinder` and `OcrFinder` gave
+  places there.
 - `ScreenCapture.CaptureScreen` and window captures that fall back to the window's device context returned a black
   image of the asked size when `BitBlt` failed (a locked desktop or a secure prompt); they now return
   `ImageData.Empty`, as they already did when any other step of the capture failed.

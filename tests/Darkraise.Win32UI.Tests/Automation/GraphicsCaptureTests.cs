@@ -111,4 +111,22 @@ public sealed class GraphicsCaptureTests : IDisposable
         Assert.Equal(0, bounds.Border.Top);
         Assert.Equal((outer.Left + bounds.Border.Left, outer.Top), (bounds.Frame.Left, bounds.Frame.Top));
     }
+
+    [Fact]
+    public void BoundsOf_AWindowLaidOutRightToLeft_HasItsClientAreaInsideIt()
+    {
+        const uint WS_EX_LAYOUTRTL = 0x00400000;
+        using var mirrored = new PumpedTestWindow("GraphicsCaptureTests mirrored", WS_EX_LAYOUTRTL, childExStyle: 0);
+        Assert.True(new WindowHandle(mirrored.Handle).IsLaidOutRightToLeft);
+        // Measured from the right edge of its parent, so 30 pixels are left of the child.
+        Assert.True(new WindowHandle(mirrored.ChildHandle).MoveResize(10, 40, 60, 20));
+
+        var (window, child) = PerMonitorV2.Run(() =>
+            (_system.BoundsOf(mirrored.Handle, mirrored.Handle), _system.BoundsOf(mirrored.Handle, mirrored.ChildHandle))
+        );
+
+        var scale = PerMonitorV2.Run(() => ScreenInfo.Primary.ScaleFactor);
+        Assert.Equal(window.Frame, window.Client);
+        Assert.Equal(AutoRect.FromXYWH((int)(30 * scale), (int)(40 * scale), (int)(60 * scale), (int)(20 * scale)), child.Client);
+    }
 }
