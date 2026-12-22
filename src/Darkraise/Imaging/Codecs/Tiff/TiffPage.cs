@@ -44,6 +44,9 @@ internal sealed class TiffPage
 
     public required int Predictor { get; init; }
 
+    // Group3Options of a compression 3 page, else 0; only bit 0, two-dimensional coding, changes the decoding.
+    public required uint T4Options { get; init; }
+
     public required bool Planar { get; init; }
 
     // FillOrder 2: the bits of each byte are stored lowest first.
@@ -161,6 +164,9 @@ internal sealed class TiffPage
         int predictor = compression is 5 or 8 or 32946
             ? (int)(tags.One(TiffTags.Predictor, ushort.MaxValue, recover: true) ?? 1)
             : 1;
+
+        // Fax3VSetField keeps Group3Options only for compression 3.
+        uint t4Options = compression == 3 ? (uint)(tags.One(TiffTags.T4Options, uint.MaxValue, recover: true) ?? 0) : 0;
 
         // TIFFReadDirectory: a palette page without a usable ColorMap reads as RGB or gray at 8 bits and more.
         ushort[]? colorMap = photometricTag == 3 ? tags.ColorMap(bps) : null;
@@ -414,6 +420,7 @@ internal sealed class TiffPage
             Photometric = photometric,
             Compression = compression,
             Predictor = predictor,
+            T4Options = t4Options,
             Planar = planar,
             ReverseBits = reverseBits,
             Tiled = tiled,

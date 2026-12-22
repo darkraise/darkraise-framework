@@ -22,6 +22,7 @@ internal static class TiffTags
     internal const ushort PlanarConfiguration = 284;
     internal const ushort FreeOffsets = 288;
     internal const ushort FreeByteCounts = 289;
+    internal const ushort T4Options = 292;
     internal const ushort ResolutionUnit = 296;
     internal const ushort Predictor = 317;
     internal const ushort ColorMap = 320;

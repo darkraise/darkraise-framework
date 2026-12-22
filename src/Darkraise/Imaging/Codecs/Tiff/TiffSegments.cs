@@ -48,6 +48,7 @@ internal sealed class TiffSegmentTable
     private readonly long[] _counts;
     private readonly TiffPage _page;
     private readonly TiffBudget _budget;
+    private CcittFaxDecoder? _fax;
 
     private TiffSegmentTable(TiffPage page, long[] offsets, long[] counts, TiffBudget budget)
     {
@@ -60,6 +61,9 @@ internal sealed class TiffSegmentTable
     // Whether the page's LZW data is the old LSB-first variant: libtiff decides it once a page, from the first two bytes
     // of the first segment it reads, which for the reference tool is segment 0.
     public bool LegacyLzw { get; private init; }
+
+    // The page's first damaged line of CCITT data (D8), as its segment and the fax decoder name it, or null.
+    public string? FaxDamage { get; private set; }
 
     // segmentRowBytes is a stored row of one segment: a strip's or a tile's width of one plane, or of every sample.
     public static TiffSegmentTable Read(
@@ -105,7 +109,8 @@ internal sealed class TiffSegmentTable
         };
     }
 
-    public TiffSegmentDecoder Open(IByteSource source, long segment)
+    // cancellationToken is checked before each line of CCITT data (D14).
+    public TiffSegmentDecoder Open(IByteSource source, long segment, CancellationToken cancellationToken)
     {
         long offset = _offsets[segment];
         long count = _counts[segment];
@@ -130,8 +135,58 @@ internal sealed class TiffSegmentTable
             32773 => new TiffSegmentDecoder.PackBits(input, name),
             5 => new TiffSegmentDecoder.Lzw(input, LegacyLzw, name),
             8 or 32946 => new TiffSegmentDecoder.Deflate(input, name),
+            2 or 3 or 4 => OpenFax(input, count, name, cancellationToken),
             _ => throw new UnreachableException($"Compression {_page.Compression} has no row decoder."),
         };
+    }
+
+    internal void NoteFaxDamage(string what) => FaxDamage ??= what;
+
+    // A CCITT segment's bytes are read whole (D8) into the page's one fax decoder, which carries from one segment to the
+    // next what libtiff carries across a directory's strips.
+    private TiffSegmentDecoder.Fax OpenFax(TiffSegmentInput input, long count, string name, CancellationToken cancellationToken)
+    {
+        if (count > Array.MaxLength)
+        {
+            throw new ImageLimitExceededException($"{name} holds {count} bytes of CCITT data, more than an array holds.");
+        }
+
+        byte[] data = CodecBuffers.Rent((int)count);
+        try
+        {
+            if (input.ReadAtLeast(data.AsSpan(0, (int)count), (int)count, throwOnEndOfStream: false) < count)
+            {
+                throw new MalformedFileException($"{name} ends before its {count} bytes.");
+            }
+        }
+        catch
+        {
+            CodecBuffers.Return(data);
+            throw;
+        }
+        finally
+        {
+            input.Dispose();
+        }
+
+        ReadOnlyMemory<byte> bytes = data.AsMemory(0, (int)count);
+        if (_fax is null)
+        {
+            CcittFaxCoding coding = _page.Compression switch
+            {
+                2 => CcittFaxCoding.ModifiedHuffman,
+                3 when (_page.T4Options & 1) != 0 => CcittFaxCoding.Group3TwoDimensional,
+                3 => CcittFaxCoding.Group3OneDimensional,
+                _ => CcittFaxCoding.Group4,
+            };
+            _fax = new CcittFaxDecoder(bytes, new CcittFaxOptions(coding), _page.SegmentWidth);
+        }
+        else
+        {
+            _fax.Restart(bytes);
+        }
+
+        return new TiffSegmentDecoder.Fax(this, _fax, data, name, cancellationToken);
     }
 
     // D14: the page's bytes and 16 bytes for each segment's offset and count, before either is allocated. A page's bytes
@@ -535,5 +590,33 @@ internal abstract class TiffSegmentDecoder : IDisposable
         }
 
         protected override void Release() => _zlib.Dispose();
+    }
+
+    // One row a fax line. The bytes arrive first bit highest: libtiff leaves a fax segment's bytes as stored and its
+    // decoder reads FillOrder 2's lowest bit first, which the input's reversal of them gives too. A damaged line is
+    // completed as libtiff completes it and the rows after a premature end are zero samples (D8); the first damaged
+    // line is noted on the table for the page's warning.
+    internal sealed class Fax(
+        TiffSegmentTable table,
+        CcittFaxDecoder decoder,
+        byte[] data,
+        string name,
+        CancellationToken cancellationToken
+    ) : TiffSegmentDecoder(name)
+    {
+        private long _line;
+
+        public override void ReadRow(Span<byte> row)
+        {
+            TiffCheckpoints.Check(TiffCheckpoint.FaxLine, _line, cancellationToken);
+            if (decoder.ReadLine(row) == CcittFaxLine.Damaged)
+            {
+                table.NoteFaxDamage($"{Name}, line {_line}: {decoder.Problem}");
+            }
+
+            _line++;
+        }
+
+        protected override void Release() => CodecBuffers.Return(data);
     }
 }

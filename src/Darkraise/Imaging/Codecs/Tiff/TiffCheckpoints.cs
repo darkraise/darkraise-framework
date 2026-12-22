@@ -11,6 +11,9 @@ internal enum TiffCheckpoint
 
     // Value: the index in its plane of the tile about to be decoded.
     Tile,
+
+    // Value: the line of CCITT data about to be decoded, counted from the first line of its strip or tile.
+    FaxLine,
 }
 
 // The TIFF codec's cancellation checks (D14). Tests install Hook to see where each check falls and to cancel from inside

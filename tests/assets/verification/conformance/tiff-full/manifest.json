@@ -32,8 +32,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-libtiff"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "libtiff-testfax4",
@@ -45,8 +44,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-libtiff"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "libtiff-tiff-with-subifd-chain",
@@ -150,8 +148,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-g3test",
@@ -163,8 +160,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-jello",

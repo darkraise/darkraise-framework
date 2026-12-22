@@ -22,6 +22,8 @@ public sealed class TiffCodec : IImageCodec
 
     internal const string DirectoryDamagedCode = "tiff.directory-damaged";
 
+    internal const string FaxDamagedCode = "tiff.fax-damaged";
+
     // A band holds at most this many rows and aims at this many bytes: the token is checked once a band, and a strip
     // page's sink written once a band. A tile's band counts its stored bytes, since rows below the image are decoded too.
     private const int BandRows = 256;
@@ -81,25 +83,30 @@ public sealed class TiffCodec : IImageCodec
     /// <summary>
     /// Decodes one page into <paramref name="sink"/> in the format <see cref="Identify"/> names for it, in bands of rows:
     /// strips and tiles, chunky and planar, in no compression, PackBits, LZW (both variants) or Deflate, with or without
-    /// a predictor, at every bit depth and sample format of gray, RGB, palette and CMYK pages. An integer sample is
-    /// scaled to the delivered depth by rounding to nearest, one of more than 16 bits becomes a 0-to-1 float, a signed
-    /// one is read as unsigned after its sign bit is flipped, WhiteIsZero is inverted, and a float is delivered as
-    /// stored. Of the extra samples only the first alpha one of a gray or RGB page is kept. The header carries the page's
+    /// a predictor, or in CCITT RLE, Group 3 (one- and two-dimensional) or Group 4, at every bit depth and sample format
+    /// of gray, RGB, palette and CMYK pages. An integer sample is scaled to the delivered depth by rounding to nearest,
+    /// one of more than 16 bits becomes a 0-to-1 float, a signed one is read as unsigned after its sign bit is flipped,
+    /// WhiteIsZero is inverted, and a float is delivered as stored. Of the extra samples only the first alpha one of a gray or RGB page is kept. The header carries the page's
     /// own size, format, orientation and ICC profile, and as its extent the page's intersection with the region; the
     /// target size is not used.
     /// </summary>
     /// <remarks>
     /// A strip or tile that ends before its last row, lies past the end of the file or does not decompress fails the
-    /// decode; the rows delivered before it stay delivered. CCITT and JPEG compression, YCbCr and Lab pages are refused
-    /// with <see cref="UnsupportedFormatException"/>.
+    /// decode; the rows delivered before it stay delivered. CCITT data recovers as libtiff recovers it: a damaged line is
+    /// completed and decoding goes on, and the lines after a premature end are zero samples. JPEG compression, YCbCr and
+    /// Lab pages are refused with <see cref="UnsupportedFormatException"/>.
     /// </remarks>
     /// <param name="source">The encoded file.</param>
     /// <param name="request">The page, the region in that page's coordinates, and the limits.</param>
     /// <param name="sink">Receives the header and the rows.</param>
-    /// <param name="cancellationToken">Checked for each directory read, before each tile and before each band of rows, a tile's included.</param>
+    /// <param name="cancellationToken">
+    /// Checked for each directory read, before each tile, before each band of rows, a tile's included, and before each line
+    /// of CCITT data.
+    /// </param>
     /// <returns>
     /// What <see cref="Identify"/> returns, with the warnings <c>tiff.directory-damaged</c> when the chain ends early
-    /// at a damaged directory and <c>tiff.metadata-ignored</c> when page 0's metadata was left out.
+    /// at a damaged directory, <c>tiff.metadata-ignored</c> when page 0's metadata was left out, and
+    /// <c>tiff.fax-damaged</c> once for each page whose CCITT data is damaged.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the page.</exception>
     /// <exception cref="MalformedFileException">The page's tags are inconsistent, or a strip or tile is cut, out of the file or corrupt.</exception>
@@ -125,7 +132,10 @@ public sealed class TiffCodec : IImageCodec
     /// <param name="source">The encoded file.</param>
     /// <param name="request">The first page, the region in each page's own coordinates, and the limits.</param>
     /// <param name="sink">Receives each page; a page it declines ends the decode.</param>
-    /// <param name="cancellationToken">Checked for each directory read, before each tile and before each band of rows, a tile's included.</param>
+    /// <param name="cancellationToken">
+    /// Checked for each directory read, before each tile, before each band of rows, a tile's included, and before each line
+    /// of CCITT data.
+    /// </param>
     /// <returns>What <see cref="Decode"/> returns.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The first page does not exist, or the region misses a page; the pages before that one were delivered.
@@ -205,6 +215,7 @@ public sealed class TiffCodec : IImageCodec
 
         (ImageInfo info, TiffPage first, string? ignored) = Describe(chain, limits, cancellationToken);
         var budget = new TiffBudget(limits);
+        List<DecodeWarning> pageWarnings = [];
         int last = all ? chain.Pages.Count - 1 : request.Frame;
         for (int index = request.Frame; index <= last; index++)
         {
@@ -239,18 +250,31 @@ public sealed class TiffCodec : IImageCodec
 
             var header = new ImageHeader(new SizeI(page.Width, page.Height), page.Format, page.Orientation, icc, whole);
             raster.Decode(header, extent == whole ? pixels : new CroppingSink(pixels, extent), cancellationToken);
+            if (raster.FaxDamage is { } damage)
+            {
+                pageWarnings.Add(
+                    new DecodeWarning(
+                        FaxDamagedCode,
+                        $"{damage}; the page's damaged lines are completed as libtiff completes them, and the lines after a premature end are zero samples"
+                    )
+                );
+            }
         }
 
         List<DecodeWarning> warnings = [];
-        if (chain.Damage is { } damage)
+        if (chain.Damage is { } chainDamage)
         {
-            warnings.Add(new DecodeWarning(DirectoryDamagedCode, $"the pages end at a directory that cannot be read: {damage}"));
+            warnings.Add(
+                new DecodeWarning(DirectoryDamagedCode, $"the pages end at a directory that cannot be read: {chainDamage}")
+            );
         }
 
         if (ignored is not null)
         {
             warnings.Add(new DecodeWarning(TiffMetadataReader.IgnoredCode, ignored));
         }
+
+        warnings.AddRange(pageWarnings);
 
         return info with
         {
@@ -262,8 +286,7 @@ public sealed class TiffCodec : IImageCodec
     private static void RefuseUnread(TiffPage page)
     {
         string? what =
-            page.Compression is 2 or 3 or 4 ? "CCITT compression"
-            : page.Compression == 7 ? "JPEG compression"
+            page.Compression == 7 ? "JPEG compression"
             : page.Model == TiffModel.YCbCr ? "YCbCr pages"
             : page.Model == TiffModel.Lab ? "CIELab pages"
             : null;
@@ -353,6 +376,8 @@ public sealed class TiffCodec : IImageCodec
             _tileBandRows = (int)Math.Clamp(BandBytes / stored, 1, BandRows);
         }
 
+        public string? FaxDamage => _segments.FaxDamage;
+
         public void Decode(ImageHeader header, IPixelSink sink, CancellationToken cancellationToken)
         {
             sink.Begin(header);
@@ -398,7 +423,7 @@ public sealed class TiffCodec : IImageCodec
                 int rows = Math.Min(_page.SegmentHeight, _page.Height - (s * _page.SegmentHeight));
                 try
                 {
-                    Open(decoders, s, _page.SegmentsDown);
+                    Open(decoders, s, _page.SegmentsDown, cancellationToken);
                     for (int r = 0; r < rows; r++)
                     {
                         if (filled == 0)
@@ -447,7 +472,7 @@ public sealed class TiffCodec : IImageCodec
                     int width = Math.Min(_page.SegmentWidth, _page.Width - x);
                     try
                     {
-                        Open(decoders, tile, perPlane);
+                        Open(decoders, tile, perPlane, cancellationToken);
                         for (int r = 0; r < _page.SegmentHeight; r++)
                         {
                             if (r > 0 && r % _tileBandRows == 0)
@@ -478,11 +503,11 @@ public sealed class TiffCodec : IImageCodec
         }
 
         // Plane p's segment of a strip or tile index is index + p * the segments a plane holds, as libtiff numbers them.
-        private void Open(TiffSegmentDecoder?[] decoders, long index, long perPlane)
+        private void Open(TiffSegmentDecoder?[] decoders, long index, long perPlane, CancellationToken cancellationToken)
         {
             for (int p = 0; p < decoders.Length; p++)
             {
-                decoders[p] = _segments.Open(_source, index + (p * perPlane));
+                decoders[p] = _segments.Open(_source, index + (p * perPlane), cancellationToken);
             }
         }
 
