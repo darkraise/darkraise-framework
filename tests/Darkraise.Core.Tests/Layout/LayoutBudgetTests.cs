@@ -138,8 +138,24 @@ public sealed class LayoutBudgetTests
     [InlineData("<br>", 5)]
     [InlineData("many characters in one paragraph ", 33)]
     [InlineData("<table><tr><td colspan=100 rowspan=2>cell</table>", 150)]
+    [InlineData("<div style='display:grid;grid-template-columns:repeat(300,1px)'><i>a</i></div>", 600)]
     [InlineData("<div style='position:absolute'><i>a</i></div>", 20)]
     [InlineData("<p style='background:linear-gradient(red 1%,red 2%,red 3%,red 4%,red 5%,red 6%,blue)'>a</p>", 27)]
     public void Work_is_counted_as_it_is_done(string part, int steps) =>
         Assert.InRange(StepsOf(Repeat(part, 300)) - StepsOf(Repeat(part, 100)), 200 * steps, long.MaxValue);
+
+    [Theory]
+    [InlineData("repeat(auto-fill, minmax(20px, 1fr))", "")]
+    [InlineData("repeat(auto-fill, minmax(20px, 1fr))", "grid-column: span 2")]
+    [InlineData("repeat(1000, 1px)", "grid-area: span 30 / span 30")]
+    [InlineData("repeat(7, 1px)", "grid-row: 1")]
+    [InlineData("repeat(7, 1px)", "grid-column: 3")]
+    public void Dense_placement_costs_what_it_places(string columns, string item)
+    {
+        string Grid(int count) =>
+            $"<style>i {{ {item} }}</style><div style='display:grid;grid-auto-flow:dense;grid-template-columns:{columns}'>"
+            + Repeat("<i></i>", count)
+            + "</div>";
+        Assert.InRange((double)StepsOf(Grid(1600)) / StepsOf(Grid(400)), 1, 5);
+    }
 }
