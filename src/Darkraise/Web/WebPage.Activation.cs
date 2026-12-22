@@ -127,18 +127,27 @@ public sealed partial class WebPage
         if (attribute is "type" or "multiple" or "size" && ReferenceEquals(owner, element))
         {
             FormFieldState? next = FormFieldState.FromMarkup(element);
-            if (next is not null && next.Kind == field.Kind)
-                return;
-            _fields.Remove(element);
-            if (next is null)
-                return;
-            if (field.IsDirty && next.IsText && field.IsText)
+            if (next is not null && next.Kind == field.Kind && !field.IsSelect)
             {
-                next.SetText(field.Value);
-                next.IsDirty = true;
+                field.MarkupChanged(attribute);
+                return;
             }
-            next.IsFocused = field.IsFocused;
-            _fields.Add(element, next);
+            _fields.Remove(element);
+            if (next is not null)
+            {
+                next.TakeOver(field);
+                _fields.Add(element, next);
+            }
+            // A type whose value is its attribute keeps there what a script or the user put in the field (HTML
+            // §4.10.5).
+            if (
+                field.IsDirty
+                && !field.IsSelect
+                && !field.IsCheckable
+                && field.Value.Length > 0
+                && next is null or { IsCheckable: true }
+            )
+                element.SetAttribute("value", field.Value);
             return;
         }
         field.MarkupChanged(attribute);

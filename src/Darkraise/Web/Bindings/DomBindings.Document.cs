@@ -53,12 +53,9 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) =>
             {
-                HtmlDocument document = DocumentThis(self);
+                DocumentThis(self);
                 RequireArguments(arguments, 1, "getElementById", "Document");
-                string id = Text(realm, arguments[0]);
-                return id.Length == 0
-                    ? JsValue.Null
-                    : Of(realm).Wrap(Elements(document).FirstOrDefault(element => element.GetAttributeValue("id") == id));
+                return Of(realm).Wrap(Of(realm).ById(Text(realm, arguments[0])));
             }
         );
         Method(

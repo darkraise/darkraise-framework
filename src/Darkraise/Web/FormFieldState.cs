@@ -4,6 +4,7 @@ using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
@@ -54,18 +55,16 @@ public sealed class FormFieldState
     /// <summary>Gets whether a checkbox or radio button is checked.</summary>
     public bool IsChecked { get; internal set; }
 
-    /// <summary>Gets a select's chosen option's index among <see cref="Options"/>, or -1 for none.</summary>
+    /// <summary>
+    /// Gets a select's chosen option's index among <see cref="Options"/>, or -1 for none; the first chosen one's in a select
+    /// that takes several.
+    /// </summary>
     public int SelectedIndex
     {
         get
         {
             ReadStale();
             return _selectedIndex;
-        }
-        internal set
-        {
-            ReadStale();
-            _selectedIndex = value;
         }
     }
 
@@ -94,6 +93,8 @@ public sealed class FormFieldState
     internal bool IsText => Kind is FormFieldKind.TextField or FormFieldKind.TextArea;
 
     internal bool IsPassword => Element.GetAttributeValue("type")?.Equals("password", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal bool IsSelect => Kind is FormFieldKind.Select or FormFieldKind.ListBox;
 
     internal bool IsCheckable => Kind is FormFieldKind.CheckBox or FormFieldKind.Radio;
 
@@ -131,6 +132,20 @@ public sealed class FormFieldState
     private IReadOnlyList<string> _options = [];
     private List<HtmlElement> _optionElements = [];
     private FieldOptions? _list;
+
+    // The chosen options of a select that takes several; null for one that takes one, which _selectedIndex names.
+    private HashSet<HtmlElement>? _chosen;
+    private long _choices;
+
+    // Changes with a select's options and with what is chosen of them.
+    internal long ChoiceVersion
+    {
+        get
+        {
+            ReadStale();
+            return _choices;
+        }
+    }
 
     // The value when the field took focus (or last fired change): change fires when it differs.
     internal string CommittedValue { get; set; } = "";
@@ -215,6 +230,26 @@ public sealed class FormFieldState
         }
     }
 
+    // What the field this element is after a change of type, size or multiple keeps of the one it was.
+    internal void TakeOver(FormFieldState old)
+    {
+        IsFocused = old.IsFocused;
+        if (IsSelect && old.IsSelect)
+        {
+            IsDirty = old.IsDirty;
+            _choices = old.ChoiceVersion + 1;
+            List<HtmlElement> chosen = _optionElements.FindAll(old.IsSelected);
+            _chosen = _chosen is null ? null : new HashSet<HtmlElement>(chosen, ReferenceEqualityComparer.Instance);
+            if (_chosen is not null || chosen.Count > 0 || Kind == FormFieldKind.ListBox)
+                SetIndex(chosen.Count > 0 ? _optionElements.IndexOf(chosen[0]) : -1);
+        }
+        else if (!IsSelect && !IsCheckable && !old.IsSelect && !old.IsCheckable)
+        {
+            IsDirty = old.IsDirty;
+            SetText(StripNewlines(old.Value));
+        }
+    }
+
     // A value set by the markup or a script: the caret goes to its end, and it is what `change` compares with.
     internal void SetText(string value)
     {
@@ -233,6 +268,9 @@ public sealed class FormFieldState
         switch (Kind)
         {
             case FormFieldKind.Select or FormFieldKind.ListBox:
+                foreach (HtmlElement option in _optionElements)
+                    if (option.RuntimeData is DomNode node)
+                        node.IsChosen = null;
                 IsStale = true;
                 break;
             case FormFieldKind.CheckBox or FormFieldKind.Radio:
@@ -247,19 +285,84 @@ public sealed class FormFieldState
         }
     }
 
+    // Reads the options again. What was chosen stays, unless an option marked as selected came in, which is chosen then;
+    // a drop-down left with none, by a removal or a value no option had, shows what its markup gives.
     private void ReadStale()
     {
         if (!IsStale)
             return;
         IsStale = false;
-        HtmlElement? chosen = IsDirty && _selectedIndex >= 0 ? _optionElements[_selectedIndex] : null;
-        bool none = IsDirty && chosen is null;
+        List<HtmlElement> before = _optionElements;
+        HashSet<HtmlElement>? old = _chosen;
+        HtmlElement? chosen = _selectedIndex >= 0 ? before[_selectedIndex] : null;
         ReadOptions();
-        int at = chosen is null ? -1 : _optionElements.IndexOf(chosen);
-        if (at < 0 && !none)
+        var known = new HashSet<HtmlElement>(before, ReferenceEqualityComparer.Instance);
+        if (_chosen is not null)
+        {
+            if (!IsDirty)
+                return;
+            _chosen.RemoveWhere(known.Contains);
+            _chosen.UnionWith(_optionElements.Where(option => old?.Contains(option) ?? ReferenceEquals(option, chosen)));
+            SetIndex(_optionElements.FindIndex(_chosen.Contains));
             return;
-        _selectedIndex = at;
-        _value = at >= 0 ? OptionValue(_optionElements[at]) : "";
+        }
+        int at = before.Count == 0 ? -1 : _optionElements.FindLastIndex(option => !known.Contains(option) && IsMarked(option));
+        if (at < 0 && !IsDirty)
+            return;
+        if (at < 0 && chosen is not null)
+            at = _optionElements.IndexOf(chosen);
+        if (at >= 0 || Kind == FormFieldKind.ListBox || chosen is null && before.SequenceEqual(_optionElements))
+            SetIndex(at);
+    }
+
+    private void SetIndex(int index)
+    {
+        _selectedIndex = index;
+        _value = index >= 0 ? OptionValue(_optionElements[index]) : "";
+        _choices++;
+    }
+
+    internal bool IsSelected(HtmlElement option)
+    {
+        ReadStale();
+        return _chosen?.Contains(option) ?? (_selectedIndex >= 0 && ReferenceEquals(_optionElements[_selectedIndex], option));
+    }
+
+    // Chooses one option alone, or none (-1); false when that is what is chosen.
+    internal bool Choose(int index)
+    {
+        ReadStale();
+        if (index == _selectedIndex && (_chosen is null || _chosen.Count <= 1))
+            return false;
+        if (_chosen is not null)
+        {
+            _chosen.Clear();
+            if (index >= 0)
+                _chosen.Add(_optionElements[index]);
+        }
+        SetIndex(index);
+        return true;
+    }
+
+    // Chooses an option or leaves it out, beside the others where the select takes several.
+    internal bool Choose(int index, bool on)
+    {
+        ReadStale();
+        if (_chosen is null)
+            return on
+                ? Choose(index)
+                : index == _selectedIndex
+                    // A drop-down always shows an option: its first enabled one.
+                    && Choose(Kind == FormFieldKind.ListBox ? -1 : _optionElements.FindIndex(o => !FormStates.IsDisabled(o)));
+        HtmlElement option = _optionElements[index];
+        if (!(on ? _chosen.Add(option) : _chosen.Remove(option)))
+            return false;
+        SetIndex(
+            on ? (_selectedIndex < 0 ? index : Math.Min(index, _selectedIndex))
+            : index == _selectedIndex ? _optionElements.FindIndex(index, _chosen.Contains)
+            : _selectedIndex
+        );
+        return true;
     }
 
     // The parser leaves a newline that starts the content; the standard drops it.
@@ -288,11 +391,22 @@ public sealed class FormFieldState
         }
         _optionElements = options;
         _options = [.. options.Select(Label)];
-        _selectedIndex = FormStates.SelectedByMarkup(Element, options);
-        _value = _selectedIndex >= 0 ? OptionValue(options[_selectedIndex]) : "";
+        _chosen = Element.HasAttribute("multiple")
+            ? new HashSet<HtmlElement>(options.Where(IsMarked), ReferenceEqualityComparer.Instance)
+            : null;
+        int last = options.FindLastIndex(IsMarked);
+        SetIndex(
+            _chosen is not null ? options.FindIndex(_chosen.Contains)
+            : last >= 0 || Kind == FormFieldKind.ListBox ? last
+            : options.FindIndex(option => !FormStates.IsDisabled(option))
+        );
         if (Kind == FormFieldKind.ListBox)
-            _list = new FieldOptions(_options, [.. options.Select(FormStates.IsDisabled)]);
+            _list = new FieldOptions(_options, [.. options.Select(FormStates.IsDisabled)], i => IsSelected(options[i]));
     }
+
+    // Whether an option asks to be chosen: by its attribute, unless a script made it so or not outside a select.
+    private static bool IsMarked(HtmlElement option) =>
+        option.RuntimeData is DomNode { IsChosen: { } chosen } ? chosen : option.HasAttribute("selected");
 
     private static string Label(HtmlElement option) =>
         option.GetAttributeValue("label") is { Length: > 0 } label ? label : Collapse(option.InnerText);

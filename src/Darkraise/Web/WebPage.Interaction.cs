@@ -436,7 +436,7 @@ public sealed partial class WebPage
                 _ => null,
             };
             if (select is not null && FieldOf(select) is { } field)
-                return field.SelectedIndex >= 0 && field.OptionElements[field.SelectedIndex] == element;
+                return field.IsSelected(element);
             return FormStates.IsChecked(element, SelectorContext.None);
         }
         return FieldOf(element)?.IsChecked ?? false;
@@ -572,10 +572,8 @@ public sealed partial class WebPage
 
     private void Choose(FormFieldState field, int index)
     {
-        if (!IsCurrent(field) || index == field.SelectedIndex || index >= field.OptionElements.Count)
+        if (!IsCurrent(field) || index >= field.OptionElements.Count || !field.Choose(index))
             return;
-        field.SelectedIndex = index;
-        field.Value = FormFieldState.OptionValue(field.OptionElements[index]);
         _current?.Styles.CheckedStateChanged(field.Element);
         Changed(field, change: true);
     }
@@ -828,11 +826,6 @@ public sealed partial class WebPage
     }
 
     // HTML §4.10.2: the elements a label can label.
-    private static bool IsLabelable(HtmlElement element) =>
-        element.LocalName is "button" or "meter" or "output" or "progress" or "select" or "textarea"
-        || element.LocalName == "input"
-            && element.GetAttributeValue("type")?.Equals("hidden", StringComparison.OrdinalIgnoreCase) != true;
-
     private static bool IsSummary(HtmlElement element) =>
         element.LocalName == "summary"
         && element.ParentElement is { LocalName: "details" } details

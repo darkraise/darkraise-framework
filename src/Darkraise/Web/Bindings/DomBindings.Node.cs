@@ -257,8 +257,7 @@ internal sealed partial class DomBindings
                 || e.LocalName is "embed" or "form" or "img" or "object" && e.GetAttributeValue("name") == name
         );
 
-    internal JsValue NamedCollection(string name) =>
-        DomList.Live(CollectionPrototype, this, Document, _ => Named(name)).AsValue();
+    internal JsValue NamedCollection(string name) => Collection(Document, _ => Named(name), () => NameVersion).AsValue();
 
     // A string or null, as nodeValue and textContent take it: undefined is null.
     private static string NullableText(Realm realm, JsValue value) => value.IsNull || value.IsUndefined ? "" : Text(realm, value);
@@ -598,6 +597,8 @@ internal sealed partial class DomBindings
     {
         RequireArguments(arguments, 1, "querySelector", type);
         CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelector", type);
+        if (TryById(root, selector, first: true, out HtmlElement? named))
+            return Wrap(named);
         SelectorContext context = QueryContext(root);
         foreach (HtmlElement element in Elements(root))
             if (selector.Matches(element, context))
@@ -609,6 +610,8 @@ internal sealed partial class DomBindings
     {
         RequireArguments(arguments, 1, "querySelectorAll", type);
         CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelectorAll", type);
+        if (TryById(root, selector, first: false, out HtmlElement? named))
+            return DomList.Static(NodeListPrototype, this, named is null ? [] : [named]).AsValue();
         var found = new List<HtmlNode>();
         SelectorContext context = QueryContext(root);
         foreach (HtmlElement element in Elements(root))
@@ -787,17 +790,19 @@ internal sealed partial class DomBindings
         RequireArguments(arguments, 1, "getElementsByTagName", type);
         string name = Text(Realm, arguments[0]);
         string lower = name.ToLowerInvariant();
-        return DomList.Live(CollectionPrototype, this, root, r => Collect(r, e => name == "*" || e.LocalName == lower)).AsValue();
+        return Collection(root, r => Collect(r, e => name == "*" || e.LocalName == lower), () => ElementVersion).AsValue();
     }
 
     private JsValue ByClassName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
     {
         RequireArguments(arguments, 1, "getElementsByClassName", type);
         string[] names = Words(Text(Realm, arguments[0]));
-        return DomList
-            .Live(CollectionPrototype, this, root, r => names.Length == 0 ? [] : Collect(r, e => HasClasses(e, names)))
+        return Collection(root, r => names.Length == 0 ? [] : Collect(r, e => HasClasses(e, names)), () => ClassVersion(names))
             .AsValue();
     }
+
+    private DomList Collection(HtmlNode root, Func<HtmlNode, List<HtmlNode>> collect, Func<long> version) =>
+        DomList.Collection(CollectionPrototype, this, root, collect, version);
 
     internal static readonly char[] AsciiWhitespace = [' ', '\t', '\n', '\f', '\r'];
 
@@ -825,15 +830,14 @@ internal sealed partial class DomBindings
     private static List<HtmlNode> Collect(HtmlNode root, Func<HtmlElement, bool> match) => [.. Elements(root).Where(match)];
 
     private JsValue ChildNodesOf(DomNode wrapper) =>
-        (wrapper.ChildNodes ??= DomList.Live(NodeListPrototype, this, wrapper.Node, ChildList)).AsValue();
+        (wrapper.ChildNodes ??= DomList.Live(NodeListPrototype, this, wrapper.Node, ChildList, () => NodeVersion)).AsValue();
 
     private JsValue ChildrenOf(DomNode wrapper) =>
         (
-            wrapper.Children ??= DomList.Live(
-                CollectionPrototype,
-                this,
+            wrapper.Children ??= Collection(
                 wrapper.Node,
-                static root => ChildList(root).FindAll(c => c is HtmlElement)
+                static root => ChildList(root).FindAll(c => c is HtmlElement),
+                () => ElementVersion
             )
         ).AsValue();
 
@@ -871,13 +875,8 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) =>
             {
-                string name = Text(realm, Argument(arguments, 0));
-                List<HtmlNode> items = ListThis(self).Items;
-                Heap.Step(items.Count);
-                foreach (HtmlNode node in items)
-                    if (node is HtmlElement element && (element.Id == name || element.GetAttributeValue("name") == name))
-                        return Of(realm).Wrap(element);
-                return JsValue.Null;
+                RequireArguments(arguments, 1, "namedItem", "HTMLCollection");
+                return ListThis(self).Named(Text(realm, arguments[0])) ?? JsValue.Null;
             }
         );
     }

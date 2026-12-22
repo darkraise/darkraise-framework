@@ -1333,7 +1333,7 @@ internal sealed class DisplayListBuilder
         {
             int option = list.Top + row;
             float top = content.Y + row * list.RowHeight;
-            if (option == list.Selected)
+            if (list.IsChosen(option))
                 _items.Add(
                     new FillItem(
                         element,

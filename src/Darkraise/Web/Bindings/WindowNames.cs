@@ -34,10 +34,10 @@ internal sealed class WindowNames(JsObject prototype, DomBindings dom) : JsObjec
     {
         if (name.Length == 0)
             return null;
-        if (_version != dom.Version)
+        if (_version != dom.NameVersion)
         {
             _found.Clear();
-            _version = dom.Version;
+            _version = dom.NameVersion;
         }
         if (_found.TryGetValue(name, out JsValue? known))
             return known;

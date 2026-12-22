@@ -392,10 +392,7 @@ public sealed partial class WebPage
 
     private void ActivateLabel(Load page, HtmlElement label, ClickSource source)
     {
-        HtmlElement? control = label.GetAttributeValue("for") is { } id
-            ? page.Document.GetElementById(id)
-            : label.DescendantElements().FirstOrDefault(IsLabelable);
-        if (control is null || !IsLabelable(control))
+        if (DomBindings.ControlOf(label) is not { } control)
             return;
         if (IsFocusable(control))
             Focus(control, visible: false, byKey: false);

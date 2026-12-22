@@ -202,7 +202,7 @@ public sealed class ElementStateTests
     [InlineData("r.classList.contains('z'); r.className = 'b' + r.className.slice(1);")]
     [InlineData("t.value = t.value;")]
     [InlineData("s.append(document.createElement('option')); s.value;")]
-    [InlineData("s.options.length; s.append('');")]
+    [InlineData("s.options.length; s.append(document.createElement('option'));")]
     [InlineData("s.options[4000].index;")]
     [InlineData("r.style.cssText = 'color:red;'.repeat(20000);")]
     [InlineData("r.scrollHeight; r.style.width = n + 'px';")]
