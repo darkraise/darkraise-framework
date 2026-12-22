@@ -18,11 +18,14 @@ load cancels an earlier one; until it completes, the page shown so far stays. Ma
 `HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. `Update()` restyles, lays out and
 paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
 or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
-`Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout
-pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating; a
-restyle is ended there instead, with the layout before it kept on screen, because selectors such as `:has()` can cost the
-square of the document's size. A restyle that a script forces ends with its task when that is sooner, and is done again
-later. A page reads at most 1,024 style sheets, or 32 Mi characters of them; the rest are reported and left out.
+`Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A pass
+of style and layout, or of painting, that takes `WebLimits.LayoutTimeout` (2 s) is ended there, because selectors such as
+`:has()` can cost the square of the document's size, and the page stops updating: what it showed before stays on screen.
+When that was nothing yet, the page shows a part of itself, the elements styled in time and as many of their boxes as are
+laid out in at most as long again. A pass that a script forces ends with its task when that is sooner, and is done again
+later. What a pass keeps is limited too (`src/Darkraise/Layout/README.md` §Limits): past a limit the rest of the page is
+reported and left out, and the page goes on. A page reads at most 1,024 style sheets, or 32 Mi characters of them; the rest
+are reported and left out.
 `Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
@@ -204,8 +207,8 @@ gave, and that uses the activation up. A refused navigation is reported; a fragm
 needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's
 message box closes, and at most ten are shown until the user acts on the page.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
-heap wherever a script holds one of them, with the custom properties of its elements and the style attributes the style
-engine keeps parsed. A member that walks nodes counts each as a step of its task, selector queries
+heap wherever a script holds one of them, with the custom properties of its elements and the style attributes and sheets
+the style engine keeps parsed. A member that walks nodes counts each as a step of its task, selector queries
 through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a
 script forces is followed by the deadline check. A new member keeps to this: `Walk` and `Elements` for a subtree,
 `Heap.Step` in a loop over siblings, ancestors or a list, `ChargeCss` before CSS text is parsed. A member starts with
@@ -218,7 +221,7 @@ animation frames asked for so far. Each is a task with its microtask checkpoint.
 update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
 8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
 4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event or an
-animation frame waits), or null.
+animation frame waits), or null, as it does once the page stopped updating.
 
 No script holds the page (D10):
 

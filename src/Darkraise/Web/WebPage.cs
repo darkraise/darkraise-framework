@@ -47,6 +47,9 @@ public sealed partial class WebPage : IDisposable
 
     // The layout that took too long, forced by a script, is still to be painted.
     private bool _stoppedUnpainted;
+
+    // Only a part of the page was laid out or painted before it stopped updating.
+    private bool _isPart;
     private DisplayColor _selectionColor;
     private float _scrollX;
     private float _scrollY;
@@ -211,18 +214,31 @@ public sealed partial class WebPage : IDisposable
         return _frame;
     }
 
-    private bool PaintFrame(Load page, DocumentLayout layout) =>
-        Bounded(
-            page,
-            _host.Now,
-            () =>
-            {
-                _paintDirty = false;
-                DisplayList frame = layout.Paint();
-                page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
-                _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
-            }
-        );
+    private bool PaintFrame(Load page, DocumentLayout layout)
+    {
+        TimeSpan start = _host.Now;
+        bool inTime = true;
+        return Bounded(
+                page,
+                start,
+                () =>
+                {
+                    _paintDirty = false;
+                    DisplayList frame = layout.Paint();
+                    inTime = frame.Cut != DisplayListCut.Time;
+                    if (!inTime)
+                    {
+                        Stop(page, _host.Now - start);
+                        // A whole frame is better than a part of the one after it.
+                        if (_frame is not null)
+                            return;
+                        _isPart = true;
+                    }
+                    page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
+                    _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
+                }
+            ) && (inTime || _isPart);
+    }
 
     /// <summary>
     /// Gets the loaded page's images: where each image of the latest display list stands, and its pixels.
@@ -351,7 +367,7 @@ public sealed partial class WebPage : IDisposable
         _layout = null;
         _frame = null;
         _layoutStopped = null;
-        _stoppedUnpainted = false;
+        _stoppedUnpainted = _isPart = false;
         _scrollX = _scrollY = 0;
         ClearInteraction();
     }
@@ -473,7 +489,9 @@ public sealed partial class WebPage : IDisposable
     // build misses nothing (imports nest at most CascadeRuleSet.MaxImportDepth deep).
     private void LoadSheets(Load load)
     {
+        _meter.Begin(_host.Now + _options.Limits.LayoutTimeout);
         load.Styles.ReloadSheets();
+        _meter.End();
         ReadSheets(load);
         if (load.IsReadingSheets)
             return;
@@ -526,7 +544,7 @@ public sealed partial class WebPage : IDisposable
         _layout = null;
         _frame = null;
         _layoutStopped = null;
-        _stoppedUnpainted = false;
+        _stoppedUnpainted = _isPart = false;
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
         _layoutDirty = true;
@@ -579,8 +597,8 @@ public sealed partial class WebPage : IDisposable
     private PageReport BuildReport(Load page)
     {
         // The latest changes' issues too, unless a script is running, whose time this is not.
-        if (page.Styles.IsDirty && !IsBusy)
-            Bounded(page, _host.Now, page.Styles.Update);
+        if (page.Styles.IsDirty && !IsBusy && !Bounded(page, _host.Now, page.Styles.Update) && _layout is null)
+            LayOutPart(page);
         var log = new ReportLog();
         foreach (string message in ReportClassification.Of(page.Document.LimitsHit))
             log.Add(PageIssueSeverity.NotShown, PageIssueKind.Limit, message, page.FileName);
@@ -646,7 +664,8 @@ public sealed partial class WebPage : IDisposable
             log.Add(
                 PageIssueSeverity.NotShown,
                 PageIssueKind.Limit,
-                $"Layout took {(int)spent.TotalMilliseconds} ms, past the {(int)_options.Limits.LayoutTimeout.TotalMilliseconds} ms limit: the page stopped updating.",
+                $"Layout took {(int)spent.TotalMilliseconds} ms, past the {(int)_options.Limits.LayoutTimeout.TotalMilliseconds} ms limit: "
+                    + (_isPart ? "only a part of the page is shown, and it stopped updating." : "the page stopped updating."),
                 page.FileName
             );
         return new PageReport(log.Items);
