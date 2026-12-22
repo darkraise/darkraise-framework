@@ -72,22 +72,7 @@ public static class Clipboard
     public static uint SequenceNumber => NativeMethods.GetClipboardSequenceNumber();
 
     /// <summary>Clears the clipboard. Returns true on success.</summary>
-    public static bool Clear()
-    {
-        if (!TryOpenClipboard())
-        {
-            Debug.WriteLine("Clipboard.Clear: OpenClipboard failed (clipboard busy).");
-            return false;
-        }
-        try
-        {
-            return NativeMethods.EmptyClipboard();
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
-    }
+    public static bool Clear() => SetBlocks([]);
 
     /// <summary>
     /// Sends Ctrl+C (or Ctrl+X) and returns the clipboard text, for which it waits up to a second.
@@ -211,40 +196,7 @@ public static class Clipboard
     /// Gets the CF_DIB clipboard data as a raw byte array, or null if no image is present.
     /// The returned bytes include the BITMAPINFOHEADER followed by the pixel data.
     /// </summary>
-    public static byte[]? GetImageBytes()
-    {
-        if (!TryOpenClipboard())
-            return null;
-        try
-        {
-            var hData = NativeMethods.GetClipboardData(NativeConstants.CF_DIB);
-            if (hData == 0)
-                return null;
-
-            var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0)
-                return null;
-
-            try
-            {
-                var size = (int)NativeMethods.GlobalSize(hData);
-                if (size <= 0)
-                    return null;
-
-                var bytes = new byte[size];
-                Marshal.Copy(ptr, bytes, 0, size);
-                return bytes;
-            }
-            finally
-            {
-                NativeMethods.GlobalUnlock(hData);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
-    }
+    public static byte[]? GetImageBytes() => GetData(NativeConstants.CF_DIB);
 
     /// <summary>
     /// Sets CF_DIB clipboard data from a raw DIB byte array (BITMAPINFOHEADER + pixel data).
@@ -255,54 +207,7 @@ public static class Clipboard
     {
         ArgumentNullException.ThrowIfNull(dibData);
 
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)dibData.Length);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetImageBytes: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetImageBytes: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(dibData, 0, ptr, dibData.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetImageBytes: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_DIB, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetImageBytes: SetClipboardData failed.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(NativeConstants.CF_DIB, dibData)]);
     }
 
     /// <summary>
@@ -346,16 +251,15 @@ public static class Clipboard
 
         try
         {
-            NativeMethods.EmptyClipboard();
-            bool all = true;
+            bool all = NativeMethods.EmptyClipboard();
             for (int i = 0; i < blocks.Length; i++)
             {
-                // The system owns an accepted block; only a refused one is still ours to free.
-                if (NativeMethods.SetClipboardData(blocks[i].Format, handles[i]) != 0)
+                // The system owns an accepted block; any other is still ours to free. After a failure no more are tried.
+                if (all && NativeMethods.SetClipboardData(blocks[i].Format, handles[i]) != 0)
                     continue;
 
                 NativeMethods.GlobalFree(handles[i]);
-                Debug.WriteLine($"Clipboard.SetBlocks: SetClipboardData failed for format {blocks[i].Format}.");
+                Debug.WriteLine($"Clipboard.SetBlocks: format {blocks[i].Format} was not written.");
                 all = false;
             }
 
@@ -464,67 +368,13 @@ public static class Clipboard
         }
         sb.Append('\0'); // double-null terminator
 
-        var pathChars = sb.ToString().ToCharArray();
-        var pathBytes = pathChars.Length * 2; // UTF-16: 2 bytes per char
-        var totalBytes = dropfilesSize + pathBytes;
+        // The header's other fields, the drop point and fNC, stay zero.
+        var bytes = new byte[dropfilesSize + sb.Length * 2];
+        BitConverter.TryWriteBytes(bytes, dropfilesSize); // pFiles
+        BitConverter.TryWriteBytes(bytes.AsSpan(16), 1); // fWide (true = Unicode)
+        MemoryMarshal.AsBytes(sb.ToString().AsSpan()).CopyTo(bytes.AsSpan(dropfilesSize));
 
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)totalBytes);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetFiles: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetFiles: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            // Write DROPFILES header using Marshal.
-            // pFiles = dropfilesSize (offset to the path list)
-            Marshal.WriteInt32(ptr, 0, dropfilesSize); // pFiles
-            Marshal.WriteInt32(ptr, 4, 0); // pt.x
-            Marshal.WriteInt32(ptr, 8, 0); // pt.y
-            Marshal.WriteInt32(ptr, 12, 0); // fNC  (false)
-            Marshal.WriteInt32(ptr, 16, 1); // fWide (true = Unicode)
-
-            // Write the null-terminated UTF-16 path list.
-            Marshal.Copy(pathChars, 0, ptr + dropfilesSize, pathChars.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetFiles: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_HDROP, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetFiles: SetClipboardData failed.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(NativeConstants.CF_HDROP, bytes)]);
     }
 
     // -------------------------------------------------------------------------
@@ -538,46 +388,13 @@ public static class Clipboard
     /// </summary>
     public static string? GetHtml()
     {
-        var cfHtml = GetCfHtml();
-        if (!NativeMethods.IsClipboardFormatAvailable(cfHtml))
+        // CF_HTML is a UTF-8 encoded null-terminated string.
+        if (GetData(GetCfHtml()) is not { } bytes)
             return null;
 
-        if (!TryOpenClipboard())
-            return null;
-        try
-        {
-            var hData = NativeMethods.GetClipboardData(cfHtml);
-            if (hData == 0)
-                return null;
-
-            var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0)
-                return null;
-
-            try
-            {
-                // CF_HTML is a UTF-8 encoded null-terminated string.
-                var size = (int)NativeMethods.GlobalSize(hData);
-                if (size <= 0)
-                    return null;
-
-                var bytes = new byte[size];
-                Marshal.Copy(ptr, bytes, 0, size);
-
-                // Find the actual null terminator to strip padding.
-                var nullPos = Array.IndexOf(bytes, (byte)0);
-                var length = nullPos >= 0 ? nullPos : size;
-                return Encoding.UTF8.GetString(bytes, 0, length);
-            }
-            finally
-            {
-                NativeMethods.GlobalUnlock(hData);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        // Find the actual null terminator to strip padding.
+        var nullPos = Array.IndexOf(bytes, (byte)0);
+        return Encoding.UTF8.GetString(bytes, 0, nullPos >= 0 ? nullPos : bytes.Length);
     }
 
     /// <summary>
@@ -594,54 +411,7 @@ public static class Clipboard
         var payload = BuildCfHtmlPayload(html);
         var payloadBytes = Encoding.UTF8.GetBytes(payload + '\0'); // include null terminator
 
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)payloadBytes.Length);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetHtml: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetHtml: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(payloadBytes, 0, ptr, payloadBytes.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetHtml: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(cfHtml, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetHtml: SetClipboardData failed.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(cfHtml, payloadBytes)]);
     }
 
     // -------------------------------------------------------------------------
@@ -676,90 +446,7 @@ public static class Clipboard
             return false;
         }
 
-        var hText = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)((text.Length + 1) * 2));
-        if (hText == 0)
-        {
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalAlloc failed for the text.");
-            return false;
-        }
-
-        var textPtr = NativeMethods.GlobalLock(hText);
-        if (textPtr == 0)
-        {
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalLock failed for the text.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(text.ToCharArray(), 0, textPtr, text.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hText);
-        }
-
-        var hData = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)data.Length);
-        if (hData == 0)
-        {
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalAlloc failed for the data.");
-            return false;
-        }
-
-        var dataPtr = NativeMethods.GlobalLock(hData);
-        if (dataPtr == 0)
-        {
-            NativeMethods.GlobalFree(hData);
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: GlobalLock failed for the data.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(data.ToArray(), 0, dataPtr, data.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hData);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hData);
-            NativeMethods.GlobalFree(hText);
-            Debug.WriteLine("Clipboard.SetTextAndData: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_UNICODETEXT, hText) == 0)
-            {
-                NativeMethods.GlobalFree(hText);
-                NativeMethods.GlobalFree(hData);
-                Debug.WriteLine("Clipboard.SetTextAndData: SetClipboardData failed for the text.");
-                return false;
-            }
-
-            // The system owns the accepted text block now, so only the refused data block is freed.
-            if (NativeMethods.SetClipboardData(format, hData) == 0)
-            {
-                NativeMethods.GlobalFree(hData);
-                Debug.WriteLine("Clipboard.SetTextAndData: SetClipboardData failed for the data.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        return SetBlocks([(NativeConstants.CF_UNICODETEXT, TextBytes(text)), (format, data.ToArray())]);
     }
 
     /// <summary>
@@ -831,60 +518,14 @@ public static class Clipboard
 
     static string GetText() => TryGetText(out var text) && text is not null ? text : "";
 
-    // Returns true on success. The clipboard is only opened/emptied once the payload is fully
-    // prepared (GlobalAlloc/GlobalLock/copy all succeed), so a write that fails after that point
-    // never leaves the clipboard cleared with nothing to replace it.
-    static bool SetText(string text)
+    static bool SetText(string text) => SetBlocks([(NativeConstants.CF_UNICODETEXT, TextBytes(text))]);
+
+    /// <summary>The text's UTF-16 code units as they are, with the null that ends them.</summary>
+    static byte[] TextBytes(string text)
     {
-        var bytes = (nuint)((text.Length + 1) * 2);
-        var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, bytes);
-        if (hGlobal == 0)
-        {
-            Debug.WriteLine("Clipboard.SetText: GlobalAlloc failed.");
-            return false;
-        }
-
-        var ptr = NativeMethods.GlobalLock(hGlobal);
-        if (ptr == 0)
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetText: GlobalLock failed.");
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(text.ToCharArray(), 0, ptr, text.Length);
-        }
-        finally
-        {
-            NativeMethods.GlobalUnlock(hGlobal);
-        }
-
-        if (!TryOpenClipboard())
-        {
-            NativeMethods.GlobalFree(hGlobal);
-            Debug.WriteLine("Clipboard.SetText: OpenClipboard failed (clipboard busy); original contents left untouched.");
-            return false;
-        }
-
-        try
-        {
-            NativeMethods.EmptyClipboard();
-
-            if (NativeMethods.SetClipboardData(NativeConstants.CF_UNICODETEXT, hGlobal) == 0)
-            {
-                NativeMethods.GlobalFree(hGlobal);
-                Debug.WriteLine("Clipboard.SetText: SetClipboardData failed.");
-                return false;
-            }
-
-            return true;
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
+        var bytes = new byte[(text.Length + 1) * 2];
+        MemoryMarshal.AsBytes(text.AsSpan()).CopyTo(bytes);
+        return bytes;
     }
 
     static uint GetCfHtml()
