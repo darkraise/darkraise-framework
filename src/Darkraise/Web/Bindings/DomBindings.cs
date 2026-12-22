@@ -48,7 +48,13 @@ internal sealed partial class DomBindings
         NodeListPrototype = new JsObject(objectPrototype);
         CollectionPrototype = new JsObject(objectPrototype);
 
-        NativeFunction eventTarget = Interface("EventTarget", EventTargetPrototype, null, null);
+        NativeFunction eventTarget = Interface(
+            "EventTarget",
+            EventTargetPrototype,
+            null,
+            static (realm, _, newTarget) =>
+                new ListenerTarget(Realm.PrototypeFor(newTarget, Of(realm).EventTargetPrototype)).AsValue()
+        );
         NativeFunction node = Interface("Node", NodePrototype, eventTarget, null);
         NativeFunction characterData = Interface("CharacterData", CharacterDataPrototype, node, null);
         Interface(
@@ -73,6 +79,19 @@ internal sealed partial class DomBindings
         Interface("HTMLCollection", CollectionPrototype, null, null);
         AddNodeConstants(node);
         AddNodeConstants(NodePrototype);
+        NativeFunction exception = Interface(
+            "DOMException",
+            Realm.DomExceptionPrototype,
+            null,
+            static (realm, arguments, newTarget) =>
+            {
+                string message = Argument(arguments, 0) is { IsUndefined: false } text ? Text(realm, text) : "";
+                string name = Argument(arguments, 1) is { IsUndefined: false } given ? Text(realm, given) : "Error";
+                return realm.NewDomException(Realm.PrototypeFor(newTarget, realm.DomExceptionPrototype), name, message);
+            }
+        );
+        AddConstants(exception, Realm.DomExceptionCodes);
+        AddConstants(Realm.DomExceptionPrototype, Realm.DomExceptionCodes);
 
         AddEventTarget();
         AddNode();
@@ -240,17 +259,17 @@ internal sealed partial class DomBindings
         );
         constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
         prototype.Add("constructor", constructor.AsValue(), PropertyFlags.Hidden);
-        prototype.Add(Realm.SymbolToStringTag, name, PropertyFlags.Configurable);
+        if (!prototype.TryGetOwnProperty(Realm.SymbolToStringTag, out _))
+            prototype.Add(Realm.SymbolToStringTag, name, PropertyFlags.Configurable);
         if (parent is not null)
             constructor.SetPrototype(parent);
         Realm.GlobalObject.Add(name, constructor.AsValue(), PropertyFlags.Hidden);
         return constructor;
     }
 
-    private static void AddNodeConstants(JsObject target)
-    {
-        (string Name, int Value)[] constants =
-        [
+    private static void AddNodeConstants(JsObject target) =>
+        AddConstants(
+            target,
             ("ELEMENT_NODE", 1),
             ("ATTRIBUTE_NODE", 2),
             ("TEXT_NODE", 3),
@@ -259,8 +278,11 @@ internal sealed partial class DomBindings
             ("COMMENT_NODE", 8),
             ("DOCUMENT_NODE", 9),
             ("DOCUMENT_TYPE_NODE", 10),
-            ("DOCUMENT_FRAGMENT_NODE", 11),
-        ];
+            ("DOCUMENT_FRAGMENT_NODE", 11)
+        );
+
+    private static void AddConstants(JsObject target, params ReadOnlySpan<(string Name, int Value)> constants)
+    {
         foreach ((string name, int value) in constants)
             target.Add(name, value, PropertyFlags.Enumerable);
     }

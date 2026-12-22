@@ -187,6 +187,24 @@ internal sealed class EventListeners
     }
 }
 
+/// <summary>
+/// An event target that is neither a node nor the window: a media query list, or what <c>new EventTarget()</c> makes.
+/// </summary>
+internal class ListenerTarget : JsObject
+{
+    public ListenerTarget(JsObject prototype)
+        : base(prototype) => Heap.Allocate(EventListener.Bytes);
+
+    public EventListeners Listeners { get; } = new();
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Add(EventListener.Bytes);
+        Listeners.Trace(tracer);
+    }
+}
+
 /// <summary>One listener: its event type, callback and options.</summary>
 internal sealed class EventListener(string type, JsObject? callback, bool capture, bool once, bool passive)
 {

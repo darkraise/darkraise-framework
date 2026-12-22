@@ -500,15 +500,15 @@ internal sealed partial class DomBindings
         }
     }
 
-    // Listeners: a node's, the window's or a media query list's.
+    // Listeners: a node's, the window's or another target's.
     private EventListeners? ListenersOf(JsValue self, bool create)
     {
         switch (self.ObjectOrNull)
         {
             case DomNode node:
                 return create ? node.Listeners ??= new EventListeners() : node.Listeners;
-            case MediaList list:
-                return list.Listeners;
+            case ListenerTarget target:
+                return target.Listeners;
             case { } obj when ReferenceEquals(obj, Realm.GlobalObject):
                 return _windowListeners;
             case null:
@@ -563,7 +563,7 @@ internal sealed partial class DomBindings
     private static MediaList MediaThis(JsValue self) =>
         self.ObjectOrNull as MediaList ?? throw JsException.Type("Illegal invocation");
 
-    internal sealed class MediaList(JsObject prototype, MediaQueryList query, string text) : JsObject(prototype)
+    internal sealed class MediaList(JsObject prototype, MediaQueryList query, string text) : ListenerTarget(prototype)
     {
         // Whether it is among those a change is looked for, and what it answered last.
         public bool IsWatched { get; set; }
@@ -574,15 +574,12 @@ internal sealed partial class DomBindings
 
         public string Text { get; } = text;
 
-        public EventListeners Listeners { get; } = new();
-
         internal override void Trace(HeapTracer tracer)
         {
             base.Trace(tracer);
             tracer.VisitReference(Text);
             // The parsed query, about.
             tracer.Add(32L * Text.Length);
-            Listeners.Trace(tracer);
         }
     }
 

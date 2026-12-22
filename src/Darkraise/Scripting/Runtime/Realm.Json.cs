@@ -9,7 +9,7 @@ internal sealed partial class Realm
 {
     public const int MaxDataDepth = 256;
 
-    private JsObject? _domExceptionPrototype;
+    public JsObject DomExceptionPrototype { get; private set; } = null!;
 
     private void AddJson()
     {
@@ -340,8 +340,8 @@ internal sealed partial class Realm
     // primitive wrappers. A value shared in two places stays shared in the copy.
     private void AddStructuredClone()
     {
-        _domExceptionPrototype = new JsObject(ErrorPrototype(ErrorType.Error));
-        _domExceptionPrototype.Add(SymbolToStringTag, "DOMException", PropertyFlags.Configurable);
+        DomExceptionPrototype = new JsObject(ErrorPrototype(ErrorType.Error));
+        DomExceptionPrototype.Add(SymbolToStringTag, "DOMException", PropertyFlags.Configurable);
         Method(
             GlobalObject,
             "structuredClone",
@@ -360,35 +360,78 @@ internal sealed partial class Realm
     private JsException DataCloneError(string message) => DomException("DataCloneError", message);
 
     // A DOMException of a name, with the legacy code the standard gives it (0 for the newer names).
-    public JsException DomException(string name, string message)
+    public JsException DomException(string name, string message) => new(NewDomException(DomExceptionPrototype, name, message));
+
+    public JsValue NewDomException(JsObject prototype, string name, string message)
     {
-        var error = new JsError(_domExceptionPrototype!) { Position = Interpreter.CurrentPosition };
+        var error = new JsError(prototype) { Position = Interpreter.CurrentPosition };
         AddStackTo(error);
         error.Add("message", message, PropertyFlags.Hidden);
         error.Add("name", name, PropertyFlags.Hidden);
-        error.Add(
-            "code",
-            name switch
-            {
-                "IndexSizeError" => 1,
-                "HierarchyRequestError" => 3,
-                "WrongDocumentError" => 4,
-                "InvalidCharacterError" => 5,
-                "NotFoundError" => 8,
-                "NotSupportedError" => 9,
-                "InvalidStateError" => 11,
-                "SyntaxError" => 12,
-                "InvalidModificationError" => 13,
-                "NamespaceError" => 14,
-                "InvalidAccessError" => 15,
-                "QuotaExceededError" => 22,
-                "DataCloneError" => 25,
-                _ => 0,
-            },
-            PropertyFlags.Hidden
-        );
-        return new JsException(error.AsValue());
+        int code = name.Length == 0 ? 0 : Array.IndexOf(DomExceptionNames, name) + 1;
+        error.Add("code", code, PropertyFlags.Hidden);
+        return error.AsValue();
     }
+
+    // Web IDL §2.8.1: the names that have a legacy code, by it; empty for a code no exception has now.
+    private static readonly string[] DomExceptionNames =
+    [
+        "IndexSizeError",
+        "",
+        "HierarchyRequestError",
+        "WrongDocumentError",
+        "InvalidCharacterError",
+        "",
+        "NoModificationAllowedError",
+        "NotFoundError",
+        "NotSupportedError",
+        "InUseAttributeError",
+        "InvalidStateError",
+        "SyntaxError",
+        "InvalidModificationError",
+        "NamespaceError",
+        "InvalidAccessError",
+        "",
+        "TypeMismatchError",
+        "SecurityError",
+        "NetworkError",
+        "AbortError",
+        "URLMismatchError",
+        "QuotaExceededError",
+        "TimeoutError",
+        "InvalidNodeTypeError",
+        "DataCloneError",
+    ];
+
+    // The constants of DOMException.
+    public static readonly (string Name, int Value)[] DomExceptionCodes =
+    [
+        ("INDEX_SIZE_ERR", 1),
+        ("DOMSTRING_SIZE_ERR", 2),
+        ("HIERARCHY_REQUEST_ERR", 3),
+        ("WRONG_DOCUMENT_ERR", 4),
+        ("INVALID_CHARACTER_ERR", 5),
+        ("NO_DATA_ALLOWED_ERR", 6),
+        ("NO_MODIFICATION_ALLOWED_ERR", 7),
+        ("NOT_FOUND_ERR", 8),
+        ("NOT_SUPPORTED_ERR", 9),
+        ("INUSE_ATTRIBUTE_ERR", 10),
+        ("INVALID_STATE_ERR", 11),
+        ("SYNTAX_ERR", 12),
+        ("INVALID_MODIFICATION_ERR", 13),
+        ("NAMESPACE_ERR", 14),
+        ("INVALID_ACCESS_ERR", 15),
+        ("VALIDATION_ERR", 16),
+        ("TYPE_MISMATCH_ERR", 17),
+        ("SECURITY_ERR", 18),
+        ("NETWORK_ERR", 19),
+        ("ABORT_ERR", 20),
+        ("URL_MISMATCH_ERR", 21),
+        ("QUOTA_EXCEEDED_ERR", 22),
+        ("TIMEOUT_ERR", 23),
+        ("INVALID_NODE_TYPE_ERR", 24),
+        ("DATA_CLONE_ERR", 25),
+    ];
 
     private sealed class Cloner(Realm realm)
     {

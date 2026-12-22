@@ -63,7 +63,7 @@ internal sealed partial class DomBindings
                 // A script's own click activates what the user's does (DOM §2.9 step 5).
                 return e.Type == "click" && e.Kind.Is(EventInterface.Mouse) && node is HtmlElement element
                     ? dom.Page.Click(element, () => dom.Dispatch(e, node))
-                    : dom.Dispatch(e, node, self.ObjectOrNull as MediaList);
+                    : dom.Dispatch(e, node, self.ObjectOrNull as ListenerTarget);
             }
         );
     }
@@ -148,6 +148,8 @@ internal sealed partial class DomBindings
                 var path = new JsArray(realm.ArrayPrototype);
                 foreach (HtmlNode node in e.Path)
                     path.Append(Of(realm).Wrap(node));
+                if (e.CurrentTarget.ObjectOrNull is ListenerTarget)
+                    path.Append(e.CurrentTarget);
                 if (e.ReachesWindow)
                     path.Append(realm.GlobalObject.AsValue());
                 return path.AsValue();
@@ -346,8 +348,8 @@ internal sealed partial class DomBindings
         _awaitsLoad = true;
     }
 
-    // Dispatches an event at a node, a media query list or the window; false when a listener canceled it.
-    internal bool Dispatch(DomEvent e, HtmlNode? target, MediaList? list = null)
+    // Dispatches an event at a node, another target or the window; false when a listener canceled it.
+    internal bool Dispatch(DomEvent e, HtmlNode? target, ListenerTarget? other = null)
     {
         if (Engine.StoppedBy is not null)
             return true;
@@ -357,7 +359,7 @@ internal sealed partial class DomBindings
         {
             result = Engine.RunTask(() =>
             {
-                Deliver(e, target, list);
+                Deliver(e, target, other);
                 return JsValue.Undefined;
             });
         }
@@ -375,15 +377,15 @@ internal sealed partial class DomBindings
         return !e.IsCanceled;
     }
 
-    private void Deliver(DomEvent e, HtmlNode? target, MediaList? list)
+    private void Deliver(DomEvent e, HtmlNode? target, ListenerTarget? other)
     {
         JsValue window = Realm.GlobalObject.AsValue();
-        if (list is not null)
+        if (other is not null)
         {
-            e.Target = list.AsValue();
+            e.Target = other.AsValue();
             e.Phase = 2;
-            Invoke(e, list.Listeners, null, list.AsValue(), capturing: true);
-            Invoke(e, list.Listeners, null, list.AsValue(), capturing: false);
+            Invoke(e, other.Listeners, null, other.AsValue(), capturing: true);
+            Invoke(e, other.Listeners, null, other.AsValue(), capturing: false);
             return;
         }
         var path = new List<HtmlNode>();

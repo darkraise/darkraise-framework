@@ -37,6 +37,15 @@ public sealed class EventDispatchTests
         "on(d, 'o', () => out.push('once'), { once: true }); d.dispatchEvent(new Event('o')); d.dispatchEvent(new Event('o'))",
         "once"
     )]
+    // Targets a script makes.
+    [InlineData(
+        "const t = new EventTarget(); on(t, 'a', function (e) { e.preventDefault(); out.push(this === t, e.target === t, e.eventPhase, e.composedPath()[0] === t, e.composedPath().length); }); out.push(t.dispatchEvent(new Event('a', { cancelable: true })), String(t))",
+        "true,true,2,true,1,false,[object EventTarget]"
+    )]
+    [InlineData(
+        "class S extends EventTarget { constructor() { super(); this.n = 1; } hit() { return this.dispatchEvent(new CustomEvent('h', { detail: 3 })); } } const s = new S(); on(s, 'h', e => out.push(e.detail)); s.hit(); out.push(s instanceof S, s instanceof EventTarget, s.n)",
+        "3,true,true,1"
+    )]
     // A listener taken out while the event is at its target does not run; one put in waits for the next event.
     [InlineData(
         "const h = () => out.push('h'); on(d, 'r', () => { d.removeEventListener('r', h); out.push('g'); on(d, 'r', () => out.push('late')); }); on(d, 'r', h); d.dispatchEvent(new Event('r'))",
@@ -103,6 +112,10 @@ public sealed class EventDispatchTests
     [InlineData(
         "Event('x')",
         "TypeError: Failed to construct 'Event': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
+    )]
+    [InlineData(
+        "EventTarget()",
+        "TypeError: Failed to construct 'EventTarget': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
     )]
     [InlineData("Object.create(Event.prototype).type", "TypeError: Illegal invocation")]
     [InlineData(

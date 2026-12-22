@@ -94,6 +94,27 @@ public sealed class WindowMemberTests
     }
 
     [Fact]
+    public void DOMException_is_a_constructor_of_the_window()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            "var e; try { document.body.appendChild(document); } catch (x) { e = x; } var made = new DOMException('m', 'AbortError');"
+        );
+        Assert.Equal(
+            "true true 3 true",
+            page.Eval(
+                "[e instanceof DOMException, e instanceof Error, e.code, e.code === DOMException.HIERARCHY_REQUEST_ERR].join(' ')"
+            )
+        );
+        Assert.Equal(
+            "AbortError: m|20|Error||0|[object DOMException]",
+            page.Eval(
+                "[made, made.code, new DOMException().name, new DOMException().message, new DOMException('a', 'Zed').code, Object.prototype.toString.call(made)].join('|')"
+            )
+        );
+    }
+
+    [Fact]
     public void Media_queries_match_the_page_media()
     {
         using Scripted.Page page = Scripted.Open("", "var wide = matchMedia('(min-width: 600px)');", width: 800);
