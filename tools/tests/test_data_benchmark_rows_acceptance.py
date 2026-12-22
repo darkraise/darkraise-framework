@@ -34,8 +34,23 @@ MANAGED_ROWS = (
     "data.postgres.driver.list",
     "data.postgres.driver.insert",
     *(f"data.postgres.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    "data.mysql.driver.bykey",
+    "data.mysql.driver.list",
+    "data.mysql.driver.insert",
+    *(f"data.mysql.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    *(f"data.sqlserver.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    "data.sqlserver.driver.bykey",
+    "data.sqlserver.driver.list",
+    "data.sqlserver.driver.insert",
 )
 JPEG_ROWS = ("jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive")
+WEBP_ROWS = ("webp.decode.lossy", "webp.decode.lossless", "webp.decode.alpha", "webp.decode.anim", "webp.encode.lossy",
+             "webp.encode.lossless")
+SIMPLE_ROWS = ("bmp.decode", "bmp.encode", "tga.decode", "tga.encode", "pnm.decode", "pnm.encode", "qoi.decode",
+               "qoi.encode")
+RESAMPLE_COLOUR_ROWS = ("resample.lanczos3.down", "resample.bicubic.down.linear", "resample.mitchell.up",
+                        "colour.rgb.matrix", "colour.cmyk.table", "colour.rgb.table16")
+SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9", "avif.decode")
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [
@@ -311,13 +326,27 @@ class RowTable(unittest.TestCase):
         for provider in PROVIDERS:
             self.assertEqual(sum(row["provider"] == provider for row in data), 10)
         self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")],
-                         ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode"])
+                         ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
+                          *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS])
         self.assertEqual(set(table["servers"]), set(SERVER_PROVIDERS))
         compose = json.loads(read("tools/data/compose.yml"))["services"]
         for provider, service in table["servers"].items():
             self.assertIn(service, compose)
             self.assertEqual(compose[service]["labels"]["darkraise.provider"], provider)
         self.assertEqual(table["servers"], SERVICES)
+
+    def test_A34_every_managed_data_row_has_a_runner_in_bench_command(self):
+        ids = {}
+        rows_dir = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Rows")
+        for name in os.listdir(rows_dir):
+            text = read(os.path.join("tests", "Darkraise.Benchmarks", "Rows", name))
+            owner = re.search(r"^internal static class (\w+)", text, re.M)
+            for const, value in re.findall(r'public const string (\w+) = "(data\.[^"]+)";', text):
+                ids[f"{owner.group(1)}.{const}"] = value
+        command = read("tests/Darkraise.Benchmarks/BenchCommand.cs")
+        registered = {ids[ref] for ref in re.findall(r"new\((\w+\.\w+), \w+\.\w+Async, TakesOptions: true\)", command)
+                      if ref in ids}
+        self.assertEqual(registered, set(MANAGED_ROWS))
 
 
 class Selection(unittest.TestCase):
@@ -331,7 +360,15 @@ class Selection(unittest.TestCase):
         box.table["servers"] = real["servers"]
         box.table["natives"]["jpeg"] = dict(box.table["natives"]["png"])
         box.table["natives"]["gif"] = dict(box.table["natives"]["png"])
-        box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode", *MANAGED_ROWS]
+        box.table["natives"]["webp"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["simple"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["stb-resize"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["lcms2"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["serve"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["avif"] = dict(box.table["natives"]["png"])
+        box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
+                              *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS,
+                              *MANAGED_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
@@ -372,7 +409,9 @@ class Selection(unittest.TestCase):
         everything = self.plan()
         self.assertEqual(
             (everything.returncode, everything.stdout),
-            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"))
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jpeg benchmark.png benchmark.resample "
+                "benchmark.serve benchmark.simple benchmark.webp\n"
+                "services: mysql-8.4 postgres-18 sqlserver-2022\n"))
 
 
 class PngRowsUnchanged(unittest.TestCase):

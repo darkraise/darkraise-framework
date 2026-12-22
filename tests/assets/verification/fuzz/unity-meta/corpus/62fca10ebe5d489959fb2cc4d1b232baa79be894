@@ -1,0 +1,11 @@
+T0000
+Material:
+  
+  m_SavedProperties:   ser1
+    m_TexEnvs:
+    - _p:
+      m_Texture: {fileID: 00, guid: b0}
+     m_Texture: {fileID: 00,guid:b}
+   
+     m_Texture: {fileID: 707, guid:b00}
+ 1

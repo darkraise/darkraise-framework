@@ -11,7 +11,9 @@ using System.Text;
 public sealed class CodeDocument
 {
     private readonly List<string> _lines = [""];
-    private string _text = "";
+    private string? _text = "";
+
+    internal int WholeTextJoinsForTest { get; private set; }
 
     /// <summary>
     /// Raised after the document's text changes, carrying the affected line span so a consumer can
@@ -19,10 +21,21 @@ public sealed class CodeDocument
     /// </summary>
     public event Action<TextChange>? Changed;
 
-    /// <summary>The full document text (with <c>\n</c> line separators).</summary>
+    /// <summary>
+    /// The full document text (with <c>\n</c> line separators). After an edit the first read joins the
+    /// lines, so read it on the thread that edits the document.
+    /// </summary>
     public string Text
     {
-        get => _text;
+        get
+        {
+            if (_text is null)
+            {
+                _text = string.Join('\n', _lines);
+                WholeTextJoinsForTest++;
+            }
+            return _text;
+        }
         set => SetText(value);
     }
 
@@ -37,33 +50,16 @@ public sealed class CodeDocument
     {
         text ??= "";
 
-        // Store the normalized form, not the input verbatim: every later edit rebuilds _text by
+        // Store the normalized form, not the input verbatim: a read after an edit rebuilds _text by
         // joining lines with a bare LF, so keeping CRLF here made Text silently change line
         // endings the first time the document was touched.
         _text = text.Replace("\r\n", "\n").Replace('\r', '\n');
         _lines.Clear();
-
-        int start = 0;
-        for (int i = 0; i < text.Length; i++)
-        {
-            char c = text[i];
-            if (c == '\n')
-            {
-                _lines.Add(text.Substring(start, i - start));
-                start = i + 1;
-            }
-            else if (c == '\r')
-            {
-                _lines.Add(text.Substring(start, i - start));
-                if (i + 1 < text.Length && text[i + 1] == '\n')
-                    i++;
-                start = i + 1;
-            }
-        }
-        _lines.Add(text.Substring(start));
-
-        if (_lines.Count == 0)
-            _lines.Add("");
+        int count = _text.AsSpan().Count('\n') + 1;
+        if ((_lines.Capacity > 4096 && count < _lines.Capacity / 4) || count > _lines.Capacity)
+            _lines.Capacity = count + count / 16;
+        foreach (Range range in _text.AsSpan().Split('\n'))
+            _lines.Add(_text[range]);
 
         Changed?.Invoke(TextChange.Reset);
     }
@@ -120,30 +116,36 @@ public sealed class CodeDocument
         var inserted = text.Split('\n');
         int oldLineSpan = endLine - startLine + 1;
 
-        _lines.RemoveRange(startLine, oldLineSpan);
+        // A single-line keystroke must not shift every later line twice.
+        if (oldLineSpan != 1 || inserted.Length != 1)
+            _lines.RemoveRange(startLine, oldLineSpan);
 
         int resultLine;
         int resultCol;
         if (inserted.Length == 1)
         {
-            _lines.Insert(startLine, prefix + inserted[0] + suffix);
+            string replacement = prefix + inserted[0] + suffix;
+            if (oldLineSpan == 1)
+                _lines[startLine] = replacement;
+            else
+                _lines.Insert(startLine, replacement);
             resultLine = startLine;
             resultCol = prefix.Length + inserted[0].Length;
         }
         else
         {
-            var replacement = new List<string>(inserted.Length) { prefix + inserted[0] };
-            for (int i = 1; i < inserted.Length - 1; i++)
-                replacement.Add(inserted[i]);
-            replacement.Add(inserted[^1] + suffix);
-            _lines.InsertRange(startLine, replacement);
             resultLine = startLine + inserted.Length - 1;
             resultCol = inserted[^1].Length;
+            inserted[0] = prefix + inserted[0];
+            inserted[^1] += suffix;
+            _lines.InsertRange(startLine, inserted);
         }
 
-        if (_lines.Count == 0)
-            _lines.Add("");
-        _text = string.Join('\n', _lines);
+        if (_lines.Capacity > 4096 && _lines.Count < _lines.Capacity / 4)
+            _lines.TrimExcess();
+        // Line-based consumers never need a flat copy. A Changed subscriber may
+        // read Text synchronously, so invalidate the snapshot before notifying.
+        _text = null;
         Changed?.Invoke(new TextChange(startLine, oldLineSpan, inserted.Length, false));
         return (resultLine, resultCol);
     }

@@ -1,0 +1,9 @@
+{ "asset":{  "version": "2.d"
+  },  "meshes": [
+{   "primitives":[{"attributes": {"POSITION": 2,  "OLOR0": 2 },
+   "mode": 5
+}
+   ]}
+  ],  "accessors": [   {}, { } ,{ "comptType":5125, "count": 53216,"type": "EC3" }
+]
+}

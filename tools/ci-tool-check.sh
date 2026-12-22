@@ -5,13 +5,14 @@
 #
 #   tools/ci-tool-check.sh <spec>...
 #
-# A spec is <command> (apt package of the same name), <command>=<apt package> or pkg:<module>=<apt package>.
+# A spec is <command> (apt package of the same name), <command>=<apt package>, pkg:<module>=<apt package> or
+# perl:<Perl module>=<apt package>.
 # Every spec is checked before the script exits, so one run names every missing tool.
 # Exit: 0 all present; 1 something is missing and could not be installed; 2 bad usage.
 set -euo pipefail
 
 usage() {
-    echo "usage: tools/ci-tool-check.sh <command>[=<apt package>] | pkg:<module>=<apt package> ..." >&2
+    echo "usage: tools/ci-tool-check.sh <command>[=<apt package>] | pkg:<module>=<apt package> | perl:<module>=<apt package> ..." >&2
     exit 2
 }
 
@@ -22,6 +23,11 @@ part_ok() {
     [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]*$ ]]
 }
 
+perl_module_ok() {
+    local LC_ALL=C
+    [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z0-9_]+)*$ ]]
+}
+
 [ $# -gt 0 ] || usage
 for spec in "$@"; do
     case $spec in
@@ -30,6 +36,12 @@ for spec in "$@"; do
             parts=("${module%%=*}" "${module#*=}")
             ;;
         pkg:*) usage ;;
+        perl:*=*)
+            module=${spec#perl:}
+            perl_module_ok "${module%%=*}" || usage
+            parts=("${module#*=}")
+            ;;
+        perl:*) usage ;;
         *=*) parts=("${spec%%=*}" "${spec#*=}") ;;
         *) parts=("$spec") ;;
     esac
@@ -41,6 +53,7 @@ done
 present() {
     case $1 in
         pkg:*) command -v pkg-config > /dev/null && pkg-config --exists "${1#pkg:}" ;;
+        perl:*) command -v perl > /dev/null && perl "-M${1#perl:}" -e 1 > /dev/null 2>&1 ;;
         *) command -v "$1" > /dev/null ;;
     esac
 }
@@ -52,6 +65,7 @@ for spec in "$@"; do
     name=${spec%%=*}
     package=${spec#*=}
     label=${name#pkg:}
+    label=${label#perl:}
     if present "$name"; then
         echo "present: $label"
         continue

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Readers;
 
@@ -16,10 +17,17 @@ public sealed class EpubPackage : IDisposable
     private EpubPackage(Stream stream, bool leaveOpen, Encoding entryNameEncoding, EpubPackageOptions options)
     {
         Options = options;
-        ValidateOptions(options);
         try
         {
-            _archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen, entryNameEncoding);
+            ValidateOptions(options);
+            try
+            {
+                _archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen, entryNameEncoding);
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new EpubParseException("the file is not a readable zip archive.", exception);
+            }
         }
         catch
         {
@@ -42,6 +50,11 @@ public sealed class EpubPackage : IDisposable
             Manifest = CreateManifest(Format);
             ReadingOrder = CreateReadingOrder(Format, Manifest);
             TableOfContents = EpubNavigation.LoadChapters(Format, NormalizeLookupPath);
+        }
+        catch (Exception exception) when (IsMalformedBook(exception))
+        {
+            _archive.Dispose();
+            throw Malformed(exception);
         }
         catch
         {
@@ -162,6 +175,50 @@ public sealed class EpubPackage : IDisposable
     internal EpubBook Materialize()
     {
         ThrowIfDisposed();
+        try
+        {
+            return MaterializeBook();
+        }
+        catch (Exception exception) when (IsMalformedBook(exception))
+        {
+            throw Malformed(exception);
+        }
+    }
+
+    private static bool IsMalformedBook(Exception exception) =>
+        exception
+            is InvalidDataException
+                or XmlException
+                or FormatException
+                or OverflowException
+                or ArgumentException
+                or InvalidOperationException
+        && exception is not ObjectDisposedException;
+
+    private static EpubParseException Malformed(Exception exception) =>
+        new($"the book is malformed: {exception.Message}", exception);
+
+    private static T? SingleByHref<T>(IEnumerable<T> files, string href)
+        where T : EpubFile
+    {
+        T? found = null;
+        foreach (var file in files)
+        {
+            if (file.Href != href)
+            {
+                continue;
+            }
+            if (found is not null)
+            {
+                throw new EpubParseException($"two manifest items share the path {href}.");
+            }
+            found = file;
+        }
+        return found;
+    }
+
+    private EpubBook MaterializeBook()
+    {
         var book = new EpubBook { Format = Format };
         var resources = new EpubResources();
         foreach (var item in Manifest)
@@ -244,13 +301,13 @@ public sealed class EpubPackage : IDisposable
                 Content = ReadItem(OpfPath),
             },
             HtmlInReadingOrder = ReadingOrder
-                .Select(item => resources.Html.SingleOrDefault(file => file.Href == item.Href))
+                .Select(item => SingleByHref(resources.Html, item.Href))
                 .Where(file => file is not null)
                 .Cast<EpubTextFile>()
                 .ToList(),
         };
         var coverPath = Opf.FindCoverPath();
-        book.CoverImage = coverPath == null ? null : resources.Images.SingleOrDefault(file => file.Href == coverPath)?.Content;
+        book.CoverImage = coverPath == null ? null : SingleByHref(resources.Images, coverPath)?.Content;
         book.TableOfContents = EpubNavigation.LoadChapters(Format, path => path.StartsWith('/') ? path : $"/{path}");
         return book;
     }

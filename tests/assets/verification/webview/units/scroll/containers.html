@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scroll containers</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .sc { display: inline-block; vertical-align: top; width: 200px; height: 100px; margin: 4px; padding: 6px; border: 2px solid #333; background: #eee; }
+  .auto { overflow: auto; }
+  .scroll { overflow: scroll; }
+  .hidden { overflow: hidden; }
+  .x-auto { overflow-x: auto; }
+  .clip { overflow: clip; }
+  .item { height: 30px; margin: 5px 0; background: #ccd; }
+  .wide { width: 400px; height: 40px; background: #dcc; }
+  .wider { width: 350px; height: 30px; margin-right: 20px; background: #cdc; }
+  .positioned { position: relative; }
+  .abs { position: absolute; top: 150px; left: 20px; width: 60px; height: 20px; background: #888; }
+  .frame { position: relative; display: inline-block; vertical-align: top; padding: 4px; background: #ddd; }
+  .frame .abs { top: 30px; left: 120px; }
+  .inner { height: 60px; overflow: auto; border: 1px solid #666; }
+  .tall { height: 150px; background: #cdd; }
+  .fixed { position: fixed; bottom: 10px; right: 10px; width: 90px; height: 30px; background: #ecc; }
+  .exact { height: 100px; margin-bottom: 10px; background: #ddc; }
+  .nowrap { white-space: nowrap; }
+  .spacer { height: 900px; background: #f6f6f6; }
+  .page-abs { position: absolute; top: 1500px; left: 900px; width: 50px; height: 50px; background: #aac; }
+</style>
+</head>
+<body>
+  <div id="auto-blocks" class="sc auto"><div class="item"></div><div class="item"></div><div class="item"></div><div class="item"></div><div class="item"></div></div>
+  <div id="scroll-wide" class="sc scroll"><div class="wide"></div><p>Text after the wide box</p></div>
+  <div id="hidden-text" class="sc hidden">Hidden overflow holds lines of text that run past the bottom of the box, and averyveryverylongwordthatoverflows to the right.</div>
+  <div id="x-only" class="sc x-auto"><div class="wider"></div><div class="item"></div><div class="item"></div><div class="item"></div></div>
+  <div id="abs-inside" class="sc auto positioned"><div class="item"></div><div class="abs"></div></div>
+  <div class="frame"><div id="abs-outside" class="sc auto"><div class="item"></div><div class="item"></div><div class="item"></div><div class="abs"></div></div></div>
+  <div id="nested" class="sc auto"><div class="item"></div><div class="inner"><div class="tall"></div></div><div class="item"></div></div>
+  <div id="clip" class="sc clip"><div class="tall"></div></div>
+  <div id="fixed-in" class="sc auto"><div class="tall"></div><div class="fixed"></div></div>
+  <div id="exact" class="sc auto"><div class="exact"></div></div>
+  <div id="inline-overflow" class="sc auto nowrap">A line that does not wrap runs far past the right edge of its box</div>
+  <div class="spacer"></div>
+  <div class="page-abs"></div>
+</body>
+</html>

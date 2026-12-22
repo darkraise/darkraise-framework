@@ -157,7 +157,7 @@ public abstract class DatabaseSource : IAsyncDisposable          // one per conf
 public abstract class DatabaseConnection : IAsyncDisposable      // DisposeAsync returns it to the pool (§3.9)
 {
     public abstract DatabaseCommand CreateCommand(string sql);
-    public abstract DatabaseBatch CreateBatch();                 // several statements, one round trip (R14, R21)
+    public abstract DatabaseBatch CreateBatch();                 // several statements, as few round trips as the protocol allows (R14, R21)
     public abstract ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel, CancellationToken cancellationToken = default);
 }
@@ -182,12 +182,13 @@ public abstract class RowReader : IAsyncDisposable
     public abstract string GetFieldName(int ordinal);
     public abstract int GetOrdinal(string name);
     public abstract long RecordsAffected { get; }                // the current statement's count, once its result is read
+    public abstract long LastInsertId { get; }                   // MySQL's generated key, once its result is read; 0 otherwise
     public abstract bool IsNull(int ordinal);
     public abstract int GetInt32(int ordinal);                   // … one typed getter per ScalarKind
 }
 
 public abstract class DatabaseBatch        // Add(string sql) returns that statement's ParameterWriter;
-{ }                                        // ExecuteAsync (the sum of the counts) and ExecuteReaderAsync: one round trip
+{ }                                        // ExecuteAsync (the sum of the counts) and ExecuteReaderAsync: as few round trips as the protocol allows
 
 public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync, RollbackAsync
 { }
@@ -225,6 +226,40 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
   or `PANIC` error was read, after the command was written). `DatabaseServerException` exposes `SqlState`,
   `Severity`, `MessageText`, `Detail`, `Hint`, `Position`, `SchemaName`, `TableName`, `ColumnName`,
   `ConstraintName` and, for a batch, `StatementIndex`.
+- Note, 2026-12-09 (MySQL driver spec §3.1, the second driver's amendments, applied above):
+  `DatabaseServerException.ErrorNumber` (`int?`) is the server's error number (MySQL's error code; null for
+  PostgreSQL); for MySQL, `SqlState` is the ERR packet's SQLSTATE, `Severity` is `ERROR`, and `Detail`, `Hint`,
+  `Position`, `SchemaName`, `TableName`, `ColumnName` and `ConstraintName` are null. `RowReader.LastInsertId`
+  (`long`) is the `last_insert_id` of the current statement's OK packet, 0 when it reported none and 0 before the
+  statement's result is read to its end; for a multi-row `INSERT` the first generated value; a value above
+  `long.MaxValue` makes the getter throw `InvalidCastException` naming `LastInsertId`; PostgreSQL returns 0. A batch
+  takes as few round trips as the protocol allows, and its documentation states each driver's semantics after a failed
+  statement: PostgreSQL skips the statements behind it and aborts the batch's implicit or explicit transaction; MySQL
+  runs them, wrapping a batch of two or more outside an explicit transaction in a transaction of the driver's own
+  that rolls back on a failure, and inside one leaving their undoing to the caller's savepoint or rollback.
+  `StatementIndex` counts only the caller's statements. `MessageText` states each driver's redaction rule
+  (PostgreSQL: SQLSTATE class 22; MySQL: every error but an allowlist whose messages name identifiers only), and
+  `IsTransient`'s "inside an explicit transaction it means the transaction is lost" has one exception: after MySQL's
+  1205 with `innodb_rollback_on_timeout` off the transaction survives and the caller rolls back before a replay.
+  `MySqlSource`'s default `DatabaseLimits` sets `MaxColumns` to 4,096 (MySQL's per-table column limit); limits a
+  caller passes are used as given; `MaxScramIterations` and `MaxArrayLength` do not apply to MySQL.
+- Note, 2026-12-12 (SQL Server driver spec §3.1, the third driver's amendments, applied above): `ParameterWriter`'s
+  documentation states each driver's placeholder: PostgreSQL `$1`…, MySQL `?`, SQL Server `@p0`, `@p1`, … in the
+  order the values were added. `AddNull()` on SQL Server declares `nvarchar(4000)` (the server cannot infer a type
+  from a null) and fails with error 257 against `binary`, `varbinary` and `rowversion` columns; `AddArray` throws
+  `NotSupportedException` on MySQL and SQL Server. For SQL Server, `DatabaseServerException.ErrorNumber` is the error
+  number, `SqlState` comes from a short table (2627, 2601, 547, 515 → `23000`; 1205, 3960 → `40001`; 2628, 8152 →
+  `22001`; 8115 → `22003`; 245 → `22018`; 8134 → `22012`; any other number `HY000`; TDS carries no SQLSTATE),
+  `Severity` is `FATAL` for class 20 and above and `ERROR` otherwise, and `Detail`, `Hint`, `Position`,
+  `SchemaName`, `TableName`, `ColumnName` and `ConstraintName` are null; `MessageText` is null for every SQL Server
+  error but an allowlist whose message arguments are identifiers only. `RowReader.LastInsertId` returns 0 for SQL
+  Server (generated keys come back through `OUTPUT`), and `RowReader.RecordsAffected` is -1 for a result without a
+  count. `BeginTransactionAsync` documents `Snapshot` as supported by SQL Server. `DatabaseBatch`'s remarks gain SQL
+  Server's semantics: later calls run after one fails; outside a transaction the driver's own transaction makes the
+  batch all-or-nothing; inside one the caller undoes them. `IsTransient` gains a second exception beside MySQL's
+  1205: after SQL Server's 1222 (lock request timeout) the transaction survives unless `XACT_ABORT` is on, and the
+  caller rolls back before a replay. `SqlServerSource`'s default `DatabaseLimits` sets `MaxColumns` to 4,096;
+  `MaxScramIterations`, `MaxArrayLength` and `MaxMessageBytes` do not apply to SQL Server.
 
 ### 3.3 Type mapping
 
@@ -505,6 +540,11 @@ Note, 2026-11-29 (data gates spec): the header is the three lines `// Origin: <U
 in place of the one-line `// Ported from` form, which the origin-header scan convicts under `src/Darkraise/Data/`; an origin not on
 GitHub (SQLite, the MS-TDS specification) needs one stable URL per origin in `THIRD-PARTY-NOTICES.md`, as RFC 6386
 has, because the scan then requires the Origin line's whole first token there.
+
+Note, 2026-12-12 (data SQL Server driver spec): the SQL Server driver adapts Microsoft.Data.SqlClient 8.0.0 (MIT) in
+two files only, the connection-string keyword map (`ConnectionStrings/KeywordTable.cs`) and the collation code-page
+tables (`Types/Collations.cs`), each with the three-line header and the notice in `THIRD-PARTY-NOTICES.md`; the token,
+type, pre-login and login layouts are written from the published MS-TDS specification and adapt no code.
 
 ### 3.14 Lifetimes and ownership
 

@@ -1105,6 +1105,24 @@ internal static class ContainerDemos
 
         stack.Add(
             Section(
+                "Preferred left width — 160 DIP, at most 30% (wide, then narrow)",
+                """
+                new Resizable
+                {
+                    Left = SplitPane("Sidebar", SurfaceLevel.Surface2),
+                    Right = SplitPane("Content", SurfaceLevel.Surface1),
+                    Width = 560, // 360 for the narrow one: 30% of it is under 160
+                    Height = 120,
+                    LeftPreferredWidth = 160, // held across resizes until a drag moves the divider
+                    LeftPreferredMaxFraction = 0.3f,
+                }
+                """,
+                BuildPreferredWidthSplits()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Vertical split (40 / 60)",
                 """
                 new Resizable
@@ -1192,6 +1210,24 @@ internal static class ContainerDemos
         r.AddPanel(SplitPane("B", SurfaceLevel.Surface2), size: 40);
         r.AddPanel(SplitPane("C", SurfaceLevel.Surface1), size: 30);
         return r;
+    }
+
+    private static Control BuildPreferredWidthSplits()
+    {
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Md };
+        foreach (int width in (int[])[560, 360])
+            stack.Add(
+                new Resizable
+                {
+                    Left = SplitPane("Sidebar", SurfaceLevel.Surface2),
+                    Right = SplitPane($"Content (split {width} px wide)", SurfaceLevel.Surface1),
+                    Width = width,
+                    Height = 120,
+                    LeftPreferredWidth = 160,
+                    LeftPreferredMaxFraction = 0.3f,
+                }
+            );
+        return stack;
     }
 
     private static Resizable BuildMinSizePane()

@@ -1,0 +1,217 @@
+using System.Text;
+using Darkraise.Layout;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Tests.Layout.Flex;
+
+[Trait("Category", "Webview")]
+public sealed class FlexLayoutTests
+{
+    private static LayoutBox BoxOf(DocumentLayout layout, HtmlElement element) =>
+        Boxes(layout.Root!).First(b => ReferenceEquals(b.Element, element));
+
+    private static IEnumerable<LayoutBox> Boxes(LayoutBox box) => box.Children.SelectMany(Boxes).Prepend(box);
+
+    private static LayoutRect Rect(HtmlDocument document, DocumentLayout layout, string id) =>
+        layout.BorderBox(document.GetElementById(id)!)!.Value;
+
+    [Fact]
+    public void Items_are_in_order_modified_document_order_for_layout_and_painting()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div id=f style='display:flex'>"
+                + "<div id=a style='order:2;width:10px'>a</div><div id=b style='width:20px'>b</div>"
+                + "<div id=c style='order:-1;width:30px'>c</div><div id=d style='order:2;width:40px'>d</div></div>"
+        );
+        string[] order = [.. BoxOf(layout, document.GetElementById("f")!).Children.Select(child => child.Element!.Id)];
+        Assert.Equal(["c", "b", "a", "d"], order);
+        Assert.Equal(0, Rect(document, layout, "c").X);
+        Assert.Equal(30, Rect(document, layout, "b").X);
+        Assert.Equal(50, Rect(document, layout, "a").X);
+        Assert.Equal(60, Rect(document, layout, "d").X);
+    }
+
+    [Fact]
+    public void Text_runs_become_anonymous_items_and_white_space_between_items_does_not()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<div id=f style='display:flex'>\n  <span>a</span>\n  loose <em>text</em>\n  <div>b</div>\n</div>"
+        );
+        List<LayoutBox> items = BoxOf(layout, document.GetElementById("f")!).Children;
+        // Child elements are blockified into items of their own; "loose" alone is an anonymous item.
+        Assert.Equal(["span", "", "em", "div"], items.Select(item => item.Element?.LocalName ?? ""));
+        Assert.True(items[1].IsAnonymous);
+    }
+
+    [Fact]
+    public void Out_of_flow_children_are_not_items()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='display:flex;justify-content:space-between;width:300px;position:relative'>"
+                + "<div id=a style='width:50px'>a</div><div id=abs style='position:absolute;right:0;width:20px'>x</div>"
+                + "<div id=b style='width:50px'>b</div></div>"
+        );
+        Assert.Equal(250, Rect(document, layout, "b").X);
+        Assert.Equal(280, Rect(document, layout, "abs").X);
+    }
+
+    [Fact]
+    public void A_stretched_items_percentage_heights_resolve_against_its_stretched_height()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='display:flex'><div style='height:90px'>tall</div>"
+                + "<div id=s><div id=inner style='height:50%'>half</div></div></div>"
+        );
+        Assert.Equal(90, Rect(document, layout, "s").Height);
+        Assert.Equal(45, Rect(document, layout, "inner").Height);
+    }
+
+    [Fact]
+    public void A_column_grows_its_items_to_its_min_height()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='display:flex;flex-direction:column;min-height:300px'>"
+                + "<div>header</div><div id=main style='flex:1'>main</div><div id=foot>footer</div></div>",
+            height: 600
+        );
+        Assert.Equal(16, Rect(document, layout, "main").Y);
+        Assert.Equal(268, Rect(document, layout, "main").Height);
+        Assert.Equal(284, Rect(document, layout, "foot").Y);
+    }
+
+    private static string GrowingColumns(int depth)
+    {
+        var html = new StringBuilder("<body style='margin:0'><div style='display:flex;flex-direction:column;height:400px'>");
+        for (int level = 0; level < depth; level++)
+            html.Append("<div id=n").Append(level).Append(" style='display:flex;flex-direction:column;flex:1'>");
+        html.Append('x');
+        for (int level = 0; level <= depth; level++)
+            html.Append("</div>");
+        return html.ToString();
+    }
+
+    // Past the budget items are not laid out again: they keep their boxes, and the page reports it.
+    [Fact]
+    public void Nested_stretched_rows_past_the_budget_finish_and_report_it()
+    {
+        const int depth = 60;
+        var html = new StringBuilder("<body style='margin:0'><div style='display:flex;height:400px'>");
+        for (int level = 0; level < depth; level++)
+            html.Append("<div id=n").Append(level).Append("><div style='display:flex;height:100%'>");
+        html.Append('x');
+        for (int level = 0; level < depth; level++)
+            html.Append("</div></div>");
+        HtmlDocument document = HtmlDocument.Parse(html.Append("</div>").ToString());
+        DocumentLayout layout = WebUnitLayout.LoadDocument(document, maxBoxLayouts: 100);
+        Assert.Contains(layout.Issues, issue => issue.Kind == LayoutIssueKind.LayoutBudget);
+        Assert.NotNull(layout.BorderBox(document.GetElementById($"n{depth - 1}")!));
+    }
+
+    // A factor or size past float's range is infinite, which makes the free space NaN: the freezing loop still ends.
+    [Theory]
+    [InlineData("flex-grow:1e39", "flex-grow:1e39")]
+    [InlineData("flex-grow:1e39", "flex-grow:1")]
+    [InlineData("flex-shrink:1e39;width:400px", "flex-shrink:1e39;width:400px")]
+    [InlineData("flex:1 1 1e39px", "flex:1 1 10px")]
+    [InlineData("flex-grow:1;min-width:1e39px", "flex-grow:1")]
+    public void Non_finite_flex_factors_and_sizes_finish(string first, string second)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;width:300px'><div id=a style='{first}'>a</div>"
+                + $"<div id=b style='{second}'>b</div></div>"
+        );
+        Assert.NotNull(layout.BorderBox(document.GetElementById("b")!));
+    }
+
+    [Fact]
+    public void Nested_stretched_rows_within_the_budget_fill_the_outer_height()
+    {
+        const int depth = 6;
+        var html = new StringBuilder("<body style='margin:0'><div style='display:flex;height:400px'>");
+        for (int level = 0; level < depth; level++)
+            html.Append("<div id=n").Append(level).Append("><div style='display:flex;height:100%'>");
+        html.Append('x');
+        for (int level = 0; level < depth; level++)
+            html.Append("</div></div>");
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html.Append("</div>").ToString());
+        Assert.Empty(layout.Issues);
+        Assert.Equal(400, Rect(document, layout, $"n{depth - 1}").Height);
+    }
+
+    [Fact]
+    public void Nested_growing_columns_within_the_budget_fill_the_outer_height()
+    {
+        const int depth = 8;
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(GrowingColumns(depth));
+        Assert.Empty(layout.Issues);
+        Assert.Equal(400, Rect(document, layout, $"n{depth - 1}").Height);
+    }
+
+    [Fact]
+    public void An_inline_flex_container_sits_on_its_first_items_baseline()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><p style='margin:0'>a<span id=f style='display:inline-flex;align-items:flex-end'>"
+                + "<span style='font-size:32px'>B</span><span>c</span></span></p>"
+        );
+        LayoutBox flex = BoxOf(layout, document.GetElementById("f")!);
+        LayoutBox first = flex.Children[0];
+        Assert.Equal(first.Y + first.Lines![0].Baseline, flex.ContainerBaseline);
+    }
+
+    // Chrome's content height of the item (b) and of the percentage-height child (i), 16 px a line.
+    [Theory]
+    [InlineData("", "", 66, 16)]
+    [InlineData("", "height:80px", 80, 40)]
+    [InlineData("", "flex:0 0 80px", 80, 40)]
+    [InlineData("min-height:400px", "flex:1", 400, 16)]
+    [InlineData("min-height:400px", "flex-grow:1;height:80px", 400, 200)]
+    [InlineData("height:200px", "flex:1", 200, 100)]
+    public void A_column_items_height_is_definite_when_its_container_or_its_own_size_is(
+        string container,
+        string item,
+        float itemHeight,
+        float childHeight
+    )
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;flex-direction:column;{container}'><div id=b style='{item}'>"
+                + "<div style='height:50px'>a</div><div id=i style='height:50%'>x</div></div></div>"
+        );
+        Assert.Equal(itemHeight, Rect(document, layout, "b").Height);
+        Assert.Equal(childHeight, Rect(document, layout, "i").Height);
+    }
+
+    [Fact]
+    public void A_growing_items_own_flex_and_grid_content_fills_an_indefinite_column()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='display:flex;flex-direction:column;min-height:200px'>"
+                + "<div style='flex:1;display:flex;flex-direction:column'><div id=a style='flex:1'>x</div><div>y</div></div></div>"
+                + "<div style='display:flex;flex-direction:column;min-height:200px'>"
+                + "<div style='flex:1;display:grid;grid-template-rows:auto 1fr'><div>x</div><div id=b>y</div></div></div>"
+                + "<div style='display:flex;flex-direction:column;min-height:200px'>"
+                + "<div style='flex:1;display:flex'><div>y<div id=c style='height:50%'>z</div></div></div></div>"
+        );
+        Assert.Equal(184, Rect(document, layout, "a").Height);
+        Assert.Equal(184, Rect(document, layout, "b").Height);
+        Assert.Equal(100, Rect(document, layout, "c").Height);
+    }
+
+    // A 128x128 image in a 300 px column.
+    [Theory]
+    [InlineData("", "", 300, 300)]
+    [InlineData("", "max-width:200px;margin:0 10px", 200, 200)]
+    [InlineData("", "height:50px", 300, 50)]
+    [InlineData("align-items:start", "", 128, 128)]
+    [InlineData("flex-wrap:wrap", "", 300, 128)]
+    public void A_stretched_column_image_keeps_its_ratio(string container, string image, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:flex;flex-direction:column;width:300px;{container}'><img id=x style='{image}'><div>y</div></div>",
+            images: _ => new ImageSize(128, 128)
+        );
+        LayoutRect rect = Rect(document, layout, "x");
+        Assert.Equal((width, height), (rect.Width, rect.Height));
+    }
+}

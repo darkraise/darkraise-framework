@@ -44,6 +44,29 @@ internal static class IlTypeReferences
         return found;
     }
 
+    // Those types with the ones the type's own declaration names: its base, interfaces, fields, properties and the
+    // signatures of its methods and constructors.
+    public static IReadOnlySet<Type> WithSignatures(Type type)
+    {
+        var found = new HashSet<Type>(Of(type));
+        Add(type.BaseType, found);
+        foreach (Type contract in type.GetInterfaces())
+            Add(contract, found);
+        foreach (FieldInfo field in type.GetFields(Declared))
+            Add(field.FieldType, found);
+        foreach (PropertyInfo property in type.GetProperties(Declared))
+            Add(property.PropertyType, found);
+        IEnumerable<MethodBase> methods = [.. type.GetMethods(Declared), .. type.GetConstructors(Declared)];
+        foreach (MethodBase method in methods)
+        {
+            if (method is MethodInfo info)
+                Add(info.ReturnType, found);
+            foreach (ParameterInfo parameter in method.GetParameters())
+                Add(parameter.ParameterType, found);
+        }
+        return found;
+    }
+
     // Adds a type with its element and generic argument types; generic parameters name nothing.
     public static void Add(Type? type, ISet<Type> found)
     {

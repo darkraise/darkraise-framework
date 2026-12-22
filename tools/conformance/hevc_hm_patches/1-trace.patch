@@ -1,0 +1,351 @@
+diff --git a/source/Lib/TLibCommon/TComRom.cpp b/source/Lib/TLibCommon/TComRom.cpp
+index 40aee4b..ad4c2c7 100644
+--- a/source/Lib/TLibCommon/TComRom.cpp
++++ b/source/Lib/TLibCommon/TComRom.cpp
+@@ -41,6 +41,7 @@
+ #include <stdio.h>
+ #include <iomanip>
+ #include <assert.h>
++#include <stdarg.h>
+ #include "TComDataCU.h"
+ #include "Debug.h"
+ // ====================================================================================================================
+@@ -661,12 +662,36 @@ SChar  g_aucConvertToBit  [ MAX_CU_SIZE+1 ];
+ 
+ #if ENC_DEC_TRACE
+ FILE*  g_hTrace = NULL; // Set to NULL to open up a file. Set to stdout to use the current output
+-const Bool g_bEncDecTraceEnable  = true;
++const Bool g_bEncDecTraceEnable  = false; // darkraise: HM's free-form CABAC lines stay off; the @ lines replace them
+ const Bool g_bEncDecTraceDisable = false;
+ Bool   g_HLSTraceEnable = true;
+ Bool   g_bJustDoIt = false;
+ UInt64 g_nSymbolCounter = 0;
+ #endif
++
++Bool g_drTraceOn = false;
++
++Void drTraceOpen(const TChar* fallback)
++{
++  const TChar* path = getenv("DARKRAISE_HM_TRACE");
++  g_hTrace = fopen(path ? path : fallback, "wb");
++  g_drTraceOn = path != NULL && g_hTrace != NULL;
++  if (g_hTrace == NULL)
++  {
++    fprintf(stderr, "darkraise: cannot open the trace file %s\n", path ? path : fallback);
++    exit(1);
++  }
++}
++
++Void drTrace(const TChar* name, Int x, Int y, const TChar* format, ...)
++{
++  fprintf(g_hTrace, "@ %s %d %d", name, x, y);
++  va_list args;
++  va_start(args, format);
++  vfprintf(g_hTrace, format, args);
++  va_end(args);
++  fputc('\n', g_hTrace);
++}
+ // ====================================================================================================================
+ // Scanning order & context model mapping
+ // ====================================================================================================================
+diff --git a/source/Lib/TLibCommon/TComRom.h b/source/Lib/TLibCommon/TComRom.h
+index 533f4ae..f65ee49 100644
+--- a/source/Lib/TLibCommon/TComRom.h
++++ b/source/Lib/TLibCommon/TComRom.h
+@@ -162,6 +162,16 @@ extern UInt64 g_nSymbolCounter;
+ 
+ #endif
+ 
++// darkraise: the syntax trace. When DARKRAISE_HM_TRACE names a file, the decoder writes the ENC_DEC_TRACE header lines
++// and, for each syntax element of the CTU layer it decodes, one line "@ <name> <x> <y> <values>", where x and y are the
++// luma sample position of the CTB, CU or TU the element belongs to.
++extern Bool g_drTraceOn;
++Void drTraceOpen(const TChar* fallback);
++Void drTrace(const TChar* name, Int x, Int y, const TChar* format, ...);
++#define DR_TRACE(...) do { if (g_drTraceOn) { drTrace(__VA_ARGS__); } } while (0)
++#define DR_PX(cu, idx) (Int((cu)->getCUPelX() + g_auiRasterToPelX[g_auiZscanToRaster[(idx)]]))
++#define DR_PY(cu, idx) (Int((cu)->getCUPelY() + g_auiRasterToPelY[g_auiZscanToRaster[(idx)]]))
++
+ const TChar* nalUnitTypeToString(NalUnitType type);
+ 
+ extern const TChar *MatrixType[SCALING_LIST_SIZE_NUM][SCALING_LIST_NUM];
+diff --git a/source/Lib/TLibCommon/TypeDef.h b/source/Lib/TLibCommon/TypeDef.h
+index 4b15233..2f70e4c 100644
+--- a/source/Lib/TLibCommon/TypeDef.h
++++ b/source/Lib/TLibCommon/TypeDef.h
+@@ -80,7 +80,7 @@
+ 
+ // This can be enabled by the makefile
+ #ifndef ENC_DEC_TRACE
+-#define ENC_DEC_TRACE                                     0
++#define ENC_DEC_TRACE                                     1
+ #endif
+ #define DEC_NUH_TRACE                                     0 ///< When trace enabled, enable tracing of NAL unit headers at the decoder (currently not possible at the encoder)
+ 
+diff --git a/source/Lib/TLibDecoder/TDecCu.cpp b/source/Lib/TLibDecoder/TDecCu.cpp
+index 0d8d7d6..1c91c44 100644
+--- a/source/Lib/TLibDecoder/TDecCu.cpp
++++ b/source/Lib/TLibDecoder/TDecCu.cpp
+@@ -176,6 +176,7 @@ Bool TDecCu::xDecodeSliceEnd( TComDataCU* pcCU, UInt uiAbsPartIdx )
+   if (pcCU->isLastSubCUOfCtu(uiAbsPartIdx))
+   {
+     m_pcEntropyDecoder->decodeTerminatingBit( uiIsLastCtuOfSliceSegment );
++    DR_TRACE("end_of_slice_segment_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u", uiIsLastCtuOfSliceSegment);
+   }
+   else
+   {
+diff --git a/source/Lib/TLibDecoder/TDecEntropy.cpp b/source/Lib/TLibDecoder/TDecEntropy.cpp
+index 61573f6..90f0cd5 100644
+--- a/source/Lib/TLibDecoder/TDecEntropy.cpp
++++ b/source/Lib/TLibDecoder/TDecEntropy.cpp
+@@ -439,6 +439,7 @@ Void TDecEntropy::xDecodeTransform        ( Bool& bCodeDQP, Bool& isChromaQpAdjC
+   {
+     assert( uiLog2TrafoSize > quadtreeTULog2MinSizeInCU );
+     m_pcEntropyDecoderIf->parseTransformSubdivFlag( uiSubdiv, 5 - uiLog2TrafoSize );
++    DR_TRACE("split_transform_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u %u", uiLog2TrafoSize, uiSubdiv);
+   }
+ 
+   for(Int chan=COMPONENT_Cb; chan<numValidComponent; chan++)
+diff --git a/source/Lib/TLibDecoder/TDecSbac.cpp b/source/Lib/TLibDecoder/TDecSbac.cpp
+index 20dcda3..c7bb6e8 100644
+--- a/source/Lib/TLibDecoder/TDecSbac.cpp
++++ b/source/Lib/TLibDecoder/TDecSbac.cpp
+@@ -366,6 +366,7 @@ Void TDecSbac::parseIPCMInfo ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
+   UInt uiSymbol;
+ 
+   m_pcTDecBinIf->decodeBinTrm(uiSymbol);
++  DR_TRACE("pcm_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u", uiSymbol);
+ 
+   if (uiSymbol == 1)
+   {
+@@ -397,6 +398,16 @@ Void TDecSbac::parseIPCMInfo ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
+         }
+         pPCMSample += width;
+       }
++      if (g_drTraceOn)
++      {
++        fprintf(g_hTrace, "@ pcm_sample %d %d %u", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), ch);
++        const Pel* samples = pcCU->getPCMSample(compID) + offset;
++        for (UInt i = 0; i < width * height; i++)
++        {
++          fprintf(g_hTrace, i ? ",%d" : " %d", samples[i]);
++        }
++        fputc('\n', g_hTrace);
++      }
+     }
+ 
+     m_pcTDecBinIf->start();
+@@ -408,6 +419,7 @@ Void TDecSbac::parseCUTransquantBypassFlag( TComDataCU* pcCU, UInt uiAbsPartIdx,
+   UInt uiSymbol;
+   m_pcTDecBinIf->decodeBin( uiSymbol, m_CUTransquantBypassFlagSCModel.get( 0, 0, 0 ) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(STATS__CABAC_BITS__TQ_BYPASS_FLAG) );
+   pcCU->setCUTransquantBypassSubParts(uiSymbol ? true : false, uiAbsPartIdx, uiDepth);
++  DR_TRACE("cu_transquant_bypass_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u", uiSymbol);
+ }
+ 
+ /** parse skip flag
+@@ -522,6 +534,7 @@ Void TDecSbac::parseSplitFlag     ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt ui
+   m_pcTDecBinIf->decodeBin( uiSymbol, m_cCUSplitFlagSCModel.get( 0, 0, pcCU->getCtxSplitFlag( uiAbsPartIdx, uiDepth ) ) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
+   DTRACE_CABAC_VL( g_nSymbolCounter++ )
+   DTRACE_CABAC_T( "\tSplitFlag\n" )
++  DR_TRACE("split_cu_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u", uiSymbol);
+   pcCU->setDepthSubParts( uiDepth + uiSymbol, uiAbsPartIdx );
+ 
+   return;
+@@ -610,6 +623,7 @@ Void TDecSbac::parsePartSize( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
+   }
+   pcCU->setPartSizeSubParts( eMode, uiAbsPartIdx, uiDepth );
+   pcCU->setSizeSubParts( cuWidth, cuHeight, uiAbsPartIdx, uiDepth );
++  DR_TRACE("part_mode", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d", Int(eMode));
+ }
+ 
+ 
+@@ -631,6 +645,7 @@ Void TDecSbac::parsePredMode( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
+   Int  iPredMode = MODE_INTER;
+   m_pcTDecBinIf->decodeBin( uiSymbol, m_cCUPredModeSCModel.get( 0, 0, 0 ) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(STATS__CABAC_BITS__PRED_MODE) );
+   iPredMode += uiSymbol;
++  DR_TRACE("pred_mode_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u", uiSymbol);
+   pcCU->setPredModeSubParts( (PredMode)iPredMode, uiAbsPartIdx, uiDepth );
+ }
+ 
+@@ -653,6 +668,7 @@ Void TDecSbac::parseIntraDirLumaAng  ( TComDataCU* pcCU, UInt absPartIdx, UInt d
+   {
+     m_pcTDecBinIf->decodeBin( symbol, m_cCUIntraPredSCModel.get( 0, 0, 0) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
+     mpmPred[j] = symbol;
++    DR_TRACE("prev_intra_luma_pred_flag", DR_PX(pcCU, absPartIdx+partOffset*j), DR_PY(pcCU, absPartIdx+partOffset*j), " %u", symbol);
+   }
+   for (j=0;j<partNum;j++)
+   {
+@@ -666,11 +682,13 @@ Void TDecSbac::parseIntraDirLumaAng  ( TComDataCU* pcCU, UInt absPartIdx, UInt d
+         m_pcTDecBinIf->decodeBinEP( symbol RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
+         symbol++;
+       }
++      DR_TRACE("mpm_idx", DR_PX(pcCU, absPartIdx+partOffset*j), DR_PY(pcCU, absPartIdx+partOffset*j), " %u", symbol);
+       intraPredMode = preds[symbol];
+     }
+     else
+     {
+       m_pcTDecBinIf->decodeBinsEP( symbol, 5 RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
++      DR_TRACE("rem_intra_luma_pred_mode", DR_PX(pcCU, absPartIdx+partOffset*j), DR_PY(pcCU, absPartIdx+partOffset*j), " %u", symbol);
+       intraPredMode = symbol;
+ 
+       //postponed sorting of MPMs (only in remaining branch)
+@@ -691,6 +709,7 @@ Void TDecSbac::parseIntraDirLumaAng  ( TComDataCU* pcCU, UInt absPartIdx, UInt d
+         intraPredMode += ( intraPredMode >= preds[i] );
+       }
+     }
++    DR_TRACE("IntraPredModeY", DR_PX(pcCU, absPartIdx+partOffset*j), DR_PY(pcCU, absPartIdx+partOffset*j), " %d", intraPredMode);
+     pcCU->setIntraDirSubParts(CHANNEL_TYPE_LUMA, (UChar)intraPredMode, absPartIdx+partOffset*j, depth );
+   }
+ }
+@@ -706,12 +725,14 @@ Void TDecSbac::parseIntraDirChroma( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt ui
+   m_pcTDecBinIf->decodeBin( uiSymbol, m_cCUChromaPredSCModel.get( 0, 0, 0 ) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
+   if( uiSymbol == 0 )
+   {
++    DR_TRACE("intra_chroma_pred_mode", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " 4");
+     uiSymbol = DM_CHROMA_IDX;
+   }
+   else
+   {
+     UInt uiIPredMode;
+     m_pcTDecBinIf->decodeBinsEP( uiIPredMode, 2 RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
++    DR_TRACE("intra_chroma_pred_mode", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %u", uiIPredMode);
+     UInt uiAllowedChromaDir[ NUM_CHROMA_MODE ];
+     pcCU->getAllowedChromaDir( uiAbsPartIdx, uiAllowedChromaDir );
+     uiSymbol = uiAllowedChromaDir[ uiIPredMode ];
+@@ -935,7 +956,7 @@ Void TDecSbac::parseDeltaQP( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth )
+ {
+   Int qp;
+   UInt uiDQp;
+-  Int  iDQp;
++  Int  iDQp = 0;
+ 
+   UInt uiSymbol;
+ 
+@@ -964,6 +985,7 @@ Void TDecSbac::parseDeltaQP( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth )
+     qp = pcCU->getRefQP(uiAbsPartIdx);
+   }
+ 
++  DR_TRACE("cu_qp_delta", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d %d", iDQp, qp);
+   pcCU->setQPSubParts(qp, uiAbsPartIdx, uiDepth);
+   pcCU->setCodedQP(qp);
+ }
+@@ -1040,6 +1062,7 @@ Void TDecSbac::parseQtCbf( TComTU &rTu, const ComponentID compID, const Bool low
+       m_pcTDecBinIf->decodeBin(uiCbf, m_cCUQtCbfSCModel.get(0, contextSet, uiCtx) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(TComCodingStatisticsClassType(STATS__CABAC_BITS__QT_CBF, g_aucConvertToBit[rTu.getRect(compID).width]+2, compID)));
+ 
+       const UInt subTUAbsPartIdx = absPartIdx + (subTU * partIdxesPerSubTU);
++      DR_TRACE("cbf", DR_PX(pcCU, subTUAbsPartIdx), DR_PY(pcCU, subTUAbsPartIdx), " %d %u", Int(compID), uiCbf);
+       pcCU->setCbfPartRange((uiCbf << subTUDepth), compID, subTUAbsPartIdx, partIdxesPerSubTU);
+       combinedSubTUCBF |= uiCbf;
+ 
+@@ -1071,6 +1094,7 @@ Void TDecSbac::parseQtCbf( TComTU &rTu, const ComponentID compID, const Bool low
+     m_pcTDecBinIf->decodeBin(uiCbf, m_cCUQtCbfSCModel.get(0, contextSet, uiCtx) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(TComCodingStatisticsClassType(STATS__CABAC_BITS__QT_CBF, g_aucConvertToBit[rTu.getRect(compID).width]+2, compID)));
+ 
+     pcCU->setCbfSubParts((uiCbf << lowestTUDepth), compID, absPartIdx, rTu.GetTransformDepthTotalAdj(compID));
++    DR_TRACE("cbf", DR_PX(pcCU, absPartIdx), DR_PY(pcCU, absPartIdx), " %d %u", Int(compID), uiCbf);
+ 
+     DTRACE_CABAC_VL( g_nSymbolCounter++ )
+     DTRACE_CABAC_T( "\tparseQtCbf()" )
+@@ -1131,6 +1155,7 @@ Void TDecSbac::parseTransformSkipFlags (TComTU &rTu, ComponentID component)
+   DTRACE_CABAC_V( rTu.GetAbsPartIdxTU() )
+   DTRACE_CABAC_T( "\n" )
+ 
++  DR_TRACE("transform_skip_flag", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d %u", Int(component), useTransformSkip);
+   pcCU->setTransformSkipPartRange( useTransformSkip, component, uiAbsPartIdx, rTu.GetAbsPartIdxNumParts(component));
+ }
+ 
+@@ -1356,6 +1381,7 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
+   //===== decode last significant =====
+   UInt uiPosLastX, uiPosLastY;
+   parseLastSignificantXY( uiPosLastX, uiPosLastY, uiWidth, uiHeight, compID, codingParameters.scanType );
++  DR_TRACE("last_sig_coeff", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), " %d %u %u %u", Int(compID), uiWidth, uiPosLastX, uiPosLastY);
+   UInt uiBlkPosLast      = uiPosLastX + (uiPosLastY<<uiLog2BlockWidth);
+   pcCoef[ uiBlkPosLast ] = 1;
+ 
+@@ -1607,6 +1633,21 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
+     }
+   }
+ 
++  if (g_drTraceOn)
++  {
++    fprintf(g_hTrace, "@ coeffs %d %d %d %u", DR_PX(pcCU, uiAbsPartIdx), DR_PY(pcCU, uiAbsPartIdx), Int(compID), uiWidth);
++    Bool first = true;
++    for (UInt i = 0; i < uiMaxNumCoeff; i++)
++    {
++      if (pcCoef[i] != 0)
++      {
++        fprintf(g_hTrace, first ? " %u:%d" : ",%u:%d", i, Int(pcCoef[i]));
++        first = false;
++      }
++    }
++    fputc('\n', g_hTrace);
++  }
++
+ #if ENVIRONMENT_VARIABLE_DEBUG_AND_TEST
+   printSBACCoeffData(uiPosLastX, uiPosLastY, uiWidth, uiHeight, compID, uiAbsPartIdx, codingParameters.scanType, pcCoef);
+ #endif
+diff --git a/source/Lib/TLibDecoder/TDecSlice.cpp b/source/Lib/TLibDecoder/TDecSlice.cpp
+index fac47ac..d51e520 100644
+--- a/source/Lib/TLibDecoder/TDecSlice.cpp
++++ b/source/Lib/TLibDecoder/TDecSlice.cpp
+@@ -95,6 +95,7 @@ Void TDecSlice::decompressSlice(TComInputBitstream** ppcSubstreams, TComPic* pcP
+   DTRACE_CABAC_T( "\tPOC: " );
+   DTRACE_CABAC_V( pcPic->getPOC() );
+   DTRACE_CABAC_T( "\n" );
++  DR_TRACE("slice_segment", 0, 0, " %d %u %d", pcPic->getPOC(), startCtuTsAddr, pcSlice->getDependentSliceSegmentFlag() ? 1 : 0);
+ 
+ #if ENC_DEC_TRACE
+   g_bJustDoIt = g_bEncDecTraceDisable;
+@@ -136,6 +137,7 @@ Void TDecSlice::decompressSlice(TComInputBitstream** ppcSubstreams, TComPic* pcP
+     const UInt uiSubStrm=pcPic->getSubstreamForCtuAddr(ctuRsAddr, true, pcSlice)-subStreamOffset;
+     TComDataCU* pCtu = pcPic->getCtu( ctuRsAddr );
+     pCtu->initCtu( pcPic, ctuRsAddr );
++    DR_TRACE("ctu", Int(pCtu->getCUPelX()), Int(pCtu->getCUPelY()), " %u", ctuRsAddr);
+ 
+     m_pcEntropyDecoder->setBitstream( ppcSubstreams[uiSubStrm] );
+ 
+@@ -208,6 +210,18 @@ Void TDecSlice::decompressSlice(TComInputBitstream** ppcSubstreams, TComPic* pcP
+         }
+ 
+         pcSbacDecoder->parseSAOBlkParam( saoblkParam, sliceEnabled, leftMergeAvail, aboveMergeAvail, pcSlice->getSPS()->getBitDepths());
++        for (Int comp = 0; g_drTraceOn && comp < pcPic->getNumberValidComponents(); comp++)
++        {
++          const SAOOffset &p = saoblkParam[comp];
++          Int o[4] = {0, 0, 0, 0};
++          for (Int i = 0; p.modeIdc == SAO_MODE_NEW && i < 4; i++)
++          {
++            o[i] = p.typeIdc == SAO_TYPE_BO ? p.offset[(p.typeAuxInfo + i) % MAX_NUM_SAO_CLASSES] : p.offset[i < 2 ? i : i + 1];
++          }
++          DR_TRACE("sao", Int(pCtu->getCUPelX()), Int(pCtu->getCUPelY()), " %d %d %d %d %d,%d,%d,%d", comp, p.modeIdc,
++                   p.modeIdc == SAO_MODE_OFF ? 0 : p.typeIdc, p.modeIdc == SAO_MODE_NEW && p.typeIdc == SAO_TYPE_BO ? p.typeAuxInfo : 0,
++                   o[0], o[1], o[2], o[3]);
++        }
+       }
+     }
+ 
+diff --git a/source/Lib/TLibDecoder/TDecTop.cpp b/source/Lib/TLibDecoder/TDecTop.cpp
+index e6bea84..dc5c675 100644
+--- a/source/Lib/TLibDecoder/TDecTop.cpp
++++ b/source/Lib/TLibDecoder/TDecTop.cpp
+@@ -92,7 +92,7 @@ TDecTop::TDecTop()
+ #if ENC_DEC_TRACE
+   if (g_hTrace == NULL)
+   {
+-    g_hTrace = fopen( "TraceDec.txt", "wb" );
++    drTraceOpen( "/dev/null" );
+   }
+   g_bJustDoIt = g_bEncDecTraceDisable;
+   g_nSymbolCounter = 0;
+diff --git a/source/Lib/TLibEncoder/TEncTop.cpp b/source/Lib/TLibEncoder/TEncTop.cpp
+index 1d8917a..914ff34 100644
+--- a/source/Lib/TLibEncoder/TEncTop.cpp
++++ b/source/Lib/TLibEncoder/TEncTop.cpp
+@@ -63,7 +63,8 @@ TEncTop::TEncTop() :
+ #if ENC_DEC_TRACE
+   if (g_hTrace == NULL)
+   {
+-    g_hTrace = fopen( "TraceEnc.txt", "wb" );
++    drTraceOpen( "/dev/null" );
++    g_drTraceOn = false;
+   }
+   g_bJustDoIt = g_bEncDecTraceDisable;
+   g_nSymbolCounter = 0;

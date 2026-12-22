@@ -221,7 +221,7 @@ public class Textarea : TextBox, IScrollable
     {
         if (CursorScreenYForTests is { } forced)
             return forced;
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         return pt.Y;
     }
 
@@ -349,6 +349,24 @@ public class Textarea : TextBox, IScrollable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        var (x, y, width, height) = TextRegion(contentArea);
+        ctx.SetClip(x, y, width, height);
+        try
+        {
+            PaintText(ctx, contentArea);
+        }
+        finally
+        {
+            ctx.ResetClip();
+        }
+
+        PaintScrollbar(ctx, contentArea, LineCount, LineHeight);
+        PaintCounter(ctx, contentArea);
+        PaintResizeGrip(ctx, contentArea);
+    }
+
+    private void PaintText(IDrawingContext ctx, Rectangle contentArea)
+    {
         var fontSize = Tokens.FontSizeMd;
         float lineH = LineHeight;
         var (tx, ty, tw, th) = TextRegion(contentArea);
@@ -370,8 +388,6 @@ public class Textarea : TextBox, IScrollable
                 vAlign: 0,
                 wordWrap: true
             );
-            PaintCounter(ctx, contentArea);
-            PaintResizeGrip(ctx, contentArea);
             return;
         }
 
@@ -380,8 +396,6 @@ public class Textarea : TextBox, IScrollable
         {
             // Pre-handle fallback: wrap the raw value so something sensible shows before the EDIT exists.
             ctx.DrawText(Text, TextFontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
-            PaintCounter(ctx, contentArea);
-            PaintResizeGrip(ctx, contentArea);
             return;
         }
 
@@ -437,14 +451,10 @@ public class Textarea : TextBox, IScrollable
             if (!hasSel && (OwnerWindow?.CaretBlinkVisible ?? true))
                 ctx.FillRectangle(caret.X, caret.Y, caret.Width, caret.Height, Tokens.Foreground);
         }
-
-        PaintScrollbar(ctx, contentArea, lineCount, lineH);
-        PaintCounter(ctx, contentArea);
-        PaintResizeGrip(ctx, contentArea);
     }
 
     /// <summary>
-    /// Paints the translucent <see cref="Darkraise.Win32UI.Theming.ThemeTokens.SelectionFill"/> rectangle for one visual line's
+    /// Paints the <see cref="Darkraise.Win32UI.Theming.ThemeTokens.TextSelectionFill"/> rectangle for one visual line's
     /// selected run, behind the glyphs — the caller draws the line's text exactly once, on top.
     /// </summary>
     internal static void PaintLineSelection(
@@ -475,7 +485,7 @@ public class Textarea : TextBox, IScrollable
         // the wrap/newline is included.
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
 
-        ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.SelectionFill);
+        ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.TextSelectionFill);
     }
 
     // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved, and the EDIT has
@@ -485,7 +495,7 @@ public class Textarea : TextBox, IScrollable
         POINT pt;
         if (CaretPointForTest is { } testPoint)
             pt = testPoint;
-        else if (NativeMethods.GetFocus() != edit || !NativeMethods.GetCaretPos(out pt))
+        else if (Window.NativeFocus() != edit || !NativeMethods.GetCaretPos(out pt))
             return selEnd;
         var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
         int ch = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point) & 0xFFFF;

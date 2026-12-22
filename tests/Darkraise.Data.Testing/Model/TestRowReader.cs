@@ -30,6 +30,8 @@ public sealed class TestRowReader : RowReader
 
     public override long RecordsAffected => -1;
 
+    public override long LastInsertId => 0;
+
     /// <summary>Starts the rows again from before the first.</summary>
     public void Rewind() => current = -1;
 

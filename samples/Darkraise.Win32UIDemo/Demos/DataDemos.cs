@@ -1857,6 +1857,73 @@ internal static class DataDemos
             )
         );
 
+        // ── Cut rows: a row whose name or description the tree's width cuts short offers both whole in a tooltip
+        // when the pointer rests on it; a row shown whole offers none. ──
+        var narrow = new TreeView { Width = 220, Height = 120 };
+        narrow.Nodes.Add(
+            new TreeNode
+            {
+                Text = "Painted",
+                Icon = IconKind.Palette,
+                Description = "Assets/Props/Crates/Materials/crate-painted.mat · Opaque",
+            }
+        );
+        narrow.Nodes.Add(
+            new TreeNode
+            {
+                Text = "The material 'Painted' is remapped to a GUID no file of the project has",
+                Icon = IconKind.FileWarning,
+            }
+        );
+        narrow.Nodes.Add(new TreeNode { Text = "Shown whole", Icon = IconKind.Check });
+        narrow.RefreshNodes();
+        stack.Add(
+            Section(
+                "Cut rows (hover for the whole name and description)",
+                """
+                var narrow = new TreeView { Width = 220 };
+                narrow.Nodes.Add(new TreeNode { Text = "Painted", Description = "Assets/Props/Crates/Materials/crate-painted.mat" });
+                // A row the width cuts short offers its whole name and description in a tooltip.
+                """,
+                narrow
+            )
+        );
+
+        // ── Trimmed-label tooltips: a narrow tree whose long names end in an ellipsis show their full name on hover. ──
+        var branches = new TreeView
+        {
+            Width = 200,
+            Height = 110,
+            ShowsTrimmedTooltips = true,
+        };
+        branches.Nodes.Add(new TreeNode { Text = "main", Icon = IconKind.GitBranch });
+        branches.Nodes.Add(
+            new TreeNode
+            {
+                Text = "feature/trimmed-node-tooltips-in-the-sidebar",
+                Icon = IconKind.GitBranch,
+                Tooltip = "refs/heads/feature/trimmed-node-tooltips-in-the-sidebar",
+            }
+        );
+        branches.Nodes.Add(new TreeNode { Text = "bugfix/a-very-long-branch-name-that-trims", Icon = IconKind.GitBranch });
+        branches.RefreshNodes();
+        stack.Add(
+            Section(
+                "Trimmed-label tooltips (hover a trimmed name: its Tooltip, or else its full text)",
+                """
+                var tree = new TreeView { Width = 200, ShowsTrimmedTooltips = true };
+                tree.Nodes.Add(new TreeNode
+                {
+                    Text = "feature/trimmed-node-tooltips-in-the-sidebar",
+                    Tooltip = "refs/heads/feature/trimmed-node-tooltips-in-the-sidebar", // null shows Text
+                });
+                // Only a node whose last paint trimmed its label (IsTextTrimmed) shows a tip;
+                // a PaintContent hook that trims its own text sets IsTextTrimmed itself.
+                """,
+                branches
+            )
+        );
+
         // ── Solution-Explorer-style: project/folder icons, multi-select, F2 rename. ──
         var solution = new TreeView
         {

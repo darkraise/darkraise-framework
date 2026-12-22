@@ -110,7 +110,7 @@ internal sealed class BinaryExpression(XPathExpression left, BinaryOperator @ope
             BinaryOperator.Divide => XPathConvert.ToNumber(leftValue) / XPathConvert.ToNumber(rightValue),
             BinaryOperator.Modulo => XPathConvert.ToNumber(leftValue) % XPathConvert.ToNumber(rightValue),
             BinaryOperator.Equal => AreEqual(leftValue, rightValue),
-            BinaryOperator.NotEqual => !AreEqual(leftValue, rightValue),
+            BinaryOperator.NotEqual => AreNotEqual(leftValue, rightValue),
             BinaryOperator.LessThan => XPathConvert.ToNumber(leftValue) < XPathConvert.ToNumber(rightValue),
             BinaryOperator.LessThanOrEqual => XPathConvert.ToNumber(leftValue) <= XPathConvert.ToNumber(rightValue),
             BinaryOperator.GreaterThan => XPathConvert.ToNumber(leftValue) > XPathConvert.ToNumber(rightValue),
@@ -123,8 +123,45 @@ internal sealed class BinaryExpression(XPathExpression left, BinaryOperator @ope
     // Private helpers
     // -------------------------------------------------------------------------
 
+    // With a node-set operand and a string, number or node-set on the other side, != is existential like =: some
+    // node's string value differs, so both are false for an empty node-set. A boolean on either side is compared
+    // with the other operand's boolean value instead (XPath 1.0 section 3.4), so an empty node-set equals false().
+    private static bool AreNotEqual(object left, object right)
+    {
+        if (left is bool || right is bool)
+        {
+            return XPathConvert.ToBoolean(left) != XPathConvert.ToBoolean(right);
+        }
+
+        if (left is IReadOnlyList<HtmlNode> leftNodes && right is IReadOnlyList<HtmlNode> rightNodes)
+        {
+            return leftNodes.Any(l =>
+                rightNodes.Any(r =>
+                    !string.Equals(XPathConvert.NodeToString(l), XPathConvert.NodeToString(r), StringComparison.Ordinal)
+                )
+            );
+        }
+
+        if (left is IReadOnlyList<HtmlNode> lns)
+        {
+            return lns.Any(n => !AreEqual(XPathConvert.NodeToString(n), right));
+        }
+
+        if (right is IReadOnlyList<HtmlNode> rns)
+        {
+            return rns.Any(n => !AreEqual(left, XPathConvert.NodeToString(n)));
+        }
+
+        return !AreEqual(left, right);
+    }
+
     private static bool AreEqual(object left, object right)
     {
+        if (left is bool || right is bool)
+        {
+            return XPathConvert.ToBoolean(left) == XPathConvert.ToBoolean(right);
+        }
+
         // Node-set comparisons: true when any combination of string values are equal.
         if (left is IReadOnlyList<HtmlNode> leftNodes && right is IReadOnlyList<HtmlNode> rightNodes)
         {
@@ -143,17 +180,6 @@ internal sealed class BinaryExpression(XPathExpression left, BinaryOperator @ope
         if (right is IReadOnlyList<HtmlNode> rns)
         {
             return rns.Any(n => AreEqual(left, XPathConvert.NodeToString(n)));
-        }
-
-        // Boolean comparisons take priority.
-        if (left is bool lb)
-        {
-            return lb == XPathConvert.ToBoolean(right);
-        }
-
-        if (right is bool rb)
-        {
-            return XPathConvert.ToBoolean(left) == rb;
         }
 
         // Numeric comparisons.

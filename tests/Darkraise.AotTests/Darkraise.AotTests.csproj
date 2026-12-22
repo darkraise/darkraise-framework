@@ -22,5 +22,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />
   </ItemGroup>
 </Project>

@@ -30,12 +30,33 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = holder?.Codec is { } codec ? CodecRegistry.CreateDefault().ToBuilder().Add(codec).Build() : null,
+                Codecs = holder switch
+                {
+                    { Codec: { } codec } => CodecRegistry
+                        .CreateDefault()
+                        .ToBuilder()
+                        .Add(codec, CodecPriority.Default + 1)
+                        .Build(),
+                    { WithoutWebP: true } => WithoutWebP().Build(),
+                    _ => null,
+                },
                 WebPUnavailableNote = holder?.Note,
             }
         );
 
-    private sealed record EngineExtras(FixtureWebPCodec? Codec, string? Note);
+    private sealed record EngineExtras(FixtureWebPCodec? Codec, string? Note, bool WithoutWebP = false);
+
+    // The default registry without its WebP codec: a host with no WebP encoder.
+    private static CodecRegistryBuilder WithoutWebP()
+    {
+        var builder = new CodecRegistryBuilder();
+        foreach (IImageCodec codec in CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        return builder;
+    }
 
     private static async Task<string> ExportAsync(
         EngineRuntime engine,
@@ -159,7 +180,7 @@ public sealed class ExportServiceGifWebPTests
     [Fact]
     public async Task WebP_WithoutAnEncoder_IsRefusedWithTheDefaultNote()
     {
-        await using var engine = Engine();
+        await using var engine = Engine(new EngineExtras(null, null, WithoutWebP: true));
         var document = await engine.Documents.CreateAsync(
             new SizeI(4, 4),
             72.0,
@@ -183,7 +204,9 @@ public sealed class ExportServiceGifWebPTests
     [Fact]
     public async Task WebP_WithoutAnEncoder_IsRefusedWithTheHostsNoteWhenItGaveOne()
     {
-        await using var engine = Engine(new EngineExtras(null, "WebP needs libwebp.dll, which did not load: gone."));
+        await using var engine = Engine(
+            new EngineExtras(null, "WebP needs libwebp.dll, which did not load: gone.", WithoutWebP: true)
+        );
         var document = await engine.Documents.CreateAsync(
             new SizeI(4, 4),
             72.0,
@@ -209,11 +232,7 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise
-                    .Imaging.Codecs.CodecRegistry.CreateDefault()
-                    .ToBuilder()
-                    .Add(new FixtureWebPCodec())
-                    .Build(),
+                Codecs = WithoutWebP().Add(new FixtureWebPCodec()).Build(),
             }
         );
         await using var without = TestEngines.Create(
@@ -221,11 +240,7 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise
-                    .Imaging.Codecs.CodecRegistry.CreateDefault()
-                    .ToBuilder()
-                    .Add(new FixtureWebPCodec { EncodeEnabled = false })
-                    .Build(),
+                Codecs = WithoutWebP().Add(new FixtureWebPCodec { EncodeEnabled = false }).Build(),
             }
         );
 
@@ -329,7 +344,12 @@ public sealed class ExportServiceGifWebPTests
         var (result, info) = await ExportPreservedAsync(SomeExif, xmp);
 
         Assert.Equal(xmp, info.Xmp);
-        var warning = Assert.Single(result.Warnings);
+        var warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+        Assert.Contains(
+            "Xmp",
+            Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+            StringComparison.Ordinal
+        );
         Assert.Equal("export.metadata-not-carried", warning.Code);
         Assert.Contains("EXIF", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("XMP", warning.Message, StringComparison.Ordinal);
@@ -343,16 +363,21 @@ public sealed class ExportServiceGifWebPTests
         var (result, info) = await ExportPreservedAsync([], xmp);
 
         Assert.Null(info.Xmp);
-        var warning = Assert.Single(result.Warnings);
+        var warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+        Assert.Contains(
+            "Xmp",
+            Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+            StringComparison.Ordinal
+        );
         Assert.Equal("export.metadata-not-carried", warning.Code);
         Assert.Contains("XMP", warning.Message, StringComparison.Ordinal);
     }
 
     // Contracts: GifOptions reaches the encoder as GifEncoderOptions { Dither = FloydSteinberg or None, LoopCount = 1 }.
     [Theory]
-    [InlineData(true, GifDither.FloydSteinberg)]
-    [InlineData(false, GifDither.None)]
-    public async Task Gif_options_map_to_the_encoder(bool dither, GifDither expected)
+    [InlineData(true, PaletteDither.FloydSteinberg)]
+    [InlineData(false, PaletteDither.None)]
+    public async Task Gif_options_map_to_the_encoder(bool dither, PaletteDither expected)
     {
         var codec = new CapturingGifCodec();
         await using var engine = TestEngines.Create(

@@ -6,6 +6,7 @@ using Darkraise.Benchmarks;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Tests.Benchmarks;
@@ -19,6 +20,20 @@ public sealed class BenchCommandTests : IDisposable
     [
         Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.jpg"),
         Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-progressive.jpg"),
+    ];
+
+    // A lossy, a lossless, a lossy-with-alpha still and an animation: each WebP row reads the one of its kind.
+    private readonly string[] _webpFiles =
+    [
+        .. Enumerable.Range(0, 4).Select(k => Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-{k}.webp")),
+    ];
+
+    // A BMP, a TGA, a PPM and a QOI of one image: each simple-format row reads the one of its format.
+    private readonly string[] _simpleFiles =
+    [
+        .. new[] { "bmp", "tga", "ppm", "qoi" }.Select(extension =>
+            Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.{extension}")
+        ),
     ];
 
     public BenchCommandTests()
@@ -40,12 +55,46 @@ public sealed class BenchCommandTests : IDisposable
                 .CreateDefault()
                 .Encode("jpeg", [new EncodeFrame(buffer)], stream, new JpegEncoderOptions { Progressive = i == 1 });
         }
+
+        using var opaque = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
+        using var translucent = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
+        for (int y = 0; y < 3; y++)
+        {
+            buffer.GetRow(0, y)[..16].CopyTo(opaque.GetRow(0, y));
+            for (int x = 3; x < 16; x += 4)
+                opaque.GetRow(0, y)[x] = 255;
+            opaque.GetRow(0, y)[..16].CopyTo(translucent.GetRow(0, y));
+        }
+        translucent.GetRow(0, 1)[7] = 0;
+        for (int k = 0; k < _webpFiles.Length; k++)
+        {
+            using var stream = File.Create(_webpFiles[k]);
+            List<EncodeFrame> frames = k switch
+            {
+                2 => [new EncodeFrame(translucent)],
+                3 =>
+                [
+                    new EncodeFrame(opaque, TimeSpan.FromMilliseconds(100)),
+                    new EncodeFrame(translucent, TimeSpan.FromMilliseconds(100)),
+                ],
+                _ => [new EncodeFrame(opaque)],
+            };
+            new WebPCodec().Encode(frames, stream, new WebPEncoderOptions { Lossless = k == 1 }, CancellationToken.None);
+        }
+
+        byte[][] simple = BenchRowsTests.SimpleFiles(opaque);
+        for (int k = 0; k < _simpleFiles.Length; k++)
+            File.WriteAllBytes(_simpleFiles[k], simple[k]);
     }
 
     public void Dispose()
     {
         File.Delete(_file);
         foreach (string file in _jpegFiles)
+            File.Delete(file);
+        foreach (string file in _webpFiles)
+            File.Delete(file);
+        foreach (string file in _simpleFiles)
             File.Delete(file);
     }
 
@@ -67,9 +116,39 @@ public sealed class BenchCommandTests : IDisposable
             "jpeg.encode.progressive",
             "gif.decode",
             "gif.encode",
+            "webp.decode.lossy",
+            "webp.decode.lossless",
+            "webp.decode.alpha",
+            "webp.decode.anim",
+            "webp.encode.lossy",
+            "webp.encode.lossless",
+            "bmp.decode",
+            "bmp.encode",
+            "tga.decode",
+            "tga.encode",
+            "pnm.decode",
+            "pnm.encode",
+            "qoi.decode",
+            "qoi.encode",
+            "resample.lanczos3.down",
+            "resample.bicubic.down.linear",
+            "resample.mitchell.up",
+            "colour.rgb.matrix",
+            "colour.cmyk.table",
+            "colour.rgb.table16",
+            "serve.jpeg.tiers",
+            "avif.encode.s6",
+            "avif.encode.s9",
+            "avif.decode",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
+            "data.mysql.driver.bykey",
+            "data.mysql.driver.list",
+            "data.mysql.driver.insert",
+            "data.sqlserver.driver.bykey",
+            "data.sqlserver.driver.list",
+            "data.sqlserver.driver.insert",
             "data.postgres.orm.coldstart",
             "data.postgres.orm.bykey",
             "data.postgres.orm.list",
@@ -77,6 +156,20 @@ public sealed class BenchCommandTests : IDisposable
             "data.postgres.orm.page",
             "data.postgres.orm.projection",
             "data.postgres.orm.insert",
+            "data.mysql.orm.coldstart",
+            "data.mysql.orm.bykey",
+            "data.mysql.orm.list",
+            "data.mysql.orm.list-tracked",
+            "data.mysql.orm.page",
+            "data.mysql.orm.projection",
+            "data.mysql.orm.insert",
+            "data.sqlserver.orm.coldstart",
+            "data.sqlserver.orm.bykey",
+            "data.sqlserver.orm.list",
+            "data.sqlserver.orm.list-tracked",
+            "data.sqlserver.orm.page",
+            "data.sqlserver.orm.projection",
+            "data.sqlserver.orm.insert",
         ];
         Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
@@ -225,13 +318,43 @@ public sealed class BenchCommandTests : IDisposable
     {
         Dictionary<string, string> operations = RowOperations();
 
-        string[] files = id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles : [_file];
-        var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", "{}", .. files]);
+        string[] files =
+            id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles
+            : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
+            : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
+            : [_file];
+        // The WebP encode, resampling, colour, serve and AVIF rows take the options rows.json gives them; every other
+        // row reached here takes none.
+        bool resampleOrColour =
+            id.StartsWith("resample.", StringComparison.Ordinal) || id.StartsWith("colour.", StringComparison.Ordinal);
+        bool serveOrAvif = id.StartsWith("serve.", StringComparison.Ordinal) || id.StartsWith("avif.", StringComparison.Ordinal);
+        string options =
+            id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour || serveOrAvif
+                ? RowOptionsText(id)
+                : "{}";
+        var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", options, .. files]);
 
         if (!operations.TryGetValue(id, out string? operation))
         {
             Assert.Equal(2, exit);
             Assert.Equal("unknown row " + id, error.TrimEnd());
+            return;
+        }
+
+        if (resampleOrColour)
+        {
+            // A resampling or colour row reads PAM images and ICC profiles, so this PNG reaches only its own search
+            // for the image its options name.
+            Assert.Equal(1, exit);
+            Assert.StartsWith("InvalidDataException: no ", error.TrimEnd(), StringComparison.Ordinal);
+            return;
+        }
+
+        if (id.StartsWith("avif.", StringComparison.Ordinal))
+        {
+            // An AVIF row encodes the first eight photographs its options name, so one PNG reaches only its count.
+            Assert.Equal(2, exit);
+            Assert.Equal("an AVIF row encodes 8 photographs and was given 1 inputs", error.TrimEnd());
             return;
         }
 
@@ -255,7 +378,11 @@ public sealed class BenchCommandTests : IDisposable
         using JsonDocument document = SingleObject(output);
         Assert.Equal(id, document.RootElement.GetProperty("row").GetString());
         JsonValueKind bytesOut = document.RootElement.GetProperty("bytesOut").ValueKind;
-        Assert.Equal(operation.StartsWith("decode", StringComparison.Ordinal), bytesOut == JsonValueKind.Null);
+        // The serve row reports no sizes: it is not an encode row, and it serves this PNG as it would its JPEG.
+        Assert.Equal(
+            operation.StartsWith("decode", StringComparison.Ordinal) || operation == "tiers",
+            bytesOut == JsonValueKind.Null
+        );
     }
 
     [Fact]
@@ -362,6 +489,16 @@ public sealed class BenchCommandTests : IDisposable
             .EnumerateArray()
             .Single(r => r.GetProperty("id").GetString() == id);
         return [.. row.GetProperty("options").EnumerateObject().Select(option => option.Name)];
+    }
+
+    private static string RowOptionsText(string id)
+    {
+        using JsonDocument rows = RowsJson();
+        JsonElement row = rows
+            .RootElement.GetProperty("rows")
+            .EnumerateArray()
+            .Single(r => r.GetProperty("id").GetString() == id);
+        return row.GetProperty("options").GetRawText();
     }
 
     private static JsonDocument RowsJson()

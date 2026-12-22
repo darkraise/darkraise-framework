@@ -93,7 +93,7 @@ public sealed class ContractTests
             constraintName: "k"
         );
         Assert.Equal(
-            ["23505", "ERROR", "duplicate key", "d", "h", 7, "s", "t", "c", "k", null],
+            ["23505", "ERROR", "duplicate key", "d", "h", 7, "s", "t", "c", "k", null, null],
             new object?[]
             {
                 server.SqlState,
@@ -107,6 +107,7 @@ public sealed class ContractTests
                 server.ColumnName,
                 server.ConstraintName,
                 server.StatementIndex,
+                server.ErrorNumber,
             }
         );
         Assert.Equal(
@@ -114,6 +115,7 @@ public sealed class ContractTests
                 "ColumnName",
                 "ConstraintName",
                 "Detail",
+                "ErrorNumber",
                 "Hint",
                 "MessageText",
                 "Position",
@@ -130,6 +132,7 @@ public sealed class ContractTests
         );
         Assert.Equal(typeof(int?), typeof(DatabaseServerException).GetProperty("Position")!.PropertyType);
         Assert.Equal(typeof(int?), typeof(DatabaseServerException).GetProperty("StatementIndex")!.PropertyType);
+        Assert.Equal(typeof(int?), typeof(DatabaseServerException).GetProperty("ErrorNumber")!.PropertyType);
     }
 
     [Fact]

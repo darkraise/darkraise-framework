@@ -12,7 +12,10 @@ public sealed class LargeHistoryCrossCheckTests : IDisposable
 
         Assert.Equal(50_000, (await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository)).Count);
         await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
-        Assert.Equal(50_000, (await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository)).Count);
+        Assert.Equal(
+            50_000,
+            (await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository, incremental: true)).Count
+        );
     }
 
     public void Dispose() => _environment.Dispose();

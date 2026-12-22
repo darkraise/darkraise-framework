@@ -3,6 +3,7 @@ using Darkraise.Git.Graph;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -1210,6 +1211,7 @@ internal static class SweepContent
         typeof(FilterChipGroup),
         typeof(HotkeyInput),
         typeof(HueSlider),
+        typeof(ImageInspector),
         typeof(InputGroup),
         typeof(InputOTP),
         typeof(ListBox),
@@ -1217,6 +1219,8 @@ internal static class SweepContent
         typeof(Menu),
         typeof(MergePanes),
         typeof(MergeView),
+        typeof(ModelInspector),
+        typeof(ModelView),
         typeof(MultiSelect),
         typeof(NodeGraph),
         typeof(NotificationBell),
@@ -1242,11 +1246,14 @@ internal static class SweepContent
         typeof(ThemeModeToggle),
         typeof(ThemeSettings),
         typeof(ThemeSwitcher),
+        typeof(ThumbnailGrid),
         typeof(TimelineStrip),
         typeof(TimePicker),
         typeof(Toggle),
         typeof(ToggleSwitch),
         typeof(ToolBar),
         typeof(TreeView),
+        typeof(WaveformView),
+        typeof(WebView),
     ];
 }

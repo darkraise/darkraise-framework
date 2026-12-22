@@ -1,0 +1,2 @@
+ul > li:nth-child(2n+1 of .a), *|p ~ [langN=en i], :is(h1ul > li:nth-child(2n+1 of .a) [langN=en i],|p ~ [langN=en i], :is(h1, :bogus) + .b {}
+ma~n:hof .a), *|p ~ [langN=en i], :is(h1, :bogus) + .b {}ar, p}

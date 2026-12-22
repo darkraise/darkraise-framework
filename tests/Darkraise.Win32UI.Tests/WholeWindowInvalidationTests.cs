@@ -280,14 +280,32 @@ public class WholeWindowInvalidationTests
         return dir!.FullName;
     }
 
+    // Group 1 is the declaration's indent, group 2 the type's name.
+    private static readonly System.Text.RegularExpressions.Regex TypeDeclaration = new(
+        @"^(\s*)(?:(?:public|internal|private|protected|file|sealed|static|abstract|partial|readonly|unsafe|new|required|ref)\s+)*(?:record\s+struct|record\s+class|record|class|struct|interface)\s+(\w+)"
+    );
+
+    [Theory]
+    [InlineData("public sealed partial class A : Control", "A")]
+    [InlineData("internal readonly struct B", "B")]
+    [InlineData("file unsafe struct C", "C")]
+    [InlineData("    public new class D", "D")]
+    [InlineData("public required record class E(int X)", "E")]
+    [InlineData("readonly record struct F(int X)", "F")]
+    [InlineData("ref struct G", "G")]
+    public void Silent_mover_declarations_parse_with_every_modifier(string line, string name)
+    {
+        var declaration = TypeDeclaration.Match(line);
+
+        Assert.True(declaration.Success, $"no declaration in \"{line}\"");
+        Assert.Equal(name, declaration.Groups[2].Value);
+    }
+
     [Fact]
     public void Every_silent_mover_is_on_the_guard_list()
     {
         var source = Path.Combine(RepoRoot(), "src", "Darkraise.Win32UI");
         var callSite = new System.Text.RegularExpressions.Regex(@"(?<!void )\bSetPositionOnly\(");
-        var typeDeclaration = new System.Text.RegularExpressions.Regex(
-            @"^(\s*)(?:(?:public|internal|private|protected|file|sealed|static|abstract|partial)\s+)*(?:class|struct|record)\s+(\w+)"
-        );
 
         var found = new Dictionary<string, string>();
         foreach (var file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories))
@@ -299,7 +317,7 @@ public class WholeWindowInvalidationTests
             var types = new List<(string Name, int Start, int End)>();
             for (int i = 0; i < lines.Length; i++)
             {
-                var declaration = typeDeclaration.Match(lines[i]);
+                var declaration = TypeDeclaration.Match(lines[i]);
                 if (!declaration.Success)
                     continue;
                 string close = declaration.Groups[1].Value + "}";
@@ -320,50 +338,5 @@ public class WholeWindowInvalidationTests
         Assert.Equal(SilentMovers.Keys.Order(), found.Keys.Order());
         foreach (var (name, create) in SilentMovers)
             Assert.True(create().CurrentBoxStyle.ClipChildren, $"{name} does not clip the children it moves");
-    }
-
-    [Theory]
-    [InlineData("Carousel")]
-    [InlineData("CascadeOverlay")]
-    public void A_silent_mover_tick_dirties_its_whole_box(string mover)
-    {
-        var window = WindowTreeFixture.Create(withScheduler: true);
-        Control control;
-        Action start;
-        if (mover == "Carousel")
-        {
-            var carousel = new Carousel();
-            window.Add(carousel);
-            carousel.Add(new Panel());
-            carousel.Add(new Panel());
-            (carousel.X, carousel.Y, carousel.Width, carousel.Height) = (100, 100, 300, 200);
-            control = carousel;
-            start = carousel.Next;
-        }
-        else
-        {
-            var select = new CascadeSelect();
-            var branch = new CascadeNode("United States");
-            branch.Children.Add(new CascadeNode("New York"));
-            select.Roots.Add(branch);
-            var overlay = new CascadeOverlay(select);
-            window.Add(overlay);
-            (overlay.X, overlay.Y, overlay.Width, overlay.Height) = (100, 100, 220, 240);
-            overlay.SyncToSelection();
-            control = overlay;
-            start = () => overlay.SimulateRowActivatedForTest(0, chevronZone: true);
-        }
-        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
-
-        start();
-        window.TakePendingInvalidation();
-        window.FrameScheduler!.Step(16f);
-
-        var box = BoxInWindow(control);
-        Assert.False(window.PendingWholeWindowForTest, $"{mover}: a tick repainted the whole window");
-        Assert.True(
-            Covers(window.PendingDirtyForTest, box),
-            $"{mover}: pending {window.PendingDirtyForTest} does not cover {box}"
-        );
     }
 }

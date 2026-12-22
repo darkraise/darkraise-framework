@@ -13,6 +13,7 @@ internal sealed class ManualClock : TimeProvider
 
     private readonly object _gate = new();
     private readonly List<ManualTimer> _timers = [];
+    private readonly Queue<ManualTimer> _deferred = new();
     private long _now;
     private Exception? _nextTimerFailure;
 
@@ -34,6 +35,10 @@ internal sealed class ManualClock : TimeProvider
     // As TimeProvider.System does, each timer runs its callback under the execution context captured when it was
     // created, and under a clean one when flow was suppressed then; otherwise callbacks run in Advance's context.
     public bool CapturesExecutionContext { get; init; }
+
+    // A real timer's callback runs some time after it falls due: with this set, Advance queues each callback that falls
+    // due, and RunDeferred runs them later, with the clock standing wherever the test left it.
+    public bool DefersCallbacks { get; init; }
 
     public void FailNextTimer(Exception exception)
     {
@@ -89,8 +94,30 @@ internal sealed class ManualClock : TimeProvider
                 _now = Math.Max(_now, next.Due);
                 _timers.Remove(next);
                 next.ScheduleNextPeriod();
+                if (DefersCallbacks)
+                {
+                    _deferred.Enqueue(next);
+                    continue;
+                }
             }
             next.Fire();
+        }
+    }
+
+    // Runs the callbacks Advance deferred, in due order, on the calling thread; a deferred callback runs even when its
+    // timer was disposed after it fell due, as one already queued on a real clock does.
+    public void RunDeferred()
+    {
+        while (true)
+        {
+            ManualTimer next;
+            lock (_gate)
+            {
+                if (!_deferred.TryDequeue(out var queued))
+                    return;
+                next = queued;
+            }
+            next.Invoke();
         }
     }
 
@@ -105,11 +132,25 @@ internal sealed class ManualClock : TimeProvider
                 if (_timers.Count > 0)
                     break;
             }
-            if (waited.Elapsed > TimeSpan.FromSeconds(3))
+            // A hang bound only: inside a nested suite run under load the other thread can take seconds to arm.
+            if (waited.Elapsed > TimeSpan.FromSeconds(30))
                 throw new TimeoutException("No timer was armed.");
             await Task.Delay(1);
         }
         Advance(duration);
+    }
+
+    // Task.Delay arms its timer before it registers its token, so a cancellation between the two disposes the timer on
+    // the delaying thread, some time after Cancel has returned.
+    public async Task WaitUntilDisarmedAsync()
+    {
+        var waited = Stopwatch.StartNew();
+        while (Armed > 0)
+        {
+            if (waited.Elapsed > TimeSpan.FromSeconds(30))
+                throw new TimeoutException($"{Armed} timers are still armed.");
+            await Task.Delay(1);
+        }
     }
 
     // A thread started with flow suppressed inherits no context. Not Task.Run: waiting on it can run the delegate inline
@@ -171,6 +212,11 @@ internal sealed class ManualClock : TimeProvider
                 if (_disposed)
                     return;
             }
+            Invoke();
+        }
+
+        public void Invoke()
+        {
             if (context is null)
                 callback(state);
             else

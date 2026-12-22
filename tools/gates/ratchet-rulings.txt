@@ -1,0 +1,23 @@
+# Owner rulings for gate 12, Ratchet held (docs/dforge/gates.md), read by tools/gates/ratchet_held.py at HEAD.
+# A rise of a native-reference total, a scene ceiling or a scene goal is covered by a line naming its subject
+# and the value it rose to. Add a line only with the owner's words quoted from the epic's register.
+#
+# One ruling per line, fields separated by a tab; lines beginning # and blank lines are ignored:
+#   native<TAB><kind><TAB><value><TAB><YYYY-MM-DD><TAB><the owner's words>
+#   ceiling<TAB><machine><TAB><set><TAB><scene><TAB><counter><TAB><value|none><TAB><YYYY-MM-DD><TAB><the owner's words>
+#   goal<TAB><machine><TAB><scene><TAB><counter><TAB><value|none><TAB><YYYY-MM-DD><TAB><the owner's words>
+# <set> is the processor string or fallback; none allows a removed ceiling or goal.
+native	direct2d	148	2026-12-14	Raise the baseline (Recommended)
+native	pinvoke	534	2026-12-14	Raise the baseline (Recommended)
+native	type	158	2026-12-14	Raise the baseline (Recommended)
+native	pinvoke	535	2026-12-17	Raise the baseline (Recommended)
+native	type	159	2026-12-17	Raise the baseline (Recommended)
+native	direct2d	193	2026-12-19	Accept the raises (Recommended)
+native	pinvoke	536	2026-12-19	Accept the raises (Recommended)
+native	type	160	2026-12-19	Accept the raises (Recommended)
+native	constant	769	2026-12-19	Raise all three (Recommended)
+native	direct2d	151	2026-12-19	Raise all three (Recommended)
+native	type	166	2026-12-19	Raise all three (Recommended)
+native	direct2d	201	2026-12-20	Accept the three rises (Recommended)
+native	pinvoke	529	2026-12-20	Accept the three rises (Recommended)
+native	type	167	2026-12-20	Accept the three rises (Recommended)

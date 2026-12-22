@@ -1,0 +1,48 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "dare tools/ues.py"
+  },
+  "(cÿÿene": 1,
+  "ses": [
+   
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+         "attributes": {
+ "POSITION": 0,
+       "COLOR_0": 2
+       },
+          "indices": 0
+     }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 1,
+      "componentType": 5121,
+      "count": 36,
+      "type": "SCALAR"
+    },
+   {
+    "bufiVieone": 51   }
+  ],
+  "bufferViews": [
+   {
+   "target": 12208
+    },
+    {
+      "buffer": 0,
+    "byteLength": 36,     "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 79,
+      "uri": "data:aeam;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8="
+ }
+  ]
+}

@@ -15,10 +15,54 @@ internal sealed class PostgresStoreTypeMapping : StoreTypeMapping
 
     /// <inheritdoc/>
     /// <remarks>NAMEDATALEN - 1: PostgreSQL silently truncates a longer identifier.</remarks>
-    public override int MaxIdentifierBytes => 63;
+    public override int MaxIdentifierLength => 63;
 
     /// <inheritdoc/>
-    public override string StoreType(ScalarKind kind, int? maxLength) =>
+    public override bool IdentifiersCountCharacters => false;
+
+    /// <inheritdoc/>
+    public override string IdentifierLimitText => "PostgreSQL's 63 bytes";
+
+    /// <inheritdoc/>
+    public override string RowVersionRequirement => "a row version on PostgreSQL is a uint mapped to the system column xmin.";
+
+    /// <inheritdoc/>
+    /// <remarks>Npgsql's mapping: the transaction id that last wrote the row, read and compared through text.</remarks>
+    public override bool TryRowVersion(Type clrType, out RowVersionColumn column)
+    {
+        ArgumentNullException.ThrowIfNull(clrType);
+        if (clrType == typeof(uint))
+        {
+            column = new RowVersionColumn("xmin", "xid", ScalarKind.Int64);
+            return true;
+        }
+
+        column = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public override bool ComparesForEquality(string storeType, out string alternative)
+    {
+        ArgumentNullException.ThrowIfNull(storeType);
+        if (string.Equals(storeType, "json", StringComparison.OrdinalIgnoreCase))
+        {
+            alternative = "jsonb";
+            return false;
+        }
+        if (string.Equals(storeType, "xml", StringComparison.OrdinalIgnoreCase))
+        {
+            alternative = "text";
+            return false;
+        }
+
+        alternative = "";
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>PostgreSQL indexes <c>text</c> and <c>bytea</c> whole, so <paramref name="keyed"/> changes nothing.</remarks>
+    public override string StoreType(ScalarKind kind, int? maxLength, bool keyed) =>
         kind switch
         {
             ScalarKind.Boolean => "boolean",

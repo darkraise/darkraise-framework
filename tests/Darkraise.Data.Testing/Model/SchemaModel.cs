@@ -46,7 +46,10 @@ public class SchemaContext(DbContextOptions options) : DbContext(options)
         modelBuilder.Entity<Shelf>(shelf =>
         {
             shelf.ToTable("Shelf", Schema);
-            shelf.Property(s => s.Ref).ValueGeneratedOnAdd().HasDefaultValueSql("gen_random_uuid()");
+            shelf
+                .Property(s => s.Ref)
+                .ValueGeneratedOnAdd()
+                .HasDefaultValueSql(Options.By("gen_random_uuid()", "uuid()", "newid()"));
             shelf.HasIndex(s => s.Name).IsUnique();
         });
         modelBuilder.Entity<Loan>(loan =>

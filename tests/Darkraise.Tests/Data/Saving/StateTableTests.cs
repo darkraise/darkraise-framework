@@ -1,3 +1,4 @@
+using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Metadata;
 
@@ -179,6 +180,29 @@ public sealed class StateTableTests
 
         context.Mooded.Add(mooded);
         Assert.Equal(EntityState.Added, context.Entry(mooded).State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_refused_value_is_named_with_sensitive_data_only(bool sensitive)
+    {
+        using var context = new SavingContext(
+            new DbContextOptionsBuilder<SavingContext>()
+                .UsePostgres(SavingContext.ConnectionString)
+                .EnableSensitiveDataLogging(sensitive)
+                .Options
+        );
+        var mooded = new Mooded { Id = 1, Mood = (Mood)7 };
+
+        foreach (string op in new[] { "Attach", "Update" })
+        {
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Track(context.Mooded, mooded, op));
+
+            Assert.StartsWith("Mooded.Mood: the value has no member name in Mood", error.Message, StringComparison.Ordinal);
+            Assert.Equal(sensitive, error.Message.EndsWith(" (7)", StringComparison.Ordinal));
+            Assert.Equal(sensitive, error.InnerException is InvalidOperationException);
+        }
     }
 
     private static void Reach(SavingContext context, Stamp stamp, EntityState start)

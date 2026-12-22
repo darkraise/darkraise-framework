@@ -107,6 +107,27 @@ public sealed class PortingGuideTests
     {
         PortingGuide guide = CommittedGuide();
 
+        string text = File.ReadAllText(Path.Combine(CallSiteCensus.RepositoryRoot(), "src", "Darkraise", "Data", "PORTING.md"))
+            .ReplaceLineEndings("\n");
+        int differs = text.IndexOf("\n## Behaviour that differs\n", StringComparison.Ordinal);
+        int tables = text.IndexOf("\n## API tables\n", StringComparison.Ordinal);
+        int mysql = differs < 0 ? -1 : text.IndexOf("\n### MySQL\n", differs, StringComparison.Ordinal);
+        int sqlserver = mysql < 0 ? -1 : text.IndexOf("\n### SQL Server\n", mysql, StringComparison.Ordinal);
+        Assert.True(
+            mysql > differs && mysql < sqlserver && sqlserver < tables,
+            "## Behaviour that differs has no ### MySQL and ### SQL Server parts, in that order, before ## API tables"
+        );
+        foreach (string lead in PortingRules.MySqlDifferences)
+            Assert.True(
+                text[mysql..sqlserver].Contains($"**{lead}**", StringComparison.Ordinal),
+                $"the MySQL part does not name {lead}"
+            );
+        foreach (string lead in PortingRules.SqlServerDifferences)
+            Assert.True(
+                text[sqlserver..tables].Contains($"**{lead}**", StringComparison.Ordinal),
+                $"the SQL Server part does not name {lead}"
+            );
+
         AssertRow(guide, "Microsoft.EntityFrameworkCore.DbContext", "OnModelCreating", "supported", "DbContext.OnModelCreating");
         const string Npgsql = "Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder";
         AssertRow(guide, Npgsql, "UseAdminDatabase", "different", "PostgresContextOptionsBuilder.ManageDatabase");
@@ -125,12 +146,15 @@ public sealed class PortingGuideTests
                 && row.Status == "darkraise-only"
                 && row.Darkraise.Contains("DatabaseServerException.SqlState")
         );
-        foreach (
-            string attribute in new[] { "StringLengthAttribute", "Schema.ForeignKeyAttribute", "Schema.InversePropertyAttribute" }
-        )
+        foreach (string attribute in new[] { "StringLengthAttribute" })
         {
             GuideRow row = Assert.Single(guide.Rows, row => row.Section == "System.ComponentModel.DataAnnotations." + attribute);
             Assert.NotEqual("supported", row.Status);
+        }
+        foreach (string attribute in new[] { "Schema.ForeignKeyAttribute", "Schema.InversePropertyAttribute" })
+        {
+            GuideRow row = Assert.Single(guide.Rows, row => row.Section == "System.ComponentModel.DataAnnotations." + attribute);
+            Assert.Contains(row.Status, (string[])["supported", "different"]);
         }
     }
 

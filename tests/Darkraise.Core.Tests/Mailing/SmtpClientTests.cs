@@ -130,7 +130,7 @@ public class SmtpClientTests
     public async Task ReadResponse_SingleLine_ParsesCorrectly()
     {
         using var stream = new MemoryStream("250 OK\r\n"u8.ToArray());
-        using var reader = new StreamReader(stream);
+        var reader = new SmtpReplyReader(stream);
 
         var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
@@ -143,7 +143,7 @@ public class SmtpClientTests
     {
         var raw = "250-SIZE 35882577\r\n250-AUTH LOGIN PLAIN\r\n250 OK\r\n";
         using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw));
-        using var reader = new StreamReader(stream);
+        var reader = new SmtpReplyReader(stream);
 
         var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
@@ -157,7 +157,7 @@ public class SmtpClientTests
     public async Task ReadResponse_ErrorCode_ParsesCorrectly()
     {
         using var stream = new MemoryStream("550 User not found\r\n"u8.ToArray());
-        using var reader = new StreamReader(stream);
+        var reader = new SmtpReplyReader(stream);
 
         var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
@@ -169,11 +169,22 @@ public class SmtpClientTests
     public async Task ReadResponse_4xxCode_ParsesCorrectly()
     {
         using var stream = new MemoryStream("421 Service not available\r\n"u8.ToArray());
-        using var reader = new StreamReader(stream);
+        var reader = new SmtpReplyReader(stream);
 
         var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
         Assert.Equal(421, response.Code);
+    }
+
+    [Fact]
+    public void CommandWriter_WritesNoByteOrderMark()
+    {
+        using var stream = new MemoryStream();
+
+        using (var writer = DefaultSmtpClient.CreateCommandWriter(stream))
+            writer.WriteLine("EHLO x");
+
+        Assert.Equal("EHLO x\r\n"u8.ToArray(), stream.ToArray());
     }
 
     [Fact]
@@ -253,6 +264,34 @@ public class SmtpClientTests
 
         Assert.DoesNotContain("secret@example.com", mime);
         Assert.DoesNotContain("Bcc:", mime);
+    }
+
+    [Fact]
+    public void BuildMimeMessage_RefusesAHostWithInvalidCharacters()
+    {
+        var msg = new EmailMessage("Test", "Body") { From = new MailAddress("sender@example.com") };
+        msg.To.Add(new MailAddress("recipient@example.com"));
+
+        foreach (var host in new[] { "smtp.example.com\r\nX-Injected: 1", "smtp example.com", "smtp.example.com>" })
+        {
+            using var client = CreateClient(new SmtpOptions { Host = host, Port = 587 });
+
+            var thrown = Assert.Throws<ArgumentException>(() => client.BuildMimeMessage(msg));
+
+            Assert.Equal("SMTP host contains invalid characters", thrown.Message);
+        }
+
+        foreach (var host in new[] { "smtp.example.com", "127.0.0.1", "[::1]" })
+        {
+            using var client = CreateClient(new SmtpOptions { Host = host, Port = 587 });
+
+            var messageId = client
+                .BuildMimeMessage(msg)
+                .Split("\r\n")
+                .Single(line => line.StartsWith("Message-ID:", StringComparison.Ordinal));
+
+            Assert.EndsWith($"@{host}>", messageId);
+        }
     }
 
     [Fact]

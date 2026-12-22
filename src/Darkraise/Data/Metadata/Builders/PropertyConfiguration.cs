@@ -20,10 +20,22 @@ internal sealed class PropertyConfiguration(string name)
 
     public string? DefaultValueSql { get; set; }
 
+    /// <summary>The column's own collation, set by <c>UseCollation</c>; it wins over the model's.</summary>
+    public string? Collation { get; set; }
+
     /// <summary>The provider type of <c>HasConversion</c>; only <see cref="string"/> on an enum property builds.</summary>
     public Type? Conversion { get; set; }
 
     public ValueGeneration? Generated { get; set; }
+
+    /// <summary>Whether <c>IsConcurrencyToken</c> marked the property; null leaves it to <c>[ConcurrencyCheck]</c>.</summary>
+    public bool? ConcurrencyToken { get; set; }
+
+    /// <summary>Whether <c>IsRowVersion</c> marked the property.</summary>
+    public bool RowVersion { get; set; }
+
+    /// <summary>The type <c>Property&lt;TProperty&gt;(string)</c> declared: the type of a shadow property.</summary>
+    public Type? DeclaredType { get; set; }
 
     /// <summary>
     /// A <c>Func&lt;BinderSource, ColumnBinder&lt;TEntity&gt;&gt;</c> over <see cref="ColumnBinders.CreateNamed{TEntity, TProperty}"/>,

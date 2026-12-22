@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "set": "nightly",
+  "harfbuzz": {
+    "name": "HarfBuzz",
+    "version": "11.4.5",
+    "licence": "Old MIT",
+    "commit": "22f77d48abc35c1e053d02f1ada0d8f1ce1b8423",
+    "url": "https://github.com/harfbuzz/harfbuzz/releases/download/11.4.5/harfbuzz-11.4.5.tar.xz",
+    "sha256": "0f052eb4ab01d8bae98ba971c954becb32be57d7250f18af343b1d27892e03fa",
+    "size": 18150652
+  },
+  "fonttools": {
+    "name": "fontTools",
+    "version": "4.69.1",
+    "licence": "MIT"
+  },
+  "suites": {
+    "in-house": "harfbuzz-11.4.5/test/shape/data/in-house",
+    "aots": "harfbuzz-11.4.5/test/shape/data/aots",
+    "text-rendering-tests": "harfbuzz-11.4.5/test/shape/data/text-rendering-tests"
+  },
+  "disabledUpstream": {
+    "in-house": [],
+    "aots": [],
+    "text-rendering-tests": [
+      "CMAP-3.tests",
+      "SHARAN-1.tests",
+      "SHBALI-1.tests",
+      "SHBALI-2.tests",
+      "SHKNDA-2.tests",
+      "SHKNDA-3.tests",
+      "SHLANA-1.tests",
+      "SHLANA-10.tests",
+      "SHLANA-2.tests",
+      "SHLANA-3.tests",
+      "SHLANA-4.tests",
+      "SHLANA-5.tests",
+      "SHLANA-6.tests",
+      "SHLANA-7.tests",
+      "SHLANA-8.tests",
+      "SHLANA-9.tests"
+    ]
+  },
+  "ucd": {
+    "UnicodeData.txt": {
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt",
+      "sha256": "ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f"
+    },
+    "Scripts.txt": {
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/Scripts.txt",
+      "sha256": "9e88f0a677df47311106340be8ede2ecdacd9c1c931831218d2be6d5508e0039"
+    },
+    "PropertyValueAliases.txt": {
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/PropertyValueAliases.txt",
+      "sha256": "440fd3e5460b9bfe31da67b6f923992e1989d31fe2ed91e091c4b8f8e2620bf9"
+    }
+  },
+  "runningCases": {
+    "basic": 12,
+    "gsub": 13,
+    "gpos": 18,
+    "extended": 158,
+    "arabic": 151,
+    "indic": 278,
+    "use": 452
+  },
+  "generator": "tools/conformance/shaping_generate.py --nightly"
+}

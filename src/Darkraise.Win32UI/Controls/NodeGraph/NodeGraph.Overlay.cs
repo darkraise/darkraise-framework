@@ -106,8 +106,12 @@ public partial class NodeGraph
             }
             panel.Visible = minimap.Visible =
                 availableWidth >= GraphZoomControls.MinimapFloor && availableHeight >= GraphZoomControls.MinimapFloor;
-            minimap.Width = Math.Max(1, Math.Min(Options.Chrome.MinimapWidth, availableWidth));
-            minimap.Height = Math.Max(1, Math.Min(Options.Chrome.MinimapHeight, availableHeight));
+            minimap.SetVisualBoundsSilently(
+                minimap.X,
+                minimap.Y,
+                Math.Max(1, Math.Min(Options.Chrome.MinimapWidth, availableWidth)),
+                Math.Max(1, Math.Min(Options.Chrome.MinimapHeight, availableHeight))
+            );
         }
         panel.PerformLayout();
         int inset = panel.EffectiveInset;
@@ -138,10 +142,7 @@ public partial class NodeGraph
     private void SyncOverlayBounds()
     {
         var overlay = Overlay;
-        overlay.X = 0;
-        overlay.Y = 0;
-        overlay.Width = Width;
-        overlay.Height = Height;
+        overlay.SetVisualBoundsSilently(0, 0, Width, Height);
         BringToFront(overlay);
 
         foreach (var panel in _panels)
@@ -262,8 +263,7 @@ public partial class NodeGraph
                 // the same reason GraphPanel.PerformLayout measures its Content before arranging it.
                 // Without this the toolbar stays 0x0: invisible, and never hit by OverlayChildAt.
                 var measured = toolbar.Measure(new Size(int.MaxValue, int.MaxValue));
-                toolbar.Width = measured.Width;
-                toolbar.Height = measured.Height;
+                toolbar.SetVisualBoundsSilently(toolbar.X, toolbar.Y, measured.Width, measured.Height);
                 toolbar.PerformLayout();
             }
             else if (!wanted && present)
@@ -339,8 +339,7 @@ public partial class NodeGraph
                 Overlay.Add(toolbar);
 
                 var measured = toolbar.Measure(new Size(int.MaxValue, int.MaxValue));
-                toolbar.Width = measured.Width;
-                toolbar.Height = measured.Height;
+                toolbar.SetVisualBoundsSilently(toolbar.X, toolbar.Y, measured.Width, measured.Height);
                 toolbar.PerformLayout();
             }
             else if (!wanted && present)

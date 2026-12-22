@@ -1,0 +1,366 @@
+namespace Darkraise.Css.Cascade;
+
+/// <summary>A custom property's computed value: its tokens with every <c>var()</c> substituted.</summary>
+internal sealed class CustomValue(IReadOnlyList<CssComponentValue> values, int length, int depth, int nesting)
+{
+    // The longest chain of var() references the value was built through: 0 for a value without var().
+    internal int Depth { get; } = depth;
+
+    // The most blocks and functions inside each other.
+    internal int Nesting { get; } = nesting;
+
+    internal IReadOnlyList<CssComponentValue> Values { get; } = values;
+
+    // The length of its text, which the substitution caps count.
+    internal int Length { get; } = length;
+}
+
+/// <summary>
+/// What one restyle may spend on custom properties over all its elements. Without it many elements, each within its
+/// own cap, could still fill the memory.
+/// </summary>
+internal sealed class VarBudget
+{
+    internal const long MaxLength = 64 * 1024 * 1024;
+
+    private long _spent;
+
+    internal bool IsSpent => _spent >= MaxLength;
+
+    internal void Spend(long length) => _spent += length;
+
+    internal void Reset() => _spent = 0;
+}
+
+/// <summary>
+/// Resolves one element's custom properties and substitutes <c>var()</c> (CSS Variables 1 §3): properties in a cycle
+/// are invalid, and so is a substitution past <see cref="MaxLength"/> characters, <see cref="MaxDepth"/> nested
+/// references or <see cref="MaxNesting"/> nested blocks, or one past the element's <see cref="MaxElementLength"/> or
+/// the document's <see cref="VarBudget"/>.
+/// </summary>
+internal sealed class VarResolver(
+    IReadOnlyDictionary<string, CascadeDeclaration> declared,
+    IReadOnlyDictionary<string, CustomValue> inherited,
+    VarBudget budget
+)
+{
+    internal const int MaxLength = 64 * 1024;
+    internal const int MaxDepth = 32;
+
+    // Values are read by recursive code, so a substituted one nests no deeper than one the parser lets through.
+    internal static readonly int MaxNesting = CssLimits.Default.MaxNesting;
+
+    // The characters an element's substitutions may build in all. A property that is one var() shares the value it
+    // names and is not counted.
+    internal const int MaxElementLength = 1024 * 1024;
+
+    // Blocks open over every resolution in progress, which bounds the recursion before any result's nesting is known.
+    private const int MaxOpen = 256;
+
+    // A dictionary entry and a value object, counted as the characters whose tokens would take their memory.
+    private const int EntryLength = 4;
+    private const int ValueLength = 6;
+    private const int BlockLength = 4;
+    private const int ListLength = 8;
+
+    private enum State : byte
+    {
+        Resolving,
+        Done,
+    }
+
+    // How large the value being built has become.
+    private struct Extent
+    {
+        internal int Length;
+        internal int Depth;
+        internal int Nesting;
+
+        // What its new blocks and lists weigh beside its text.
+        internal int Objects;
+
+        // It has tokens of its own: they are not just a declaration's or another property's.
+        internal bool Built;
+    }
+
+    private readonly Dictionary<string, CustomValue> _resolved = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
+    private readonly List<string> _stack = [];
+    private readonly HashSet<string> _cyclic = new(StringComparer.Ordinal);
+    private long _spent;
+    private int _open;
+
+    // Why the last substitution failed, for the report; null when none did.
+    internal CssIssueKind? LastFailure { get; private set; }
+
+    internal string? FailureSubject { get; private set; }
+
+    internal IReadOnlyDictionary<string, CustomValue> ResolveAll()
+    {
+        if (budget.IsSpent)
+        {
+            Fail(CssIssueKind.InvalidVariable, "custom properties over the document's total");
+            return inherited;
+        }
+        var result = new Dictionary<string, CustomValue>(inherited, StringComparer.Ordinal);
+        foreach (string name in declared.Keys)
+        {
+            if (Get(name, 0) is { } value)
+                result[name] = value;
+            else
+                result.Remove(name);
+        }
+        budget.Spend(((long)result.Count * EntryLength) + ((long)_resolved.Count * ValueLength));
+        return result;
+    }
+
+    /// <summary>The value with every <c>var()</c> substituted, or null when the value is invalid at computed-value time.</summary>
+    internal IReadOnlyList<CssComponentValue>? Substitute(IReadOnlyList<CssComponentValue> values)
+    {
+        // The caller parses the result, so it counts whether or not its tokens are shared.
+        var extent = new Extent();
+        if (!Build(ref extent))
+            return null;
+        IReadOnlyList<CssComponentValue>? result = Substitute(values, 0, 0, ref extent);
+        Spend(extent.Length + extent.Objects);
+        return result;
+    }
+
+    private CustomValue? Get(string name, int depth)
+    {
+        if (!declared.TryGetValue(name, out CascadeDeclaration? declaration))
+            return inherited.GetValueOrDefault(name);
+        if (_states.TryGetValue(name, out State state))
+        {
+            if (state == State.Done)
+                return _resolved.GetValueOrDefault(name);
+            for (int i = _stack.LastIndexOf(name); i < _stack.Count; i++)
+                _cyclic.Add(_stack[i]);
+            Fail(CssIssueKind.InvalidVariable, name + " (cycle)");
+            return null;
+        }
+
+        _states[name] = State.Resolving;
+        _stack.Add(name);
+        CustomValue? value = Keyword(declaration.Raw) switch
+        {
+            "initial" => null,
+            "inherit" or "unset" or "revert" or "revert-layer" => inherited.GetValueOrDefault(name),
+            _ => Compute(declaration.Raw, depth),
+        };
+        _stack.RemoveAt(_stack.Count - 1);
+        _states[name] = State.Done;
+        if (_cyclic.Contains(name))
+            value = null;
+        if (value is not null)
+            _resolved[name] = value;
+        return value;
+    }
+
+    private CustomValue? Compute(IReadOnlyList<CssComponentValue> raw, int depth)
+    {
+        var extent = new Extent();
+        IReadOnlyList<CssComponentValue>? values = Substitute(raw, depth, 0, ref extent);
+        if (extent.Built)
+            Spend(extent.Length + extent.Objects);
+        return values is null ? null : new CustomValue(values, extent.Length, extent.Depth, extent.Nesting);
+    }
+
+    private static string? Keyword(IReadOnlyList<CssComponentValue> raw) =>
+        raw is [CssToken { Kind: CssTokenKind.Ident } ident] ? ident.Value.ToLowerInvariant() : null;
+
+    // depth counts the resolutions in progress, which bounds the recursion; extent.Depth the reference chain the result
+    // is built through, which the cap judges whatever order the properties resolve in. level is how many blocks of the
+    // value being built these values are inside. The values themselves come back when nothing in them changes.
+    private IReadOnlyList<CssComponentValue>? Substitute(
+        IReadOnlyList<CssComponentValue> values,
+        int depth,
+        int level,
+        ref Extent extent
+    )
+    {
+        if (depth > MaxDepth)
+        {
+            Fail(CssIssueKind.InvalidVariable, "var() nested over 32 levels");
+            return null;
+        }
+        List<CssComponentValue>? result = null;
+        for (int i = 0; i < values.Count; i++)
+        {
+            CssComponentValue value = values[i];
+            IReadOnlyList<CssComponentValue>? inner;
+            switch (value)
+            {
+                case CssFunction function when function.Name.Equals("var", StringComparison.OrdinalIgnoreCase):
+                    if (Var(function, depth, level, ref extent) is not { } spliced)
+                        return null;
+                    if (values.Count == 1)
+                        return spliced;
+                    result ??= Copy(values, i, ref extent);
+                    if (result is null)
+                        return null;
+                    result.AddRange(spliced);
+                    continue;
+                case CssFunction function:
+                    extent.Length += function.Name.Length + 2;
+                    if ((inner = Inside(function.Arguments, depth, level, ref extent)) is null)
+                        return null;
+                    if (!ReferenceEquals(inner, function.Arguments))
+                    {
+                        value = new CssFunction(function.Name, inner);
+                        extent.Objects += BlockLength;
+                    }
+                    break;
+                case CssSimpleBlock block:
+                    extent.Length += 2;
+                    if ((inner = Inside(block.Contents, depth, level, ref extent)) is null)
+                        return null;
+                    if (!ReferenceEquals(inner, block.Contents))
+                    {
+                        value = new CssSimpleBlock(block.Opening, inner);
+                        extent.Objects += BlockLength;
+                    }
+                    break;
+                default:
+                    extent.Length += CssComponentWriter.Length(value);
+                    break;
+            }
+            if (!Fits(extent))
+                return null;
+            if (!ReferenceEquals(value, values[i]))
+            {
+                result ??= Copy(values, i, ref extent);
+                if (result is null)
+                    return null;
+            }
+            result?.Add(value);
+        }
+        // Computed styles keep the list, and appending to it may have doubled its memory.
+        result?.TrimExcess();
+        return result ?? values;
+    }
+
+    private IReadOnlyList<CssComponentValue>? Inside(
+        IReadOnlyList<CssComponentValue> values,
+        int depth,
+        int level,
+        ref Extent extent
+    )
+    {
+        extent.Nesting = Math.Max(extent.Nesting, level + 1);
+        if (!Fits(extent))
+            return null;
+        if (_open >= MaxOpen)
+        {
+            Fail(CssIssueKind.InvalidVariable, "var() substitution nested too deep");
+            return null;
+        }
+        _open++;
+        IReadOnlyList<CssComponentValue>? result = Substitute(values, depth, level + 1, ref extent);
+        _open--;
+        return result;
+    }
+
+    // The start of a list that will differ from the declared one.
+    private List<CssComponentValue>? Copy(IReadOnlyList<CssComponentValue> values, int count, ref Extent extent)
+    {
+        if (!Build(ref extent))
+            return null;
+        extent.Objects += ListLength;
+        var copy = new List<CssComponentValue>(values.Count);
+        for (int i = 0; i < count; i++)
+            copy.Add(values[i]);
+        return copy;
+    }
+
+    // var( <custom-property-name> [, <fallback>]? )
+    private IReadOnlyList<CssComponentValue>? Var(CssFunction function, int depth, int level, ref Extent extent)
+    {
+        IReadOnlyList<CssComponentValue> arguments = function.Arguments;
+        int i = 0;
+        while (i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Whitespace })
+            i++;
+        if (
+            i >= arguments.Count
+            || arguments[i] is not CssToken { Kind: CssTokenKind.Ident } nameToken
+            || !nameToken.Value.StartsWith("--", StringComparison.Ordinal)
+        )
+            return null;
+        i++;
+        while (i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Whitespace })
+            i++;
+        bool hasFallback = i < arguments.Count && arguments[i] is CssToken { Kind: CssTokenKind.Comma };
+        if (!hasFallback && i < arguments.Count)
+            return null;
+
+        if (Get(nameToken.Value, depth + 1) is { } value)
+        {
+            if (value.Depth + 1 > MaxDepth)
+            {
+                Fail(CssIssueKind.InvalidVariable, "var() nested over 32 levels");
+                return null;
+            }
+            extent.Depth = Math.Max(extent.Depth, value.Depth + 1);
+            extent.Nesting = Math.Max(extent.Nesting, level + value.Nesting);
+            extent.Length += value.Length;
+            return Fits(extent) ? value.Values : null;
+        }
+        if (!hasFallback)
+        {
+            Fail(CssIssueKind.InvalidVariable, nameToken.Value);
+            return null;
+        }
+        int start = i + 1;
+        int end = arguments.Count;
+        while (start < end && arguments[start] is CssToken { Kind: CssTokenKind.Whitespace })
+            start++;
+        while (end > start && arguments[end - 1] is CssToken { Kind: CssTokenKind.Whitespace })
+            end--;
+        if (!Build(ref extent))
+            return null;
+        extent.Objects += ListLength;
+        var fallback = new List<CssComponentValue>(end - start);
+        for (int j = start; j < end; j++)
+            fallback.Add(arguments[j]);
+        return Substitute(fallback, depth + 1, level, ref extent);
+    }
+
+    private bool Fits(in Extent extent)
+    {
+        if (extent.Length > MaxLength)
+            Fail(CssIssueKind.InvalidVariable, "var() substitution over 64 KiB");
+        else if (extent.Nesting > MaxNesting)
+            Fail(CssIssueKind.InvalidVariable, $"var() substitution nested over {MaxNesting} blocks");
+        else
+            return true;
+        return false;
+    }
+
+    // Whether the element and the document may still build values; what this one takes is spent once it is built.
+    private bool Build(ref Extent extent)
+    {
+        extent.Built = true;
+        if (_spent < MaxElementLength && !budget.IsSpent)
+            return true;
+        Fail(CssIssueKind.InvalidVariable, "var() substitutions over the element's or the document's total");
+        return false;
+    }
+
+    private void Spend(int length)
+    {
+        _spent += length;
+        budget.Spend(length);
+    }
+
+    private void Fail(CssIssueKind kind, string subject)
+    {
+        LastFailure ??= kind;
+        FailureSubject ??= subject;
+    }
+
+    internal void ClearFailure()
+    {
+        LastFailure = null;
+        FailureSubject = null;
+    }
+}

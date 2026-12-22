@@ -14,19 +14,24 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(TOOLS, "data", "servers.py")
 COMPOSE_FILE = os.path.join(TOOLS, "data", "compose.yml")
 SERVICE = "postgres-18"
-SERVICES = ["postgres-14", "postgres-18", "mysql-8.4", "sqlserver-2022"]
+SERVICES = ["postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7", "sqlserver-2022", "sqlserver-2025"]
+SQLSERVER = ["sqlserver-2022", "sqlserver-2025"]
 POSTGRES = ["postgres-14", "postgres-18"]
+MYSQL = ["mysql-8.4", "mysql-9.7"]
 REPORTED = {
     "postgres-14": "14.25 (Debian 14.25-1.pgdg13+1)",
     "postgres-18": "18.7 (Debian 18.7-1.pgdg13+5)",
     "mysql-8.4": "8.4.13",
+    "mysql-9.7": "9.7.1",
     "sqlserver-2022": "16",
+    "sqlserver-2025": "17",
 }
 POSTGRES_COMMAND = [
     "sh",
@@ -36,6 +41,19 @@ POSTGRES_COMMAND = [
     " -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB",
 ]
 ROLE_KEYS = ["scram", "password", "md5", "scram_nfkc"]
+MYSQL_ROLE_KEYS = {
+    "mysql-8.4": ["sha2", "sha2_plain", "native", "sha2_utf8", "admin", "role_user", "create_only"],
+    "mysql-9.7": ["sha2", "sha2_plain", "sha2_utf8", "admin", "role_user", "create_only"],
+}
+MYSQL_START = (
+    "chown mysql:mysql /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
+    " && exec docker-entrypoint.sh mysqld --ssl-ca=/etc/darkraise/ca.crt --ssl-cert=/etc/darkraise/server.crt"
+    " --ssl-key=/etc/darkraise/server.key --disable-log-bin"
+)
+MYSQL_COMMANDS = {
+    "mysql-8.4": ["sh", "-c", MYSQL_START + " --mysql-native-password=ON"],
+    "mysql-9.7": ["sh", "-c", MYSQL_START],
+}
 ISOLATED = (
     "GITHUB_ACTIONS",
     "GITHUB_RUN_ID",
@@ -186,7 +204,9 @@ class ComposeRulesTests(unittest.TestCase):
                 ("postgres-14", "postgres", "14", "5432"),
                 ("postgres-18", "postgres", "18", "5432"),
                 ("mysql-8.4", "mysql", "8.4", "3306"),
+                ("mysql-9.7", "mysql", "9.7", "3306"),
                 ("sqlserver-2022", "sqlserver", "2022", "1433"),
+                ("sqlserver-2025", "sqlserver", "2025", "1433"),
             ],
         )
 
@@ -195,7 +215,16 @@ class ComposeRulesTests(unittest.TestCase):
 
         for service_id in POSTGRES:
             self.assertEqual(services[service_id]["command"], POSTGRES_COMMAND, service_id)
-        self.assertEqual(services["mysql-8.4"]["command"], ["--disable-log-bin"])
+        for service_id in MYSQL:
+            self.assertEqual(services[service_id]["command"], MYSQL_COMMANDS[service_id], service_id)
+
+    # The image, memory limit, volumes and commands are test_data_ci_services_acceptance.py's.
+    def test_mysql_services_share_one_shape(self):
+        services = load_script().load_compose()["services"]
+        old, new = services["mysql-8.4"], services["mysql-9.7"]
+
+        for key in ("ports", "environment", "healthcheck"):
+            self.assertEqual(old[key], new[key], key)
 
     def test_postgres_14_keeps_its_data_on_a_tmpfs(self):
         service = load_script().load_compose()["services"]["postgres-14"]
@@ -240,6 +269,53 @@ class ComposeRulesTests(unittest.TestCase):
         self.assertIn("GRANT ALL PRIVILEGES ON DATABASE darkraise_test TO", script)
         self.assertIn("CREATE EXTENSION IF NOT EXISTS citext SCHEMA public;", script)
 
+    def test_the_mysql_init_scripts_create_the_announced_users(self):
+        servers = load_script()
+
+        for service_id in MYSQL:
+            version = service_id.split("-")[1]
+            with self.subTest(service_id):
+                with open(os.path.join(TOOLS, "data", "mysql", f"init-{version}.sql"), encoding="utf-8") as f:
+                    script = f.read()
+                roles = servers.mysql_roles(version)
+                self.assertEqual(list(roles), MYSQL_ROLE_KEYS[service_id])
+                created = re.findall(r"^CREATE USER '([^']+)'@'%' IDENTIFIED (?:WITH (\w+) )?BY '([^']+)'", script, re.M)
+                self.assertEqual({user: password for user, _, password in created},
+                                 {role["user"]: role["password"] for role in roles.values()})
+                plugins = {user: plugin for user, plugin, _ in created}
+                self.assertEqual(plugins.pop("darkraise_native", None), "mysql_native_password" if version == "8.4" else None)
+                self.assertEqual(set(plugins.values()), {"caching_sha2_password"})
+                self.assertNotEqual(version == "9.7", "mysql_native_password" in script)
+                self.assertRegex(script, r"CREATE USER 'darkraise_sha2'@'%' [^;]* REQUIRE SSL;")
+                self.assertEqual(len(re.findall(r"REQUIRE SSL", script)), 1)
+                self.assertIn("GRANT SYSTEM_VARIABLES_ADMIN, RELOAD, BACKUP_ADMIN ON *.* TO 'darkraise_admin'@'%';", script)
+                self.assertNotIn("CONNECTION_ADMIN", script)
+                self.assertIn("CREATE ROLE 'darkraise_extra';", script)
+                self.assertIn("GRANT 'darkraise_extra' TO 'darkraise_role_user'@'%';", script)
+                self.assertNotIn("DEFAULT ROLE", script)
+                test_users = ["darkraise", *(role["user"] for role in roles.values())]
+                self.assertIn(
+                    "GRANT SELECT ON performance_schema.events_transactions_current TO "
+                    + ", ".join(f"'{user}'@'%'" for user in test_users) + ";",
+                    script,
+                )
+                self.assertEqual(roles["sha2_utf8"], {"user": "darkraise_sha2_utf8", "password": "P\u00e4ssw\u00f6rt_1"})
+
+    def test_the_mysql_entries_announce_a_role_that_cannot_drop(self):
+        servers = load_script()
+
+        for service_id in MYSQL:
+            version = service_id.split("-")[1]
+            with self.subTest(service_id):
+                with open(os.path.join(TOOLS, "data", "mysql", f"init-{version}.sql"), encoding="utf-8") as f:
+                    script = f.read()
+                self.assertEqual(servers.mysql_roles(version)["create_only"],
+                                 {"user": "darkraise_create_only", "password": "Darkraise_create_only_1"})
+                grants = re.findall(r"^GRANT (.*) ON (\S+) TO (.*);$", script, re.M)
+                own = [(privileges, target) for privileges, target, users in grants if "'darkraise_create_only'@'%'" in users]
+                self.assertIn(("SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES", "`drt\\_%`.*"), own)
+                self.assertFalse([privileges for privileges, _ in own if "DROP" in privileges or "ALL" in privileges])
+
     def test_each_broken_rule_is_reported(self):
         servers = load_script()
         committed = servers.load_compose()
@@ -273,7 +349,9 @@ class ComposeRulesTests(unittest.TestCase):
             "postgres-14 provider=postgres version=14 port=5432\n"
             "postgres-18 provider=postgres version=18 port=5432\n"
             "mysql-8.4 provider=mysql version=8.4 port=3306\n"
-            "sqlserver-2022 provider=sqlserver version=2022 port=1433\n",
+            "mysql-9.7 provider=mysql version=9.7 port=3306\n"
+            "sqlserver-2022 provider=sqlserver version=2022 port=1433\n"
+            "sqlserver-2025 provider=sqlserver version=2025 port=1433\n",
         )
 
 
@@ -389,10 +467,13 @@ class FakeDockerTestCase(unittest.TestCase):
             "postgres-14": ("postgres", "14"),
             "postgres-18": ("postgres", "18"),
             "mysql-8.4": ("mysql", "8.4"),
+            "mysql-9.7": ("mysql", "9.7"),
             "sqlserver-2022": ("sqlserver", "2022"),
+            "sqlserver-2025": ("sqlserver", "2025"),
         }
-        roles = load_script().ROLES
-        return [
+        script = load_script()
+        roles = {"postgres": lambda version: script.ROLES, "mysql": script.mysql_roles, "sqlserver": lambda version: script.SQLSERVER_ROLES}
+        servers = [
             {
                 "id": service_id,
                 "provider": provider,
@@ -402,17 +483,21 @@ class FakeDockerTestCase(unittest.TestCase):
                 "user": "darkraise",
                 "password": "Darkraise_test_1",
                 "database": "darkraise_test",
-                "ca": os.path.join(self.certificates(), "ca.crt") if provider == "postgres" else None,
-                "roles": roles if provider == "postgres" else {},
+                "ca": os.path.join(self.certificates(), "ca.crt"),
+                "roles": roles[provider](version),
             }
             for service_id, (provider, version) in ports.items()
         ]
+        for server in servers:
+            if server["provider"] == "sqlserver":
+                server["certificate"] = os.path.join(self.certificates(), "server.crt")
+        return servers
 
 
 class ServersUpTests(FakeDockerTestCase):
     def test_up_starts_checks_and_writes_the_file(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up()
 
@@ -428,22 +513,26 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertEqual([call[0] for call in calls].count("down"), 0)
 
         executed = {s: [i for i, call in enumerate(calls) if call[:3] == ["exec", "-T", s]] for s in SERVICES}
-        self.assertEqual([len(executed[s]) for s in SERVICES], [1, 1, 1, 2])
-        setup, version = (calls[i] for i in executed["sqlserver-2022"])
-        self.assertIn("sa", setup)
-        self.assertIn("create database", setup[-1])
-        self.assertIn("ProductMajorVersion", version[-1])
-        self.assertGreater(min(i for indexes in executed.values() for i in indexes), max(ups))
+        self.assertEqual([len(executed[s]) for s in SERVICES], [1, 1, 1, 1, 2, 2])
+        for service_id in SQLSERVER:
+            setup, version = (calls[i] for i in executed[service_id])
+            self.assertIn("sa", setup)
+            self.assertIn("create database", setup[-1])
+            self.assertIn("ProductMajorVersion", version[-1])
+        self.assertGreater(min(indexes[-1] for indexes in executed.values()), max(ups))
+        for service_id in SQLSERVER:
+            own_up = next(i for i in ups if calls[i][-1] == service_id)
+            self.assertEqual(executed[service_id][0], own_up + 1)
         self.assertEqual(
             [call for call in calls if call[0] == "port"],
-            [["port", s, "5432" if s in POSTGRES else {"mysql-8.4": "3306", "sqlserver-2022": "1433"}[s]] for s in SERVICES],
+            [["port", s, "5432" if s in POSTGRES else "3306" if s in MYSQL else "1433"] for s in SERVICES],
         )
         for call in calls:
             self.assertNotIn("--remove-orphans", call)
             self.assertFalse([arg for arg in call if str(self.port) in arg], call)
 
         printed = result.stdout.splitlines()
-        self.assertIn(f"host {socket.gethostname()}: 8192 MB available, {self.needed()} MB needed", printed)
+        self.assertIn(f"host {socket.gethostname()}: 16384 MB available, {self.needed()} MB needed", printed)
         path_line = printed.index(self.out)
         for service_id in SERVICES:
             pattern = re.compile(rf"^{re.escape(f'{service_id} 127.0.0.1:{self.port} version {REPORTED[service_id]}')} started in [\d.]+ s$")
@@ -454,7 +543,7 @@ class ServersUpTests(FakeDockerTestCase):
 
     def test_postgres_gets_certificates_and_files_before_start(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up()
 
@@ -478,8 +567,6 @@ class ServersUpTests(FakeDockerTestCase):
             )
             self.assertEqual(calls[prepared[3]][0], "up")
         self.assertLess(max(i for i, call in enumerate(calls) if call[0] in ("create", "cp")), min(i for i, c in enumerate(calls) if c[0] == "up"))
-        for service_id in ("mysql-8.4", "sqlserver-2022"):
-            self.assertFalse([call for call in calls if call[0] in ("create", "cp") and any(service_id in arg for arg in call)])
 
         self.assertEqual(sorted(os.listdir(staged)), ["pg_hba.conf", "server.crt", "server.key"])
         for name in ("server.crt", "server.key"):
@@ -497,16 +584,127 @@ class ServersUpTests(FakeDockerTestCase):
             capture_output=True, text=True, timeout=60,
         )
         self.assertEqual(verify.returncode, 0, verify.stdout + verify.stderr)
-        self.assertEqual(sorted(os.listdir(self.certificates())), ["ca.crt", "etc-darkraise", "server.crt", "server.key"])
+        self.assertEqual(
+            sorted(os.listdir(self.certificates())),
+            ["ca.crt", "etc-darkraise", "etc-darkraise-mysql", "etc-darkraise-sqlserver", "mssql-2022.conf", "mssql-2025.conf",
+             "server.crt", "server.key"],
+        )
 
-    def test_servers_file_announces_ca_and_roles(self):
+    def test_mysql_services_copy_tls_files_and_version_init_script(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        for entry in self.servers_file():
+        calls = self.calls()
+        staged = os.path.join(self.certificates(), "etc-darkraise-mysql")
+        for service_id in MYSQL:
+            init = os.path.join(TOOLS, "data", "mysql", f"init-{service_id.split('-')[1]}.sql")
+            with self.subTest(service_id):
+                prepared = [
+                    i
+                    for i, call in enumerate(calls)
+                    if call[0] in ("create", "cp", "up") and any(arg == service_id or arg.startswith(service_id + ":") for arg in call)
+                ]
+                self.assertEqual(
+                    [calls[i] for i in prepared],
+                    [
+                        ["create", service_id],
+                        ["cp", staged + "/.", f"{service_id}:/etc/darkraise"],
+                        ["cp", init, f"{service_id}:/docker-entrypoint-initdb.d/{os.path.basename(init)}"],
+                        calls[prepared[3]],
+                    ],
+                )
+                self.assertEqual(calls[prepared[3]][0], "up")
+        self.assertEqual(sorted(os.listdir(staged)), ["ca.crt", "server.crt", "server.key"])
+        for name in ("ca.crt", "server.crt", "server.key"):
+            with open(os.path.join(staged, name), "rb") as a, open(os.path.join(self.certificates(), name), "rb") as b:
+                self.assertEqual(a.read(), b.read(), name)
+
+    def test_sqlserver_services_copy_certificate_and_conf(self):
+        self.scenario()
+        self.available(16777216)
+
+        result = self.up()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        staged = os.path.join(self.certificates(), "etc-darkraise-sqlserver")
+        for service_id in SQLSERVER:
+            conf = os.path.join(self.certificates(), f"mssql-{service_id.split('-')[1]}.conf")
+            with self.subTest(service_id):
+                prepared = [
+                    i
+                    for i, call in enumerate(calls)
+                    if call[0] in ("create", "cp", "up") and any(arg == service_id or arg.startswith(service_id + ":") for arg in call)
+                ]
+                self.assertEqual(
+                    [calls[i] for i in prepared],
+                    [
+                        ["create", service_id],
+                        ["cp", staged + "/.", f"{service_id}:/etc/darkraise"],
+                        ["cp", conf, f"{service_id}:/var/opt/mssql/mssql.conf"],
+                        calls[prepared[3]],
+                    ],
+                )
+                self.assertEqual(calls[prepared[3]][0], "up")
+        self.assertEqual(sorted(os.listdir(staged)), ["server.crt", "server.key"])
+        # The container got a world-readable copy; the host copy is the owner's alone again.
+        self.assertEqual(os.stat(os.path.join(staged, "server.key")).st_mode & 0o777, 0o600)
+        for version, protocols in (("2022", "1.2"), ("2025", "1.2 1.3")):
+            with open(os.path.join(self.certificates(), f"mssql-{version}.conf"), encoding="utf-8") as f:
+                settings = f.read().splitlines()
+            for line in ("[network]", "tlscert = /etc/darkraise/server.crt", "tlskey = /etc/darkraise/server.key",
+                         f"tlsprotocols = {protocols}", "forceencryption = 0"):
+                self.assertIn(line, settings, version)
+
+    def test_sqlserver_key_stays_private_when_the_copy_fails(self):
+        servers = load_script()
+        certificates = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, certificates, True)
+        for name in ("server.crt", "server.key"):
+            with open(os.path.join(certificates, name), "w", encoding="utf-8") as f:
+                f.write(name)
+        os.chmod(os.path.join(certificates, "server.key"), 0o600)
+
+        def refuse(project, service_id, source, destination):
+            raise servers.Failure(f"{service_id}: cannot copy", service_id)
+
+        with mock.patch.object(servers, "_create"), mock.patch.object(servers, "_copy", refuse):
+            with self.assertRaises(servers.Failure):
+                servers._prepare_sqlserver("p1", "sqlserver-2022", "2022", certificates)
+
+        key = os.path.join(certificates, "etc-darkraise-sqlserver", "server.key")
+        self.assertEqual(os.stat(key).st_mode & 0o777, 0o600)
+
+    def test_mysql_entries_announce_ca_and_roles(self):
+        self.scenario()
+        self.available(16777216)
+
+        result = self.up(*MYSQL)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entries = {entry["id"]: entry for entry in self.servers_file() if entry["provider"] == "mysql"}
+        self.assertEqual(list(entries), MYSQL)
+        for service_id, entry in entries.items():
+            with self.subTest(service_id):
+                self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
+                self.assertTrue(os.path.isfile(entry["ca"]))
+                self.assertEqual(list(entry["roles"]), MYSQL_ROLE_KEYS[service_id])
+                self.assertEqual(entry["roles"]["sha2"], {"user": "darkraise_sha2", "password": "Darkraise_sha2_1"})
+                self.assertEqual(entry["roles"]["sha2_utf8"]["password"], "P\u00e4ssw\u00f6rt_1")
+                self.assertEqual(entry["user"], "darkraise")
+
+    def test_servers_file_announces_ca_and_roles(self):
+        self.scenario()
+        self.available(16777216)
+
+        result = self.up()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # MySQL entries are test_mysql_entries_announce_ca_and_roles'.
+        for entry in (e for e in self.servers_file() if e["provider"] != "mysql"):
             with self.subTest(entry["id"]):
                 if entry["provider"] == "postgres":
                     self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
@@ -514,12 +712,13 @@ class ServersUpTests(FakeDockerTestCase):
                     self.assertEqual(list(entry["roles"]), ROLE_KEYS)
                     self.assertEqual(entry["roles"]["md5"], {"user": "darkraise_md5", "password": "Darkraise_md5_1"})
                 else:
-                    self.assertIsNone(entry["ca"])
-                    self.assertEqual(entry["roles"], {})
+                    self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
+                    self.assertEqual(entry["certificate"], os.path.join(self.certificates(), "server.crt"))
+                    self.assertEqual(entry["roles"], {"admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"}})
 
     def test_cp_falls_back_to_docker_cp(self):
         self.scenario(cp={"postgres-18:/etc/darkraise": {"exit": 1, "stderr": "no such service\n"}})
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up("postgres-18")
 
@@ -536,18 +735,17 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertEqual(self.calls().count(["down", "-v"]), 1)
         self.assertFalse(os.path.exists(self.certificates()))
 
-    def test_up_without_openssl_refuses_for_postgres_only(self):
+    def test_up_without_openssl_refuses_for_every_provider(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
         os.symlink(sys.executable, os.path.join(self.bin, "python3"))
 
-        result = self.up("postgres-18", PATH=self.bin)
-
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(result.stderr.splitlines(), ["servers: openssl is not installed"])
-        self.assertEqual(self.calls(), [])
-        result = self.up("mysql-8.4", PATH=self.bin)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        for service_id in ("postgres-18", "mysql-8.4", "sqlserver-2022"):
+            with self.subTest(service_id):
+                result = self.up(service_id, PATH=self.bin)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr.splitlines(), ["servers: openssl is not installed"])
+                self.assertEqual(self.calls(), [])
 
     def test_second_up_needs_no_memory_for_running_servers(self):
         self.available(1048576)
@@ -572,7 +770,7 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertIn(f"servers: not enough memory: 1024 MB available, {needed} MB needed", result.stderr.splitlines())
 
     def test_second_up_with_other_out_refuses_without_certificates(self):
-        self.available(8388608)
+        self.available(16777216)
         self.scenario(running=SERVICES)
         second = os.path.join(self.dir, "second.json")
 
@@ -590,10 +788,10 @@ class ServersUpTests(FakeDockerTestCase):
         closed.close()
         rows = [
             ("too little memory", 1048576, {}, [f"servers: not enough memory: 1024 MB available, {self.needed()} MB needed"], False),
-            ("pull fails", 8388608, {"pull": {"default": {"exit": 1}}}, ["servers: image pull failed"], False),
+            ("pull fails", 16777216, {"pull": {"default": {"exit": 1}}}, ["servers: image pull failed"], False),
             (
                 "mysql never healthy",
-                8388608,
+                16777216,
                 {"up": {"mysql-8.4": {"exit": 1}}},
                 [
                     "servers: mysql-8.4 is not healthy after 180 s",
@@ -605,28 +803,28 @@ class ServersUpTests(FakeDockerTestCase):
             ),
             (
                 "mysql is another version",
-                8388608,
+                16777216,
                 {"exec": {"mysql-8.4": {"stdout": "8.40.1\n"}}},
                 ["servers: mysql-8.4 reports version 8.40.1, expected 8.4"],
                 True,
             ),
             (
                 "postgres port is closed",
-                8388608,
+                16777216,
                 {"port": {"postgres-18": {"stdout": f"127.0.0.1:{closed_port}\n"}}},
                 [f"servers: postgres-18 refuses a connection from the host on 127.0.0.1:{closed_port}"],
                 True,
             ),
             (
                 "sqlserver setup fails",
-                8388608,
+                16777216,
                 {"exec": {"sqlserver-2022": {"exit": 1, "stderr": "Login failed\n"}}},
                 ["servers: sqlserver-2022: setup failed"],
                 True,
             ),
             (
                 "docker cannot list the services",
-                8388608,
+                16777216,
                 {"ps": {"default": {"exit": 1, "stderr": "daemon down\n"}}},
                 ["servers: docker compose cannot list the services of p1: daemon down"],
                 False,
@@ -667,7 +865,7 @@ class ServersUpTests(FakeDockerTestCase):
 
     def test_up_refuses_before_starting(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
         root = self.copy_of_tools("open")
         compose = os.path.join(root, "tools", "data", "compose.yml")
         with open(compose, encoding="utf-8") as f:
@@ -711,7 +909,7 @@ class ServersUpTests(FakeDockerTestCase):
         for interrupt in (signal.SIGINT, signal.SIGTERM):
             with self.subTest(interrupt.name):
                 self.scenario(up={"postgres-18": {"sleep": 30}})
-                self.available(8388608)
+                self.available(16777216)
                 process = subprocess.Popen(
                     [sys.executable, SCRIPT, "up", "--project", "p1", "--out", self.out],
                     stdout=subprocess.PIPE,
@@ -1218,7 +1416,9 @@ class ConnectionTests(unittest.TestCase):
             {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
              "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
             {"id": "mysql-8.4", "provider": "mysql", "version": "8.4", "host": "127.0.0.1", "port": 33084, "user": "darkraise",
-             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
+            {"id": "oracle-23", "provider": "oracle", "version": "23", "host": "127.0.0.1", "port": 15210,
+             "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
         ]
         with open(self.out, "w", encoding="utf-8") as f:
             json.dump(servers, f)
@@ -1244,16 +1444,679 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(code, 0, errors)
         self.assertIn(";Database=darkraise_test;", output)
 
-    def test_missing_and_non_postgres_entries_fail(self):
+    def test_prints_the_string_for_a_mysql_entry(self):
+        code, output, errors = self.main("connection", "--out", self.out, "--database", "darkraise_sample", "mysql-8.4")
+
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(
+            output,
+            "Server=127.0.0.1;Port=33084;User ID=darkraise;Password=Darkraise_test_1;Database=darkraise_sample;"
+            f"SSL Mode=VerifyFull;SSL CA={self.ca}\n",
+        )
+
+    def test_missing_and_unsupported_entries_fail(self):
         code, output, errors = self.main("connection", "--out", self.out, "postgres-99")
         self.assertEqual(code, 1)
         self.assertEqual(output, "")
         self.assertIn(f"servers: no server postgres-99 in {self.out}", errors)
 
-        code, output, errors = self.main("connection", "--out", self.out, "mysql-8.4")
+        code, output, errors = self.main("connection", "--out", self.out, "oracle-23")
         self.assertEqual(code, 1)
         self.assertEqual(output, "")
-        self.assertIn("servers: mysql-8.4 is not a PostgreSQL server", errors)
+        self.assertIn("servers: oracle-23 is not a PostgreSQL, MySQL or SQL Server server", errors)
+
+
+class SqlServerServicesTests(FakeDockerTestCase):
+    def services(self):
+        return load_script().load_compose()["services"]
+
+    def test_sqlserver_2025_service_pinned(self):
+        services = self.services()
+
+        self.assertIn("sqlserver-2025", services)
+        service = services["sqlserver-2025"]
+        self.assertRegex(service["image"], r"^mcr\.microsoft\.com/mssql/server:2025-latest@sha256:[0-9a-f]{64}$")
+        self.assertEqual(service["labels"]["darkraise.provider"], "sqlserver")
+        self.assertEqual(service["labels"]["darkraise.version"], "2025")
+        self.assertEqual(service["mem_limit"], "2560m")
+        self.assertEqual(service["mem_limit"], services["sqlserver-2022"]["mem_limit"])
+
+    def test_sqlserver_is_a_tls_provider(self):
+        script = load_script()
+
+        self.assertIn("sqlserver", script.TLS_PROVIDERS)
+        self.assertEqual(script.SQLSERVER_MAJOR_VERSIONS["2025"], 17)
+
+    def test_entry_carries_ca_certificate_and_admin(self):
+        self.scenario()
+        self.available(16777216)
+
+        result = self.up("sqlserver-2022")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entry = next(entry for entry in self.servers_file() if entry["id"] == "sqlserver-2022")
+        self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
+        self.assertEqual(entry["certificate"], os.path.join(self.certificates(), "server.crt"))
+        self.assertTrue(os.path.isfile(entry["ca"]) and os.path.isfile(entry["certificate"]))
+        self.assertEqual(entry["roles"]["admin"]["user"], "darkraise_admin")
+
+    def test_setup_sql_grants_and_snapshot(self):
+        script = load_script()
+
+        setup = script._sqlserver_setup(self.services()["sqlserver-2022"])
+
+        self.assertIn("ALLOW_SNAPSHOT_ISOLATION ON", setup)
+        self.assertIn("CREATE LOGIN darkraise_admin", setup)
+        self.assertIn("GRANT ALTER SETTINGS TO darkraise_admin", setup)
+        self.assertIn("GRANT VIEW SERVER STATE TO darkraise_admin", setup)
+
+    def test_setup_sql_creates_the_orm_databases(self):
+        script = load_script()
+
+        setup = script._sqlserver_setup(self.services()["sqlserver-2022"])
+
+        self.assertIn("create database [darkraise_orm] collate Latin1_General_100_BIN2; ", setup)
+        self.assertIn("create database [darkraise_orm_ci]; ", setup)
+        for database in script.SQLSERVER_ORM_DATABASES:
+            self.assertIn(f"use [{database}]; if not exists (select 1 from sys.database_principals where name = N''darkraise_admin'')", setup)
+        self.assertIn("GRANT ALTER ANY LOGIN TO darkraise_admin", setup)
+        self.assertIn("GRANT ALTER ANY CONNECTION TO darkraise_admin", setup)
+        self.assertNotIn("READ_COMMITTED_SNAPSHOT", setup)
+
+    def test_connection_prints_sqlclient_string(self):
+        ca = os.path.join(self.dir, "s.json.certs", "ca.crt")
+        entry = {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
+                 "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": ca,
+                 "roles": {"admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"}}}
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump([entry], f)
+
+        def connection(*args):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = load_script().main(["connection", "--out", self.out, *args, "sqlserver-2022"])
+            return code, stdout.getvalue(), stderr.getvalue()
+
+        code, output, errors = connection()
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(
+            output,
+            f"Data Source=127.0.0.1,14330;Initial Catalog=darkraise_test;User ID=darkraise;Password=Darkraise_test_1;Root Certificate={ca}\n",
+        )
+
+        code, output, errors = connection("--role", "admin")
+        self.assertEqual(code, 0, errors)
+        self.assertIn(";User ID=darkraise_admin;Password=Darkraise_admin_1;", output)
+
+        code, output, errors = connection("--role", "owner")
+        self.assertEqual((code, output), (1, ""))
+        self.assertIn("servers: sqlserver-2022 has no role owner", errors)
+
+
+class DatabaseAbsentTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.out = os.path.join(self.dir, "s.json")
+        servers = [
+            {"id": "mysql-9.7", "provider": "mysql", "version": "9.7", "host": "127.0.0.1", "port": 33097, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+            {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+            {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
+             "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+        ]
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump(servers, f)
+        self.commands = []
+
+    def main(self, answer, *args):
+        module = load_script()
+
+        def capture(command, seconds=module.COMMAND_SECONDS):
+            self.commands.append(command)
+            return answer
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(module, "_capture", capture), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            code = module.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def absent(self, answer, identifier="mysql-9.7", database="darkraise_sample"):
+        return self.main(answer, "database-absent", "--project", "drt-test", "--out", self.out, "--database", database, identifier)
+
+    def test_queries_the_container_with_the_entry_user(self):
+        code, output, errors = self.absent((0, "0\n", ""))
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn("servers: mysql-9.7 holds no database darkraise_sample", output)
+        [command] = self.commands
+        self.assertEqual(
+            command[:12],
+            ["docker", "compose", "-p", "drt-test", "-f", load_script().COMPOSE_FILE, "exec", "-T", "-e",
+             "MYSQL_PWD=Darkraise_test_1", "mysql-9.7", "mysql"],
+        )
+        self.assertIn("-udarkraise", command)
+        self.assertNotIn("-pDarkraise_test_1", command)
+        self.assertEqual(
+            command[-1], "select count(*) from information_schema.schemata where schema_name = 'darkraise_sample'"
+        )
+
+    def test_queries_a_sql_server_container_with_the_entry_user(self):
+        for answer, expected in ((0, "0\n", ""), 0), ((0, "1\n", ""), 1):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.absent(answer, "sqlserver-2022")[0], expected)
+        command = self.commands[0]
+        script = load_script()
+        self.assertEqual(
+            command[:12],
+            ["docker", "compose", "-p", "drt-test", "-f", script.COMPOSE_FILE, "exec", "-T", "-e",
+             "SQLCMDPASSWORD=Darkraise_test_1", "sqlserver-2022", script.SQLCMD],
+        )
+        self.assertEqual(command[command.index("-U") + 1], "darkraise")
+        self.assertNotIn("-P", command)
+        self.assertEqual(
+            command[-1], "set nocount on; select count(*) from sys.databases where name = N'darkraise_sample'"
+        )
+
+    def test_a_left_database_fails(self):
+        code, output, errors = self.absent((0, "1\n", ""))
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: mysql-9.7 still holds the database darkraise_sample", errors)
+
+    def test_a_failed_query_fails(self):
+        for answer in ((1, "", "ERROR 2003 (HY000): Can't connect\n"), (0, "", "")):
+            with self.subTest(answer=answer):
+                code, output, errors = self.absent(answer)
+                self.assertEqual(code, 1)
+                self.assertIn("servers: cannot tell whether mysql-9.7 holds the database darkraise_sample", errors)
+
+    def test_refuses_without_querying(self):
+        for identifier, database, message, expected in (
+            ("postgres-18", "darkraise_sample", "servers: postgres-18 is not a MySQL or SQL Server server", 1),
+            ("mysql-1", "darkraise_sample", "servers: no server mysql-1 in", 1),
+            ("mysql-9.7", "x'; drop database y; --", "servers: invalid database name", 2),
+        ):
+            with self.subTest(identifier=identifier, database=database):
+                code, output, errors = self.absent((0, "0\n", ""), identifier, database)
+                self.assertEqual(code, expected)
+                self.assertIn(message, errors)
+        self.assertEqual(self.commands, [])
+
+
+FAKE_MYSQL_TOOL = """#!{python}
+import json
+import os
+import sys
+import time
+
+name = os.path.basename(sys.argv[0])
+args = sys.argv[1:]
+entry = {{"tool": name, "args": args, "pwd": os.environ.get("MYSQL_PWD")}}
+if name == "mysql" and "-e" not in args:
+    entry["stdin"] = sys.stdin.read()
+with open(os.environ["FAKE_MYSQL_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(entry) + "\\n")
+
+
+def option(prefix):
+    return next(arg[len(prefix):] for arg in args if arg.startswith(prefix))
+
+
+if name == "mysqld" and "--initialize-insecure" in args:
+    os.makedirs(option("--datadir="))
+elif name == "mysqld":
+    with open(option("--log-error="), "w", encoding="utf-8") as f:
+        f.writelines(f"mysqld log line {{number}}\\n" for number in range(1, 61))
+    while True:
+        time.sleep(1)
+elif name == "mysqladmin":
+    sys.exit(int(os.environ.get("FAKE_MYSQLADMIN_EXIT", "0")))
+elif name == "mysql" and "-e" in args:
+    query = args[args.index("-e") + 1]
+    print(os.environ.get("FAKE_MYSQL_VERSION", "8.4.13") if "VERSION()" in query else os.environ.get("FAKE_SCHEMATA", "0"))
+"""
+MYSQL_NATIVE_TOOLS = ["mysqld", "mysql", "mysqladmin"]
+NATIVE_POSTGRES_ENTRY = {"id": "postgres-17", "provider": "postgres", "version": "17", "host": "127.0.0.1", "port": 54017,
+                         "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}}
+
+
+def process_alive(pid):
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class NativeMySqlTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.log = os.path.join(self.dir, "calls.log")
+        self.out = os.path.join(self.dir, "s.json")
+        self.mysql = self.out + ".mysql"
+        self.certificates = self.out + ".certs"
+        self.zip = os.path.join(self.dir, "mysql-8.4.13-winx64.zip")
+        with zipfile.ZipFile(self.zip, "w") as archive:
+            for name in MYSQL_NATIVE_TOOLS:
+                archive.writestr(f"mysql-8.4.13-winx64/bin/{name}", FAKE_MYSQL_TOOL.format(python=sys.executable))
+        with open(self.zip, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        self.pins = os.path.join(self.dir, "pins")
+        os.mkdir(self.pins)
+        shutil.copy(os.path.join(TOOLS, "data", "mysql", "init-8.4.sql"), self.pins)
+        self.pin({"version": "8.4.13", "url": "https://example.invalid/z.zip", "archive_url": "https://example.invalid/a.zip",
+                  "sha256": digest})
+        self.script = load_script()
+        self.addCleanup(self.end_leftover_server)
+
+    def pin(self, content):
+        with open(os.path.join(self.pins, "windows-8.4.json"), "w", encoding="utf-8") as f:
+            json.dump(content, f)
+
+    def end_leftover_server(self):
+        for call in self.calls("mysqld"):
+            if "--initialize-insecure" not in call["args"] and os.path.exists(os.path.join(self.mysql, "darkraise-mysql.json")):
+                with open(os.path.join(self.mysql, "darkraise-mysql.json"), encoding="utf-8") as f:
+                    pid = json.load(f)["pid"]
+                if process_alive(pid):
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+
+    def main(self, *args, **values):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"FAKE_MYSQL_LOG": self.log, **values}), mock.patch("signal.signal"), \
+                mock.patch.object(self.script, "MYSQL_FILES", self.pins), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            code = self.script.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def native_up(self, *args, **values):
+        return self.main("native-up", "--provider", "mysql", "--version", "8.4", "--zip", self.zip, "--out", self.out, *args,
+                         **values)
+
+    def calls(self, tool=None):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log, encoding="utf-8") as f:
+            calls = [json.loads(line) for line in f]
+        return [call for call in calls if tool is None or call["tool"] == tool]
+
+    def test_native_up_mysql_arguments(self):
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump([NATIVE_POSTGRES_ENTRY], f)
+
+        code, output, errors = self.native_up()
+
+        self.assertEqual(code, 0, errors)
+        with open(self.out, encoding="utf-8") as f:
+            servers = json.load(f)
+        self.assertEqual(servers[0], NATIVE_POSTGRES_ENTRY)
+        entry = servers[1]
+        port = entry["port"]
+        self.assertEqual(entry, {
+            "id": "mysql-8.4", "provider": "mysql", "version": "8.4", "host": "127.0.0.1", "port": port,
+            "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test",
+            "ca": os.path.join(self.certificates, "ca.crt"), "roles": self.script.mysql_roles("8.4")})
+        lines = output.splitlines()
+        self.assertEqual(lines[0], self.out)
+        self.assertRegex(lines[1], rf"^mysql-8\.4 127\.0\.0\.1:{port} version 8\.4\.13 started in \d+\.\d s$")
+
+        initialize, server = self.calls("mysqld")
+        base = os.path.join(self.mysql, "base", "mysql-8.4.13-winx64")
+        data = os.path.join(self.mysql, "data")
+        self.assertEqual(initialize["args"][0], "--no-defaults")
+        self.assertIn("--initialize-insecure", initialize["args"])
+        self.assertIn(f"--basedir={base}", initialize["args"])
+        self.assertIn(f"--datadir={data}", initialize["args"])
+        self.assertEqual(server["args"][0], "--no-defaults")
+        for option in (f"--basedir={base}", f"--datadir={data}", f"--port={port}", "--bind-address=127.0.0.1", "--mysqlx=OFF",
+                       f"--ssl-ca={self.certificates}/ca.crt", f"--ssl-cert={self.certificates}/server.crt",
+                       f"--ssl-key={self.certificates}/server.key", "--mysql-native-password=ON"):
+            self.assertIn(option, server["args"])
+        self.assertFalse([arg for arg in server["args"] + initialize["args"] if arg.startswith(("--install", "--remove"))])
+        self.assertFalse([arg for arg in server["args"] if arg.startswith("--lower")])
+
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), encoding="utf-8") as f:
+            record = json.load(f)
+        self.assertTrue(process_alive(record["pid"]))
+
+        for call in self.calls("mysqladmin"):
+            self.assertEqual(call["args"][0], "--no-defaults")
+            for option in ("-h127.0.0.1", f"-P{port}", "--protocol=TCP", "-uroot", "ping"):
+                self.assertIn(option, call["args"])
+        setup, version = self.calls("mysql")
+        self.assertEqual(setup["args"][0], "--no-defaults")
+        self.assertIn("-uroot", setup["args"])
+        self.assertIn("--default-character-set=utf8mb4", setup["args"])
+        self.assertIn("CREATE DATABASE darkraise_test", setup["stdin"])
+        self.assertIn("CREATE USER 'darkraise'@'%' IDENTIFIED BY 'Darkraise_test_1'", setup["stdin"])
+        self.assertIn("GRANT ALL PRIVILEGES ON darkraise_test.* TO 'darkraise'@'%'", setup["stdin"])
+        with open(os.path.join(TOOLS, "data", "mysql", "init-8.4.sql"), encoding="utf-8") as f:
+            self.assertIn(f.read(), setup["stdin"])
+        self.assertLess(setup["stdin"].index("CREATE USER 'darkraise'@'%'"), setup["stdin"].index("GRANT ALL PRIVILEGES ON `drt"))
+        self.assertIn("-udarkraise", version["args"])
+        self.assertEqual(version["pwd"], "Darkraise_test_1")
+        self.assertIn("--ssl-mode=VERIFY_IDENTITY", version["args"])
+        self.assertIn(f"--ssl-ca={self.certificates}/ca.crt", version["args"])
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertFalse(process_alive(record["pid"]))
+        for path in (self.out, self.mysql, self.certificates):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_a_zip_whose_hash_differs_is_refused(self):
+        self.pin({"version": "8.4.13", "url": "u", "archive_url": "a", "sha256": "0" * 64})
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: {self.zip} has SHA-256", errors)
+        self.assertIn("windows-8.4.json pins " + "0" * 64, errors)
+        self.assertEqual(self.calls(), [])
+        for path in (self.out, self.mysql, self.certificates):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_an_existing_directory_or_a_missing_option_is_refused(self):
+        code, _, errors = self.main("native-up", "--provider", "mysql", "--zip", self.zip, "--out", self.out)
+        self.assertEqual(code, 1)
+        self.assertIn("servers: native-up --provider mysql needs --version and --zip", errors)
+
+        os.makedirs(self.mysql)
+        code, _, errors = self.native_up()
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: {self.out}.mysql exists; run servers.py native-down --out {self.out} first", errors)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_server_that_never_answers_is_ended_and_removed(self):
+        code, _, errors = self.native_up("--timeout", "1", FAKE_MYSQLADMIN_EXIT="1")
+
+        self.assertEqual(code, 1)
+        self.assertIn("mysqld log line 60\n", errors)
+        self.assertIn("servers: mysql-8.4 is not ready after 1 s", errors)
+        self.assertFalse(os.path.exists(self.mysql))
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_wrong_server_version_fails(self):
+        code, _, errors = self.native_up(FAKE_MYSQL_VERSION="8.4.12")
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: mysql-8.4 reports version 8.4.12, expected 8.4.13", errors)
+        self.assertFalse(os.path.exists(self.mysql))
+
+    def test_native_down_ends_no_process_that_reused_the_recorded_pid(self):
+        os.makedirs(self.mysql)
+        stranger = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(stranger.wait)
+        self.addCleanup(stranger.kill)
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": stranger.pid, "bin": "unused"}, f)
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn(f"servers: PID {stranger.pid} is no longer the mysqld of {self.mysql}; nothing ended", errors)
+        self.assertIsNone(stranger.poll())
+        self.assertFalse(os.path.exists(self.mysql))
+
+    def test_native_down_keeps_a_directory_whose_record_is_unreadable(self):
+        os.makedirs(self.mysql)
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), "w", encoding="utf-8") as f:
+            f.write('{"pid": 12')
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: cannot read darkraise-mysql.json; kept {self.mysql}, whose mysqld may still run", errors)
+        self.assertTrue(os.path.exists(self.mysql))
+
+    def test_database_absent_reads_a_native_server(self):
+        self.assertEqual(self.native_up()[0], 0)
+        self.addCleanup(self.main, "native-down", "--out", self.out)
+        for schemata, expected in (("0", 0), ("1", 1)):
+            with self.subTest(schemata=schemata):
+                code, _, errors = self.main("database-absent", "--out", self.out, "--database", "darkraise_sample", "mysql-8.4",
+                                            FAKE_SCHEMATA=schemata)
+                self.assertEqual(code, expected, errors)
+        query = self.calls("mysql")[-1]
+        self.assertIn("-udarkraise", query["args"])
+        self.assertEqual(query["pwd"], "Darkraise_test_1")
+        self.assertIn("--ssl-mode=VERIFY_IDENTITY", query["args"])
+        self.assertEqual(query["args"][-1],
+                         "select count(*) from information_schema.schemata where schema_name = 'darkraise_sample'")
+
+    def test_the_pin_names_the_linux_image_patch_version(self):
+        with open(os.path.join(TOOLS, "data", "mysql", "windows-8.4.json"), encoding="utf-8") as f:
+            pin = json.load(f)
+        self.assertEqual(set(pin), {"version", "url", "archive_url", "sha256"})
+        self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(pin["version"], r"^8\.4\.\d+$")
+        for key in ("url", "archive_url"):
+            self.assertTrue(pin[key].startswith("https://") and pin[key].endswith(f"mysql-{pin['version']}-winx64.zip"), key)
+
+
+class NativeSqlServerTests(unittest.TestCase):
+    """native-up --provider sqlserver over a fake runner: every command it runs is recorded and answered here."""
+
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.out = os.path.join(self.dir, "s.json")
+        self.directory = self.out + ".sqlserver"
+        self.installer = os.path.join(self.dir, "SQLEXPR_x64_ENU.exe")
+        with open(self.installer, "wb") as f:
+            f.write(b"offline media")
+        self.pins = os.path.join(self.dir, "pins")
+        os.mkdir(self.pins)
+        self.pin({"version": "16.0.1000.6", "url": "https://example.invalid/SQLEXPR_x64_ENU.exe",
+                  "sha256": hashlib.sha256(b"offline media").hexdigest()})
+        self.script = load_script()
+        self.commands = []
+        self.answers = {}
+
+    def pin(self, content):
+        with open(os.path.join(self.pins, "windows-2022-express.json"), "w", encoding="utf-8") as f:
+            json.dump(content, f)
+
+    def run_command(self, command, seconds=60, psql=False):
+        self.commands.append(list(command))
+        name = os.path.basename(command[0]).lower()
+        if command[0] == self.installer:
+            media = next(arg[len("/x:"):] for arg in command if arg.lower().startswith("/x:"))
+            os.makedirs(media)
+            with open(os.path.join(media, "SETUP.EXE"), "w", encoding="utf-8") as f:
+                f.write("setup")
+            return 0, "", ""
+        if name == "setup.exe":
+            action = next(arg for arg in command if arg.startswith("/ACTION="))
+            return self.answers.get(action, (0, "", ""))
+        if name == "sc":
+            return self.answers.get("sc", (1060, "The specified service does not exist as an installed service.\n", ""))
+        if name == "sqlcmd" and "ProductVersion" in command[-1]:
+            return self.answers.get("version", (0, "16.0.1000.6\n", ""))
+        return 0, "", ""
+
+    def main(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        environment = {"USERDOMAIN": "RUNNERHOST", "USERNAME": "runneradmin"}
+        with mock.patch.dict(os.environ, environment), mock.patch("signal.signal"), \
+                mock.patch.object(self.script, "SQLSERVER_FILES", self.pins), \
+                mock.patch.object(self.script, "_native_capture", self.run_command), \
+                mock.patch.object(self.script, "_sqlcmd", lambda: "sqlcmd"), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = self.script.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def native_up(self):
+        return self.main("native-up", "--provider", "sqlserver", "--installer", self.installer, "--out", self.out)
+
+    def named(self, name):
+        return [command for command in self.commands if os.path.basename(command[0]).lower() == name]
+
+    def test_express_entry(self):
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump([NATIVE_POSTGRES_ENTRY], f)
+
+        code, output, errors = self.native_up()
+
+        self.assertEqual(code, 0, errors)
+        with open(self.out, encoding="utf-8") as f:
+            servers = json.load(f)
+        self.assertEqual(servers[0], NATIVE_POSTGRES_ENTRY)
+        self.assertEqual(servers[1], {
+            "id": "sqlserver-express", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 1433,
+            "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "integrated": True,
+            "account": "RUNNERHOST\\runneradmin", "roles": self.script.SQLSERVER_ROLES})
+        self.assertIn("admin", servers[1]["roles"])
+        self.assertNotIn("ca", servers[1])
+        lines = output.splitlines()
+        self.assertEqual(lines[0], self.out)
+        self.assertRegex(lines[1], r"^sqlserver-express 127\.0\.0\.1:1433 version 16\.0\.1000\.6 started in \d+\.\d s$")
+
+        extract = self.commands[1]
+        self.assertEqual(extract[0], self.installer)
+        self.assertIn("/q", extract)
+        (install,) = self.named("setup.exe")
+        for argument in ("/Q", "/IACCEPTSQLSERVERLICENSETERMS", "/ACTION=Install", "/FEATURES=SQLEngine",
+                         "/INSTANCENAME=SQLEXPRESS", "/SECURITYMODE=SQL", "/TCPENABLED=1",
+                         "/SQLSYSADMINACCOUNTS=RUNNERHOST\\runneradmin"):
+            self.assertIn(argument, install)
+        (sapwd,) = [arg[len("/SAPWD="):] for arg in install if arg.startswith("/SAPWD=")]
+        self.assertGreaterEqual(len(sapwd), 16)
+        with open(os.path.join(self.directory, "sa-password.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), sapwd)
+        self.assertNotIn(sapwd, output + errors)
+
+        port = [command for command in self.named("reg") if "TcpPort" in command]
+        self.assertEqual(len(port), 1)
+        self.assertIn("HKLM\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\MSSQL16.SQLEXPRESS\\MSSQLServer\\SuperSocketNetLib\\Tcp\\IPAll",
+                      port[0])
+        self.assertEqual(port[0][port[0].index("/d") + 1], "1433")
+        self.assertTrue([command for command in self.named("reg") if "TcpDynamicPorts" in command])
+        self.assertEqual([command[1:] for command in self.named("net")],
+                         [["stop", "MSSQL$SQLEXPRESS"], ["start", "MSSQL$SQLEXPRESS"]])
+        sqlcmd = self.named("sqlcmd")
+        for command in sqlcmd:
+            self.assertIn("-E", command)
+            self.assertIn("tcp:127.0.0.1,1433", command)
+            self.assertNotIn("-P", command)
+        setup_sql = next(command[-1] for command in sqlcmd if "create login" in command[-1])
+        self.assertIn("ALLOW_SNAPSHOT_ISOLATION ON", setup_sql)
+        self.assertIn("GRANT ALTER SETTINGS TO darkraise_admin", setup_sql)
+        self.assertIn("GRANT VIEW SERVER STATE TO darkraise_admin", setup_sql)
+        self.assertEqual(setup_sql, self.script._sqlserver_setup(self.script._sqlserver_service()))
+
+        code, output, errors = self.main("connection", "--out", self.out, "sqlserver-express")
+        self.assertEqual(code, 0, errors)
+        self.assertIn("Data Source=127.0.0.1,1433;", output)
+        self.assertIn("TrustServerCertificate=true", output)
+        self.assertNotIn("Root Certificate", output)
+
+        self.commands.clear()
+        code, _, _ = self.main("database-absent", "--out", self.out, "--database", "darkraise_sample", "sqlserver-express")
+        (query,) = self.named("sqlcmd")
+        self.assertEqual(code, 1, "the fake answers no count")
+        self.assertIn("-E", query)
+        self.assertEqual(query[-1], "set nocount on; select count(*) from sys.databases where name = N'darkraise_sample'")
+
+        self.commands.clear()
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        (uninstall,) = self.named("setup.exe")
+        for argument in ("/Q", "/ACTION=Uninstall", "/FEATURES=SQLEngine", "/INSTANCENAME=SQLEXPRESS"):
+            self.assertIn(argument, uninstall)
+        for path in (self.out, self.directory):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_media_whose_hash_differs_is_refused(self):
+        self.pin({"version": "16.0.1000.6", "url": "u", "sha256": "0" * 64})
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: {self.installer} has SHA-256", errors)
+        self.assertIn("windows-2022-express.json pins " + "0" * 64, errors)
+        self.assertEqual(self.commands, [])
+        for path in (self.out, self.directory):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_an_installed_instance_or_a_missing_option_is_refused(self):
+        code, _, errors = self.main("native-up", "--provider", "sqlserver", "--out", self.out)
+        self.assertEqual(code, 1)
+        self.assertIn("servers: native-up --provider sqlserver needs --installer", errors)
+
+        self.answers["sc"] = (0, "SERVICE_NAME: MSSQL$SQLEXPRESS\n", "")
+        code, _, errors = self.native_up()
+        self.assertEqual(code, 1)
+        self.assertIn("servers: the service MSSQL$SQLEXPRESS is already installed; native-up installs only its own", errors)
+        self.assertEqual(self.named("setup.exe"), [])
+        self.assertFalse(os.path.exists(self.directory))
+
+    def test_a_failed_setup_is_uninstalled_and_removed(self):
+        self.answers["/ACTION=Install"] = (2061893607, "", "")
+
+        code, output, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: SQL Server setup failed (exit 2061893607)", errors)
+        self.assertEqual([next(arg for arg in command if arg.startswith("/ACTION=")) for command in self.named("setup.exe")],
+                         ["/ACTION=Install", "/ACTION=Uninstall"])
+        for path in (self.out, self.directory):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_a_wrong_server_version_fails(self):
+        self.answers["version"] = (0, "16.0.4135.4\n", "")
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: sqlserver-express reports version 16.0.4135.4, expected 16.0.1000.6", errors)
+        self.assertFalse(os.path.exists(self.directory))
+
+    def test_native_down_prints_the_errorlog_tail_before_the_uninstall(self):
+        program_files = os.path.join(self.dir, "Program Files")
+        log = os.path.join(program_files, "Microsoft SQL Server", "MSSQL16.SQLEXPRESS", "MSSQL", "Log", "ERRORLOG")
+        os.makedirs(os.path.dirname(log))
+        with open(log, "w", encoding="utf-16") as f:
+            f.writelines(f"errorlog line {number}\n" for number in range(1, 81))
+        with mock.patch.dict(os.environ, {"ProgramFiles": program_files}):
+            self.assertEqual(self.native_up()[0], 0)
+            code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn(f"servers: {log} ends:\nerrorlog line 31\n", errors)
+        self.assertIn("errorlog line 80\n", errors)
+        self.assertNotIn("errorlog line 30\n", errors)
+
+    def test_native_down_keeps_the_directory_when_the_uninstall_fails(self):
+        self.assertEqual(self.native_up()[0], 0)
+        self.answers["/ACTION=Uninstall"] = (1, "", "")
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: SQL Server uninstall failed (exit 1); kept {self.directory}", errors)
+        self.assertTrue(os.path.exists(self.directory))
+
+    def test_the_pin_names_the_offline_media(self):
+        with open(os.path.join(TOOLS, "data", "sqlserver", "windows-2022-express.json"), encoding="utf-8") as f:
+            pin = json.load(f)
+        self.assertEqual(set(pin), {"version", "url", "sha256"})
+        self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(pin["version"], r"^16\.0\.\d+\.\d+$")
+        self.assertTrue(pin["url"].startswith("https://download.microsoft.com/"))
+        self.assertTrue(pin["url"].endswith("/SQLEXPR_x64_ENU.exe"))
 
 
 if __name__ == "__main__":

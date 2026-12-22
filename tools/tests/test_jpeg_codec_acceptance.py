@@ -1,6 +1,6 @@
 """Acceptance tests for the JPEG codec spec (docs/dforge/specs/2026-12-01-jpeg-codec-design.md), written from its
 statements: A20, A21 (the part a dev host can reach), A23 and A31 (the generation step). The statements that need the
-engine run in tests/Darkraise.Tests/Imaging/jpeg-codec.acceptance.cs."""
+engine run in tests/Darkraise.Acceptance.Tests/Imaging/jpeg-codec.acceptance.cs."""
 
 import hashlib
 import json
@@ -14,6 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GENERATE = ROOT / "tools" / "conformance" / "generate.py"
+LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+LFS_SKIP = 'LFS objects not fetched: git lfs pull --include "$(python3 tools/lfs-include.py --gate commit)"'
+
+
+def is_lfs_pointer(path):
+    with open(path, "rb") as handle:
+        return handle.readline().rstrip(b"\r\n") == LFS_POINTER
 
 
 def sha256(data):
@@ -27,7 +34,7 @@ def run(command, **kwargs):
 class JpegCodecAcceptance(unittest.TestCase):
     def test_a1_every_corpus_file_present_matches_its_manifest_hash(self):
         root = ROOT / "tests/assets/verification/conformance"
-        checked, mismatched = 0, []
+        checked, mismatched, pointers = 0, [], 0
         for directory in ("jpeg", "jpeg-full"):
             manifest = json.loads((root / directory / "manifest.json").read_text(encoding="utf-8"))
             for case in manifest["cases"]:
@@ -35,28 +42,26 @@ class JpegCodecAcceptance(unittest.TestCase):
                     path = root / directory / rel if rel else None
                     if path is None or not path.is_file():
                         continue
+                    # An unfetched LFS object counts as absent; a corpus missing outright still fails below.
+                    if is_lfs_pointer(path):
+                        pointers += 1
+                        continue
                     checked += 1
                     if sha256(path.read_bytes()) != digest:
                         mismatched.append(f"{directory}/{rel}")
-        self.assertGreater(checked, 100)
         self.assertEqual([], mismatched)
+        if checked <= 100 and pointers:
+            self.skipTest(LFS_SKIP)
+        self.assertGreater(checked, 100)
 
-    def test_a20_fuzz_target_is_registered_with_seeds_and_the_floor_is_met(self):
+    def test_a20_fuzz_target_is_registered_with_seeds(self):
+        # The fuzz floor itself is the nightly sweep's fuzz job (gate 4); only the registration is checked here.
         register = json.loads((ROOT / "tests/assets/verification/register.json").read_text(encoding="utf-8"))
         asset = next((a for a in register["assets"] if a["id"] == "fuzz.jpeg-decode"), None)
         self.assertIsNotNone(asset, "no asset fuzz.jpeg-decode")
         self.assertEqual("fuzz/jpeg-decode/**", asset["pathGlob"])
         corpus = ROOT / "tests/assets/verification/fuzz/jpeg-decode/corpus"
         self.assertGreater(len(list(corpus.iterdir())), 0, "the target has no corpus seeds")
-
-        result = run([sys.executable, "tools/gates/fuzz_floor.py"], timeout=300)
-
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("fuzz floor: met", result.stdout)
-        line = next((l for l in result.stdout.splitlines() if l.startswith("jpeg-decode:")), None)
-        self.assertIsNotNone(line, "fuzz_floor.py reports no jpeg-decode line:\n" + result.stdout)
-        seconds = float(line.split(":")[1].split("s")[0])
-        self.assertGreaterEqual(seconds, 61 * 60 - 60, line)
 
     def test_a21_the_bench_rows_are_declared_exact_against_libjpeg_turbo(self):
         # Only the declaration is reachable here: the rows run in a bench=true dispatch on the pool, against a
@@ -83,18 +88,16 @@ class JpegCodecAcceptance(unittest.TestCase):
 
     def test_a23_the_core_builds_with_zero_warnings(self):
         if not shutil.which("dotnet"):
-            # CI's Tool tests step runs before setup-dotnet; its Build step builds the core with warnings as errors.
+            # CI's Tool tests step runs after setup-dotnet, so only a host without dotnet skips; CI's Build steps
+            # also build the core with warnings as errors.
             self.skipTest("dotnet is needed")
         command = [
             "dotnet", "build", "src/Darkraise/Darkraise.csproj", "-c", "Debug", "--no-incremental", "-m:2",
-            "-nologo", "-clp:Summary", "-p:TreatWarningsAsErrors=true",
+            "-nologo", "-clp:Summary", "-p:TreatWarningsAsErrors=true", "--disable-build-servers",
         ]
-        if shutil.which("systemd-run"):
+        if shutil.which("systemd-run") and os.environ.get("CI") != "true" and not os.environ.get("DARKRAISE_TEST_CAPPED"):
             command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--", "timeout", "900", *command]
-        try:
-            result = run(command, timeout=1000)
-        finally:
-            run(["dotnet", "build-server", "shutdown"], timeout=120)
+        result = run(command, timeout=1000)
         output = result.stdout + result.stderr
         self.assertEqual(0, result.returncode, output[-3000:])
         self.assertRegex(output, r"\b0 Warning\(s\)")

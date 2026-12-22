@@ -1,0 +1,381 @@
+{
+  "decoders": {
+    "jpeg": {
+      "fixedBytes": 65536,
+      "rowMultiple": 64,
+      "divisor": 1,
+      "measured": {
+        "jpeg-progressive": [
+          {
+            "width": 1500,
+            "required": 4550656,
+            "peak": 5071208
+          },
+          {
+            "width": 3000,
+            "required": 18051072,
+            "peak": 19302240
+          },
+          {
+            "width": 4500,
+            "required": 40718336,
+            "peak": 42925096
+          }
+        ],
+        "jpeg-baseline": [
+          {
+            "width": 1000,
+            "required": 2252800,
+            "peak": 397872
+          },
+          {
+            "width": 2000,
+            "required": 9003008,
+            "peak": 893128
+          },
+          {
+            "width": 3000,
+            "required": 20250624,
+            "peak": 1573944
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "png": {
+      "fixedBytes": 40960,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "png-interlaced": [
+          {
+            "width": 512,
+            "required": 790528,
+            "peak": 925664
+          },
+          {
+            "width": 1024,
+            "required": 3149824,
+            "peak": 2788640
+          },
+          {
+            "width": 1536,
+            "required": 7081984,
+            "peak": 5894456
+          }
+        ],
+        "png": [
+          {
+            "width": 512,
+            "required": 593920,
+            "peak": 530376
+          },
+          {
+            "width": 1024,
+            "required": 2363392,
+            "peak": 1208656
+          },
+          {
+            "width": 1536,
+            "required": 5312512,
+            "peak": 2347344
+          }
+        ]
+      },
+      "stopsAtNullFrame": true,
+      "nullFrame": {
+        "framesDecoded": 2,
+        "charged": 53248,
+        "chargedAtOne": 36864,
+        "chargedAtTwenty": 331776
+      }
+    },
+    "webp": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "webp-lossless": [
+          {
+            "width": 256,
+            "required": 839680,
+            "peak": 638864
+          },
+          {
+            "width": 512,
+            "required": 2674688,
+            "peak": 2474128
+          },
+          {
+            "width": 768,
+            "required": 5656576,
+            "peak": 5480792
+          }
+        ],
+        "webp-lossy": [
+          {
+            "width": 512,
+            "required": 3235840,
+            "peak": 2784480
+          },
+          {
+            "width": 1024,
+            "required": 12476416,
+            "peak": 11153440
+          },
+          {
+            "width": 1536,
+            "required": 27811840,
+            "peak": 24898240
+          }
+        ]
+      },
+      "stopsAtNullFrame": true,
+      "nullFrame": {
+        "framesDecoded": 2,
+        "charged": 204800,
+        "chargedAtOne": 188416,
+        "chargedAtTwenty": 561152
+      }
+    },
+    "gif": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "gif-animated": [
+          {
+            "width": 256,
+            "required": 245760,
+            "peak": 193216
+          },
+          {
+            "width": 512,
+            "required": 983040,
+            "peak": 783016
+          },
+          {
+            "width": 768,
+            "required": 2211840,
+            "peak": 1918920
+          }
+        ]
+      },
+      "stopsAtNullFrame": true,
+      "nullFrame": {
+        "framesDecoded": 2,
+        "charged": 28672,
+        "chargedAtOne": 24576,
+        "chargedAtTwenty": 98304
+      }
+    },
+    "bmp": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "bmp": [
+          {
+            "width": 512,
+            "required": 786432,
+            "peak": 1041640
+          },
+          {
+            "width": 1024,
+            "required": 3145728,
+            "peak": 2239896
+          },
+          {
+            "width": 1536,
+            "required": 7077888,
+            "peak": 4418968
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "ico": {
+      "fixedBytes": 0,
+      "rowMultiple": 910,
+      "divisor": 1,
+      "measured": {
+        "ico": [
+          {
+            "width": 64,
+            "required": 16384,
+            "peak": 26432
+          },
+          {
+            "width": 128,
+            "required": 65536,
+            "peak": 126272
+          },
+          {
+            "width": 192,
+            "required": 147456,
+            "peak": 525608
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "cur": {
+      "fixedBytes": 0,
+      "rowMultiple": 910,
+      "divisor": 1,
+      "measured": {
+        "cur": [
+          {
+            "width": 64,
+            "required": 16384,
+            "peak": 26408
+          },
+          {
+            "width": 128,
+            "required": 65536,
+            "peak": 126272
+          },
+          {
+            "width": 192,
+            "required": 147456,
+            "peak": 525608
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "tga": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "tga": [
+          {
+            "width": 512,
+            "required": 786432,
+            "peak": 1041504
+          },
+          {
+            "width": 1024,
+            "required": 3145728,
+            "peak": 2239736
+          },
+          {
+            "width": 1536,
+            "required": 7077888,
+            "peak": 4418808
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "pnm": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "pnm": [
+          {
+            "width": 512,
+            "required": 589824,
+            "peak": 1041504
+          },
+          {
+            "width": 1024,
+            "required": 2359296,
+            "peak": 2239736
+          },
+          {
+            "width": 1536,
+            "required": 5308416,
+            "peak": 4418808
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "qoi": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "qoi": [
+          {
+            "width": 512,
+            "required": 786432,
+            "peak": 582752
+          },
+          {
+            "width": 1024,
+            "required": 3145728,
+            "peak": 1256696
+          },
+          {
+            "width": 1536,
+            "required": 7077888,
+            "peak": 2390240
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "avif": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "avif": [
+          {
+            "width": 256,
+            "required": 1671168,
+            "peak": 602568
+          },
+          {
+            "width": 512,
+            "required": 6684672,
+            "peak": 2235800
+          },
+          {
+            "width": 768,
+            "required": 15040512,
+            "peak": 4863440
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "heic": {
+      "fixedBytes": 0,
+      "rowMultiple": 5,
+      "divisor": 1,
+      "measured": {
+        "heic": [
+          {
+            "width": 1008,
+            "required": 4784128,
+            "peak": 4689816
+          },
+          {
+            "width": 2016,
+            "required": 11644928,
+            "peak": 11585640
+          },
+          {
+            "width": 3024,
+            "required": 23072768,
+            "peak": 23101792
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    }
+  },
+  "largestAnimated": {
+    "format": "gif",
+    "width": 1024,
+    "height": 576,
+    "frames": 87,
+    "tier": 1024,
+    "basis": "one animated WebP output at default options, Fit box 1024 (tier 1024), default request; worst-case source length of one byte per frame pixel; the full-canvas GIF decoder charge fitted at 1024x576 from 2 and 4 frames (probe decode --frames): 2359296 fixed plus 589824 per frame; Serving reservation from ServeBudget.Reserve with the measured encoder rows of 2026-12-12; n is the largest frame count whose reservation plus charge fits 268435456 bytes (Task 11, 2026-12-12)"
+  }
+}

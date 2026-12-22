@@ -24,7 +24,7 @@ CENSUS_COLUMNS = ["Overload", "Core suite uses", "Slice uses", "Status"]
 
 
 def path(relative):
-    return os.path.join(ROOT, relative)
+    return os.path.normpath(os.path.join(ROOT, relative))
 
 
 def read(relative):
@@ -126,7 +126,7 @@ class TestingFrameworkAcceptance(unittest.TestCase):
     def test_a41_test_sh_runs_the_second_core_host(self):
         text = read("tools/test.sh")
         self.assertRegex(text, r"tests/Darkraise\.Core\.Tests/bin/[^/]+/net10\.0/darkraise-core-tests\$EXE_SUFFIX")
-        self.assertRegex(text, r"dotnet build [^\n]*tests/Darkraise\.Core\.Tests/Darkraise\.Core\.Tests\.csproj")
+        self.assertRegex(text, r"(dotnet build|projects\+=\()[^\n]*tests/Darkraise\.Core\.Tests/Darkraise\.Core\.Tests\.csproj")
         for option in ("--filter", "--not-trait", "--results", "--junit"):
             self.assertIn(option, text)
         self.assertIn("core-native.trx", text)
@@ -167,8 +167,8 @@ class TestingFrameworkAcceptance(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml"):
             text = read(f".github/workflows/{name}")
             for command in re.split(r"\n\s*\n", text):
-                # The Remote tests steps run the RemoteServer suite against servers, with a floor of their own.
-                if "--trait Category=RemoteServer" in command:
+                # The webview job runs the Webview slice alone; test_webview_ci.py guards its minimum.
+                if "--trait Category=Webview" in command:
                     continue
                 if "darkraise-core-tests" in command or "matrix.tests_exe" in command or "Darkraise.Core.Tests.csproj" in command:
                     minimums += re.findall(r"--minimum-expected-tests (\d+)", command)

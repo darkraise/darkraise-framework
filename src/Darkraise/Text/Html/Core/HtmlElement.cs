@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Text.Html.Serialization;
 
 namespace Darkraise.Text.Html.Core;
 
@@ -8,6 +9,17 @@ namespace Darkraise.Text.Html.Core;
 public class HtmlElement : HtmlNode
 {
     private readonly Dictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
+
+    private HtmlDocumentFragment? _templateContent;
+
+    /// <summary>
+    /// The content of a <c>template</c> element, where the parser puts what the markup holds inside it; null for any
+    /// other element. It is not among the element's children.
+    /// </summary>
+    internal HtmlDocumentFragment? CreatedTemplateContent => _templateContent;
+
+    internal HtmlDocumentFragment? TemplateContent =>
+        _templateContent ??= LocalName == "template" ? new HtmlDocumentFragment(_ownerDocument) : null;
 
     // -------------------------------------------------------------------------
     // Identity
@@ -121,6 +133,7 @@ public class HtmlElement : HtmlNode
         {
             var attr = new HtmlAttribute(name, value) { OwnerElement = this };
             _attributes[name] = attr;
+            Observer?.AttributeChanged(this, attr.Name, null);
         }
     }
 
@@ -147,6 +160,7 @@ public class HtmlElement : HtmlNode
         {
             attr.OwnerElement = null;
             _attributes.Remove(name);
+            Observer?.AttributeChanged(this, attr.Name, attr.Value);
         }
     }
 
@@ -341,57 +355,10 @@ public class HtmlElement : HtmlNode
     }
 
     /// <inheritdoc/>
-    public override string InnerHtml
-    {
-        get
-        {
-            var sb = new StringBuilder();
-            var node = _firstChild;
-            while (node is not null)
-            {
-                sb.Append(node.OuterHtml);
-                node = node._nextSibling;
-            }
-
-            return sb.ToString();
-        }
-    }
+    public override string InnerHtml => HtmlWriter.InnerMarkup(this);
 
     /// <inheritdoc/>
-    public override string OuterHtml
-    {
-        get
-        {
-            var sb = new StringBuilder();
-            sb.Append('<');
-            sb.Append(LocalName);
-
-            foreach (var attr in _attributes.Values)
-            {
-                sb.Append(' ');
-                sb.Append(attr.Name);
-                if (attr.Value.Length > 0)
-                {
-                    sb.Append("=\"");
-                    sb.Append(EncodeAttributeValue(attr.Value));
-                    sb.Append('"');
-                }
-            }
-
-            if (IsVoidElement)
-            {
-                sb.Append('>');
-                return sb.ToString();
-            }
-
-            sb.Append('>');
-            sb.Append(InnerHtml);
-            sb.Append("</");
-            sb.Append(LocalName);
-            sb.Append('>');
-            return sb.ToString();
-        }
-    }
+    public override string OuterHtml => HtmlWriter.OuterMarkup(this);
 
     // -------------------------------------------------------------------------
     // Construction
@@ -427,6 +394,8 @@ public class HtmlElement : HtmlNode
 
         if (deep)
         {
+            CopyTemplateContentTo(clone);
+
             // Iterative deep clone to avoid stack overflow on deeply nested trees.
             // Each stack frame tracks: (sourceParent, cloneParent, nextSourceChild).
             var stack = new Stack<(HtmlNode source, HtmlNode cloneParent, HtmlNode? nextChild)>();
@@ -445,6 +414,10 @@ public class HtmlElement : HtmlNode
                     HtmlElement el => el.CloneShallow(),
                     _ => nextChild.Clone(deep: false),
                 };
+                if (nextChild is HtmlElement sourceElement)
+                {
+                    sourceElement.CopyTemplateContentTo((HtmlElement)childClone);
+                }
 
                 cloneParent.AppendChild(childClone);
 
@@ -459,6 +432,14 @@ public class HtmlElement : HtmlNode
         }
 
         return clone;
+    }
+
+    private void CopyTemplateContentTo(HtmlElement clone)
+    {
+        if (_templateContent?.FirstChild is not null)
+        {
+            clone.TemplateContent!.AppendChild(_templateContent.Clone(deep: true));
+        }
     }
 
     private HtmlElement CloneShallow()
@@ -476,51 +457,10 @@ public class HtmlElement : HtmlNode
     // -------------------------------------------------------------------------
 
     /// <summary>Returns the outer HTML markup of this element.</summary>
-    public override string ToString() => OuterHtml;
-
-    // -------------------------------------------------------------------------
-    // Encoding helpers
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Encodes characters that are special inside a double-quoted attribute value:
-    /// <c>&amp;</c>, <c>&quot;</c>, <c>&lt;</c>, and <c>&gt;</c>.
-    /// This mirrors the logic in <c>HtmlWriter.WriteEncodedAttributeValue</c> and
-    /// avoids any dependency on <c>System.Web.HttpUtility</c>.
-    /// </summary>
-    private static string EncodeAttributeValue(string value)
-    {
-        // Fast path: nothing to encode.
-        var needsEncoding = false;
-        foreach (var ch in value)
-        {
-            if (ch is '&' or '"' or '<' or '>')
-            {
-                needsEncoding = true;
-                break;
-            }
-        }
-
-        if (!needsEncoding)
-        {
-            return value;
-        }
-
-        var sb = new StringBuilder(value.Length + 8);
-        foreach (var ch in value)
-        {
-            sb.Append(
-                ch switch
-                {
-                    '&' => "&amp;",
-                    '"' => "&quot;",
-                    '<' => "&lt;",
-                    '>' => "&gt;",
-                    _ => null,
-                } ?? ch.ToString()
-            );
-        }
-
-        return sb.ToString();
-    }
+    /// <remarks>
+    /// Never throws for raw text: where <see cref="OuterHtml"/> would throw <see cref="HtmlDomException"/> because the
+    /// content of a <c>script</c>, <c>style</c> or <c>xmp</c> element holds its own end tag, that content is written with
+    /// <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> escaped.
+    /// </remarks>
+    public override string ToString() => HtmlWriter.OuterMarkup(this, escapeRefusedRawText: true);
 }

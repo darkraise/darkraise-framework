@@ -162,6 +162,39 @@ public sealed class StreamDisposalTests
     }
 
     [Fact]
+    public async Task Failed_rollback_of_a_disposal_keeps_the_bodys_exception()
+    {
+        DatabaseConnectionException broken = Errors.Broken();
+        var source = new ScriptedSource(Ages(1, 2), ScriptStep.Fail(broken));
+        await using var shop = new QueryShop(Options(source));
+        var failure = new InvalidOperationException("the body's");
+
+        Exception? thrown = await Record.ExceptionAsync(async () =>
+        {
+            await using IDbContextTransaction transaction = await shop.Database.BeginTransactionAsync(
+                TestContext.Current.CancellationToken
+            );
+            await using (IAsyncEnumerator<int> rows = Stream(shop))
+                Assert.True(await rows.MoveNextAsync());
+            throw failure;
+        });
+
+        Assert.Same(failure, thrown);
+        Assert.Equal(["ROLLBACK"], source.Sent[^1]);
+        (_, string message, _) = Assert.Single(
+            log.Entries,
+            entry => entry.Level == LogLevel.Warning && ReferenceEquals(entry.Exception, broken)
+        );
+        Assert.StartsWith(
+            "Disposing the transaction rolled it back, and the rollback failed (DatabaseConnectionException)",
+            message,
+            StringComparison.Ordinal
+        );
+        Assert.Null(shop.Connection.Transaction);
+        Assert.Equal(0, source.InUse);
+    }
+
+    [Fact]
     public async Task Failed_deferred_rollback_is_logged_not_thrown()
     {
         DatabaseConnectionException broken = Errors.Broken();

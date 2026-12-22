@@ -102,7 +102,12 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
     {
         var node = Arguments.Count is 0 ? context.ContextNode : FirstNode(Arguments[0].Evaluate(context));
 
-        return node is HtmlElement el ? el.LocalName : string.Empty;
+        return node switch
+        {
+            HtmlElement el => el.LocalName,
+            HtmlAttribute attribute => attribute.Name,
+            _ => string.Empty,
+        };
     }
 
     private string EvaluateName(XPathEvaluationContext context)

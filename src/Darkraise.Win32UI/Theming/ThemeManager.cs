@@ -46,6 +46,10 @@ public static class ThemeManager
     /// to Segoe UI. Set from Settings and persisted through <see cref="ThemeState.FontFamily"/>.</summary>
     public static string? FontFamilyOverride { get; private set; }
 
+    /// <summary>The hue of <see cref="ThemeTokens.SelectionFill"/>: the accent (the default) or a neutral grey.
+    /// Persisted through <see cref="ThemeState.SelectionTint"/>.</summary>
+    public static SelectionTint SelectionTint { get; private set; } = SelectionTint.Accent;
+
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
     private static SurfaceTokens? _customSurface;
@@ -74,10 +78,12 @@ public static class ThemeManager
         ThemePreset preset = ThemePreset.Default,
         int windowBorderIntensity = 2,
         bool accentTitleBar = false,
-        Density density = Density.Comfortable
+        Density density = Density.Comfortable,
+        SelectionTint selectionTint = SelectionTint.Accent
     )
     {
         Theme = theme;
+        Mode = theme == AppTheme.Dark ? ThemeMode.Dark : ThemeMode.Light;
         Accent = accent;
         Surface = surface;
         RadiusAxis = radius;
@@ -87,6 +93,7 @@ public static class ThemeManager
         Style = Presets.For(preset).Surface;
         WindowBorderIntensity = Math.Clamp(windowBorderIntensity, 1, 4);
         AccentTitleBar = accentTitleBar;
+        SelectionTint = selectionTint;
         FontFamilyOverride = null;
         _customAccentBase = null;
         _customAccentForeground = null;
@@ -94,7 +101,7 @@ public static class ThemeManager
         RebuildTokens();
     }
 
-    /// <summary>Read the eight persistable axes and the font family override into a fresh
+    /// <summary>Read the eight persistable axes, the selection tint and the font family override into a fresh
     /// <see cref="ThemeState"/>. Clamps a Custom surface to Neutral (custom surface tokens are not
     /// persistable).</summary>
     public static ThemeState CaptureState() =>
@@ -110,9 +117,10 @@ public static class ThemeManager
             AccentTitleBar = AccentTitleBar,
             Density = Density,
             FontFamily = FontFamilyOverride,
+            SelectionTint = SelectionTint,
         };
 
-    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes and the font family override
+    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes, the selection tint and the font family override
     /// in one shot. Mirrors
     /// <see cref="Initialize"/> (sets Style from the preset, clears custom overrides, clamps intensity),
     /// resolves <see cref="ThemeMode.System"/> to the OS theme, and rebuilds tokens. Raises
@@ -139,6 +147,7 @@ public static class ThemeManager
         WindowBorderIntensity = Math.Clamp(state.WindowBorderIntensity, 1, 4);
         AccentTitleBar = state.AccentTitleBar;
         Density = state.Density;
+        SelectionTint = state.SelectionTint;
         // Persisted, unlike the custom accent and surface nulled below: clearing it here would drop the
         // user's font on every restart.
         FontFamilyOverride = string.IsNullOrWhiteSpace(state.FontFamily) ? null : state.FontFamily.Trim();
@@ -329,6 +338,15 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
+    /// <summary>Set the hue of <see cref="ThemeTokens.SelectionFill"/>. Mirrors <see cref="SetRadius"/>: assign,
+    /// rebuild, notify.</summary>
+    public static void SetSelectionTint(SelectionTint tint)
+    {
+        SelectionTint = tint;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
     /// <summary>Maps the 1–4 intensity level to an accent-blend ratio: 0, 1/3, 2/3, 1 (0/33/66/100%).</summary>
     private static float IntensityRatio(int level) => (level - 1) / 3f;
 
@@ -434,7 +452,8 @@ public static class ThemeManager
 
             // Derived state tokens (design-system.md §3.6) — computed once here from the
             // primary/surface locals already built above.
-            SelectionFill = primary.Base.WithAlpha(36),
+            SelectionFill =
+                SelectionTint == SelectionTint.Neutral ? surface.Foreground.WithAlpha(48) : primary.Base.WithAlpha(36),
             TextSelectionFill = TextSelectionFillFor(primary.Base, style.SurfaceSunken(surface, Theme), surface.Foreground),
             SubtleHoverFill = surface.Foreground.WithAlpha(26),
             OnColorHoverOverlay = surface.Foreground.WithAlpha(48),

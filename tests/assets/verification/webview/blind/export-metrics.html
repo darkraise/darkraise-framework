@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oak tree: export pipeline comparison</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2;
+    --surface: #ffffff;
+    --text: #1d1f1c;
+    --muted: #5f645c;
+    --line: #dedcd5;
+    --win-bg: #e3f2e1;
+    --win-text: #1f5b23;
+    --win-edge: #3f8f45;
+    --bar: #c9cdc4;
+    --bar-win: #3f8f45;
+    --gltf: #2f6fb0;
+    --fbx: #9a5a1c;
+    --obj: #6b4a9e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161815;
+      --surface: #1f221e;
+      --text: #e8eae4;
+      --muted: #a2a89c;
+      --line: #343832;
+      --win-bg: #1f3a21;
+      --win-text: #a8e0a6;
+      --win-edge: #5cb862;
+      --bar: #454a42;
+      --bar-win: #5cb862;
+      --gltf: #7fb2e8;
+      --fbx: #e0a66a;
+      --obj: #b79ae6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 24px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 36px 0 12px; }
+  .lede { color: var(--muted); margin: 0 0 24px; max-width: 68ch; }
+
+  .exports {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .export {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 14px;
+  }
+  .export.gltf { --accent: var(--gltf); }
+  .export.fbx { --accent: var(--fbx); }
+  .export.obj { --accent: var(--obj); }
+  .export img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    border-radius: 4px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    object-fit: contain;
+  }
+  .export h3 { font-size: 16px; margin: 12px 0 2px; }
+  .export p { margin: 0; color: var(--muted); font-size: 13px; }
+  .wins {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--win-bg);
+    color: var(--win-text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  caption {
+    caption-side: bottom;
+    text-align: left;
+    padding-top: 10px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  th, td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+  }
+  tbody tr:last-child th, tbody tr:last-child td { border-bottom: none; }
+  thead th {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    border-bottom: 2px solid var(--line);
+  }
+  thead th.col { border-bottom: 3px solid var(--accent); color: var(--text); }
+  thead th.gltf { --accent: var(--gltf); }
+  thead th.fbx { --accent: var(--fbx); }
+  thead th.obj { --accent: var(--obj); }
+  tbody th { font-weight: 600; white-space: nowrap; }
+  .dir { color: var(--muted); font-size: 13px; white-space: nowrap; }
+
+  td.val { width: 24%; }
+  .num { font-size: 16px; }
+  .rel { display: block; color: var(--muted); font-size: 12px; }
+  .bar {
+    display: block;
+    height: 6px;
+    margin-top: 6px;
+    border-radius: 3px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .bar > span { display: block; height: 100%; background: var(--bar); }
+
+  td.best {
+    background: var(--win-bg);
+    box-shadow: inset 4px 0 0 var(--win-edge);
+  }
+  td.best .num { font-weight: 700; color: var(--win-text); }
+  td.best .bar > span { background: var(--bar-win); }
+  .badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--win-edge);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    vertical-align: 2px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .badge { color: #10200f; }
+  }
+
+  @media (max-width: 720px) {
+    .exports { grid-template-columns: 1fr; }
+    .export img { max-width: 320px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Oak tree: export pipeline comparison</h1>
+  <p class="lede">The same oak tree model exported through three pipelines. The best value in each row is
+    highlighted in green and labelled <strong>Best</strong>; the other cells show how far they are from it.
+    Lower is better on every row except LOD count, where more levels is better.</p>
+
+  <section aria-labelledby="exports-heading">
+    <h2 id="exports-heading">Exports</h2>
+    <div class="exports">
+      <figure class="export gltf" style="margin:0">
+        <img src="../assets/models/oak-gltf.png" width="512" height="512" alt="Oak tree rendered from the glTF export">
+        <figcaption>
+          <h3>glTF from Blender</h3>
+          <p>Leanest file and mesh, fastest load.</p>
+          <span class="wins">Best on 4 of 8 rows (1 tied)</span>
+        </figcaption>
+      </figure>
+      <figure class="export fbx" style="margin:0">
+        <img src="../assets/models/oak-fbx.png" width="512" height="512" alt="Oak tree rendered from the FBX export">
+        <figcaption>
+          <h3>FBX via Unity</h3>
+          <p>Most LOD levels, heaviest textures.</p>
+          <span class="wins">Best on 2 of 8 rows (1 tied)</span>
+        </figcaption>
+      </figure>
+      <figure class="export obj" style="margin:0">
+        <img src="../assets/models/oak-obj.png" width="512" height="512" alt="Oak tree rendered from the baked OBJ export">
+        <figcaption>
+          <h3>OBJ baked</h3>
+          <p>One material and one draw call, no LODs.</p>
+          <span class="wins">Best on 3 of 8 rows</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="metrics-heading">
+    <h2 id="metrics-heading">Metrics</h2>
+    <div class="table-wrap">
+      <table>
+        <caption>Bars are scaled to the largest value in each row. "1.54&times; best" means 1.54 times the best value in that row.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Metric</th>
+            <th scope="col">Better</th>
+            <th scope="col" class="col gltf">glTF from Blender</th>
+            <th scope="col" class="col fbx">FBX via Unity</th>
+            <th scope="col" class="col obj">OBJ baked</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Triangles</th>
+            <td class="dir">Lower</td>
+            <td class="val best"><span class="num">18,412</span><span class="badge">Best (tie)</span><span class="bar"><span style="width:80.4%"></span></span></td>
+            <td class="val best"><span class="num">18,412</span><span class="badge">Best (tie)</span><span class="bar"><span style="width:80.4%"></span></span></td>
+            <td class="val"><span class="num">22,906</span><span class="rel">1.24&times; best</span><span class="bar"><span style="width:100%"></span></span></td>
+          </tr>
+          <tr>
+            <th scope="row">Vertices</th>
+            <td class="dir">Lower</td>
+            <td class="val best"><span class="num">11,960</span><span class="badge">Best</span><span class="bar"><span style="width:52.2%"></span></span></td>
+            <td class="val"><span class="num">14,208</span><span class="rel">1.19&times; best</span><span class="bar"><span style="width:62.0%"></span></span></td>
+            <td class="val"><span class="num">22,906</span><span class="rel">1.92&times; best</span><span class="bar"><span style="width:100%"></span></span></td>
+          </tr>
+          <tr>
+            <th scope="row">Materials</th>
+            <td class="dir">Lower</td>
+            <td class="val"><span class="num">3</span><span class="rel">3&times; best</span><span class="bar"><span style="width:60%"></span></span></td>
+            <td class="val"><span class="num">5</span><span class="rel">5&times; best</span><span class="bar"><span style="width:100%"></span></span></td>
+            <td class="val best"><span class="num">1</span><span class="badge">Best</span><span class="bar"><span style="width:20%"></span></span></td>
+          </tr>
+          <tr>
+            <th scope="row">Draw calls</th>
+            <td class="dir">Lower</td>
+            <td class="val"><span class="num">4</span><span class="rel">4&times; best</span><span class="bar"><span style="width:66.7%"></span></span></td>
+            <td class="val"><span class="num">6</span><span class="rel">6&times; best</span><span class="bar"><span style="width:100%"></span></span></td>
+            <td class="val best"><span class="num">1</span><span class="badge">Best</span><span class="bar"><span style="width:16.7%"></span></span></td>
+          </tr>
+          <tr>
+            <th scope="row">File size</th>
+            <td class="dir">Lower</td>
+            <td class="val best"><span class="num">2.4 MB</span><span class="badge">Best</span><span class="bar"><span style="width:39.3%"></span></span></td>
+            <td class="val"><span class="num">3.9 MB</span><span class="rel">1.63&times; best</span><span class="bar"><span style="width:63.9%"></span></span></td>
+            <td class="val"><span class="num">6.1 MB</span><span class="rel">2.54&times; best</span><span class="bar"><span style="width:100%"></span></span></td>
+          </tr>
+          <tr>
+            <th scope="row">Texture memory</th>
+            <td class="dir">Lower</td>
+            <td class="val"><span class="num">5.3 MB</span><span class="rel">1.33&times; best</span><span class="bar"><span style="width:66.3%"></span></span></td>
+            <td class="val"><span class="num">8.0 MB</span><span class="rel">2.00&times; best</span><span class="bar"><span style="width:100%"></span></span></td>
+            <td class="val best"><span class="num">4.0 MB</span><span class="badge">Best</span><span class="bar"><span style="width:50%"></span></span></td>
+          </tr>
+          <tr>
+            <th scope="row">Load time</th>
+            <td class="dir">Lower</td>
+            <td class="val best"><span class="num">41 ms</span><span class="badge">Best</span><span class="bar"><span style="width:46.6%"></span></span></td>
+            <td class="val"><span class="num">63 ms</span><span class="rel">1.54&times; best</span><span class="bar"><span style="width:71.6%"></span></span></td>
+            <td class="val"><span class="num">88 ms</span><span class="rel">2.15&times; best</span><span class="bar"><span style="width:100%"></span></span></td>
+          </tr>
+          <tr>
+            <th scope="row">LODs</th>
+            <td class="dir">Higher</td>
+            <td class="val"><span class="num">2</span><span class="rel">1 fewer than best</span><span class="bar"><span style="width:66.7%"></span></span></td>
+            <td class="val best"><span class="num">3</span><span class="badge">Best</span><span class="bar"><span style="width:100%"></span></span></td>
+            <td class="val"><span class="num">None</span><span class="rel">3 fewer than best</span><span class="bar"><span style="width:0%"></span></span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>

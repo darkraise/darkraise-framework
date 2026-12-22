@@ -1,5 +1,4 @@
-using System.Text;
-using System.Text.Json;
+using Darkraise.Logging;
 
 namespace Darkraise.Jobs.Storage;
 
@@ -7,24 +6,52 @@ namespace Darkraise.Jobs.Storage;
 /// File-based JSON implementation of <see cref="IJobStorage"/>.
 /// Stores jobs in separate JSON files. Every operation runs under a lock that is exclusive
 /// both in-process and across processes, so multiple job servers may share one directory.
+/// Every write keeps the previous content of a file as <c>&lt;file&gt;.bak</c>. A store file that cannot be read is
+/// restored from its backup, or the operation throws <see cref="JobStorageCorruptedException"/>; it is never read
+/// as empty. A job's history file with no readable backup restarts empty.
 /// </summary>
+/// <remarks>
+/// <see cref="FetchNextJobAsync"/> gives the job a claim that its worker renews; an update or a renewal under another
+/// claim is refused, and the abandoned-job sweep re-enqueues only a job whose claim has gone unrenewed for
+/// <see cref="JobsOptions.AbandonedJobTimeout"/>. Every process sharing a directory runs a version with claims:
+/// an older one drops every claim when it writes, so the running jobs of the newer ones are cancelled and run again.
+/// </remarks>
 public sealed class FileJobStorage : IJobStorage, IDisposable
 {
     private readonly FileStorageOptions _options;
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly ISimpleLogger? _logger;
+    private readonly TimeProvider _timeProvider;
 
     private string JobsFilePath => Path.Combine(_options.Directory, "jobs.json");
     private string RecurringFilePath => Path.Combine(_options.Directory, "recurring.json");
     private string HistoryDirectory => Path.Combine(_options.Directory, "history");
     private string LockFilePath => Path.Combine(_options.Directory, ".lock");
 
+    internal Action<string>? DeleteFileForTest { get; set; }
+
+    internal Func<string, string, IEnumerable<string>>? EnumerateFilesForTest { get; set; }
+
     /// <summary>
     /// Creates a new file-based job storage.
     /// </summary>
     /// <param name="options">The storage options.</param>
     public FileJobStorage(FileStorageOptions? options = null)
+        : this(options, null) { }
+
+    /// <summary>
+    /// Creates a new file-based job storage that reports restored and unreadable files through a logger.
+    /// </summary>
+    /// <param name="options">The storage options.</param>
+    /// <param name="logger">The logger that receives a warning for each restored or unreadable file, or null for none.</param>
+    public FileJobStorage(FileStorageOptions? options, ISimpleLogger? logger)
+        : this(options, logger, TimeProvider.System) { }
+
+    internal FileJobStorage(FileStorageOptions? options, ISimpleLogger? logger, TimeProvider timeProvider)
     {
         _options = options ?? new FileStorageOptions();
+        _logger = logger;
+        _timeProvider = timeProvider;
         EnsureDirectories();
     }
 
@@ -58,8 +85,18 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     {
         using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
         var jobs = await ReadJobsAsync(cancellationToken);
-        if (!jobs.TryGetValue(job.Id, out var persisted) || persisted.State != expectedState)
+        if (!jobs.TryGetValue(job.Id, out var persisted) || persisted.State != expectedState || !HoldsClaim(persisted, job))
             return false;
+
+        if (job.State == JobState.Processing)
+        {
+            job.HeartbeatAt = Later(persisted.HeartbeatAt, job.HeartbeatAt);
+        }
+        else
+        {
+            job.ClaimId = null;
+            job.HeartbeatAt = null;
+        }
 
         jobs[job.Id] = job;
         await WriteJobsAsync(jobs, cancellationToken);
@@ -103,12 +140,29 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         if (next is null)
             return null;
 
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         next.State = JobState.Processing;
-        next.StartedAt = DateTime.UtcNow;
+        next.StartedAt = now;
         next.ServerName = serverName;
+        next.ClaimId = Guid.NewGuid().ToString("N");
+        next.HeartbeatAt = now;
         await WriteJobsAsync(jobs, cancellationToken);
 
         return next;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default)
+    {
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
+        if (!jobs.TryGetValue(job.Id, out var persisted) || persisted.State != JobState.Processing || !HoldsClaim(persisted, job))
+            return false;
+
+        persisted.HeartbeatAt = now;
+        await WriteJobsAsync(jobs, cancellationToken);
+        job.HeartbeatAt = now;
+        return true;
     }
 
     /// <inheritdoc />
@@ -262,6 +316,23 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         }
     }
 
+    /// <inheritdoc />
+    public async Task<bool> TryAdvanceRecurringJobAsync(
+        RecurringJobRecord recurringJob,
+        DateTime? expectedNextExecutionAt,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var recurring = await ReadRecurringAsync(cancellationToken);
+        if (!recurring.TryGetValue(recurringJob.Id, out var persisted) || persisted.NextExecutionAt != expectedNextExecutionAt)
+            return false;
+
+        recurring[recurringJob.Id] = recurringJob;
+        await WriteRecurringAsync(recurring, cancellationToken);
+        return true;
+    }
+
     // --- History ---
 
     /// <inheritdoc />
@@ -313,10 +384,16 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
             .Select(j => j.Id)
             .ToList();
 
+        var copies = toPurge.Count > 0 ? CorruptedHistoryCopies() : [];
         foreach (var id in toPurge)
         {
+            if (DeleteHistoryFiles(id, copies) is { } kept)
+            {
+                _logger?.Warning($"Job {id} was not purged: '{kept}' could not be deleted; the next purge tries again.");
+                continue;
+            }
+
             jobs.Remove(id);
-            DeleteHistoryFile(id);
             purged++;
         }
 
@@ -328,72 +405,110 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         return purged;
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+        DateTime abandonedBefore,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
+        var requeued = new List<JobRecord>();
+
+        foreach (var job in jobs.Values)
+        {
+            if (
+                job.State != JobState.Processing
+                || (job.HeartbeatAt ?? job.StartedAt) is not { } lastSeen
+                || lastSeen > abandonedBefore
+            )
+                continue;
+
+            job.State = JobState.Enqueued;
+            job.StartedAt = null;
+            job.ServerName = null;
+            job.CancellationRequestedAt = null;
+            job.ClaimId = null;
+            job.HeartbeatAt = null;
+            requeued.Add(job);
+        }
+
+        if (requeued.Count > 0)
+        {
+            await WriteJobsAsync(jobs, cancellationToken);
+        }
+
+        return requeued;
+    }
+
+    private static bool HoldsClaim(JobRecord persisted, JobRecord job) =>
+        string.Equals(persisted.ClaimId, job.ClaimId, StringComparison.Ordinal);
+
+    private static DateTime? Later(DateTime? first, DateTime? second) =>
+        first is null ? second
+        : second is null ? first
+        : first > second ? first
+        : second;
+
     // --- Internal file I/O ---
+
+    private DurableFileOptions StoreFileOptions => new(Flush: true, RestartEmptyWhenUnrecoverable: false, _logger);
+
+    private DurableFileOptions HistoryFileOptions => new(Flush: false, RestartEmptyWhenUnrecoverable: true, _logger);
 
     private async Task<Dictionary<string, JobRecord>> ReadJobsAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(JobsFilePath))
-            return new Dictionary<string, JobRecord>();
-
-        try
-        {
-            var content = await File.ReadAllTextAsync(JobsFilePath, Encoding.UTF8, cancellationToken);
-            var list = JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListJobRecord);
-            return list?.ToDictionary(j => j.Id) ?? new Dictionary<string, JobRecord>();
-        }
-        catch (JsonException ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Job storage file corrupted: {ex.Message}");
-            try
-            {
-                File.Copy(JobsFilePath, JobsFilePath + ".corrupted", overwrite: true);
-            }
-            catch
-            { /* best effort */
-            }
-            return new Dictionary<string, JobRecord>();
-        }
+        var list = await DurableJsonFile.ReadAsync(
+            JobsFilePath,
+            JobStorageJsonContext.Default.ListJobRecord,
+            jobs => HasUniqueIds(jobs, job => job.Id),
+            StoreFileOptions,
+            cancellationToken
+        );
+        return list?.ToDictionary(j => j.Id) ?? new Dictionary<string, JobRecord>();
     }
 
-    private async Task WriteJobsAsync(Dictionary<string, JobRecord> jobs, CancellationToken cancellationToken)
-    {
-        var content = JsonSerializer.Serialize(jobs.Values.ToList(), JobStorageJsonContext.Default.ListJobRecord);
-        var tempPath = JobsFilePath + ".tmp";
-        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8, cancellationToken);
-        File.Move(tempPath, JobsFilePath, overwrite: true);
-    }
+    private Task WriteJobsAsync(Dictionary<string, JobRecord> jobs, CancellationToken cancellationToken) =>
+        DurableJsonFile.WriteAsync(
+            JobsFilePath,
+            jobs.Values.ToList(),
+            JobStorageJsonContext.Default.ListJobRecord,
+            StoreFileOptions,
+            cancellationToken
+        );
 
     private async Task<Dictionary<string, RecurringJobRecord>> ReadRecurringAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(RecurringFilePath))
-            return new Dictionary<string, RecurringJobRecord>();
-
-        try
-        {
-            var content = await File.ReadAllTextAsync(RecurringFilePath, Encoding.UTF8, cancellationToken);
-            var list = JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListRecurringJobRecord);
-            return list?.ToDictionary(r => r.Id) ?? new Dictionary<string, RecurringJobRecord>();
-        }
-        catch (JsonException ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Job storage file corrupted: {ex.Message}");
-            try
-            {
-                File.Copy(RecurringFilePath, RecurringFilePath + ".corrupted", overwrite: true);
-            }
-            catch
-            { /* best effort */
-            }
-            return new Dictionary<string, RecurringJobRecord>();
-        }
+        var list = await DurableJsonFile.ReadAsync(
+            RecurringFilePath,
+            JobStorageJsonContext.Default.ListRecurringJobRecord,
+            recurring => HasUniqueIds(recurring, job => job.Id),
+            StoreFileOptions,
+            cancellationToken
+        );
+        return list?.ToDictionary(r => r.Id) ?? new Dictionary<string, RecurringJobRecord>();
     }
 
-    private async Task WriteRecurringAsync(Dictionary<string, RecurringJobRecord> recurring, CancellationToken cancellationToken)
+    private Task WriteRecurringAsync(Dictionary<string, RecurringJobRecord> recurring, CancellationToken cancellationToken) =>
+        DurableJsonFile.WriteAsync(
+            RecurringFilePath,
+            recurring.Values.ToList(),
+            JobStorageJsonContext.Default.ListRecurringJobRecord,
+            StoreFileOptions,
+            cancellationToken
+        );
+
+    private static bool HasUniqueIds<T>(IEnumerable<T?> records, Func<T, string?> idOf)
+        where T : class
     {
-        var content = JsonSerializer.Serialize(recurring.Values.ToList(), JobStorageJsonContext.Default.ListRecurringJobRecord);
-        var tempPath = RecurringFilePath + ".tmp";
-        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8, cancellationToken);
-        File.Move(tempPath, RecurringFilePath, overwrite: true);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            if (record is null || idOf(record) is not { } id || !ids.Add(id))
+                return false;
+        }
+
+        return true;
     }
 
     private string GetHistoryFilePath(string jobId)
@@ -407,51 +522,91 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
     private async Task<List<JobHistoryEntry>> ReadHistoryAsync(string jobId, CancellationToken cancellationToken)
     {
-        var path = GetHistoryFilePath(jobId);
-        if (!File.Exists(path))
-            return [];
+        var history = await DurableJsonFile.ReadAsync(
+            GetHistoryFilePath(jobId),
+            JobStorageJsonContext.Default.ListJobHistoryEntry,
+            entries => entries.TrueForAll(entry => entry is not null),
+            HistoryFileOptions,
+            cancellationToken
+        );
+        return history ?? [];
+    }
 
+    private Task WriteHistoryAsync(string jobId, List<JobHistoryEntry> history, CancellationToken cancellationToken) =>
+        DurableJsonFile.WriteAsync(
+            GetHistoryFilePath(jobId),
+            history,
+            JobStorageJsonContext.Default.ListJobHistoryEntry,
+            HistoryFileOptions,
+            cancellationToken
+        );
+
+    // The history file goes last, so a job whose purge stopped part way keeps its complete history, and a purged job's
+    // history can never come back from a backup.
+    private string? DeleteHistoryFiles(string jobId, Dictionary<string, List<string>> copies)
+    {
+        var path = GetHistoryFilePath(jobId);
+        IEnumerable<string> files = copies.TryGetValue(jobId, out var jobCopies) ? jobCopies : [];
+        foreach (var file in files.Concat([path + ".tmp", path + ".bak", path]))
+        {
+            try
+            {
+                (DeleteFileForTest ?? File.Delete)(file);
+            }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return file;
+            }
+        }
+
+        return null;
+    }
+
+    private Dictionary<string, List<string>> CorruptedHistoryCopies()
+    {
+        const string marker = ".corrupted-";
+        var copies = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        IEnumerable<string> files;
         try
         {
-            var content = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
-            return JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListJobHistoryEntry) ?? [];
+            var pattern = "*" + marker + "*";
+            files = (
+                EnumerateFilesForTest is { } list
+                    ? list(HistoryDirectory, pattern)
+                    : System.IO.Directory.EnumerateFiles(HistoryDirectory, pattern)
+            ).ToList();
         }
-        catch (JsonException ex)
+        catch (DirectoryNotFoundException)
         {
-            System.Diagnostics.Debug.WriteLine($"Job storage file corrupted: {ex.Message}");
-            try
-            {
-                File.Copy(path, path + ".corrupted", overwrite: true);
-            }
-            catch
-            { /* best effort */
-            }
-            return [];
+            return copies;
         }
-    }
-
-    private async Task WriteHistoryAsync(string jobId, List<JobHistoryEntry> history, CancellationToken cancellationToken)
-    {
-        var path = GetHistoryFilePath(jobId);
-        var content = JsonSerializer.Serialize(history, JobStorageJsonContext.Default.ListJobHistoryEntry);
-        var tempPath = path + ".tmp";
-        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8, cancellationToken);
-        File.Move(tempPath, path, overwrite: true);
-    }
-
-    private void DeleteHistoryFile(string jobId)
-    {
-        var path = GetHistoryFilePath(jobId);
-        if (File.Exists(path))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            try
-            {
-                File.Delete(path);
-            }
-            catch
-            { /* Best effort */
-            }
+            // The purge goes on without the copies, so a broken directory costs them rather than every purge; a
+            // missing directory, above, holds no copies to lose and is not warned about.
+            _logger?.Warning(
+                $"History directory '{HistoryDirectory}' could not be listed ({ex.Message}); jobs purged now keep their .corrupted-* copies."
+            );
+            return copies;
         }
+
+        foreach (var file in files)
+        {
+            var name = Path.GetFileName(file);
+            var stem = name[..name.LastIndexOf(marker, StringComparison.Ordinal)];
+            var jobId =
+                stem.EndsWith(".json.bak", StringComparison.Ordinal) ? stem[..^".json.bak".Length]
+                : stem.EndsWith(".json", StringComparison.Ordinal) ? stem[..^".json".Length]
+                : null;
+            if (jobId is null)
+                continue;
+            if (!copies.TryGetValue(jobId, out var list))
+                copies[jobId] = list = [];
+            list.Add(file);
+        }
+
+        return copies;
     }
 
     /// <inheritdoc />

@@ -59,7 +59,45 @@ public static class QueryProbes
             "MemoryExtensions.Contains(ReadOnlySpan<String>.op_Implicit(String[]), String)"
         );
         Check.True(mismatches.Count == 0, string.Join("; ", mismatches));
+        BulkSetters();
         return Task.CompletedTask;
+    }
+
+    // A bulk update's setters over a value-typed, a nullable value-typed and a reference-typed property, through both
+    // overloads: each marker call's method is the marker closed on the property's type.
+    private static void BulkSetters()
+    {
+        using QueryShop shop = QueryShop.Offline();
+        int years = 1;
+        decimal? discount = 0.5m;
+        string suffix = "!";
+        Expression source = ((IQueryable<Patron>)shop.Patrons).Expression;
+        Expression tree = new UpdateSettersBuilder<Patron>()
+            .SetProperty(p => p.Age, p => p.Age + years)
+            .SetProperty(p => p.Age, 30)
+            .SetProperty(p => p.Discount, p => p.Discount * 2)
+            .SetProperty(p => p.Discount, discount)
+            .SetProperty(p => p.Name, p => p.Name + suffix)
+            .SetProperty(p => p.Name, "x")
+            .Apply(source);
+
+        List<string> markers = [];
+        Expression node = tree;
+        while (node is MethodCallExpression call && call.Method.DeclaringType == typeof(BulkMarkers))
+        {
+            Type[] closedOn = call.Method.GetGenericArguments();
+            markers.Add($"{call.Method.Name}<{string.Join(", ", closedOn.Select(Name))}>");
+            if (call.Method.Name == nameof(BulkMarkers.SetValue))
+                Check.Equal(closedOn[1], call.Arguments[2].Type, $"the type of the constant of {markers[^1]}");
+            node = call.Arguments[0];
+        }
+        Check.Equal(
+            "SetValue<Patron, String>; Set<Patron, String>; SetValue<Patron, Decimal?>; Set<Patron, Decimal?>; "
+                + "SetValue<Patron, Int32>; Set<Patron, Int32>",
+            string.Join("; ", markers),
+            "the marker calls of six setters, outermost first"
+        );
+        Check.True(ReferenceEquals(node, source), "the innermost marker wraps the source");
     }
 
     public static async Task Enum_reads_and_entity_materializer_by_visitor(DatabaseServer server, CancellationToken cancellation)

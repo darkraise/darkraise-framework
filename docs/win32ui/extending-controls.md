@@ -111,6 +111,13 @@ must either propagate one or snap to the final state instead of latching an "ani
 **Explicit sizes beat stretching parents.** Check `HasExplicitWidth`/`HasExplicitHeight` in `MeasureOverride` and
 return the explicit value; otherwise a consumer's `Width = 200` is ignored inside a filling container.
 
+**Assigning a size lays out; placing a child arranges it.** An assignment to `Width` or `Height` is an authored size:
+when it changes, the host it sits under is laid out once before the window next paints, so no `PerformLayout()` call
+follows it, and re-asserting the same value does nothing. Code that places a child (a hosted cell, an inline editor,
+chrome over a canvas) arranges it with `ArrangeOverride` and does not assign its size: an assignment marks the child
+explicit and, when it changes, costs one host pass. On a thread with no message loop nothing lays the host out
+automatically, as before: lay it out yourself.
+
 **Use one text-measurement API per control.** `ThemeRenderer.MeasureText`/`DrawText` treat bold via a weight threshold
 (>= 600); `IDrawingContext.MeasureText` uses a style flag. Mixing the two on the same string clips the tail of bold
 text. Cache measurements keyed on the text to avoid per-frame COM allocations (see `Button.OnPaintContent`).

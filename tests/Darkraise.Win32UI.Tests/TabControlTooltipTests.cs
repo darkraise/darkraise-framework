@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Theming;
 
@@ -43,6 +44,24 @@ public class TabControlTooltipTests
 
         HoverTab(tabs, 1);
         Assert.Null(tabs.TooltipForTest.Target);
+    }
+
+    [Fact]
+    public void AfterAClickDismissesTheTip_HoveringAnotherTabStartsItsDwell()
+    {
+        Tooltip.ResetWarmChainForTest();
+        var tabs = new TabControl();
+        tabs.AddTab(new TabItem("One") { Tooltip = "The first tab" });
+        tabs.AddTab(new TabItem("Two") { Tooltip = "The second tab" });
+        tabs.ForceStripLayoutForTest();
+
+        HoverTab(tabs, 0);
+        tabs.OnClick();
+        Assert.False(tabs.TooltipForTest!.IsHoverPendingForTest, "a click dismisses the tip");
+
+        HoverTab(tabs, 1);
+        Assert.Equal("The second tab", tabs.TooltipForTest.Text);
+        Assert.True(tabs.TooltipForTest.IsHoverPendingForTest, "a newly hovered tab starts its own dwell");
     }
 
     [Fact]

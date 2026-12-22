@@ -12,7 +12,7 @@ internal sealed record CallSite(string Path, int Ordinal, string Signature);
 
 internal static class CallSiteCensus
 {
-    private static readonly string[] ImplicitUsings =
+    internal static readonly string[] ImplicitUsings =
     [
         "System",
         "System.Collections.Generic",
@@ -23,7 +23,7 @@ internal static class CallSiteCensus
         "System.Threading.Tasks",
     ];
 
-    private static readonly string[] PreprocessorSymbols =
+    internal static readonly string[] PreprocessorSymbols =
     [
         "NET",
         "NETCOREAPP",
@@ -72,7 +72,10 @@ internal static class CallSiteCensus
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable,
-                allowUnsafe: true
+                allowUnsafe: true,
+                specificDiagnosticOptions: assemblyName == "Darkraise.Tests"
+                    ? new Dictionary<string, ReportDiagnostic> { ["DRDATA001"] = ReportDiagnostic.Suppress }
+                    : null
             )
         );
 

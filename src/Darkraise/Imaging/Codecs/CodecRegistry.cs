@@ -1,7 +1,16 @@
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Heic;
+using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -28,10 +37,32 @@ public sealed class CodecRegistry
     /// <summary>The codecs in resolution order.</summary>
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
-    /// <summary>A registry of the built-in PNG, BMP, GIF and JPEG codecs at <see cref="CodecPriority.Default"/>.</summary>
+    /// <summary>
+    /// A registry of the built-in PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM, QOI, DDS, AVIF and HEIC codecs at
+    /// <see cref="CodecPriority.Default"/>.
+    /// </summary>
+    /// <remarks>
+    /// Codecs of equal priority resolve in the order they were added, so a host codec for one of these formats, such as
+    /// a host WebP codec, must be added above <see cref="CodecPriority.Default"/> to take the format.
+    /// </remarks>
     /// <returns>The registry.</returns>
     public static CodecRegistry CreateDefault() =>
-        new CodecRegistryBuilder().Add(new PngCodec()).Add(new BmpCodec()).Add(new GifCodec()).Add(new JpegCodec()).Build();
+        new CodecRegistryBuilder()
+            .Add(new PngCodec())
+            .Add(new BmpCodec())
+            .Add(new GifCodec())
+            .Add(new JpegCodec())
+            .Add(new JpegXlCodec())
+            .Add(new WebPCodec())
+            .Add(new IcoCodec())
+            .Add(new CurCodec())
+            .Add(new TgaCodec())
+            .Add(new PnmCodec())
+            .Add(new QoiCodec())
+            .Add(new DdsCodec())
+            .Add(new AvifCodec())
+            .Add(new HeicCodec())
+            .Build();
 
     /// <summary>A builder holding this registry's codecs with their priorities, to add more to.</summary>
     /// <returns>The builder.</returns>

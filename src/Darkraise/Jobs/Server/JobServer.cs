@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
@@ -24,15 +25,19 @@ public sealed class JobServer : IJobServer
     private readonly ISimpleLogger? _logger;
     private readonly IJobCancellationSignal? _cancellationSignal;
     private readonly JobRegistry? _registry;
+    private readonly TimeProvider _timeProvider = TimeProvider.System;
 
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _abandonCts;
     private JobWorker[]? _workers;
     private ScheduledJobPoller? _scheduledPoller;
     private RecurringJobScheduler? _recurringScheduler;
     private MaintenanceTask? _maintenanceTask;
     private Task? _scanTask;
+    private readonly Lock _stateGate = new();
+    private Task? _stopTask;
     private bool _disposed;
-    private int _starting;
+    private bool _starting;
 
     /// <summary>
     /// Creates a new job server.
@@ -65,10 +70,24 @@ public sealed class JobServer : IJobServer
         IJobCancellationSignal? cancellationSignal,
         JobRegistry registry
     )
+        : this(storage, scopeFactory, options, logger, cancellationSignal, registry, TimeProvider.System) { }
+
+    internal JobServer(
+        IJobStorage storage,
+        IServiceScopeFactory scopeFactory,
+        JobsOptions options,
+        ISimpleLogger? logger,
+        IJobCancellationSignal? cancellationSignal,
+        JobRegistry registry,
+        TimeProvider timeProvider
+    )
         : this(storage, scopeFactory, options, logger, cancellationSignal)
     {
         _registry = registry;
+        _timeProvider = timeProvider;
     }
+
+    internal Action? StartingForTest { get; set; }
 
     /// <inheritdoc />
     public bool IsRunning => _cts is not null && !_cts.IsCancellationRequested;
@@ -76,26 +95,85 @@ public sealed class JobServer : IJobServer
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        CancellationTokenSource? failedCts = null;
+        CancellationTokenSource? failedAbandonCts = null;
+        try
+        {
+            lock (_stateGate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (Interlocked.CompareExchange(ref _starting, 1, 0) != 0)
-            return Task.CompletedTask;
+                if (_stopTask is not null || _cts is { IsCancellationRequested: true })
+                {
+                    throw new InvalidOperationException(
+                        "The job server is stopping or its start token was cancelled; await StopAsync before starting it again."
+                    );
+                }
 
-        if (IsRunning)
-            throw new InvalidOperationException("Job server is already running.");
+                if (_starting)
+                    return Task.CompletedTask;
 
+                var registry = _registry ?? ReadRegistry();
+                var executor = new JobExecutor(
+                    _scopeFactory,
+                    _storage,
+                    _options,
+                    _logger,
+                    registry,
+                    _cancellationSignal,
+                    _timeProvider
+                );
+
+                StartingForTest?.Invoke();
+                _starting = true;
+                try
+                {
+                    StartLoops(registry, executor, cancellationToken);
+                }
+                catch
+                {
+                    failedCts = _cts;
+                    failedAbandonCts = _abandonCts;
+                    _cts = null;
+                    _abandonCts = null;
+                    _workers = null;
+                    _scheduledPoller = null;
+                    _recurringScheduler = null;
+                    _maintenanceTask = null;
+                    _scanTask = null;
+                    _starting = false;
+                    throw;
+                }
+            }
+        }
+        catch
+        {
+            // Outside the lock: a cancellation callback must not run while the state gate is held.
+            failedCts?.Cancel();
+            failedAbandonCts?.Cancel();
+            // The loops hold only the tokens, which stay cancelled after a dispose; disposing unregisters the
+            // linked source from the caller's token, which would otherwise keep it for every failed start.
+            failedCts?.Dispose();
+            failedAbandonCts?.Dispose();
+            throw;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void StartLoops(JobRegistry registry, JobExecutor executor, CancellationToken cancellationToken)
+    {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _abandonCts = new CancellationTokenSource();
         var token = _cts.Token;
-
-        var registry = _registry ?? ReadRegistry();
-        var executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, registry, _cancellationSignal);
+        var abandonToken = _abandonCts.Token;
 
         // Start workers
         _workers = new JobWorker[_options.WorkerCount];
         for (var i = 0; i < _options.WorkerCount; i++)
         {
             _workers[i] = new JobWorker(i, _storage, executor, _options, _logger);
-            _workers[i].Start(token);
+            _workers[i].Start(token, abandonToken);
         }
 
         _scanTask = Task.Run(() => ReportUnregisteredAsync(registry, token), CancellationToken.None);
@@ -109,12 +187,10 @@ public sealed class JobServer : IJobServer
         _recurringScheduler.Start(token);
 
         // Start maintenance
-        _maintenanceTask = new MaintenanceTask(_storage, _options, _logger);
+        _maintenanceTask = new MaintenanceTask(_storage, _options, _logger, _timeProvider);
         _maintenanceTask.Start(token);
 
         _logger?.Information($"Job server started with {_options.WorkerCount} workers (server: {_options.ServerName})");
-
-        return Task.CompletedTask;
     }
 
     private async Task ReportUnregisteredAsync(JobRegistry registry, CancellationToken cancellationToken)
@@ -161,64 +237,126 @@ public sealed class JobServer : IJobServer
     }
 
     /// <inheritdoc />
-    public async Task StopAsync()
+    public Task StopAsync()
     {
-        if (!IsRunning)
-            return;
-
-        _logger?.Information("Job server stopping...");
-
-        _cts?.Cancel();
-
-        // Wait for all workers
-        if (_workers is not null)
+        lock (_stateGate)
         {
-            foreach (var worker in _workers)
+            if (_stopTask is not null)
+                return _stopTask;
+            if (_cts is null)
+                return Task.CompletedTask;
+            return _stopTask = StopCoreAsync();
+        }
+    }
+
+    private async Task StopCoreAsync()
+    {
+        // Returning to the caller before any work lets StopAsync store this task before the stop can clear it.
+        await Task.Yield();
+
+        try
+        {
+            await StopLoopsAsync();
+        }
+        catch
+        {
+            // The reference is dropped below: abandon the old workers' claims while it can still be reached.
+            _abandonCts?.Cancel();
+            throw;
+        }
+        finally
+        {
+            lock (_stateGate)
             {
-                await worker.WaitAsync();
+                _cts = null;
+                _abandonCts = null;
+                _workers = null;
+                _scheduledPoller = null;
+                _recurringScheduler = null;
+                _maintenanceTask = null;
+                _scanTask = null;
+                _stopTask = null;
+                _starting = false;
             }
         }
 
-        // Wait for background tasks
-        if (_scheduledPoller is not null)
-            await _scheduledPoller.WaitAsync();
-
-        if (_recurringScheduler is not null)
-            await _recurringScheduler.WaitAsync();
-
-        if (_maintenanceTask is not null)
-            await _maintenanceTask.WaitAsync();
-
-        if (_scanTask is not null)
-            await _scanTask;
-
-        _cts?.Dispose();
-        _cts = null;
-        _workers = null;
-        _scheduledPoller = null;
-        _recurringScheduler = null;
-        _maintenanceTask = null;
-        _scanTask = null;
-        Interlocked.Exchange(ref _starting, 0);
-
         _logger?.Information("Job server stopped");
+    }
+
+    private async Task StopLoopsAsync()
+    {
+        // Cancelled before anything that can throw, so a failed stop leaves no loop running unreferenced.
+        _cts?.Cancel();
+
+        _logger?.Information("Job server stopping...");
+
+        var pending = new List<Task>();
+        if (_workers is not null)
+            pending.AddRange(_workers.Select(worker => worker.WaitAsync()));
+        if (_scheduledPoller is not null)
+            pending.Add(_scheduledPoller.WaitAsync());
+        if (_recurringScheduler is not null)
+            pending.Add(_recurringScheduler.WaitAsync());
+        if (_maintenanceTask is not null)
+            pending.Add(_maintenanceTask.WaitAsync());
+        if (_scanTask is not null)
+            pending.Add(_scanTask);
+
+        var all = Task.WhenAll(pending);
+        var timeout = _options.ShutdownTimeout;
+        var ended = true;
+        if (timeout == Timeout.InfiniteTimeSpan)
+        {
+            await all;
+        }
+        else
+        {
+            using var delayCts = new CancellationTokenSource();
+            await Task.WhenAny(all, Task.Delay(timeout, _timeProvider, delayCts.Token));
+            delayCts.Cancel();
+            if (all.IsCompleted)
+                await all;
+            else
+                ended = false;
+        }
+
+        if (ended)
+        {
+            _cts?.Dispose();
+            _abandonCts?.Dispose();
+        }
+        else
+        {
+            // Neither source is disposed: an abandoned worker still holds both tokens.
+            var seconds = timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture);
+            foreach (var worker in _workers ?? [])
+            {
+                if (worker.CurrentJobId is { } jobId)
+                {
+                    _logger?.Warning(
+                        $"Job {jobId} was still running when the shutdown timeout of {seconds}s passed; "
+                            + "it stays Processing until the abandoned-job sweep re-enqueues it."
+                    );
+                }
+            }
+            _abandonCts?.Cancel();
+        }
     }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
-            return;
+        lock (_stateGate)
+            _disposed = true;
 
         await StopAsync();
-        _disposed = true;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
-            return;
+        lock (_stateGate)
+            _disposed = true;
 
         try
         {
@@ -233,7 +371,5 @@ public sealed class JobServer : IJobServer
             _cts?.Cancel();
             _cts?.Dispose();
         }
-
-        _disposed = true;
     }
 }

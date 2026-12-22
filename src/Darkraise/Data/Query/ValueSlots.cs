@@ -43,8 +43,12 @@ internal static class ValueSlots
 [Experimental("DRDATA001")]
 internal sealed class SlotWalker(bool templates) : ExpressionVisitor
 {
-    // DataQueryableExtensions lives in the root namespace, which the Query layer does not reference (G5).
+    // DataQueryableExtensions and EF live in the root namespace, which the Query layer does not reference (G5).
     private const string ExtensionsType = "Darkraise.Data.DataQueryableExtensions";
+
+    private const string FunctionsType = "Darkraise.Data.EF";
+
+    private const string SetType = "Darkraise.Data.DbSet`1";
 
     private readonly Dictionary<Expression, Reach> reach = [];
     private readonly ChildCollector children = new();
@@ -54,6 +58,9 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
     public List<SlotExpression> Templates { get; } = [];
 
     public bool Untracked { get; private set; }
+
+    // The splitting AsSplitQuery or AsSingleQuery sets; the walk meets the last one written first.
+    public bool? Split { get; private set; }
 
     public override Expression? Visit(Expression? node)
     {
@@ -72,6 +79,16 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
             return slot;
         }
 
+        // EF.Property's constant name says which column the query reads: it is structure, part of the shape.
+        if (
+            node is MethodCallExpression { Method.Name: "Property", Arguments: [var entity, ConstantExpression name] } property
+            && property.Method.DeclaringType?.FullName == FunctionsType
+        )
+        {
+            Expression visited = Visit(entity)!;
+            return templates ? property.Update(null, [visited, name]) : node;
+        }
+
         if (node is RawQueryRootExpression raw)
         {
             Expression[] holes = [.. raw.Holes.Select(hole => Visit(hole)!)];
@@ -85,6 +102,13 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
         )
         {
             Untracked = true;
+        }
+        if (
+            node is MethodCallExpression { Method.Name: "AsSplitQuery" or "AsSingleQuery" } splitting
+            && splitting.Method.DeclaringType?.FullName == ExtensionsType
+        )
+        {
+            Split ??= splitting.Method.Name == "AsSplitQuery";
         }
         return base.Visit(node);
     }
@@ -123,30 +147,63 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
             LambdaExpression lambda => Of(lambda.Body).Without(lambda.Parameters),
             _ => Reach.Merge(children.Of(node).Select(Of)),
         };
+        // A captured set is a value, but what is composed on it is structure: the translator reads the set as a root
+        // where it may (spec §3.6, R4) and refuses it elsewhere.
+        if (result.IsValue && IsSet(node.Type))
+            result = Reach.CapturedSet;
+        // A captured query is a value together with the operators composed on it, which the splice replaces by its
+        // expression (spec §3.7); a parent that reduces it (Any, Count) is structure, never evaluated, which would run it.
+        else if (result.IsValue && IsQuery(node.Type))
+            result = Reach.CapturedQuery;
+        else if (result.IsValue && result.HoldsQuery)
+            result = Reach.Structure;
         reach[node] = result;
         return result;
     }
 
+    private static bool IsQuery(Type type) => typeof(IQueryable).IsAssignableFrom(type) && !IsSet(type);
+
+    /// <summary>The entity type of a <c>DbSet&lt;T&gt;</c> type; null for any other type.</summary>
+    /// <param name="type">A slot's static type.</param>
+    /// <returns><c>T</c>, or null.</returns>
+    public static Type? SetEntityType(Type type) => IsSet(type) ? type.GetGenericArguments()[0] : null;
+
+    private static bool IsSet(Type type) => type.IsGenericType && type.GetGenericTypeDefinition().FullName == SetType;
+
     // What a subtree reaches: a query root (or another node that is never a value) and its free lambda parameters.
-    private sealed record Reach(bool Root, IReadOnlySet<ParameterExpression> Free)
+    // Captured: the subtree is a captured set, a value itself whose parents are structure. HoldsQuery: the value holds a
+    // captured query, so only a parent that is itself a query stays a value.
+    private sealed record Reach(bool Root, IReadOnlySet<ParameterExpression> Free, bool Captured = false, bool HoldsQuery = false)
     {
         public static readonly Reach Value = new(false, new HashSet<ParameterExpression>());
 
         public static readonly Reach Structure = new(true, new HashSet<ParameterExpression>());
+
+        public static readonly Reach CapturedSet = new(false, new HashSet<ParameterExpression>(), Captured: true);
+
+        public static readonly Reach CapturedQuery = new(false, new HashSet<ParameterExpression>(), HoldsQuery: true);
 
         public bool IsValue => !Root && Free.Count == 0;
 
         public static Reach Merge(IEnumerable<Reach> parts)
         {
             bool root = false;
+            bool query = false;
             HashSet<ParameterExpression>? free = null;
             foreach (Reach part in parts)
             {
-                root |= part.Root;
+                root |= part.Root || part.Captured;
+                query |= part.HoldsQuery;
                 if (part.Free.Count > 0)
                     (free ??= []).UnionWith(part.Free);
             }
-            return free is null ? (root ? Structure : Value) : new Reach(root, free);
+            return free is null
+                ? (
+                    root ? Structure
+                    : query ? CapturedQuery
+                    : Value
+                )
+                : new Reach(root, free, HoldsQuery: query);
         }
 
         public Reach Without(IReadOnlyList<ParameterExpression> bound)
@@ -155,7 +212,7 @@ internal sealed class SlotWalker(bool templates) : ExpressionVisitor
                 return this;
             var free = new HashSet<ParameterExpression>(Free);
             free.ExceptWith(bound);
-            return new Reach(Root, free);
+            return new Reach(Root, free, Captured, HoldsQuery);
         }
     }
 
@@ -220,8 +277,41 @@ internal static class ParameterEvaluator
             return values => values[0];
 
         ParameterExpression values = Expression.Parameter(typeof(object?[]), "values");
-        Expression body = new ArrayReader(values).Visit(target)!;
+        Expression body = NullWhenQueryIsNull(new ArrayReader(values).Visit(target)!);
         return Expression.Lambda<Func<object?[], object?>>(Expression.Convert(body, typeof(object)), values).Compile();
+    }
+
+    // Operators composed on a captured query inside a lambda (recent.Where(…)) are one slot with it: a null query makes
+    // the slot's value null, which the splicer refuses, instead of the ArgumentNullException of its first operator.
+    private static Expression NullWhenQueryIsNull(Expression body)
+    {
+        Expression query = body;
+        while (
+            query is MethodCallExpression { Object: null, Arguments: [{ } source, ..] }
+            && typeof(IQueryable).IsAssignableFrom(source.Type)
+        )
+        {
+            query = source;
+        }
+        if (ReferenceEquals(query, body) || !typeof(IQueryable).IsAssignableFrom(body.Type))
+            return body;
+        ParameterExpression held = Expression.Variable(query.Type, "query");
+        return Expression.Block(
+            body.Type,
+            [held],
+            Expression.Assign(held, query),
+            Expression.Condition(
+                Expression.ReferenceEqual(held, Expression.Constant(null, query.Type)),
+                Expression.Constant(null, body.Type),
+                new Replacer(query, held).Visit(body)!,
+                body.Type
+            )
+        );
+    }
+
+    private sealed class Replacer(Expression from, Expression to) : ExpressionVisitor
+    {
+        public override Expression? Visit(Expression? node) => ReferenceEquals(node, from) ? to : base.Visit(node);
     }
 
     /// <summary>The constants of a live slot's subtree, in walk order: the argument its evaluator takes.</summary>
@@ -316,8 +406,32 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// <summary>Whether a collection's null elements are written as NULL elements instead of removed.</summary>
     public bool KeepsNullElements { get; init; }
 
+    /// <summary>
+    /// For a collection written as one placeholder per element, how many it writes: its non-null elements, then the last
+    /// one again until this many are written. Zero for a collection written as one array.
+    /// </summary>
+    public int PaddedLength { get; init; }
+
+    /// <summary>
+    /// For a collection written as one packed parameter, the dialect that packs it (<see cref="SqlDialect.PackList"/>);
+    /// null for any other.
+    /// </summary>
+    public SqlDialect? PackedBy { get; init; }
+
+    /// <summary>The <see cref="PackedList.Groups"/> the text of a packed collection was written for.</summary>
+    public int PackedGroups { get; init; }
+
     /// <summary>The <see cref="DateTimeKind"/> the compared column takes; null when the value is compared with no column.</summary>
     public DateTimeKind? ColumnKind { get; init; }
+
+    /// <summary>
+    /// The entity type whose key part the plan reads from the slot's entity value, through the property's getter when the
+    /// parameters are written (<see cref="ParameterKey.Part"/>); null for any other plan.
+    /// </summary>
+    public RuntimeEntityType? Entity { get; init; }
+
+    /// <summary>The index, among <see cref="Entity"/>'s properties, of the key property the plan reads.</summary>
+    public int Property { get; init; }
 
     /// <summary>The value of a <see cref="ParameterKey.ModuleSlot"/> parameter.</summary>
     public object? ModuleValue { get; init; }
@@ -327,6 +441,9 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// compares an enum through its underlying integer, so a compared value usually arrives as that integer.
     /// </summary>
     public Type? EnumType { get; init; }
+
+    /// <summary>The wildcards a <c>LIKE</c> pattern made of the value escapes (<see cref="SqlDialect.LikeWildcards"/>).</summary>
+    public string LikeWildcards { get; init; } = "%_";
 
     /// <summary>
     /// The plan of a raw SQL hole whose values have type <paramref name="holeType"/> (<see cref="object"/> for a null):
@@ -371,6 +488,23 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         };
     }
 
+    /// <summary>Refuses a raw hole holding an array where <paramref name="dialect"/> has no array parameter, before any I/O.</summary>
+    /// <param name="plan">The hole's plan, from <see cref="ForRawHole"/>.</param>
+    /// <param name="dialect">The provider's dialect.</param>
+    /// <exception cref="NotSupportedException">The hole holds an array and the dialect cannot send one.</exception>
+    public static void CheckRawHole(ParameterPlan plan, SqlDialect dialect)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(dialect);
+        if (plan.IsCollection && !dialect.SupportsArrayParameters)
+        {
+            throw new NotSupportedException(
+                $"{plan.Source} is an array, which {dialect.ProductName} cannot send as one parameter: write IN (?, ?, …) "
+                    + "with one hole per element, or compose the query with Contains, which sends a padded IN list."
+            );
+        }
+    }
+
     private static NotSupportedException UnsupportedHole(string source, Type type) =>
         new(
             $"{source} is a {QueryPrinter.TypeName(type)}, which is not a supported parameter type; pass a scalar, an enum or an array of them (a List<T> as .ToArray())."
@@ -386,11 +520,23 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// A <see cref="DateTime"/> whose Kind the column does not take, a Local one compared with no column, or a raw hole's
     /// array mixing Kinds Utc and Unspecified.
     /// </exception>
-    /// <exception cref="InvalidOperationException">A null collection, or an enum value with no member name written as text.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A null collection, an enum value with no member name written as text, or an entity value of another type than
+    /// <see cref="Entity"/>.
+    /// </exception>
     /// <exception cref="NotSupportedException">A raw hole's value that is not a scalar, an enum or an array of them.</exception>
     public void Check(ReadOnlySpan<object?> slotValues, bool sensitive)
     {
         object? value = ValueOf(slotValues);
+        if (Entity is { } entity)
+        {
+            // Names types only: the key is a value.
+            if (value is not null && !entity.IsInstance(value))
+                throw new InvalidOperationException(
+                    $"{Source}: the value is a {QueryPrinter.TypeName(value.GetType())}, not a {entity.DisplayName}, so it cannot be compared with one."
+                );
+            return;
+        }
         if (IsCollection)
         {
             bool utc = false;
@@ -426,7 +572,18 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     {
         ArgumentNullException.ThrowIfNull(writer);
         object? value = ValueOf(slotValues);
-        if (IsCollection)
+        if (Entity is { } entity && value is not null)
+            entity.WriteProperty(value, Property, writer);
+        else if (IsCollection && PackedBy is { } dialect)
+        {
+            PackedList packed = Pack(dialect, slotValues, sensitive);
+            if (packed.Groups != PackedGroups)
+                throw ChangedLength();
+            writer.Add(packed.Text);
+        }
+        else if (IsCollection && PaddedLength > 0)
+            WritePadded(writer, AsCollection(value), sensitive);
+        else if (IsCollection)
             WriteArray(writer, AsCollection(value), sensitive);
         else if (value is null && IsRawHole)
             writer.AddNull();
@@ -435,6 +592,58 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         else
             ToScalar(Apply(value, sensitive)).WriteTo(writer);
     }
+
+    /// <summary>How many non-null elements the collection holds: the placeholders it needs when written one per element.</summary>
+    /// <param name="slotValues">The query's slot values.</param>
+    public int Length(ReadOnlySpan<object?> slotValues)
+    {
+        int length = 0;
+        foreach (object? item in AsCollection(ValueOf(slotValues)))
+        {
+            if (item is not null)
+                length++;
+        }
+        return length;
+    }
+
+    /// <summary>The collection's non-null elements as one list of <paramref name="dialect"/>'s.</summary>
+    /// <param name="dialect">A dialect whose <see cref="SqlDialect.PackList"/> is not null.</param>
+    /// <param name="slotValues">The query's slot values.</param>
+    /// <param name="sensitive">Whether a message may quote a value, as for <see cref="Check"/>.</param>
+    public PackedList Pack(SqlDialect dialect, ReadOnlySpan<object?> slotValues, bool sensitive)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+        PackedList packed = dialect.PackList() ?? throw new InvalidOperationException("The dialect packs no list.");
+        foreach (object? item in AsCollection(ValueOf(slotValues)))
+        {
+            if (item is not null)
+                ToScalar(Apply(item, sensitive)).WriteTo(packed);
+        }
+        return packed;
+    }
+
+    private void WritePadded(ParameterWriter writer, IEnumerable items, bool sensitive)
+    {
+        ScalarValue last = default;
+        int written = 0;
+        foreach (object? item in items)
+        {
+            if (item is null)
+                continue;
+            if (written == PaddedLength)
+                throw ChangedLength();
+            last = ToScalar(Apply(item, sensitive));
+            last.WriteTo(writer);
+            written++;
+        }
+        if (written == 0)
+            throw ChangedLength();
+        for (; written < PaddedLength; written++)
+            last.WriteTo(writer);
+    }
+
+    private InvalidOperationException ChangedLength() =>
+        new($"{Source}: the collection changed while the query was being sent, so Contains cannot be translated.");
 
     private object? ValueOf(ReadOnlySpan<object?> slotValues) =>
         Key.Slot == ParameterKey.ModuleSlot ? ModuleValue : slotValues[Key.Slot];
@@ -474,12 +683,12 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         };
 
     // PostgreSQL's default LIKE escape is the backslash.
-    private static StringBuilder Escape(string value)
+    private StringBuilder Escape(string value)
     {
         var escaped = new StringBuilder(value.Length + 2);
         foreach (char c in value)
         {
-            if (c is '%' or '_' or '\\')
+            if (c == '\\' || LikeWildcards.Contains(c))
                 escaped.Append('\\');
             escaped.Append(c);
         }

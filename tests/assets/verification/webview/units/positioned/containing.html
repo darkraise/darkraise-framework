@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transformed containing blocks, clamped auto sizes, definite heights and ratios</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; font-size: 16px; }
+  .frame { position: relative; width: 600px; height: 120px; margin-bottom: 8px; background: #eee; }
+  .moved { width: 300px; height: 80px; margin-left: 50px; border: 2px solid #333; transform: translate(0); }
+  .scroller { width: 200px; height: 60px; overflow: auto; transform: translate(10px, 0); }
+  .abs { position: absolute; background: #ccd; }
+  .fixed { position: fixed; background: #cce; }
+  .dot { width: 10px; height: 10px; }
+  .rel { position: relative; background: #dcc; }
+</style>
+</head>
+<body>
+<!-- A transformed box holds its absolute and fixed descendants; an inline box takes no transform. -->
+<div class="frame">
+  <div class="moved"><i class="abs dot" style="right: 0; top: 0"></i><i class="fixed dot" style="left: 0; bottom: 0"></i><b><i class="fixed dot" style="left: 25%; top: 50%"></i></b></div>
+</div>
+<div class="frame"><span style="transform: translate(0)">text<i class="abs dot" style="right: 0; bottom: 0"></i></span></div>
+<div class="frame">
+  <div class="scroller" id="scroller"><div style="height: 200px"></div><i class="fixed dot" style="left: 5px; top: 5px"></i><i class="abs dot" style="left: 25px; top: 5px"></i></div>
+</div>
+<!-- Auto margins share the space a max or min size leaves. -->
+<div class="frame"><div class="abs" style="inset: 0; margin: auto; max-width: 400px; max-height: 40px"></div></div>
+<div class="frame"><div class="abs" style="inset: 0; margin: 0 0 0 auto; max-width: 50%"></div></div>
+<div class="frame"><div class="abs" style="inset: 10px; margin: auto; min-width: 700px; min-height: 150px"></div></div>
+<div class="frame"><div class="abs" style="inset: 0; margin: auto 10px; max-height: 40px; box-sizing: border-box; padding: 5px"></div></div>
+<!-- Percentage offsets of a definite height: from a percentage, from insets, through an anonymous block, from flex. -->
+<div class="frame"><div style="height: 50%"><div class="rel dot" style="top: 50%"></div></div></div>
+<div class="frame"><div class="abs" style="top: 10px; bottom: 10px; width: 90px"><div class="rel dot" style="top: 50%"></div></div></div>
+<div class="frame"><div style="height: 100px"><div style="height: 20px"></div>inline <span class="rel" style="top: 50%">moved</span></div></div>
+<div class="frame"><div style="min-height: 100px"><div class="rel dot" style="top: 50%"></div></div></div>
+<div class="frame" style="display: flex"><div style="width: 90px"><div class="rel dot" style="top: 50%"></div></div></div>
+<div class="frame"><table style="border-spacing: 0"><tr><td style="height: 100px; padding: 0"><div class="rel dot" style="top: 50%"></div></td><td style="padding: 0"><div class="rel dot" style="top: 50%"></div></td></tr></table></div>
+<div class="frame"><div style="display: table"><div style="display: table-cell; height: 80px; padding: 5px; vertical-align: middle"><div class="rel dot" style="top: 50%"></div></div></div></div>
+<div class="frame" style="display: flex; flex-direction: column"><div><div style="height: 40px"></div><div class="rel dot" style="top: 50%"></div></div></div>
+<div class="frame"><div style="display: flex"><div style="width: 90px"><div style="height: 40px"></div><div class="rel dot" style="top: 50%"></div></div><div style="width: 90px"><div class="rel dot" style="top: 50%"></div></div></div></div>
+<div class="frame"><div style="display: grid; grid-template-columns: 90px 90px"><div><div style="height: 40px"></div><div class="rel dot" style="top: 50%"></div></div><div><div class="rel dot" style="top: 50%"></div></div></div></div>
+<!-- An auto width from a ratio and a known height. -->
+<div class="frame"><div class="abs" style="height: 100px; aspect-ratio: 1"></div><div class="abs" style="left: 150px; height: 100px; aspect-ratio: 2; box-sizing: border-box; padding: 0 10px"></div><div class="abs" style="left: 400px; height: 50px; aspect-ratio: 1; padding: 0 10px"></div></div>
+<div class="frame"><div class="abs" style="top: 10px; bottom: 10px; right: 0; aspect-ratio: 1"></div><div class="abs" style="left: 0; height: 50%; aspect-ratio: 3; max-width: 120px"></div></div>
+<div class="frame"><div class="abs" style="left: 0; right: 0; height: 60px; aspect-ratio: 1; margin: 0 auto"></div></div>
+<div class="frame"><div class="abs" style="inset: 0; aspect-ratio: 1"></div></div>
+<div class="frame"><div class="abs" style="inset: 0; width: 100px; aspect-ratio: 2; margin: auto"></div></div>
+<div class="frame"><div class="abs" style="height: 20px; aspect-ratio: 1">wide text</div></div>
+</body>
+</html>

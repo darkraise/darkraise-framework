@@ -138,13 +138,7 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
         {
             // A pending BEGIN travelled with the failed round trip, so the ROLLBACK that follows is sent and logged.
             connection.BeginPending = false;
-            connection.MayBeBroken |= error is not DatabaseServerException { Severity: "ERROR" };
             Failed(start, text(), error);
-            throw;
-        }
-        catch
-        {
-            connection.MayBeBroken = true;
             throw;
         }
         if (connection.BeginPending)
@@ -160,8 +154,10 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
     {
         public bool BeginPending { get; set; }
 
-        // A failure that may have ended the session: the driver's disposal of a transaction then sends nothing.
-        public bool MayBeBroken { get; set; }
+        // A session the driver found broken: its disposal of a transaction then sends nothing.
+        internal override bool IsBroken => inner.IsBroken;
+
+        internal override DatabaseConnection? Inner => inner;
 
         public override DatabaseCommand CreateCommand(string sql)
         {
@@ -184,8 +180,16 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             return new LoggingTransaction(log, this, transaction);
         }
 
-        internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
-            log.RunAsync(this, () => log.Statement(sql, null), () => inner.ExecuteScriptAsync(sql, cancellationToken));
+        internal override ValueTask<long> ExecuteScriptAsync(
+            string sql,
+            bool mayCommitUnseen,
+            CancellationToken cancellationToken
+        ) =>
+            log.RunAsync(
+                this,
+                () => log.Statement(sql, null),
+                () => inner.ExecuteScriptAsync(sql, mayCommitUnseen, cancellationToken)
+            );
 
         public override ValueTask DisposeAsync() => inner.DisposeAsync();
     }
@@ -199,6 +203,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
     ) : DatabaseCommand
     {
         public override ParameterWriter Parameters => parameters;
+
+        internal override void MayCommitUnseen() => inner.MayCommitUnseen();
 
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             log.RunAsync(connection, Text, () => inner.ExecuteAsync(cancellationToken));
@@ -220,6 +226,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             return parameters;
         }
 
+        internal override void MakeAtomic() => inner.MakeAtomic();
+
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             log.RunAsync(connection, Text, () => inner.ExecuteAsync(cancellationToken));
 
@@ -233,6 +241,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
         : DatabaseTransaction
     {
         private bool ended;
+
+        internal override bool IsLost => inner.IsLost;
 
         public override async ValueTask CommitAsync(CancellationToken cancellationToken = default)
         {
@@ -279,12 +289,12 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
         }
 
         // Disposal rolls back a transaction neither committed nor rolled back, once its BEGIN was sent on a connection
-        // that is not known to be broken.
+        // the driver has not found broken.
         public override async ValueTask DisposeAsync()
         {
             bool sent = !connection.BeginPending;
             connection.BeginPending = false;
-            if (ended || !sent || connection.MayBeBroken)
+            if (ended || !sent || connection.IsBroken)
             {
                 await inner.DisposeAsync().ConfigureAwait(false);
                 return;

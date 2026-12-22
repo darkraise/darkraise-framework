@@ -459,6 +459,7 @@ public partial class DataGrid
             CharacterFilter = column.EditorCharacterFilter ?? NumericEditFilter(column.Decimals > 0),
             HostSurfaceOverride = SurfaceLevel.Base,
             SubmitConsumesEnter = true,
+            CancelConsumesEscape = true,
         };
         _editNumber.Submitted += OnInlineEditorSubmitted; // Enter (the control's own commit runs first)
         _editNumber.Cancelled += OnInlineEditorCancelled; // Esc (after the control restores its snapshot)
@@ -512,8 +513,6 @@ public partial class DataGrid
         if (_editNumber is null)
             return;
         var rect = EditorHost.EditorRect;
-        _editNumber.Width = rect.Width;
-        _editNumber.Height = rect.Height;
         _editNumber.ArrangeOverride(new Rectangle(0, 0, rect.Width, rect.Height));
         _editNumber.Focus();
     }

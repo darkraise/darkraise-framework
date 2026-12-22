@@ -70,6 +70,8 @@ internal sealed class PostgresRowReader : RowReader
 
     public override long RecordsAffected => _recordsAffected;
 
+    public override long LastInsertId => 0;
+
     // The command failed on a statement the server no longer runs as prepared, before anything reached the caller and
     // outside an explicit transaction, so it may be sent again unprepared.
     internal bool StaleStatement { get; private set; }
@@ -664,7 +666,8 @@ internal sealed class PostgresRowReader : RowReader
         DatabaseServerException exception = ServerErrors.ToException(
             fields,
             _connection.Options,
-            _batch && !_beginPending ? _completed : null
+            _batch && !_beginPending ? _completed : null,
+            _connection.CommitsUnseen
         );
         PreparedStatement? stale = _beginPending ? null : StaleEntry(fields);
         if (stale is not null)

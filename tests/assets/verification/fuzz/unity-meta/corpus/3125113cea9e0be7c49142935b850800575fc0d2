@@ -1,0 +1,17 @@
+8cdef
+TextureImporter:
+ ds:
+  spriteMode: 2
+ 
+  textureType: 8
+  spriteSheet:   s2
+    sprites:
+    - sei
+      name: he
+      rect:
+        x: 0
+        y: 16
+        width: 2
+        height: 16
+      alignment: 9
+  uAil

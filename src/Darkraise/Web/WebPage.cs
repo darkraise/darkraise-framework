@@ -1,0 +1,782 @@
+using System.Text;
+using Darkraise.Css;
+using Darkraise.Css.Cascade;
+using Darkraise.Css.Values;
+using Darkraise.Layout;
+using Darkraise.Layout.Painting;
+using Darkraise.Text.Html.Core;
+using Darkraise.Text.Html.Parsing;
+
+namespace Darkraise.Web;
+
+/// <summary>
+/// A page: it loads a local HTML file or markup with its local style sheets, styles and lays it out, and gives the
+/// display list to paint. It belongs to the thread that created it (the owner thread): every member must be called
+/// there, and parsing, style and layout run there whatever context a caller awaits on; file reads run as the host's
+/// background work and come back through <see cref="IWebHost.Post"/>. Scripts do not run yet: they are reported.
+/// </summary>
+/// <example>
+/// <code>
+/// var page = WebPage.Create(new WebPageOptions { TextMeasurer = measurer }, host);
+/// WebLoadResult result = await page.LoadAsync("review.html");
+/// DisplayList? frame = page.Update();
+/// </code>
+/// </example>
+public sealed partial class WebPage : IDisposable
+{
+    private readonly WebPageOptions _options;
+    private readonly IWebHost _host;
+    private readonly int _ownerThread;
+    private readonly CancellationTokenSource _lifetime = new();
+    private Load? _loading;
+    private Load? _current;
+    private DocumentLayout? _layout;
+    private DisplayList? _frame;
+    private bool _layoutDirty;
+    private bool _paintDirty;
+    private TimeSpan? _layoutStopped;
+    private DisplayColor _selectionColor;
+    private float _scrollX;
+    private float _scrollY;
+    private bool _disposed;
+
+    private WebPage(WebPageOptions options, IWebHost host)
+    {
+        _options = options;
+        _host = host;
+        _ownerThread = Environment.CurrentManagedThreadId;
+        _viewWidth = options.Media.ViewportWidth;
+        _viewHeight = options.Media.ViewportHeight;
+        _colorScheme = options.Media.ColorScheme;
+        _selectionColor = options.SelectionColor;
+    }
+
+    // The loaded document and its style engine, for tests and the runtime's later parts.
+    internal HtmlDocument? Document => _current?.Document;
+
+    internal StyleEngine? Styles => _current?.Styles;
+
+    internal DocumentLayout? Layout => _layout;
+
+    internal DisplayList? Frame => _frame;
+
+    /// <summary>Creates a page owned by the calling thread.</summary>
+    /// <param name="options">How the page measures text, reads files and what it is shown in.</param>
+    /// <param name="host">The host's clock, posting and background work.</param>
+    /// <returns>The page, with nothing loaded.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static WebPage Create(WebPageOptions options, IWebHost host)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(host);
+        return new WebPage(options, host);
+    }
+
+    /// <summary>
+    /// Loads an HTML file and the local style sheets it links and imports. The page shown so far stays until the new
+    /// one is loaded; a later load replaces this one, whose task is then cancelled.
+    /// </summary>
+    /// <param name="path">The file's path.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>
+    /// A task that completes on the owner thread's post queue when the document and its sheets are loaded, or with why
+    /// the file could not be opened; cancelled by the token, a later load or <see cref="Dispose"/>.
+    /// </returns>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is null or empty.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public Task<WebLoadResult> LoadAsync(string path, CancellationToken cancellationToken = default)
+    {
+        CheckAccess();
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(path);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, "The path is not valid."));
+        }
+        Load load = Begin(Path.GetDirectoryName(fullPath) ?? fullPath, Path.GetFileName(fullPath), cancellationToken);
+        IResourceLoader loader = _options.ResourceLoader;
+        int maxBytes = _options.Limits.MaxResourceBytes;
+        CancellationToken token = load.Token;
+        _host.RunBackground(() =>
+        {
+            ResourceLoadResult? result = Read(loader, fullPath, maxBytes, token);
+            _host.Post(() =>
+            {
+                if (!Continue(load))
+                    return;
+                if (result is null || !result.IsLoaded)
+                {
+                    load.Finish(WebLoadResult.Failed(result?.Failure ?? ResourceFailure.Unreadable, result?.Reason ?? ""));
+                    if (ReferenceEquals(_loading, load))
+                        _loading = null;
+                    return;
+                }
+                Start(load, HtmlDocument.Parse(new MemoryStream(result.Content.ToArray(), writable: false)));
+            });
+        });
+        return load.Task;
+    }
+
+    /// <summary>Loads markup, with the local style sheets it links and imports relative to a directory.</summary>
+    /// <param name="html">The markup.</param>
+    /// <param name="baseDirectory">The directory relative references start from.</param>
+    /// <returns>A task that completes on the owner thread's post queue when the sheets are loaded.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public Task<WebLoadResult> LoadHtml(string html, string baseDirectory)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(html);
+        ArgumentNullException.ThrowIfNull(baseDirectory);
+        Load load = Begin(Path.GetFullPath(baseDirectory), null, CancellationToken.None);
+        Start(load, HtmlDocument.Parse(html));
+        return load.Task;
+    }
+
+    /// <summary>
+    /// Restyles, lays out and paints what changed since the last call.
+    /// </summary>
+    /// <returns>The new display list, or null when nothing changed, nothing is loaded, or the page stopped updating.</returns>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public DisplayList? Update()
+    {
+        CheckAccess();
+        if (_current is not { } page || _layoutStopped is not null)
+            return null;
+        if (_layoutDirty || page.Styles.IsDirty)
+        {
+            TimeSpan start = _host.Now;
+            CssMedia media = Media;
+            _layout = DocumentLayout.Run(
+                page.Document,
+                page.Styles,
+                _options.TextMeasurer,
+                _options.LineBreaker,
+                (float)media.ViewportWidth,
+                (float)media.ViewportHeight,
+                page.Images.SizeOf,
+                _options.Limits.MaxBoxLayouts,
+                PaintOf
+            );
+            TimeSpan spent = _host.Now - start;
+            RestoreScrolling();
+            _selection?.Invalidate();
+            _layoutDirty = false;
+            _paintDirty = true;
+            if (spent > _options.Limits.LayoutTimeout)
+                _layoutStopped = spent;
+        }
+        if (ApplyPendingScroll())
+            _paintDirty = true;
+        if (page.Images.Advance())
+            _paintDirty = true;
+        if (!_paintDirty || _layout is null)
+        {
+            SyncEditor();
+            return null;
+        }
+        _paintDirty = false;
+        DisplayList frame = _layout.Paint();
+        page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
+        _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
+        SyncEditor();
+        return _frame;
+    }
+
+    /// <summary>
+    /// Gets the loaded page's images: where each image of the latest display list stands, and its pixels.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public WebImageStore? Images
+    {
+        get
+        {
+            CheckAccess();
+            return _current?.Images;
+        }
+    }
+
+    /// <summary>Scrolls the page by an offset, clamped to its scrollable area; the next <see cref="Update"/> paints it.</summary>
+    /// <param name="deltaX">CSS pixels to the right.</param>
+    /// <param name="deltaY">CSS pixels down.</param>
+    /// <returns>Whether the scroll position changed.</returns>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public bool ScrollBy(float deltaX, float deltaY)
+    {
+        CheckAccess();
+        if (_layout is null || !float.IsFinite(deltaX) || !float.IsFinite(deltaY))
+            return false;
+        _layout.ScrollTo(null, _scrollX + deltaX, _scrollY + deltaY);
+        if (_layout.ScrollX == _scrollX && _layout.ScrollY == _scrollY)
+            return false;
+        (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
+        _paintDirty = true;
+        return true;
+    }
+
+    /// <summary>The element painted topmost at a point of the last display list, as <c>elementFromPoint</c> finds it.</summary>
+    /// <param name="x">The point's x in CSS pixels from the viewport's left.</param>
+    /// <param name="y">The point's y in CSS pixels from the viewport's top.</param>
+    /// <returns>The element, or null when no box of the page is there.</returns>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public HtmlElement? HitTest(float x, float y)
+    {
+        CheckAccess();
+        return _frame?.HitTest(x, y);
+    }
+
+    /// <summary>
+    /// Gets what the loaded page could not show as a browser would: unsupported CSS and elements, blocked and missing
+    /// files, scripts that did not run and limits reached.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public PageReport Report
+    {
+        get
+        {
+            CheckAccess();
+            return _current is { } page ? BuildReport(page) : PageReport.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Takes the loaded page away, with its scroll position, focus and selection, and cancels a load in progress: the
+    /// page then shows nothing until the next load.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public void Unload()
+    {
+        CheckAccess();
+        Release();
+    }
+
+    /// <summary>
+    /// Cancels the page's reads, drops every post that arrives later and releases the document. Called on the owner
+    /// thread; a second call does nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public void Dispose()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThread)
+            throw new InvalidOperationException(OffThread);
+        if (_disposed)
+            return;
+        _disposed = true;
+        _lifetime.Cancel();
+        Release();
+    }
+
+    private void Release()
+    {
+        CloseEditor();
+        _loading?.Cancel();
+        _loading = null;
+        _current?.Close();
+        _current = null;
+        _layout = null;
+        _frame = null;
+        _layoutStopped = null;
+        _scrollX = _scrollY = 0;
+        ClearInteraction();
+    }
+
+    private const string OffThread = "A web page is used only on the thread that created it.";
+
+    private void CheckAccess()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThread)
+            throw new InvalidOperationException(OffThread);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    private Load Begin(string baseDirectory, string? fileName, CancellationToken cancellationToken)
+    {
+        _loading?.Cancel();
+        var load = new Load(
+            baseDirectory,
+            fileName,
+            CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken)
+        );
+        _loading = load;
+        return load;
+    }
+
+    // A post of a load goes on only while the page lives, the load is the latest and nobody cancelled it.
+    private bool Continue(Load load)
+    {
+        if (
+            _disposed
+            || !(ReferenceEquals(_loading, load) || ReferenceEquals(_current, load))
+            || load.Token.IsCancellationRequested
+        )
+        {
+            load.Cancel();
+            return false;
+        }
+        if (Environment.CurrentManagedThreadId != _ownerThread)
+        {
+            load.Fail(new InvalidOperationException("The host ran a post off the owner thread."));
+            _loading = null;
+            return false;
+        }
+        return true;
+    }
+
+    private static ResourceLoadResult? Read(IResourceLoader loader, string location, int maxBytes, CancellationToken token)
+    {
+        if (token.IsCancellationRequested)
+            return null;
+        try
+        {
+            return loader.Load(location, maxBytes, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return ResourceLoadResult.Failed(ResourceFailure.Unreadable, e.Message);
+        }
+    }
+
+    private void Start(Load load, HtmlDocument document)
+    {
+        load.Document = document;
+        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true);
+        load.Images = new WebImageStore(
+            _options,
+            _host,
+            load.BaseDirectory,
+            load.Styles,
+            () => Owns(load),
+            layout =>
+            {
+                if (!ReferenceEquals(_current, load))
+                    return;
+                if (layout)
+                    _layoutDirty = true;
+                else
+                    _paintDirty = true;
+            },
+            load.Token
+        );
+        Scan(load);
+        load.Images.ReadHeaders(
+            document,
+            () =>
+            {
+                load.HeadersRead = true;
+                TryComplete(load);
+            }
+        );
+        LoadSheets(load);
+    }
+
+    // Whether a post of the load's images may go on: the page lives, the load is shown or loading, on the owner thread.
+    private bool Owns(Load load) =>
+        !_disposed
+        && (ReferenceEquals(_current, load) || ReferenceEquals(_loading, load))
+        && !load.Token.IsCancellationRequested
+        && Environment.CurrentManagedThreadId == _ownerThread;
+
+    // A load completes once its sheets are read and its images' headers.
+    private void TryComplete(Load load)
+    {
+        if (load.SheetsRead && load.HeadersRead && ReferenceEquals(_loading, load))
+            Complete(load);
+    }
+
+    // Builds the rules; the sheets they missed are read in the background, then the rules are built again, until a
+    // build misses nothing (imports nest at most CascadeRuleSet.MaxImportDepth deep).
+    private void LoadSheets(Load load)
+    {
+        load.Styles.ReloadSheets();
+        List<SheetKey> missing = load.TakeMissing();
+        if (missing.Count == 0)
+        {
+            load.SheetsRead = true;
+            TryComplete(load);
+            return;
+        }
+        IResourceLoader loader = _options.ResourceLoader;
+        int maxBytes = _options.Limits.MaxResourceBytes;
+        int pending = missing.Count;
+        foreach (SheetKey key in missing)
+        {
+            WebReference resolved = load.Resolve(key);
+            _host.RunBackground(() =>
+            {
+                ResourceLoadResult? result = Read(loader, resolved.Location, maxBytes, load.Token);
+                _host.Post(() =>
+                {
+                    if (!Continue(load))
+                        return;
+                    load.Sheets[key] = result is { IsLoaded: true }
+                        ? new SheetResult(new CssLoadedSheet(DecodeText(result.Content.Span), resolved.Location), resolved, null)
+                        : new SheetResult(null, resolved, result?.Reason ?? "The file could not be read.");
+                    if (--pending == 0)
+                        LoadSheets(load);
+                });
+            });
+        }
+    }
+
+    private void Complete(Load load)
+    {
+        _loading = null;
+        CloseEditor();
+        _current?.Close();
+        _current = load;
+        _layout = null;
+        _frame = null;
+        _layoutStopped = null;
+        _scrollX = _scrollY = 0;
+        ResetInteraction(load);
+        _layoutDirty = true;
+        load.Finish(WebLoadResult.Loaded);
+    }
+
+    // The document's scripts, handler attributes and unsupported elements, found once after parsing: none of them
+    // changes while scripts do not run.
+    private static void Scan(Load load)
+    {
+        if (load.Document.DocumentElement is not { } root)
+            return;
+        foreach (HtmlElement element in root.DescendantElements().Prepend(root))
+        {
+            HtmlSourcePosition location = element.SourcePosition;
+            foreach (HtmlAttribute attribute in element.Attributes)
+                if (attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) && attribute.Name.Length > 2)
+                    load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.HandlerNotRun);
+            string name = element.LocalName;
+            if (name == "script")
+            {
+                ScanScript(load, element, location);
+            }
+            else if (
+                ReportClassification.UnsupportedElements.Contains(name) && (name != "audio" || element.HasAttribute("controls"))
+            )
+            {
+                load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.UnsupportedElement(name));
+            }
+        }
+    }
+
+    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location)
+    {
+        string type = (script.GetAttributeValue("type") ?? "").Trim();
+        if (!ReportClassification.ScriptTypes.Contains(type))
+            return;
+        if (script.GetAttributeValue("src") is { } src)
+        {
+            WebReference resolved = WebReference.Resolve(src, load.BaseDirectory);
+            if (!resolved.IsLoadable)
+            {
+                (PageIssueKind kind, string message) = ReportClassification.Unloaded("script", src, resolved, null);
+                load.Add(location, PageIssueSeverity.NotShown, kind, message);
+                return;
+            }
+        }
+        string notRun = type.Equals("module", StringComparison.OrdinalIgnoreCase)
+            ? ReportClassification.ModuleNotRun
+            : ReportClassification.ScriptNotRun;
+        load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, notRun);
+    }
+
+    private PageReport BuildReport(Load page)
+    {
+        var log = new ReportLog();
+        foreach (string message in ReportClassification.Of(page.Document.LimitsHit))
+            log.Add(PageIssueSeverity.NotShown, PageIssueKind.Limit, message, page.FileName);
+        // What the document's elements refer to comes first, in document order: links, scripts, elements.
+        var located = new List<Located>(page.Items);
+        foreach ((HtmlSourcePosition at, PageIssueKind kind, string message) in page.Images.Issues())
+            located.Add(new Located(at, PageIssueSeverity.NotShown, kind, message, 1));
+        var styles = new List<(CssIssue Issue, PageIssueKind Kind, string Message)>();
+        foreach (CssIssue issue in page.Styles.Issues)
+        {
+            if (issue.Kind == CssIssueKind.SheetNotLoaded && page.FailedSheet(issue.Subject) is { } failed)
+            {
+                (PageIssueKind kind, string message) = ReportClassification.Unloaded(
+                    "stylesheet",
+                    issue.Subject,
+                    failed.Reference,
+                    failed.Reason
+                );
+                CssIssueLocation at = issue.FirstLocation;
+                if (at.Source is null && at.Line > 0)
+                {
+                    located.Add(
+                        new Located(
+                            new HtmlSourcePosition(at.Line, at.Column),
+                            PageIssueSeverity.NotShown,
+                            kind,
+                            message,
+                            issue.Count
+                        )
+                    );
+                    continue;
+                }
+                styles.Add((issue, kind, message));
+                continue;
+            }
+            (PageIssueKind cssKind, string cssMessage) = ReportClassification.Of(issue.Kind, issue.Subject);
+            styles.Add((issue, cssKind, cssMessage));
+        }
+        foreach (Located item in located.OrderBy(item => item.At.Line).ThenBy(item => item.At.Column))
+            log.Add(item.Severity, item.Kind, item.Message, page.LocationOf(item.At), item.Count);
+        foreach ((CssIssue issue, PageIssueKind kind, string message) in styles)
+        {
+            PageIssueSeverity severity =
+                issue.Kind == CssIssueKind.SheetNotLoaded
+                    ? PageIssueSeverity.NotShown
+                    : ReportClassification.SeverityOf(issue.Severity);
+            log.Add(severity, kind, message, page.LocationOf(issue.FirstLocation), issue.Count);
+        }
+        foreach (CssFontFace face in page.Styles.Rules.FontFaces)
+            AddFontFace(page, face, log);
+        if (_layout is not null)
+        {
+            foreach (LayoutIssue issue in _layout.Issues)
+            {
+                (PageIssueKind kind, string message) = ReportClassification.Of(issue.Kind, issue.Subject);
+                log.Add(PageIssueSeverity.NotShown, kind, message, page.FileName, issue.Count);
+            }
+        }
+        if (_layoutStopped is { } spent)
+            log.Add(
+                PageIssueSeverity.NotShown,
+                PageIssueKind.Limit,
+                $"Layout took {(int)spent.TotalMilliseconds} ms, past the {(int)_options.Limits.LayoutTimeout.TotalMilliseconds} ms limit: the page stopped updating.",
+                page.FileName
+            );
+        return new PageReport(log.Items);
+    }
+
+    // A font face's files are not loaded: a network one is blocked, a local one is not supported yet; either way the
+    // text falls back to the measurer's fonts.
+    private static void AddFontFace(Load page, CssFontFace face, ReportLog log)
+    {
+        foreach ((string name, CssValue value) in face.Descriptors)
+        {
+            if (name != "src")
+                continue;
+            string baseDirectory = page.BaseOf(face.Source);
+            string? location = face.Source is null ? page.FileName : page.Shown(face.Source);
+            foreach (CssUrl url in Urls(value))
+            {
+                WebReference resolved = WebReference.Resolve(url.Address, baseDirectory);
+                if (resolved.Kind == WebReferenceKind.Data)
+                    continue;
+                (PageIssueKind kind, string message) = resolved.IsLoadable
+                    ? (
+                        PageIssueKind.Css,
+                        $"Font file {WebReference.Shown(url.Address)} not loaded: font files are not supported yet."
+                    )
+                    : ReportClassification.Unloaded("font", url.Address, resolved, null);
+                log.Add(PageIssueSeverity.NotShown, kind, message, location);
+            }
+        }
+    }
+
+    private static IEnumerable<CssUrl> Urls(CssValue value)
+    {
+        if (value is CssUrl url)
+            yield return url;
+        else if (value is CssValueList list)
+            foreach (CssValue item in list.Items)
+            foreach (CssUrl inner in Urls(item))
+                yield return inner;
+    }
+
+    // A style sheet's text: UTF-8 unless a byte order mark says UTF-16 (@charset is not read).
+    private static string DecodeText(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes is [0xFE, 0xFF, ..])
+            return Encoding.BigEndianUnicode.GetString(bytes[2..]);
+        if (bytes is [0xFF, 0xFE, ..])
+            return Encoding.Unicode.GetString(bytes[2..]);
+        if (bytes is [0xEF, 0xBB, 0xBF, ..])
+            bytes = bytes[3..];
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private readonly record struct Located(
+        HtmlSourcePosition At,
+        PageIssueSeverity Severity,
+        PageIssueKind Kind,
+        string Message,
+        int Count
+    );
+
+    private readonly record struct SheetKey(string Href, string? Source);
+
+    private sealed record SheetResult(CssLoadedSheet? Sheet, WebReference Reference, string? Reason);
+
+    // One load: its document and styles while its sheets arrive, then the page's current one.
+    private sealed class Load(string baseDirectory, string? fileName, CancellationTokenSource cancellation)
+    {
+        private readonly TaskCompletionSource<WebLoadResult> _completion = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        private readonly List<SheetKey> _missing = [];
+
+        internal string BaseDirectory { get; } = baseDirectory;
+
+        internal string? FileName { get; } = fileName;
+
+        internal CancellationToken Token { get; } = cancellation.Token;
+
+        internal Task<WebLoadResult> Task => _completion.Task;
+
+        internal HtmlDocument Document { get; set; } = null!;
+
+        internal StyleEngine Styles { get; set; } = null!;
+
+        internal WebImageStore Images { get; set; } = null!;
+
+        internal bool SheetsRead { get; set; }
+
+        internal bool HeadersRead { get; set; }
+
+        internal Dictionary<SheetKey, SheetResult> Sheets { get; } = [];
+
+        // What the scan found, with each element's position in the document.
+        internal List<Located> Items { get; } = [];
+
+        // The style engine asks for a linked (source null) or imported sheet while it builds its rules.
+        internal CssLoadedSheet? LoadSheet(string href, string? source)
+        {
+            var key = new SheetKey(href, source);
+            if (Sheets.TryGetValue(key, out SheetResult? known))
+                return known.Sheet;
+            WebReference resolved = Resolve(key);
+            if (!resolved.IsLoadable)
+            {
+                Sheets[key] = new SheetResult(null, resolved, null);
+                return null;
+            }
+            if (!_missing.Contains(key))
+                _missing.Add(key);
+            return null;
+        }
+
+        internal WebReference Resolve(SheetKey key) => WebReference.Resolve(key.Href, BaseOf(key.Source));
+
+        internal List<SheetKey> TakeMissing()
+        {
+            List<SheetKey> missing = [.. _missing.Where(key => !Sheets.ContainsKey(key))];
+            _missing.Clear();
+            return missing;
+        }
+
+        internal SheetResult? FailedSheet(string href) =>
+            Sheets.Where(pair => pair.Key.Href == href && pair.Value.Sheet is null).Select(pair => pair.Value).FirstOrDefault();
+
+        // Relative references in a sheet read from a file start from its folder; any other from the page's.
+        internal string BaseOf(string? source) =>
+            source is not null && Path.IsPathFullyQualified(source)
+                ? Path.GetDirectoryName(source) ?? BaseDirectory
+                : BaseDirectory;
+
+        internal string? LocationOf(HtmlSourcePosition at) => at.IsKnown ? At(FileName, at.Line, at.Column) : FileName;
+
+        internal void Add(HtmlSourcePosition at, PageIssueSeverity severity, PageIssueKind kind, string message) =>
+            Items.Add(new Located(at, severity, kind, message, 1));
+
+        internal string? LocationOf(CssIssueLocation at)
+        {
+            string? file = at.Source is null ? FileName : Shown(at.Source);
+            return at.Line > 0 ? At(file, at.Line, at.Column) : file;
+        }
+
+        private static string At(string? file, int line, int column) =>
+            file is null ? $"{line}:{column}" : $"{file}:{line}:{column}";
+
+        // A sheet's location as the report shows it: relative to the page's folder when inside it.
+        internal string Shown(string source)
+        {
+            if (!Path.IsPathFullyQualified(source))
+                return WebReference.Shown(source);
+            string relative = Path.GetRelativePath(BaseDirectory, source);
+            return relative.StartsWith("..", StringComparison.Ordinal) ? source : relative;
+        }
+
+        // A failed load has nothing left to cancel; a loaded one keeps its token for its image decodes until Close.
+        internal void Finish(WebLoadResult result)
+        {
+            if (_completion.TrySetResult(result) && !result.IsLoaded)
+                cancellation.Dispose();
+        }
+
+        internal void Fail(Exception exception) => _completion.TrySetException(exception);
+
+        internal void Cancel()
+        {
+            if (_completion.Task.IsCompleted)
+                return;
+            if (!cancellation.IsCancellationRequested)
+                cancellation.Cancel();
+            _completion.TrySetCanceled();
+            Images?.Close();
+            Styles?.Dispose();
+        }
+
+        // The load's image decodes outlive its completion: they stop when it is replaced or the page disposed.
+        internal void Close()
+        {
+            if (!cancellation.IsCancellationRequested)
+                cancellation.Cancel();
+            cancellation.Dispose();
+            Images.Close();
+            Styles.Dispose();
+        }
+    }
+
+    // Items deduplicated by kind and message, in the order first seen, with the first location.
+    private sealed class ReportLog
+    {
+        private readonly Dictionary<(PageIssueKind, string), int> _index = [];
+        private readonly List<PageReportItem> _items = [];
+
+        internal IReadOnlyList<PageReportItem> Items => _items;
+
+        internal void Add(PageIssueSeverity severity, PageIssueKind kind, string message, string? location, int count = 1)
+        {
+            if (_index.TryGetValue((kind, message), out int at))
+            {
+                _items[at] = _items[at] with { Count = _items[at].Count + count };
+                return;
+            }
+            _index[(kind, message)] = _items.Count;
+            _items.Add(new PageReportItem(severity, kind, message, location, count));
+        }
+    }
+}
+
+/// <summary>How a load ended: loaded, or why the page file could not be opened.</summary>
+/// <param name="Failure">Why the file was not loaded, or <see cref="ResourceFailure.None"/>.</param>
+/// <param name="Reason">A sentence for the viewer, such as "The file does not exist."; null when loaded.</param>
+public sealed record WebLoadResult(ResourceFailure Failure, string? Reason)
+{
+    /// <summary>The result of a load that succeeded.</summary>
+    public static WebLoadResult Loaded { get; } = new(ResourceFailure.None, null);
+
+    /// <summary>Gets whether the page was loaded.</summary>
+    public bool IsLoaded => Failure == ResourceFailure.None;
+
+    internal static WebLoadResult Failed(ResourceFailure failure, string reason) => new(failure, reason);
+}

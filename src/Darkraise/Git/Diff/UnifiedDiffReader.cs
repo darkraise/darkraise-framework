@@ -9,13 +9,18 @@ namespace Darkraise.Git.Diff;
 // Reads git's patch output as it arrives, in pieces of any size. A section keeps only its own hunk text and lets it go
 // once the section passes MaxLines or MaxBytes, so memory stays near the limits whatever the patch's size. With
 // stopAtLimit the whole output counts as one file (a single-file read, whose type change comes as two sections):
-// Write returns false once the output passes the limits, and the caller stops git.
+// Write returns false once the output passes the limits, and the caller stops git. With a page tally Write returns false
+// once the page is full, and Complete returns the files the page keeps.
 internal sealed class UnifiedDiffReader
 {
     private readonly DiffOptions _options;
     private readonly bool _stopAtLimit;
     private readonly int _fallbackCodePage;
+    private readonly DiffPageTally? _tally;
     private readonly List<(FileDiff Diff, int Lines, long Bytes)> _files = [];
+
+    // Page mode: a finished deletion whose add half is the section being read, so the two are kept or dropped together.
+    private (FileDiff Diff, int Lines, long Bytes)? _deleteHalf;
     private readonly ArrayBufferWriter<byte> _line = new();
     private long _lineLength;
     private FileSection? _file;
@@ -31,7 +36,16 @@ internal sealed class UnifiedDiffReader
         _fallbackCodePage = fallbackCodePage;
     }
 
+    internal UnifiedDiffReader(DiffOptions options, DiffPageTally tally, int fallbackCodePage)
+        : this(options, stopAtLimit: false, fallbackCodePage)
+    {
+        ArgumentNullException.ThrowIfNull(tally);
+        _tally = tally;
+    }
+
     internal bool IsStopped { get; private set; }
+
+    internal bool PageStopped => _tally is not null && IsStopped;
 
     internal long KeptBytesForTest => _line.WrittenCount + (long)(_file?.KeptBytes ?? 0);
 
@@ -39,6 +53,23 @@ internal sealed class UnifiedDiffReader
     {
         if (IsStopped)
             return false;
+        if (_tally is not null)
+        {
+            ReadPage(_tally, chunk);
+            return !IsStopped;
+        }
+
+        Read(chunk);
+        if (_stopAtLimit && _file is not null && IsOverLimit(_file))
+        {
+            IsStopped = true;
+            _file.Truncate();
+        }
+        return !IsStopped;
+    }
+
+    private void Read(ReadOnlySpan<byte> chunk)
+    {
         while (!chunk.IsEmpty)
         {
             var newline = chunk.IndexOf((byte)'\n');
@@ -53,23 +84,87 @@ internal sealed class UnifiedDiffReader
             _lineLength = 0;
             chunk = chunk[(newline + 1)..];
         }
-
-        if (_stopAtLimit && _file is not null && IsOverLimit(_file))
-        {
-            IsStopped = true;
-            _file.Truncate();
-        }
-        return !IsStopped;
     }
+
+    // Reads at most one line at a time, and ends a piece at the byte that passes the scan limit, so where the page stops
+    // does not follow the size of the chunks git's output came in.
+    private void ReadPage(DiffPageTally tally, ReadOnlySpan<byte> chunk)
+    {
+        while (!chunk.IsEmpty && !IsStopped)
+        {
+            var newline = chunk.IndexOf((byte)'\n');
+            var length = newline < 0 ? chunk.Length : newline + 1;
+            var beforeLimit = tally.ScanLimit - tally.ScannedBytes;
+            if (beforeLimit >= 0 && beforeLimit < length)
+                length = (int)beforeLimit + 1;
+            tally.ScannedBytes += length;
+            Read(chunk[..length]);
+            StopFullPage(tally);
+            chunk = chunk[length..];
+        }
+        tally.ScannedBytes += chunk.Length;
+    }
+
+    private void StopFullPage(DiffPageTally tally)
+    {
+        if (_file is null)
+            return;
+
+        if (tally.FilesKept > 0)
+        {
+            // Only a body line surely belongs to this section; another may be the next one's header.
+            var partial = _hunk is not null && _line.WrittenCount > 0 && _hunk.Accepts(_line.WrittenSpan[0]) ? _lineLength : 0;
+            var lines = (_deleteHalf?.Lines ?? 0) + (long)_file.LineCount;
+            var bytes = (_deleteHalf?.Bytes ?? 0) + _file.Bytes + partial;
+            if (
+                !IsTruncated(_file.IsTruncated || _deleteHalf is { Diff.IsTruncated: true }, lines, bytes)
+                && !tally.HasRoomFor(lines, bytes)
+            )
+            {
+                StopPage();
+                return;
+            }
+        }
+
+        if (tally.ScannedBytes <= tally.ScanLimit)
+            return;
+        // A deletion may be half of a type change until the next section shows it is not. A type change is kept only when
+        // the page would otherwise be empty.
+        var settled = _file.IsTruncated && !_file.IsDeletion;
+        if (tally.FilesKept == 0 && !settled)
+            return;
+        if (settled && (_deleteHalf is null || tally.FilesKept == 0))
+            FinishFile();
+        StopPage();
+    }
+
+    private void StopPage()
+    {
+        IsStopped = true;
+        _file = null;
+        _hunk = null;
+        _deleteHalf = null;
+    }
+
+    // The limits for one file hold for a type change's two halves together, as MergeTypeChanges applies them.
+    private bool IsTruncated(bool truncated, long lines, long bytes) =>
+        truncated || lines > _options.MaxLines || bytes > _options.MaxBytes;
 
     internal IReadOnlyList<FileDiff> Complete()
     {
         // The last line had no newline; a stopped read drops it with the rest of its truncated section.
         if (!IsStopped && _lineLength > 0)
+        {
             ReadLine(_line.WrittenSpan, _lineLength);
+            _line.ResetWrittenCount();
+            _lineLength = 0;
+            if (_tally is not null)
+                StopFullPage(_tally);
+        }
         _line.ResetWrittenCount();
         _lineLength = 0;
         FinishFile();
+        KeepDeleteHalf();
         return MergeTypeChanges(_files, _options);
     }
 
@@ -105,6 +200,8 @@ internal sealed class UnifiedDiffReader
         {
             FinishFile();
             _file = new FileSection(line["diff --git "u8.Length..]);
+            if (_deleteHalf is { } half && half.Diff.OldPath != _file.HeaderNewPath)
+                KeepDeleteHalf();
             _file.Bytes += length;
             _file.CheckLimits(_options);
             return;
@@ -131,11 +228,51 @@ internal sealed class UnifiedDiffReader
     {
         if (_file is null)
             return;
-        _files.Add((_file.Build(_fallbackCodePage), _file.LineCount, _file.Bytes));
+        var finished = (Diff: _file.Build(_fallbackCodePage), Lines: _file.LineCount, _file.Bytes);
         _finishedLines += _file.LineCount;
         _finishedBytes += _file.Bytes;
         _file = null;
         _hunk = null;
+
+        if (_tally is null)
+            _files.Add(finished);
+        else if (_deleteHalf is { } half)
+        {
+            _deleteHalf = null;
+            Keep(
+                _tally,
+                half.Diff.IsTruncated || finished.Diff.IsTruncated,
+                half.Lines + finished.Lines,
+                half.Bytes + finished.Bytes
+            );
+            _files.Add(half);
+            _files.Add(finished);
+        }
+        else if (finished.Diff.Kind == ChangeKind.Deleted)
+            _deleteHalf = finished;
+        else
+        {
+            Keep(_tally, finished.Diff.IsTruncated, finished.Lines, finished.Bytes);
+            _files.Add(finished);
+        }
+    }
+
+    // The section after the deletion is not its add half, or there is none: the deletion is a file of its own.
+    private void KeepDeleteHalf()
+    {
+        if (_tally is null || _deleteHalf is not { } half)
+            return;
+        _deleteHalf = null;
+        Keep(_tally, half.Diff.IsTruncated, half.Lines, half.Bytes);
+        _files.Add(half);
+    }
+
+    private void Keep(DiffPageTally tally, bool truncated, long lines, long bytes)
+    {
+        if (IsTruncated(truncated, lines, bytes))
+            tally.Keep(0, 0);
+        else
+            tally.Keep(lines, bytes);
     }
 
     // git shows a type change (file to symlink, file to submodule) as a deletion followed by an addition.
@@ -328,6 +465,10 @@ internal sealed class UnifiedDiffReader
         private string? _plusPath;
         private ArrayBufferWriter<byte>? _text = new();
         private bool _isUtf8 = true;
+
+        public string? HeaderNewPath => _headerNames.New;
+
+        public bool IsDeletion => _kind == ChangeKind.Deleted;
 
         public List<HunkSection> Hunks { get; } = [];
 

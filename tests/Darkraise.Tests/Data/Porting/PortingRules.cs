@@ -17,16 +17,81 @@ internal static partial class PortingRules
     private const string Annotations = "System.ComponentModel.DataAnnotations.";
 
     // Rule 3 accepts the driver namespaces too (the guide maps Npgsql's options and exceptions there); rule 4 requires
-    // rows only for the first three, since the driver maps to ADO.NET, which the inventory does not hold.
+    // rows only for the first four, since the driver maps to ADO.NET, which the inventory does not hold.
     private static readonly string[] NamedNamespaces =
     [
         "Darkraise.Data",
         "Darkraise.Data.ChangeTracking",
         "Darkraise.Data.Metadata.Builders",
+        "Darkraise.Data.Query",
         "Darkraise.Data.Drivers",
         "Darkraise.Data.Drivers.Postgres",
     ];
-    private static readonly string[] RequiredNamespaces = NamedNamespaces[..3];
+    private static readonly string[] RequiredNamespaces = NamedNamespaces[..4];
+
+    // The MySQL differences the guide's ### MySQL part of ## Behaviour that differs names, each by its bold lead (spec
+    // docs/dforge/specs/2026-12-10-data-mysql-provider-design.md §3.14).
+    public static readonly string[] MySqlDifferences =
+    [
+        "Collation.",
+        "Connection collation.",
+        "`DateTime` is UTC.",
+        "Raw `TIMESTAMP` reads.",
+        "`DateTimeOffset` and fractional seconds.",
+        "`TimeSpan` range.",
+        "The row-version counter.",
+        "Identity columns.",
+        "`Guid` keys.",
+        "A schema is a database.",
+        "DDL is not transactional.",
+        "`DROP DATABASE` and other sessions.",
+        "`REPEATABLE READ` and the stale reload.",
+        "Strict `sql_mode`.",
+        "`varchar(255)` in keys.",
+        "The 3,072-byte key limit.",
+        "Long strings and byte arrays.",
+        "Sorting `TEXT`.",
+        "`Max Auto Prepare`.",
+        "Bulk setter order.",
+        "Subqueries on the target.",
+        "65,535 placeholders.",
+        "Division by zero.",
+        "`char(n)` padding.",
+        "`Trim()`.",
+    ];
+
+    // The differences the ### SQL Server part names, likewise.
+    public static readonly string[] SqlServerDifferences =
+    [
+        "Collations named in the model.",
+        "String equality.",
+        "`varchar` code pages.",
+        "`DateTime` is UTC.",
+        "`DateTimeOffset` keeps its offset.",
+        "`TimeSpan` is a time of day.",
+        "`decimal(38,18)`.",
+        "`Guid` order.",
+        "Column types without a reader.",
+        "Row versions.",
+        "Explicit identity values.",
+        "Identity keys in bulk updates.",
+        "Triggers.",
+        "Triggers and `NOCOUNT`.",
+        "Lost transactions.",
+        "Two cascade paths.",
+        "Unique indexes and NULL.",
+        "Keys of 450 characters.",
+        "Long lists.",
+        "Lists in raw SQL.",
+        "NULL in raw SQL.",
+        "Composing on raw SQL.",
+        "Several statements in one text.",
+        "`CREATE DATABASE` in a raw script.",
+        "`ManageDatabase` and `READ_COMMITTED_SNAPSHOT`.",
+        "Dropping a database in use.",
+        "`Snapshot` isolation.",
+        "`DayOfWeek`.",
+    ];
 
     // Rules 1 to 4; requireEveryDarkraiseMember false skips rule 4, for fixtures that do not name every member.
     public static IReadOnlyList<string> Check(

@@ -7,17 +7,23 @@ namespace Darkraise.Net.ProxyProviders;
 /// </summary>
 public abstract class HttpProxyProviderBase : IProxyProvider
 {
+    internal const long MaxFetchBytes = 16 * 1024 * 1024;
+
     private static readonly HttpClient _sharedClient;
 
     static HttpProxyProviderBase()
     {
-        var handler = new HttpClientHandler
+        var handler = new SocketsHttpHandler
         {
             UseProxy = false, // Don't use proxy for fetching proxy lists
+            PooledConnectionLifetime = NetConstants.DefaultPooledConnectionLifetime,
         };
+        SharedHandler = handler;
         _sharedClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         _sharedClient.DefaultRequestHeaders.Add("User-Agent", NetConstants.BrowserUserAgent);
     }
+
+    internal static SocketsHttpHandler SharedHandler { get; }
 
     /// <inheritdoc />
     public abstract string Name { get; }
@@ -31,17 +37,40 @@ public abstract class HttpProxyProviderBase : IProxyProvider
     protected static HttpClient Client => _sharedClient;
 
     /// <summary>
-    /// Fetches string content from a URL.
+    /// Fetches string content from a URL with the shared client. Returns null when the request fails, the server
+    /// answers with a status outside 200 to 299, the body is over 16 MiB, or the client's timeout runs out before
+    /// the whole body is read. A cancellation of
+    /// <paramref name="cancellationToken"/> and any other failure are thrown.
     /// </summary>
-    protected static async Task<string?> FetchStringAsync(string url, CancellationToken cancellationToken)
+    /// <param name="url">The URL to fetch.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    protected static Task<string?> FetchStringAsync(string url, CancellationToken cancellationToken) =>
+        FetchStringAsync(Client, url, cancellationToken);
+
+    /// <summary>
+    /// Fetches string content from a URL with <paramref name="client"/> and disposes the response. Returns null
+    /// for an <see cref="HttpRequestException"/> (a status outside 200 to 299 and a body over
+    /// <see cref="MaxFetchBytes"/> included) and when the client's timeout runs out before the whole body is read.
+    /// A cancellation of <paramref name="cancellationToken"/> and any other failure are thrown.
+    /// </summary>
+    internal static async Task<string?> FetchStringAsync(HttpClient client, string url, CancellationToken cancellationToken)
     {
+        // ResponseHeadersRead takes the body out of HttpClient.Timeout, so the linked source bounds the whole fetch.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (client.Timeout != Timeout.InfiniteTimeSpan)
+            linked.CancelAfter(client.Timeout);
         try
         {
-            var response = await Client.GetAsync(url, cancellationToken);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             response.EnsureSuccessStatusCode();
-            return await response.Content.ReadAsStringAsync(cancellationToken);
+            await response.Content.LoadIntoBufferAsync(MaxFetchBytes, linked.Token);
+            return await response.Content.ReadAsStringAsync(linked.Token);
         }
-        catch
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return null;
         }

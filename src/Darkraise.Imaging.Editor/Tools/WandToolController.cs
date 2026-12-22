@@ -66,6 +66,9 @@ public sealed class WandToolController(
         LastOperation = ApplyAsync(selection, e.Document, spec);
     }
 
+    /// <summary>A click nobody finished selects nothing.</summary>
+    public void PointerInterrupted(in CanvasPointerEvent e) { }
+
     public string HintFor(KeyModifiers modifiers) => ToolHints.Selection("Click", modes.Mode, modifiers);
 
     public bool HandleKey(in KeyChord chord) => false;

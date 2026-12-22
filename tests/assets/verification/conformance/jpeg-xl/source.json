@@ -1,0 +1,72 @@
+{
+  "set": "commit",
+  "generator": "tools/conformance/jxl_generate.py",
+  "suite": {
+    "repository": "https://github.com/libjxl/conformance",
+    "commit": "b1d0f990b03e57bf6d137c365cd5dc8b470b9191",
+    "list": "testcases/main_level10.txt",
+    "licence": "BSD-3-Clause",
+    "objects": "https://storage.googleapis.com/storage/v1/b/jxl-conformance/o/objects%2F<sha256>?alt=media"
+  },
+  "areas": [
+    "modular-core",
+    "modular",
+    "vardct",
+    "filters",
+    "colour",
+    "features",
+    "animation",
+    "jbrd"
+  ],
+  "limits": {
+    "lossless": {
+      "rms_error": 0.0,
+      "peak_error": 0.0
+    },
+    "vardct": {
+      "rms_error": 3.815e-06,
+      "peak_error": 3.815e-06,
+      "from": "alpha_premultiplied"
+    },
+    "jpeg": {
+      "rms_error": 1e-05,
+      "peak_error": 0.004,
+      "from": "bench_oriented_brg"
+    }
+  },
+  "limitsNote": "synthetic lossless cases must match exactly; a lossy one takes the tightest limit the suite states for its mode (the from case), written once and loosened only by the owner (D16)",
+  "areaLimits": {
+    "vardct": {
+      "rms_error": 3.815e-06,
+      "peak_error": 0.0001,
+      "from": "owner choice 2"
+    },
+    "filters": {
+      "rms_error": 3.815e-06,
+      "peak_error": 0.0001,
+      "from": "owner choice 2"
+    },
+    "colour": {
+      "rms_error": 3e-05,
+      "peak_error": 0.0013,
+      "from": "owner choice 4"
+    },
+    "features": {
+      "rms_error": 3.815e-06,
+      "peak_error": 0.0001,
+      "from": "owner choice 2"
+    }
+  },
+  "areaLimitsNote": "a VarDCT-mode row of an area the owner loosened takes its area's limit over its mode's: the peak, because djxl's AVX2 AdjustQuantBias divides through an approximate reciprocal and the port divides exactly, and the edge-preserving filter and the upsampling kernels amplify what that leaves; for colour the RMSE too, because the PQ, HLG and DCI curves amplify it near zero",
+  "tools": {
+    "version": "0.11.2",
+    "url": "https://github.com/libjxl/libjxl/releases/download/v0.11.2/jxl-linux-x86_64-static.zip",
+    "sha256": "f8f8c031881d4a76845d3b3482a4e0138bb017568dc76d33abd79d24856a4dec",
+    "pins": "tools/conformance/metadata_tools.json libjxl"
+  },
+  "byteCap": 26214400,
+  "bytes": 14536149,
+  "cases": 84,
+  "reference": "djxl 0.11.2 <input.jxl> reference_image.npy --icc_out=reference.icc --norender_spotcolors (--orig_icc_out=original.icc where the file embeds a profile), as the suite's conformance.py runs a decoder; metadata keys from djxl's --metadata_out and jxlinfo -v's bit depths; made on an x86-64 host with AVX2",
+  "jpeg": "tests/assets/verification/conformance/jpeg/cases (the jbrd-* sources)"
+}

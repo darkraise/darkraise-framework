@@ -51,6 +51,8 @@ public sealed partial class ScriptedReader : RowReader
 
     public override long RecordsAffected => recordsAffected;
 
+    public override long LastInsertId => result < results.Length ? results[result].LastInsertId : 0;
+
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
         CheckCancelled(cancellationToken);
@@ -203,7 +205,7 @@ public sealed partial class ScriptedReader : RowReader
     }
 
     // The outermost select list: items split at top-level commas, ending at the top-level FROM or the text's end; a
-    // column reference or an aliased item is named, any other expression is ?column?, as PostgreSQL names it.
+    // column reference (cast or not) or an aliased item is named, any other expression is ?column?, as PostgreSQL names it.
     private static string[] SelectNames(string text)
     {
         List<string> items = [];
@@ -248,7 +250,7 @@ public sealed partial class ScriptedReader : RowReader
         return match.Success ? match.Groups["name"].Value.Replace("\"\"", "\"", StringComparison.Ordinal) : "?column?";
     }
 
-    [GeneratedRegex("""^(?:"(?:[^"]|"")*"\.)?"(?<name>(?:[^"]|"")*)"$|^.* AS "(?<name>(?:[^"]|"")*)"$""")]
+    [GeneratedRegex("""^(?:"(?:[^"]|"")*"\.)?"(?<name>(?:[^"]|"")*)"(?:::[a-z]+)*$|^.* AS "(?<name>(?:[^"]|"")*)"$""")]
     private static partial Regex ColumnItem();
 
     private void CheckCancelled(CancellationToken cancellationToken)

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grid tracks: fixed, flexible, intrinsic, repeat, gaps, spanning items</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .g { display: grid; width: 600px; margin-bottom: 10px; background: #eee; border: 2px solid #333; padding: 4px; }
+  .g > * { background: #ccd; }
+  .long { font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="g" style="grid-template-columns: 100px 200px 50px"><div>A</div><div>B</div><div>C</div><div>D</div></div>
+  <div class="g" style="grid-template-columns: 1fr 2fr 100px"><div>One</div><div>Two</div><div>Fixed</div></div>
+  <div class="g" style="grid-template-columns: 25% 1fr; column-gap: 5%"><div>Quarter</div><div>Rest</div></div>
+  <div class="g" style="grid-template-columns: auto auto 1fr"><div>Auto</div><div>Auto two words</div><div>Flex</div></div>
+  <div class="g" style="grid-template-columns: auto auto"><div>Stretched</div><div>Auto tracks</div></div>
+  <div class="g" style="grid-template-columns: min-content max-content 1fr"><div>Min content words</div><div>Max content words</div><div>Rest of it</div></div>
+  <div class="g" style="grid-template-columns: fit-content(120px) fit-content(400px) 1fr"><div>Fit content capped at a width</div><div>Fits</div><div>Rest</div></div>
+  <div class="g" style="grid-template-columns: minmax(100px, 200px) minmax(50px, 1fr) minmax(0, 1fr)"><div>Minmax</div><div>To flex</div><div>Zero flex</div></div>
+  <div class="g" style="grid-template-columns: repeat(3, 1fr); gap: 10px"><div>A</div><div>B</div><div>C</div><div>D</div><div>E</div></div>
+  <div class="g" style="grid-template-columns: repeat(2, 80px 1fr); gap: 6px 12px"><div>a</div><div>b</div><div>c</div><div>d</div><div>e</div></div>
+  <div class="g" style="grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px"><div>Card</div><div>Card</div><div>Card</div><div>Card</div><div>Card</div></div>
+  <div class="g" style="grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px"><div>Card</div><div>Card</div></div>
+  <div class="g" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px"><div>Card</div><div>Card</div></div>
+  <div class="g" style="grid-template-columns: repeat(auto-fill, 100px) 1fr; gap: 4px"><div>a</div><div>b</div><div>c</div><div>Last</div></div>
+  <div class="g" style="grid-template-columns: 1fr 1fr"><div class="long">Averyveryverylongunbreakablewordthatgoesonandon</div><div>Short</div></div>
+  <div class="g" style="grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)"><div class="long">Averyveryverylongunbreakablewordthatgoesonandon</div><div>Short</div></div>
+  <div class="g" style="grid-template-columns: 200px 1fr"><div>Text that wraps over several lines in a narrow fixed column</div><div>Beside</div></div>
+  <div class="g" style="grid-template-columns: 100px 100px; grid-template-rows: 40px auto 30px"><div>r1</div><div>r1</div><div>r2</div><div>r2 more</div><div>r3</div><div>r3</div><div>implicit</div></div>
+  <div class="g" style="grid-template-columns: 1fr 1fr; grid-auto-rows: 24px 40px"><div>a</div><div>b</div><div>c</div><div>d</div><div>e</div><div>f</div></div>
+  <div class="g" style="grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(30px, auto)"><div>short</div><div>Text in the second column that wraps over lines</div><div>e</div></div>
+  <div class="g" style="height: 200px; grid-template-rows: 1fr 3fr; row-gap: 10%"><div>One part</div><div>Three parts</div></div>
+  <div class="g" style="height: 150px; grid-template-rows: auto auto"><div>Stretched row</div><div>Stretched row</div></div>
+  <div class="g" style="min-height: 160px; grid-template-rows: auto 1fr auto"><div>Header</div><div>Body</div><div>Footer</div></div>
+  <div class="g" style="min-height: 120px"><div>Auto rows</div><div>stretch</div></div>
+  <div class="g" style="grid-template-columns: auto auto auto"><div>Sp</div><div style="grid-column: span 2">Spanning two auto columns with words</div><div>x</div><div>y</div><div>z</div></div>
+  <div class="g" style="grid-template-columns: 100px auto 1fr"><div style="grid-column: span 2">Spans fixed and auto with a lot of text</div><div>flex</div></div>
+  <div class="g" style="grid-template-columns: 200px 1fr"><div>Nav</div><div class="g" style="width: auto; grid-template-columns: repeat(2, 1fr); gap: 4px"><div>n1</div><div>n2</div><div>n3</div></div></div>
+  <span class="g" style="display: inline-grid; width: auto; grid-template-columns: auto 1fr; gap: 4px"><span>Label</span><span>Value text</span></span> after an inline grid
+  <div style="display: inline-grid; grid-template-columns: repeat(auto-fill, 50px); max-width: 200px; background: #eee"><div>a</div><div>b</div><div>c</div><div>d</div><div>e</div></div>
+</body>
+</html>

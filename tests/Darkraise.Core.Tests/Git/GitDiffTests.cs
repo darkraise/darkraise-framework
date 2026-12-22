@@ -409,5 +409,249 @@ public sealed class GitDiffTests : IDisposable
         Assert.True(run.StandardOutputBytesRead < 1_000_000, $"read {run.StandardOutputBytesRead} bytes");
     }
 
+    private async Task<byte[]> GitBytesAsync(RepositoryLayout layout, params string[] arguments)
+    {
+        var result = await _environment.Runner.RunAsync(new GitInvocation(layout.CommandDirectory, arguments));
+        Assert.True(result.Success, result.StandardError);
+        return result.StandardOutput;
+    }
+
+    private static string Numbered(string name, int count) =>
+        string.Concat(Enumerable.Range(0, count).Select(line => $"{name} line {line}\n"));
+
+    [Fact]
+    public async Task A_commit_file_patch_is_git_output()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await WriteAsync(repository, "a file.txt", Encoding.UTF8.GetBytes(Numbered("a", 50)));
+        await WriteAsync(repository, "old.txt", Encoding.UTF8.GetBytes(Numbered("moved", 50)));
+        await WriteAsync(repository, "huge.txt", "x\n"u8.ToArray());
+        await _environment.GitAsync(repository, "add", "-A");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "base");
+        await WriteAsync(
+            repository,
+            "a file.txt",
+            Encoding.UTF8.GetBytes(Numbered("a", 50).Replace("a line 20\n", "changed\r\n"))
+        );
+        await _environment.GitAsync(repository, "mv", "old.txt", "new.txt");
+        await WriteAsync(repository, "new.txt", Encoding.UTF8.GetBytes(Numbered("moved", 51)));
+        var huge = new byte[6 * 1024 * 1024];
+        for (var i = 0; i < huge.Length; i++)
+            huge[i] = i % 100 == 99 ? (byte)'\n' : (byte)(128 + i % 64);
+        await WriteAsync(repository, "huge.txt", huge);
+        await _environment.GitAsync(repository, "add", "-A");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "change");
+        var (layout, commit) = await CommitAsync(repository);
+        var changes = (await GitCommitDetails.ReadAsync(_environment.Runner, layout, commit)).Changes;
+
+        foreach (var (path, oldPath) in new[] { ("a file.txt", null), ("new.txt", "old.txt"), ("huge.txt", (string?)null) })
+        {
+            var change = Assert.Single(changes, item => item.Path == path);
+            Assert.Equal(oldPath, change.OldPath);
+            string[] pathspec = oldPath is null ? [$":(literal){path}"] : [$":(literal){oldPath}", $":(literal){path}"];
+            var expected = await GitBytesAsync(
+                layout,
+                ["diff-tree", "-r", "-p", "-M", "--no-color", "-U3", commit.Parents[0], commit.Sha, "--", .. pathspec]
+            );
+            using var destination = new MemoryStream();
+
+            await GitDiff.WriteCommitFilePatchAsync(_environment.Runner, layout, commit, change, Defaults, destination);
+
+            Assert.NotEmpty(expected);
+            Assert.True(expected.AsSpan().SequenceEqual(destination.ToArray()), path);
+        }
+        Assert.True(huge.Length > Defaults.MaxBytes);
+    }
+
+    [Fact]
+    public async Task A_work_tree_patch_is_git_output()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        foreach (var name in new[] { "unstaged.txt", "staged.txt", "old.txt", "clean.txt", "touched.txt" })
+            await WriteAsync(repository, name, Encoding.UTF8.GetBytes(Numbered(name, 50)));
+        await _environment.GitAsync(repository, "add", "-A");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "base");
+        await WriteAsync(repository, "staged.txt", "staged\n"u8.ToArray());
+        await _environment.GitAsync(repository, "mv", "old.txt", "new.txt");
+        await _environment.GitAsync(repository, "add", "-A");
+        await WriteAsync(repository, "unstaged.txt", "unstaged\n"u8.ToArray());
+        File.SetLastWriteTimeUtc(Path.Combine(repository, "touched.txt"), DateTime.UtcNow.AddDays(-1));
+        var (layout, commit) = await CommitAsync(repository);
+        string[] staged =
+        [
+            "diff-index",
+            "--cached",
+            "--ita-invisible-in-index",
+            "-M",
+            "-p",
+            "--no-color",
+            "-U3",
+            commit.Sha,
+            "--",
+        ];
+
+        async Task AssertPatchAsync(string path, bool isStaged, params string[] command)
+        {
+            var expected = await GitBytesAsync(layout, command);
+            using var destination = new MemoryStream();
+            Assert.True(
+                await GitDiff.WriteWorkTreePatchAsync(_environment.Runner, layout, path, isStaged, Defaults, destination)
+            );
+            Assert.NotEmpty(expected);
+            Assert.Equal(expected, destination.ToArray());
+        }
+
+        await AssertPatchAsync("unstaged.txt", false, "diff-files", "-p", "--no-color", "-U3", "--", "unstaged.txt");
+        await AssertPatchAsync("staged.txt", true, [.. staged, "staged.txt"]);
+        await AssertPatchAsync("new.txt", true, [.. staged, "old.txt", "new.txt"]);
+
+        // touched.txt is listed by diff-files, whose stat data is stale, but its content has no change.
+        foreach (var (path, isStaged) in new[] { ("clean.txt", false), ("clean.txt", true), ("touched.txt", false) })
+        {
+            using var destination = new MemoryStream();
+            Assert.False(
+                await GitDiff.WriteWorkTreePatchAsync(_environment.Runner, layout, path, isStaged, Defaults, destination)
+            );
+            Assert.Equal(0, destination.Length);
+        }
+    }
+
+    // ReadWorkTreeAsync returns a hunk-less entry for a change that is only whitespace when whitespace is ignored, so the
+    // patch writer says there is a change though git prints nothing.
+    [Fact]
+    public async Task A_whitespace_only_change_has_an_empty_patch_when_whitespace_is_ignored()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "staged.txt", "a b\n", "first");
+        await _environment.CommitFileAsync(repository, "unstaged.txt", "a b\n", "second");
+        await File.WriteAllTextAsync(Path.Combine(repository, "staged.txt"), "a  b\n");
+        await _environment.GitAsync(repository, "add", "staged.txt");
+        await File.WriteAllTextAsync(Path.Combine(repository, "unstaged.txt"), "a\tb\n");
+        var (layout, _) = await CommitAsync(repository);
+        var ignore = new DiffOptions { IgnoreWhitespace = true };
+
+        foreach (var (path, isStaged) in new[] { ("staged.txt", true), ("unstaged.txt", false) })
+        {
+            using var destination = new MemoryStream();
+            Assert.True(
+                await GitDiff.WriteWorkTreePatchAsync(_environment.Runner, layout, path, isStaged, ignore, destination),
+                path
+            );
+            Assert.Equal(0, destination.Length);
+        }
+    }
+
+    [Fact]
+    public async Task A_conflicted_path_writes_no_work_tree_patch()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "base\n", "base");
+        await _environment.GitAsync(repository, "checkout", "-q", "-b", "side");
+        await _environment.CommitFileAsync(repository, "a.txt", "side\n", "side");
+        await _environment.GitAsync(repository, "checkout", "-q", "-");
+        await _environment.CommitFileAsync(repository, "a.txt", "main\n", "main");
+        var merge = await _environment.Runner.RunAsync(new GitInvocation(repository, ["merge", "side"]) { IsRead = false });
+        Assert.Equal(1, merge.ExitCode);
+        var (layout, _) = await CommitAsync(repository);
+
+        foreach (var isStaged in new[] { false, true })
+        {
+            using var destination = new MemoryStream();
+            Assert.False(
+                await GitDiff.WriteWorkTreePatchAsync(_environment.Runner, layout, "a.txt", isStaged, Defaults, destination)
+            );
+            Assert.Equal(0, destination.Length);
+        }
+    }
+
+    private sealed class CancelOnWriteStream(CancellationTokenSource cancellation) : MemoryStream
+    {
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            base.Write(buffer);
+            cancellation.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task A_cancelled_patch_write_throws_and_leaves_the_stream_open()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "large.txt", Numbered("large", 200_000), "large");
+        var (layout, commit) = await CommitAsync(repository);
+        using var cancellation = new CancellationTokenSource();
+        using var destination = new CancelOnWriteStream(cancellation);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            GitDiff.WriteCommitFilePatchAsync(
+                _environment.Runner,
+                layout,
+                commit,
+                new FileChange(ChangeKind.Added, "large.txt", null, null),
+                Defaults,
+                destination,
+                cancellation.Token
+            )
+        );
+
+        Assert.InRange(destination.Length, 1, GitRunner.StreamChunkBytes);
+        Assert.True(destination.CanWrite);
+        destination.WriteByte(1);
+    }
+
+    [Fact]
+    public async Task A_failed_patch_write_throws_git_s_error()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "a");
+        var (layout, commit) = await CommitAsync(repository);
+        using var destination = new MemoryStream();
+
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitDiff.WriteCommitFilePatchAsync(
+                _environment.Runner,
+                layout,
+                commit with
+                {
+                    Sha = new string('1', 40),
+                },
+                new FileChange(ChangeKind.Added, "a.txt", null, null),
+                Defaults,
+                destination
+            )
+        );
+        Assert.True(destination.CanWrite);
+    }
+
+    [Fact]
+    public async Task An_untracked_file_over_the_limit_with_a_NUL_is_binary()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "a");
+        var text = new byte[2 * 1024 * 1024];
+        for (var i = 0; i < text.Length; i++)
+            text[i] = i % 100 == 99 ? (byte)'\n' : (byte)'x';
+        byte[] binary = [.. text];
+        binary[100] = 0;
+        await WriteAsync(repository, "binary.dat", binary);
+        await WriteAsync(repository, "large.txt", text);
+        await WriteAsync(repository, "small.txt", text[..10_000]);
+        var (layout, _) = await CommitAsync(repository);
+        Assert.True(text.Length > Defaults.MaxBytes);
+
+        var sniffed = await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "binary.dat", Defaults);
+        var truncated = await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "large.txt", Defaults);
+        var small = await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "small.txt", Defaults);
+
+        Assert.NotNull(sniffed);
+        Assert.Equal((ChangeKind.Added, null, "binary.dat"), (sniffed.Kind, sniffed.OldPath, sniffed.NewPath));
+        Assert.Equal((true, false), (sniffed.IsBinary, sniffed.IsTruncated));
+        Assert.Empty(sniffed.Hunks);
+        Assert.Equal((false, true), (truncated!.IsBinary, truncated.IsTruncated));
+        Assert.Equal((false, false), (small!.IsBinary, small.IsTruncated));
+        Assert.Equal(100, Assert.Single(small.Hunks).Lines.Count);
+        Assert.All(small.Hunks[0].Lines, line => Assert.Equal(DiffLineKind.Added, line.Kind));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

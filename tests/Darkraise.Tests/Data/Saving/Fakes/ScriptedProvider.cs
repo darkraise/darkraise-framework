@@ -1,21 +1,29 @@
 using Darkraise.Data;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.MySql;
 using Darkraise.Data.Providers;
+using Darkraise.Data.Providers.MySql;
 using Darkraise.Data.Providers.Postgres;
 using Darkraise.Data.Sql;
 
 namespace Darkraise.Tests.Data.Saving.Fakes;
 
-/// <summary>The PostgreSQL dialect and mapping over a scripted source.</summary>
+/// <summary>The PostgreSQL dialect and mapping, or MySQL's, over a scripted source.</summary>
 internal sealed class ScriptedProvider(ScriptedSource source) : DatabaseProvider
 {
     public override DatabaseSource Source { get; } = source;
 
-    public override StoreTypeMapping Mapping => PostgresStoreTypeMapping.Instance;
+    /// <summary>Whether the provider takes MySQL's dialect and mapping; it chains no save then.</summary>
+    public bool MySql { get; init; }
 
-    public override SqlDialect Dialect => PostgresSqlDialect.Instance;
+    public override StoreTypeMapping Mapping =>
+        MySql ? MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36) : PostgresStoreTypeMapping.Instance;
 
-    public override object ModelKey => typeof(ScriptedProvider);
+    public override SqlDialect Dialect => MySql ? MySqlSqlDialect.Instance : PostgresSqlDialect.Instance;
+
+    public override string UseCall => MySql ? "UseMySql" : "UsePostgres";
+
+    public override object ModelKey => (typeof(ScriptedProvider), MySql);
 
     public override DatabaseSchema Schema => ScriptedSchema;
 
@@ -26,10 +34,20 @@ internal sealed class ScriptedProvider(ScriptedSource source) : DatabaseProvider
     public string? Maintenance { get; set; }
 
     public override string? MaintenanceDatabase => Maintenance;
+
+    /// <summary>The setting of <c>UseChainedSaves</c>; true unless the test turns chaining off.</summary>
+    public bool Chained { get; set; } = true;
+
+    public override bool ChainedSaves => Chained && !MySql;
+
+    /// <summary>The default splitting behaviour, as <c>UseQuerySplittingBehavior</c> sets it; null when unset.</summary>
+    public bool? Split { get; set; }
+
+    public override bool? SplitQuery => Split;
 }
 
 /// <summary>PostgreSQL's ensure statements and SQLSTATE rules over a test-set database name and maintenance source.</summary>
-internal sealed class ScriptedSchema : DatabaseSchema
+internal sealed class ScriptedSchema : TransactionalSchema
 {
     public override string LockStatement => PostgresSchema.Lock;
 
@@ -66,6 +84,13 @@ internal sealed class ScriptedSchema : DatabaseSchema
 /// <summary>Context options over a scripted source.</summary>
 internal static class Scripted
 {
-    public static DbContextOptions<TContext> Options<TContext>(ScriptedSource source)
-        where TContext : DbContext => new DbContextOptionsBuilder<TContext>().UseProvider(new ScriptedProvider(source)).Options;
+    public static DbContextOptions<TContext> Options<TContext>(
+        ScriptedSource source,
+        bool chainedSaves = true,
+        bool mySql = false
+    )
+        where TContext : DbContext =>
+        new DbContextOptionsBuilder<TContext>()
+            .UseProvider(new ScriptedProvider(source) { Chained = chainedSaves, MySql = mySql })
+            .Options;
 }

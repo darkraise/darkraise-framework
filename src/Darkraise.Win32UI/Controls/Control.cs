@@ -1,13 +1,15 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using System.Runtime.CompilerServices;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 public abstract partial class Control : IDisposable
 {
-    private readonly ControlWindow _nativeWindow;
+    private ControlWindow? _nativeWindow;
     private bool _trackingMouse;
 
     // ── Geometry ──
@@ -31,15 +33,22 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public static event Action<Control>? ConstructedForHostTest;
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: from this call on, creating a real window handle throws instead, as it
+    /// does in this framework's own test suite. A host's test assembly calls it once, before any test builds a control,
+    /// so a test that would create an HWND on a worker thread with no message pump fails at that call. One-way: nothing
+    /// disarms the ban again.
+    /// </summary>
+    public static void DisallowHandleCreationForHostTest() => NativeWindow.DisallowHandleCreation = true;
+
     protected Control()
     {
-        _nativeWindow = new ControlWindow(this);
         ConstructedForHostTest?.Invoke(this);
     }
 
     // ── Identity ──
 
-    public IntPtr Handle => _nativeWindow.Handle;
+    public IntPtr Handle => _nativeWindow?.Handle ?? IntPtr.Zero;
     public string Name { get; set; } = "";
 
     private Control? _parent;
@@ -69,7 +78,17 @@ public abstract partial class Control : IDisposable
     /// When true, this control operates as a visual node (no HWND).
     /// Set by ContainerControl when adding children in retained mode.
     /// </summary>
-    internal bool IsVisualNode { get; set; }
+    internal bool IsVisualNode
+    {
+        get => field;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            (Parent as ContainerControl)?.InvalidatePaintSummary();
+        }
+    }
 
     private Window? _ownerWindow;
 
@@ -231,38 +250,65 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    /// <summary>
+    /// The authored width. A change is laid out once before the window next paints: the host the change sits under
+    /// is recorded and laid out by the next flush, so no manual layout call is needed. Re-asserting the current value
+    /// does nothing.
+    /// </summary>
     public int Width
     {
         get => _width;
         set
         {
-            // Authored bookkeeping runs even when value already equals _width — ArrangeOverride
-            // writes _width directly, so a caller re-asserting that same number as an explicit size
-            // must still record it here, above the early return.
-            _explicitWidth = value > 0;
-            _authoredWidth = value;
-            if (_width == value)
-                return;
-            _width = value;
-            UpdateBounds();
+            if (SetAuthoredWidth(value))
+                PendingHostLayout.Request(this);
         }
     }
 
+    /// <summary>The authored height, laid out like <see cref="Width"/>.</summary>
     public int Height
     {
         get => _height;
         set
         {
-            // Identical value: UpdateBounds (invalidate / MoveWindow) is a no-op, so skip it. Without
-            // this guard a continuous drag that re-sets the same height re-invalidates every move.
-            // Authored bookkeeping still has to run first — see the matching comment on Width.
-            _explicitHeight = value > 0;
-            _authoredHeight = value;
-            if (_height == value)
-                return;
-            _height = value;
-            UpdateBounds();
+            if (SetAuthoredHeight(value))
+                PendingHostLayout.Request(this);
         }
+    }
+
+    /// <summary>
+    /// The authored-size operation behind <see cref="Width"/>: records the explicit flag and the authored value and
+    /// updates the bounds, requesting no layout. Returns true when the authored value or the explicit flag changed.
+    /// </summary>
+    internal bool SetAuthoredWidth(int value)
+    {
+        bool changed = value != _authoredWidth || (value > 0) != _explicitWidth;
+        // Authored bookkeeping runs even when value already equals _width — ArrangeOverride
+        // writes _width directly, so a caller re-asserting that same number as an explicit size
+        // must still record it here, above the early return.
+        _explicitWidth = value > 0;
+        _authoredWidth = value;
+        if (_width == value)
+            return changed;
+        _width = value;
+        UpdateBounds();
+        return changed;
+    }
+
+    /// <summary>See <see cref="SetAuthoredWidth"/>, for <see cref="Height"/>.</summary>
+    internal bool SetAuthoredHeight(int value)
+    {
+        bool changed = value != _authoredHeight || (value > 0) != _explicitHeight;
+        // Identical value: UpdateBounds (invalidate / MoveWindow) is a no-op, so skip it. Without
+        // this guard a continuous drag that re-sets the same height re-invalidates every move.
+        // Authored bookkeeping still has to run first — see the matching comment on Width.
+        _explicitHeight = value > 0;
+        _authoredHeight = value;
+        if (_height == value)
+            return changed;
+        _height = value;
+        UpdateBounds();
+        return changed;
     }
 
     /// <summary>True if Width was explicitly set by the user (not by layout arrangement).</summary>
@@ -350,6 +396,13 @@ public abstract partial class Control : IDisposable
     }
 
     public Rectangle Bounds => new(X, Y, Width, Height);
+
+    /// <summary>
+    /// Maps a point in this control's local space to its window's client space, in logical pixels, through every
+    /// parent's offset and child render transform (scrolling, zoom). For tools that drive a window from outside.
+    /// </summary>
+    public (float X, float Y) PointToWindow(float localX, float localY) => CoordinateMapper.ToWindow(this, localX, localY);
+
     public Margin Margin
     {
         get => _margin;
@@ -396,6 +449,20 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    /// <summary>Whether this control and every ancestor up to the root are <see cref="Visible"/>.</summary>
+    internal bool IsVisibleInTree
+    {
+        get
+        {
+            for (var control = this; control is not null; control = control.Parent)
+            {
+                if (!control.Visible)
+                    return false;
+            }
+            return true;
+        }
+    }
+
     /// <summary>Sets <see cref="Visible"/> without asking the host for a layout, for a container that
     /// flips several children as one structural change and then lays itself out once. Returns whether
     /// the value changed.</summary>
@@ -404,10 +471,18 @@ public abstract partial class Control : IDisposable
         if (_visible == value)
             return false;
         _visible = value;
+        (Parent as ContainerControl)?.InvalidatePaintSummary();
+        if (!value)
+            OwnerWindow?.InputRouter?.FocusMayBeLost();
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
-            NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
+            NativeMethods.ShowWindow(
+                Handle,
+                value
+                    ? (Window.DrivenWithoutFocus ? NativeConstants.SW_SHOWNA : NativeConstants.SW_SHOW)
+                    : NativeConstants.SW_HIDE
+            );
         return true;
     }
 
@@ -462,7 +537,7 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// Alpha multiplier applied when this control (and its descendants) are painted.
     /// Range: 0.0 (fully transparent) to 1.0 (fully opaque, default).
-    /// Values are clamped. Setting this property calls <see cref="Invalidate"/>.
+    /// Values are clamped. Setting this property calls <see cref="Invalidate()"/>.
     /// </summary>
     public float Opacity
     {
@@ -501,9 +576,11 @@ public abstract partial class Control : IDisposable
     /// BackgroundColor, a HostSurfaceOverride) — the <see cref="HostSurface"/> caches stamp
     /// against it, mirroring the <see cref="ThemeManager.Generation"/> staleness pattern.
     /// </summary>
-    internal static int HostSurfaceGeneration { get; private set; }
+    private static int _hostSurfaceGeneration;
 
-    internal static void InvalidateHostSurfaces() => HostSurfaceGeneration++;
+    internal static int HostSurfaceGeneration => Volatile.Read(ref _hostSurfaceGeneration);
+
+    internal static void InvalidateHostSurfaces() => Interlocked.Increment(ref _hostSurfaceGeneration);
 
     private SurfaceLevel _hostSurfaceCache;
     private int _hostSurfaceStamp = -1;
@@ -683,6 +760,7 @@ public abstract partial class Control : IDisposable
             if (_paintOnTop == value)
                 return;
             _paintOnTop = value;
+            (Parent as ContainerControl)?.InvalidatePaintSummary();
             Invalidate();
         }
     }
@@ -808,19 +886,46 @@ public abstract partial class Control : IDisposable
     /// </summary>
     protected internal bool UsesBoxModel { get; set; }
 
-    // Initialize to BoxStyle.Default (which runs the struct ctor and field
-    // initializers — Opacity = 1f, ClipChildren = true). Plain field
-    // declaration would leave it as default(BoxStyle), which is the
-    // zero-initialized struct: Opacity = 0f. The renderer multiplies by
-    // style.Opacity when compositing, so a zero-init would render every
-    // control with UsesBoxModel = false (Window, root containers without
-    // explicit ComputeBoxStyle) entirely transparent.
-    private BoxStyle _currentBoxStyle = BoxStyle.Default;
+    // Shared slots are read-only. Once a control has a custom style it owns its slot
+    // for subsequent updates, including transitions back through the default style.
+    private static readonly StrongBox<BoxStyle> DefaultStyle = new(BoxStyle.Default);
+    private static readonly StrongBox<BoxStyle> UnclippedStyle = new(new BoxStyle { ClipChildren = false });
+    private StrongBox<BoxStyle> _currentBoxStyle = DefaultStyle;
+
+    // The first layout can visit tens of thousands of plain visual nodes.
+    // Avoid copying and comparing two full styles (including shadow spans) there.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void StoreBoxStyle(in BoxStyle style)
+    {
+        if (_currentBoxStyle != DefaultStyle && _currentBoxStyle != UnclippedStyle)
+            _currentBoxStyle.Value = style;
+        else if (
+            style.Background is null
+            && style.BackgroundGradient is null
+            && style.BorderColor is null
+            && style.BorderWidth == 0
+            && style.BorderThickness is null
+            && style.Radius == default
+            && style.FocusRing is null
+            && !style.ClipContent
+            && style.Opacity == 1
+            && style.Shadows.IsEmpty
+        )
+            _currentBoxStyle = style.ClipChildren ? DefaultStyle : UnclippedStyle;
+        else
+            _currentBoxStyle = new(style);
+    }
+
     private bool _boxStyleInitialized;
 
-    private Color? _borderColorOverride;
-    private BorderThickness? _borderThicknessOverride;
-    private int? _cornerRadiusOverride;
+    private sealed class BorderOverrides
+    {
+        internal Color? Color;
+        internal BorderThickness? Thickness;
+        internal int? Radius;
+    }
+
+    private BorderOverrides? _borderOverrides;
 
     /// <summary>Per-control transition engine, created on first animated style change.</summary>
     internal TransitionEngine? BoxTransition { get; private set; }
@@ -832,10 +937,10 @@ public abstract partial class Control : IDisposable
         {
             if (!_boxStyleInitialized && UsesBoxModel)
             {
-                _currentBoxStyle = BuildBoxStyle();
+                StoreBoxStyle(BuildBoxStyle());
                 _boxStyleInitialized = true;
             }
-            return _currentBoxStyle;
+            return _currentBoxStyle.Value;
         }
     }
 
@@ -858,12 +963,12 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public Color? BorderColor
     {
-        get => _borderColorOverride;
+        get => _borderOverrides?.Color;
         set
         {
-            if (_borderColorOverride == value)
+            if (_borderOverrides?.Color == value)
                 return;
-            _borderColorOverride = value;
+            (_borderOverrides ??= new()).Color = value;
             InvalidateBoxStyle(); // animate colour changes (matches box-model colour transitions)
             RequestHostLayout(); // a colour on a borderless control turns on a 1px edge
         }
@@ -876,12 +981,12 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public BorderThickness? BorderThickness
     {
-        get => _borderThicknessOverride;
+        get => _borderOverrides?.Thickness;
         set
         {
-            if (_borderThicknessOverride == value)
+            if (_borderOverrides?.Thickness == value)
                 return;
-            _borderThicknessOverride = value;
+            (_borderOverrides ??= new()).Thickness = value;
             InvalidateBoxStyle(animate: false);
             RequestHostLayout(); // thickness changes the content inset
         }
@@ -893,12 +998,12 @@ public abstract partial class Control : IDisposable
     /// </summary>
     public int? CornerRadius
     {
-        get => _cornerRadiusOverride;
+        get => _borderOverrides?.Radius;
         set
         {
-            if (_cornerRadiusOverride == value)
+            if (_borderOverrides?.Radius == value)
                 return;
-            _cornerRadiusOverride = value;
+            (_borderOverrides ??= new()).Radius = value;
             InvalidateBoxStyle(animate: false);
         }
     }
@@ -914,8 +1019,8 @@ public abstract partial class Control : IDisposable
     private BoxStyle BuildBoxStyle()
     {
         var s = ComputeBoxStyle();
-        if (AllowsChromeOverrides)
-            s = ApplyBorderOverrides(s);
+        if (_borderOverrides is { } overrides && AllowsChromeOverrides)
+            s = ApplyBorderOverrides(s, overrides);
         return ApplyOverflowOverride(s);
     }
 
@@ -940,11 +1045,11 @@ public abstract partial class Control : IDisposable
     protected virtual BoxStyle ApplyOverflowOverride(BoxStyle s) => s;
 
     /// <summary>Apply the universal border overrides on top of a control's own computed style.</summary>
-    private BoxStyle ApplyBorderOverrides(BoxStyle s)
+    private static BoxStyle ApplyBorderOverrides(BoxStyle s, BorderOverrides overrides)
     {
-        if (_borderColorOverride is { } c)
+        if (overrides.Color is { } c)
             s = s with { BorderColor = c, BorderWidth = s.BorderWidth > 0f ? s.BorderWidth : 1f };
-        if (_borderThicknessOverride is { } t)
+        if (overrides.Thickness is { } t)
         {
             s = s with { BorderThickness = t, BorderColor = s.BorderColor ?? Tokens.Border };
             // Single-stroke paint paths (TextBox.OnPaint, FillRoundedRectWithBorder) read the scalar
@@ -953,7 +1058,7 @@ public abstract partial class Control : IDisposable
             if (t.IsUniform)
                 s = s with { BorderWidth = t.Uniform };
         }
-        if (_cornerRadiusOverride is { } r)
+        if (overrides.Radius is { } r)
             s = s with { Radius = new CornerRadius(r) };
         return s;
     }
@@ -1036,17 +1141,16 @@ public abstract partial class Control : IDisposable
         var previous = built ? CurrentBoxStyle : default;
         var target = BuildBoxStyle();
         _boxStyleInitialized = true;
-        if (built && _currentBoxStyle == target)
+        if (built && _currentBoxStyle.Value == target)
             return;
 
         var window = OwnerWindow ?? FindOwnerWindow();
         var scheduler = animate && built ? window?.FrameScheduler : null;
 
+        StoreBoxStyle(target);
         if (scheduler is not null)
         {
             // Animated path: transition from current visual state to target
-            _currentBoxStyle = target;
-
             BoxTransition ??= new TransitionEngine();
             BoxTransition.Start(previous, target, ResolveTransitionDurationMs(kind));
             scheduler.Register(this);
@@ -1054,7 +1158,6 @@ public abstract partial class Control : IDisposable
         else
         {
             // Instant swap (no scheduler, no window, or theme change)
-            _currentBoxStyle = target;
             BoxTransition = null;
         }
 
@@ -1113,6 +1216,7 @@ public abstract partial class Control : IDisposable
 
     protected void CreateHandleCore(IntPtr parentHandle, int x, int y, int width, int height)
     {
+        _nativeWindow ??= new ControlWindow(this);
         if (_nativeWindow.IsCreated)
             return;
 
@@ -1136,7 +1240,7 @@ public abstract partial class Control : IDisposable
 
     public void DestroyHandle()
     {
-        if (!_nativeWindow.IsCreated)
+        if (_nativeWindow is not { IsCreated: true })
             return;
 
         ThemeManager.TokensChanged -= OnThemeChanged;
@@ -1755,7 +1859,7 @@ public abstract partial class Control : IDisposable
     // ── Rendering helpers ──
 
     /// <summary>
-    /// Test seam: how many times <see cref="Invalidate"/> has run on this control. A repaint request has no other
+    /// Test seam: how many times <see cref="Invalidate()"/> has run on this control. A repaint request has no other
     /// observable without a live HWND, so this is what lets a test pin that a paint-only setter repaints.
     /// </summary>
     internal int InvalidateCountForTest { get; private set; }
@@ -1770,6 +1874,35 @@ public abstract partial class Control : IDisposable
         else if (Handle != IntPtr.Zero)
         {
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
+    }
+
+    /// <summary>
+    /// Repaints only <paramref name="localBounds"/> (local logical coordinates), rounded outward to whole pixels and
+    /// clipped to this control's box and its clipping ancestors, with no overscan. Escalates to the whole window where
+    /// <see cref="Invalidate()"/> does; an empty result invalidates nothing.
+    /// </summary>
+    public void Invalidate(RectangleF localBounds)
+    {
+        InvalidateCountForTest++;
+        var left = Math.Max(0, (int)MathF.Floor(localBounds.Left));
+        var top = Math.Max(0, (int)MathF.Floor(localBounds.Top));
+        var right = Math.Min(Width, (int)MathF.Ceiling(localBounds.Right));
+        var bottom = Math.Min(Height, (int)MathF.Ceiling(localBounds.Bottom));
+        if (right <= left || bottom <= top)
+            return;
+
+        if (IsVisualNode)
+        {
+            InvalidateVisualNode(new Rectangle(left, top, right - left, bottom - top));
+        }
+        else if (Handle != IntPtr.Zero)
+        {
+            var rect = new RECT(left, top, right, bottom);
+            unsafe
+            {
+                NativeMethods.InvalidateRect(Handle, (IntPtr)(&rect), false);
+            }
         }
     }
 
@@ -1805,11 +1938,17 @@ public abstract partial class Control : IDisposable
     private static List<ContainerControl>? _batchedHosts;
 
     /// <summary>
-    /// Runs <paramref name="body"/> with host-layout requests coalesced: each distinct host requested
-    /// inside is laid out once, in request order, when the outermost batch ends. A tree-wide pass such as
-    /// theme propagation would otherwise relayout the whole window once per node that asks.
+    /// Runs <paramref name="body"/> with host layouts coalesced. The layouts controls request of their render host while
+    /// the body runs (a <see cref="Visible"/> flip, a changed desired size, a theme change) are held back, and when the
+    /// outermost batch ends each distinct host that was asked is laid out once, in the order first asked. Without it, a
+    /// change that touches many controls of one window, such as showing one page and hiding another, or a tree-wide
+    /// pass such as theme propagation, lays the window out once per control. Inside the body, sizes are still those of
+    /// the last layout. Batches nest: an inner batch's hosts wait for the outermost one. The held layouts run even when
+    /// the body throws, before the exception leaves this method. Call it on the UI thread; each thread batches its own
+    /// requests.
     /// </summary>
-    internal static void BatchHostLayouts(Action body)
+    /// <param name="body">The changes to make with their host layouts coalesced.</param>
+    public static void BatchHostLayouts(Action body)
     {
         _hostLayoutBatchDepth++;
         try
@@ -1823,17 +1962,23 @@ public abstract partial class Control : IDisposable
                 var pending = hosts.ToArray();
                 hosts.Clear();
                 foreach (var host in pending)
-                    host.PerformLayout();
+                {
+                    using (FrameTimer.EnterLayout(host))
+                        host.PerformLayout();
+                    PendingHostLayout.Clear(host);
+                }
             }
         }
     }
 
     /// <summary>Lays <paramref name="host"/> out now, or once at the end of the current <see cref="BatchHostLayouts"/>.</summary>
-    internal static void LayoutHost(ContainerControl host)
+    public static void LayoutHost(ContainerControl host)
     {
         if (_hostLayoutBatchDepth == 0)
         {
-            host.PerformLayout();
+            using (FrameTimer.EnterLayout(host))
+                host.PerformLayout();
+            PendingHostLayout.Clear(host);
             return;
         }
         var hosts = _batchedHosts ??= [];
@@ -1859,6 +2004,24 @@ public abstract partial class Control : IDisposable
         }
         if (OwnerWindow is { } window)
             LayoutHost(window);
+    }
+
+    /// <summary>
+    /// True when the control and everything it lies in is <see cref="Visible"/>: false on a page that is hidden, where
+    /// an animation has nobody to play for.
+    /// </summary>
+    public bool IsShownInWindow
+    {
+        get
+        {
+            for (Control? control = this; control is not null and not Window; control = control.Parent)
+            {
+                if (!control.Visible)
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>The active theme's tokens.</summary>
@@ -2033,7 +2196,7 @@ public abstract partial class Control : IDisposable
     /// </summary>
     internal virtual void SyncBoxStyleToState() { }
 
-    private void InvalidateVisualNode()
+    private void InvalidateVisualNode(Rectangle? local = null)
     {
         SyncBoxStyleToState();
         bool wholeWindow = false;
@@ -2061,7 +2224,14 @@ public abstract partial class Control : IDisposable
             return;
         }
 
-        if (ComputeDirtyExtent(window) is { } extent)
+        if (
+            (
+                local is { } part
+                    ? ToWindow(window, part.X + X, part.Y + Y, part.Right + X, part.Bottom + Y)
+                    : ComputeDirtyExtent(window)
+            ) is
+            { } extent
+        )
         {
             window.InvalidateRegion(extent);
             LastInvalidationForHostTest = new InvalidationForHostTest(extent.X, extent.Y, extent.Width, extent.Height, false);
@@ -2103,6 +2273,13 @@ public abstract partial class Control : IDisposable
         top -= overscan.Top;
         right += overscan.Right;
         bottom += overscan.Bottom;
+        return ToWindow(window, left, top, right, bottom);
+    }
+
+    // Carries a rectangle in the parent's coordinates to the window's, cut to every clipping ancestor; null when
+    // nothing of it can be on screen.
+    private Rectangle? ToWindow(Window window, int left, int top, int right, int bottom)
+    {
         Control node = this;
         while (true)
         {
@@ -2202,11 +2379,9 @@ public abstract partial class Control : IDisposable
         OnDisposing();
         Binding.BindingExtensions.DisposeBindings(this);
         DestroyHandle();
-        // Dispose the native window wrapper so its finalizer is suppressed. Without this,
-        // every Control leaves an armed NativeWindow on the finalization queue even after
-        // disposal, which keeps the subtree on the two-generation finalization dance and
-        // creates steady memory pressure during heavy navigation.
-        _nativeWindow.Dispose();
+        // Only controls that requested a native handle have a wrapper. Suppress its
+        // finalizer so it cannot keep the disposed subtree alive for another collection.
+        _nativeWindow?.Dispose();
         GC.SuppressFinalize(this);
     }
 

@@ -55,9 +55,48 @@ internal static class BenchCommand
             (inputs, _, warmup, passes) => GifEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
             TakesOptions: false
         ),
+        WebPDecode(WebPDecodeRow.LossyId, WebPInputKind.Lossy),
+        WebPDecode(WebPDecodeRow.LosslessId, WebPInputKind.Lossless),
+        WebPDecode(WebPDecodeRow.AlphaId, WebPInputKind.Alpha),
+        WebPDecode(WebPDecodeRow.AnimId, WebPInputKind.Anim),
+        WebPEncode(WebPEncodeRow.LossyId, lossless: false),
+        WebPEncode(WebPEncodeRow.LosslessId, lossless: true),
+        Simple(BmpDecodeRow.Id, BmpDecodeRow.Run),
+        Simple(BmpEncodeRow.Id, BmpEncodeRow.Run),
+        Simple(TgaDecodeRow.Id, TgaDecodeRow.Run),
+        Simple(TgaEncodeRow.Id, TgaEncodeRow.Run),
+        Simple(PnmDecodeRow.Id, PnmDecodeRow.Run),
+        Simple(PnmEncodeRow.Id, PnmEncodeRow.Run),
+        Simple(QoiDecodeRow.Id, QoiDecodeRow.Run),
+        new(
+            QoiEncodeRow.Id,
+            (inputs, options, warmup, passes) => QoiEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
+        new(ResampleRows.LanczosDownId, ResampleRows.Run, TakesOptions: true),
+        new(ResampleRows.BicubicDownLinearId, ResampleRows.Run, TakesOptions: true),
+        new(ResampleRows.MitchellUpId, ResampleRows.Run, TakesOptions: true),
+        new(ColourRows.RgbMatrixId, ColourRows.Run, TakesOptions: true),
+        new(ColourRows.CmykTableId, ColourRows.Run, TakesOptions: true),
+        new(ColourRows.RgbTable16Id, ColourRows.Run, TakesOptions: true),
+        new(ServeRows.TiersId, ServeRows.Run, TakesOptions: true),
+        Avif(AvifRows.Speed6Id, speed: 6),
+        Avif(AvifRows.Speed9Id, speed: 9),
+        new(
+            AvifRows.DecodeId,
+            (inputs, options, warmup, passes) =>
+                AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
+        new(MySqlDriverRows.ByKeyId, MySqlDriverRows.ByKeyAsync, TakesOptions: true),
+        new(MySqlDriverRows.ListId, MySqlDriverRows.ListAsync, TakesOptions: true),
+        new(MySqlDriverRows.InsertId, MySqlDriverRows.InsertAsync, TakesOptions: true),
+        new(SqlServerDriverRows.ByKeyId, SqlServerDriverRows.ByKeyAsync, TakesOptions: true),
+        new(SqlServerDriverRows.ListId, SqlServerDriverRows.ListAsync, TakesOptions: true),
+        new(SqlServerDriverRows.InsertId, SqlServerDriverRows.InsertAsync, TakesOptions: true),
         new(PostgresOrmRows.ColdStartId, PostgresOrmRows.ColdStartAsync, TakesOptions: true),
         new(PostgresOrmRows.ByKeyId, PostgresOrmRows.ByKeyAsync, TakesOptions: true),
         new(PostgresOrmRows.ListId, PostgresOrmRows.ListAsync, TakesOptions: true),
@@ -65,7 +104,47 @@ internal static class BenchCommand
         new(PostgresOrmRows.PageId, PostgresOrmRows.PageAsync, TakesOptions: true),
         new(PostgresOrmRows.ProjectionId, PostgresOrmRows.ProjectionAsync, TakesOptions: true),
         new(PostgresOrmRows.InsertId, PostgresOrmRows.InsertAsync, TakesOptions: true),
+        new(MySqlOrmRows.ColdStartId, MySqlOrmRows.ColdStartAsync, TakesOptions: true),
+        new(MySqlOrmRows.ByKeyId, MySqlOrmRows.ByKeyAsync, TakesOptions: true),
+        new(MySqlOrmRows.ListId, MySqlOrmRows.ListAsync, TakesOptions: true),
+        new(MySqlOrmRows.ListTrackedId, MySqlOrmRows.ListTrackedAsync, TakesOptions: true),
+        new(MySqlOrmRows.PageId, MySqlOrmRows.PageAsync, TakesOptions: true),
+        new(MySqlOrmRows.ProjectionId, MySqlOrmRows.ProjectionAsync, TakesOptions: true),
+        new(MySqlOrmRows.InsertId, MySqlOrmRows.InsertAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ColdStartId, SqlServerOrmRows.ColdStartAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ByKeyId, SqlServerOrmRows.ByKeyAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ListId, SqlServerOrmRows.ListAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ListTrackedId, SqlServerOrmRows.ListTrackedAsync, TakesOptions: true),
+        new(SqlServerOrmRows.PageId, SqlServerOrmRows.PageAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ProjectionId, SqlServerOrmRows.ProjectionAsync, TakesOptions: true),
+        new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
     ];
+
+    private static BenchRow WebPDecode(string id, WebPInputKind kind) =>
+        new(
+            id,
+            (inputs, _, warmup, passes) => WebPDecodeRow.Run(CodecRegistry.CreateDefault(), inputs, kind, warmup, passes),
+            TakesOptions: false
+        );
+
+    private static BenchRow WebPEncode(string id, bool lossless) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                WebPEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, lossless, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Avif(string id, int speed) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                AvifRows.Run(CodecRegistry.CreateDefault(), inputs, options, speed, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Simple(string id, Func<CodecRegistry, IReadOnlyList<byte[]>, int, int, RowResult> run) =>
+        new(id, (inputs, _, warmup, passes) => run(CodecRegistry.CreateDefault(), inputs, warmup, passes), TakesOptions: false);
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);
 

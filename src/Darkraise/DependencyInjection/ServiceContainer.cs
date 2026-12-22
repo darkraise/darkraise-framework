@@ -22,9 +22,14 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     [ThreadStatic]
     private static HashSet<object>? t_resolutionStack;
 
-    private static readonly ConcurrentDictionary<Type, ConstructorInfo> _constructorCache = new();
+    private readonly ConcurrentDictionary<Type, (ConstructorInfo Constructor, int Version)> _constructorCache = new();
+    private int _registrationVersion;
     private ISimpleLogger? _logger;
     private int _disposed;
+
+    internal Action? BeforeTrackForTest { get; set; }
+
+    internal Action? BeforeCacheForTest { get; set; }
 
     /// <summary>
     /// Creates a new service container.
@@ -63,6 +68,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromFactory(serviceType, factory, lifetime);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(key, out var removedSingleton))
             DisposeSafe(removedSingleton);
         _logger?.Trace($"Registered {serviceType.Name} with factory ({lifetime})");
@@ -87,6 +93,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromType(serviceType, implementationType, lifetime);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(key, out var removedSingleton))
             DisposeSafe(removedSingleton);
         _logger?.Trace($"Registered {serviceType.Name} -> {implementationType.Name} ({lifetime})");
@@ -105,10 +112,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
             throw new ArgumentException($"Instance of type {instance.GetType().Name} is not assignable to {serviceType.Name}");
         }
 
+        ObjectDisposedException.ThrowIf(!_tracked.TryTrack(instance), this);
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromInstance(serviceType, instance);
+        Interlocked.Increment(ref _registrationVersion);
         _singletons[key] = instance;
-        TrackDisposable(instance);
         _logger?.Trace($"Registered {serviceType.Name} with instance");
         return this;
     }
@@ -134,6 +142,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromFactory(serviceType, factory, lifetime, key);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(svcKey, out var removedSingleton1))
             DisposeSafe(removedSingleton1);
         _logger?.Trace($"Registered {svcKey} with factory ({lifetime})");
@@ -160,6 +169,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromType(serviceType, implementationType, lifetime, key);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(svcKey, out var removedSingleton2))
             DisposeSafe(removedSingleton2);
         _logger?.Trace($"Registered {svcKey} -> {implementationType.Name} ({lifetime})");
@@ -179,10 +189,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
             throw new ArgumentException($"Instance of type {instance.GetType().Name} is not assignable to {serviceType.Name}");
         }
 
+        ObjectDisposedException.ThrowIf(!_tracked.TryTrack(instance), this);
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromInstance(serviceType, instance, key);
+        Interlocked.Increment(ref _registrationVersion);
         _singletons[svcKey] = instance;
-        TrackDisposable(instance);
         _logger?.Trace($"Registered {svcKey} with instance");
         return this;
     }
@@ -281,6 +292,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                 return cached;
             }
 
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             // Locking per service key rather than globally: a constructor runs user code, and
             // holding one container-wide lock across it serializes every unrelated resolution
             // and invites deadlocks.
@@ -291,14 +304,31 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                     return cached;
                 }
 
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
                 _logger?.Trace($"Creating singleton {svcKey}");
 
                 // Always build a singleton from the ROOT resolver. Creating it with whichever
                 // scope happened to ask first would capture that scope, so the singleton would
                 // outlive it and hand out disposed scoped dependencies.
                 var instance = CreateInstance(descriptor, scope: null);
+                BeforeTrackForTest?.Invoke();
+                if (!_tracked.TryTrack(instance))
+                {
+                    DisposeSafe(instance);
+                    ObjectDisposedException.ThrowIf(true, this);
+                }
+
+                BeforeCacheForTest?.Invoke();
                 _singletons[svcKey] = instance;
-                TrackDisposable(instance);
+
+                // A Dispose between the track and the store has drained the instance and may already have cleared
+                // the cache; _disposed is set before the drain, so this read sees it whenever the instance is drained.
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    _singletons.TryRemove(svcKey, out _);
+                    ObjectDisposedException.ThrowIf(true, this);
+                }
+
                 return instance;
             }
         }
@@ -443,15 +473,17 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
     /// <summary>
     /// Picks the greediest constructor whose parameters the container can satisfy. The choice
-    /// depends only on the type and the registration set, so it is cached — reflecting over
-    /// every constructor on each resolution shows up badly on transient-heavy graphs.
+    /// depends only on the type and this container's registration set, so it is cached per
+    /// container — reflecting over every constructor on each resolution shows up badly on
+    /// transient-heavy graphs — and is made again after any registration.
     /// </summary>
     private ConstructorInfo SelectConstructor(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type
     )
     {
-        if (_constructorCache.TryGetValue(type, out var cached))
-            return cached;
+        var version = Volatile.Read(ref _registrationVersion);
+        if (_constructorCache.TryGetValue(type, out var cached) && cached.Version == version)
+            return cached.Constructor;
 
         var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
 
@@ -473,16 +505,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
             throw new InvalidOperationException($"No suitable constructor found for {type.Name}");
         }
 
-        _constructorCache[type] = constructor;
+        _constructorCache[type] = (constructor, version);
         return constructor;
     }
 
-    private void TrackDisposable(object instance)
-    {
-        _tracked.Track(instance);
-    }
-
-    private static void DisposeSafe(object instance)
+    internal static void DisposeSafe(object instance)
     {
         try
         {
@@ -509,7 +536,6 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         _tracked.DisposeAll(ex => _logger?.Warning($"Error disposing service: {ex.Message}"));
 
         _singletons.Clear();
-        _singletonLocks.Clear();
         _descriptors.Clear();
     }
 
@@ -550,8 +576,10 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
     private readonly ISimpleLogger? _logger;
     private readonly ConcurrentDictionary<ServiceKey, object> _scopedInstances = new();
     private readonly DisposableTracker _tracked = new();
-    private readonly object _lock = new();
+    private readonly ConcurrentDictionary<ServiceKey, object> _scopedLocks = new();
     private int _disposed;
+
+    internal Action? BeforeTrackForTest { get; set; }
 
     public ServiceScope(ServiceContainer container, ISimpleLogger? logger = null)
     {
@@ -619,24 +647,38 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
             return cached;
         }
 
-        lock (_lock)
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        // Per service key, as for singletons: a constructor runs user code, and one scope-wide lock across it
+        // deadlocks a factory that waits for another thread resolving a different scoped service.
+        lock (_scopedLocks.GetOrAdd(svcKey, static _ => new object()))
         {
             if (_scopedInstances.TryGetValue(svcKey, out cached))
             {
                 return cached;
             }
 
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             _logger?.Trace($"Creating scoped {svcKey}");
             var instance = factory();
-            _scopedInstances[svcKey] = instance;
             TrackDisposable(instance);
+            _scopedInstances[svcKey] = instance;
             return instance;
         }
     }
 
+    /// <summary>
+    /// Tracks an instance this scope created. Once the scope is disposed the instance is disposed instead and
+    /// <see cref="ObjectDisposedException"/> is thrown, because nothing would dispose it later.
+    /// </summary>
     internal void TrackDisposable(object instance)
     {
-        _tracked.Track(instance);
+        BeforeTrackForTest?.Invoke();
+        if (_tracked.TryTrack(instance))
+            return;
+
+        ServiceContainer.DisposeSafe(instance);
+        ObjectDisposedException.ThrowIf(true, this);
     }
 
     public void Dispose()

@@ -589,6 +589,8 @@ public class FileBrowserViewTests
         }
 
         view.SetPreviewImageForTest(smallImagePixels, 16, 16);
+        // A host-less tree gets no pass when the image is shown; arrange as the window's pass would.
+        view.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
 
         var previewPane = view.PreviewPaneForTest;
         Assert.NotNull(previewPane);
@@ -631,6 +633,8 @@ public class FileBrowserViewTests
         }
 
         view.SetPreviewImageForTest(largeImagePixels, 300, 300);
+        // A host-less tree gets no pass when the image is shown; arrange as the window's pass would.
+        view.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
 
         var previewPane = view.PreviewPaneForTest;
         Assert.NotNull(previewPane);

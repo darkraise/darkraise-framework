@@ -25,9 +25,47 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     // parent; unrelated (a click on a sibling trigger) closes any prior ones
     // before opening so we don't accumulate orphan popups.
     private static readonly System.Collections.Generic.List<Popover> _openPopovers = [];
+    private static readonly Lock _openPopoversGate = new();
 
     /// <summary>Every popover open right now, innermost last.</summary>
-    public static IReadOnlyList<Popover> OpenPopovers => [.. _openPopovers];
+    public static IReadOnlyList<Popover> OpenPopovers
+    {
+        get
+        {
+            lock (_openPopoversGate)
+                return [.. _openPopovers];
+        }
+    }
+
+    // The thread that put this popover on the open stack. A control tree stays on its thread, so an open
+    // closes, and a close hands capture to, only popovers its own thread opened. The thread itself, not its
+    // managed id: the runtime reuses an exited thread's id.
+    private Thread? _openThread;
+
+    private static Popover? TopOpenPopoverOfThisThread()
+    {
+        var thread = Thread.CurrentThread;
+        lock (_openPopoversGate)
+        {
+            for (int i = _openPopovers.Count - 1; i >= 0; i--)
+            {
+                if (_openPopovers[i]._openThread == thread)
+                    return _openPopovers[i];
+            }
+        }
+        return null;
+    }
+
+    private void PushOpen()
+    {
+        lock (_openPopoversGate)
+        {
+            _openThread = Thread.CurrentThread;
+            if (!_openPopovers.Contains(this))
+                _openPopovers.Add(this);
+        }
+    }
+
     private Control? _target;
     private bool _isOpen;
     private bool _isOpening;
@@ -660,8 +698,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (_leaving && Handle != IntPtr.Zero)
         {
             _leaving = false;
-            if (!_openPopovers.Contains(this))
-                _openPopovers.Add(this);
+            PushOpen();
             LogicalOpen();
             // Content assigned during the fade was only recorded; the reopened window shows it now.
             SyncAdoptedContent();
@@ -682,11 +719,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // stack so the parent stays visible. Unrelated triggers close every
         // open popover first so we never accumulate orphans.
         bool nested = false;
-        if (_openPopovers.Count > 0 && _target is not null)
+        var open = OpenPopovers;
+        if (open.Count > 0 && _target is not null)
         {
             for (Control? c = _target; c is not null; c = c.Parent)
             {
-                if (c is Popover p && _openPopovers.Contains(p))
+                if (c is Popover p && open.Contains(p))
                 {
                     nested = true;
                     break;
@@ -695,12 +733,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         }
         if (!nested && DismissesOtherPopoversOnOpen)
         {
-            while (_openPopovers.Count > 0)
-                _openPopovers[^1].Close();
+            while (TopOpenPopoverOfThisThread() is { } top)
+                top.Close();
         }
 
         _isOpening = true;
-        _openPopovers.Add(this);
+        PushOpen();
         LogicalOpen();
 
         var hostHandle = TriggerHostHandle();
@@ -724,7 +762,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // minimises and destroys it when that window closes. This passed IntPtr.Zero, so the popup
         // was unowned — topmost, outliving the window it belonged to. Window.cs:494 has always
         // passed a real OwnerHandle; this brings Popover in line.
-        CreateHandleCore(_ownerHandle, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
+        try
+        {
+            CreateHandleCore(_ownerHandle, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
+        }
+        catch
+        {
+            AbandonOpen();
+            throw;
+        }
         PopupSurfaces.Register(this);
 
         // DWM Radius-axis corner shape + themed border (Windows 11+)
@@ -749,7 +795,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // is a fully opaque panel — the flash this whole mechanism exists to remove.
         ApplyWindowAlpha(AnimateTransitions ? 0f : 1f);
 
-        // Show without activating — prevents parent window from losing focus
+        // Show without activating — prevents parent window from losing focus. A driven process that shows
+        // nothing (Window.DrivenPopupsOffScreen) keeps the popup hidden: it is open in every other way.
         NativeMethods.SetWindowPos(
             Handle,
             IntPtr.Zero,
@@ -757,7 +804,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             0,
             0,
             0,
-            NativeConstants.SWP_SHOWWINDOW
+            (Window.DrivenPopupsOffScreen ? 0u : NativeConstants.SWP_SHOWWINDOW)
                 | NativeConstants.SWP_NOACTIVATE
                 | NativeConstants.SWP_NOMOVE
                 | NativeConstants.SWP_NOSIZE
@@ -788,6 +835,18 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         }
 
         Opened?.Invoke();
+    }
+
+    // An open whose window could not be made undoes its logical open and leaves the stack, so a failed open
+    // leaves no popover that is open in name only. Capture was never taken, so nothing hands it back.
+    private void AbandonOpen()
+    {
+        _isOpening = false;
+        _isOpen = false;
+        UnsubscribeFromAncestorScroll();
+        PopOverlayRegistration();
+        lock (_openPopoversGate)
+            _openPopovers.Remove(this);
     }
 
     /// <summary>
@@ -869,13 +928,13 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             NativeMethods.ReleaseCapture();
         }
 
-        _openPopovers.Remove(this);
+        lock (_openPopoversGate)
+            _openPopovers.Remove(this);
         PopOverlayRegistration();
         // If a parent popover is still open below us in the stack, hand
         // capture back to it so outside-clicks dismiss it correctly.
-        if (CapturesMouseOnOpen && _openPopovers.Count > 0)
+        if (CapturesMouseOnOpen && TopOpenPopoverOfThisThread() is { } top)
         {
-            var top = _openPopovers[^1];
             if (top.CapturesMouseOnOpen && top.Handle != IntPtr.Zero)
                 NativeMethods.SetCapture(top.Handle);
         }
@@ -960,6 +1019,13 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// so a test cannot pass against bookkeeping the real open paths do not actually do.
     /// </summary>
     internal void MarkOpenForTest() => LogicalOpen();
+
+    /// <summary><see cref="MarkOpenForTest"/> that also joins the process-wide open stack, as a real open does.</summary>
+    internal void OpenOnStackForTest()
+    {
+        PushOpen();
+        LogicalOpen();
+    }
 
     /// <summary>Test seam — counts this popover as on screen for <see cref="OffscreenRenderScope.IsShownTree"/>
     /// without a real HWND.</summary>
@@ -1315,6 +1381,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
+                PendingHostLayout.FlushFor(this);
                 HandlePaint();
                 return IntPtr.Zero;
 
@@ -1414,7 +1481,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                     bool isOnTrigger = false;
                     if (_target is not null)
                     {
-                        NativeMethods.GetCursorPos(out var cursorPt);
+                        InputState.GetCursorPos(out var cursorPt);
                         var targetRect = GetTriggerScreenRect();
                         isOnTrigger =
                             cursorPt.X >= targetRect.Left

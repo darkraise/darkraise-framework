@@ -16,6 +16,23 @@ public sealed class HtmlParserTests
     // 1. Basic Parsing
     // =========================================================================
 
+    [Theory]
+    [InlineData("<ul><li>a<ul><li>b</li></ul></li></ul>", "b", "ul>li>ul>li")]
+    [InlineData("<ul><li><ul><li><ul id=x></ul></li></ul></li></ul>", "", "ul>li>ul>li>ul")]
+    [InlineData("<ol><li>a<li>b</ol>", "b", "ol>li")]
+    [InlineData("<dl><dt>a<dd>b<dl><dt>c</dl></dl>", "c", "dl>dd>dl>dt")]
+    [InlineData("<ul><li><div><li>b</div></ul>", "b", "ul>li")]
+    public void Parse_ListItemStartTag_ClosesOnlyTheItemBeforeASpecialElement(string html, string text, string path)
+    {
+        var doc = HtmlParser.Parse(html);
+
+        HtmlElement last = doc.Body!.DescendantElements().Last(e => e.InnerText == text || (text == "" && e.Id == "x"));
+        var names = new List<string>();
+        for (HtmlElement? e = last; e is not null && e.LocalName != "body"; e = e.ParentElement)
+            names.Insert(0, e.LocalName);
+        Assert.Equal(path, string.Join(">", names));
+    }
+
     [Fact]
     public void Parse_SimpleHtmlDocument_ReturnsDocumentWithHtmlHeadAndBody()
     {
@@ -83,13 +100,99 @@ public sealed class HtmlParserTests
         Assert.NotNull(doc.Body);
     }
 
-    [Fact]
-    public void Parse_EmptyString_ReturnsEmptyDocument()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("<!DOCTYPE html>")]
+    [InlineData("<!-- c -->")]
+    [InlineData("<title>x</title>")]
+    [InlineData("<head></head>")]
+    public void Parse_input_ending_before_the_body_gets_html_head_and_body(string html)
     {
-        var doc = HtmlParser.Parse(string.Empty);
+        var doc = HtmlParser.Parse(html);
 
-        Assert.NotNull(doc);
-        Assert.Equal(HtmlNodeType.Document, doc.NodeType);
+        var root = Assert.IsType<HtmlElement>(doc.DocumentElement);
+        Assert.Equal(new[] { "head", "body" }, root.Children.Select(e => e.LocalName).ToArray());
+        Assert.NotNull(doc.Body);
+        if (html.StartsWith("<!DOCTYPE", StringComparison.Ordinal))
+        {
+            var children = doc.ChildNodes.ToList();
+            Assert.IsType<HtmlDocumentType>(children[0]);
+            Assert.Same(root, children[1]);
+        }
+
+        if (html.StartsWith("<!--", StringComparison.Ordinal))
+        {
+            var comment = Assert.IsType<HtmlComment>(root.ChildNodes.First());
+            Assert.Equal(" c ", comment.Data);
+        }
+
+        if (html.StartsWith("<title>", StringComparison.Ordinal))
+        {
+            var title = Assert.Single(doc.Head!.Children);
+            Assert.Equal("title", title.LocalName);
+        }
+    }
+
+    [Theory]
+    [InlineData("<title>x", "title")]
+    [InlineData("<head><template>", "template")]
+    [InlineData("<head><noscript>", "noscript")]
+    [InlineData("<head></head><template>", "template")]
+    public void Parse_unclosed_head_content_puts_the_body_under_html(string html, string headChild)
+    {
+        var doc = HtmlParser.Parse(html);
+
+        Assert.NotNull(doc.Body);
+        Assert.Same(doc.DocumentElement, doc.Body.ParentNode);
+        var child = Assert.Single(doc.Head!.Children);
+        Assert.Equal(headChild, child.LocalName);
+        if (headChild == "title")
+        {
+            Assert.Equal("x", child.InnerText);
+        }
+    }
+
+    [Fact]
+    public void Parse_input_reaching_the_body_is_unchanged()
+    {
+        Assert.Equal("<html><head></head><body><p>a</p></body></html>", HtmlParser.Parse("<p>a</p>").ToHtml());
+        Assert.Equal(
+            "<html><head></head><body><table><tbody><tr><td>a</td></tr></tbody></table></body></html>",
+            HtmlParser.Parse("<table><tbody><tr><td>a").ToHtml()
+        );
+        Assert.Null(HtmlParser.Parse("<frameset></frameset>").Body);
+        Assert.False(HtmlParser.Parse((string)null!).HasChildNodes);
+    }
+
+    // Tables take the table insertion modes (§13.2.6.4.9-15): implied tbody and row ends, the table's end tag closing
+    // what it holds, a column group around col, and text in a table fostered before it. Expected trees from Chrome 150.
+    [Theory]
+    [InlineData(
+        "<table><tr><td>a<tr><td>b</table><p>x",
+        "<html><head></head><body><table><tbody><tr><td>a</td></tr><tr><td>b</td></tr></tbody></table><p>x</p></body></html>"
+    )]
+    [InlineData(
+        "<!DOCTYPE html><p>a<table><tr><td>b</table>",
+        "<!DOCTYPE html><html><head></head><body><p>a</p><table><tbody><tr><td>b</td></tr></tbody></table></body></html>"
+    )]
+    [InlineData(
+        "<!DOCTYPE html><table><caption>c</caption><col><tr><th>h</th></tr>x<tbody><tr><td>1</td></tr></tbody></table>",
+        "<!DOCTYPE html><html><head></head><body>x<table><caption>c</caption><colgroup><col></colgroup><tbody><tr><th>h</th>"
+            + "</tr></tbody><tbody><tr><td>1</td></tr></tbody></table></body></html>"
+    )]
+    [InlineData(
+        "<!DOCTYPE html><table><td>x</td></table><p>after",
+        "<!DOCTYPE html><html><head></head><body><table><tbody><tr><td>x</td></tr></tbody></table><p>after</p></body></html>"
+    )]
+    [InlineData(
+        "<!DOCTYPE html><table><tr><td><table><th>x</table>y</table>z",
+        "<!DOCTYPE html><html><head></head><body><table><tbody><tr><td><table><tbody><tr><th>x</th></tr></tbody></table>y"
+            + "</td></tr></tbody></table>z</body></html>"
+    )]
+    public void Parse_tables_build_the_table_model(string html, string expected)
+    {
+        Assert.Equal(expected, HtmlParser.Parse(html).ToHtml());
     }
 
     [Fact]
@@ -844,7 +947,7 @@ public sealed class HtmlParserTests
     public void Parse_WithDecodeEntitiesEnabled_NamedEntityDecodedInTextNode()
     {
         const string html = "<html><body><p>&amp;</p></body></html>";
-        var options = new HtmlParserOptions { DecodeEntities = true };
+        var options = new HtmlParserOptions();
 
         var doc = HtmlParser.Parse(html, options);
         var p = doc.Body!.FirstElementChild!;
@@ -853,24 +956,13 @@ public sealed class HtmlParserTests
     }
 
     [Fact]
-    public void Parse_WithDecodeEntitiesDisabled_EntitySequencePreservedRaw()
+    public void Parse_NamedEntity_IsDecodedInTheTextNode()
     {
-        const string html = "<html><body><p>&amp;</p></body></html>";
-        var options = new HtmlParserOptions { DecodeEntities = false };
-
-        var doc = HtmlParser.Parse(html, options);
+        var doc = HtmlParser.Parse("<p>&amp;</p>");
         var p = doc.Body!.FirstElementChild!;
-        var textNode = p.FirstChild as HtmlTextNode;
 
-        Assert.NotNull(textNode);
-        // With decoding off, the raw entity text should remain unchanged.
-        Assert.Equal("&amp;", textNode!.Text);
-    }
-
-    [Fact]
-    public void Parse_DefaultOptions_DecodeEntitiesIsTrue()
-    {
-        Assert.True(HtmlParser.DefaultOptions.DecodeEntities);
+        var text = Assert.IsType<HtmlTextNode>(Assert.Single(p.ChildNodes));
+        Assert.Equal("&", text.Text);
     }
 
     [Fact]

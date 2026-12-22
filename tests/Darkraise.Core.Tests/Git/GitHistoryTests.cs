@@ -56,6 +56,7 @@ public sealed class GitHistoryTests : IDisposable
     [InlineData("refs/heads/.hidden")]
     [InlineData("refs/heads/a.lock/child")]
     [InlineData("refs/heads/tab\there")]
+    [InlineData("refs/heads//empty")]
     public void Unsupported_revisions(string revision)
     {
         Assert.False(GitHistory.IsSupportedRevision(revision));
@@ -64,7 +65,9 @@ public sealed class GitHistoryTests : IDisposable
     [Fact]
     public async Task Plain_queries_resolve_to_the_managed_reader()
     {
-        var (_, layout) = await CreateAsync();
+        var (repository, layout) = await CreateAsync();
+        Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, new LogQuery(["HEAD"]), LogSource.Managed));
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
 
         Assert.Equal(
             LogSource.Managed,
@@ -134,34 +137,28 @@ public sealed class GitHistoryTests : IDisposable
         await foreach (var commit in GitHistory.ReadManagedAsync(_environment.Runner, layout, query))
         {
             records.Add(CrossCheckHarness.FormatRecord(commit));
-            // The first batch is complete and its session disposed, so nothing holds the old pack.
             if (records.Count == GitHistory.FirstBatchSize)
-            {
-                foreach (var index in oldPacks)
-                {
-                    using var exclusive = new FileStream(
-                        Path.ChangeExtension(index, ".pack"),
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.None
-                    );
-                }
                 await _environment.GitAsync(repository, "repack", "-adfq");
-            }
         }
 
         Assert.DoesNotContain(ObjectFixtures.IndexPaths(repository), oldPacks.Contains);
+        Assert.All(oldPacks, index => Assert.False(File.Exists(Path.ChangeExtension(index, ".pack"))));
         CrossCheckHarness.AssertSameRecords(await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query), records);
     }
 
     // 1,200 older commits in a pack with a version-1 index, which git reads and F1's reader rejects, then 800
     // newer commits in a normal pack, and a commit-graph: the walk succeeds from the graph alone, and only
     // reading commit objects fails.
-    private async Task<RepositoryLayout> CreateVersionOneIndexRepositoryAsync(bool multiPackIndex, bool separateAuthor = false)
+    // Its first pack has a version-1 index, which the managed store rejects and git reads.
+    internal static async Task<RepositoryLayout> CreateVersionOneIndexRepositoryAsync(
+        GitTestEnvironment environment,
+        bool multiPackIndex,
+        bool separateAuthor = false
+    )
     {
-        var repository = await _environment.InitRepositoryAsync("v1-index");
-        await SyntheticHistory.ImportAsync(_environment, repository, SyntheticHistory.MainLineScript(1200));
-        await _environment.GitAsync(repository, "-c", "pack.indexVersion=1", "repack", "-adfq");
+        var repository = await environment.InitRepositoryAsync("v1-index");
+        await SyntheticHistory.ImportAsync(environment, repository, SyntheticHistory.MainLineScript(1200));
+        await environment.GitAsync(repository, "-c", "pack.indexVersion=1", "repack", "-adfq");
         var later = new System.Text.StringBuilder();
         for (var i = 1; i <= 800; i++)
         {
@@ -180,17 +177,17 @@ public sealed class GitHistoryTests : IDisposable
             later.Append(System.Globalization.CultureInfo.InvariantCulture, $"data <<EOF\nlater {i}\nEOF\n");
             later.Append(i == 1 ? "from refs/heads/main^0\n\n" : $"from :{i - 1}\n\n");
         }
-        await SyntheticHistory.ImportAsync(_environment, repository, System.Text.Encoding.ASCII.GetBytes(later.ToString()));
+        await SyntheticHistory.ImportAsync(environment, repository, System.Text.Encoding.ASCII.GetBytes(later.ToString()));
         if (multiPackIndex)
-            await _environment.GitAsync(repository, "multi-pack-index", "write");
-        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
-        return await CrossCheckHarness.LayoutAsync(_environment, repository);
+            await environment.GitAsync(repository, "multi-pack-index", "write");
+        await environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        return await CrossCheckHarness.LayoutAsync(environment, repository);
     }
 
     [Fact]
     public async Task A_first_batch_the_reader_rejects_is_read_through_git()
     {
-        var layout = await CreateVersionOneIndexRepositoryAsync(multiPackIndex: false);
+        var layout = await CreateVersionOneIndexRepositoryAsync(_environment, multiPackIndex: false);
         var query = new LogQuery(["HEAD"]);
 
         await Assert.ThrowsAsync<InvalidDataException>(() =>
@@ -206,7 +203,7 @@ public sealed class GitHistoryTests : IDisposable
     public async Task A_later_batch_the_reader_rejects_continues_from_git_without_repeats()
     {
         // The multi-pack-index keeps the old pack closed until the second batch reaches its commits.
-        var layout = await CreateVersionOneIndexRepositoryAsync(multiPackIndex: true);
+        var layout = await CreateVersionOneIndexRepositoryAsync(_environment, multiPackIndex: true);
         var query = new LogQuery(["HEAD"]);
         var managed = 0;
         var error = await Record.ExceptionAsync(async () =>
@@ -225,7 +222,7 @@ public sealed class GitHistoryTests : IDisposable
     [Fact]
     public async Task A_later_fallback_after_a_mailmap_edit_fails_instead_of_mixing_identities()
     {
-        var layout = await CreateVersionOneIndexRepositoryAsync(multiPackIndex: true);
+        var layout = await CreateVersionOneIndexRepositoryAsync(_environment, multiPackIndex: true);
         var commits = GitHistory.ReadAsync(_environment.Runner, layout, new LogQuery(["HEAD"])).GetAsyncEnumerator();
         try
         {
@@ -331,7 +328,7 @@ public sealed class GitHistoryTests : IDisposable
     [Fact]
     public async Task A_later_fallback_after_a_committer_only_mailmap_edit_fails()
     {
-        var layout = await CreateVersionOneIndexRepositoryAsync(multiPackIndex: true, separateAuthor: true);
+        var layout = await CreateVersionOneIndexRepositoryAsync(_environment, multiPackIndex: true, separateAuthor: true);
         var query = new LogQuery(["HEAD"]);
         var commits = GitHistory.ReadAsync(_environment.Runner, layout, query).GetAsyncEnumerator();
         try

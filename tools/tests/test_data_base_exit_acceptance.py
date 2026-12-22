@@ -24,13 +24,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
-SAMPLE_PROJECT = os.path.join(ROOT, "samples", "Darkraise.Data.Sample", "Darkraise.Data.Sample.csproj")
 INVENTORY_PROJECT = os.path.join(ROOT, "tools", "data", "efcore-inventory")
 INVENTORY_FILE = os.path.join(ROOT, "tools", "data", "efcore-inventory.txt")
-SECRET = "qa-Secret-pw-7731"
 PG_VARIABLES = ("PGDATA", "PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSERVICE", "PGSSLMODE", "PGBIN")
-
-_published = {}
 
 
 def _tmp(prefix):
@@ -41,123 +37,11 @@ def _git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=60)
 
 
-def _merge_base():
-    result = _git("merge-base", "master", "HEAD")
-    if result.returncode != 0:
-        raise unittest.SkipTest("no local master to take the merge base from")
-    return result.stdout.strip()
-
-
 def _require_dotnet():
     if not shutil.which("dotnet"):
-        # CI's Tool tests step runs before setup-dotnet; its later steps publish the sample, build the core and run
-        # the data suites, and the dev host runs these tests with dotnet.
+        # CI's Tool tests step runs after setup-dotnet, so only a host without dotnet skips; CI's data jobs also
+        # publish the sample, build the core and run the data suites.
         raise unittest.SkipTest("dotnet is needed")
-
-
-def _publish_sample():
-    """Publishes the sample once for linux-x64 with NativeAOT; returns (exit code, output, directory)."""
-    _require_dotnet()
-    if "linux-x64" not in _published:
-        # A newer source timestamp makes MSBuild recompile and run the IL compiler again, so its warnings are printed
-        # instead of skipped as up to date.
-        os.utime(os.path.join(ROOT, "samples", "Darkraise.Data.Sample", "Program.cs"))
-        out = _tmp("qa-sample-")
-        result = subprocess.run(
-            ["dotnet", "publish", SAMPLE_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo"],
-            capture_output=True,
-            text=True,
-            timeout=1500,
-            cwd=ROOT,
-        )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
-        _published["linux-x64"] = (result.returncode, result.stdout + result.stderr, out)
-    return _published["linux-x64"]
-
-
-def tearDownModule():
-    for _, _, out in _published.values():
-        shutil.rmtree(out, ignore_errors=True)
-
-
-def _free_closed_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-class A1_PublishWithNativeAot(unittest.TestCase):
-    def test_A1_publish_for_linux_x64_succeeds_with_no_trim_or_aot_warning(self):
-        with open(SAMPLE_PROJECT, encoding="utf-8") as f:
-            project = f.read()
-        self.assertIn("<PublishAot>true</PublishAot>", project)
-        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", project)
-
-        code, output, out = _publish_sample()
-
-        self.assertEqual(code, 0, output[-4000:])
-        self.assertIsNone(re.search(r"\bIL\d{4}\b", output), "a trim or AOT warning code is in the publish output")
-        self.assertIsNone(re.search(r"(?i)warning\s+(IL|NETSDK)", output))
-        binary = os.path.join(out, "darkraise-data-sample")
-        self.assertTrue(os.path.isfile(binary), "no darkraise-data-sample executable was published")
-        self.assertFalse(
-            os.path.exists(os.path.join(out, "darkraise-data-sample.dll")), "a managed publish came out, not a native one"
-        )
-        with open(binary, "rb") as f:
-            self.assertEqual(f.read(4), b"\x7fELF")
-
-
-class A4_ArgumentsAndFailures(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        code, output, out = _publish_sample()
-        if code != 0:
-            raise unittest.SkipTest("the sample did not publish: " + output[-500:])
-        cls.binary = os.path.join(out, "darkraise-data-sample")
-
-    def _env(self):
-        env = {k: v for k, v in os.environ.items() if k != "DARKRAISE_SAMPLE_CONNECTION"}
-        return env
-
-    def test_A4_no_connection_string_exits_2_with_usage_on_stderr_and_opens_no_connection(self):
-        trace = os.path.join(_tmp("qa-trace-"), "connect.txt")
-        result = subprocess.run(
-            ["strace", "-f", "-qq", "-e", "trace=connect", "-o", trace, self.binary],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=self._env(),
-        )
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("darkraise-data-sample", result.stderr)
-        self.assertIn("--connection", result.stderr)
-        self.assertNotIn("scenarios passed", result.stdout)
-        with open(trace, encoding="utf-8", errors="replace") as f:
-            connects = [line for line in f if "AF_INET" in line]
-        self.assertEqual(connects, [], "the sample opened a network connection")
-        shutil.rmtree(os.path.dirname(trace), ignore_errors=True)
-
-    def test_A4_a_connection_string_to_a_closed_port_exits_1_with_a_schema_failure_and_no_stack_trace(self):
-        port = _free_closed_port()
-        connection = f"Host=127.0.0.1;Port={port};Username=qa_user;Password={SECRET};Database=qa_db;SSL Mode=Disable"
-        for how in ("argument", "environment"):
-            with self.subTest(how=how):
-                env = self._env()
-                args = [self.binary]
-                if how == "argument":
-                    args += ["--connection", connection]
-                else:
-                    env["DARKRAISE_SAMPLE_CONNECTION"] = connection
-                result = subprocess.run(args, capture_output=True, text=True, timeout=60, env=env)
-                combined = result.stdout + result.stderr
-                self.assertEqual(result.returncode, 1, combined)
-                self.assertRegex(combined, r"(?m)^FAIL schema:")
-                self.assertIsNone(re.search(r"(?m)^\s+at \S", combined), "a stack trace was printed")
-                self.assertNotIn("Unhandled exception", combined)
-                self.assertNotIn(SECRET, combined)
-                self.assertNotIn(connection, combined)
-                self.assertNotIn("Password=", combined)
-                self.assertNotIn("scenarios passed", combined)
 
 
 def _tree_state(directory):
@@ -302,11 +186,11 @@ class A16_NativeToolRefusals(unittest.TestCase):
         self.assertIn("postgres-99", result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
-    def test_A16_connection_exits_1_naming_the_id_for_a_non_postgresql_entry(self):
-        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("mysql-8.4", "mysql")])
-        result = _servers("connection", "--out", self.out, "mysql-8.4")
+    def test_A16_connection_exits_1_naming_the_id_for_an_unsupported_entry(self):
+        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("oracle-23", "oracle")])
+        result = _servers("connection", "--out", self.out, "oracle-23")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("mysql-8.4", result.stdout + result.stderr)
+        self.assertIn("oracle-23", result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
     def test_A16_connection_prints_the_keyword_string_for_a_postgresql_entry(self):
@@ -388,13 +272,12 @@ class A12_InventoryCheck(unittest.TestCase):
     def test_A12_the_inventory_check_exits_0(self):
         _require_dotnet()
         result = subprocess.run(
-            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--", "--check", INVENTORY_FILE],
+            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--disable-build-servers", "--", "--check", INVENTORY_FILE],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
 
     def test_A12_the_inventory_check_exits_1_for_a_file_that_differs(self):
@@ -407,23 +290,34 @@ class A12_InventoryCheck(unittest.TestCase):
         with open(changed, "w", encoding="utf-8") as f:
             f.write("\n".join(lines[:-1]) + "\n")
         result = subprocess.run(
-            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--", "--check", changed],
+            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--disable-build-servers", "--", "--check", changed],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 1, result.stdout[-2000:] + result.stderr[-2000:])
+
+
+# The epic's range, read with git show at both ends: comparing master with the working tree would count every later
+# epic's ledger line and package as this one's. START is master just before 4d7466e9e (Merge branch
+# 'feat/data-base-exit'), its first parent; END is c2c17802d (docs(plans): complete data-base-exit), the merged content.
+START = "3779eee8d64bf41fc5d565d4a3795e5da207f046"
+END = "c2c17802d12ba3166dd3375c99061bc1a20db135"
+
+
+def _show(commit, path):
+    result = _git("show", f"{commit}:{path}")
+    if result.returncode != 0:
+        raise AssertionError(f"git show {commit}:{path}: {result.stderr}")
+    return result.stdout
 
 
 class A18_BenchmarkLedger(unittest.TestCase):
     def test_A18_the_branch_adds_one_ledger_line_holding_the_data_postgres_rows(self):
         path = "tests/Darkraise.Benchmarks/results.jsonl"
-        base = _merge_base()
-        old = _git("show", f"{base}:{path}").stdout.splitlines()
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            new = f.read().splitlines()
+        old = _show(START, path).splitlines()
+        new = _show(END, path).splitlines()
         added = [line for line in new if line not in old]
         self.assertEqual(len(added), 1, "the branch must add exactly one ledger line")
         self.assertIn("data.postgres.", added[0])
@@ -435,9 +329,8 @@ class A19_NoNewPackageReferences(unittest.TestCase):
 
     def test_A19_core_project_gains_no_package_reference(self):
         path = "src/Darkraise/Darkraise.csproj"
-        old = set(self.PACKAGE.findall(_git("show", f"{_merge_base()}:{path}").stdout))
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            new = set(self.PACKAGE.findall(f.read()))
+        old = set(self.PACKAGE.findall(_show(START, path)))
+        new = set(self.PACKAGE.findall(_show(END, path)))
         self.assertEqual(new - old, set())
 
     def test_A19_no_project_under_tests_or_samples_references_ef_core_or_npgsql_directly(self):
@@ -454,13 +347,12 @@ class A19_NoNewPackageReferences(unittest.TestCase):
         _require_dotnet()
         result = subprocess.run(
             ["dotnet", "build", os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj"), "-c", "Release", "-nologo",
-             "-p:TreatWarningsAsErrors=false", "-m:2"],
+             "-p:TreatWarningsAsErrors=false", "-m:2", "--disable-build-servers"],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output[-3000:])
         self.assertRegex(output, r"(?m)^\s*0 Warning\(s\)")

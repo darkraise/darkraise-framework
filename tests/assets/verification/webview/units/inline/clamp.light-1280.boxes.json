@@ -1,0 +1,28 @@
+{
+  "page": "units/inline/clamp.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,427.17]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,409.17]},
+    {"path":"/html[1]/body[1]/div[1]","box":[8,8,260,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[8,34,260,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]","box":[8,60,260,16]},
+    {"path":"/html[1]/body[1]/div[3]/span[1]","box":[8,60,832.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[4]","box":[8,86,260,32],"lines":8},
+    {"path":"/html[1]/body[1]/div[5]","box":[8,128,260,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[6]","box":[8,154,260,67.17],"lines":9},
+    {"path":"/html[1]/body[1]/div[7]","box":[8,231.17,260,96],"lines":3},
+    {"path":"/html[1]/body[1]/div[7]/span[1]","box":[8,231.17,160.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[7]/span[2]","box":[8,247.17,224.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[7]/span[3]","box":[8,263.17,144.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[7]/span[4]","box":[168.03,263.17,80.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[8]","box":[8,337.17,260,80],"lines":5},
+    {"path":"/html[1]/body[1]/div[8]/span[1]","box":[8,353.17,256.03,32],"lines":2}
+  ],
+  "probes": []
+}

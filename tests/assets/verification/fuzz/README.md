@@ -15,7 +15,8 @@ fuzz/<target>/
 ```
 
 `corpus/` and `repros/` each hold a `.gitkeep`, and git treats their files as binary (`-text`). Each target has a
-register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, `gate` `commit`).
+register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, or `R4` for a `data-` target
+and `R68` for a `games-` target, `gate` `commit`).
 
 The code lives elsewhere:
 
@@ -74,6 +75,187 @@ the replay's stderr.
 Self-test targets (`self-test-*`) have no store, no seeds, no dictionary and no ledger line. Each one fails in one
 known way, so a campaign proves that the harness reports that kind.
 
+## The simple-format targets
+
+`bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode` each have a store of the layout above: an
+empty `repros/`, an empty ledger until the target's first campaign, a dictionary of the format's signatures and
+field values, and `seeds/fuzz-worst.<bmp|ico|tga|ppm|qoi>`, the slowest input the target's limits admit, found by
+measurement (the remarks of `<Format>DecodeTarget.cs` record the measurements). The corpus cases under
+`conformance/<format>/cases` are the other seeds; `seeds/` holds no copy of them. Until the target's first campaign,
+`corpus/` holds a starting corpus: the first 16 undamaged conformance cases of at most 4,096 bytes in ordinal order of
+their ids, named by case id (`ico-decode`: the first five, each behind the selector bytes 3, 4 and 5 as
+`<case id>-s<selector>`); a campaign's merge replaces it.
+
+- `bmp-decode`, `pnm-decode` and `qoi-decode` take the whole input as the file. `tga-decode` does too; a TGA has no
+  signature, so the target asks the codec with the `.tga` extension as its hint.
+- `ico-decode` reads a selector byte before the file, an icon or a cursor: `selector % 3` decodes every frame, the
+  frame `(selector / 3) % FrameCount` alone, or the middle region of that frame.
+- Each target fails an input, outside the expected exceptions, when the decode's size, pixel format, frame count or
+  structural warnings differ from Identify's, when a sink's header differs from them, or when a decode returns
+  before a frame's last row. The structural warnings are the ones Identify reports too: `bmp.truncated` and
+  `tga.truncated` of a file without run-length compression, `pnm.truncated` of a raw PNM or a PFM, and every `ico.*`
+  code.
+
+## The colour target
+
+`icc-profile` takes the whole input as an ICC profile, with no selector byte, and parses it with
+`ColorProfile.Parse` under a `MaxProfileBytes` of 1 MiB. When it parses, the target links it to sRGB as a source
+and from sRGB as a target at every rendering intent it supports and converts 64 fixed pixels at 16 bits, and the
+first supported intent at 8 bits too. A parse or link may refuse with `MalformedFileException`,
+`UnsupportedFormatException` or `ImageLimitExceededException`; any other exception is a finding. Its store has the
+layout above: an empty `repros/` and ledger, a dictionary of the header, tag and tag-type signatures,
+`seeds/fuzz-worst.icc`, the corpus profile under 1 MiB whose run is slowest (the remarks of `IccProfileTarget.cs`
+record the measurement), and until the first campaign a starting `corpus/` of the first 16 profiles of at most 4,096
+bytes under `conformance/icc/cases/profiles`, in ordinal order of their file names. The profiles under
+`conformance/icc/cases/profiles` and the malformed list under `conformance/icc/cases/malformed` are the other seeds.
+
+## The font targets
+
+`font-sfnt` (TrueType, OpenType, collections and WOFF), `font-woff2` and `font-charstrings` (Type1, and CFF that stands
+alone) take the whole input as the font, with no selector byte, and share one run (`FontRun.cs`): it describes the font,
+loads it under a `MaxFileBytes` of 1 MiB, a `MaxDecompressedBytes` of 16 MiB and a `MaxGlyphWork` of 100,000, reads every
+member of at most four faces, lists one character map of each format, and outlines at most 256 glyphs at the default and at
+one other location. A refusal of another type than the three the module documents is a finding, and so is a broken promise:
+a member of a loaded face that throws, a refused glyph that sends something, a contour out of order, a box that is not the
+one of the points sent, a map that lists codes out of order or against its own lookup, or a description that differs from
+the font.
+
+Compression and encryption hide the parsers behind them from mutations, so two targets take a second form, which they turn
+into the font before the run: `font-woff2` one that starts with `wOFu`, whose tables are not compressed and start where the
+header's `totalCompressedSize` says, and `font-charstrings` one that starts with `%!Plain`, a Type1 font whose private part
+is not encrypted. Their `seeds/` hold both forms.
+
+Each store has the layout above: `seeds/fuzz-worst.<otf|woff2|cff>`, the costliest font the limits admit, which
+`FontPeakInputs` writes and `FontTargetTests` measures, and until the first campaign a starting `corpus/` of the first 16
+undamaged conformance cases of at most 4,096 bytes in ordinal order of their ids (`font-charstrings`: the only two). The
+other seeds are the corpus's `small`, `malformed` and, for the two that read them, `synthetic` folders, and the W3C's WOFF
+and WOFF2 files.
+
+## The HTML target
+
+`html-parse` reads a selector byte, then the rest of the input as UTF-8: `selector % 4` parses it as a document, or as
+a fragment in a `div`, a table row or a `template`, and the result is written back as markup. Tree construction runs
+with `RethrowInternalErrors`, so an exception the parser would otherwise skip with its token is a finding, as is any
+exception at all: the parser refuses nothing. The run parses under a `MaxNodes` of 300,000 (`HtmlParseTarget.MaxNodes`),
+because the formatting elements the parser reopens make far more nodes than input bytes and the default cap of 1,000,000
+would pass the heap ceiling. `seeds/` holds a review page and one input per mode, plus nesting past the depth cap and
+misnested formatting; `HtmlParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/` holds a copy of `seeds/`,
+so the replay theory has rows for the target.
+
+## The CSS target
+
+`css-parse` reads the input as UTF-8 and parses it as a style sheet under the default `CssLimits`, then visits every
+rule, declaration and component value, and parses every style rule's selector (a nested rule's under its parent's) and
+matches it against each element of a small page. The parser recovers from any malformed CSS and refuses nothing, and an
+invalid selector only drops its rule, so any exception is a finding. `seeds/` holds a review page's sheet, nesting,
+malformed input, escapes and URLs, blocks nested past the cap, and selectors of every kind; `CssParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
+holds a copy of `seeds/`, so the replay theory has rows for the target.
+
+## The layout target
+
+`web-layout` reads the input as UTF-8 and parses it as a page under a `MaxNodes` of 3,000 (`WebLayoutTarget.MaxNodes`),
+styles it for an 800x600 viewport with its own sheets, lays it out with a measurer of fixed advances (half an em, so no
+font file is read) and 40x30 images, paints it, hits the viewport's centre, scrolls to the end and paints again.
+Styling, layout and painting refuse nothing, so any exception is a finding; layout's own caps (tree depth, box layouts,
+grid tracks, table columns and spans) bound the work. The node cap is low because the heap ceiling counts every byte a
+run allocates, 33 to 60 KB a node on dense pages. `seeds/` holds a review page, tables with spans and collapsed
+borders, flex and grid, positioned, sticky and scrolled content, form fields with a fieldset and details, and nesting
+past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
+holds a copy of `seeds/`, so the replay theory has rows for the target.
+
+## The text targets
+
+`text-shaping` takes the whole input as a font, with no selector byte, as HarfBuzz's `hb-shape-fuzzer.cc` does, and
+loads its first face under the font targets' limits (`TextRun.cs`, `TextShapingTarget.cs`). It shapes HarfBuzz's fixed
+string `ABCDEXYZ123@_%&)*$!`, a sample of each shaper by forced script (the code points of a corpus case, named in the
+target) and the input's last 256 bytes as UTF-16, each with the default features, with every feature the font's `GSUB`
+and `GPOS` list (at most 64), and at one variation location; the fixed string once vertically; then it selects a font
+for every cluster through a `FontFallback` of the input font and a font built in code, and lays them all out in a
+`TextBlock`. `text-paragraph` takes the whole input as UTF-16 text, little-endian (an odd last byte is left out), runs
+it through graphemes, bidi paragraphs at two base directions with their visual runs, line breaks and script runs, and
+lays it out in a `TextBlock` over two fonts built in code.
+
+`ShapingLimits` are cut (`MaxOperationFactor` 1,024, `MaxMetricWork` 1,048,576). A step that refuses with one of the
+three types the font module documents ends that step only; any other exception is a finding, an `ArgumentException`
+included, and so is a broken promise: a cluster that leaves its run or breaks its cluster level's order, a glyph placed
+at no number, a bidi level past 126, or a grapheme, bidi paragraph, break, script run or line that leaves the text or
+does not cover it. A glyph id past the font's count is not one: HarfBuzz passes a cmap's or a substitution's glyph
+through unchecked (owner choice 6 of the shaping plan). `text-shaping` keeps the font targets' budgets; `text-paragraph`
+allows 64 MiB in one request, 512 MiB in all and a 4 GiB heap, since a text of 524,288 code units asks the shaping
+buffer for about 114 bytes a code unit at once.
+
+Each store has the layout above: an empty `repros/` and ledger, and a dictionary (`text-shaping`: the font targets' table
+tags and values with the layout tables', script and feature tags; `text-paragraph`: bidi controls, joiners, separators,
+marks and characters of each break class, as UTF-16). `seeds/fuzz-worst.otf` (a variable font of 256 glyphs of 49,990
+points behind a context of 3,000 records) and `seeds/fuzz-worst.txt` (262,144 one-letter paragraphs) are the costliest
+inputs found by measurement, which `ShapingPeakInputs` writes and `TextTargetTests` measures; `text-shaping`'s other
+seeds are synthetic fonts of a context flood, 64 nested lookups, a 64-glyph context, a cursive chain, a multiple
+substitution and eight features sharing one Feature table, and the commit-gate shaping fonts, whose `aots` set has every
+lookup type; `text-paragraph`'s other seed is a short text of every kind of segment. Until the first campaign `corpus/`
+holds the first 16 commit-gate shaping fonts of at most 4,096 bytes in ordinal order of their corpus paths (`text-shaping`,
+named by that path with `--` for `/`) and the first 16 test lines of `BidiCharacterTest.txt` as UTF-16 files
+(`text-paragraph`, named by their line number).
+
+## The AVIF targets
+
+`avif-decode` reads a selector byte before the file: `selector % 3` picks the native format, a BGRA choice or the
+top-left-quarter region, `(selector / 3) % 2` applies film grain, and `selector / 6` even decodes every frame, odd the
+frame `(selector / 12) % FrameCount` alone. It decodes under D14's limits of the AVIF plan (1,048,576 pixels, 4 frames,
+64 items, 1 MiB an item and in all, 64 MiB decompressed) and fails an input, outside the three expected exceptions,
+when the decode's frame count, animation or pixel format differs from Identify's or a frame sink's protocol is broken.
+Its seeds are the `conformance/avif-decode` cases and `seeds/fuzz-worst.avif`.
+
+`av1-frame` feeds the AV1 decoder directly: a selector byte (`selector % 2` odd skips film grain, `(selector / 2) % 4`
+is the operating point), then OBUs without their `obu_size` field, separated by `AV1|`. The target writes each OBU's
+size from its record's length, so a mutation that changes a payload's length still reaches the frame decoder, and
+decodes the stream as one temporal unit under `avif-decode`'s limits. Its `seeds/` hold every `conformance/av1-streams`
+case of at most 16 KB in that form (the first eight temporal units, selector 0, the case's path under `cases/` with
+`--` for `/`), so its campaign fetches no LFS object, and `fuzz-worst.av1`.
+
+Each store's starting `corpus/` holds 16 inputs of at most 4,096 bytes in ordinal order of their names: `avif-decode`
+cases that decode, behind selector 3 (`<case id>-s3`), and `av1-frame` seeds. The remarks of `AvifDecodeTarget.cs` and
+`Av1FrameTarget.cs` record the peak inputs' measurements. `serving` serves an AVIF source under `avif-decode`'s limits.
+
+## The HEIC targets
+
+`heic-decode` reads the whole input as the file. A run identifies it, decodes it, decodes its top-left quarter, lists
+its auxiliary images and decodes the first four of them, under D15's limits of the HEIC plan (1,048,576 pixels, 4,096
+a side, 64 MiB decompressed). It fails an input, outside the three expected exceptions, when a sink's protocol is
+broken or a call disagrees with Identify (size, format) or with the listing (an auxiliary image's size after its clean
+aperture, its bit depth). Its seeds are the `conformance/heic` cases and `seeds/fuzz-worst.heic`; its starting
+`corpus/` holds every `conformance/heic` case (all under 4 KiB) by id.
+
+`hevc-stream` feeds the HEVC decoder directly: a selector byte, then NAL units each led by its length, as a HEIF sample
+holds them. `selector % 3` is the length's size (4, 2 or 1 bytes); `(selector / 3) % 2` even decodes the units as one
+picture, as an item's data is decoded, odd as up to four consecutive pictures through one decoder, a picture starting
+at each slice segment with `first_slice_segment_in_pic_flag`. It decodes under `heic-decode`'s limits with no refund
+in the run. Its `seeds/` hold every `conformance/hevc` case, malformed and unsupported ones included, in that form
+behind selector 3 (named by the case's id), so its campaign fetches no LFS object, and `fuzz-worst.hevc`; its
+`corpus/` holds the seeds of at most 4,096 bytes. The remarks of `HeicDecodeTarget.cs` and `HevcStreamTarget.cs`
+record the peak inputs' measurements.
+
+## The JPEG XL targets
+
+`jxl-decode` reads the whole input as the file, a bare codestream or the box container. A run identifies it, reads its
+JPEG XL description, decodes every frame, decodes the first frame's extra channels and decodes the preview, under D17's
+limits of the JPEG XL plan with four frames (1,048,576 pixels, 4 frames counting the frames not displayed, 64 MiB
+decompressed; sixteen frames timed out a campaign). It fails an input, outside the three expected exceptions, when a
+sink's protocol is broken or a call disagrees with Identify (size, frame count, format) or with the description (extra
+channel count and size, whether a preview exists and its size). Its `seeds/` hold every `conformance/jpeg-xl` case by
+id, so its campaign fetches no LFS object (that corpus keeps each case in a folder, which a seed directory does not
+read), and `fuzz-worst.jxl`; its `corpus/` holds the first 16 cases of at most 4,096 bytes in ordinal order of their
+ids.
+
+`jxl-jbrd` reads the whole input as a container file and rebuilds its original JPEG from the `jbrd` box. A changed byte
+of the box's Brotli part garbles all that follows, so the target also takes a test-only form: a top-level `jbrU` box
+holds the bundle and then the Brotli part's content stored, which the target compresses into a `jbrd` box before the
+run (`JxlJbrdTarget.Store` writes that form from a file). It fails an input when the rebuild's answer differs from the
+description's `HasJpegReconstruction`, when it writes anything before throwing or when it returns false, or when the
+JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of `conformance/jpeg-xl` in both forms
+(`<id>.jxl`, `<id>-jbrU.jxl`) and `fuzz-worst.jxl`; its `corpus/` holds the first 16 seeds of at most 4,096 bytes. The
+remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
+source under its own budgets (`seeds/jxl.jxl`).
+
 ## Running a campaign
 
 ```bash
@@ -85,11 +267,32 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
-2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for
-   `jpeg-decode`, the `conformance/gif` cases for `gif-decode`; no other target is seeded. `png-decode` also starts
-   from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so the
-   campaign fetches no more LFS objects), and `gif-decode` from its own (the slowest animations its limits admit).
-   `run.py` writes each seed of these two selector targets three times, behind selector bytes 3, 4 and 5.
+2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for `jpeg-decode`,
+   the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, the
+   `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, the
+   `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
+   the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
+   targets (see above), the `conformance/avif-decode` cases for `avif-decode` and the `conformance/heic` cases for
+   `heic-decode`; no other target is seeded from a conformance corpus (`av1-frame`, `hevc-stream`, `jxl-decode` and
+   `jxl-jbrd` start from their stores' `seeds/` alone).
+   `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
+   APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
+   limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
+   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets and the HEIC targets from
+   its own (see above), and `dds-decode` from its own
+   (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
+   `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
+   fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`
+   (the Ogg fixture), and `wav-decode` from its own alone (the WAV fixture and one short file per sample format:
+   unsigned 8-bit, 24-bit with a `LIST` chunk, 32-bit float in the extensible header with six channels, 64-bit float
+   with a `fact` chunk, A-law and µ-law). `fbx-read` starts from its store's `seeds/` alone (the FBX fixture, the
+   `pivots`, `wide-compressed` and `animation` files of `conformance/fbx/generated`, and its embedded-texture and
+   skinned Blender scenes). `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
+   units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
+   sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
+   A `data-` target starts from its store's `seeds/` when it has one.
+   `run.py` writes each seed of the six selector targets (`png-decode`, `gif-decode`, `dds-decode`, `webp-decode`,
+   `ico-decode`, `avif-decode`) three times, behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.
@@ -119,6 +322,14 @@ the artifact's `findings/`, and a `corpus/` entry that is a symlink or not a pla
 finding to `repros/<kind>-<sha256 first 12>`. It replaces `corpus/` with the artifact's minimised `corpus/` when
 that is at most 8 MiB, and otherwise says so and leaves the store's corpus unchanged. Commit the result. A repro
 belongs in the same commit as the decoder fix it proves.
+
+## Inputs removed from a corpus
+
+- `jpeg-decode`, `b6d2554ba060a9beebac12e585b1e5b3666879b4` (removed 2026-12-14): 99 bytes, a JFIF header followed
+  by an APP13 segment of declared length 0. That is the shape of the MS04-028 GDI+ exploit, so ESET reports the file
+  as `Win32/Exploit.MS04-028 trojan` and deletes it from the working tree each time git restores it. It holds no
+  code. If a later campaign's merge brings back an input an antivirus removes, delete it from `corpus/` before
+  committing the take and add its line here.
 
 ## Triaging an `unconfirmed` finding
 

@@ -21,7 +21,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
     public EditorTestHost(
         Action<InMemoryEditorSettingsStore>? seedSettings = null,
         EditorFeatures features = EditorFeatures.All,
-        bool drawOperationProgress = true
+        bool drawOperationProgress = true,
+        global::Darkraise.Imaging.Codecs.CodecRegistry? codecs = null
     )
     {
         if (SynchronizationContext.Current is not EditorUiContext { IsOnUiThread: true } ui)
@@ -36,7 +37,14 @@ internal sealed class EditorTestHost : IAsyncDisposable
         _dir = Directory.CreateTempSubdirectory("darkraise-imaging-editor-host-");
         Window = new Window();
         seedSettings?.Invoke(Settings);
-        Engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+        Engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = codecs,
+            }
+        );
         var host = new EditorHost
         {
             Settings = Settings,
@@ -99,14 +107,18 @@ internal sealed class EditorTestHost : IAsyncDisposable
 
     /// <summary>
     /// Adds a workspace over <paramref name="documents"/> (the host's own list when null) and follows that
-    /// list's active document into it, as a host does (editor spec §10.5, spec D-MA9).
+    /// list's active document into it, as a host does (editor spec §10.5, spec D-MA9). The canvas is fixed at 800 by
+    /// 600 unless <paramref name="sizeCanvas"/> is false, which leaves it to take the size a layout pass gives it.
     /// </summary>
-    public ImageEditorWorkspace AddWorkspace(IEditorDocuments? documents = null)
+    public ImageEditorWorkspace AddWorkspace(IEditorDocuments? documents = null, bool sizeCanvas = true)
     {
         var registry = documents ?? Documents;
         var workspace = new ImageEditorWorkspace(Session, registry);
-        workspace.Canvas.Width = 800;
-        workspace.Canvas.Height = 600;
+        if (sizeCanvas)
+        {
+            workspace.Canvas.Width = 800;
+            workspace.Canvas.Height = 600;
+        }
         // Analysis requested on the UI thread runs inline, as the host's posts do, instead of on a real analysis worker.
         workspace.Canvas.AnalyseOnForTest = Ui.PostOrRun;
         registry.ActiveChanged += (_, _) => workspace.ActiveDocument = registry.Active;

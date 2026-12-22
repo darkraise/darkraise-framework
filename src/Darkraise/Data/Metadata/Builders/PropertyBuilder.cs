@@ -60,6 +60,21 @@ public sealed class PropertyBuilder<TProperty>
         return this;
     }
 
+    /// <summary>
+    /// Sets the collation of a string column, written after its type when the schema is created; it wins over the
+    /// model's <see cref="ModelBuilder.UseCollation(string)"/>. Queries compare under the column's
+    /// collation; on SQL Server, naming the collation of a <c>varchar</c> column also lets an equality with it use the
+    /// column's index. On MySQL and SQL Server the name has only letters, digits and underscores.
+    /// </summary>
+    /// <param name="collation">The collation's name, such as <c>utf8mb4_0900_bin</c>.</param>
+    /// <returns>This builder.</returns>
+    public PropertyBuilder<TProperty> UseCollation(string collation)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(collation);
+        configuration.Collation = collation;
+        return this;
+    }
+
     /// <summary>Stores the property as <typeparamref name="TProvider"/>; only <see cref="string"/> on an enum property is supported.</summary>
     /// <typeparam name="TProvider">The stored type.</typeparam>
     /// <returns>This builder.</returns>
@@ -90,6 +105,30 @@ public sealed class PropertyBuilder<TProperty>
     public PropertyBuilder<TProperty> ValueGeneratedOnAddOrUpdate()
     {
         configuration.Generated = ValueGeneration.OnAddOrUpdate;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets whether the property is a concurrency token: a save that updates or deletes the row checks that the column
+    /// still holds the value read, and fails with <see cref="DbUpdateConcurrencyException"/> when it does not. The
+    /// application sets a token's new value itself.
+    /// </summary>
+    /// <param name="concurrencyToken">Whether the property is a token; false clears <c>[ConcurrencyCheck]</c>.</param>
+    /// <returns>This builder.</returns>
+    public PropertyBuilder<TProperty> IsConcurrencyToken(bool concurrencyToken = true)
+    {
+        configuration.ConcurrencyToken = concurrencyToken;
+        return this;
+    }
+
+    /// <summary>
+    /// Makes the property the row version: a concurrency token the database changes on every write and the save reads
+    /// back. On PostgreSQL it is a <see langword="uint"/> mapped to the system column <c>xmin</c>.
+    /// </summary>
+    /// <returns>This builder.</returns>
+    public PropertyBuilder<TProperty> IsRowVersion()
+    {
+        configuration.RowVersion = true;
         return this;
     }
 }

@@ -107,9 +107,11 @@ internal static class Authenticator
         }
         catch (EncoderFallbackException)
         {
-            throw Refused($"{keyword} is not valid UTF-16 text.");
+            throw NotText(keyword);
         }
     }
+
+    private static DatabaseConnectionException NotText(string keyword) => Refused($"{keyword} is not valid UTF-16 text.");
 
     private static async Task ScramAsync(
         MessageReader reader,
@@ -135,6 +137,25 @@ internal static class Authenticator
             options.Limits.MaxScramIterations,
             options.ScramNormaliserForTests
         );
+        try
+        {
+            await ExchangeAsync(scram, reader, writer, stream, options, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            scram.Erase();
+        }
+    }
+
+    private static async Task ExchangeAsync(
+        ScramSha256 scram,
+        MessageReader reader,
+        MessageWriter writer,
+        Stream stream,
+        PostgresSourceOptions options,
+        CancellationToken cancellationToken
+    )
+    {
         writer.WriteSaslInitialResponse(ScramSha256.Mechanism, scram.ClientFirstMessage());
         await SendAsync(writer, stream, cancellationToken).ConfigureAwait(false);
         if (scram.NotNormalised)
@@ -199,7 +220,15 @@ internal static class Authenticator
             throw Refused("Password contains U+0000, which a password message cannot carry.");
         }
 
-        Encode(password, "Password");
+        try
+        {
+            BackendMessage.StrictUtf8.GetByteCount(password);
+        }
+        catch (EncoderFallbackException)
+        {
+            throw NotText("Password");
+        }
+
         writer.WritePasswordMessage(password);
     }
 

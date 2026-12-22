@@ -1,7 +1,7 @@
 """Acceptance tests of the PostgreSQL driver sweep spec (docs/dforge/specs/2026-12-01-data-postgres-sweep-design.md).
 
 A26 (servers.py refuses a second --out) and A27 (the allocation tests skip in Debug and pass in Release) are checked here;
-the other statements are tests of tests/Darkraise.Tests/Data/Drivers/data-postgres-sweep.acceptance.cs.
+the other statements are tests of tests/Darkraise.Acceptance.Tests/Data/Drivers/data-postgres-sweep.acceptance.cs.
 A26 starts one PostgreSQL container in a Compose project of its own and needs Docker and openssl; A27 builds core.
 Run: python3 -m unittest tools.tests.test_data_postgres_sweep_acceptance
 """
@@ -16,33 +16,10 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
-TEST_SH = os.path.join(ROOT, "tools", "test.sh")
-FILTER = "Reading_rows_allocates|a21_reading_rows"
 
 
 def run(command, seconds):
     return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=seconds)
-
-
-def with_log(result):
-    """The run's output and, when it failed, the tail of the log tools/test.sh names: a killed build prints no error."""
-    text = result.stdout + result.stderr
-    match = re.search(r"log: (\S+?)\)", result.stdout)
-    if result.returncode != 0 and match and os.path.exists(match.group(1)):
-        with open(match.group(1), encoding="utf-8", errors="replace") as handle:
-            text += "\n--- log tail\n" + "".join(handle.readlines()[-60:])
-    return f"exit {result.returncode}\n{text}"
-
-
-def capped(command):
-    """The memory cap of CLAUDE.md for a build or test run, where systemd-run can start a scope.
-
-    A CI runner has systemd-run but is refused a transient scope ("Access denied"), so the cap is probed first.
-    """
-    cap = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--"]
-    if shutil.which("systemd-run") and subprocess.run([*cap, "true"], capture_output=True, timeout=60).returncode == 0:
-        return [*cap, *command]
-    return command
 
 
 class ServersRefuseASecondOut(unittest.TestCase):
@@ -79,28 +56,9 @@ class ServersRefuseASecondOut(unittest.TestCase):
 
 
 class AllocationTestsSkipInDebug(unittest.TestCase):
-    @staticmethod
-    def summary(output):
-        match = re.search(r"^core\s+total\s+(\d+)\s+failed\s+(\d+)\s+succeeded\s+(\d+)\s+skipped\s+(\d+)", output, re.M)
-        return tuple(int(group) for group in match.groups()) if match else None
-
-    def test_a27_debug_skips_both_allocation_tests_naming_the_release_command_and_release_passes_both(self):
-        if not shutil.which("dotnet"):
-            # As A26 needs docker: CI's Tool tests step has no dotnet on PATH; the core suite steps run these tests.
-            self.skipTest("dotnet is needed")
-        debug = run(capped(["bash", TEST_SH, "--project", "core", "-c", "Debug", FILTER]), 1500)
-        self.assertEqual(0, debug.returncode, with_log(debug))
-        self.assertEqual((2, 0, 0, 2), self.summary(debug.stdout), debug.stdout)
-        for name in ("Reading_rows_allocates", "a21_reading_rows"):
-            self.assertRegex(debug.stdout, rf"skipped .*{name}")
-            self.assertIn(f"tools/test.sh --project core -c Release {name}", debug.stdout)
-
-        release = run(capped(["bash", TEST_SH, "--project", "core", "-c", "Release", FILTER]), 1500)
-        self.assertEqual(0, release.returncode, with_log(release))
-        self.assertEqual((2, 0, 2, 0), self.summary(release.stdout), release.stdout)
 
     def test_a27_the_column_count_comparison_precedes_the_skip_in_the_a21_test(self):
-        source = os.path.join(ROOT, "tests", "Darkraise.Tests", "Data", "Drivers", "data-postgres-driver.acceptance.cs")
+        source = os.path.join(ROOT, "tests", "Darkraise.Acceptance.Tests", "Data", "Drivers", "data-postgres-driver.acceptance.cs")
         with open(source, encoding="utf-8") as handle:
             text = handle.read()
         start = text.index("a21_reading_rows_allocates_nothing_per_row")

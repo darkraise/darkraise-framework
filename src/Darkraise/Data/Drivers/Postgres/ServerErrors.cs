@@ -17,16 +17,24 @@ internal static class ServerErrors
     private const int MaxObjectNameChars = 128;
     private const int MaxServerTextChars = 4096;
 
-    // An error on a command that was written: FATAL and PANIC end the session, so the work may have run.
-    internal static DatabaseServerException ToException(ErrorFields fields, PostgresSourceOptions options, int? statementIndex)
+    // An error on a command that was written: FATAL and PANIC end the session, so the work may have run. committedBefore
+    // says that the command may have committed a part by itself.
+    internal static DatabaseServerException ToException(
+        ErrorFields fields,
+        PostgresSourceOptions options,
+        int? statementIndex,
+        bool committedBefore = false
+    )
     {
         bool fatal = IsFatal(fields);
         return Build(
             fields,
             options,
             statementIndex,
-            isTransient: !fatal && fields.Code is ErrorCodes.SerializationFailure or ErrorCodes.DeadlockDetected,
-            outcomeUnknown: fatal
+            isTransient: !fatal
+                && !committedBefore
+                && fields.Code is ErrorCodes.SerializationFailure or ErrorCodes.DeadlockDetected,
+            outcomeUnknown: fatal || committedBefore
         );
     }
 

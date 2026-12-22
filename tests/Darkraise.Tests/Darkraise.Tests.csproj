@@ -25,6 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
     <ProjectReference Include="../../src/Darkraise.Api/Darkraise.Api.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
@@ -42,7 +46,17 @@
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
+    <ProjectReference Include="../Darkraise.Assets.Sweep/Darkraise.Assets.Sweep.csproj" />
+    <!-- Built, never referenced: the serving memory tests start darkraise-memory-probe from beside the test binary. -->
+    <ProjectReference Include="../Darkraise.Imaging.MemoryProbe/Darkraise.Imaging.MemoryProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <!-- The reference brings the apphost only; the apphost needs its assembly beside it. -->
+  <Target Name="CopyMemoryProbeAssembly" AfterTargets="Build">
+    <MSBuild Projects="../Darkraise.Imaging.MemoryProbe/Darkraise.Imaging.MemoryProbe.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="MemoryProbeAssembly" />
+    </MSBuild>
+    <Copy SourceFiles="@(MemoryProbeAssembly)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
   <!-- Files of the framework host that tests here still use. -->
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />

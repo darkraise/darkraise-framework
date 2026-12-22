@@ -91,6 +91,38 @@ public sealed class ExecuteSqlTests
         Assert.Equal(0, source.InUse);
     }
 
+    // The fake's flags are the driver's; what the driver makes of the mark is its own tests'.
+    [Fact]
+    public async Task A_raw_call_is_marked_outside_a_transaction()
+    {
+        // A failure stands for the queries' answers: the mark is made before the text is sent.
+        ScriptStep refused = ScriptStep.Fail(Errors.Server("42501", null));
+        var source = new ScriptedSource(Affected(0), Affected(0), refused, Affected(0), Affected(0), refused);
+        await using SavingContext context = Context(source);
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+
+        await context.Database.ExecuteSqlRawAsync("CALL p({0})", [1], cancellation);
+        await context.Database.ExecuteSqlRawAsync("CALL p(2)", cancellation);
+        await Assert.ThrowsAsync<DatabaseServerException>(() =>
+            context.Database.SqlQuery<int>($"CALL p({3})").ToListAsync(cancellation)
+        );
+        Assert.Equal(["CALL p($1)", "CALL p(2)", "CALL p($1)"], source.Unseen);
+
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM \"Stamp\" WHERE \"Id\" = {0}", [1], cancellation);
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM \"Stamp\"", cancellation);
+        await Assert.ThrowsAsync<DatabaseServerException>(() =>
+            context.Database.SqlQuery<int>($"SELECT 1 AS \"Value\"").ToListAsync(cancellation)
+        );
+        Assert.Equal(3, source.Unseen.Count);
+
+        IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellation);
+        source.Enqueue(ScriptStep.Ok(), Affected(0), ScriptStep.Ok());
+        await context.Database.ExecuteSqlRawAsync("CALL p({0})", [1], cancellation);
+        await context.Database.ExecuteSqlRawAsync("CALL p(2)", cancellation);
+        await transaction.CommitAsync(cancellation);
+        Assert.Equal(3, source.Unseen.Count);
+    }
+
     [Fact]
     public async Task User_transaction_savepoint()
     {
@@ -138,18 +170,21 @@ public sealed class ExecuteSqlTests
     {
         const string Script = "UPDATE \"Stamp\" SET \"Label\" = 'a'; UPDATE \"Note\" SET \"Text\" = '{{b}}'";
         const string Sent = "UPDATE \"Stamp\" SET \"Label\" = 'a'; UPDATE \"Note\" SET \"Text\" = '{b}'";
-        var source = new ScriptedSource(Affected(5), Affected(2), ScriptStep.Ok());
+        var source = new ScriptedSource(Affected(5), Affected(2), Affected(2), ScriptStep.Ok());
         await using SavingContext context = Context(source);
 
         Assert.Equal(5, await context.Database.ExecuteSqlRawAsync(Script, TestContext.Current.CancellationToken));
         IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
         Assert.Equal(2, await context.Database.ExecuteSqlRawAsync(Script, TestContext.Current.CancellationToken));
+        Assert.Equal(2, await context.Database.ExecuteSqlRawAsync(Script, TestContext.Current.CancellationToken));
         await transaction.CommitAsync(TestContext.Current.CancellationToken);
 
-        // A script is one simple Query: no parameter is bound, and the savepoint leads it inside a transaction.
+        // A script is one simple Query: no parameter is bound, and inside a transaction the release the last text left
+        // pending and the savepoint lead it.
         Assert.Equal([Sent], source.Sent[0]);
         Assert.Equal(["BEGIN", "SAVEPOINT darkraise_save_1;\n" + Sent], source.Sent[1]);
-        Assert.Equal(["COMMIT"], source.Sent[2]);
+        Assert.Equal(["RELEASE SAVEPOINT darkraise_save_1;\nSAVEPOINT darkraise_save_2;\n" + Sent], source.Sent[2]);
+        Assert.Equal(["COMMIT"], source.Sent[3]);
         Assert.Empty(source.Parameters);
     }
 

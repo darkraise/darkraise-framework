@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the test suites the safe way: each suite's own executable (Microsoft Testing Platform), every test
-# process bounded by a timeout, failures printed once, skipped tests named, leftover test processes killed, the
-# build server shut down afterwards. Git Bash on Windows (developer machines, the Windows CI jobs) runs every suite;
+# process bounded by a timeout, failures printed once, skipped tests named, leftover test processes killed; the
+# build server stays up for the next run. Git Bash on Windows (developer machines, the Windows CI jobs) runs every suite;
 # Linux runs core.
 #
 #   tools/test.sh                                  core, then win32ui
@@ -12,23 +12,32 @@
 #   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
 #   tools/test.sh --project editor --shard Darkraise.Imaging.Editor.Tests.Panels   one namespace (exact; repeatable)
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
-#   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800)
+#   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800); a whole
+#                                                  Darkraise.Tests.Git run under another session's load takes ~26 min: give it 3600
 #   tools/test.sh --trx <dir>                      also write one TRX file per test process into <dir>
 #   tools/test.sh --junit <dir>                    also write one JUnit XML file per test process into <dir>
 #   tools/test.sh --raw                            also print the untouched test output
 #
 # core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
-# namespace. core then runs tests/Darkraise.Core.Tests, the framework's own host (darkraise-core-tests), with
+# namespace. core runs two xUnit executables, Darkraise.Tests and Darkraise.Acceptance.Tests (reports core.trx and
+# core-acceptance.trx; with filter text the acceptance one is built and run only when an alternative contains
+# "acceptance", any case), then tests/Darkraise.Core.Tests, the framework's own host (darkraise-core-tests), with
 # the same filter text and excluded traits; its reports are core-native.trx and core-native.xml, and its journal
-# core-native.journal in the run folder names the last test it started when it fails. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
-# --exclude-trait Category=Corpus leaves them out. win32ui and editor share the desktop, so a run waits for any other
-# worktree's run of them to finish (a machine-wide lock, held until this run exits).
+# core-native.journal in the run folder names the last test it started when it fails. A full core run (no filter text,
+# no --no-build) first pulls the commit gate's LFS objects and exits 1, naming the git lfs pull command, when
+# tools/lfs-pointers.py still finds pointer files; a filter text skips that check. The imaging corpus tests
+# (Category=Corpus) read the whole LFS corpus: --exclude-trait Category=Corpus leaves them out. win32ui and editor
+# share the desktop, so a run waits for any other worktree's run of them to finish (a machine-wide lock, held until
+# this run exits).
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
 # Off Windows only core runs: the default and all select it alone, and naming win32ui or editor is refused.
+# On Linux outside CI the run re-executes itself once inside a systemd scope capped at 6 GB of memory and eight
+# cores (MemoryMax=6G, CPUQuota=800%), build included; DARKRAISE_TEST_CAPPED=1 says the caller already holds a cap.
 # Exit: 0 when a suite ran a test and every suite that ran passed, 1 otherwise (none ran a test included),
 # 2 for bad arguments.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+ARGS=("$@")
 
 TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT=""; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""
 SHARDS=(); EXCLUDES=()
@@ -45,7 +54,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -74,20 +83,33 @@ for suite in "${SUITES[@]}"; do
   fi
 done
 
+# An uncapped core suite takes every core of a shared dev host and starves everything else on it. A CI runner
+# is sized for the suite and is left alone.
+if [ -z "$ON_WINDOWS" ] && [ -z "${CI:-}" ] && [ -z "${DARKRAISE_TEST_CAPPED:-}" ] && command -v systemd-run >/dev/null 2>&1; then
+  CAP=(systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800%)
+  [ "$(id -u)" -eq 0 ] || CAP+=(--user)
+  if "${CAP[@]}" -- true 2>/dev/null; then
+    export DARKRAISE_TEST_CAPPED=1
+    exec "${CAP[@]}" -- bash "${BASH_SOURCE[0]}" ${ARGS[@]+"${ARGS[@]}"}
+  fi
+  echo "tools/test.sh: running without the resource cap: systemd-run cannot start a scope here" >&2
+fi
+
 # xUnit refuses its VSTest-syntax --filter next to any other filter option. So without filter text the
 # simple options are used (--filter-not-trait, --filter-namespace), and with text everything goes into one
 # expression. Its syntax needs a backslash before each of \ ( ) & | = ! ~
 escape_filter() { printf '%s' "$1" | sed -E 's/[\\()&|=!~]/\\&/g'; }
-SIMPLE=(); EXPRESSION=""
+SIMPLE=(); EXPRESSION=""; RUN_ACCEPTANCE=1
 # The framework host matches each --filter as an id substring and takes --not-trait next to it.
 NATIVE_ARGS=()
 for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do NATIVE_ARGS+=(--not-trait "$trait"); done
 if [ -n "$TEXT" ]; then
   # Not read -a: it drops a trailing empty field, and "A|" must be refused.
-  rest=$TEXT; ALTS=()
+  rest=$TEXT; ALTS=(); RUN_ACCEPTANCE=""
   while :; do
     alt=${rest%%|*}; alt=${alt#FullyQualifiedName~}
     [ -n "$alt" ] || bad_arguments "an empty alternative in the filter text '$TEXT'"
+    case "$alt" in *[Aa][Cc][Cc][Ee][Pp][Tt][Aa][Nn][Cc][Ee]*) RUN_ACCEPTANCE=1 ;; esac
     ALTS+=("FullyQualifiedName~$(escape_filter "$alt")")
     NATIVE_ARGS+=(--filter "$alt")
     case "$rest" in *"|"*) rest=${rest#*|} ;; *) break ;; esac
@@ -183,16 +205,24 @@ no_tests() {
   echo "$1: no tests ran"; return 1
 }
 
-# core is two processes: the xUnit suite, then the framework host. The suite ran a test when either did, and it
-# fails when either failed.
+# core is three processes: the two xUnit assemblies, then the framework host. The suite ran a test when any did, and
+# it fails when any failed.
 run_core() {
-  local exe=$1 native=$2 xunit native_rc
+  local exe=$1 acceptance=$2 native=$3 xunit acceptance_rc=8 native_rc
   build_filter "" "" || return 1
   run_process core core.trx "$exe" xunit ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}; xunit=$?
+  if [ -z "$RUN_ACCEPTANCE" ]; then
+    echo "core (acceptance): skipped — the filter text names no Acceptance test"
+  elif [ ! -x "$acceptance" ]; then
+    echo "core: acceptance executable not found: $(winpath "$acceptance")"; return 1
+  else
+    run_process "core (acceptance)" core-acceptance.trx "$acceptance" xunit ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}
+    acceptance_rc=$?
+  fi
   if [ ! -x "$native" ]; then echo "core: framework host not found: $(winpath "$native")"; return 1; fi
   run_process "core (framework host)" core-native.trx "$native" darkraise; native_rc=$?
-  if [ $xunit -eq 1 ] || [ $native_rc -eq 1 ]; then return 1; fi
-  if [ $xunit -eq 8 ] && [ $native_rc -eq 8 ]; then NO_MATCH=1; no_tests core; return; fi
+  if [ $xunit -eq 1 ] || [ $acceptance_rc -eq 1 ] || [ $native_rc -eq 1 ]; then return 1; fi
+  if [ $xunit -eq 8 ] && [ $native_rc -eq 8 ] && [ $acceptance_rc -eq 8 ]; then NO_MATCH=1; no_tests core; return; fi
   return 0
 }
 
@@ -255,7 +285,7 @@ IMAGES=""
 for suite in "${SUITES[@]}"; do
   suite_info "$suite"
   IMAGES+="${IMAGES:+|}${SUITE_ASM//./\\.}"
-  [ "$suite" = core ] && IMAGES+="|darkraise-core-tests"
+  [ "$suite" = core ] && IMAGES+="|Darkraise\\.Acceptance\\.Tests|darkraise-core-tests"
 done
 
 # Runs on every exit, an interrupt included: bash runs it once the command in flight returns.
@@ -264,11 +294,39 @@ cleanup() {
   kill_spawned_since "^($IMAGES)${EXE_SUFFIX//./\\.}\$" "$START"
   # Only after the leftover kill: a run that takes the lock earlier would have its fresh test host killed here.
   release_desktop_lock
-  build_server_shutdown
 }
 START=$(date +%s)
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+
+# An unfetched commit-gate LFS asset otherwise fails as a pointer file deep in a full core run.
+if [ -z "$TEXT" ] && [ -z "$NOBUILD" ] && [[ ",$PROJECT," == *,core,* ]]; then
+  LFS_ERR=$(mktemp)
+  # Only lfs-pointers.py's exit 1 with nothing on stderr means pointers; any other failure (a traceback exits 1 too)
+  # is the check's own and is reported as such.
+  lfs_check_failed() {
+    echo "core: the LFS check failed: $1 exited $2${3:+: $3}"
+    rm -f "$LFS_ERR"
+    exit 1
+  }
+  LFS_GLOBS=$(python3 "$ROOT/tools/lfs-include.py" --gate commit 2>"$LFS_ERR")
+  LFS_STATUS=$?
+  [ "$LFS_STATUS" -eq 0 ] || lfs_check_failed tools/lfs-include.py "$LFS_STATUS" "$(cat "$LFS_ERR")"
+  # An empty --include selects every LFS object.
+  if [ -n "$LFS_GLOBS" ] && command -v git-lfs >/dev/null 2>&1; then
+    timeout 600 git -C "$ROOT" lfs pull --include "$LFS_GLOBS" >/dev/null 2>&1
+  fi
+  LFS_POINTERS=$(python3 "$ROOT/tools/lfs-pointers.py" --root "$ROOT" --gate commit 2>"$LFS_ERR")
+  LFS_STATUS=$?
+  if [ "$LFS_STATUS" -eq 1 ] && [ ! -s "$LFS_ERR" ]; then
+    rm -f "$LFS_ERR"
+    echo "core: LFS assets not fetched: $(printf '%s\n' "$LFS_POINTERS" | grep -c .) pointer files" \
+      "(first: $(printf '%s\n' "$LFS_POINTERS" | head -1)) — run git lfs pull --include \"$LFS_GLOBS\""
+    exit 1
+  fi
+  [ "$LFS_STATUS" -eq 0 ] || lfs_check_failed tools/lfs-pointers.py "$LFS_STATUS" "$(cat "$LFS_ERR")"
+  rm -f "$LFS_ERR"
+fi
 
 OVERALL=0; ANY_RAN=""
 [ -n "$TRX_DIR" ] && { mkdir -p "$TRX_DIR"; TRX_DIR=$(winpath "$(cd "$TRX_DIR" && pwd)"); }
@@ -283,22 +341,28 @@ for suite in "${SUITES[@]}"; do
   echo "=== $suite: $SUITE_ASM ($config, $SUITE_MODE, timeout ${TIMEOUT}s per process, log: $(winpath "$LOG"))"
 
   if [ -z "$NOBUILD" ]; then
-    if ! timeout 900 dotnet build "$ROOT/tests/$SUITE_ASM/$SUITE_ASM.csproj" "${BUILD_FLAGS[@]}" -c "$config" -v q -nologo >"$LOG" 2>&1; then
+    projects=("tests/$SUITE_ASM/$SUITE_ASM.csproj")
+    if [ "$suite" = core ]; then
+      # Darkraise.Acceptance.Tests references Darkraise.Tests, so its build builds both.
+      [ -n "$RUN_ACCEPTANCE" ] && projects=(tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj)
+      projects+=(tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj)
+    fi
+    : >"$LOG"; built=1
+    for project in "${projects[@]}"; do
+      timeout 900 dotnet build "$ROOT/$project" "${BUILD_FLAGS[@]}" -c "$config" -v q -nologo >>"$LOG" 2>&1 && continue
       echo "--- $suite: build errors"
       grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++' | head -50
-      echo "$suite: build failed"; OVERALL=1; continue
-    fi
-    if [ "$suite" = core ] && ! timeout 900 dotnet build "$ROOT/tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj" "${BUILD_FLAGS[@]}" -c "$config" -v q -nologo >>"$LOG" 2>&1; then
-      echo "--- $suite: build errors"
-      grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++' | head -50
-      echo "$suite: build failed"; OVERALL=1; continue
-    fi
+      echo "$suite: build failed"; built=""; break
+    done
+    [ -n "$built" ] || { OVERALL=1; continue; }
   fi
   if [ ! -x "$exe" ]; then echo "$suite: test executable not found: $(winpath "$exe")"; OVERALL=1; continue; fi
   if [ "$suite" != core ] && ! acquire_desktop_lock; then echo "$suite: FAILED"; OVERALL=1; continue; fi
 
   if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"
-  elif [ "$suite" = core ]; then run_core "$exe" "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX"
+  elif [ "$suite" = core ]; then
+    run_core "$exe" "$ROOT/tests/Darkraise.Acceptance.Tests/bin/$config/$SUITE_TFM/Darkraise.Acceptance.Tests$EXE_SUFFIX" \
+      "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX"
   else run_whole "$suite" "$exe"; fi
   if [ $? -ne 0 ]; then echo "$suite: FAILED"; OVERALL=1
   elif [ "$NO_MATCH" -eq 0 ]; then echo "$suite: passed"; ANY_RAN=1; fi

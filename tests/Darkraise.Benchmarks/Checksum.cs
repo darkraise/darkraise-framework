@@ -35,6 +35,22 @@ internal static class Checksum
         return hash.ToString("x16", CultureInfo.InvariantCulture);
     }
 
+    // The same hash over each block's bytes in order, for a row that compares encoded bytes.
+    public static string OfBytes(IReadOnlyList<ReadOnlyMemory<byte>> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        ulong hash = OffsetBasis;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            hash = Mix(hash, blocks[i].Span);
+        }
+
+        return hash.ToString("x16", CultureInfo.InvariantCulture);
+    }
+
+    public static string OfBytes(ReadOnlySpan<byte> bytes) =>
+        Mix(OffsetBasis, bytes).ToString("x16", CultureInfo.InvariantCulture);
+
     private static ulong Mix(ulong hash, ReadOnlySpan<byte> bytes)
     {
         foreach (byte b in bytes)

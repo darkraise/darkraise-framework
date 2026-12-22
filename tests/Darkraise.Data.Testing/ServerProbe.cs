@@ -50,7 +50,12 @@ public static class ServerProbe
         0x02,
     ];
 
-    private static readonly Dictionary<string, int> SqlServerMajorVersions = new() { ["2022"] = 16, ["2019"] = 15 };
+    private static readonly Dictionary<string, int> SqlServerMajorVersions = new()
+    {
+        ["2025"] = 17,
+        ["2022"] = 16,
+        ["2019"] = 15,
+    };
 
     public static TimeSpan DefaultLimit { get; } = TimeSpan.FromSeconds(5);
 

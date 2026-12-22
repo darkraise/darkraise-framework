@@ -3,11 +3,11 @@
 `Darkraise.AotTests` publishes with NativeAOT as `darkraise-aot`, a console app on the `Darkraise.Testing` runner (no
 xUnit). It proves two things on every platform it runs on:
 
-- every programme module of core (`src/Darkraise/IO`, the codecs, the pixel module and the engine, plus `Settings`,
-  `Configurations`, `Net/Http`, `Extensions`, `Business/Cqrs`, `Business/Actions` and `Jobs`) works when trimmed and
-  compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or AOT warning; each checks class
-  that serializes JSON has its own source-generated `JsonSerializerContext`, and a type that context does not list
-  throws `NotSupportedException` natively and falls back to reflection under the JIT;
+- every programme module of core (`src/Darkraise/IO`, the codecs, the pixel module, the resampler, colour management
+  and the engine, plus `Text/Fonts`, `Settings`, `Configurations`, `Net/Http`, `Extensions`, `Business/Cqrs`,
+  `Business/Actions` and `Jobs`) works when trimmed and compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or
+  AOT warning; each checks class that serializes JSON has its own source-generated `JsonSerializerContext`, and a type
+  that context does not list throws `NotSupportedException` natively and falls back to reflection under the JIT;
 - every SIMD kernel's scalar, 128-bit and 256-bit paths agree bit for bit (NaN payloads aside where the inputs mix
   NaN patterns or infinities), and no path writes outside its destination or changes its source.
 
@@ -46,12 +46,17 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 
 - A module's checks live in `Modules/<Name>Checks.cs`, a class whose `Register(List<Check>)` `CheckRegistry` calls.
   A check reads no repository file, opens no socket and touches the file system only through
-  `CheckContext.CreateTempDirectory()`. An `HttpClient` or `RestClient` in a check is built on a stub
+  `CheckContext.CreateTempDirectory()` and `CheckContext.WriteFile`, which writes only below a directory the context
+  created. An `HttpClient` or `RestClient` in a check is built on a stub
   `HttpMessageHandler` nested in its checks class.
 - A SIMD kernel's check lives in `Modules/SimdChecks.<Family>.cs`, named `simd <Type>.<Method>`, and runs through the
   harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. `Guarded<T>.Trailing` (a guard after the body
   only) is only for a kernel that takes a whole array and writes through bounds-checked spans; any other kernel's
   buffers are guarded on both sides. The vector helpers it reaches go into `SimdChecks.Helpers` under its name.
+- A check that pins a result the JIT computed through `Math.Sin`, `Math.Pow` or `Math.Cbrt` (Lanczos3, the sRGB curve,
+  Lab) compares within a level or a small float tolerance: those functions can differ in the last bit between the C
+  runtimes of the `aot=true` legs. Fixed-point and polynomial results match exactly (`ResamplingChecks`,
+  `ColorChecks`).
 - Guards in the core suite fail until a new module or kernel has its check: `ModuleGuardTests` (every documented
   module folder, and each of the seven folders above, has a check, and every codec in core is in
   `CodecChecks.Codecs`) and `SimdGuardTests` (every method that uses a vector has a 128-bit path, an Arm path beside
@@ -65,7 +70,7 @@ The Linux job, on every push (`portable-tests.yml`, job `linux`, on `ubuntu-24.0
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
-"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 105 --results test-results/aot/aot.trx
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 228 --results test-results/aot/aot.trx
 ```
 
 The Linux job runs both builds on every push: the one above and the x86-64-v3 build of the table's first row, into

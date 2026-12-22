@@ -19,12 +19,14 @@ public sealed class ImagingAssemblyTests
     // module's behaviour suite since the PostgreSQL driver, whose write hook it uses under NativeAOT).
     private static readonly string[] AllowedGrants =
     [
+        "Darkraise.Acceptance.Tests",
         "Darkraise.Data.Testing",
         "Darkraise.Imaging.Testing",
         "Darkraise.Tests",
         "Darkraise.Win32UI.Tests",
         "darkraise-aot",
         "darkraise-core-tests",
+        "darkraise-memory-probe",
     ];
 
     // D-IM7

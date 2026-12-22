@@ -227,7 +227,7 @@ public class NodeGraphHoverTests
     /// could never produce, and mark it initialized so the next read does not lazily recompute it.</summary>
     private static void PoisonBoxStyle(Control control)
     {
-        CurrentBoxStyleField.SetValue(control, default(BoxStyle));
+        CurrentBoxStyleField.SetValue(control, new System.Runtime.CompilerServices.StrongBox<BoxStyle>(default(BoxStyle)));
         BoxStyleInitializedField.SetValue(control, true);
     }
 
@@ -298,8 +298,8 @@ public class NodeGraphHoverTests
 
         graph.UpdateHover(350, 25); // node "b" body centre — the "previous vs new" transition under test
 
-        Assert.NotEqual(default(BoxStyle), (BoxStyle)CurrentBoxStyleField.GetValue(hostA)!); // restyled: was previous
-        Assert.NotEqual(default(BoxStyle), (BoxStyle)CurrentBoxStyleField.GetValue(hostB)!); // restyled: is new
-        Assert.Equal(default(BoxStyle), (BoxStyle)CurrentBoxStyleField.GetValue(hostC)!); // untouched: never involved
+        Assert.NotEqual(default(BoxStyle), hostA.CurrentBoxStyle); // restyled: was previous
+        Assert.NotEqual(default(BoxStyle), hostB.CurrentBoxStyle); // restyled: is new
+        Assert.Equal(default(BoxStyle), hostC.CurrentBoxStyle); // untouched: never involved
     }
 }

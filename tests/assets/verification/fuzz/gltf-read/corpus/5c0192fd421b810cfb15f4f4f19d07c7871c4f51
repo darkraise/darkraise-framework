@@ -1,0 +1,28 @@
+{
+  "asset": {
+    "version": "2..py"
+  },
+  "scne": 0,
+    "meshes":[ 
+    {
+      "primitives": [
+        {
+ "attributes": {
+            "POSITION": 0, "OR_0": 2
+       },
+       "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+  "burView": 0,
+      "componentType": 5124,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {   "type": "VEAAAAAAgD8="
+    }
+  ]
+}

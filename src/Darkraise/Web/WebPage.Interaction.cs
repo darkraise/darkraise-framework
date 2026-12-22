@@ -1,0 +1,1330 @@
+using Darkraise.Css;
+using Darkraise.Css.Selectors;
+using Darkraise.Css.Values;
+using Darkraise.Layout;
+using Darkraise.Layout.Painting;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Web;
+
+// Selection, zoom and the viewport, fragments, form fields, focus and the input a host dispatches (D11, D14).
+public sealed partial class WebPage
+{
+    private double _viewWidth;
+    private double _viewHeight;
+    private double _deviceScale = 1;
+    private double _zoom = 1;
+    private CssColorScheme _colorScheme;
+    private Dictionary<HtmlElement, FormFieldState> _fields = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<HtmlElement, (float X, float Y)> _scrolled = new(ReferenceEqualityComparer.Instance);
+    private TextSelection? _selection;
+    private HtmlElement? _focused;
+    private HtmlElement? _pressed;
+    private bool _selecting;
+    private (float X, float Y) _pressedAt;
+    private bool _selectionMoved;
+    private FormFieldState? _dragging;
+    private string _dragStart = "";
+    private HtmlElement? _scrollTarget;
+    private bool _scrollTargetIsFragment;
+    private bool _editorWanted;
+    private FormFieldState? _editorOpen;
+    private DisplayRect _editorBounds;
+    private string _cursor = "default";
+
+    /// <summary>Raised when the user activates a link that leaves the page; the host decides what to open.</summary>
+    public event EventHandler<WebNavigationEventArgs>? NavigationRequested;
+
+    // The DOM events the page fires (input and change so far), for the script bindings and tests.
+    internal event Action<HtmlElement, string>? EventDispatched;
+
+    /// <summary>Gets or sets the zoom, from 0.25 to 5: the viewport in CSS pixels is the view's size divided by it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set outside 0.25 to 5.</exception>
+    /// <exception cref="InvalidOperationException">Used off the owner thread.</exception>
+    public double Zoom
+    {
+        get
+        {
+            CheckAccess();
+            return _zoom;
+        }
+        set => SetZoom(value, 0, 0);
+    }
+
+    /// <summary>Gets or sets the colour scheme <c>prefers-color-scheme</c> reads; a change restyles the page.</summary>
+    /// <exception cref="InvalidOperationException">Used off the owner thread.</exception>
+    public CssColorScheme ColorScheme
+    {
+        get
+        {
+            CheckAccess();
+            return _colorScheme;
+        }
+        set
+        {
+            CheckAccess();
+            if (_colorScheme == value)
+                return;
+            _colorScheme = value;
+            ApplyMedia();
+        }
+    }
+
+    /// <summary>Gets the selected text as plain text, with a line break between blocks; empty when nothing is selected.</summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    public string SelectedText
+    {
+        get
+        {
+            CheckAccess();
+            return _selection?.Text() ?? "";
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the selection highlight where the page's <c>::selection</c> sets no background, as after a theme
+    /// switch of the host. It starts as <see cref="WebPageOptions.SelectionColor"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Used off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public DisplayColor SelectionColor
+    {
+        get
+        {
+            CheckAccess();
+            return _selectionColor;
+        }
+        set
+        {
+            CheckAccess();
+            if (value == _selectionColor)
+                return;
+            _selectionColor = value;
+            _paintDirty = true;
+        }
+    }
+
+    /// <summary>
+    /// Gets the CSS cursor for the pointer's last position: the element's <c>cursor</c>, or for <c>auto</c>
+    /// <c>pointer</c> over a link, <c>text</c> over text and <c>default</c> elsewhere.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    public string Cursor
+    {
+        get
+        {
+            CheckAccess();
+            return _cursor;
+        }
+    }
+
+    /// <summary>Gets the element that has the page's focus, or null.</summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    public HtmlElement? FocusedElement
+    {
+        get
+        {
+            CheckAccess();
+            return _focused;
+        }
+    }
+
+    /// <summary>Gets the focused form field, or null when the focus is elsewhere or nowhere.</summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    public FormFieldState? FocusedField
+    {
+        get
+        {
+            CheckAccess();
+            return _focused is null ? null : FieldOf(_focused);
+        }
+    }
+
+    // The environment the loaded document is styled in: the view divided by the zoom, and the colour scheme.
+    private CssMedia Media =>
+        new()
+        {
+            ViewportWidth = _viewWidth / _zoom,
+            ViewportHeight = _viewHeight / _zoom,
+            ColorScheme = _colorScheme,
+            PrefersReducedMotion = _options.Media.PrefersReducedMotion,
+            CanHover = _options.Media.CanHover,
+        };
+
+    /// <summary>Sets the size of the view the page is shown in and its device scale; a change lays the page out again.</summary>
+    /// <param name="width">The view's width in device-independent pixels.</param>
+    /// <param name="height">The view's height in device-independent pixels.</param>
+    /// <param name="deviceScale">Device pixels per device-independent pixel, which images are decoded for.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A value is not positive and finite.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public void SetViewport(double width, double height, double deviceScale = 1)
+    {
+        CheckAccess();
+        Positive(width, nameof(width));
+        Positive(height, nameof(height));
+        Positive(deviceScale, nameof(deviceScale));
+        if (width == _viewWidth && height == _viewHeight && deviceScale == _deviceScale)
+            return;
+        (_viewWidth, _viewHeight, _deviceScale) = (width, height, deviceScale);
+        ApplyMedia();
+    }
+
+    /// <summary>Zooms about a point of the viewport, keeping the document under it in place (UX-6).</summary>
+    /// <param name="zoom">The new zoom, from 0.25 to 5.</param>
+    /// <param name="anchorX">The point's x in CSS pixels at the current zoom.</param>
+    /// <param name="anchorY">The point's y in CSS pixels at the current zoom.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="zoom"/> is outside 0.25 to 5.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public void SetZoom(double zoom, float anchorX, float anchorY)
+    {
+        CheckAccess();
+        if (!(zoom >= WebZoom.Minimum && zoom <= WebZoom.Maximum))
+            throw new ArgumentOutOfRangeException(nameof(zoom), zoom, "The zoom must be from 0.25 to 5.");
+        if (zoom == _zoom)
+            return;
+        float ratio = (float)(_zoom / zoom);
+        _scrollX += anchorX - anchorX * ratio;
+        _scrollY += anchorY - anchorY * ratio;
+        _zoom = zoom;
+        ApplyMedia();
+    }
+
+    private static void Positive(double value, string name)
+    {
+        if (!double.IsFinite(value) || value <= 0)
+            throw new ArgumentOutOfRangeException(name, value, "The value must be positive and finite.");
+    }
+
+    // The new environment restyles the page, and its links are asked for again: a sheet whose media first matches
+    // now is read (the loop the load ran).
+    private void ApplyMedia()
+    {
+        _layoutDirty = true;
+        if (_loading is { Document: not null, Styles: not null } loading)
+            loading.Styles.Media = Media;
+        if (_current is { } current)
+        {
+            current.Styles.Media = Media;
+            LoadSheets(current);
+        }
+    }
+
+    /// <summary>Gets where the first element matching a selector is, as the latest layout placed it.</summary>
+    /// <param name="selectors">A selector list.</param>
+    /// <returns>Its border box in CSS pixels from the viewport's top left, or null when nothing matches or has a box.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selectors"/> is null.</exception>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public DisplayRect? BoxOf(string selectors)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(selectors);
+        if (_current is not { } page || page.Document.QuerySelector(selectors) is not { } element)
+            return null;
+        return _layout?.BorderBox(element) is { } box ? new DisplayRect(box.X, box.Y, box.Width, box.Height) : null;
+    }
+
+    /// <summary>Gets the loaded document's title: its first <c>title</c> element's text, white space collapsed; empty without one.</summary>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public string Title
+    {
+        get
+        {
+            CheckAccess();
+            if (_current?.Document.QuerySelector("title") is not { } title)
+                return "";
+            return string.Join(
+                ' ',
+                title.InnerText.Split((char[])[' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries)
+            );
+        }
+    }
+
+    /// <summary>
+    /// Scrolls the page, or the first scroll container matching a selector, to an offset, as <c>scrollTo</c> does with
+    /// <c>behavior: 'instant'</c>; the next <see cref="Update"/> paints it.
+    /// </summary>
+    /// <param name="selectors">A selector list naming a scroll container, or null for the page.</param>
+    /// <param name="x">CSS pixels from the left of the scrollable area, clamped to it.</param>
+    /// <param name="y">CSS pixels from the top of the scrollable area, clamped to it.</param>
+    /// <returns>Whether it scrolled there: false when no page is laid out, an offset is not finite, nothing matches, or the match does not scroll.</returns>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool ScrollTo(string? selectors, float x, float y)
+    {
+        CheckAccess();
+        if (_layout is null || _current is not { } page || !float.IsFinite(x) || !float.IsFinite(y))
+            return false;
+        if (selectors is null)
+        {
+            _layout.ScrollTo(null, x, y);
+            (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
+            _paintDirty = true;
+            return true;
+        }
+        if (page.Document.QuerySelector(selectors) is not { } element || _layout.ScrollerOf(element) is not { } box)
+            return false;
+        _layout.ScrollTo(element, x, y);
+        _scrolled[element] = (box.ScrollX, box.ScrollY);
+        _paintDirty = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Moves the focus to the first element matching a selector as the keyboard does: it shows <c>:focus-visible</c>
+    /// and the next <see cref="Update"/> scrolls it into view.
+    /// </summary>
+    /// <param name="selectors">A selector list.</param>
+    /// <returns>Whether the focus moved there: false when the match cannot take focus or nothing matches.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selectors"/> is null.</exception>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool FocusElement(string selectors)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(selectors);
+        if (_current is not { } page || page.Document.QuerySelector(selectors) is not { } element || !IsFocusable(element))
+            return false;
+        Focus(element, visible: true, byKey: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Scrolls to a fragment's target as following a <c>#fragment</c> link does: the element with that id, else the
+    /// first <c>a</c> with that name, its top less its <c>scroll-margin-top</c> at the viewport's top, and makes it the
+    /// <c>:target</c>. An empty fragment, or <c>top</c> naming no element, scrolls to the top.
+    /// </summary>
+    /// <param name="fragment">The fragment, without the <c>#</c>; percent-escapes are decoded.</param>
+    /// <returns>Whether the page scrolls: false when nothing has that name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fragment"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool ScrollToFragment(string fragment)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(fragment);
+        if (_current is not { } page)
+            return false;
+        string name = Uri.UnescapeDataString(fragment);
+        HtmlElement? target =
+            name.Length == 0
+                ? null
+                : page.Document.GetElementById(name)
+                    ?? page.Document.QuerySelectorAll("a[name]").FirstOrDefault(a => a.GetAttributeValue("name") == name);
+        if (target is null && name.Length > 0 && !name.Equals("top", StringComparison.OrdinalIgnoreCase))
+            return false;
+        page.Styles.SetTarget(target);
+        if (target is null)
+        {
+            _scrollX = 0;
+            _scrollY = 0;
+            _layout?.ScrollTo(null, 0, 0);
+            _paintDirty = true;
+            return true;
+        }
+        _scrollTarget = target;
+        _scrollTargetIsFragment = true;
+        _paintDirty = true;
+        return true;
+    }
+
+    // A fragment's target goes to the top; a focused element is scrolled the least that shows it.
+    private bool ApplyPendingScroll()
+    {
+        if (_scrollTarget is not { } target || _layout is null || _current is not { } page)
+            return false;
+        _scrollTarget = null;
+        if (_layout.BorderBox(target) is not { } box)
+            return false;
+        float x = _scrollX;
+        float y = _scrollY;
+        if (_scrollTargetIsFragment)
+        {
+            float margin =
+                page.Styles.StyleOf(target)?.Get(CssProperties.Find("scroll-margin-top")!) is CssNumeric numeric
+                && page.Styles.StyleOf(target) is { } style
+                    ? (float)numeric.Resolve(style.Lengths, 0)
+                    : 0;
+            y += box.Y - margin;
+        }
+        else
+        {
+            y += Nearest(box.Y, box.Bottom, _layout.ViewportHeight);
+            x += Nearest(box.X, box.Right, _layout.ViewportWidth);
+        }
+        _layout.ScrollTo(null, x, y);
+        bool moved = _layout.ScrollX != _scrollX || _layout.ScrollY != _scrollY;
+        (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
+        return moved;
+    }
+
+    private static float Nearest(float start, float end, float view) =>
+        start < 0 ? start
+        : end > view ? Math.Min(end - view, start)
+        : 0;
+
+    // After a new layout: the page's and each scroll container's offsets as they were, clamped to the new sizes.
+    private void RestoreScrolling()
+    {
+        _layout!.ScrollTo(null, _scrollX, _scrollY);
+        (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
+        foreach ((HtmlElement element, (float x, float y)) in _scrolled.ToList())
+        {
+            if (_layout.ScrollerOf(element) is null)
+                continue;
+            _layout.ScrollTo(element, x, y);
+        }
+    }
+
+    private void ResetInteraction(Load load)
+    {
+        ClearInteraction();
+        _selection = new TextSelection(load.Document, load.Styles);
+        load.Styles.Context.IsChecked = IsCheckedNow;
+    }
+
+    private void ClearInteraction()
+    {
+        _fields = new(ReferenceEqualityComparer.Instance);
+        _scrolled = new(ReferenceEqualityComparer.Instance);
+        _selection = null;
+        _focused = null;
+        _pressed = null;
+        _selecting = false;
+        _dragging = null;
+        _scrollTarget = null;
+        _editorWanted = false;
+        _cursor = "default";
+    }
+
+    // :checked as the fields hold it: a checkbox's or radio's checkedness, an option's being chosen.
+    private bool IsCheckedNow(HtmlElement element)
+    {
+        if (element.LocalName == "option")
+        {
+            HtmlElement? select = element.ParentElement switch
+            {
+                { LocalName: "select" } parent => parent,
+                { LocalName: "optgroup", ParentElement: { LocalName: "select" } parent } => parent,
+                _ => null,
+            };
+            if (select is not null && FieldOf(select) is { } field)
+                return field.SelectedIndex >= 0 && field.OptionElements[field.SelectedIndex] == element;
+            return FormStates.IsChecked(element, SelectorContext.None);
+        }
+        return FieldOf(element)?.IsChecked ?? false;
+    }
+
+    /// <summary>Gets a form field's state, made from its markup the first time it is asked for.</summary>
+    /// <param name="element">An element of the loaded document.</param>
+    /// <returns>The state, or null when the element is not a form field (a button, a hidden input) or nothing is loaded.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public FormFieldState? FieldOf(HtmlElement element)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(element);
+        if (_current is null)
+            return null;
+        if (_fields.TryGetValue(element, out FormFieldState? field))
+            return field;
+        field = FormFieldState.FromMarkup(element);
+        if (field is not null)
+            _fields[element] = field;
+        return field;
+    }
+
+    /// <summary>
+    /// Sets a field's value as the user's edit (the host's field editor reports through it): the value is sanitized for
+    /// its kind, a text field's caret goes to the end, and <c>input</c> fires when it changed; <c>change</c> fires when
+    /// the field loses focus or Enter commits it.
+    /// </summary>
+    /// <param name="field">The field.</param>
+    /// <param name="value">The new value; for a select, the value of the option to choose.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public void SetFieldValue(FormFieldState field, string value)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(value);
+        switch (field.Kind)
+        {
+            case FormFieldKind.Select or FormFieldKind.ListBox:
+                int index = field.OptionElements.ToList().FindIndex(option => FormFieldState.OptionValue(option) == value);
+                if (index >= 0)
+                    SetSelectedIndex(field, index);
+                return;
+            case FormFieldKind.Range:
+                if (
+                    double.TryParse(
+                        value,
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double number
+                    )
+                )
+                    SetRange(field, number, change: false);
+                return;
+            case FormFieldKind.CheckBox or FormFieldKind.Radio:
+                return;
+        }
+        string sanitized =
+            field.Kind == FormFieldKind.TextArea ? value.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(value);
+        if (sanitized == field.Value)
+            return;
+        field.Value = sanitized;
+        field.SelectionStart = field.SelectionEnd = sanitized.Length;
+        Changed(field, change: false);
+    }
+
+    /// <summary>Sets a text field's selection, clamped to its value; the caret when start equals end.</summary>
+    /// <param name="field">The field.</param>
+    /// <param name="start">Where the selection starts, in UTF-16 units.</param>
+    /// <param name="end">Where it ends.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="field"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public void SetFieldSelection(FormFieldState field, int start, int end)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(field);
+        int length = field.Value.Length;
+        start = Math.Clamp(start, 0, length);
+        end = Math.Clamp(end, 0, length);
+        (field.SelectionStart, field.SelectionEnd) = start <= end ? (start, end) : (end, start);
+        _paintDirty = true;
+    }
+
+    /// <summary>Chooses a select's option, as choosing it in its popup does: <c>input</c> and <c>change</c> fire when it changed.</summary>
+    /// <param name="field">A select.</param>
+    /// <param name="index">The option's index among <see cref="FormFieldState.Options"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="field"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an option's index.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public void SetSelectedIndex(FormFieldState field, int index)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, field.Options.Count);
+        if (index == field.SelectedIndex)
+            return;
+        field.SelectedIndex = index;
+        field.Value = FormFieldState.OptionValue(field.OptionElements[index]);
+        _current?.Styles.CheckedStateChanged(field.Element);
+        Changed(field, change: true);
+    }
+
+    /// <summary>Types text into the focused text field, replacing its selection; <c>input</c> fires.</summary>
+    /// <param name="text">The text typed.</param>
+    /// <returns>Whether a text field took it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool DispatchTextInput(string text)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(text);
+        if (FocusedField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field || text.Length == 0)
+            return false;
+        Replace(field, field.Kind == FormFieldKind.TextArea ? text.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(text));
+        return true;
+    }
+
+    private void Replace(FormFieldState field, string text)
+    {
+        string value = field.Value;
+        int start = Math.Min(field.SelectionStart, value.Length);
+        int end = Math.Min(field.SelectionEnd, value.Length);
+        field.Value = string.Concat(value.AsSpan(0, start), text, value.AsSpan(end));
+        field.SelectionStart = field.SelectionEnd = start + text.Length;
+        Changed(field, change: false);
+    }
+
+    // A user change: input fires, change too for the fields that commit at once.
+    private void Changed(FormFieldState field, bool change)
+    {
+        _paintDirty = true;
+        Fire(field.Element, "input");
+        if (change)
+            Commit(field);
+    }
+
+    private void Commit(FormFieldState field)
+    {
+        if (field.IsText && field.Value == field.CommittedValue)
+            return;
+        field.CommittedValue = field.Value;
+        Fire(field.Element, "change");
+    }
+
+    private void Fire(HtmlElement element, string type) => EventDispatched?.Invoke(element, type);
+
+    private void SetChecked(FormFieldState field, bool value)
+    {
+        if (field.IsChecked == value)
+            return;
+        field.IsChecked = value;
+        _current?.Styles.CheckedStateChanged(field.Element);
+        _paintDirty = true;
+    }
+
+    private void Toggle(FormFieldState field)
+    {
+        if (field.IsDisabled)
+            return;
+        if (field.Kind == FormFieldKind.Radio)
+        {
+            if (field.IsChecked)
+                return;
+            foreach (FormFieldState other in Group(field))
+                if (other != field)
+                    SetChecked(other, false);
+            SetChecked(field, true);
+        }
+        else
+            SetChecked(field, !field.IsChecked);
+        Changed(field, change: true);
+    }
+
+    // A radio button's group: the radios of the same name in the same form, in document order.
+    private List<FormFieldState> Group(FormFieldState radio)
+    {
+        string? name = radio.Element.GetAttributeValue("name");
+        if (string.IsNullOrEmpty(name) || _current is not { } page)
+            return [radio];
+        HtmlElement? form = radio.Element.Closest("form");
+        return
+        [
+            .. page
+                .Document.QuerySelectorAll("input")
+                .Where(e =>
+                    e.GetAttributeValue("type")?.Equals("radio", StringComparison.OrdinalIgnoreCase) == true
+                    && e.GetAttributeValue("name") == name
+                    && e.Closest("form") == form
+                )
+                .Select(e => FieldOf(e)!),
+        ];
+    }
+
+    private void SetRange(FormFieldState field, double value, bool change)
+    {
+        string text = FormFieldState.Format(field.Snap(value));
+        if (text == field.Value)
+            return;
+        field.Value = text;
+        Changed(field, change);
+    }
+
+    // What the field paints: its value or placeholder, its checkedness and its range position.
+    private FieldPaint? PaintOf(HtmlElement element)
+    {
+        if (FieldOf(element) is not { } field)
+            return null;
+        string? text = null;
+        bool placeholder = false;
+        DisplayColor? colour = null;
+        switch (field.Kind)
+        {
+            case FormFieldKind.TextField or FormFieldKind.TextArea when field.Value.Length > 0:
+                text = field.IsPassword ? new string('\u2022', field.Value.Length) : field.Value;
+                break;
+            case FormFieldKind.TextField or FormFieldKind.TextArea when field.Placeholder is { Length: > 0 } hint:
+                text = FormFieldState.StripNewlines(hint);
+                placeholder = true;
+                colour = DisplayColor.Of(_current!.Styles.GetComputedStyle(element, "::placeholder").Color);
+                break;
+            case FormFieldKind.Select when field.SelectedIndex >= 0:
+                text = field.Options[field.SelectedIndex];
+                break;
+        }
+        if (field.List is { } list)
+            list.Selected = field.SelectedIndex;
+        return new FieldPaint(
+            text,
+            placeholder,
+            colour,
+            field.IsChecked,
+            field.Kind == FormFieldKind.Range ? field.Fraction : 0,
+            field.List
+        );
+    }
+
+    // Focus: the old field loses it (change fires when its text changed), the new one takes it.
+    private void Focus(HtmlElement? element, bool visible, bool byKey)
+    {
+        if (_current is not { } page)
+            return;
+        if (element == _focused)
+        {
+            page.Styles.SetFocused(element, visible);
+            return;
+        }
+        if (_focused is not null && FieldOf(_focused) is { } old)
+        {
+            old.IsFocused = false;
+            if (old.IsText)
+                Commit(old);
+        }
+        _focused = element;
+        _editorWanted = false;
+        if (element is not null && FieldOf(element) is { } field)
+        {
+            field.IsFocused = true;
+            field.CommittedValue = field.Value;
+            if (field.IsText)
+            {
+                visible = true;
+                _editorWanted = !field.IsReadOnly;
+                if (byKey)
+                    field.SelectionStart = field.SelectionEnd = field.Value.Length;
+            }
+        }
+        page.Styles.SetFocused(element, visible);
+        if (byKey && element is not null)
+        {
+            _scrollTarget = element;
+            _scrollTargetIsFragment = false;
+        }
+        _paintDirty = true;
+    }
+
+    // Whether an element takes focus from a click (Tab also needs a tabindex of 0 or more).
+    private bool IsFocusable(HtmlElement element)
+    {
+        if (_layout?.BorderBox(element) is null || _current?.Styles.StyleOf(element) is not { } style || !style.IsVisible())
+            return false;
+        if (FormStates.CanBeDisabled(element) && FormStates.IsDisabled(element))
+            return false;
+        for (HtmlElement child = element; child.ParentElement is { } parent; child = parent)
+            if (parent.LocalName == "details" && !parent.HasAttribute("open") && !IsSummary(child))
+                return false;
+        if (element.HasAttribute("tabindex") && TabIndex(element) is not null)
+            return true;
+        return element.LocalName switch
+        {
+            "a" or "area" => element.HasAttribute("href"),
+            "button" or "select" or "textarea" => true,
+            "input" => element.GetAttributeValue("type")?.Equals("hidden", StringComparison.OrdinalIgnoreCase) != true,
+            "summary" => IsSummary(element),
+            _ => false,
+        };
+    }
+
+    // HTML §4.10.2: the elements a label can label.
+    private static bool IsLabelable(HtmlElement element) =>
+        element.LocalName is "button" or "meter" or "output" or "progress" or "select" or "textarea"
+        || element.LocalName == "input"
+            && element.GetAttributeValue("type")?.Equals("hidden", StringComparison.OrdinalIgnoreCase) != true;
+
+    private static bool IsSummary(HtmlElement element) =>
+        element.LocalName == "summary"
+        && element.ParentElement is { LocalName: "details" } details
+        && details.Children.FirstOrDefault(c => c.LocalName == "summary") == element;
+
+    private static int? TabIndex(HtmlElement element) =>
+        int.TryParse(element.GetAttributeValue("tabindex")?.Trim(), out int index) ? index : null;
+
+    // The sequential focus order (HTML §6.6.3): positive tabindex values first, ascending, then the rest in document
+    // order; a radio group is one stop, its checked radio or else its first.
+    private List<HtmlElement> TabOrder()
+    {
+        if (_current?.Document.DocumentElement is not { } root)
+            return [];
+        var stops = new List<HtmlElement>();
+        var groups = new HashSet<string>();
+        foreach (HtmlElement element in root.DescendantElements())
+        {
+            if ((TabIndex(element) ?? 0) < 0 || !IsFocusable(element))
+                continue;
+            if (
+                FieldOf(element) is { Kind: FormFieldKind.Radio } radio
+                && radio.Element.GetAttributeValue("name") is { Length: > 0 } name
+            )
+            {
+                List<FormFieldState> group = Group(radio);
+                FormFieldState stop = group.FirstOrDefault(r => r.IsChecked && IsFocusable(r.Element)) ?? radio;
+                if (stop != radio || !groups.Add(name + "\u0000" + (radio.Element.Closest("form")?.GetHashCode() ?? 0)))
+                    continue;
+            }
+            stops.Add(element);
+        }
+        return [.. stops.Where(e => TabIndex(e) > 0).OrderBy(e => TabIndex(e)), .. stops.Where(e => (TabIndex(e) ?? 0) == 0)];
+    }
+
+    private bool MoveFocus(bool backwards)
+    {
+        List<HtmlElement> order = TabOrder();
+        int at = _focused is null ? -1 : order.IndexOf(_focused);
+        if (at < 0 && _focused is not null && FieldOf(_focused) is { Kind: FormFieldKind.Radio } radio)
+            at = order.FindIndex(e => Group(radio).Any(r => r.Element == e));
+        int next =
+            _focused is null ? (backwards ? order.Count - 1 : 0)
+            : at < 0 ? StopBeside(_focused, order, backwards)
+            : backwards ? at - 1
+            : at + 1;
+        if (next < 0 || next >= order.Count)
+        {
+            Focus(null, false, byKey: true);
+            return false;
+        }
+        Focus(order[next], visible: true, byKey: true);
+        return true;
+    }
+
+    // The stop before or after, in document order, an element that is none itself (a clicked tabindex="-1"); -1 for none.
+    private int StopBeside(HtmlElement element, List<HtmlElement> order, bool backwards)
+    {
+        var stops = new HashSet<HtmlElement>(order);
+        HtmlElement? before = null;
+        bool passed = false;
+        foreach (HtmlElement e in _current!.Document.DocumentElement!.DescendantElements())
+        {
+            if (e == element)
+            {
+                if (backwards)
+                    break;
+                passed = true;
+            }
+            else if (stops.Contains(e))
+            {
+                if (passed)
+                    return order.IndexOf(e);
+                before = e;
+            }
+        }
+        return backwards && before is not null ? order.IndexOf(before) : -1;
+    }
+
+    /// <summary>
+    /// Handles a key: Tab and Shift+Tab move the focus (false when it leaves the page), the focused control takes its
+    /// keys (UX-9), Enter activates a focused link, button or summary, Ctrl+Enter asks for a focused link in a new
+    /// window (UX-4), Ctrl+A selects, and the rest scroll (UX-2).
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>Whether the page used the key.</returns>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool DispatchKey(WebKeyEvent key)
+    {
+        CheckAccess();
+        if (_current is null || key.Key is null)
+            return false;
+        bool shift = (key.Modifiers & WebModifiers.Shift) != 0;
+        bool control = (key.Modifiers & WebModifiers.Control) != 0;
+        if (key.Key == "Tab")
+            return MoveFocus(shift);
+        FormFieldState? field = FocusedField;
+        if (control && key.Key is "a" or "A")
+        {
+            if (field is { IsText: true })
+                SetFieldSelection(field, 0, field.Value.Length);
+            else if (_current.Document.Body is { } body && _selection!.Within(body) is var (start, end))
+            {
+                _selection.Set(start, end);
+                _paintDirty = true;
+            }
+            return true;
+        }
+        if (control)
+            return key.Key == "Enter"
+                && _focused is { LocalName: "a" or "area" } link
+                && Activate(link, key.Key, newWindow: true);
+        if (field is { IsDisabled: false } && FieldKey(field, key.Key))
+            return true;
+        if (_focused is { } focused && key.Key is "Enter" or " " && Activate(focused, key.Key, false))
+            return true;
+        return ScrollKey(key.Key, shift);
+    }
+
+    private bool FieldKey(FormFieldState field, string key)
+    {
+        switch (field.Kind)
+        {
+            case FormFieldKind.TextField or FormFieldKind.TextArea:
+                TextKey(field, key);
+                return key != "Escape";
+            case FormFieldKind.CheckBox when key == " ":
+                Toggle(field);
+                return true;
+            case FormFieldKind.Radio when key == " ":
+                Toggle(field);
+                return true;
+            case FormFieldKind.Radio when key is "ArrowUp" or "ArrowLeft" or "ArrowDown" or "ArrowRight":
+                List<FormFieldState> group = [.. Group(field).Where(r => !r.IsDisabled)];
+                int at = group.IndexOf(field);
+                int step = key is "ArrowDown" or "ArrowRight" ? 1 : -1;
+                FormFieldState next = group[((at + step) % group.Count + group.Count) % group.Count];
+                Focus(next.Element, visible: true, byKey: true);
+                Toggle(next);
+                return true;
+            case FormFieldKind.Range:
+                double span = field.Maximum - field.Minimum;
+                double page = Math.Max(field.Step, span / 10);
+                double? target = key switch
+                {
+                    "ArrowRight" or "ArrowUp" => field.RangeValue + (field.Step > 0 ? field.Step : span / 100),
+                    "ArrowLeft" or "ArrowDown" => field.RangeValue - (field.Step > 0 ? field.Step : span / 100),
+                    "PageUp" => field.RangeValue + page,
+                    "PageDown" => field.RangeValue - page,
+                    "Home" => field.Minimum,
+                    "End" => field.Maximum,
+                    _ => null,
+                };
+                if (target is not { } value)
+                    return false;
+                SetRange(field, value, change: true);
+                return true;
+            case FormFieldKind.Select or FormFieldKind.ListBox when key is "ArrowUp" or "ArrowDown":
+            case FormFieldKind.ListBox when key is "Home" or "End":
+                int direction = key is "ArrowDown" or "Home" ? 1 : -1;
+                int first = key switch
+                {
+                    "Home" => 0,
+                    "End" => field.Options.Count - 1,
+                    _ => field.SelectedIndex + direction,
+                };
+                for (int i = first; i >= 0 && i < field.Options.Count; i += direction)
+                {
+                    if (!FormStates.IsDisabled(field.OptionElements[i]))
+                    {
+                        SetSelectedIndex(field, i);
+                        break;
+                    }
+                }
+                return true;
+        }
+        return false;
+    }
+
+    // The keys a text field takes when no host editor does: deleting, moving the caret, Enter.
+    private void TextKey(FormFieldState field, string key)
+    {
+        int start = field.SelectionStart;
+        int end = field.SelectionEnd;
+        int length = field.Value.Length;
+        if (field.IsReadOnly && key is "Backspace" or "Delete" or "Enter")
+            return;
+        switch (key)
+        {
+            case "Backspace" when start == end && start > 0:
+                field.SelectionStart = start - 1;
+                Replace(field, "");
+                break;
+            case "Delete" when start == end && end < length:
+                field.SelectionEnd = end + 1;
+                Replace(field, "");
+                break;
+            case "Backspace" or "Delete" when start != end:
+                Replace(field, "");
+                break;
+            case "ArrowLeft":
+                SetFieldSelection(field, start == end ? start - 1 : start, start == end ? start - 1 : start);
+                break;
+            case "ArrowRight":
+                SetFieldSelection(field, start == end ? end + 1 : end, start == end ? end + 1 : end);
+                break;
+            case "Home":
+                SetFieldSelection(field, 0, 0);
+                break;
+            case "End":
+                SetFieldSelection(field, length, length);
+                break;
+            case "Enter" when field.Kind == FormFieldKind.TextArea:
+                Replace(field, "\n");
+                break;
+            case "Enter":
+                Commit(field);
+                break;
+        }
+    }
+
+    private bool ScrollKey(string key, bool shift)
+    {
+        if (_layout is null)
+            return false;
+        float page = _layout.ViewportHeight * 0.875f;
+        (float dx, float dy) = key switch
+        {
+            "ArrowDown" => (0f, 40f),
+            "ArrowUp" => (0f, -40f),
+            "ArrowRight" => (40f, 0f),
+            "ArrowLeft" => (-40f, 0f),
+            "PageDown" => (0f, page),
+            "PageUp" => (0f, -page),
+            " " => (0f, shift ? -page : page),
+            "Home" => (0f, -_scrollY),
+            "End" => (0f, _layout.ScrollHeight - _scrollY),
+            _ => (float.NaN, 0f),
+        };
+        if (float.IsNaN(dx))
+            return false;
+        ScrollBy(dx, dy);
+        return true;
+    }
+
+    // An element's activation behaviour: a link navigates, a checkbox or radio toggles, a summary toggles its details,
+    // a label activates its control, a submit button reports that forms are not sent.
+    private bool Activate(HtmlElement element, string? key, bool newWindow, bool viaLabel = false)
+    {
+        if (_current is not { } page)
+            return false;
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        {
+            if (e.LocalName is "a" or "area" && e.GetAttributeValue("href") is { } href)
+            {
+                if (key == " ")
+                    return false;
+                Navigate(href, newWindow);
+                return true;
+            }
+            if (FormStates.CanBeDisabled(e) && FormStates.IsDisabled(e))
+                return false;
+            if (FieldOf(e) is { } field)
+            {
+                if (field.IsCheckable && key != "Enter")
+                    Toggle(field);
+                return field.IsCheckable;
+            }
+            if (IsSummary(e))
+            {
+                if (e.ParentElement!.HasAttribute("open"))
+                    e.ParentElement.RemoveAttribute("open");
+                else
+                    e.ParentElement.SetAttribute("open", "");
+                return true;
+            }
+            // A label activates its labelable control once: activation through a label never follows another label.
+            if (e.LocalName == "label")
+            {
+                if (viaLabel)
+                    return false;
+                HtmlElement? control = e.GetAttributeValue("for") is { } id
+                    ? page.Document.GetElementById(id)
+                    : e.DescendantElements().FirstOrDefault(IsLabelable);
+                if (control is null || control == element || !IsLabelable(control))
+                    return false;
+                if (IsFocusable(control))
+                    Focus(control, visible: false, byKey: false);
+                return Activate(control, key, newWindow, viaLabel: true);
+            }
+            if (e.LocalName == "button" || (e.LocalName == "input" && ReplacedLayout.ButtonLabel(e) is not null))
+            {
+                string type = (e.GetAttributeValue("type") ?? (e.LocalName == "button" ? "submit" : "")).ToLowerInvariant();
+                if (type is "submit" or "image" && e.Closest("form") is not null)
+                    page.Add(
+                        e.SourcePosition,
+                        PageIssueSeverity.NotShown,
+                        PageIssueKind.Html,
+                        "Form submission is not supported: the form was not sent."
+                    );
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void Navigate(string href, bool newWindow)
+    {
+        if (_current is not { } page)
+            return;
+        string trimmed = href.Trim();
+        int hash = trimmed.IndexOf('#');
+        string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
+        if (hash == 0 && !newWindow)
+        {
+            ScrollToFragment(fragment);
+            return;
+        }
+        WebReference resolved = WebReference.Resolve(trimmed, page.BaseDirectory);
+        string location =
+            resolved.Kind == WebReferenceKind.Local ? resolved.Location + (hash >= 0 ? "#" + fragment : "") : trimmed;
+        string? current = page.FileName is null ? null : Path.Combine(page.BaseDirectory, page.FileName);
+        if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == current)
+        {
+            ScrollToFragment(fragment);
+            return;
+        }
+        NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
+    }
+
+    /// <summary>
+    /// Handles a pointer event: hover and the cursor, focus, text selection by drag and by double and triple click,
+    /// a range's thumb, the activation of what was clicked (UX-4, UX-5, UX-9), and the wheel, which scrolls the innermost
+    /// scroll container under the pointer that can move, else the page (UX-1).
+    /// </summary>
+    /// <param name="pointer">The event.</param>
+    /// <returns>Whether the page changed.</returns>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public bool DispatchPointer(WebPointerEvent pointer)
+    {
+        CheckAccess();
+        if (_current is not { } page || _frame is not { } frame)
+            return false;
+        if (!float.IsFinite(pointer.X) || !float.IsFinite(pointer.Y))
+            return false;
+        HtmlElement? hit = frame.HitTest(pointer.X, pointer.Y);
+        switch (pointer.Action)
+        {
+            case WebPointerAction.Move:
+                page.Styles.SetHovered(hit);
+                _cursor = CursorAt(hit, pointer.X, pointer.Y);
+                if (_dragging is { } range)
+                    DragRange(range, pointer.X);
+                else if (
+                    _selecting
+                    && (_selectionMoved || IsDrag(pointer))
+                    && _selection!.PointAt(frame, pointer.X, pointer.Y) is { } point
+                )
+                {
+                    _selection.Set(_selection.Anchor, point);
+                    _selectionMoved |= !_selection.IsEmpty;
+                    _paintDirty = true;
+                }
+                return true;
+            case WebPointerAction.Leave:
+                page.Styles.SetHovered(null);
+                _cursor = "default";
+                return true;
+            case WebPointerAction.Wheel:
+                return Wheel(hit, pointer.DeltaX, pointer.DeltaY);
+            case WebPointerAction.Down:
+                return Press(page, frame, hit, pointer);
+            case WebPointerAction.Up:
+                return Release(page, hit, pointer);
+        }
+        return false;
+    }
+
+    // Windows' distance, in pixels of the view: a press that moves less is still a click.
+    private const double DragDistance = 4;
+
+    private bool IsDrag(WebPointerEvent pointer) =>
+        Math.Abs(pointer.X - _pressedAt.X) * _zoom >= DragDistance || Math.Abs(pointer.Y - _pressedAt.Y) * _zoom >= DragDistance;
+
+    private bool Press(Load page, DisplayList frame, HtmlElement? hit, WebPointerEvent pointer)
+    {
+        // A disabled control takes no pointer input: the press changes nothing, focus included.
+        if (hit is not null && FormStates.CanBeDisabled(hit) && FormStates.IsDisabled(hit))
+        {
+            _pressed = null;
+            return false;
+        }
+        _pressed = hit;
+        if (pointer.Button != WebPointerButton.Primary)
+            return false;
+        page.Styles.SetActive(hit);
+        HtmlElement? focusable = null;
+        for (HtmlElement? e = hit; e is not null && focusable is null; e = e.ParentElement)
+            if (IsFocusable(e))
+                focusable = e;
+        Focus(focusable, visible: false, byKey: false);
+        if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
+            _editorWanted = true;
+        _selectionMoved = false;
+        _pressedAt = (pointer.X, pointer.Y);
+        if (hit is not null && FieldOf(hit) is { Kind: FormFieldKind.Range, IsDisabled: false } range)
+        {
+            _dragging = range;
+            _dragStart = range.Value;
+            DragRange(range, pointer.X);
+            return true;
+        }
+        if (hit is not null && FieldOf(hit) is { List: not null } options)
+            ChooseRow(options, frame, pointer.Y);
+        bool control = hit is not null && (FieldOf(hit) is not null || hit.LocalName == "button");
+        if (control)
+            return true;
+        TextSelection selection = _selection!;
+        TextPoint? point = selection.PointAt(frame, pointer.X, pointer.Y);
+        bool selectable = hit is not null && TextUnder(frame, pointer.X, pointer.Y) is { } node && selection.IsSelectable(node);
+        _selecting = false;
+        if (point is null || !selectable && pointer.ClickCount == 1 && (pointer.Modifiers & WebModifiers.Shift) == 0)
+        {
+            selection.Clear();
+            _paintDirty = true;
+            return true;
+        }
+        if (point is not { } at)
+            return true;
+        if (pointer.ClickCount == 2)
+        {
+            (TextPoint start, TextPoint end) = TextSelection.Word(at);
+            selection.Set(start, end);
+        }
+        else if (pointer.ClickCount >= 3)
+        {
+            if (selection.Block(at) is var (start, end))
+                selection.Set(start, end);
+        }
+        else if ((pointer.Modifiers & WebModifiers.Shift) != 0 && selection.Anchor is not null)
+            selection.Set(selection.Anchor, at);
+        else
+        {
+            selection.Set(at, at);
+            _selecting = true;
+        }
+        _paintDirty = true;
+        return true;
+    }
+
+    // The option of a list box's row under the pointer.
+    private void ChooseRow(FormFieldState field, DisplayList frame, float y)
+    {
+        if (
+            field.List is not { RowHeight: > 0 } list
+            || frame.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == field.Element) is not { } item
+        )
+            return;
+        int option = list.Top + (int)MathF.Floor((y - item.Bounds.Y) / list.RowHeight);
+        if (option >= list.Top && option < list.Labels.Count && !list.Disabled[option])
+            SetSelectedIndex(field, option);
+    }
+
+    private bool Release(Load page, HtmlElement? hit, WebPointerEvent pointer)
+    {
+        HtmlElement? pressed = _pressed;
+        _pressed = null;
+        _selecting = false;
+        if (_dragging is { } range)
+        {
+            _dragging = null;
+            DragRange(range, pointer.X);
+            if (range.Value != _dragStart)
+                Fire(range.Element, "change");
+            page.Styles.SetActive(null);
+            return true;
+        }
+        page.Styles.SetActive(null);
+        if (pressed is null || hit is null || _selectionMoved || !Contains(pressed, hit) && !Contains(hit, pressed))
+            return true;
+        bool newWindow = pointer.Button == WebPointerButton.Middle || (pointer.Modifiers & WebModifiers.Control) != 0;
+        if (pointer.Button == WebPointerButton.Middle)
+        {
+            if (hit.Closest("a[href], area[href]") is { } link)
+                Navigate(link.GetAttributeValue("href")!, newWindow: true);
+            return true;
+        }
+        if (pointer.Button == WebPointerButton.Primary)
+            Activate(hit, null, newWindow);
+        return true;
+    }
+
+    private static bool Contains(HtmlElement ancestor, HtmlElement element)
+    {
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+            if (e == ancestor)
+                return true;
+        return false;
+    }
+
+    private void DragRange(FormFieldState range, float x)
+    {
+        if (_frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == range.Element) is not { } item)
+            return;
+        double fraction = item.Bounds.Width > 0 ? Math.Clamp((x - item.Bounds.X) / item.Bounds.Width, 0, 1) : 0;
+        SetRange(range, range.Minimum + fraction * (range.Maximum - range.Minimum), change: false);
+    }
+
+    private static HtmlTextNode? TextUnder(DisplayList frame, float x, float y)
+    {
+        HtmlTextNode? found = null;
+        foreach (DisplayItem item in frame.Items)
+            if (
+                item is TextRunItem { Node: { } node } run
+                && x >= run.X
+                && x < run.X + run.Width
+                && y >= run.LineTop
+                && y < run.LineBottom
+            )
+                found = node;
+        return found;
+    }
+
+    private string CursorAt(HtmlElement? hit, float x, float y)
+    {
+        if (hit is null || _current?.Styles.StyleOf(hit) is not { } style)
+            return "default";
+        string cursor = style.GetPropertyValue("cursor");
+        if (cursor != "auto")
+            return cursor.Split(',')[^1].Trim();
+        if (hit.Closest("a[href], area[href]") is not null)
+            return "pointer";
+        return TextUnder(_frame!, x, y) is not null ? "text" : "default";
+    }
+
+    private bool Wheel(HtmlElement? hit, float dx, float dy)
+    {
+        if (_layout is null || !float.IsFinite(dx) || !float.IsFinite(dy))
+            return false;
+        for (HtmlElement? e = hit; e is not null; e = e.ParentElement)
+        {
+            if (_layout.ScrollerOf(e) is not { } box)
+                continue;
+            // overflow: hidden scrolls by script alone. A scroll container's visible axis counts as auto (CSS Overflow 3 §3.1).
+            ComputedStyle? style = _current?.Styles.StyleOf(e);
+            float boxX = style?.GetPropertyValue("overflow-x") is "hidden" or "clip" ? 0 : dx;
+            float boxY = style?.GetPropertyValue("overflow-y") is "hidden" or "clip" ? 0 : dy;
+            float maxX = Math.Max(0, box.ScrollWidth - box.ClientWidth);
+            float maxY = Math.Max(0, box.ScrollHeight - box.ClientHeight);
+            bool moves =
+                boxY > 0 && box.ScrollY < maxY
+                || boxY < 0 && box.ScrollY > 0
+                || boxX > 0 && box.ScrollX < maxX
+                || boxX < 0 && box.ScrollX > 0;
+            if (!moves)
+                continue;
+            _layout.ScrollTo(e, box.ScrollX + boxX, box.ScrollY + boxY);
+            _scrolled[e] = (box.ScrollX, box.ScrollY);
+            _paintDirty = true;
+            return true;
+        }
+        return ScrollBy(dx, dy);
+    }
+
+    // The host's editor over the focused text field: opened once it is painted and on top, closed when it loses
+    // focus, moves or is covered (it opens again on a click or a new focus).
+    private void SyncEditor()
+    {
+        if (_options.FieldEditor is not { } editor || _frame is not { } frame)
+            return;
+        FormFieldState? field = _editorWanted && FocusedField is { IsText: true } focused ? focused : null;
+        FormFieldItem? item = field is null
+            ? null
+            : frame.Items.OfType<FormFieldItem>().FirstOrDefault(i => i.Element == field.Element);
+        if (_editorOpen is { } open)
+        {
+            bool stays = open == field && item is not null && item.Bounds == _editorBounds && OnTop(frame, item);
+            if (stays)
+                return;
+            CloseEditor();
+            if (open == field)
+            {
+                _editorWanted = false;
+                return;
+            }
+        }
+        if (field is null || item is null || !OnTop(frame, item) || _current is not { } page)
+            return;
+        ComputedStyle style = page.Styles.GetComputedStyle(field.Element);
+        var placement = new FieldEditorPlacement(
+            item.Bounds,
+            LayoutContext.QueryOf(style),
+            DisplayColor.Of(style.Color),
+            style.Color(PaintStyles.BackgroundColor),
+            field.Kind == FormFieldKind.TextArea,
+            field.IsPassword
+        );
+        _editorOpen = field;
+        _editorBounds = item.Bounds;
+        editor.OpenEditor(field, placement);
+    }
+
+    private static bool OnTop(DisplayList frame, FormFieldItem item) =>
+        frame.HitTest(item.Bounds.X + item.Bounds.Width / 2, item.Bounds.Y + item.Bounds.Height / 2) == item.Element;
+
+    private void CloseEditor()
+    {
+        if (_editorOpen is not { } open)
+            return;
+        _editorOpen = null;
+        _options.FieldEditor?.CloseEditor(open);
+    }
+}

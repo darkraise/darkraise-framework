@@ -1,0 +1,14 @@
+
+v 1 1 1
+v 1 1 -1
+v 1 1 1
+v 5 1 1
+v 1 1 10
+f 1 1 -1/
+v 5 7 -0
+usemtl 
+f 6 1 1
+usemtl r
+f 1 1 -1 
+usemtl \
+f 6 1 1

@@ -1,0 +1,7 @@
+{
+  "set": "commit",
+  "byteCap": 33554432,
+  "generator": "tools/conformance/avif_generate.py",
+  "photo": "tests/assets/verification/conformance/webp-encode/sources/photo.pam",
+  "avifenc": "avif_reference avifenc: libavif with libaom, tune=psnr, palette and intrabc off, CDEF on, delta q off, one thread"
+}

@@ -45,8 +45,20 @@ public abstract class RowReader : IAsyncDisposable
     /// <exception cref="IndexOutOfRangeException">No column has that name.</exception>
     public abstract int GetOrdinal(string name);
 
-    /// <summary>The rows the current statement affected, once its result has been read to the end; -1 before.</summary>
+    /// <summary>
+    /// The rows the current statement affected, once its result has been read to the end; -1 before, and -1 for a result
+    /// the server sent without a count.
+    /// </summary>
     public abstract long RecordsAffected { get; }
+
+    /// <summary>
+    /// The value the current statement generated for an auto-increment key, once its result has been read to the end;
+    /// 0 before, and 0 when it generated none. For a multi-row insert it is the first generated value. MySQL reports it
+    /// in its answer to the statement; PostgreSQL always returns 0 (read generated keys with <c>RETURNING</c>), and so
+    /// does SQL Server (read them with <c>OUTPUT</c>).
+    /// </summary>
+    /// <exception cref="InvalidCastException">The generated value is above <see cref="long.MaxValue"/>.</exception>
+    public abstract long LastInsertId { get; }
 
     /// <summary>Whether a column of the current row is NULL.</summary>
     /// <param name="ordinal">The zero-based column ordinal.</param>

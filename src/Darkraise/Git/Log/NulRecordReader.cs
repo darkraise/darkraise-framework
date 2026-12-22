@@ -17,11 +17,10 @@ internal static class NulRecordReader
         while ((read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
         {
             var start = 0;
-            for (var i = 0; i < read; i++)
+            int found;
+            while ((found = buffer.AsSpan(start, read - start).IndexOf((byte)0)) >= 0)
             {
-                if (buffer[i] != 0)
-                    continue;
-
+                var i = start + found;
                 pending.Write(buffer, start, i - start);
                 start = i + 1;
                 if (pending.Length == 0)

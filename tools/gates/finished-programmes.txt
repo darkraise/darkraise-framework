@@ -1,0 +1,4 @@
+# Programmes the owner has confirmed finished, read by tools/gates/start_gate.py (gate 11) from HEAD.
+# A line lets an epic change the folders that programme owns (media or data, docs/dforge/gates.md gate 11).
+# Format: <programme> <YYYY-MM-DD> "<the owner's words>", programme media or data, one line per programme.
+# A line is added only at the owner's request.

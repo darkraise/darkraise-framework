@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 1,
+  "photo": {
+    "name": "photo",
+    "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz",
+    "sha256": "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022",
+    "size": 2528617,
+    "version": "3.1.4.1",
+    "origin": "libjpeg-turbo 3.1.4.1 release source archive, testimages/testorig.ppm (227x149 colour photograph)",
+    "licence": "IJG License and Modified (3-clause) BSD License (libjpeg-turbo LICENSE.md)",
+    "member": "*/testimages/testorig.ppm"
+  },
+  "profiles": {
+    "display-p3": {
+      "file": "tests/assets/verification/conformance/icc/cases/profiles/builtin-display-p3.icc",
+      "sha256": "c2a7bea8249a0792b09079618453af6dc5508deffd7cb9c10a6fd8f36873aa01"
+    },
+    "cmyk": {
+      "file": "tests/assets/verification/conformance/icc/cases/profiles/cmyk-lut8.icc",
+      "sha256": "6afb1087079a4217320ef97c641b0d3a8fad1642e378b204e435b39ba048c640"
+    }
+  },
+  "encoders": {
+    "pillow": "12.3.0",
+    "libjpeg": "6.2",
+    "libwebp": "1.6.0",
+    "zlib": "1.3.1"
+  },
+  "sources": [
+    {
+      "file": "sources/apng.png",
+      "sha256": "c32f3002cd7f6783160f4f4fe8efdfd960e11e6dc5eb74a6efbaf184256be5a9",
+      "size": 194615
+    },
+    {
+      "file": "sources/bmp.bmp",
+      "sha256": "dc522bb66ad6106f688892ff98e87f846eccd2876afcfe6a0c2916a788a15396",
+      "size": 50454
+    },
+    {
+      "file": "sources/gif-animated.gif",
+      "sha256": "d6d3ee39697c41cdb2760ace3f10604a0c599bc039b6001488525f9eb7a3e59b",
+      "size": 154765
+    },
+    {
+      "file": "sources/ico.ico",
+      "sha256": "a4dea2d296fb230e9bf9b4f95d1ffa891ff5be48fb676376a6ef03e117b6394d",
+      "size": 20598
+    },
+    {
+      "file": "sources/jpeg-baseline.jpg",
+      "sha256": "ffadfc3c2fb941b7897a235cc9f32ce1ae18ee98106ab3b928331d8112b5fca1",
+      "size": 34828
+    },
+    {
+      "file": "sources/jpeg-cmyk-icc.jpg",
+      "sha256": "9948cea214282e8161419cac2092addf3706f442826fd9260b9d6e56e5ab364f",
+      "size": 164393
+    },
+    {
+      "file": "sources/jpeg-cmyk.jpg",
+      "sha256": "698cc6a0cd0e5aeccddde0b6068be5170d626e7b03e1ebc1b1ace8030810dd4b",
+      "size": 34761
+    },
+    {
+      "file": "sources/jpeg-display-p3.jpg",
+      "sha256": "4e4bce7da1d55755da5f68602af673cc54584d8f074d5f21236b5f7ae0d8f5c1",
+      "size": 14528
+    },
+    {
+      "file": "sources/jpeg-gray.jpg",
+      "sha256": "b008f6b07808f39154c482a1e64ec06b11de6702f0d06f4afafa98b021f79a78",
+      "size": 10886
+    },
+    {
+      "file": "sources/jpeg-progressive.jpg",
+      "sha256": "637a96b62951751a61b18f710989bff8f5d866f5f35a8d0f28b28787612bc67f",
+      "size": 27025
+    },
+    {
+      "file": "sources/jpeg-scaled.jpg",
+      "sha256": "76cd5e803fedec64a0a63b92ca06c21033617d428946aa1e716ad1d092d569c2",
+      "size": 176376
+    },
+    {
+      "file": "sources/largest-animated.gif",
+      "sha256": "c683d305af429f0eb8d126e8fb38b0f73ce71002466ba7d00c241d241c8bf674",
+      "size": 3479424
+    },
+    {
+      "file": "sources/orient-jpeg-1.jpg",
+      "sha256": "e9cc17887bccbec0c5bc5ed869aba336b954b860b1bd49f8c3fbd19f38aa8ee3",
+      "size": 2222
+    },
+    {
+      "file": "sources/orient-jpeg-2.jpg",
+      "sha256": "337c169378c3a0ab40fba0fba324a33cddefb9e697cbf44a83790b2bfccde9c2",
+      "size": 2222
+    },
+    {
+      "file": "sources/orient-jpeg-3.jpg",
+      "sha256": "b95026fbe68915be705a495e8cd1c74e67fcdc9570bbb52a055cc55733b82b3a",
+      "size": 2221
+    },
+    {
+      "file": "sources/orient-jpeg-4.jpg",
+      "sha256": "fcc1042a19e5e70e1292e5e56ecb7098d84cf7ce27e2993f3c685a3814b04064",
+      "size": 2228
+    },
+    {
+      "file": "sources/orient-jpeg-5.jpg",
+      "sha256": "68a3a4d845bec765bfb41ff0476b2b05ed7a04612110ffef3086ed11d9334f93",
+      "size": 2269
+    },
+    {
+      "file": "sources/orient-jpeg-6.jpg",
+      "sha256": "ec0e4b5d5c12ec37eae6f149f6f2550ab34940a4ea8dabeae32ec42040653d4e",
+      "size": 2267
+    },
+    {
+      "file": "sources/orient-jpeg-7.jpg",
+      "sha256": "f2c92e32a3d5b3a337a7b962105e02f6801aa0196c77d61f93d62fd25daf6a08",
+      "size": 2268
+    },
+    {
+      "file": "sources/orient-jpeg-8.jpg",
+      "sha256": "e9ba8c4cf20931884541a1c56f95e39be8a277b4c6f5dbaaad04b29b47896568",
+      "size": 2271
+    },
+    {
+      "file": "sources/orient-png-1.png",
+      "sha256": "ec6056440accab4f15af0b22099b7a85a49f82e7afef61286605ee011f7f2a6a",
+      "size": 546
+    },
+    {
+      "file": "sources/orient-png-2.png",
+      "sha256": "bde5185a2818637a077b394b9b36e43e76f8aaaf8890a3bf03e221acdbfe4595",
+      "size": 547
+    },
+    {
+      "file": "sources/orient-png-3.png",
+      "sha256": "e94f79981df74412c29bd8dddbe2d10e01df674338376700adedf8c55917cd5f",
+      "size": 550
+    },
+    {
+      "file": "sources/orient-png-4.png",
+      "sha256": "9539a7744d7ed7d40c3fbcda61599507870074528574f37bab5e0b659e3c802f",
+      "size": 562
+    },
+    {
+      "file": "sources/orient-png-5.png",
+      "sha256": "5f37d6c9c2bcbaf7ed7a0197dab70d9a2884b760a665ae15d685f71244f7c101",
+      "size": 666
+    },
+    {
+      "file": "sources/orient-png-6.png",
+      "sha256": "87ffa652647684ef54ac8268dad2049497b1dc5a47169b394de9d0b08ac2a1bc",
+      "size": 671
+    },
+    {
+      "file": "sources/orient-png-7.png",
+      "sha256": "dc9776c50a01fd494ab7a0f16eef03b05a147afdd81157c3ca175900b8f46602",
+      "size": 671
+    },
+    {
+      "file": "sources/orient-png-8.png",
+      "sha256": "8b74355a8ea18bc90da078e184ab83f29ad57664423faa2c65e1dbc9a4af39db",
+      "size": 672
+    },
+    {
+      "file": "sources/orient-webp-1.webp",
+      "sha256": "eb1534e8e946d108f61f97de64ae2df27b3a3d4c67dae4ae2aabfe50b3eafdef",
+      "size": 608
+    },
+    {
+      "file": "sources/orient-webp-2.webp",
+      "sha256": "2f84b01c6f973e32f14d6052977d9776036ad5ce37e878c80efcee5f1a7691cf",
+      "size": 596
+    },
+    {
+      "file": "sources/orient-webp-3.webp",
+      "sha256": "d893b8d7498175c764badcf1b302e2e4c7574cf0b06d0fd3deb92bc3ac7da964",
+      "size": 590
+    },
+    {
+      "file": "sources/orient-webp-4.webp",
+      "sha256": "52dc4fb302b17ed6cb88b9aa186ff506e49f733c3fee88ca5b6ab1eeb93aa254",
+      "size": 618
+    },
+    {
+      "file": "sources/orient-webp-5.webp",
+      "sha256": "6066ab3b354a77c5d016ad09c78fd4f6c13a931b5e6050c5b3d0493779649c50",
+      "size": 604
+    },
+    {
+      "file": "sources/orient-webp-6.webp",
+      "sha256": "aa44ca09c17af161cbad6a03a48fccc2c3c940ab361f736e64702d3d02acfed1",
+      "size": 594
+    },
+    {
+      "file": "sources/orient-webp-7.webp",
+      "sha256": "0da4def4e144dac37d0dd4e3fc19b8c1a4cd6ee712a23348e6f463dfeebc978a",
+      "size": 592
+    },
+    {
+      "file": "sources/orient-webp-8.webp",
+      "sha256": "429c737201584dff306ebf253d954b52d5ba1542a80df3d082535ae6f5e73252",
+      "size": 622
+    },
+    {
+      "file": "sources/png-gray.png",
+      "sha256": "b81d0a612d6afe51acf310694e47d0f5e4c08eaa7868ac2b02d8ba213771c037",
+      "size": 27973
+    },
+    {
+      "file": "sources/png-rgba.png",
+      "sha256": "7e93f269a8d301e3a6eab5953b0af9a36ec098e2bfb331b187899f08e2a1e411",
+      "size": 98623
+    },
+    {
+      "file": "sources/pnm.ppm",
+      "sha256": "2d5bfddfc00082d9a57a73373388af980472653185474b5d6301b4eaa68953ea",
+      "size": 50415
+    },
+    {
+      "file": "sources/qoi.qoi",
+      "sha256": "44d8e2dbead4a2b7bd75ec7a5c74368cc927be5721d96f59585167459c1f7cc9",
+      "size": 74158
+    },
+    {
+      "file": "sources/tga.tga",
+      "sha256": "472a08c2ec65686413d29e834cf069e90971552dff316a223873d4099c1f9cd5",
+      "size": 67244
+    },
+    {
+      "file": "sources/webp-animated.webp",
+      "sha256": "89e203ff437d4e8257bb0440bedf66044add60f88eb5bb784799ab9e492c040a",
+      "size": 18420
+    },
+    {
+      "file": "sources/webp-lossless.webp",
+      "sha256": "1b8043c42ce8d6003ac7c790bafa88ac2afc8936244eafe9eabde3bec8ba6fa7",
+      "size": 62556
+    },
+    {
+      "file": "sources/webp-lossy.webp",
+      "sha256": "07648b8ca4933f55ab363dbf3a2afdd37f0b2ce33e769c68fe20e633eb7c777c",
+      "size": 5632
+    }
+  ]
+}

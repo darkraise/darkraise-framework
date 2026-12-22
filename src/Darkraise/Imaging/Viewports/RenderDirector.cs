@@ -395,17 +395,19 @@ internal sealed class RenderDirector : IDisposable
         int tx0 = t.X * tileSize;
         int ty0 = t.Y * tileSize;
 
-        // Output-pixel bounding box that samples into this tile's level-k extent.
+        // Output-pixel bounding box that samples into this tile's level-k extent, one pixel wider on each side: where a tile's
+        // edge falls on a whole output pixel, that pixel's sample can round into either tile, and with a tight box neither
+        // of them would write it (a clear line through the picture). The range checks below keep to the tile's own samples.
         int scaleToDoc = 1 << level;
         double bx0 = ((double)tx0 * scaleToDoc - spec.DocumentRect.X) * spec.Scale;
         double bx1 = ((double)(tx0 + tileSize) * scaleToDoc - spec.DocumentRect.X) * spec.Scale;
         double by0 = ((double)ty0 * scaleToDoc - spec.DocumentRect.Y) * spec.Scale;
         double by1 = ((double)(ty0 + tileSize) * scaleToDoc - spec.DocumentRect.Y) * spec.Scale;
 
-        int startX = Math.Max(Math.Max(region.X, 0), (int)Math.Floor(bx0));
-        int endX = Math.Min(Math.Min(region.Right, spec.OutputPixels.Width), (int)Math.Ceiling(bx1));
-        int startY = Math.Max(Math.Max(region.Y, 0), (int)Math.Floor(by0));
-        int endY = Math.Min(Math.Min(region.Bottom, spec.OutputPixels.Height), (int)Math.Ceiling(by1));
+        int startX = Math.Max(Math.Max(region.X, 0), (int)Math.Floor(bx0) - 1);
+        int endX = Math.Min(Math.Min(region.Right, spec.OutputPixels.Width), (int)Math.Ceiling(bx1) + 1);
+        int startY = Math.Max(Math.Max(region.Y, 0), (int)Math.Floor(by0) - 1);
+        int endY = Math.Min(Math.Min(region.Bottom, spec.OutputPixels.Height), (int)Math.Ceiling(by1) + 1);
 
         for (int oy = startY; oy < endY; oy++)
         {

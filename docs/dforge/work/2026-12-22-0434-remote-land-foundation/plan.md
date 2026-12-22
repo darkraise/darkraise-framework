@@ -86,7 +86,7 @@ Delivers: asked 1, 2 · Changes: branch `feat/remote-rm0`, no file · about 1 KB
   `git merge-base --is-ancestor 5e166392d HEAD` exits 1; `git rev-list --count 38788a539..HEAD` equals
   `git rev-list --count 5e166392d..auto/remote-test-servers`.
 
-### Phase 2: Merge today's master
+### Phase 2: Merge today's master (done)
 Delivers: asked 1, 2 · Changes: the merge, `CheckRegistry.cs`, `tests/Darkraise.AotTests/README.md`, `CLAUDE.md`, the acceptance file's folder · about 70 KB to read
 - `git fetch`, then merge `origin/master`. The seven files of D3 take its side whole. Keep both sides in
   `CheckRegistry.cs` and in `CLAUDE.md` (`master`'s text, plus the Remote commands, the module, the test entries, the
@@ -196,3 +196,11 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   reachable. The old branches were not touched.
 - 2026-12-22 · Owner's files: `tests/assets/verification/fuzz/jpeg-decode/corpus/b6d2554ba060a9beebac12e585b1e5b3666879b4`,
   `.superpowers/run/core-native.journal`
+- 2026-12-22, phase 2: merged `origin/master` at `db408f9eb`; the conflicts were the 11 files the plan names. The
+  acceptance file's `a9_…` went with its `Git` helper, which nothing else used; its namespace stays, as the data files'
+  did when they moved. `master` also lacks the deleted fuzz seed of the Owner's files line, so the merge records that
+  deletion and the entry is no longer uncommitted; the run changed neither file.
+- 2026-12-22, phase 2: `tools/test.sh` deletes and rewrites `.superpowers/run/core-native.journal`, which is the owner's
+  here, and its folder cannot be set. So this run starts the three test executables itself, with the filters the script
+  builds and the journal elsewhere. The check: `Darkraise.Tests` 53, `Darkraise.Acceptance.Tests` 35 and
+  `darkraise-core-tests` 94 passed, none failed, the two server rows skipped.

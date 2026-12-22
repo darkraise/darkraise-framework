@@ -28,6 +28,19 @@ public class KtexBlockPatchTests
         return (original, edited, changed);
     }
 
+    internal static readonly AtlasRect Dxt3EditRect = new(8, 8, 8, 8);
+
+    internal static (KtexFile Page, byte[] Edit) Dxt3PageAndEdit()
+    {
+        var page = KtexFile.Parse(KtexEncoder.Encode(KtexFileTests.Noise(64, 64, 4), 64, 64, KtexPixelFormat.Dxt3, mipCount: 7));
+        byte[] edit = page.Decode(0, KtexAlpha.Premultiplied);
+        for (int y = Dxt3EditRect.Y; y < Dxt3EditRect.Y + Dxt3EditRect.Height; y++)
+        for (int x = Dxt3EditRect.X; x < Dxt3EditRect.X + Dxt3EditRect.Width; x++)
+        for (int c = 0; c < 4; c++)
+            edit[(y * 64 + x) * 4 + c] ^= 0x80;
+        return (page, edit);
+    }
+
     internal static void AssertUntouchedBlocksKept(
         KtexFile original,
         KtexFile patched,
@@ -99,10 +112,10 @@ public class KtexBlockPatchTests
         var (original, edited, _) = Edit(32, 32, KtexPixelFormat.Dxt5, 1, (4, 4, 8, 8), (20, 16, 4, 12));
         byte[] decoded = KtexBlockPatch.Apply(original, edited).Decode(0, KtexAlpha.Premultiplied);
         foreach (var (rx, ry, rw, rh) in new[] { (4, 4, 8, 8), (20, 16, 4, 12) })
-        for (int y = ry; y < ry + rh; y++)
-        for (int x = rx; x < rx + rw; x++)
-        for (int c = 0; c < 4; c++)
-            Assert.InRange(decoded[(y * 32 + x) * 4 + c], 247, 255);
+            for (int y = ry; y < ry + rh; y++)
+            for (int x = rx; x < rx + rw; x++)
+            for (int c = 0; c < 4; c++)
+                Assert.InRange(decoded[(y * 32 + x) * 4 + c], 247, 255);
     }
 
     [Fact]
@@ -202,6 +215,51 @@ public class KtexBlockPatchTests
         Assert.Equal(KtexBlockPatch.Apply(original, edited).ToBytes(), local.ToBytes());
     }
 
+    private static KtexFile WithStoredSize(KtexFile file, int level, int width, int height)
+    {
+        var copy = new KtexFile { Header = file.Header };
+        for (int l = 0; l < file.Mips.Count; l++)
+            copy.Mips.Add(l == level ? file.Mips[l] with { Width = width, Height = height } : file.Mips[l]);
+        return copy;
+    }
+
+    // Four vanilla menu pages (dst_menu_moonstorm_background, dst_menu_moonstorm_foreground and both of dst_menu_wanda)
+    // store a mip one pixel off half the level above, with the bytes of the same 4 x 4 block grid.
+    [Theory]
+    [InlineData(64, 64, 1, 31, 31)]
+    [InlineData(64, 32, 1, 32, 15)]
+    [InlineData(64, 32, 2, 15, 8)]
+    [InlineData(64, 32, 5, 2, 2)]
+    [InlineData(48, 32, 1, 23, 15)]
+    public void MipStoredOffByAPixelOnTheSameBlockGrid_PatchesAsTheRegularPage_AndKeepsItsStoredSize(
+        int w,
+        int h,
+        int level,
+        int storedW,
+        int storedH
+    )
+    {
+        int mips = (int)Math.Log2(Math.Max(w, h)) + 1;
+        var (regular, edited, _) = Edit(w, h, KtexPixelFormat.Dxt5, mips, (5, 9, 8, 6), (w - 4, 0, 4, 4));
+        var odd = WithStoredSize(regular, level, storedW, storedH);
+        byte[] expected = WithStoredSize(KtexBlockPatch.Apply(regular, edited), level, storedW, storedH).ToBytes();
+
+        Assert.Equal(expected, KtexBlockPatch.Apply(odd, edited).ToBytes());
+        Assert.Equal(expected, KtexBlockPatch.Apply(odd, edited, [new AtlasRect(0, 0, w, h)], out _).ToBytes());
+    }
+
+    [Theory]
+    [InlineData(KtexPixelFormat.Dxt5, 28, 28)]
+    [InlineData(KtexPixelFormat.Rgba, 31, 31)]
+    public void MipOffTheHalvedBlockGrid_IsRefused(KtexPixelFormat format, int storedW, int storedH)
+    {
+        var (regular, edited, _) = Edit(64, 64, format, 7, (5, 9, 8, 6));
+        var odd = WithStoredSize(regular, 1, storedW, storedH);
+
+        Assert.Throws<NotSupportedException>(() => KtexBlockPatch.Apply(odd, edited));
+        Assert.Throws<NotSupportedException>(() => KtexBlockPatch.Apply(odd, edited, [new AtlasRect(0, 0, 64, 64)], out _));
+    }
+
     [Fact]
     public void DecodeBlocks_BringsAnEditedLevelToThePatchedFilesDecode()
     {
@@ -240,5 +298,73 @@ public class KtexBlockPatchTests
                 sum += rgba[(Math.Min(h - 1, y * 2 + dy) * w + Math.Min(w - 1, x * 2 + dx)) * 4 + c];
             Assert.Equal((byte)((sum + 2) / 4), halved[(y * hw + x) * 4 + c]);
         }
+    }
+
+    [Fact]
+    public void Dxt3_changed_blocks_decode_to_the_new_pixels()
+    {
+        var (page, _) = Dxt3PageAndEdit();
+        byte[] colour = [200, 100, 50, 255];
+        byte[] edit = page.Decode(0, KtexAlpha.Premultiplied);
+        for (int y = Dxt3EditRect.Y; y < Dxt3EditRect.Y + Dxt3EditRect.Height; y++)
+        for (int x = Dxt3EditRect.X; x < Dxt3EditRect.X + Dxt3EditRect.Width; x++)
+            colour.CopyTo(edit, (y * 64 + x) * 4);
+
+        byte[] decoded = KtexBlockPatch.Apply(page, edit, [Dxt3EditRect], out _).Decode(0, KtexAlpha.Premultiplied);
+
+        for (int y = Dxt3EditRect.Y; y < Dxt3EditRect.Y + Dxt3EditRect.Height; y++)
+        for (int x = Dxt3EditRect.X; x < Dxt3EditRect.X + Dxt3EditRect.Width; x++)
+        {
+            int at = (y * 64 + x) * 4;
+            for (int c = 0; c < 3; c++)
+                Assert.InRange(decoded[at + c], colour[c] - 8, colour[c] + 8);
+            Assert.Equal(255, decoded[at + 3]);
+        }
+    }
+
+    [Fact]
+    public void Dxt3_page_patches_block_by_block()
+    {
+        var (page, edit) = Dxt3PageAndEdit();
+        Assert.Equal(7, page.Mips.Count);
+        byte[] oldLevel0 = page.Decode(0, KtexAlpha.Premultiplied);
+
+        var whole = KtexBlockPatch.Apply(page, edit);
+        var patched = KtexBlockPatch.Apply(page, edit, [Dxt3EditRect], out int[]? reported);
+
+        Assert.Equal(whole.ToBytes(), patched.ToBytes());
+        Assert.NotNull(reported);
+        int[] changedBlocks = reported!;
+        Assert.Equal([194, 195, 210, 211], changedBlocks);
+        for (int level = 0; level < page.Mips.Count; level++)
+        {
+            var before = page.Mips[level];
+            var after = patched.Mips[level];
+            int blocksPerRow = (before.Width + 3) / 4;
+            var touched = level == 0 ? [.. changedBlocks] : KtexBlockPatch.BlocksAbove(changedBlocks, 16, level, blocksPerRow);
+            Assert.Equal(before.Data.Length, after.Data.Length);
+            for (int b = 0; b < before.Data.Length / 16; b++)
+                if (!touched.Contains(b))
+                    Assert.True(
+                        before.Data.AsSpan(b * 16, 16).SequenceEqual(after.Data.AsSpan(b * 16, 16)),
+                        $"level {level} block {b} changed"
+                    );
+        }
+        Assert.False(page.Mips[0].Data.AsSpan(194 * 16, 16).SequenceEqual(patched.Mips[0].Data.AsSpan(194 * 16, 16)));
+
+        KtexBlockPatch.DecodeBlocks(patched, changedBlocks, oldLevel0);
+
+        Assert.Equal(patched.Decode(0, KtexAlpha.Premultiplied), oldLevel0);
+    }
+
+    [Theory]
+    [InlineData(3u)]
+    [InlineData(7u)]
+    public void Unpatchable_formats_are_still_refused(uint formatNumber)
+    {
+        var page = new KtexFile { Header = (formatNumber << 4) | (1u << 9) | (1u << 13) };
+        page.Mips.Add(new KtexMip(4, 4, 16, new byte[64]));
+
+        Assert.Throws<NotSupportedException>(() => KtexBlockPatch.Apply(page, new byte[64]));
     }
 }

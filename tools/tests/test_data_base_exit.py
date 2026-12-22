@@ -63,7 +63,7 @@ class WindowsDataStepsTests(unittest.TestCase):
         for name, directory in (("Data tests", "test-results/data"), ("Data tests (NativeAOT)", "test-results/data-aot")):
             step = self.step(name)
             self.assertEqual(step.get("env", {}).get("DARKRAISE_DATA_SERVERS"), SERVERS_FILE, name)
-            self.assertEqual(step["env"].get("DARKRAISE_DATA_REQUIRE"), "postgres-17", name)
+            self.assertEqual(step["env"].get("DARKRAISE_DATA_REQUIRE"), "postgres-17,mysql-8.4,sqlserver-express", name)
             run = str(step["run"])
             self.assertIn(directory, run, name)
             minimum = re.search(r"--minimum-expected-tests (\d+)", run)
@@ -112,22 +112,30 @@ class StepsMixin:
 class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.steps = workflow("portable-tests.yml")["jobs"]["linux"]["steps"]
+        (cls.job,) = [
+            job
+            for job in workflow("portable-tests.yml")["jobs"].values()
+            if any(step.get("name") == "Data sample (linux-x64)" for step in job["steps"])
+        ]
+        cls.steps = cls.job["steps"]
 
     def test_publish_step(self):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
-        self.assertEqual(publish.get("if"), "${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}")
+        self.assertEqual(self.job.get("if"), "${{ inputs.database && inputs.only == '' }}")
+        self.assertIsNone(publish.get("if"))
+        self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", str(publish["run"]))
         self.assertIn(
             'dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 '
             '-o "$RUNNER_TEMP/data-sample" -m:2',
             str(publish["run"]),
         )
-        self.assert_between("Publish the data sample", "Data driver selection", "Start database servers")
+        self.assert_between("Publish the data sample", "Host check", "Start database servers")
 
     def test_run_step(self):
         name = "Data sample (linux-x64)"
-        self.assert_between(name, "Data runs agree", "Stop database servers")
+        self.assert_between(name, "Start database servers", "Stop database servers")
+        self.assertEqual(self.step("Start database servers").get("id"), "data-servers")
         step = self.step(name)
         self.assertEqual(
             step.get("if"),
@@ -148,7 +156,11 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
             "GITHUB_STEP_SUMMARY",
         ):
             self.assertIn(text, run)
-        self.assertNotIn("--connection", run)
+        self.assertNotIn("--connection", run[run.index("for id in ") :])
+        checks = run[: run.index("for id in ")]
+        self.assertIn('env -u DARKRAISE_SAMPLE_CONNECTION strace -f -qq -e trace=connect', checks)
+        self.assertIn('--connection "$closed"', checks)
+        self.assertIn('DARKRAISE_SAMPLE_CONNECTION="$closed"', checks)
 
 
 class WindowsSampleStepsTests(StepsMixin, unittest.TestCase):
@@ -172,7 +184,7 @@ class WindowsSampleStepsTests(StepsMixin, unittest.TestCase):
         self.assertIn("timeout-minutes", step)
         run = str(step["run"])
         for text in (
-            "postgres-17",
+            "'postgres-17', 'mysql-8.4', 'sqlserver-express'",
             "servers.py connection",
             "DARKRAISE_SAMPLE_CONNECTION",
             "11 scenarios passed",

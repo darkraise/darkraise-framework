@@ -1,0 +1,205 @@
+using System.Globalization;
+using System.Text;
+using Darkraise.Css;
+using Darkraise.Css.Values;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Layout;
+
+/// <summary>
+/// The list-item counter of one list (CSS Lists 3 §4.4, HTML §4.4.8): ol, ul, menu and dir reset it; each list item
+/// increments it, or sets it through its <c>value</c> attribute.
+/// </summary>
+internal sealed class ListCounter(int start, int step)
+{
+    private int _value = start - step;
+
+    internal int Next(HtmlElement item)
+    {
+        _value = item.LocalName == "li" && ParseInteger(item.GetAttributeValue("value")) is { } value ? value : _value + step;
+        return _value;
+    }
+
+    internal static ListCounter For(HtmlElement list)
+    {
+        if (list.LocalName != "ol")
+            return new ListCounter(1, 1);
+        bool reversed = list.HasAttribute("reversed");
+        int? start = ParseInteger(list.GetAttributeValue("start"));
+        if (!reversed)
+            return new ListCounter(start ?? 1, 1);
+        int items = 0;
+        for (HtmlElement? child = list.FirstElementChild; child is not null; child = child.NextElementSibling)
+            if (child.LocalName == "li")
+                items++;
+        return new ListCounter(start ?? items, -1);
+    }
+
+    // HTML's rules for parsing integers: leading white space, a sign, digits; null when none.
+    private static int? ParseInteger(string? text)
+    {
+        if (text is null)
+            return null;
+        ReadOnlySpan<char> span = text.AsSpan().TrimStart(" \t\n\f\r");
+        int sign = 1;
+        if (span.Length > 0 && span[0] is '-' or '+')
+        {
+            sign = span[0] == '-' ? -1 : 1;
+            span = span[1..];
+        }
+        int end = 0;
+        while (end < span.Length && end < 9 && char.IsAsciiDigit(span[end]))
+            end++;
+        return end > 0 ? sign * int.Parse(span[..end], NumberStyles.None, CultureInfo.InvariantCulture) : null;
+    }
+}
+
+/// <summary>List markers (CSS Lists 3 §3, as Chrome 150 lays them out): their text or symbol, and outside ones' places.</summary>
+internal static class ListMarkers
+{
+    // Chrome's gap between an outside symbol and the content, and its inside symbol's end margin in ems.
+    private const int MarkerPadding = 7;
+
+    // The marker a list item shows: a symbol's character, or text; null for none.
+    internal static (string Text, bool Symbol)? Content(
+        ComputedStyle item,
+        ComputedStyle marker,
+        int ordinal,
+        Action<string> unsupported
+    )
+    {
+        switch (marker.Get(BoxStyles.Content))
+        {
+            case CssKeyword { Name: "none" }:
+                return null;
+            case CssValueList list:
+                return (TextOf(list), false);
+        }
+        switch (item.Get(BoxStyles.ListStyleType))
+        {
+            case CssString text:
+                return (text.Text, false);
+            case CssKeyword { Name: var name }:
+                return name switch
+                {
+                    "none" => null,
+                    "disc" => ("\u2022", true),
+                    "circle" => ("\u25E6", true),
+                    "square" => ("\u25AA", true),
+                    _ => (Format(ordinal, name) + ". ", false),
+                };
+            case CssCustomIdent { Name: var custom }:
+                if (custom == "disclosure-open")
+                    return (DisclosureOpen, true);
+                if (custom == "disclosure-closed")
+                    return (DisclosureClosed, true);
+                unsupported(custom);
+                return (Format(ordinal, "decimal") + ". ", false);
+            default:
+                return null;
+        }
+    }
+
+    private static string TextOf(CssValueList list)
+    {
+        var text = new StringBuilder();
+        foreach (CssValue item in list.Items)
+            if (item is CssString s)
+                text.Append(s.Text);
+        return text.ToString();
+    }
+
+    // A counter in one of the supported styles; outside a style's range, in decimal (CSS Counter Styles 3 §6).
+    internal static string Format(int n, string style)
+    {
+        string number = n.ToString(CultureInfo.InvariantCulture);
+        switch (style)
+        {
+            case "decimal-leading-zero" when n is > -10 and < 10:
+                return n < 0 ? "-0" + (-n).ToString(CultureInfo.InvariantCulture) : "0" + number;
+            case "lower-alpha" or "lower-latin" when n >= 1:
+                return Alphabetic(n, 'a');
+            case "upper-alpha" or "upper-latin" when n >= 1:
+                return Alphabetic(n, 'A');
+            case "lower-roman" when n is >= 1 and <= 3999:
+                return Roman(n).ToLowerInvariant();
+            case "upper-roman" when n is >= 1 and <= 3999:
+                return Roman(n);
+            default:
+                return number;
+        }
+    }
+
+    private static string Alphabetic(int n, char first)
+    {
+        var digits = new StringBuilder();
+        while (n > 0)
+        {
+            n--;
+            digits.Insert(0, (char)(first + n % 26));
+            n /= 26;
+        }
+        return digits.ToString();
+    }
+
+    private static string Roman(int n)
+    {
+        ReadOnlySpan<int> values = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+        string[] symbols = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"];
+        var text = new StringBuilder();
+        for (int i = 0; i < values.Length; i++)
+        for (; n >= values[i]; n -= values[i])
+            text.Append(symbols[i]);
+        return text.ToString();
+    }
+
+    // The characters that stand for a disclosure triangle, open and closed, in a symbol marker's box.
+    internal const string DisclosureOpen = "\u25BE";
+    internal const string DisclosureClosed = "\u25B8";
+
+    internal static bool IsDisclosure(LayoutBox marker) => marker.Text is DisclosureOpen or DisclosureClosed;
+
+    // Chrome's symbol box: a third of the ascent's two thirds, rounded down, and 2 px; a disclosure triangle's is 0.66 em.
+    internal static float SymbolWidth(LayoutBox marker, FontInfo font) =>
+        IsDisclosure(marker) ? BoxStyles.Snap(0.66 * marker.Style.FontSize) : ((int)font.Ascent * 2 / 3 + 1) / 2 + 2;
+
+    // An inside symbol's margins: -1 px before it and one em of the item's font after it; 0.4 em after a disclosure
+    // triangle and none before it.
+    internal static BoxEdges InsideSymbolMargins(LayoutBox marker) =>
+        IsDisclosure(marker)
+            ? new(0, BoxStyles.Snap(0.4 * marker.Style.FontSize), 0, 0)
+            : new(0, BoxStyles.Snap(marker.Style.FontSize), 0, -1);
+
+    // Whether a list item has a line an outside marker can sit on.
+    internal static bool HasLine(LayoutBox box)
+    {
+        if (box.ChildrenInline)
+            return box.Lines is { } lines && lines.Exists(line => line.Height > 0);
+        foreach (LayoutBox child in box.Children)
+            if (child.IsBlockLevel && child.Replaced == ReplacedKind.None && HasLine(child))
+                return true;
+        return false;
+    }
+
+    // Lays out a list item's outside marker and puts it before the item's first line, on its baseline.
+    internal static void PlaceOutside(LayoutBox item, LayoutContext context)
+    {
+        if (item.Marker is not { } marker)
+            return;
+        BlockLayout.LayoutAtomic(marker, item.ContentWidth, null, context);
+        float baseline = BlockLayout.FirstBaseline(item) ?? item.ContentTop + Above(context.FontOf(item.Style));
+        if (IsDisclosure(marker))
+            marker.X = item.ContentLeft - (marker.Width + MarkerPadding + 1);
+        else if (marker.Replaced == ReplacedKind.MarkerSymbol)
+        {
+            int offset = (int)context.FontOf(marker.Style).Ascent * 2 / 3;
+            marker.X = item.ContentLeft - (offset + MarkerPadding + 1);
+        }
+        else
+            marker.X = item.ContentLeft - marker.Width;
+        marker.Y = baseline - (marker.Baseline ?? marker.Height);
+    }
+
+    internal static float Above(FontInfo font) =>
+        font.Ascent + BoxStyles.Snap((font.LineHeight - font.Ascent - font.Descent) / 2);
+}

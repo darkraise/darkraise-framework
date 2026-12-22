@@ -71,7 +71,7 @@ public partial class CodeDisplay
 
             bool bracketColors = _bracketColorization && Palette.BracketColors is { Length: > 0 };
             if (bracketColors)
-                EnsureBracketDepths();
+                EnsureBracketDepths(lastLine);
 
             // Host line tints go first, so the current-line band and the selection paint over them.
             if (_lineBackground is { } lineBackground)
@@ -97,7 +97,7 @@ public partial class CodeDisplay
                 ctx.FillRectangle(_textX, hy + _lineHeight - CurrentLineEdgeW, _viewTextW, CurrentLineEdgeW, Tokens.BorderHover);
             }
 
-            if (IsFocused && !HasMultipleCarets && GetOccurrences().Count > 0)
+            if (IsFocused && !HasMultipleCarets && GetOccurrences(firstLine, lastLine).Count > 0)
                 PaintOccurrences(ctx, firstLine, lastLine, palette);
 
             PaintMatches(ctx, firstLine, lastLine);
@@ -205,7 +205,7 @@ public partial class CodeDisplay
                 {
                     PaintGutterMarker(ctx, marker, _gutterMarkers!(line));
                 }
-                else if (IsFoldable(line))
+                else if (PaintsFoldChevron(line))
                 {
                     const int chev = 14;
                     float fx = contentArea.X + _gutterW - GutterRightPad + (GutterRightPad - chev) / 2f;
@@ -251,25 +251,35 @@ public partial class CodeDisplay
             PaintBreadcrumbs(ctx, contentArea);
     }
 
+    private bool PaintsFoldChevron(int line)
+    {
+        using var pass = PassTimingsForTest?.Measure("FoldTest");
+        int end = FoldableRegionEnd(line, out int visited);
+        PassTimingsForTest?.Visited("FoldTest", visited);
+        return end > line;
+    }
+
     // ── Bracket-pair colorization ──
 
     private static bool IsOpenBracket(char c) => c is '(' or '[' or '{';
 
     private static bool IsCloseBracket(char c) => c is ')' or ']' or '}';
 
-    // Nesting depth (code-position brackets only) at the start of each line. Recomputed lazily once per
-    // edit/language change; reused across repaints.
-    private void EnsureBracketDepths()
+    // Brings _lineStartDepth up to lastLine, which paint passes as the last line it draws: the depths below it wait until
+    // something reads them.
+    private void EnsureBracketDepths(int lastLine)
     {
-        if (!_bracketDepthsDirty)
+        if (_lineStartDepth.Count > lastLine)
             return;
         EnsureTokens();
-        _lineStartDepth.Clear();
-        int depth = 0;
-        int n = _document.LineCount;
-        for (int line = 0; line < n; line++)
+        using var pass = PassTimingsForTest?.Measure("BracketDepths");
+        if (_lineStartDepth.Count == 0)
+            _lineStartDepth.Add(0);
+        int first = _lineStartDepth.Count - 1;
+        int depth = _lineStartDepth[first];
+        PassTimingsForTest?.Visited("BracketDepths", lastLine - first);
+        for (int line = first; line < lastLine; line++)
         {
-            _lineStartDepth.Add(depth);
             string s = _document.GetLine(line);
             for (int i = 0; i < s.Length; i++)
             {
@@ -279,8 +289,15 @@ public partial class CodeDisplay
                 else if (IsCloseBracket(c) && IsCodePosition(line, i))
                     depth = Math.Max(0, depth - 1);
             }
+            _lineStartDepth.Add(depth);
         }
-        _bracketDepthsDirty = false;
+    }
+
+    // A line's own text does not change the depth at its start, so an edit keeps the depths down to its first line.
+    private void DropBracketDepthsBelow(int line)
+    {
+        if (_lineStartDepth.Count > line + 1)
+            _lineStartDepth.RemoveRange(line + 1, _lineStartDepth.Count - line - 1);
     }
 
     // Overdraw each code-position bracket on the line in its nesting-depth colour (matching opener/closer
@@ -341,7 +358,7 @@ public partial class CodeDisplay
     /// <summary>Bracket nesting depth at the start of each line (test hook for colorization).</summary>
     internal IReadOnlyList<int> DebugLineStartDepths()
     {
-        EnsureBracketDepths();
+        EnsureBracketDepths(_document.LineCount - 1);
         return _lineStartDepth;
     }
 
@@ -501,7 +518,7 @@ public partial class CodeDisplay
     internal int DebugTokenCount(int lineIndex)
     {
         EnsureTokens();
-        return _lineTokens[lineIndex].Count;
+        return _lineTokens[lineIndex].Length;
     }
 
     private void PaintSelection(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
@@ -728,7 +745,13 @@ public partial class CodeDisplay
 
     /// <summary>The current occurrences (recomputed only when the caret/selection/document/search state
     /// changes). Empty when there is nothing to highlight or fewer than two instances exist.</summary>
-    private List<(int Line, int Col, int Length)> GetOccurrences()
+    private (int First, int Last) _occurrenceRange;
+
+    // Whether the query occurs at least twice in the document, once a search has settled it. It
+    // depends on the signature alone, so scrolling never repeats the search outside the view.
+    private bool? _occurrenceRepeats;
+
+    private List<(int Line, int Col, int Length)> GetOccurrences(int first, int last)
     {
         var sig = (
             _caretLine,
@@ -740,10 +763,13 @@ public partial class CodeDisplay
             _docGeneration,
             _highlightOccurrences
         );
-        if (sig != _occSig)
+        if (sig != _occSig || _occurrenceRange != (first, last))
         {
+            if (sig != _occSig)
+                _occurrenceRepeats = null;
             _occSig = sig;
-            ComputeOccurrences();
+            _occurrenceRange = (first, last);
+            ComputeOccurrences(first, last);
         }
         return _occurrences;
     }
@@ -773,17 +799,44 @@ public partial class CodeDisplay
         return (_document.GetLine(_caretLine)[ws..we], true); // whole word, case-sensitive
     }
 
-    private void ComputeOccurrences()
+    private void ComputeOccurrences(int first, int last)
     {
+        using var pass = PassTimingsForTest?.Measure("Occurrences");
         _occurrences.Clear();
+        if (_occurrenceRepeats == false)
+            return;
         var query = OccurrenceQuery();
         if (query is null)
             return;
         var (text, wholeWord) = query.Value;
 
-        int n = _document.LineCount;
-        for (int line = 0; line < n; line++)
+        // Only visible matches need positions. A single match still needs one
+        // witness anywhere else in the document, including inside a fold.
+        for (int line = first; line <= last; line++)
+            Scan(line, collect: true);
+        if (_occurrences.Count > 1)
+            _occurrenceRepeats = true;
+        if (_occurrences.Count != 1 || _occurrenceRepeats == true)
+            return;
+        _occurrenceRepeats = Witness();
+        if (_occurrenceRepeats == false)
+            _occurrences.Clear();
+
+        bool Witness()
         {
+            for (int line = 0; line < first; line++)
+                if (Scan(line, collect: false))
+                    return true;
+            for (int line = last + 1; line < _document.LineCount; line++)
+                if (Scan(line, collect: false))
+                    return true;
+            return false;
+        }
+
+        bool Scan(int line, bool collect)
+        {
+            OccurrenceLinesScannedForTest++;
+            PassTimingsForTest?.Visited("Occurrences", 1);
             string s = _document.GetLine(line);
             int from = 0;
             while (from <= s.Length - text.Length)
@@ -792,13 +845,15 @@ public partial class CodeDisplay
                 if (idx < 0)
                     break;
                 if (!wholeWord || IsWholeWord(s, idx, text.Length))
+                {
+                    if (!collect)
+                        return true;
                     _occurrences.Add((line, idx, text.Length));
+                }
                 from = idx + text.Length;
             }
+            return false;
         }
-
-        if (_occurrences.Count < 2)
-            _occurrences.Clear(); // a unique token has nothing to "highlight against"
     }
 
     private static bool IsAllWhitespace(string s)
@@ -848,8 +903,18 @@ public partial class CodeDisplay
     internal IReadOnlyList<(int Line, int Col, int Length)> DebugOccurrences()
     {
         EnsureTokens();
-        return GetOccurrences();
+        return GetOccurrences(0, _document.LineCount - 1);
     }
+
+    /// <summary>The spans a paint of lines <paramref name="first"/> to <paramref name="last"/> would highlight (test hook).</summary>
+    internal IReadOnlyList<(int Line, int Col, int Length)> DebugOccurrences(int first, int last)
+    {
+        EnsureTokens();
+        return GetOccurrences(first, last);
+    }
+
+    /// <summary>Lines searched for occurrences so far (test hook).</summary>
+    internal int OccurrenceLinesScannedForTest { get; private set; }
 
     // code.md: bracket-match is a Primary @ 14% (α = 36) fill behind the pair — reuses the same
     // SelectionFill token as every other "current / selected" item (design-system.md §3.6).
@@ -903,6 +968,7 @@ public partial class CodeDisplay
     /// </summary>
     private bool TryGetBracketMatch(out (int Line, int Col) a, out (int Line, int Col) b)
     {
+        using var pass = PassTimingsForTest?.Measure("BracketMatch");
         a = default;
         b = default;
         string line = _document.GetLine(_caretLine);
@@ -910,19 +976,27 @@ public partial class CodeDisplay
         if (_caretCol > 0 && IsBracketChar(line[_caretCol - 1]) && IsCodePosition(_caretLine, _caretCol - 1))
         {
             a = (_caretLine, _caretCol - 1);
-            return TryMatchBracket(a, line[_caretCol - 1], out b);
+            return MatchBracket(a, line[_caretCol - 1], out b);
         }
         if (_caretCol < line.Length && IsBracketChar(line[_caretCol]) && IsCodePosition(_caretLine, _caretCol))
         {
             a = (_caretLine, _caretCol);
-            return TryMatchBracket(a, line[_caretCol], out b);
+            return MatchBracket(a, line[_caretCol], out b);
         }
         return false;
     }
 
-    private bool TryMatchBracket((int Line, int Col) start, char bracket, out (int Line, int Col) match)
+    private bool MatchBracket((int Line, int Col) start, char bracket, out (int Line, int Col) match)
+    {
+        bool found = TryMatchBracket(start, bracket, out match, out int visited);
+        PassTimingsForTest?.Visited("BracketMatch", visited);
+        return found;
+    }
+
+    private bool TryMatchBracket((int Line, int Col) start, char bracket, out (int Line, int Col) match, out int visited)
     {
         match = default;
+        visited = 0;
         (char open, char close, int dir) = bracket switch
         {
             '(' => ('(', ')', 1),
@@ -942,6 +1016,7 @@ public partial class CodeDisplay
             int limit = Math.Min(_document.LineCount, start.Line + BracketScanMaxLines);
             for (int ln = start.Line; ln < limit; ln++)
             {
+                visited++;
                 string s = _document.GetLine(ln);
                 for (int c = ln == start.Line ? start.Col + 1 : 0; c < s.Length; c++)
                 {
@@ -963,6 +1038,7 @@ public partial class CodeDisplay
             int limit = Math.Max(-1, start.Line - BracketScanMaxLines);
             for (int ln = start.Line; ln > limit; ln--)
             {
+                visited++;
                 string s = _document.GetLine(ln);
                 for (int c = ln == start.Line ? start.Col - 1 : s.Length - 1; c >= 0; c--)
                 {

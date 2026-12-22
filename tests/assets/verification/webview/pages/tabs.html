@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Oak tree: exports by format</title>
+<style>
+  body { margin: 0; padding: 28px 32px; font: 14px/1.5 system-ui, sans-serif; color: #1c2230; background: #ffffff; }
+  h1 { margin: 0 0 14px; font-size: 20px; }
+  [role=tablist] { display: flex; gap: 2px; border-bottom: 1px solid #d5dae3; }
+  [role=tab] {
+    font: inherit;
+    padding: 8px 16px;
+    margin-bottom: -1px;
+    border: 1px solid transparent;
+    border-radius: 6px 6px 0 0;
+    background: none;
+    color: #5b6578;
+    cursor: pointer;
+  }
+  [role=tab]:hover { color: #1c2230; background: #f3f5f8; }
+  [role=tab].active { color: #1c2230; border-color: #d5dae3; border-bottom-color: #fff; background: #fff; font-weight: 600; }
+  [role=tabpanel] { display: flex; gap: 24px; padding: 20px 0; }
+  [role=tabpanel][hidden] { display: none; }
+  [role=tabpanel] img { width: 320px; height: 320px; border-radius: 6px; flex: none; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; align-content: start; }
+  dt { color: #5b6578; }
+  dd { margin: 0; }
+  .issue { color: #b42318; }
+</style>
+</head>
+<body>
+  <h1>oak &mdash; one tab per export</h1>
+  <div role="tablist" aria-label="Exports">
+    <button role="tab" class="active" id="tab-gltf" aria-controls="panel-gltf" aria-selected="true">glTF</button>
+    <button role="tab" id="tab-fbx" aria-controls="panel-fbx" aria-selected="false">FBX</button>
+    <button role="tab" id="tab-obj" aria-controls="panel-obj" aria-selected="false">OBJ</button>
+  </div>
+  <section role="tabpanel" id="panel-gltf">
+    <img src="../assets/models/oak-gltf.png" alt="oak.gltf">
+    <dl>
+      <dt>Triangles</dt><dd>48,212</dd>
+      <dt>Materials</dt><dd>3 (bark, leaves, leaves back)</dd>
+      <dt>Size</dt><dd>3.9 MB</dd>
+      <dt>Validator</dt><dd>No errors, no warnings</dd>
+    </dl>
+  </section>
+  <section role="tabpanel" id="panel-fbx" hidden>
+    <img src="../assets/models/oak-fbx.png" alt="oak.fbx">
+    <dl>
+      <dt>Triangles</dt><dd>48,212</dd>
+      <dt>Materials</dt><dd>5 (two duplicated on import)</dd>
+      <dt>Size</dt><dd>5.6 MB</dd>
+      <dt>Issues</dt><dd class="issue">Leaves darker: the vertex colour layer is multiplied twice.</dd>
+    </dl>
+  </section>
+  <section role="tabpanel" id="panel-obj" hidden>
+    <img src="../assets/models/oak-obj.png" alt="oak.obj">
+    <dl>
+      <dt>Triangles</dt><dd>48,604</dd>
+      <dt>Materials</dt><dd>3</dd>
+      <dt>Size</dt><dd>7.2 MB</dd>
+      <dt>Issues</dt><dd class="issue">Left branch missing: it is a separate object the exporter skipped.</dd>
+    </dl>
+  </section>
+<script>
+  const tabs = document.querySelectorAll('[role=tab]');
+  function select(tab) {
+    tabs.forEach((other) => {
+      const selected = other === tab;
+      other.classList.toggle('active', selected);
+      other.setAttribute('aria-selected', String(selected));
+      document.getElementById(other.getAttribute('aria-controls')).hidden = !selected;
+    });
+  }
+  tabs.forEach((tab) => tab.addEventListener('click', () => select(tab)));
+</script>
+</body>
+</html>

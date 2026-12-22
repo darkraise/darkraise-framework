@@ -1,0 +1,3200 @@
+{
+ "schemaVersion": 1,
+ "cases": [
+  {
+   "id": "single-8bit",
+   "file": "cases/single-8bit.heic",
+   "sha256": "5ce25e3f63c9d8ab92dc8c4698dab8e51a390b95d8199598d18a6da98713c2d4",
+   "bytes": 733,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["single", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D6: one hvc1 item; ruling 5's default colour (no colr, no VUI)",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "single-10bit",
+   "file": "cases/single-10bit.heic",
+   "sha256": "f21f452b5853ead32dc1bb72b698b6af79d33e2c0a47e7eb599db9d838b63cee",
+   "bytes": 2851,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["single", "main10", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D2: Main 10",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [10, 10],
+     "planes": {"y": "6e1ad55f4f60077cd9a3b012040709cb", "u": "9a0be9e981e25b23d867a659ad68bc2d", "v": "7857da948e7e5e4e39fb110e7a6a85a6"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 10,
+     "chroma_bits": 10,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 10, "md5": "6e1ad55f4f60077cd9a3b012040709cb"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 10, "md5": "9a0be9e981e25b23d867a659ad68bc2d"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 10, "md5": "7857da948e7e5e4e39fb110e7a6a85a6"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "colour-vui",
+   "file": "cases/colour-vui.heic",
+   "sha256": "be3cc9880941f1c8e6e907ca0f8ae2d01d33b32e911937fd3d17cd258eddb8ab",
+   "bytes": 1912,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["single", "colour-vui"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D5: the SPS VUI's colour description",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "4a71c0926476e3718db19aea1ba36e8b", "u": "a42e4f008c85558921866872e557bb37", "v": "3efb7fc53ccabeda0bf10c2bbf35ba85"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 9, "transfer": 16, "matrix": 9, "full_range": true},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "4a71c0926476e3718db19aea1ba36e8b"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "a42e4f008c85558921866872e557bb37"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "3efb7fc53ccabeda0bf10c2bbf35ba85"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 9, "transfer": 16, "matrix": 9, "fullRange": true, "source": "vui"},
+   "auxiliary": []
+  },
+  {
+   "id": "colour-nclx",
+   "file": "cases/colour-nclx.heic",
+   "sha256": "7a3e2cce9efe7cfc062600febc05761c362a7c7ed334e2030a4d69d89a2ce4b7",
+   "bytes": 1932,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["single", "colour-nclx"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D5: a colr nclx wins over the VUI",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "4a71c0926476e3718db19aea1ba36e8b", "u": "a42e4f008c85558921866872e557bb37", "v": "3efb7fc53ccabeda0bf10c2bbf35ba85"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": {"primaries": 1, "transfer": 13, "matrix": 1, "full_range": true},
+      "image": {"primaries": 1, "transfer": 13, "matrix": 1, "full_range": true},
+      "profile": "nclx"
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "4a71c0926476e3718db19aea1ba36e8b"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "a42e4f008c85558921866872e557bb37"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "3efb7fc53ccabeda0bf10c2bbf35ba85"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 1, "transfer": 13, "matrix": 1, "fullRange": true, "source": "colr"},
+   "auxiliary": []
+  },
+  {
+   "id": "icc",
+   "file": "cases/icc.heic",
+   "sha256": "05325f765b16af6fe29d0f8a9aa652678efb4627685f1c066c8670aa21e99e05",
+   "bytes": 1120,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["single", "icc", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D9: the colr ICC profile is reported",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": "prof"
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 374
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "exif",
+   "file": "cases/exif.heic",
+   "sha256": "fa19a88332148087260b66147e779a308590cf77067006e5eaa0435f30b283d2",
+   "bytes": 827,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["single", "exif", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D9: an Exif item describing the primary",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [
+     {"type": "Exif", "content_type": "", "bytes": 30}
+    ],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "xmp",
+   "file": "cases/xmp.heic",
+   "sha256": "1173f3849538078730454cf94c47089825c84bde6214c6f9d7fff865db919864",
+   "bytes": 1137,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["single", "xmp", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D9: an XMP item describing the primary",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [
+     {"type": "mime", "content_type": "application/rdf+xml", "bytes": 317}
+    ],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "grid-partial",
+   "file": "cases/grid-partial.heic",
+   "sha256": "9a3ec28bc942cb2818ca6d21232e19d1cf1f3177dbe74d682c41dc1cc2015b6f",
+   "bytes": 1503,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["grid", "grid-partial", "colour-default"],
+   "primary": 5,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 6: a 2x2 grid of 64x64 tiles cropped to 120x100",
+   "items": [
+    {
+     "item": 1,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6a23bf7c33700fa12e119fb872002ee7", "u": "651b50b13c239efce327c7612e2f2078", "v": "d6e36ff2e4dc1247731f02ceb2cde0c2"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "a09a2c805e853bc277cce434cbb33794", "u": "374a244b66afa894de27dfe304826620", "v": "d50824d03d8c559317928ccd08113226"},
+     "raw": ["item-2-y.raw", "item-2-u.raw", "item-2-v.raw"]
+    },
+    {
+     "item": 3,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "1873adb8d67cb18f37b03dce8b9ea975", "u": "645cae4fcf7daab69052abbed93e4221", "v": "abd4a1662d5c4e021df115f28eefbe05"},
+     "raw": ["item-3-y.raw", "item-3-u.raw", "item-3-v.raw"]
+    },
+    {
+     "item": 4,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6eb5c7ca12712fb12a2dfe607e9047b8", "u": "8aed4aabc50e6906b51d74f18ad98041", "v": "6b9d55f4df6003b467d45bbfc3610e21"},
+     "raw": ["item-4-y.raw", "item-4-u.raw", "item-4-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 5,
+    "image": {
+     "id": 5,
+     "width": 120,
+     "height": 100,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": {"columns": 2, "rows": 2, "tile_width": 64, "tile_height": 64, "image_width": 120, "image_height": 100, "tiles": [1, 2, 3, 4]},
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 120, "height": 100, "depth": 8, "md5": "3d92ae9e8d9917a67e6faf3e6b6d6bbe"},
+      {"channel": "u", "width": 60, "height": 50, "depth": 8, "md5": "56f273a30325b8c0e937edc26b206d24"},
+      {"channel": "v", "width": 60, "height": 50, "depth": 8, "md5": "36b3a7a4d35ae4822507d7311ca46065"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [
+    {
+     "item": 5,
+     "type": "grid",
+     "planes": {
+      "y": {"width": 120, "height": 100, "depth": 8, "md5": "3d92ae9e8d9917a67e6faf3e6b6d6bbe", "raw": "assembled-5-y.raw"},
+      "u": {"width": 60, "height": 50, "depth": 8, "md5": "56f273a30325b8c0e937edc26b206d24", "raw": "assembled-5-u.raw"},
+      "v": {"width": 60, "height": 50, "depth": 8, "md5": "36b3a7a4d35ae4822507d7311ca46065", "raw": "assembled-5-v.raw"}
+     }
+    }
+   ],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "grid-reversed",
+   "file": "cases/grid-reversed.heic",
+   "sha256": "9b95855ebd5043c35a02022038b8cad00303996d0edbf464e17a3b8cbd9a1fa9",
+   "bytes": 1503,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["grid", "grid-reversed", "colour-default"],
+   "primary": 5,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 14: dimg lists the tiles in reverse item order, the order they are placed in",
+   "items": [
+    {
+     "item": 1,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6a23bf7c33700fa12e119fb872002ee7", "u": "651b50b13c239efce327c7612e2f2078", "v": "d6e36ff2e4dc1247731f02ceb2cde0c2"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "a09a2c805e853bc277cce434cbb33794", "u": "374a244b66afa894de27dfe304826620", "v": "d50824d03d8c559317928ccd08113226"},
+     "raw": ["item-2-y.raw", "item-2-u.raw", "item-2-v.raw"]
+    },
+    {
+     "item": 3,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "1873adb8d67cb18f37b03dce8b9ea975", "u": "645cae4fcf7daab69052abbed93e4221", "v": "abd4a1662d5c4e021df115f28eefbe05"},
+     "raw": ["item-3-y.raw", "item-3-u.raw", "item-3-v.raw"]
+    },
+    {
+     "item": 4,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6eb5c7ca12712fb12a2dfe607e9047b8", "u": "8aed4aabc50e6906b51d74f18ad98041", "v": "6b9d55f4df6003b467d45bbfc3610e21"},
+     "raw": ["item-4-y.raw", "item-4-u.raw", "item-4-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 5,
+    "image": {
+     "id": 5,
+     "width": 120,
+     "height": 100,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": {"columns": 2, "rows": 2, "tile_width": 64, "tile_height": 64, "image_width": 120, "image_height": 100, "tiles": [4, 3, 2, 1]},
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 120, "height": 100, "depth": 8, "md5": "8586de15ad2fee1dfc6501af6842d85f"},
+      {"channel": "u", "width": 60, "height": 50, "depth": 8, "md5": "e198eb065a341e8eec9b5fdd749e28c5"},
+      {"channel": "v", "width": 60, "height": 50, "depth": 8, "md5": "4e64b6051e784d5125f7efd5aeac1d7b"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [
+    {
+     "item": 5,
+     "type": "grid",
+     "planes": {
+      "y": {"width": 120, "height": 100, "depth": 8, "md5": "8586de15ad2fee1dfc6501af6842d85f", "raw": "assembled-5-y.raw"},
+      "u": {"width": 60, "height": 50, "depth": 8, "md5": "e198eb065a341e8eec9b5fdd749e28c5", "raw": "assembled-5-u.raw"},
+      "v": {"width": 60, "height": 50, "depth": 8, "md5": "4e64b6051e784d5125f7efd5aeac1d7b", "raw": "assembled-5-v.raw"}
+     }
+    }
+   ],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "iden",
+   "file": "cases/iden.heic",
+   "sha256": "ab6a56e47f70241da3440a701ced49ee4f2bfbf86a1597ff8ccb485b859e0fc2",
+   "bytes": 798,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["iden", "colour-default"],
+   "primary": 2,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 6: an iden item over one coded item",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 2,
+    "image": {
+     "id": 2,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [
+    {
+     "item": 2,
+     "type": "iden",
+     "planes": {
+      "y": {"width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a", "raw": "assembled-2-y.raw"},
+      "u": {"width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87", "raw": "assembled-2-u.raw"},
+      "v": {"width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c", "raw": "assembled-2-v.raw"}
+     }
+    }
+   ],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha",
+   "file": "cases/alpha.heic",
+   "sha256": "b4ee05d9fbc641b576e93e6c974c77975a0df7cc0ed6ec455625a7ddfcc73fc2",
+   "bytes": 1828,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "alpha-400", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D7: 4:0:0 alpha, full range",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9768805c457599ec47152cc53bc9c6be"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha-mpegb",
+   "file": "cases/alpha-mpegb.heic",
+   "sha256": "966b5ee6e9c2fa4d3d9412929471ad6221d0060ccac0decd06e3915f5b52083a",
+   "bytes": 1845,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "alpha-400", "alpha-mpegb", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 3: the MPEG-B alpha URN",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9768805c457599ec47152cc53bc9c6be"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:mpegB:cicp:systems:auxiliary:alpha",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:mpegB:cicp:systems:auxiliary:alpha",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha-420",
+   "file": "cases/alpha-420.heic",
+   "sha256": "d36aa366985701a9d9dd4f5b97f14b70b114cf88f038ac8fa809f751d142a1b4",
+   "bytes": 1898,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D7: alpha coded as 4:2:0, luma used",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "58a47f2dd685ada3b01c033a42f4f8c1", "u": "7653993c054bed9a78ee17cab87643d1", "v": "54f9b8622dfdc374a014e8107c48b645"},
+     "raw": ["item-2-y.raw", "item-2-u.raw", "item-2-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "58a47f2dd685ada3b01c033a42f4f8c1"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "420",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "58a47f2dd685ada3b01c033a42f4f8c1"},
+        {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "7653993c054bed9a78ee17cab87643d1"},
+        {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "54f9b8622dfdc374a014e8107c48b645"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha-limited",
+   "file": "cases/alpha-limited.heic",
+   "sha256": "811d1b353ebe3a1a0e53fa8f25b1df91fcb785e4046f1f01743d1787a7f8dd0d",
+   "bytes": 1828,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "alpha-400", "alpha-limited", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 8: limited-range alpha is rescaled; references are the planes before",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9768805c457599ec47152cc53bc9c6be"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {
+        "handle": null,
+        "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+        "profile": null
+       },
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha-prem",
+   "file": "cases/alpha-prem.heic",
+   "sha256": "b4277c2183e885a9105cf02b20742a842c29e8a614b47076943e40d00a64210e",
+   "bytes": 1842,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "alpha-400", "alpha-prem", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D7: premultiplied alpha (prem)",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9768805c457599ec47152cc53bc9c6be"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": true,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha-grid",
+   "file": "cases/alpha-grid.heic",
+   "sha256": "6a87999812d1d19aeb2bf4b12bdfc2a193a3cbecd285411c48b6ab2fd6e4aad2",
+   "bytes": 3808,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "alpha-400", "alpha-grid", "grid", "grid-partial", "colour-default"],
+   "primary": 5,
+   "expected": {"outcome": "decode"},
+   "ruling": "D7: a grid's alpha is a grid of 4:0:0 tiles",
+   "items": [
+    {
+     "item": 1,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6a23bf7c33700fa12e119fb872002ee7", "u": "651b50b13c239efce327c7612e2f2078", "v": "d6e36ff2e4dc1247731f02ceb2cde0c2"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "a09a2c805e853bc277cce434cbb33794", "u": "374a244b66afa894de27dfe304826620", "v": "d50824d03d8c559317928ccd08113226"},
+     "raw": ["item-2-y.raw", "item-2-u.raw", "item-2-v.raw"]
+    },
+    {
+     "item": 3,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "1873adb8d67cb18f37b03dce8b9ea975", "u": "645cae4fcf7daab69052abbed93e4221", "v": "abd4a1662d5c4e021df115f28eefbe05"},
+     "raw": ["item-3-y.raw", "item-3-u.raw", "item-3-v.raw"]
+    },
+    {
+     "item": 4,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6eb5c7ca12712fb12a2dfe607e9047b8", "u": "8aed4aabc50e6906b51d74f18ad98041", "v": "6b9d55f4df6003b467d45bbfc3610e21"},
+     "raw": ["item-4-y.raw", "item-4-u.raw", "item-4-v.raw"]
+    },
+    {
+     "item": 6,
+     "width": 64,
+     "height": 64,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "be56824ecfd3ee899c375239ec129268"},
+     "raw": ["item-6-y.raw"]
+    },
+    {
+     "item": 7,
+     "width": 64,
+     "height": 64,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9477521ef258da5edcc9513ace7cc392"},
+     "raw": ["item-7-y.raw"]
+    },
+    {
+     "item": 8,
+     "width": 64,
+     "height": 64,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "2a4f7d2726414ff2837de4ef4b6f705a"},
+     "raw": ["item-8-y.raw"]
+    },
+    {
+     "item": 9,
+     "width": 64,
+     "height": 64,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "409ec60300d95b5eb440ff80c36e1e62"},
+     "raw": ["item-9-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 5,
+    "image": {
+     "id": 5,
+     "width": 120,
+     "height": 100,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": {"columns": 2, "rows": 2, "tile_width": 64, "tile_height": 64, "image_width": 120, "image_height": 100, "tiles": [1, 2, 3, 4]},
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 120, "height": 100, "depth": 8, "md5": "3d92ae9e8d9917a67e6faf3e6b6d6bbe"},
+      {"channel": "u", "width": 60, "height": 50, "depth": 8, "md5": "56f273a30325b8c0e937edc26b206d24"},
+      {"channel": "v", "width": 60, "height": 50, "depth": 8, "md5": "36b3a7a4d35ae4822507d7311ca46065"},
+      {"channel": "a", "width": 120, "height": 100, "depth": 8, "md5": "36cf85f278417986616755db83b46d1c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 10,
+       "width": 120,
+       "height": 100,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": {"columns": 2, "rows": 2, "tile_width": 64, "tile_height": 64, "image_width": 120, "image_height": 100, "tiles": [6, 7, 8, 9]},
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 120, "height": 100, "depth": 8, "md5": "36cf85f278417986616755db83b46d1c"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [
+    {
+     "item": 5,
+     "type": "grid",
+     "planes": {
+      "y": {"width": 120, "height": 100, "depth": 8, "md5": "3d92ae9e8d9917a67e6faf3e6b6d6bbe", "raw": "assembled-5-y.raw"},
+      "u": {"width": 60, "height": 50, "depth": 8, "md5": "56f273a30325b8c0e937edc26b206d24", "raw": "assembled-5-u.raw"},
+      "v": {"width": 60, "height": 50, "depth": 8, "md5": "36b3a7a4d35ae4822507d7311ca46065", "raw": "assembled-5-v.raw"},
+      "a": {"width": 120, "height": 100, "depth": 8, "md5": "36cf85f278417986616755db83b46d1c", "raw": "assembled-5-a.raw"}
+     }
+    },
+    {
+     "item": 10,
+     "type": "grid",
+     "planes": {
+      "y": {"width": 120, "height": 100, "depth": 8, "md5": "36cf85f278417986616755db83b46d1c", "raw": "assembled-10-y.raw"}
+     }
+    }
+   ],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 10,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 120,
+     "height": 100,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha-transforms-inherited",
+   "file": "cases/alpha-transforms-inherited.heic",
+   "sha256": "04ff572803953db8a0b0fb62e7c5633197aa751e7ada851056d33f507256e7f9",
+   "bytes": 1838,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "alpha-400", "irot", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 17: alpha without transforms takes its colour item's",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9768805c457599ec47152cc53bc9c6be"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "depth-sei",
+   "file": "cases/depth-sei.heic",
+   "sha256": "7e13bf569ce026cd2fae29c4ef97f6a371f1600c095029fc4a5543021f46b171",
+   "bytes": 1534,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["depth", "depth-sei", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: a depth map with its depth representation information SEI in auxC",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "d56d37c286d85ba0c8aa9b3e43a7e101"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:2",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 8, "md5": "d56d37c286d85ba0c8aa9b3e43a7e101"}
+       ]
+      }
+     }
+    ],
+    "depth": [
+     {
+      "id": 2,
+      "representation": {"type": 0, "disparity_reference_view": 0, "z_near": 0.5, "z_far": 3, "d_min": 0.25, "d_max": 12.5}
+     }
+    ],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Depth",
+     "urn": "urn:mpeg:hevc:2015:auxid:2",
+     "width": 64,
+     "height": 48,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": {"type": 0, "disparityReferenceView": 0, "zNear": 0.5, "zFar": 3.0, "dMin": 0.25, "dMax": 12.5}
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "depth",
+   "file": "cases/depth.heic",
+   "sha256": "1c0123b476a05ee12cd4f0bdd70f22f2e18f77be54ac1f328d2998aa0826c196",
+   "bytes": 1513,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["depth", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: a depth map without SEI",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "d56d37c286d85ba0c8aa9b3e43a7e101"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:2",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 8, "md5": "d56d37c286d85ba0c8aa9b3e43a7e101"}
+       ]
+      }
+     }
+    ],
+    "depth": [
+     {"id": 2, "representation": null}
+    ],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Depth",
+     "urn": "urn:mpeg:hevc:2015:auxid:2",
+     "width": 64,
+     "height": 48,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "depth-10bit",
+   "file": "cases/depth-10bit.heic",
+   "sha256": "f03d1e0a210ca90772702efcd58c4dc4ca1a18ed2a87bb833fcbb2177dbae3e3",
+   "bytes": 1546,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["depth", "depth-sei", "depth-10bit", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: a 10-bit depth map, delivered as its coded values",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [10, 10],
+     "planes": {"y": "64d024749153b24d6d456fb0b7ee971c"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:2",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 10,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 10, "md5": "64d024749153b24d6d456fb0b7ee971c"}
+       ]
+      }
+     }
+    ],
+    "depth": [
+     {
+      "id": 2,
+      "representation": {"type": 0, "disparity_reference_view": 0, "z_near": 0.5, "z_far": 3, "d_min": 0.25, "d_max": 12.5}
+     }
+    ],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Depth",
+     "urn": "urn:mpeg:hevc:2015:auxid:2",
+     "width": 64,
+     "height": 48,
+     "depth": 10,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": {"type": 0, "disparityReferenceView": 0, "zNear": 0.5, "zFar": 3.0, "dMin": 0.25, "dMax": 12.5}
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "depth-mpegb",
+   "file": "cases/depth-mpegb.heic",
+   "sha256": "7dffd76688f92b0ed9b391edd77e1fd0c71856237c86fa4a48ca3b386a04261b",
+   "bytes": 1530,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["depth", "depth-mpegb", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: the MPEG-B depth URN",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "d56d37c286d85ba0c8aa9b3e43a7e101"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:mpegB:cicp:systems:auxiliary:depth",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 8, "md5": "d56d37c286d85ba0c8aa9b3e43a7e101"}
+       ]
+      }
+     }
+    ],
+    "depth": [
+     {"id": 2, "representation": null}
+    ],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Depth",
+     "urn": "urn:mpeg:mpegB:cicp:systems:auxiliary:depth",
+     "width": 64,
+     "height": 48,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "depth-transforms",
+   "file": "cases/depth-transforms.heic",
+   "sha256": "14bf4920c43cbd0ecdffa66aed8a7ac70dc414e358b4eb1fba7e7522fd7281d9",
+   "bytes": 1585,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["depth", "depth-sei", "aux-transforms", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: a depth map's own clap and irot are reported, not applied",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "d56d37c286d85ba0c8aa9b3e43a7e101"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:2",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 8, "md5": "d56d37c286d85ba0c8aa9b3e43a7e101"}
+       ]
+      }
+     }
+    ],
+    "depth": [
+     {
+      "id": 2,
+      "representation": {"type": 0, "disparity_reference_view": 0, "z_near": 0.5, "z_far": 3, "d_min": 0.25, "d_max": 12.5}
+     }
+    ],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Depth",
+     "urn": "urn:mpeg:hevc:2015:auxid:2",
+     "width": 64,
+     "height": 48,
+     "depth": 8,
+     "transforms": {"clap": [48, 1, 40, 1, 0, 1, 0, 1], "irot": 1, "imir": null},
+     "depthRepresentation": {"type": 0, "disparityReferenceView": 0, "zNear": 0.5, "zFar": 3.0, "dMin": 0.25, "dMax": 12.5}
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "aux-other",
+   "file": "cases/aux-other.heic",
+   "sha256": "f3644382e702a357105e610234d61087aea1e3e8bb17e51c82a5202878f802d1",
+   "bytes": 1103,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["aux-other", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: Apple's gain map URN is Other, unchanged",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "435dc91d54a714473f8f16bc1da13e43"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:com:apple:photo:2020:aux:hdrgainmap",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 8, "md5": "435dc91d54a714473f8f16bc1da13e43"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Other",
+     "urn": "urn:com:apple:photo:2020:aux:hdrgainmap",
+     "width": 64,
+     "height": 48,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "alpha-depth",
+   "file": "cases/alpha-depth.heic",
+   "sha256": "415a32556ccaa248c17b46d4cb409727437b3d224f4e6cd659575005bc474256",
+   "bytes": 2617,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "alpha-400", "depth", "depth-sei", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D8: alpha and depth of one image",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9768805c457599ec47152cc53bc9c6be"},
+     "raw": ["item-2-y.raw"]
+    },
+    {
+     "item": 3,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "d56d37c286d85ba0c8aa9b3e43a7e101"},
+     "raw": ["item-3-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+       ]
+      }
+     },
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:2",
+      "image": {
+       "id": 3,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 8, "md5": "d56d37c286d85ba0c8aa9b3e43a7e101"}
+       ]
+      }
+     }
+    ],
+    "depth": [
+     {
+      "id": 3,
+      "representation": {"type": 0, "disparity_reference_view": 0, "z_near": 0.5, "z_far": 3, "d_min": 0.25, "d_max": 12.5}
+     }
+    ],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    },
+    {
+     "item": 3,
+     "kind": "Depth",
+     "urn": "urn:mpeg:hevc:2015:auxid:2",
+     "width": 64,
+     "height": 48,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": {"type": 0, "disparityReferenceView": 0, "zNear": 0.5, "zFar": 3.0, "dMin": 0.25, "dMax": 12.5}
+    }
+   ],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "clap",
+   "file": "cases/clap.heic",
+   "sha256": "b275984b41d34a5b78b8151a1fec9b3ea59e8cd04f7e9a0c02db60a02ba2395d",
+   "bytes": 774,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["clap", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 7: clap applied after conversion",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "irot",
+   "file": "cases/irot.heic",
+   "sha256": "b65315cd53eed2db7a1e3d30b02e9d8700e1a2a77fbd84321b213e965d93a61c",
+   "bytes": 743,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["irot", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 7: irot reported as orientation",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "imir",
+   "file": "cases/imir.heic",
+   "sha256": "da0063517530bb2023a879359412637effd0330c6dc0b2353fcb52bb5be4ecc5",
+   "bytes": 743,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["imir", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 7: imir reported as orientation",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "transforms",
+   "file": "cases/transforms.heic",
+   "sha256": "d5e4bc79421a0b77f63b55ed90caf0d4ec79a7842c87776271a987b602516f1e",
+   "bytes": 794,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["clap", "irot", "imir", "transforms", "colour-default"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "ruling 7: clap, irot and imir in MIAF's order",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 2, "transfer": 2, "matrix": 6, "fullRange": false, "source": "default", "warning": "heif.colour-unspecified"},
+   "auxiliary": [],
+   "difference": "libheif resolves colour as {'primaries': 2, 'transfer': 2, 'matrix': 2, 'fullRange': False, 'source': 'decoded image'}; ruling 5 gives {'primaries': 2, 'transfer': 2, 'matrix': 6, 'fullRange': False}"
+  },
+  {
+   "id": "transforms-out-of-order",
+   "file": "cases/transforms-out-of-order.heic",
+   "sha256": "2395105c2fd8a648e5183c19481103ad41ecf285022de2a61db09c6b2885963d",
+   "bytes": 784,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["transform-order", "unsupported"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "UnsupportedFormatException"},
+   "ruling": "ruling 7: transforms in an order other than MIAF's (clap, irot, imir)",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "difference": "libheif decodes it; the rulings refuse it with UnsupportedFormatException"
+  },
+  {
+   "id": "alpha-transforms-differ",
+   "file": "cases/alpha-transforms-differ.heic",
+   "sha256": "2d4df29b5301cb64ce970782c9dc48a9421aa0decc67f91c7d766de513e8b30f",
+   "bytes": 1848,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "unsupported"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "UnsupportedFormatException"},
+   "ruling": "ruling 17: alpha with transforms of its own other than its colour item's",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "9768805c457599ec47152cc53bc9c6be"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9768805c457599ec47152cc53bc9c6be"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "difference": "libheif decodes it; the rulings refuse it with UnsupportedFormatException"
+  },
+  {
+   "id": "alpha-size",
+   "file": "cases/alpha-size.heic",
+   "sha256": "4c7a3748173386a23afc8aea40dc2a20f547e2e756bafc0e3027d9e75f3f62d5",
+   "bytes": 1356,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "unsupported"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "UnsupportedFormatException"},
+   "ruling": "ruling 17: alpha of another size than its colour item",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 48,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "1d81d43565abd78d9e351f799f75686c"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "45855bb6802179e7924b6c68af288186"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 64,
+       "height": 48,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 64, "height": 48, "depth": 8, "md5": "1d81d43565abd78d9e351f799f75686c"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "difference": "libheif decodes it; the rulings refuse it with UnsupportedFormatException"
+  },
+  {
+   "id": "alpha-depth-differs",
+   "file": "cases/alpha-depth-differs.heic",
+   "sha256": "2445708e69ed01fa990a93c221c32c8ecaf329517e1535f0b121222ea2b486ff",
+   "bytes": 1829,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["alpha", "unsupported"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "UnsupportedFormatException"},
+   "ruling": "ruling 17: alpha of another bit depth than its colour item",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [10, 10],
+     "planes": {"y": "62fc1100f1518a600aefbbfd9173ca85"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "2397fe12f39a9a2b2bf1182d68a8ae6a"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "d0f998174db7cc2b5eafffad6adf3a87"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "174441e222636a15d6123fe3b485f30c"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 10, "md5": "62fc1100f1518a600aefbbfd9173ca85"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 10,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 10, "md5": "62fc1100f1518a600aefbbfd9173ca85"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "difference": "libheif decodes it; the rulings refuse it with UnsupportedFormatException"
+  },
+  {
+   "id": "grid-tile-transform",
+   "file": "cases/grid-tile-transform.heic",
+   "sha256": "d76342e72df205b4f234bc8fdb3617ae463221776337fb183d97ec590a16ebee",
+   "bytes": 1513,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["grid", "unsupported"],
+   "primary": 5,
+   "expected": {"outcome": "exception", "exception": "UnsupportedFormatException"},
+   "ruling": "ruling 11: transforms on a grid tile",
+   "items": [
+    {
+     "item": 1,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6a23bf7c33700fa12e119fb872002ee7", "u": "651b50b13c239efce327c7612e2f2078", "v": "d6e36ff2e4dc1247731f02ceb2cde0c2"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "a09a2c805e853bc277cce434cbb33794", "u": "374a244b66afa894de27dfe304826620", "v": "d50824d03d8c559317928ccd08113226"},
+     "raw": ["item-2-y.raw", "item-2-u.raw", "item-2-v.raw"]
+    },
+    {
+     "item": 3,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "1873adb8d67cb18f37b03dce8b9ea975", "u": "645cae4fcf7daab69052abbed93e4221", "v": "abd4a1662d5c4e021df115f28eefbe05"},
+     "raw": ["item-3-y.raw", "item-3-u.raw", "item-3-v.raw"]
+    },
+    {
+     "item": 4,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6eb5c7ca12712fb12a2dfe607e9047b8", "u": "8aed4aabc50e6906b51d74f18ad98041", "v": "6b9d55f4df6003b467d45bbfc3610e21"},
+     "raw": ["item-4-y.raw", "item-4-u.raw", "item-4-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 5,
+    "image": {
+     "id": 5,
+     "width": 120,
+     "height": 100,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": {"columns": 2, "rows": 2, "tile_width": 64, "tile_height": 64, "image_width": 120, "image_height": 100, "tiles": [1, 2, 3, 4]},
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 120, "height": 100, "depth": 8, "md5": "3d92ae9e8d9917a67e6faf3e6b6d6bbe"},
+      {"channel": "u", "width": 60, "height": 50, "depth": 8, "md5": "56f273a30325b8c0e937edc26b206d24"},
+      {"channel": "v", "width": 60, "height": 50, "depth": 8, "md5": "36b3a7a4d35ae4822507d7311ca46065"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [
+    {
+     "item": 5,
+     "type": "grid",
+     "planes": {
+      "y": {"width": 120, "height": 100, "depth": 8, "md5": "3d92ae9e8d9917a67e6faf3e6b6d6bbe", "raw": "assembled-5-y.raw"},
+      "u": {"width": 60, "height": 50, "depth": 8, "md5": "56f273a30325b8c0e937edc26b206d24", "raw": "assembled-5-u.raw"},
+      "v": {"width": 60, "height": 50, "depth": 8, "md5": "36b3a7a4d35ae4822507d7311ca46065", "raw": "assembled-5-v.raw"}
+     }
+    }
+   ],
+   "difference": "libheif decodes it; the rulings refuse it with UnsupportedFormatException"
+  },
+  {
+   "id": "essential-lhvc",
+   "file": "cases/essential-lhvc.heic",
+   "sha256": "0e4fef7a1d6b681673dbfe82b678b19584b2a07e5fb7d8d6445934dc7d0d245d",
+   "bytes": 751,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["unsupported"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "UnsupportedFormatException"},
+   "ruling": "ruling 18: an essential property (lhvC) the codec does not understand",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "2397fe12f39a9a2b2bf1182d68a8ae6a", "u": "d0f998174db7cc2b5eafffad6adf3a87", "v": "174441e222636a15d6123fe3b485f30c"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {"error": "Unsupported feature: Unsupported essential item property: could not parse item property 'lhvC'", "stage": "read"}
+  },
+  {
+   "id": "format-422",
+   "file": "cases/format-422.heic",
+   "sha256": "de4bab0783fe855627b51e86a1425fab70a0fafaf4bdb30b7e78b1296186efc0",
+   "bytes": 463,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["unsupported"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "UnsupportedFormatException"},
+   "ruling": "D2: 4:2:2",
+   "items": [
+    {
+     "item": 1,
+     "width": 64,
+     "height": 64,
+     "layout": "422",
+     "depth": [8, 8],
+     "planes": {"y": "9c0d73ef74f1050b243d0a3aa416865e", "u": "139500a48f919d62922fc5941ed7592d", "v": "53a6c49f31a73c32842464acc63dba15"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 64,
+     "height": 64,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "422",
+     "planes": [
+      {"channel": "y", "width": 64, "height": 64, "depth": 8, "md5": "9c0d73ef74f1050b243d0a3aa416865e"},
+      {"channel": "u", "width": 32, "height": 64, "depth": 8, "md5": "139500a48f919d62922fc5941ed7592d"},
+      {"channel": "v", "width": 32, "height": 64, "depth": 8, "md5": "53a6c49f31a73c32842464acc63dba15"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "difference": "libheif decodes it; the rulings refuse it with UnsupportedFormatException"
+  },
+  {
+   "id": "no-hvcc",
+   "file": "cases/no-hvcc.heic",
+   "sha256": "bcd90090bc50ce81c3e0bc8692e52991ffdc21f2fd40fea58fb6b61b48ffb17f",
+   "bytes": 626,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["malformed"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "MalformedFileException"},
+   "ruling": "D6: an hvc1 item without hvcC",
+   "items": [],
+   "libheif": {"error": "Invalid input: No 'hvcC' box", "stage": "read"}
+  },
+  {
+   "id": "hvcc-truncated",
+   "file": "cases/hvcc-truncated.heic",
+   "sha256": "ac52dd41c896c093611744403c4e7a5cdd565ad9ff6e3192b0a784d48b6560fe",
+   "bytes": 645,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["malformed"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "MalformedFileException"},
+   "ruling": "D6: an hvcC shorter than its record",
+   "items": [],
+   "libheif": {"error": "Invalid input: Unexpected end of file", "stage": "read"}
+  },
+  {
+   "id": "hvcc-no-sps",
+   "file": "cases/hvcc-no-sps.heic",
+   "sha256": "608dfb84907c0e5c3f321997071fc0fd67ad57a380092e893d14ce92f0295724",
+   "bytes": 699,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["malformed"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "MalformedFileException"},
+   "ruling": "D6: an hvcC without an SPS",
+   "items": [],
+   "libheif": {"error": "Decoder plugin generated an error: Unspecified: Decoding the input data did not give a decompressed image.", "stage": "decode"}
+  },
+  {
+   "id": "data-truncated",
+   "file": "cases/data-truncated.heic",
+   "sha256": "a22af662437b146365848fdf8348cba0b5ff5060eb840b5fbc3f72f338321ebb",
+   "bytes": 526,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["malformed"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "MalformedFileException"},
+   "ruling": "D11: a NAL unit length that runs past the item's data",
+   "items": [
+    {"item": 1, "error": "TAppDecoder exited -6: TAppDecoder: /root/.cache/darkraise-tools/hevc/HM-18.0-libheif-1.23.7-de265-1.1.3-9fec5d9d02ed/src/HM/source/Lib/TLibCommon/../TLibCommon/TComBitStream.h:191: Void TComInputBitstream::readByte(UInt&): Assertion `m_fifo_idx < m_fifo.size()' failed."}
+   ],
+   "libheif": {"error": "Invalid input: Unspecified: NAL stream was rejected because a NAL unit size is invalid.", "stage": "decode"}
+  },
+  {
+   "id": "p-slice",
+   "file": "cases/p-slice.heic",
+   "sha256": "17110d8696e0639f3a10f97525d3c7c6b367bf1b04105afd19b8e3753acf8794",
+   "bytes": 444,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["malformed"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "MalformedFileException"},
+   "ruling": "D2: a non-intra slice in an image item",
+   "items": [
+    {"item": 1, "error": "item-1: HM decoded 0 pictures from one item"}
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 64,
+     "height": 64,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 2, "transfer": 2, "matrix": 2, "full_range": false},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 64, "height": 64, "depth": 8, "md5": "d317b682d21c00d2c06f88041f7ccccd"},
+      {"channel": "u", "width": 32, "height": 32, "depth": 8, "md5": "034e2aa56519d72fcf65ddbe48adff75"},
+      {"channel": "v", "width": 32, "height": 32, "depth": 8, "md5": "034e2aa56519d72fcf65ddbe48adff75"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "difference": "libheif decodes it; the rulings refuse it with MalformedFileException"
+  },
+  {
+   "id": "grid-tile-count",
+   "file": "cases/grid-tile-count.heic",
+   "sha256": "bda87930f18402e178ac4d965eecda2272a15b3fece4cfdf3a33e0cfcadaf4be",
+   "bytes": 1501,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["grid", "malformed"],
+   "primary": 5,
+   "expected": {"outcome": "exception", "exception": "MalformedFileException"},
+   "ruling": "ruling 6: a grid naming fewer tiles than rows x columns",
+   "items": [
+    {
+     "item": 1,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6a23bf7c33700fa12e119fb872002ee7", "u": "651b50b13c239efce327c7612e2f2078", "v": "d6e36ff2e4dc1247731f02ceb2cde0c2"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "a09a2c805e853bc277cce434cbb33794", "u": "374a244b66afa894de27dfe304826620", "v": "d50824d03d8c559317928ccd08113226"},
+     "raw": ["item-2-y.raw", "item-2-u.raw", "item-2-v.raw"]
+    },
+    {
+     "item": 3,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "1873adb8d67cb18f37b03dce8b9ea975", "u": "645cae4fcf7daab69052abbed93e4221", "v": "abd4a1662d5c4e021df115f28eefbe05"},
+     "raw": ["item-3-y.raw", "item-3-u.raw", "item-3-v.raw"]
+    },
+    {
+     "item": 4,
+     "width": 64,
+     "height": 64,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "6eb5c7ca12712fb12a2dfe607e9047b8", "u": "8aed4aabc50e6906b51d74f18ad98041", "v": "6b9d55f4df6003b467d45bbfc3610e21"},
+     "raw": ["item-4-y.raw", "item-4-u.raw", "item-4-v.raw"]
+    }
+   ],
+   "libheif": {"error": "Invalid input: Missing grid images: Tiled image with 2x2=4 tiles, but only 3 tile images in file", "stage": "read"}
+  },
+  {
+   "id": "iden-cycle",
+   "file": "cases/iden-cycle.heic",
+   "sha256": "a9e07f98d7c5162e4a82de7698a2a181cc71c43ffbe2218f7b4adfd06288e438",
+   "bytes": 291,
+   "origin": "this generator's box writer around HM-18.0 streams of Kodak crops",
+   "licence": "Kodak-unrestricted",
+   "classes": ["iden", "malformed"],
+   "primary": 1,
+   "expected": {"outcome": "exception", "exception": "MalformedFileException"},
+   "ruling": "ruling 6: a derivation cycle",
+   "items": [],
+   "libheif": {"error": "Invalid input: Image reference cycle: Image reference cycle", "stage": "decode"}
+  },
+  {
+   "id": "libheif-alpha",
+   "file": "cases/libheif-alpha.heic",
+   "sha256": "28b6bcae5974b61e0a72634f5b4cd321465461336766c91276713a0f301cdc28",
+   "bytes": 2950,
+   "origin": "heic_reference encode (libheif and x265) of kodim23.png at 300,150 with a gradient alpha",
+   "licence": "Kodak-unrestricted",
+   "classes": ["libheif", "alpha", "alpha-400"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D7: libheif writes alpha as a 4:0:0 auxiliary item",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "9ac1134125c779a2d8a1d0595aa373fc", "u": "b574124e82a216ef63b73bdedeb26822", "v": "e2471f0bfb529487463f5933de890f58"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "cbb653cb4324e172518563fd7df69b73"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 1, "transfer": 13, "matrix": 6, "full_range": true},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9ac1134125c779a2d8a1d0595aa373fc"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "b574124e82a216ef63b73bdedeb26822"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "e2471f0bfb529487463f5933de890f58"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "cbb653cb4324e172518563fd7df69b73"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "cbb653cb4324e172518563fd7df69b73"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 1, "transfer": 13, "matrix": 6, "fullRange": true, "source": "vui"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ]
+  },
+  {
+   "id": "libheif-alpha-prem",
+   "file": "cases/libheif-alpha-prem.heic",
+   "sha256": "11cf32ada0544df29a8c616c430029eaf36d40132a52734733fa5c71de38b265",
+   "bytes": 2964,
+   "origin": "heic_reference encode (libheif and x265) of kodim23.png at 300,150 with a gradient alpha",
+   "licence": "Kodak-unrestricted",
+   "classes": ["libheif", "alpha", "alpha-400", "alpha-prem"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D7: libheif's premultiplied alpha",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "9ac1134125c779a2d8a1d0595aa373fc", "u": "b574124e82a216ef63b73bdedeb26822", "v": "e2471f0bfb529487463f5933de890f58"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    },
+    {
+     "item": 2,
+     "width": 128,
+     "height": 96,
+     "layout": "400",
+     "depth": [8, 8],
+     "planes": {"y": "cbb653cb4324e172518563fd7df69b73"},
+     "raw": ["item-2-y.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": true,
+     "premultiplied": true,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": null,
+      "image": {"primaries": 1, "transfer": 13, "matrix": 6, "full_range": true},
+      "profile": null
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "9ac1134125c779a2d8a1d0595aa373fc"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "b574124e82a216ef63b73bdedeb26822"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "e2471f0bfb529487463f5933de890f58"},
+      {"channel": "a", "width": 128, "height": 96, "depth": 8, "md5": "cbb653cb4324e172518563fd7df69b73"}
+     ]
+    },
+    "auxiliary": [
+     {
+      "urn": "urn:mpeg:hevc:2015:auxid:1",
+      "image": {
+       "id": 2,
+       "width": 128,
+       "height": 96,
+       "alpha": false,
+       "premultiplied": false,
+       "luma_bits": 8,
+       "chroma_bits": 8,
+       "tiling": null,
+       "colour": {"handle": null, "image": null, "profile": null},
+       "chroma": "400",
+       "planes": [
+        {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "cbb653cb4324e172518563fd7df69b73"}
+       ]
+      }
+     }
+    ],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 1, "transfer": 13, "matrix": 6, "fullRange": true, "source": "vui"},
+   "auxiliary": [
+    {
+     "item": 2,
+     "kind": "Alpha",
+     "urn": "urn:mpeg:hevc:2015:auxid:1",
+     "width": 128,
+     "height": 96,
+     "depth": 8,
+     "transforms": {"clap": null, "irot": null, "imir": null},
+     "depthRepresentation": null
+    }
+   ]
+  },
+  {
+   "id": "heif-enc",
+   "file": "cases/heif-enc.heic",
+   "sha256": "1e49d9f602b948e4795a950d03956bf9898819b077c485537d508d0720ca26c5",
+   "bytes": 2065,
+   "origin": "heif-enc of kodim23.png at 300,150 as Y4M",
+   "licence": "Kodak-unrestricted",
+   "classes": ["libheif", "heif-enc", "single", "colour-nclx"],
+   "primary": 1,
+   "expected": {"outcome": "decode"},
+   "ruling": "D6: a file heif-enc writes from a Y4M picture",
+   "items": [
+    {
+     "item": 1,
+     "width": 128,
+     "height": 96,
+     "layout": "420",
+     "depth": [8, 8],
+     "planes": {"y": "dc71f3c1bebbd19d940544a2f6b74530", "u": "854e329bde949782af6ddc5b9cd0c450", "v": "84c7a09368f847798770eeac511fb66a"},
+     "raw": ["item-1-y.raw", "item-1-u.raw", "item-1-v.raw"]
+    }
+   ],
+   "libheif": {
+    "primary": 1,
+    "image": {
+     "id": 1,
+     "width": 128,
+     "height": 96,
+     "alpha": false,
+     "premultiplied": false,
+     "luma_bits": 8,
+     "chroma_bits": 8,
+     "tiling": null,
+     "colour": {
+      "handle": {"primaries": 1, "transfer": 13, "matrix": 6, "full_range": true},
+      "image": {"primaries": 1, "transfer": 13, "matrix": 6, "full_range": true},
+      "profile": "nclx"
+     },
+     "chroma": "420",
+     "planes": [
+      {"channel": "y", "width": 128, "height": 96, "depth": 8, "md5": "dc71f3c1bebbd19d940544a2f6b74530"},
+      {"channel": "u", "width": 64, "height": 48, "depth": 8, "md5": "854e329bde949782af6ddc5b9cd0c450"},
+      {"channel": "v", "width": 64, "height": 48, "depth": 8, "md5": "84c7a09368f847798770eeac511fb66a"}
+     ]
+    },
+    "auxiliary": [],
+    "depth": [],
+    "metadata": [],
+    "icc": 0
+   },
+   "assembled": [],
+   "colour": {"primaries": 1, "transfer": 13, "matrix": 6, "fullRange": true, "source": "colr"},
+   "auxiliary": []
+  }
+ ]
+}

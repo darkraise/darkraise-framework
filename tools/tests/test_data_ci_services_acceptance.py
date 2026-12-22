@@ -21,12 +21,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
 COMPOSE = os.path.join(ROOT, "tools", "data", "compose.yml")
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-SERVICES = ("postgres-14", "postgres-18", "mysql-8.4", "sqlserver-2022")
+SERVICES = ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7", "sqlserver-2022", "sqlserver-2025")
 ENTRY_KEYS = {"id", "provider", "version", "host", "port", "user", "password", "database", "ca", "roles"}
 POSTGRES_START = (
     "chown postgres:postgres /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
     " && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/darkraise/server.crt"
     " -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB"
+)
+MYSQL_START = (
+    "chown mysql:mysql /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
+    " && exec docker-entrypoint.sh mysqld --ssl-ca=/etc/darkraise/ca.crt --ssl-cert=/etc/darkraise/server.crt"
+    " --ssl-key=/etc/darkraise/server.key --disable-log-bin"
 )
 DIGEST_IMAGE = re.compile(r"@sha256:[0-9a-f]{64}$")
 
@@ -91,7 +96,7 @@ FAKE_DOCKER = textwrap.dedent(
     '''
 )
 
-DEFAULT_REPORTED = {"postgres-14": "14.20 (Debian 14.20-1)", "postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "sqlserver-2022": "16"}
+DEFAULT_REPORTED = {"postgres-14": "14.20 (Debian 14.20-1)", "postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "mysql-9.7": "9.7.0", "sqlserver-2022": "16", "sqlserver-2025": "17"}
 
 
 class Listener:
@@ -237,8 +242,8 @@ class UpTests(unittest.TestCase):
             self.assertEqual(["-d", "--wait"], call[6:8], call)
         execs = h.compose_calls("exec")
         setups = [call for call in execs if any(arg.endswith("sqlcmd") for arg in call) and "create database" in " ".join(call)]
-        self.assertEqual(1, len(setups))
-        self.assertIn("sqlserver-2022", setups[0])
+        self.assertEqual(2, len(setups))
+        self.assertEqual({"sqlserver-2022", "sqlserver-2025"}, {next(arg for arg in call if arg in SERVICES) for call in setups})
         versions = {next(arg for arg in call if arg in SERVICES) for call in execs if call not in setups}
         self.assertEqual(set(SERVICES), versions)
         order = [call[5] for call in calls if call[0] == "compose"]
@@ -253,10 +258,12 @@ class UpTests(unittest.TestCase):
             ("postgres-14", "postgres", "14"),
             ("postgres-18", "postgres", "18"),
             ("mysql-8.4", "mysql", "8.4"),
+            ("mysql-9.7", "mysql", "9.7"),
             ("sqlserver-2022", "sqlserver", "2022"),
+            ("sqlserver-2025", "sqlserver", "2025"),
         ):
             entry = by_id[service]
-            self.assertEqual(ENTRY_KEYS, set(entry))
+            self.assertEqual(ENTRY_KEYS | ({"certificate"} if provider == "sqlserver" else set()), set(entry))
             self.assertEqual(provider, entry["provider"])
             self.assertEqual(version, entry["version"])
             self.assertEqual("127.0.0.1", entry["host"])
@@ -268,9 +275,16 @@ class UpTests(unittest.TestCase):
                 self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
                 self.assertEqual(["scram", "password", "md5", "scram_nfkc"], list(entry["roles"]))
                 self.assertEqual({"user", "password"}, set(entry["roles"]["scram"]))
+            elif provider == "mysql":
+                self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
+                native = ["native"] if version == "8.4" else []
+                self.assertEqual(["sha2", "sha2_plain", *native, "sha2_utf8", "admin", "role_user", "create_only"], list(entry["roles"]))
+                self.assertEqual({"user", "password"}, set(entry["roles"]["sha2"]))
             else:
-                self.assertEqual((None, {}), (entry["ca"], entry["roles"]))
-        for service in ("postgres-14", "postgres-18"):
+                self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
+                self.assertEqual(h.out + ".certs/server.crt", entry["certificate"])
+                self.assertEqual({"admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"}}, entry["roles"])
+        for service in ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7"):
             prepared = [call[5] for call in calls if call[0] == "compose" and call[5] != "pull" and any(a == service or a.startswith(service + ":") for a in call[6:])]
             self.assertEqual(["create", "cp", "cp", "up"], prepared[:4], service)
         self.assertEqual(set(SERVICES), set(compose["services"]))
@@ -507,7 +521,7 @@ class ComposeRuleTests(unittest.TestCase):
                 self.assertGreaterEqual(seconds, 180)
                 for volume in service.get("volumes", []):
                     self.assertEqual("tmpfs", volume["type"])
-        for service_id in ("postgres-14", "postgres-18", "mysql-8.4"):
+        for service_id in ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7"):
             mounts = document["services"][service_id]["volumes"]
             self.assertTrue(any(m["type"] == "tmpfs" and m["tmpfs"]["size"] > 0 for m in mounts), service_id)
         postgres_14 = document["services"]["postgres-14"]
@@ -516,6 +530,12 @@ class ComposeRuleTests(unittest.TestCase):
         self.assertEqual(["/var/lib/postgresql/data"], [m["target"] for m in postgres_14["volumes"] if m["type"] == "tmpfs"])
         for service_id in ("postgres-14", "postgres-18"):
             self.assertEqual(["sh", "-c", POSTGRES_START], document["services"][service_id]["command"], service_id)
+        mysql_84, mysql_97 = document["services"]["mysql-8.4"], document["services"]["mysql-9.7"]
+        self.assertTrue(mysql_97["image"].startswith("mysql:9.7@sha256:"))
+        self.assertEqual(mysql_84["mem_limit"], mysql_97["mem_limit"])
+        self.assertEqual(mysql_84["volumes"], mysql_97["volumes"])
+        self.assertEqual(["sh", "-c", MYSQL_START + " --mysql-native-password=ON"], mysql_84["command"])
+        self.assertEqual(["sh", "-c", MYSQL_START], mysql_97["command"])
 
     def test_A4_a_compose_file_that_follows_the_rules_is_accepted(self):
         h = Harness(self)
@@ -692,12 +712,16 @@ def jobs_calling(lines, workflow):
     return ["\n".join(body) for body in bodies if any(uses.match(line) for line in body)]
 
 
-def linux_steps():
+def job_lines(job):
     lines = read_lines("portable-tests.yml")
-    start = lines.index("  linux:")
-    end = next(i for i in range(start + 1, len(lines)) if re.match(r"^  [a-z]+:", lines[i]))
+    start = lines.index(f"  {job}:")
+    end = next((i for i in range(start + 1, len(lines)) if re.match(r"^  [a-z-]+:", lines[i])), len(lines))
+    return lines[start:end]
+
+
+def job_steps(job):
     steps = []
-    for line in lines[start:end]:
+    for line in job_lines(job):
         if line.startswith("      - "):
             steps.append([])
         if steps:
@@ -705,9 +729,14 @@ def linux_steps():
     return ["\n".join(step) for step in steps]
 
 
-def step_named(name):
-    (step,) = [step for step in linux_steps() if re.search(rf"^      - name: {re.escape(name)}$", step, re.M)]
+def step_named(name, job="data-jit"):
+    (step,) = [step for step in job_steps(job) if re.search(rf"^      - name: {re.escape(name)}$", step, re.M)]
     return step
+
+
+def job_if(job):
+    (value,) = [line[len("    if: ") :].strip() for line in job_lines(job) if line.startswith("    if: ")]
+    return value
 
 
 def step_if(step):
@@ -733,22 +762,26 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(text, r"workflow_call:\s+inputs:(?:.|\n)*?\n      database:\n(?:        .+\n)*?        type: boolean")
 
     def test_A10_the_core_test_step_excludes_the_database_category(self):
-        step = step_named("Test")
+        step = step_named("Test (${{ matrix.shard }}/4)", "test")
 
         self.assertIn("Darkraise.Tests.dll", step)
         self.assertRegex(step, r'--filter-not-trait "Category=Database"')
         self.assertIn("inputs.database", step)
 
     def test_A10_the_start_step_follows_the_test_and_corpus_steps_under_its_condition(self):
-        names = [re.search(r"^      - (?:name: )?(.+)$", step, re.M).group(1) for step in linux_steps()]
-        start = step_named("Start database servers")
+        for job, build in (("data-jit", "Build"), ("data-aot", "Publish the data test app")):
+            with self.subTest(job=job):
+                names = [re.search(r"^      - (?:name: )?(.+)$", step, re.M).group(1) for step in job_steps(job)]
+                start = step_named("Start database servers", job)
 
-        self.assertGreater(names.index("Start database servers"), names.index("Test"))
-        self.assertGreater(names.index("Start database servers"), names.index("Corpus tests"))
-        self.assertEqual("${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}", step_if(start))
-        self.assertRegex(start, re.compile(r"^        id: \S+$", re.M))
-        self.assertIn("tools/data/servers.py up", start)
-        self.assertEqual("build", re.search(r"^        id: (build)$", step_named("Build"), re.M).group(1))
+                self.assertGreater(names.index("Start database servers"), names.index(build))
+                self.assertEqual("${{ inputs.database && inputs.only == '' }}", job_if(job))
+                self.assertEqual("${{ !cancelled() }}", step_if(start))
+                self.assertRegex(start, re.compile(r"^        id: \S+$", re.M))
+                self.assertIn("tools/data/servers.py up", start)
+                text = "\n".join(job_lines(job))
+                ids = set(re.findall(r"^        id: (\S+)$", text, re.M))
+                self.assertLessEqual(set(re.findall(r"steps\.([\w-]+)\.outcome", text)), ids)
 
     def test_A10_the_data_tests_step_runs_the_database_category_and_only_the_two_data_steps_set_the_variables(self):
         start = step_named("Start database servers")
@@ -757,35 +790,40 @@ class WorkflowTests(unittest.TestCase):
 
         self.assertEqual("${{ !cancelled() && steps.%s.outcome == 'success' }}" % start_id, step_if(data))
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 238\s")
+        self.assertIn("--minimum-expected-tests ${{ matrix.minimum }}", data)
         self.assertRegex(data, r"--timeout \d+s")
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)
-        for other in (step_named("Test"), step_named("Corpus tests")):
+        for other in (step_named("Test (${{ matrix.shard }}/4)", "test"), step_named("Corpus tests", "corpus")):
             self.assertNotIn(data_directory + '"', other)
-        native = step_named("Data tests (NativeAOT)")
+        native = step_named("Data tests (NativeAOT)", "data-aot")
         for name in ("DARKRAISE_DATA_SERVERS", "DARKRAISE_DATA_REQUIRE"):
-            holders = [step for step in linux_steps() if name in step]
+            holders = [step for job in ("data-jit", "data-aot") for step in job_steps(job) if name in step]
             self.assertEqual([data, native], holders, name)
         text = "\n".join(read_lines("portable-tests.yml"))
         self.assertEqual(2, len(re.findall(r"^\s+DARKRAISE_DATA_REQUIRE:", text, re.M)))
         self.assertEqual(2, len(re.findall(r"^\s+DARKRAISE_DATA_SERVERS:", text, re.M)))
 
     def test_A10_the_required_ids_are_exactly_the_services_of_the_compose_file(self):
-        data = step_named("Data tests")
-
-        required = re.search(r"^\s+DARKRAISE_DATA_REQUIRE: (.+)$", data, re.M).group(1).strip()
-
-        self.assertEqual(set(load_compose()["services"]), set(required.split(",")))
-        self.assertEqual(len(SERVICES), len(required.split(",")))
+        # Every leg starts its own servers; together their servers are the Compose file's.
+        for job, step in (("data-jit", "Data tests"), ("data-aot", "Data tests (NativeAOT)")):
+            with self.subTest(job=job):
+                self.assertIn("DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}", step_named(step, job))
+                legs = re.findall(r"servers: '([^']+)'", "\n".join(job_lines(job)))
+                required = [server for leg in legs for server in leg.split(",")]
+                self.assertEqual(set(load_compose()["services"]), set(required))
+                self.assertEqual(len(SERVICES), len(required))
 
     def test_A10_the_stop_step_always_runs_for_the_database_input_and_the_summary_adds_data(self):
-        stop = step_named("Stop database servers")
-        summary = step_named("Summary")
+        for job in ("data-jit", "data-aot"):
+            with self.subTest(job=job):
+                stop = step_named("Stop database servers", job)
 
-        self.assertEqual("${{ always() && inputs.database }}", step_if(stop))
-        self.assertIn("tools/data/servers.py down", stop)
-        self.assertRegex(summary, r"--suite data=")
+                self.assertEqual("${{ inputs.database && inputs.only == '' }}", job_if(job))
+                self.assertEqual("always()", step_if(stop))
+                self.assertIn("tools/data/servers.py down", stop)
+        self.assertEqual("${{ inputs.database && inputs.only == '' && !cancelled() }}", job_if("data-agree"))
+        self.assertRegex(step_named("Summary"), r"--suite data=")
 
 
 if __name__ == "__main__":

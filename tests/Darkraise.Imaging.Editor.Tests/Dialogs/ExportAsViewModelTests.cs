@@ -7,6 +7,7 @@ using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Transforms;
 using Xunit;
@@ -161,6 +162,25 @@ public sealed class ExportAsViewModelTests
         Assert.Null(settings.Resize);
         Assert.Equal(MetadataPolicy.Preserve, settings.Metadata);
         Assert.Equal(ExportColorMode.ConvertToSRgb, settings.ColorMode);
+    }
+
+    [Theory]
+    [InlineData(MetadataPolicy.Preserve)]
+    [InlineData(MetadataPolicy.StripLocation)]
+    [InlineData(MetadataPolicy.CopyrightOnly)]
+    [InlineData(MetadataPolicy.StripAll)]
+    public async Task Choosing_each_policy_sets_metadata(MetadataPolicy policy)
+    {
+        var port = new FakeExportPort();
+        var other = policy == MetadataPolicy.Preserve ? MetadataPolicy.StripAll : MetadataPolicy.Preserve;
+        using var vm = new ExportAsViewModel(port, 1_000_000, (_, _) => Task.CompletedTask, initialMetadata: other);
+
+        vm.Metadata = policy;
+
+        Assert.Equal(policy, vm.Metadata);
+        Assert.Equal(policy, vm.BuildSettings().Metadata);
+        Assert.True(await vm.ExportAsync(@"C:\out.jpg", null, TestContext.Current.CancellationToken));
+        Assert.Equal(policy, Assert.Single(port.Exports).Settings.Metadata);
     }
 
     [Fact]
@@ -483,13 +503,25 @@ public sealed class ExportAsViewModelTests
         Assert.Contains("Stage 7", vm.Message);
     }
 
+    // The default registry without its WebP codec: the host with no WebP encoder these rows describe.
+    private static global::Darkraise.Imaging.Codecs.CodecRegistryBuilder DefaultWithoutWebP()
+    {
+        var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
+        foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        return builder;
+    }
+
     private static global::Darkraise.Imaging.Codecs.CodecRegistry Registry(
         bool backend,
         bool webPPlugin = false,
         bool webPEncoder = false
     )
     {
-        var builder = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder();
+        var builder = DefaultWithoutWebP();
         if (backend)
             builder.Add(new FakeEncodeCodec("jpeg")).Add(new FakeEncodeCodec("tiff"));
         if (webPPlugin)
@@ -500,11 +532,7 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void Formats_FollowTheRegistry()
     {
-        var registry = global::Darkraise
-            .Imaging.Codecs.CodecRegistry.CreateDefault()
-            .ToBuilder()
-            .Add(new FakeEncodeCodec("jpeg"))
-            .Build();
+        var registry = DefaultWithoutWebP().Add(new FakeEncodeCodec("jpeg")).Build();
 
         var rows = ExportFormats.For(registry);
 

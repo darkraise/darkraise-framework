@@ -106,9 +106,10 @@ public sealed class ProxyService : IDisposable
 
             var result = await provider.GetProxiesAsync(cancellationToken);
 
-            if (result.IsProviderAlive && result.Proxies.Count > 0)
+            var proxies = result.Proxies.Where(p => p.Host != "0.0.0.0").ToList();
+            if (result.IsProviderAlive && proxies.Count > 0)
             {
-                _proxies = result.Proxies.Where(p => p.Host != "0.0.0.0").ToList();
+                _proxies = proxies;
                 _currentProxyIndex = 0;
                 _logger?.Information($"Fetched {_proxies.Count} proxies from '{providerName}'");
 
@@ -117,7 +118,11 @@ public sealed class ProxyService : IDisposable
                 return;
             }
 
-            _logger?.Warning($"Provider '{providerName}' failed: {result.ErrorMessage ?? "no proxies returned"}");
+            var reason =
+                result.IsProviderAlive && result.Proxies.Count > 0
+                    ? "it returned only 0.0.0.0 hosts"
+                    : result.ErrorMessage ?? "no proxies returned";
+            _logger?.Warning($"Provider '{providerName}' failed: {reason}");
             RemoveCurrentProvider();
         }
 

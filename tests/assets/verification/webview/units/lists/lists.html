@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lists and markers</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .box { width: 500px; background: #eee; }
+  .inside { list-style-position: inside; }
+  .none { list-style: none; padding-left: 0; }
+  .square { list-style-type: square; }
+  .roman { list-style-type: upper-roman; }
+  .alpha { list-style-type: lower-alpha; }
+  .zero { list-style-type: decimal-leading-zero; }
+  .big { font-size: 24px; }
+  .block-li { display: block; }
+  .tight li { margin: 0; }
+  .card { padding: 4px; border: 1px solid #333; margin: 2px 0; }
+  .tiny { line-height: 8px; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <ul><li>First item</li><li>Second item that is long enough to wrap onto a second line inside this narrow box of five hundred pixels</li><li><span>Span item</span></li></ul>
+    <ol><li>One</li><li>Two</li><li value="7">Seven</li><li>Eight</li></ol>
+    <ol start="98"><li>Ninety-eight</li><li>Ninety-nine</li><li>One hundred</li></ol>
+    <ol reversed><li>Three</li><li>Two</li><li>One</li></ol>
+    <ul class="inside"><li><span>Inside marker</span></li><li><span>Another</span> with text</li></ul>
+    <ol class="inside"><li><span>Inside number</span></li></ol>
+    <ul class="none"><li>No marker</li><li>Still none</li></ul>
+    <ul class="square"><li>Square</li></ul>
+    <ol class="roman"><li>Roman</li><li>Roman two</li></ol>
+    <ol class="alpha inside"><li><span>Alpha</span></li></ol>
+    <ol class="zero"><li>Zero</li></ol>
+    <ul><li>Outer<ul><li>Inner<ul><li>Innermost</li></ul></li></ul></li></ul>
+    <ul><li></li><li><div class="card">Block first child</div></li><li class="big">Big</li></ul>
+    <ul class="tiny"><li>Tiny line height</li><li></li></ul>
+    <ul><li class="block-li">Not a list item</li></ul>
+    <div style="display: list-item; margin-left: 40px"><span>Div as a list item</span></div>
+  </div>
+</body>
+</html>

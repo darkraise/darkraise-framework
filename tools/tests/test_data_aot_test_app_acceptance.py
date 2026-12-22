@@ -59,22 +59,33 @@ class PortableWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = workflow("portable-tests.yml")
-        cls.steps = cls.data["jobs"]["linux"]["steps"]
+        (cls.job_name,) = [
+            name for name, job in cls.data["jobs"].items() if any(s.get("name") == "Data tests (NativeAOT)" for s in job["steps"])
+        ]
+        cls.job = cls.data["jobs"][cls.job_name]
+        cls.steps = cls.job["steps"]
         cls.publish = cls.steps[index_of(cls.steps, "Publish the data test app")]
         cls.start = cls.steps[index_of(cls.steps, "Start database servers")]
-        cls.xunit = cls.steps[index_of(cls.steps, "Data tests")]
         cls.aot = cls.steps[index_of(cls.steps, "Data tests (NativeAOT)")]
+        (cls.xunit_job_name,) = [
+            name for name, job in cls.data["jobs"].items() if any(s.get("name") == "Data tests" for s in job["steps"])
+        ]
+        cls.xunit_steps = cls.data["jobs"][cls.xunit_job_name]["steps"]
+        cls.xunit = cls.xunit_steps[index_of(cls.xunit_steps, "Data tests")]
+        (cls.agree_job_name,) = [
+            name for name, job in cls.data["jobs"].items() if any(s.get("name") == "Data runs agree" for s in job["steps"])
+        ]
+        cls.agree_job = cls.data["jobs"][cls.agree_job_name]
 
     def test_A9_the_publish_step_has_an_id_and_sits_between_the_corpus_tests_and_the_servers(self):
         self.assertTrue(self.publish.get("id"))
         position = index_of(self.steps, "Publish the data test app")
-        self.assertGreater(position, index_of(self.steps, "Corpus tests"))
+        self.assertEqual("./.github/actions/setup-dotnet", self.steps[position - 1].get("uses"))
         self.assertLess(position, index_of(self.steps, "Start database servers"))
 
     def test_A9_the_publish_step_runs_under_the_start_condition_and_publishes_for_linux_x64(self):
-        self.assertEqual(
-            "${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}", condition(self.publish)
-        )
+        self.assertEqual("${{ inputs.database && inputs.only == '' }}", condition(self.job))
+        self.assertNotIn("if", self.publish)
         script = self.publish["run"]
         self.assertIn("dotnet publish", script)
         self.assertIn(APP_PROJECT, script)
@@ -87,8 +98,11 @@ class PortableWorkflowTests(unittest.TestCase):
 
     def test_A9_the_run_step_sits_after_the_data_tests_and_before_the_servers_stop(self):
         position = index_of(self.steps, "Data tests (NativeAOT)")
-        self.assertGreater(position, index_of(self.steps, "Data tests"))
+        self.assertGreater(position, index_of(self.steps, "Start database servers"))
         self.assertLess(position, index_of(self.steps, "Stop database servers"))
+        position = index_of(self.xunit_steps, "Data tests")
+        self.assertGreater(position, index_of(self.xunit_steps, "Start database servers"))
+        self.assertLess(position, index_of(self.xunit_steps, "Stop database servers"))
 
     def test_A9_the_run_step_condition_names_the_start_step_and_the_publish_step(self):
         expected = (
@@ -97,10 +111,13 @@ class PortableWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(expected, condition(self.aot))
 
-    def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_minimum_of_238(self):
+    def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_measured_minimum(self):
         self.assertIsInstance(self.aot.get("timeout-minutes"), int)
         script = " ".join(str(self.aot["run"]).split())
-        self.assertRegex(script, r"--minimum-expected-tests 238(\s|$)")
+        self.assertRegex(script, r"--minimum-expected-tests \$\{\{ matrix\.minimum \}\}(\s|$)")
+        for name in (self.xunit_job_name, self.job_name):
+            for leg in self.data["jobs"][name]["strategy"]["matrix"]["include"]:
+                self.assertGreater(leg["minimum"], 300, f"{name}: {leg['leg']}")
         match = re.search(r'--results\s+"?([^\s"]+)"?', script)
         self.assertIsNotNone(match, script)
         self.assertTrue(match.group(1).endswith(".trx"), match.group(1))
@@ -110,7 +127,7 @@ class PortableWorkflowTests(unittest.TestCase):
         path = re.search(r'--results\s+"?([^\s"]+)"?', script).group(1)
         directory = os.path.dirname(path).replace("$GITHUB_WORKSPACE/", "")
         self.assertTrue(directory)
-        for step in self.steps:
+        for step in (step for job in self.data["jobs"].values() for step in job["steps"]):
             if step is self.aot:
                 continue
             for text in (str(step.get("run", "")), json.dumps(step.get("with", {}))):
@@ -129,7 +146,7 @@ class PortableWorkflowTests(unittest.TestCase):
                 if SERVERS_VARIABLE in step_text(step) or REQUIRE_VARIABLE in step_text(step):
                     setters.append((job_name, step.get("name")))
         self.assertEqual(
-            {("linux", "Data tests"), ("linux", "Data tests (NativeAOT)")},
+            {(self.xunit_job_name, "Data tests"), (self.job_name, "Data tests (NativeAOT)")},
             set(setters),
         )
         self.assertNotIn(SERVERS_VARIABLE, self.data.get("env", {}))
@@ -140,18 +157,39 @@ class PortableWorkflowTests(unittest.TestCase):
             self.assertEqual(self.xunit["env"][variable], self.aot["env"][variable])
 
     def test_A9_the_required_ids_are_the_compose_files_services(self):
-        for step in (self.xunit, self.aot):
-            ids = set(str(step["env"][REQUIRE_VARIABLE]).split(","))
+        for job_name, step in ((self.xunit_job_name, self.xunit), (self.job_name, self.aot)):
+            self.assertEqual("${{ matrix.servers }}", step["env"][REQUIRE_VARIABLE])
+            legs = self.data["jobs"][job_name]["strategy"]["matrix"]["include"]
+            ids = {server for leg in legs for server in leg["servers"].split(",")}
             self.assertEqual(compose_services(), ids, step["name"])
 
     def test_A9_the_step_after_the_run_compares_the_two_suites_under_the_same_condition(self):
-        position = index_of(self.steps, "Data tests (NativeAOT)")
-        agree = self.steps[position + 1]
-        self.assertEqual(condition(self.aot), condition(agree))
+        # The comparison runs in its own job after both data jobs, on the result folders they upload.
+        self.assertEqual({self.xunit_job_name, self.job_name}, set(self.agree_job["needs"]))
+        self.assertEqual("${{ inputs.database && inputs.only == '' && !cancelled() }}", condition(self.agree_job))
+        steps = self.agree_job["steps"]
+        position = index_of(steps, "Data runs agree")
+        agree = steps[position]
+        downloads = [step for step in steps[:position] if str(step.get("uses", "")).startswith("actions/download-artifact")]
+        self.assertEqual(2, len(downloads))
+        self.assertEqual(
+            " && ".join(f"steps.{step['id']}.outcome == 'success'" for step in downloads).join(("${{ ", " }}")),
+            condition(agree),
+        )
+        for producer, download in zip((self.xunit_job_name, self.job_name), downloads):
+            (upload,) = [
+                step
+                for step in self.data["jobs"][producer]["steps"]
+                if str(step.get("uses", "")).startswith("actions/upload-artifact")
+            ]
+            self.assertEqual("always()", condition(upload))
+            self.assertEqual(upload["with"]["name"].replace("${{ matrix.leg }}", "*"), download["with"]["pattern"])
+            self.assertEqual(upload["with"]["path"], download["with"]["path"])
         script = " ".join(str(agree["run"]).split())
         self.assertIn("tools/ci-summary.py --same-counts", script)
-        self.assertRegex(script, r"\bdata=\S*test-results/data\b(?!-)")
-        self.assertRegex(script, r"\bdata-aot=\S*test-results/data-aot\b")
+        self.assertIn("for leg in postgres mysql sqlserver-2022 sqlserver-2025; do", script)
+        self.assertRegex(script, r"\bdata=\S*test-results/data/data-results-\$leg")
+        self.assertRegex(script, r"\bdata-aot=\S*test-results/data-aot/data-aot-results-\$leg")
 
     def test_A9_the_summary_adds_the_suite_under_the_publish_steps_success_and_not_the_directorys_existence(self):
         summary = self.steps[index_of(self.steps, "Summary")]

@@ -1,12 +1,17 @@
 name: CI
 
-# Pushes to feat/** run the portable suite on ubuntu-24.04. Windows and macOS run only from the
-# workflow_dispatch inputs. Pushes to master and v* tags are built, tested and published by
-# publish.yml instead, which gates on Linux and macOS. The Linux run is the gate for every change.
+# Pushes to feat/** and auto/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
+# windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
+# workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
+# dispatch renders named demo pages on windows-latest, as a webview dispatch compares the web
+# renderer's pixels with Chrome's there. Pushes to master and v* tags are built,
+# tested and published by publish.yml instead, which gates on Linux and macOS. The Linux run is
+# the gate for every change.
 on:
   push:
     branches:
       - "feat/**"
+      - "auto/**"
   workflow_dispatch:
     inputs:
       windows:
@@ -45,6 +50,90 @@ on:
         description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
         type: boolean
         default: false
+      scenes:
+        description: Run the fixed scenes alone on windows-latest.
+        type: boolean
+        default: false
+      scenes_args:
+        description: The scenes to run (ids, comma-separated; empty runs every scene) and an optional --frames N.
+        type: string
+        default: ''
+      captures:
+        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.
+        type: string
+        default: ''
+      captures_args:
+        description: Capture options (--preset, --density, --state, --size); empty for the defaults.
+        type: string
+        default: ''
+      webview:
+        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        type: boolean
+        default: false
+
+  # nightly.yml calls this workflow with the same inputs.
+  workflow_call:
+    inputs:
+      windows:
+        description: Also run the Windows suite on windows-latest.
+        type: boolean
+        default: false
+      macos:
+        description: Also run the portable suite on macos-latest.
+        type: boolean
+        default: false
+      references:
+        description: Generate a format's conformance references on Linux (<format>, or <format>:verify).
+        type: string
+        default: ''
+      corpus:
+        description: Also fetch and run every corpus gate (nightly and milestone) in the portable suite.
+        type: boolean
+        default: false
+      bench:
+        description: Run the portable benchmark harness alone on Linux.
+        type: boolean
+        default: false
+      bench_rows:
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        type: string
+        default: ''
+      fuzz:
+        description: Run a fuzz campaign of this target alone on Linux.
+        type: string
+        default: ''
+      fuzz_minutes:
+        description: Fuzz campaign length in minutes (1-300).
+        type: number
+        default: 60
+      aot:
+        description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
+        type: boolean
+        default: false
+      scenes:
+        description: Run the fixed scenes alone on windows-latest.
+        type: boolean
+        default: false
+      scenes_args:
+        description: The scenes to run (ids, comma-separated; empty runs every scene) and an optional --frames N.
+        type: string
+        default: ''
+      captures:
+        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.
+        type: string
+        default: ''
+      captures_args:
+        description: Capture options (--preset, --density, --state, --size); empty for the defaults.
+        type: string
+        default: ''
+      webview:
+        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        type: boolean
+        default: false
+      sweep:
+        description: Set by nightly.yml; a corpus or aot call runs only that leg's jobs, not the rest of the push suite.
+        type: boolean
+        default: false
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -53,14 +142,15 @@ permissions:
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
 # generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
-# so a second campaign never cancels a running one.
+# so a second campaign never cancels a running one. A scenes, captures or webview dispatch names its input and its
+# arguments, so it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    if: github.event_name != 'push' && inputs.windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -108,14 +198,15 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
 
-      # No database server is announced to this step, so the app runs its 11 server-less rows and reports two skipped results.
+      # No database server is announced to this step, so the app runs its 13 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 11'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
 
-      # The image's own PostgreSQL 17 stays as it was: the server the data steps use is a throwaway cluster built from its
-      # binaries (servers.py native-up), and this state is compared again after the cluster is gone.
+      # The image's own PostgreSQL 17, and any MySQL or SQL Server installed as a service, stay as they were: the servers the
+      # data steps use are a throwaway cluster built from PostgreSQL's binaries, a MySQL started from a pinned zip and an
+      # Express instance installed and uninstalled by servers.py, and this state is compared again after all are gone.
       - name: Installed server state
         id: installed-server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -127,6 +218,21 @@ jobs:
             $files = 'postgresql.conf', 'postgresql.auto.conf', 'pg_hba.conf', 'pg_ident.conf' | Where-Object { Test-Path (Join-Path $env:PGDATA $_) }
             if (-not $files) { throw "no configuration file in $env:PGDATA" }
             foreach ($file in $files) { $lines += "$file=$((Get-FileHash -Algorithm SHA256 (Join-Path $env:PGDATA $file)).Hash)" }
+            # Any MySQL installed as a service, and the option file its command line names.
+            $mysql = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'mysqld' })
+            if (-not $mysql) { $lines += 'mysql.services=none' }
+            foreach ($service in $mysql) {
+              $lines += "mysql.$($service.Name)=$($service.State)/$($service.StartMode)"
+              if ($service.PathName -match '--defaults-file=(?:"([^"]+)"|(\S+))') {
+                $file = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+                $hash = if (Test-Path $file) { (Get-FileHash -Algorithm SHA256 $file).Hash } else { 'missing' }
+                $lines += "mysql.$($service.Name).defaults-file=${file}:$hash"
+              }
+            }
+            # Every SQL Server engine service: native-down removes the Express instance native-up adds.
+            $sqlserver = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'sqlservr' } | Sort-Object Name)
+            if (-not $sqlserver) { $lines += 'sqlserver.services=none' }
+            foreach ($service in $sqlserver) { $lines += "sqlserver.$($service.Name)=$($service.State)/$($service.StartMode)" }
             $lines
           }
           Get-InstalledServerState | Set-Content -Path "${{ runner.temp }}/installed-server.txt"
@@ -138,21 +244,81 @@ jobs:
         timeout-minutes: 10
         run: python tools/data/servers.py native-up --out "${{ runner.temp }}/data-servers.json"
 
-      - name: Data tests
+      # The noinstall zip tools/data/mysql/windows-8.4.json pins; servers.py refuses it unless its SHA-256 matches the pin.
+      - name: Restore the MySQL zip
+        id: mysql-zip
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mysql-zip
+          key: mysql-zip-${{ hashFiles('tools/data/mysql/windows-8.4.json') }}
+
+      - name: Download the MySQL zip
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.mysql-zip.outputs.cache-hit != 'true' }}
+        timeout-minutes: 10
+        run: |
+          $pin = Get-Content tools/data/mysql/windows-8.4.json -Raw | ConvertFrom-Json
+          $zip = "${{ runner.temp }}/mysql-zip/mysql-8.4.zip"
+          New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
+          # curl, not Invoke-WebRequest: MySQL's download servers answer PowerShell's default User-Agent with 403.
+          curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --output $zip $pin.url
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "the download URL failed (curl exit $LASTEXITCODE); trying the archive URL"
+            curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --output $zip $pin.archive_url
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      # Beside the PostgreSQL cluster, in the same servers file; lower_case_table_names stays at Windows' default of 1.
+      - name: Start MySQL server
+        id: data-mysql
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python tools/data/servers.py native-up --provider mysql --version 8.4 --zip "${{ runner.temp }}/mysql-zip/mysql-8.4.zip" --out "${{ runner.temp }}/data-servers.json"
+
+      # The full offline media tools/data/sqlserver/windows-2022-express.json pins (not the download bootstrapper);
+      # servers.py refuses it unless its SHA-256 matches the pin.
+      - name: Restore the SQL Server Express media
+        id: sqlserver-media
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sqlserver-media
+          key: sqlserver-media-${{ hashFiles('tools/data/sqlserver/windows-2022-express.json') }}
+
+      - name: Download the SQL Server Express media
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.sqlserver-media.outputs.cache-hit != 'true' }}
+        timeout-minutes: 15
+        run: |
+          $pin = Get-Content tools/data/sqlserver/windows-2022-express.json -Raw | ConvertFrom-Json
+          $installer = "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $installer) | Out-Null
+          curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --output $installer $pin.url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The instance SQLEXPRESS on port 1433 with mixed authentication and the runner's account a sysadmin: its entry is
+      # integrated and has no test CA, so the rows needing the CA skip there. native-down uninstalls it.
+      - name: Start SQL Server Express
+        id: data-sqlserver
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        timeout-minutes: 40
+        run: python tools/data/servers.py native-up --provider sqlserver --installer "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe" --out "${{ runner.temp }}/data-servers.json"
+
+      - name: Data tests
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' }}
+        timeout-minutes: 20
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17
-        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 152 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
+        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 979 --timeout 1140s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        timeout-minutes: 10
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        timeout-minutes: 20
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 152'
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 979'
 
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
@@ -160,28 +326,40 @@ jobs:
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
       - name: Data sample (win-x64)
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-sample.outcome == 'success' }}
-        timeout-minutes: 8
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' && steps.data-sample.outcome == 'success' }}
+        timeout-minutes: 15
         run: |
           $servers = "${{ runner.temp }}/data-servers.json"
-          $env:DARKRAISE_SAMPLE_CONNECTION = python tools/data/servers.py connection --out $servers --database darkraise_sample postgres-17
-          if ($LASTEXITCODE -ne 0) { throw "servers.py connection failed for postgres-17" }
-          $output = @(& "${{ runner.temp }}/data-sample/darkraise-data-sample.exe" 2>&1 | ForEach-Object { "$_" })
-          $code = $LASTEXITCODE
-          Remove-Item Env:DARKRAISE_SAMPLE_CONNECTION
-          $output | Write-Output
-          $summary = @("### Data sample (postgres-17)", "", '```') + @($output | Where-Object { $_ -match '^(ok|FAIL) ' }) + @('```')
-          $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
-          if ($code -ne 0 -or $output.Count -eq 0 -or $output[-1] -ne '11 scenarios passed') {
-            throw "the data sample failed against postgres-17 (exit $code)"
+          foreach ($id in 'postgres-17', 'mysql-8.4', 'sqlserver-express') {
+            $provider = $id.Split('-')[0]
+            $env:DARKRAISE_SAMPLE_PROVIDER = $provider
+            # The SQL Server entry's own login may not create a database; its admin login may.
+            $login = @(); if ($provider -eq 'sqlserver') { $login = @('--role', 'admin') }
+            $env:DARKRAISE_SAMPLE_CONNECTION = python tools/data/servers.py connection --out $servers @login --database darkraise_sample $id
+            if ($LASTEXITCODE -ne 0) { throw "servers.py connection failed for $id" }
+            $output = @(& "${{ runner.temp }}/data-sample/darkraise-data-sample.exe" 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            Remove-Item Env:DARKRAISE_SAMPLE_CONNECTION
+            $output | Write-Output
+            $summary = @("### Data sample ($id)", "", '```') + @($output | Where-Object { $_ -match '^(ok|FAIL) ' }) + @('```')
+            $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+            if ($code -ne 0 -or $output.Count -eq 0 -or $output[-1] -ne '11 scenarios passed') {
+              throw "the data sample failed against $id (exit $code)"
+            }
+            if ($provider -ne 'postgres') {
+              python tools/data/servers.py database-absent --out $servers --database darkraise_sample $id
+              if ($LASTEXITCODE -ne 0) { throw "the data sample left the darkraise_sample database on $id" }
+              continue
+            }
+            $entry = Get-Content $servers -Raw | ConvertFrom-Json | Where-Object { $_.id -eq $id }
+            $env:PGPASSWORD = $entry.password
+            # libpq reads a backslash in a connection string value as an escape; Windows accepts forward slashes.
+            $ca = $entry.ca -replace '\\', '/'
+            $left = & "$env:PGBIN\psql.exe" -X -A -t -d "host=$($entry.host) port=$($entry.port) user=$($entry.user) dbname=darkraise_test sslmode=verify-full sslrootcert=$ca" -c "select 1 from pg_database where datname = 'darkraise_sample'"
+            if ($LASTEXITCODE -ne 0) { throw "could not query pg_database on $id" }
+            if ("$left".Trim()) { throw "the data sample left the darkraise_sample database on $id" }
+            Remove-Item Env:PGPASSWORD
           }
-          $entry = Get-Content $servers -Raw | ConvertFrom-Json | Where-Object { $_.id -eq 'postgres-17' }
-          $env:PGPASSWORD = $entry.password
-          # libpq reads a backslash in a connection string value as an escape; Windows accepts forward slashes.
-          $ca = $entry.ca -replace '\\', '/'
-          $left = & "$env:PGBIN\psql.exe" -X -A -t -d "host=$($entry.host) port=$($entry.port) user=$($entry.user) dbname=darkraise_test sslmode=verify-full sslrootcert=$ca" -c "select 1 from pg_database where datname = 'darkraise_sample'"
-          if ($LASTEXITCODE -ne 0) { throw "could not query pg_database on postgres-17" }
-          if ("$left".Trim()) { throw "the data sample left the darkraise_sample database on postgres-17" }
 
       - name: Stop database server
         if: always()
@@ -197,10 +375,25 @@ jobs:
             $path = Join-Path $env:PGDATA $file
             if (Test-Path $path) { $after += "${file}=$((Get-FileHash -Algorithm SHA256 $path).Hash)" }
           }
+          # Any MySQL installed as a service, and the option file its command line names.
+          $mysql = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'mysqld' })
+          if (-not $mysql) { $after += 'mysql.services=none' }
+          foreach ($service in $mysql) {
+            $after += "mysql.$($service.Name)=$($service.State)/$($service.StartMode)"
+            if ($service.PathName -match '--defaults-file=(?:"([^"]+)"|(\S+))') {
+              $file = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+              $hash = if (Test-Path $file) { (Get-FileHash -Algorithm SHA256 $file).Hash } else { 'missing' }
+              $after += "mysql.$($service.Name).defaults-file=${file}:$hash"
+            }
+          }
+          # Every SQL Server engine service: native-down removes the Express instance native-up adds.
+          $sqlserver = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'sqlservr' } | Sort-Object Name)
+          if (-not $sqlserver) { $after += 'sqlserver.services=none' }
+          foreach ($service in $sqlserver) { $after += "sqlserver.$($service.Name)=$($service.State)/$($service.StartMode)" }
           if (Compare-Object $before $after) {
             Write-Output 'before:'; $before
             Write-Output 'after:'; $after
-            throw 'the installed PostgreSQL server changed'
+            throw 'the installed PostgreSQL, MySQL or SQL Server server changed'
           }
           $after
 
@@ -231,9 +424,10 @@ jobs:
           retention-days: 7
 
   references:
-    if: github.event_name == 'workflow_dispatch' && inputs.references != ''
+    if: github.event_name != 'push' && inputs.references != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # avif-encode builds libavif, libaom and dav1d from source (avif_build.py) before it generates.
+    timeout-minutes: 60
     # The value reaches the shell only through the environment, never as interpolated script text.
     env:
       REFERENCES: ${{ inputs.references }}
@@ -251,9 +445,17 @@ jobs:
             || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
           echo "format=$format" >> "$GITHUB_OUTPUT"
 
-      # png-encode and gif-encode record the managed encoder's output, so their generators build a .NET host
-      # (tools/conformance/png-encode-host, tools/conformance/gif-encode-host).
-      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'
+      # png-encode, gif-encode, webp-encode and avif-encode build a .NET host in their generators
+      # (tools/conformance/<format>-host); avif-encode's generator also checks a seeded random batch it does not keep.
+      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode' || steps.value.outputs.format == 'avif-encode'
+        uses: ./.github/actions/setup-dotnet
+
+      # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
+        uses: ./.github/actions/setup-dotnet
+
+      # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
+      - if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'
         uses: ./.github/actions/setup-dotnet
 
       - name: Tool check
@@ -261,16 +463,22 @@ jobs:
           # The tool list is one line of space-separated specs, split into arguments on purpose.
           tools/ci-tool-check.sh $(python3 tools/conformance/generate.py "${REFERENCES%:verify}" --tools)
 
+      # A generator may read committed cases of another corpus (bmp nests a PNG and a JPEG case): --inputs names them.
       - name: Committed corpus
         run: |
-          dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          include="$(python3 tools/conformance/generate.py "$format" --inputs)"
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
+            include="$dir/**${include:+,$include}"
+          else
+            echo "no committed corpus: first generation"
+          fi
+          if [ -n "$include" ]; then
             tools/ci-tool-check.sh git-lfs
             git lfs install --local --skip-smudge
             git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
-            git lfs pull --include "$dir/**"
-          else
-            echo "no committed corpus: first generation"
+            git lfs pull --include "$include"
           fi
 
       - name: Generate twice
@@ -278,11 +486,21 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           carry=()
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then carry=(--carry-from "$dir"); fi
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
+            carry=(--carry-from "$dir")
+          fi
           rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
           diff -r "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
+
+      # The AV1 round trip (dav1d and libaom decode every case to the host's reconstruction) needs the references
+      # the generator just built, which no other job has.
+      - name: AV1 round trip
+        if: steps.value.outputs.format == 'avif-encode'
+        env:
+          DARKRAISE_AVIF_REFERENCES_REQUIRED: "1"
+        run: python3 -m unittest -v tools/tests/test_avif_roundtrip.py
 
       - uses: actions/upload-artifact@v4
         with:
@@ -296,7 +514,7 @@ jobs:
         run: |
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
-          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ]; then
+          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ] && [ ! -f "$dir/cases.json" ]; then
             case "$REFERENCES" in
               *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
             esac
@@ -311,15 +529,15 @@ jobs:
           esac
 
   bench:
-    if: github.event_name == 'workflow_dispatch' && inputs.bench
+    if: github.event_name != 'push' && inputs.bench
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
-        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot || inputs.scenes || inputs.captures != '' }}
         run: |
-          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz"
+          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot, fuzz, scenes and captures"
           exit 1
 
       - uses: actions/checkout@v4
@@ -369,12 +587,23 @@ jobs:
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           for asset in $CORPORA; do
+            # benchmark.colour is generated; its LFS input is the three conformance.icc profiles it copies.
+            if [ "$asset" = benchmark.colour ]; then asset=conformance.icc; fi
             include="$(python3 tools/lfs-include.py --asset "$asset")"
             if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           done
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      # benchmark.resample and benchmark.colour are generated, never committed: their committed source.json files pin
+      # every file the generator writes, which run.py checks. The colour corpus copies three conformance.icc profiles,
+      # which the LFS step pulls.
+      - name: Generate the benchmark corpora
+        if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || contains(steps.plan.outputs.corpora, 'benchmark.colour')
+        timeout-minutes: 10
+        run: |
+          python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification
 
       - uses: ./.github/actions/setup-dotnet
 
@@ -414,7 +643,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   fuzz:
-    if: github.event_name == 'workflow_dispatch' && inputs.fuzz != ''
+    if: github.event_name != 'push' && inputs.fuzz != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     # The values reach the shell only through the environment, never as interpolated script text.
@@ -425,10 +654,10 @@ jobs:
       # A campaign holds its runner for its whole length, so it runs nothing else.
       - name: Inputs
         env:
-          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot }}
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot || inputs.scenes || inputs.captures != '' }}
         run: |
           if [ "$COMBINED" = true ]; then
-            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench and aot"
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench, aot, scenes and captures"
             exit 1
           fi
           if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
@@ -510,9 +739,24 @@ jobs:
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include=""
+          if [ "$FUZZ" = avif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.avif-decode)"; fi
+          if [ "$FUZZ" = heic-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.heic)"; fi
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
+          if [ "$FUZZ" = dds-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.dds)"; fi
+          if [ "$FUZZ" = vorbis-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"; fi
+          if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi
+          if [ "$FUZZ" = bmp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.bmp)"; fi
+          if [ "$FUZZ" = ico-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.ico)"; fi
+          if [ "$FUZZ" = tga-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tga)"; fi
+          if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
+          if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
+          if [ "$FUZZ" = icc-profile ]; then include="tests/assets/verification/conformance/icc/cases/profiles/**,tests/assets/verification/conformance/icc/cases/malformed/**"; fi
+          if [ "$FUZZ" = font-sfnt ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff1/**"; fi
+          if [ "$FUZZ" = font-woff2 ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff2/**"; fi
+          if [ "$FUZZ" = font-charstrings ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**"; fi
+          if [ "$FUZZ" = text-shaping ]; then include="tests/assets/verification/conformance/shaping/cases/aots/**,tests/assets/verification/conformance/shaping/cases/in-house/**,tests/assets/verification/conformance/shaping/cases/text-rendering-tests/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -529,9 +773,36 @@ jobs:
       - name: Campaign
         run: |
           seeds=()
+          if [ "$FUZZ" = avif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/avif-decode/cases --seeds tests/assets/verification/fuzz/avif-decode/seeds); fi
+          if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi
+          if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi
+          if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
+          if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi
+          if [ "$FUZZ" = jxl-jbrd ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-jbrd/seeds); fi
           if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi
+          if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi
+          if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi
+          if [ "$FUZZ" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds); fi
+          if [ "$FUZZ" = wav-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/wav-decode/seeds); fi
+          if [ "$FUZZ" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds); fi
+          if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi
+          if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi
+          if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi
+          if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi
+          if [ "$FUZZ" = bmp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/bmp/cases --seeds tests/assets/verification/fuzz/bmp-decode/seeds); fi
+          if [ "$FUZZ" = ico-decode ]; then seeds=(--seeds tests/assets/verification/conformance/ico/cases --seeds tests/assets/verification/fuzz/ico-decode/seeds); fi
+          if [ "$FUZZ" = tga-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tga/cases --seeds tests/assets/verification/fuzz/tga-decode/seeds); fi
+          if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
+          if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
+          if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles --seeds tests/assets/verification/conformance/icc/cases/malformed --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi
+          if [ "$FUZZ" = font-sfnt ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff1 --seeds tests/assets/verification/fuzz/font-sfnt/seeds); fi
+          if [ "$FUZZ" = font-woff2 ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff2 --seeds tests/assets/verification/fuzz/font-woff2/seeds); fi
+          if [ "$FUZZ" = font-charstrings ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/fuzz/font-charstrings/seeds); fi
+          if [ "$FUZZ" = text-shaping ]; then seeds=(--seeds tests/assets/verification/conformance/shaping/cases/aots --seeds tests/assets/verification/conformance/shaping/cases/in-house --seeds tests/assets/verification/conformance/shaping/cases/text-rendering-tests --seeds tests/assets/verification/fuzz/text-shaping/seeds); fi
+          if [ "$FUZZ" = text-paragraph ]; then seeds=(--seeds tests/assets/verification/fuzz/text-paragraph/seeds); fi
+          if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -567,7 +838,7 @@ jobs:
 
   # The other legs of the NativeAOT check app; the linux-x64 leg runs in the portable job of the same dispatch.
   aot:
-    if: github.event_name == 'workflow_dispatch' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
+    if: github.event_name != 'push' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -601,7 +872,16 @@ jobs:
       - name: Tool check
         if: matrix.rid == 'linux-arm64'
         shell: bash
-        run: tools/ci-tool-check.sh clang
+        run: tools/ci-tool-check.sh clang git-lfs
+
+      # The Vorbis corpus is the only LFS asset the framework tests read. Python on Windows ends its line with CRLF.
+      - name: LFS objects
+        shell: bash
+        run: |
+          git lfs install --local --skip-smudge
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis | tr -d '\r')"
+          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          git lfs pull --include "$include"
 
       - name: Publish the AOT test app
         id: publish
@@ -614,7 +894,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 105
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 226
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -630,7 +910,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 105
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 226
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.
@@ -643,15 +923,13 @@ jobs:
 
       - name: Framework tests (${{ matrix.rid }})
         if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: bash
-        run: |
-          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 4227 \
-            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}" \
-            --report-trx --report-trx-filename core-tests-aot.trx \
-            --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal" || status=$?
-          grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
-          exit "${status:-0}"
+        run: >-
+          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --minimum-expected-tests 5821
+          --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"
+          --report-trx --report-trx-filename core-tests-aot.trx
+          --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
       # rebuild never fails the job.
@@ -714,11 +992,318 @@ jobs:
         shell: bash
         run: dotnet build-server shutdown || true
 
+  scenes:
+    if: github.event_name == 'push' || (github.event_name != 'push' && inputs.scenes)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # Frame times taken while other jobs share the run are not comparable, and the dispatch script reads the whole
+      # run's result, so a scenes dispatch runs nothing else. A push runs the scenes in their own job beside the
+      # others, and their budget verdict is reported only.
+      - name: Refuse combined inputs
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.fuzz != '' || inputs.aot || inputs.captures != '' }}
+        shell: bash
+        run: |
+          echo "::error::scenes runs alone: unset windows, macos, corpus, references, bench, fuzz, aot and captures"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The value reaches the shell only through the environment, never as interpolated script text.
+      - name: Validate the scenes arguments
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        shell: bash
+        run: |
+          pattern='^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?$'
+          [[ "$SCENES_ARGS" =~ $pattern ]] || { echo "::error::scenes_args must be scene ids and an optional --frames N"; exit 1; }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Unquoted on purpose: the validated value splits into the script's arguments.
+      - name: Fixed scenes
+        shell: bash
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        run: tools/scenes.sh $SCENES_ARGS --out "$RUNNER_TEMP/scenes"
+
+      # Exit 1 is the verdict "over a ceiling": a push reports it, a dispatch fails on it. Any other failure
+      # (a refusal, a missing tool) fails the job on both.
+      - name: Scene budgets
+        if: ${{ inputs.scenes_args == '' }}
+        shell: bash
+        run: |
+          code=0
+          python tools/scenes/budget.py check "$RUNNER_TEMP/scenes/scenes.json" || code=$?
+          if [ "$code" -eq 1 ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            echo "::warning::scene budgets: a median is over its ceiling (reported only on a push)"
+            exit 0
+          fi
+          exit "$code"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenes-report
+          path: ${{ runner.temp }}/scenes
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Scenes summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          mode=()
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then mode=(--report-only); fi
+          python tools/scenes/summary.py "$RUNNER_TEMP/scenes/scenes.json" "${mode[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
+  captures:
+    if: github.event_name != 'push' && inputs.captures != ''
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # The Windows, macOS and NativeAOT suites may run beside the captures; every other dispatch runs alone.
+      - name: Refuse combined inputs
+        if: ${{ inputs.references != '' || inputs.corpus || inputs.bench || inputs.fuzz != '' || inputs.scenes }}
+        shell: bash
+        run: |
+          echo "::error::captures runs only beside windows, macos and aot: unset references, corpus, bench, fuzz and scenes"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The values reach the shell only through the environment, never as interpolated script text. A rejected value
+      # is printed through printf %q, because one holding a newline would otherwise start a second workflow command.
+      - name: Validate the capture inputs
+        env:
+          CAPTURES: ${{ inputs.captures }}
+          CAPTURES_ARGS: ${{ inputs.captures_args }}
+          LC_ALL: C
+        shell: bash
+        run: |
+          reject() { printf '::error::%s: rejected %s\n' "$1" "$(printf '%q' "$2")"; exit 1; }
+          if [ "$CAPTURES" = --showcase ]; then
+            if [ -n "$CAPTURES_ARGS" ]; then echo "::error::captures: --showcase takes no captures_args"; exit 1; fi
+            exit 0
+          fi
+          printable='^[ -~]+$'
+          rest="$CAPTURES,"
+          while [ -n "$rest" ]; do
+            part=${rest%%,*}
+            rest=${rest#*,}
+            part=${part#"${part%%[! ]*}"}
+            part=${part%"${part##*[! ]}"}
+            if [ -z "$part" ] || [[ "$part" == -* ]] || ! [[ "$part" =~ $printable ]]; then reject captures "$part"; fi
+          done
+          IFS=' ' read -r -d '' -a tokens < <(printf '%s' "$CAPTURES_ARGS") || true
+          seen=' '
+          i=0
+          while [ "$i" -lt "${#tokens[@]}" ]; do
+            option=${tokens[i]}
+            case "$option" in
+              --preset) pattern='^(default|flat)(,(default|flat))*$' ;;
+              --density) pattern='^(compact|comfortable|spacious)(,(compact|comfortable|spacious))*$' ;;
+              --state) pattern='^[A-Za-z0-9][A-Za-z0-9_.-]*(,[A-Za-z0-9][A-Za-z0-9_.-]*)*$' ;;
+              --size) pattern='^[0-9]{1,4}x[0-9]{1,4}$' ;;
+              *) reject captures_args "$option" ;;
+            esac
+            if [[ "$seen" == *" $option "* ]] || [ $((i + 1)) -ge "${#tokens[@]}" ]; then reject captures_args "$option"; fi
+            seen="$seen$option "
+            value=${tokens[i + 1]}
+            [[ "$value" =~ $pattern ]] || reject captures_args "$value"
+            i=$((i + 2))
+          done
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # CAPTURES_ARGS is unquoted on purpose: the validated value splits into options. The pages stay one argument, the
+      # comma-separated list the harness splits; it drops a part that matches no page without a word, so each part is
+      # checked against the manifest here. The manifest is CRLF, its columns are read by position, and its index column
+      # is zero-padded (017), so an index is compared as a number.
+      - name: Captures
+        env:
+          CAPTURES: ${{ inputs.captures }}
+          CAPTURES_ARGS: ${{ inputs.captures_args }}
+          LC_ALL: C
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/captures"
+          rc=0
+          if [ "$CAPTURES" = --showcase ]; then
+            tools/capture.sh --showcase --out "$out" || rc=$?
+          else
+            tools/capture.sh --mode dark,light $CAPTURES_ARGS --out "$out" "$CAPTURES" || rc=$?
+          fi
+          mkdir -p "$out"
+          for log in capture-build.log capture-run.log; do
+            if [ -f ".superpowers/run/$log" ]; then cp ".superpowers/run/$log" "$out/"; fi
+          done
+          split_row() {
+            local rest=$1 n=1
+            fields=()
+            while :; do
+              fields[n]=${rest%%$'\t'*}
+              case "$rest" in *$'\t'*) rest=${rest#*$'\t'}; n=$((n + 1)) ;; *) break ;; esac
+            done
+          }
+          rows=(); error_files=(); error_rows=(); indexes=(); labels=()
+          if [ -f "$out/manifest.tsv" ]; then
+            while IFS= read -r row || [ -n "$row" ]; do
+              [ -n "$row" ] || continue
+              split_row "$row"
+              if [ "$CAPTURES" = --showcase ]; then file=${fields[3]-}; else file=${fields[6]-}; fi
+              case "$file" in ERROR:*) error_files+=("$file"); error_rows+=("${row//$'\t'/ }"); continue ;; esac
+              if [ "$CAPTURES" = --showcase ]; then
+                rows+=("- ${fields[1]-}/${fields[2]-}")
+              else
+                rows+=("- ${fields[1]-}/${fields[2]-}/${fields[3]-} #${fields[4]-} ${fields[5]-}")
+                indexes+=("${fields[4]-}")
+                labels+=("${fields[5]-}")
+              fi
+            done < <(tr -d '\r' <"$out/manifest.tsv")
+            {
+              echo "## Captures"
+              for line in "${rows[@]}"; do echo "$line"; done
+              for file in "${error_files[@]}"; do echo "- $file"; done
+            } >>"$GITHUB_STEP_SUMMARY"
+          fi
+          failed=0
+          if [ "$rc" -ne 0 ]; then echo "::error::capture.sh exited $rc"; failed=1; fi
+          for row in "${error_rows[@]}"; do echo "::error::capture error: $row"; failed=1; done
+          if [ "$CAPTURES" != --showcase ]; then
+            rest="$CAPTURES,"
+            while [ -n "$rest" ]; do
+              part=${rest%%,*}
+              rest=${rest#*,}
+              part=${part#"${part%%[! ]*}"}
+              part=${part%"${part##*[! ]}"}
+              wanted=${part,,}
+              found=0
+              for n in "${!labels[@]}"; do
+                label=${labels[n],,}
+                if [[ "$part" =~ ^[0-9]+$ ]]; then
+                  if [[ "${indexes[n]}" =~ ^[0-9]+$ ]] && [ "$((10#${indexes[n]}))" -eq "$((10#$part))" ]; then found=1; fi
+                elif [ "$label" = "$wanted" ] || [[ "$label" == "$wanted ["* ]]; then
+                  found=1
+                fi
+              done
+              if [ "$found" -eq 0 ]; then echo "::error::no capture for page $part"; failed=1; fi
+            done
+          fi
+          exit "$failed"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: ${{ runner.temp }}/captures
+          retention-days: 30
+          if-no-files-found: warn
+          overwrite: true
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
+  webview-pixels:
+    if: github.event_name != 'push' && inputs.webview
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # The Windows, macOS and NativeAOT suites and the captures may run beside it; every other dispatch runs alone.
+      - name: Refuse combined inputs
+        if: ${{ inputs.references != '' || inputs.corpus || inputs.bench || inputs.fuzz != '' || inputs.scenes }}
+        shell: bash
+        run: |
+          echo "::error::webview runs only beside windows, macos, aot and captures: unset references, corpus, bench, fuzz and scenes"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # reference.mjs speaks the DevTools protocol through Node's built-in WebSocket (Node 22 and later).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publish the viewer
+        id: viewer
+        shell: bash
+        run: dotnet publish samples/Darkraise.WebViewer/Darkraise.WebViewer.csproj -c Release -r win-x64 -o "$RUNNER_TEMP/webviewer"
+
+      # The box font for the user, so DirectWrite draws the family the viewer's --font-override lays out with.
+      - name: Install the box font
+        shell: pwsh
+        run: |
+          $fonts = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+          New-Item -ItemType Directory -Force -Path $fonts | Out-Null
+          Copy-Item tests/assets/verification/webview/WebBox.ttf $fonts
+          New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts' -Name 'WebBox (TrueType)' -Value (Join-Path $fonts 'WebBox.ttf') -PropertyType String -Force | Out-Null
+
+      # Chrome's captures and regions of the compared pages; the committed .boxes.json files are neither written nor
+      # checked (the runner's Chrome may be another version).
+      - name: Chrome captures
+        id: chrome
+        shell: bash
+        run: |
+          pages=()
+          while read -r page; do pages+=(--page "$page"); done < <(python tools/webview/pixel_compare.py pages)
+          node tools/webview/reference.mjs --chrome "C:/Program Files/Google/Chrome/Application/chrome.exe" \
+            --screenshots "$RUNNER_TEMP/webview/chrome" --no-references "${pages[@]}"
+
+      - name: WebView pixel comparison
+        if: ${{ !cancelled() && steps.viewer.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        shell: bash
+        run: |
+          python tools/webview/pixel_compare.py run --viewer "$RUNNER_TEMP/webviewer/darkraise-webview.exe" \
+            --chrome "$RUNNER_TEMP/webview/chrome" --out "$RUNNER_TEMP/webview"
+
+      # D17: the system-font captures are looked at by eye (gate 18), not compared.
+      - name: WebView real-font captures
+        if: ${{ !cancelled() && steps.viewer.outcome == 'success' }}
+        shell: bash
+        run: |
+          python tools/webview/pixel_compare.py run --viewer "$RUNNER_TEMP/webviewer/darkraise-webview.exe" \
+            --chrome "$RUNNER_TEMP/webview/chrome" --out "$RUNNER_TEMP/webview" --real-fonts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webview-pixels
+          path: ${{ runner.temp }}/webview
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')
+    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))
     uses: ./.github/workflows/portable-tests.yml
     with:
-      macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
-      corpus: ${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}
+      macos: ${{ github.event_name != 'push' && inputs.macos }}
+      corpus: ${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}
+      only: ${{ github.event_name != 'push' && inputs.sweep && inputs.corpus && 'corpus' || github.event_name != 'push' && inputs.sweep && inputs.aot && 'aot' || '' }}
       database: true
-      remote: ${{ startsWith(github.ref_name, 'feat/remote') }}

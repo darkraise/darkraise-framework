@@ -23,6 +23,7 @@
     <Project Path="src/Darkraise.Logging.Serilog/Darkraise.Logging.Serilog.csproj" />
     <Project Path="src/Darkraise.Win32UI/Darkraise.Win32UI.csproj" />
     <Project Path="src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj" />
+    <Project Path="src/Darkraise.Testing.CodeFixes/Darkraise.Testing.CodeFixes.csproj" />
     <Project Path="src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" />
     <Project Path="src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
     <Project Path="src/Darkraise.Testing/Darkraise.Testing.csproj" />
@@ -31,17 +32,22 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" />
+    <Project Path="tests/Darkraise.Testing.CodeFixes.Tests/Darkraise.Testing.CodeFixes.Tests.csproj" />
     <Project Path="tests/Darkraise.Testing.Fixture/Darkraise.Testing.Fixture.csproj" />
     <Project Path="tests/Darkraise.Testing.Platform.AcceptanceHost/Darkraise.Testing.Platform.AcceptanceHost.csproj" />
     <Project Path="tests/Darkraise.Testing.Platform.Fixture/Darkraise.Testing.Platform.Fixture.csproj" />
+    <Project Path="tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj" />
     <Project Path="tests/Darkraise.Tests/Darkraise.Tests.csproj" />
     <Project Path="tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj" />
+    <Project Path="tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj" />
     <Project Path="tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <Project Path="tests/Darkraise.AotTests/Darkraise.AotTests.csproj" />
+    <Project Path="tests/Darkraise.Assets.Sweep/Darkraise.Assets.Sweep.csproj" />
     <Project Path="tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj" />
     <Project Path="tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Benchmarks/Darkraise.Imaging.Benchmarks.csproj" />
     <Project Path="tests/Darkraise.Imaging.Benchmarks.Runner/Darkraise.Imaging.Benchmarks.Runner.csproj" />
+    <Project Path="tests/Darkraise.Imaging.MemoryProbe/Darkraise.Imaging.MemoryProbe.csproj" />
     <Project Path="tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <Project Path="tests/Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
     <Project Path="tests/Darkraise.Remote.Testing/Darkraise.Remote.Testing.csproj" />
@@ -53,6 +59,7 @@
     <Project Path="samples/Darkraise.AutomationHelper/Darkraise.AutomationHelper.csproj" />
     <Project Path="samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj" />
     <Project Path="samples/Darkraise.ThemeDemo/Darkraise.ThemeDemo.csproj" />
+    <Project Path="samples/Darkraise.WebViewer/Darkraise.WebViewer.csproj" />
     <Project Path="samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj" />
     <Project Path="samples/Darkraise.Win32UIDramlDemo/Darkraise.Win32UIDramlDemo.csproj" />
     <Project Path="samples/Darkraise.Win32UIDramlShowcase/Darkraise.Win32UIDramlShowcase.csproj" />

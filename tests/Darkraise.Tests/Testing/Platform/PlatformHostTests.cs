@@ -167,6 +167,8 @@ public sealed class PlatformHostTests : IDisposable
             string[] args in new[]
             {
                 new[] { "--filter", text },
+                ["--id", all[0], "--explicit", "--fail-fast"],
+                ["--id", all[0], "--id", all[1], "--exclude", all[1]],
                 ["--not-trait", "Kind=pass"],
                 ["--trait", "Kind=pass", "--trait", "Kind=fail", "--not-trait", "Kind=fail"],
                 ["--filter", text, "--filter", "Kind10After"],

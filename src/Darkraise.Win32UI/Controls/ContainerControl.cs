@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -9,6 +10,58 @@ public partial class ContainerControl : Control
 {
     private readonly List<Control> _children = [];
     public IReadOnlyList<Control> Children => _children;
+
+    // The public IReadOnlyList enumerator boxes once per container per pass. Keep List's
+    // mutation checks in the renderer without exposing the mutable list.
+    internal readonly struct PaintChildren(List<Control> children)
+    {
+        public List<Control>.Enumerator GetEnumerator() => children.GetEnumerator();
+    }
+
+    internal PaintChildren ChildrenForPaint => new(_children);
+
+    // Visibility and tree membership change less often than paint. Count descendants once,
+    // including zero-size nodes (the diagnostic counts them). An overlay still needs the
+    // live size and scope checks before it can prevent hoisting.
+    internal readonly record struct VisualChildSummary(int Descendants, bool HasOverlay, bool HasTopChild);
+
+    private VisualChildSummary? _paintSummary;
+
+    internal VisualChildSummary ChildPaintSummary
+    {
+        get
+        {
+            if (_paintSummary is { } cached)
+                return cached;
+            int count = 0;
+            bool overlay = false,
+                top = false;
+            foreach (var child in _children)
+            {
+                if (!child.IsVisualNode || !child.Visible)
+                    continue;
+                count++;
+                overlay |= child.IsTopmostOverlay;
+                top |= child.PaintOnTop;
+                if (child is ContainerControl nested)
+                {
+                    var summary = nested.ChildPaintSummary;
+                    count += summary.Descendants;
+                    overlay |= summary.HasOverlay;
+                }
+            }
+            var result = new VisualChildSummary(count, overlay, top);
+            _paintSummary = result;
+            return result;
+        }
+    }
+
+    internal void InvalidatePaintSummary()
+    {
+        // A cached parent always populated every visible visual child's summary.
+        for (ContainerControl? node = this; node?._paintSummary is not null; node = node.Parent as ContainerControl)
+            node._paintSummary = null;
+    }
 
     private Overflow? _overflowOverride;
 
@@ -55,6 +108,18 @@ public partial class ContainerControl : Control
     {
         index = Math.Clamp(index, 0, _children.Count);
         _children.Insert(index, child);
+        InvalidatePaintSummary();
+        Attach(child);
+
+        using (FrameTimer.EnterLayout(this))
+            PerformLayout();
+        PendingHostLayout.Clear(this);
+        RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
+    }
+
+    private void Attach(Control child)
+    {
         child.Parent = this; // Parent's setter bumps the host-surface generation
 
         if (child.IsVisualNode || IsVisualNode || OwnerWindow is not null)
@@ -88,16 +153,59 @@ public partial class ContainerControl : Control
                 }
             }
         }
-
-        PerformLayout();
-        RequestHostLayoutIfNeeded();
-        InvalidateHostWhole();
     }
 
     public void Remove(Control child)
     {
+        RemoveAndDispose(child);
+
+        using (FrameTimer.EnterLayout(this))
+            PerformLayout();
+        PendingHostLayout.Clear(this);
+        RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
+    }
+
+    /// <summary>
+    /// Makes the children exactly <paramref name="children"/>, in that order, with one layout however many
+    /// change. A child that is not in the sequence is removed and disposed as <see cref="Remove"/> does, one
+    /// that is in both stays attached as it is, and a new one is attached as <see cref="Insert"/> does.
+    /// </summary>
+    /// <param name="children">The new children: no null and no control twice.</param>
+    /// <exception cref="ArgumentException">A child is null or named twice; nothing has changed.</exception>
+    public void ReplaceChildren(IEnumerable<Control> children)
+    {
+        ArgumentNullException.ThrowIfNull(children);
+        Control[] next = [.. children];
+        var wanted = new HashSet<Control>(ReferenceEqualityComparer.Instance);
+        foreach (var child in next)
+            if (child is null || !wanted.Add(child))
+                throw new ArgumentException("The new children must hold no null and no control twice.", nameof(children));
+
+        var held = new HashSet<Control>(_children, ReferenceEqualityComparer.Instance);
+        foreach (var child in held)
+            if (!wanted.Contains(child))
+                RemoveAndDispose(child);
+
+        _children.Clear();
+        _children.AddRange(next);
+        foreach (var child in next)
+            if (!held.Contains(child))
+                Attach(child);
+
+        InvalidatePaintSummary();
+        using (FrameTimer.EnterLayout(this))
+            PerformLayout();
+        PendingHostLayout.Clear(this);
+        RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
+    }
+
+    private void RemoveAndDispose(Control child)
+    {
         ReleaseFocusWithin(child);
         _children.Remove(child);
+        InvalidatePaintSummary();
 
         // Let the layout drop any per-child state (e.g. DockLayout's position map) so it
         // doesn't pin the removed control after disposal.
@@ -106,10 +214,6 @@ public partial class ContainerControl : Control
         // Dispose the child tree — releases cached COM resources (Icon paths, bindings,
         // native child HWNDs), unregisters from FrameScheduler, cleans up event handlers.
         DisposeTree(child);
-
-        PerformLayout();
-        RequestHostLayoutIfNeeded();
-        InvalidateHostWhole();
     }
 
     /// <summary>
@@ -241,6 +345,7 @@ public partial class ContainerControl : Control
     {
         ReleaseFocusWithin(child);
         _children.Remove(child);
+        InvalidatePaintSummary();
         child.IsVisualNode = false;
         PropagateDetach(child);
         child.Parent = null;
@@ -259,7 +364,8 @@ public partial class ContainerControl : Control
         {
             if (ReferenceEquals(control, subtree))
             {
-                router!.SetFocus(null);
+                router!.FocusMayBeLost();
+                router.SetFocus(null);
                 return;
             }
         }
@@ -296,6 +402,7 @@ public partial class ContainerControl : Control
     {
         var children = _children.ToArray();
         _children.Clear();
+        InvalidatePaintSummary();
         foreach (var child in children)
             DisposeTree(child);
     }
@@ -375,26 +482,36 @@ public partial class ContainerControl : Control
 
     public virtual void PerformLayout()
     {
-        Rectangle bounds;
-
-        if (IsVisualNode)
+        using var layoutScope = FrameTimer.EnterLayout(this);
+        try
         {
-            // Visual-node mode: use stored geometry
-            if (Width <= 0 || Height <= 0)
-                return;
-            bounds = new Rectangle(0, 0, Width, Height);
-        }
-        else
-        {
-            if (Handle == IntPtr.Zero)
-                return;
-            NativeMethods.GetClientRect(Handle, out var rect);
-            // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
-            float scale = ClientScale;
-            bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
-        }
+            Rectangle bounds;
 
-        ArrangeWithin(bounds);
+            if (IsVisualNode)
+            {
+                // Visual-node mode: use stored geometry
+                if (Width <= 0 || Height <= 0)
+                    return;
+                bounds = new Rectangle(0, 0, Width, Height);
+            }
+            else
+            {
+                if (Handle == IntPtr.Zero)
+                    return;
+                NativeMethods.GetClientRect(Handle, out var rect);
+                // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
+                float scale = ClientScale;
+                bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
+            }
+
+            ArrangeWithin(bounds);
+        }
+        finally
+        {
+            // A pass of a recorded host absorbs its pending request. Clear returns at once for a visual node,
+            // which is every nested container of a pass.
+            PendingHostLayout.Clear(this);
+        }
     }
 
     /// <summary>The layout pass of <see cref="PerformLayout"/> once its bounds are known, for a host that knows its
@@ -417,8 +534,12 @@ public partial class ContainerControl : Control
         }
         else
         {
+            // A hidden child keeps its last bounds: showing it requests the layout that places it.
             foreach (var child in _children)
-                ArrangeFill(child, bounds);
+            {
+                if (child.Visible)
+                    ArrangeFill(child, bounds);
+            }
         }
     }
 

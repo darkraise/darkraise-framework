@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 DEFAULT_ASSETS = os.path.join(ROOT, "tests", "assets", "verification")
 HARNESS_TOOLS = ["clang", "pkg:zlib=zlib1g-dev", "python3", "git-lfs", "taskset=util-linux"]
-COMPARE_MODES = ("exact",)
+COMPARE_MODES = ("exact", "self")
 KEPT_STDERR = 20
 ROW_KEYS = ("id", "corpus", "native", "operation", "compare", "options", "bar", "gated")
 BUILD_TIMEOUT = 600
@@ -69,11 +69,13 @@ def parse(argv):
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--assets-root", default=DEFAULT_ASSETS)
     parser.add_argument("--tools", action="store_true")
+    parser.add_argument("--list", action="store_true")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--servers")
     args = parser.parse_args(argv)
-    args.command = "tools" if args.tools else "plan" if args.plan else "preflight" if args.preflight else "run"
+    args.command = ("tools" if args.tools else "list" if args.list else "plan" if args.plan
+                    else "preflight" if args.preflight else "run")
     if args.command == "run":
         if not args.managed or not args.out:
             raise BadArguments("--managed and --out are required")
@@ -637,7 +639,7 @@ def checksum_problem(row, side, checksum):
     results = row["results"]
     own = results[side][0]["checksum"]
     if checksum != own:
-        return f"{side} checksums differ between rounds: {own}, {checksum}"
+        return f"{side} checksums differ between rounds 1 and {len(results[side])}: {own}, {checksum}"
     if row["spec"]["compare"] != "exact" or not results["managed"] or not results["native"]:
         return None
     managed, native = results["managed"][0]["checksum"], results["native"][0]["checksum"]
@@ -709,6 +711,9 @@ def check_encodes(table, rows):
         if not is_encode(spec) or row["error"] is not None or spec["corpus"] not in decoded:
             continue
         if table["natives"][spec["native"]].get("lossy", False):
+            continue
+        # Such a row checksums its encoded bytes on both sides, which no decode row's pixels can equal.
+        if spec["options"].get("checksum") == "bytes":
             continue
         checksum = row["results"]["managed"][0]["checksum"]
         if checksum != decoded[spec["corpus"]]:
@@ -1082,6 +1087,13 @@ def main(argv: list[str]) -> int:
     if args.command == "tools":
         try:
             print(tools_line(load_table(args.table)))
+        except (OSError, ValueError) as e:
+            print(f"cannot read the table: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "list":
+        try:
+            print("\n".join(row["id"] for row in load_table(args.table)["rows"]))
         except (OSError, ValueError) as e:
             print(f"cannot read the table: {e}", file=sys.stderr)
             return 1

@@ -14,6 +14,8 @@ dotnet add package Darkraise.Win32UI
   toasts, charts, calendars, color picker, and a full syntax-highlighting code editor with completion, diagnostics,
   folding, multi-caret and find/replace.
 - **The image engine's Windows backends** — WIC codecs for JPEG, TIFF and GIF and DirectWrite text for the engine in `Darkraise`, enabled with `EngineOptions.UseWindowsImaging()`.
+- **Asset controls** — a virtualised thumbnail grid, an image inspector, a 3D model view drawn with Direct3D 11 and its
+  inspector tree, and an audio waveform with playback, over the asset catalogue, thumbnails and readers in `Darkraise`.
 - **Fluent builder API** — compose views in C# through the static `View` factory, or write them in `.draml` markup and
   let [`Darkraise.Win32UI.Generators`](https://www.nuget.org/packages/Darkraise.Win32UI.Generators) compile them.
 - **Convention-based MVVM** — `FooViewModel` resolves to `FooView`; screens get lifecycle hooks, DI resolution, logging
@@ -91,6 +93,111 @@ public class ShellView : ViewBase<ShellViewModel>
 
 `Run()` builds the DI container, scans the configured assemblies for view models, resolves the `[RootViewModel]` and its
 view, then pumps the message loop until shutdown.
+
+## Asset controls
+
+```csharp
+var services = new ServiceContainer();
+services.AddAssets(options =>
+{
+    options.SvgRasterizer = Direct2DSvgRasterizer.TryCreate();
+    options.AudioDecoders = AudioDecoderRegistry.CreateDefault().WithWindowsAudio();
+});
+ThumbnailService thumbnails = services.GetRequiredService<ThumbnailService>();
+
+ThumbnailGrid grid = View.ThumbnailGrid()
+    .ItemCount(entries.Count)
+    .ItemLabel(index => Path.GetFileName(entries[index].Path))
+    .ThumbnailLoader(
+        (index, size, cancellationToken) => thumbnails.GetThumbnailAsync(entries[index], size, cancellationToken)
+    )
+    .Build();
+```
+
+These controls show what `Darkraise.Assets` catalogues (`entries` above is an `AssetCatalog` query); each has a builder
+on `View`.
+
+- **`ThumbnailGrid`** is a virtualised grid (or list, `ThumbnailGridView.List`) over any number of items: the host gives
+  the count, a label, a detail line and a glyph per index, and a loader. Only the cells near the viewport ask for their
+  thumbnails, at `ThumbnailSize` (32 to 512), and a cell that scrolls away cancels its request. It selects one item or
+  many, raises `ItemActivated` on a double click or Enter, and takes a context menu per item.
+- **`ImageInspector`** shows one premultiplied BGRA8 image fitted or zoomed up to 6400%, panned by a drag or the arrows,
+  over a checkerboard or a solid backdrop, with a pixel grid at a high zoom, one channel at a time, a readout of the
+  pixel under the pointer and, for a sprite sheet, its `Regions`. An animated image plays and steps frame by frame.
+- **`ModelView`** shows a model under a turntable camera (drag to orbit, Shift or the middle button to pan, the wheel to
+  zoom, a double click to frame it), prepared and drawn off the UI thread, at a lower resolution while the camera
+  moves. It draws shaded, as a wireframe or both, with a floor grid, an axes gizmo and the skeleton, and plays the
+  model's clips. `ModelRenderers.CreateDefault()` gives it `Direct3DRenderer`, which draws with Direct3D 11 into an
+  offscreen target, or the software renderer where no hardware device can be created.
+- **`ModelInspector`** is a tree of what a model holds: counts, nodes, meshes, materials with their texture slots,
+  clips and the load report; activating a loaded texture raises `TextureActivated`.
+- **`WaveformView`** shows an audio file's `WaveformPeaks`, a lane per channel, with a playhead and a caption. Given an
+  `AudioPlayer`, which plays an `AudioStream` through WASAPI, it follows the player and seeks it.
+
+`Direct2DSvgRasterizer` draws SVG through Direct2D (Windows 10 version 1703 and later), which knows a subset of SVG; its
+`TryCreate` returns null where Direct2D has none. `WithWindowsAudio()` adds MP3 through Media Foundation to an
+`AudioDecoderRegistry`, and `AddWindowsAudio()` registers that registry.
+
+## Web pages
+
+```csharp
+WebView web = View.WebView().Source(path).AutoReload().OnNavigationRequested((_, e) => links.Add(e.Location)).Build();
+web.Loaded += (_, _) =>
+{
+    foreach (PageReportItem item in web.Report.Items)
+        issues.Add($"{item.Kind}: {item.Message}");
+};
+```
+
+**`WebView`** shows a local HTML page through the portable renderer of `Darkraise` (`Darkraise.Css`, `Darkraise.Layout`,
+`Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of CSS with flexbox, grid
+and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the drawn form controls and
+zoom. It runs no script yet.
+
+- It reads local files and `data:` URIs only, never the network, a UNC share or a device. What it blocked, missed or does
+  not support is in `Report`; nothing fails silently.
+- A link that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location` before opening
+  it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- `AutoReload` loads the page again 200 ms after its file, or a local style sheet or image it read, changes, with the
+  scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
+- `Source`, `LoadHtml` and the other members belong to the UI thread.
+
+`samples/Darkraise.WebViewer` is a viewer around it (`darkraise-webview PAGE.html`).
+
+## Frame timings
+
+```csharp
+var frames = new List<FrameTimings>();
+window.FrameTimed += frames.Add;
+
+if (frames.Count > 0)
+{
+    FrameTimings last = frames[^1];
+    Console.WriteLine($"layout {last.Layout.TotalMilliseconds} ms, paint {last.Paint.TotalMilliseconds} ms");
+    Console.WriteLine($"present {last.Present.TotalMilliseconds} ms");
+}
+```
+
+`Window.FrameTimed` reports one `FrameTimings` (namespace `Darkraise.Win32UI.Diagnostics`) for each frame the window
+paints. `Layout` is the time spent in the outermost layout passes since the previous frame, and `LayoutPasses` how
+many there were; `Record` is zero until the scene pipeline records; `Paint` runs from `BeginDraw` to the start of
+`EndDraw`; `Present` is the `EndDraw` call, which includes Direct2D's flush of the recorded commands. `FrameNumber` counts the
+window's frames from 1, and `IsPartial` says the frame repainted only part of the window.
+
+`Layout` counts a pass that starts at the layout entry points: the window's client-area arrangement, a container's
+`PerformLayout`, adding or removing a child and the host layouts a control requests. An override of `PerformLayout`
+called directly from elsewhere, and work that is not a layout pass, such as repositioning the content of a scroll, are
+not counted. Every figure is CPU wall time on the UI thread.
+
+The counter is on exactly while the event has a subscriber; with none it costs one check per layout pass. The event is
+raised after the paint has ended, so a handler's own time is in no counter, and a handler that invalidates or lays out
+the window causes the next frame. Popup windows report nothing.
+
+`MotionSettings.Override` replaces the system's animation setting for the whole process (`null`, the default, follows
+the system).
+
+To measure the five fixed scenes, run `tools/scenes.sh` on Windows or the `scenes` dispatch of `ci.yml`
+(`tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true`) from anywhere: `tests/Darkraise.Win32UI.Scenes/README.md`.
 
 ## Requirements
 

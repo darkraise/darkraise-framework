@@ -11,7 +11,6 @@
     <Description>Pure Win32/Direct2D desktop UI framework: 90+ themed controls, fluent builder API, MVVM, data binding, NativeAOT compatible, zero third-party dependencies. Includes Windows automation (input, windows, screen capture, OCR, triggers), crash dumps, and the image engine's Windows codecs and DirectWrite text.</Description>
     <PackageTags>win32;direct2d;directwrite;desktop;ui;gui;controls;mvvm;theming;dark-mode;nativeaot;windows;data-grid;code-editor;automation;imaging</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
@@ -27,6 +26,11 @@
     />
   </ItemGroup>
   <ItemGroup>
+    <!-- The Direct3D shaders compiled from the current HLSL (Direct3DShaders.Shipped), so the first start does not compile. -->
+    <EmbeddedResource Include="Rendering\Shaders\*.bin" LogicalName="Darkraise.Win32UI.Rendering.Shaders.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
+    <InternalsVisibleTo Include="Darkminal.App.Tests" />
   </ItemGroup>
 </Project>

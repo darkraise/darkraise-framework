@@ -1,0 +1,48 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "da"  },
+  "s¦cÿÿene": 0,
+  "scenes": [
+   {
+   "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 2,
+            "COLOR_0":-2
+   },
+          "indices": 0
+        }
+      ]
+ }
+  ],
+  "accessors": [
+{
+     "bufferÆView": 0,
+      "componentType": 5123,
+      "count": 3,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "coe":  [
+  
+      ]
+    },
+    {
+      "componentType": 5126  ,  
+  "count": 2,
+      "type": "VEC3"
+    }
+  ],
+  "bufferViews": [
+    {
+ 
+    }
+  ]
+}

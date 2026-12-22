@@ -1,0 +1,30 @@
+**Panel round 2 ruling:** all twelve findings are confirmed. None is refuted, none duplicates another, and no severity changes. Design, risk and verification each need a further round. Everything comes from reading the plan and the code it cites; nothing was built or run.
+
+- **F1 confirmed** — The plan's new order brings back a refusal that today's code avoids. D3 step 1 still runs the Deleted-principal loop (`DeleteBehaviors.cs:147-159`). Today the orphan's cascade has already deleted the line at detection (`DeleteBehaviors.cs:97-100`), before `CheckBeforeSave` (`SaveExecutor.cs:47`). Under D1 the line is still live when the loop runs, so the loop throws for a save that succeeds today. Medium stands.
+
+- **F2 confirmed** — The skip in D2 is per dependent, but the severed list is per relationship. `severed` is `Dictionary<InternalEntry, List<RuntimeForeignKey>>` (`DeleteBehaviors.cs:16`), and a per-relationship `IsSevered(dependent, foreignKey)` already exists (:129). `PrincipalRemoved` loops over every referencing foreign key (:62-71), so skipping on "is the dependent listed at all" makes it immune to its other principals' cascades. That also changes today's non-cascading behaviour, which A6 says must not change. Medium stands.
+
+- **F3 confirmed** — `FollowKey` calls `Connect` (`NavigationFixer.cs:310-334`), which overwrites the dependent's reference through `SetReference` and records the new target in the navigation snapshot (:1250-1254). An undetected `order.Customer = second` is therefore overwritten by the key's principal and never detected. That contradicts README line 650 ("does not look at its navigations … the next change detection applies it"). Medium stands.
+
+- **F4 confirmed** — An explicit `Add` of a waiting Added orphan would be dropped silently. Neither D4 nor A4 names `Add` or `State = Added`. A tracked entity goes straight to `Transition` (`StateManager.cs:132-135`), and `(Add, _) => Added` has no fix-up and no list removal (:816). Step 4's `(Remove, Added) => Detached` (:822) then drops the row with no statement. Medium stands.
+
+- **F5 confirmed** — A cancelled save would delete orphans in the tracker. `SaveCoreAsync` observes the token first at `RentAsync` (`SaveExecutor.cs:76-78`), after step 4 and `Build`. The provider check also sits inside `Build` (`SaveCommandBuilder.cs:333-337`). README line 694 promises "leaving the tracker unchanged", yet decision 2 lists neither cancellation nor a missing provider. Medium stands.
+
+- **F6 confirmed** — The documented recovery after S12 brings back the orphan but not its lines. `State = Unchanged` restores only an Unchanged or Modified entry (`StateManager.cs:191-192`). `Reload` accepts one entry (:1225-1243). `ConnectDependents` skips Deleted dependents (`NavigationFixer.cs:1200-1203`). So the orphan's cascaded lines stay Deleted, and A4 as worded passes while the next save deletes them. Medium stands.
+
+- **F7 confirmed** — Skipping an orphan in `PrepareAddedKeys` can crash it with an undocumented exception. A skipped orphan is never taken out of the identity map. The conflict check treats an Added holder as a free slot (`StateManager.cs:713-714`, :725-726), so the re-add at :748-750 hits `Dictionary.Add` (`IdentityMap.cs:18`) and throws `ArgumentException`. That happens after every Added entry has already left the map (:740). Not skipping gives the opposite wrong refusal. Low stands.
+
+- **F8 confirmed** — A second instance with a waiting Added orphan's key is now refused. While the orphan stays Added and indexed, the `Transition` conflict check (`StateManager.cs:950-958`) refuses that instance. Today the orphan is already detached at detection. The plan documents this nowhere. Low stands.
+
+- **F9 confirmed** — Phase 1's check runs none of the acceptance file's tests. The alternative `data-relationships.acceptance` turns the acceptance assembly on (`tools/test.sh:112`), but it never matches a test's full name: the classes are `Darkraise.Tests.Data.DataRelationshipsAcceptance*` (file lines 17 and 1169). A run with filter text that matches nothing counts as a pass (`no_tests`, :203-205). Low stands.
+
+- **F10 confirmed** — S11 is not a guard when A1 checks the statements sent. Today the detection deletes order 10 and cascades to its lines (`StateManager.cs:790`/:1037 → `PrincipalRemoved`). `State = Unchanged` on the Deleted order does not restore anything (:191-192), so today's save sends two `DELETE`s for the lines and the planned save sends none. Low stands.
+
+- **F11 confirmed** — A3's headline "a refused save changes no entry" claims more than D3 delivers. D3 itself admits the cycle, the column-value and the setter failures happen after step 4, and none of the three has an acceptance line. Low stands.
+
+- **F12 confirmed** — Three README statements that D1 to D4 make false sit outside the sections phase 2 names. Lines 648 and 650 are in the "States" paragraph, and line 694 is the "Cancellation" paragraph. Phase 2 names only §Delete behaviours, §After a refused detection (:945) and §A failed save (:668). Line 648's "clearing a required `Cascade` reference" deletes at once, and `Attach` on an Unchanged entity "changes nothing". Both stop being true under D1 and D4. Low stands.
+
+**Lenses needing a further round:**
+- **Design:** the round 1 rewrite of D2, D3 and D4 introduced new defects (F1 to F3, F7), so the rewritten text has not been shown sound. The reviewer also left unchecked a `UsingEntity<TJoin>` join entity with its own navigation, where the skip collection's revive branch would stop firing.
+- **Risk:** the list of explicit-state paths is still incomplete (F4), and failure paths after step 4 keep turning up (F5, F6). The reviewer did not check what EF Core does in those sequences, or `SaveChain` beyond its handling of deletes.
+- **Verification:** A1's guard labels (F10), A3's headline (F11), phase 1's check (F9) and the README scope (F12) are wrong. The acceptance lines will need a fresh review against whatever design fixes F1 to F8.

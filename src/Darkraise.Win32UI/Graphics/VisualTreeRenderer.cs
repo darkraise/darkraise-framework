@@ -50,17 +50,6 @@ internal static class VisualTreeRenderer
             || node.Y - o.Top >= area.Y + area.Height;
     }
 
-    private static int CountVisualDescendants(Control node)
-    {
-        if (node is not ContainerControl container)
-            return 0;
-        int count = 0;
-        foreach (var child in container.Children)
-            if (child.IsVisualNode && child.Visible)
-                count += 1 + CountVisualDescendants(child);
-        return count;
-    }
-
     /// <summary>
     /// Render the visual tree starting from the root Window.
     /// clientWidth/clientHeight override root dimensions (Window outer size includes chrome).
@@ -129,10 +118,18 @@ internal static class VisualTreeRenderer
             bool isEffect = node is IVisualEffect || node.GetChildRenderTransform() is not null;
             if (!isContainer || (node.CurrentBoxStyle.ClipChildren && !isEffect))
             {
-                CulledNodeCountForTest += 1 + CountVisualDescendants(node);
+                CulledNodeCountForTest += 1 + (node is ContainerControl skipped ? skipped.ChildPaintSummary.Descendants : 0);
                 return;
             }
             CulledNodeCountForTest++;
+            // An unclipped row can have visible overflow. Test its children
+            // in local coordinates before paying for a native transform and
+            // layer stack just to find that none of them can draw.
+            if (!isEffect && node is ContainerControl row && AllChildrenMiss(row, c.Offset(node.X, node.Y), out int missed))
+            {
+                CulledNodeCountForTest += missed;
+                return;
+            }
             paintSelf = false;
         }
 
@@ -149,6 +146,26 @@ internal static class VisualTreeRenderer
         RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace, hoisted, cull?.Offset(node.X, node.Y), paintSelf);
 
         ctx.RestoreState(state);
+    }
+
+    private static bool AllChildrenMiss(ContainerControl parent, Cull area, out int missed)
+    {
+        missed = 0;
+        foreach (var child in parent.ChildrenForPaint)
+        {
+            if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)
+                continue;
+            if (!Misses(child, area))
+                return false;
+            if (child is ContainerControl { Children.Count: > 0 } nested)
+            {
+                if (!child.CurrentBoxStyle.ClipChildren || child is IVisualEffect || child.GetChildRenderTransform() is not null)
+                    return false;
+                missed += nested.ChildPaintSummary.Descendants;
+            }
+            missed++;
+        }
+        return true;
     }
 
     /// <summary>
@@ -219,10 +236,10 @@ internal static class VisualTreeRenderer
     /// </summary>
     private static bool ContainsVisibleTopmostOverlay(ContainerControl container)
     {
-        if (!container.MayContainTopmostOverlays)
+        if (!container.MayContainTopmostOverlays || !container.ChildPaintSummary.HasOverlay)
             return false;
 
-        foreach (var child in container.Children)
+        foreach (var child in container.ChildrenForPaint)
         {
             if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)
                 continue;
@@ -244,7 +261,7 @@ internal static class VisualTreeRenderer
     /// </summary>
     private static void PaintOverlayLayer(ContainerControl container, IDrawingContext ctx, bool inEffectSpace, Cull? cull)
     {
-        foreach (var child in container.Children)
+        foreach (var child in container.ChildrenForPaint)
         {
             if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)
                 continue;
@@ -337,11 +354,7 @@ internal static class VisualTreeRenderer
             // is not called at all when `hoisted` is true, so every `false` is a completed full traversal.
             // The chain bottoms out at a render root, which always scans.
             //
-            // Cost: one traversal from the root per frame while nothing is open. With an overlay visible
-            // the scan reruns down its ancestor chain, and each rerun is the WORST case rather than an
-            // early exit — ModalDialog.IsOpen re-attaches itself to the END of its parent's children, so
-            // the scan walks every preceding sibling subtree in full before reaching it. O(depth * n) per
-            // frame while a modal is up, against O(n) otherwise; both negligible beside the paint itself.
+            // Subtrees without visible overlay candidates answer from the cached summary.
             bool hoistChildren = hoisted || !ContainsVisibleTopmostOverlay(container);
 
             // Render-time effect wrappers (Animate, Transition) apply an opacity +
@@ -360,7 +373,7 @@ internal static class VisualTreeRenderer
                 // hoisted: false — this pass IS the resting element the user reads. Deferring its
                 // decoration would hand the only copy to the effect pass below, where it would come
                 // back scaled and faded, so the resting badge would vanish entirely.
-                foreach (var child in container.Children)
+                foreach (var child in container.ChildrenForPaint)
                 {
                     if (child.IsVisualNode)
                         RenderNode(child, ctx, inEffectSpace, hoisted: false);
@@ -450,15 +463,18 @@ internal static class VisualTreeRenderer
             // Pass 2 (or only pass for non-Ping): render children with animation transform.
             // Two sub-passes within the same clip so PaintOnTop children composite ABOVE their normal
             // siblings, while keeping their child-list position for layout and hit-testing.
-            foreach (var child in container.Children)
+            foreach (var child in container.ChildrenForPaint)
             {
                 if (child.IsVisualNode && !child.PaintOnTop)
                     RenderNode(child, ctx, childEffectSpace, hoistChildren, childCull);
             }
-            foreach (var child in container.Children)
+            if (container.ChildPaintSummary.HasTopChild)
             {
-                if (child.IsVisualNode && child.PaintOnTop)
-                    RenderNode(child, ctx, childEffectSpace, hoistChildren, childCull);
+                foreach (var child in container.ChildrenForPaint)
+                {
+                    if (child.IsVisualNode && child.PaintOnTop)
+                        RenderNode(child, ctx, childEffectSpace, hoistChildren, childCull);
+                }
             }
 
             // Sub-pass 3 — the overlay layer, above BOTH body sub-passes. PaintOnTop ranks whole

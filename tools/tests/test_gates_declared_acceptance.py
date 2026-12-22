@@ -1,6 +1,6 @@
 """Acceptance tests for the gates-declared spec (A1-A9, A11-A13, A16, A18), written from the spec's statements.
 
-The C# statements (A10, A15, A20, A21) are in tests/Darkraise.Tests/Imaging/gates-declared.acceptance.cs.
+The C# statements (A10, A15, A20, A21) are in tests/Darkraise.Acceptance.Tests/Imaging/gates-declared.acceptance.cs.
 Run: python3 -m unittest tools/tests/test_gates_declared_acceptance.py
 """
 
@@ -118,17 +118,17 @@ class GatesManifestAcceptance(unittest.TestCase):
             fields = gate["fields"]
             self.assertTrue(fields.get("Command"), f"{where} has no Command")
             self.assertTrue(fields.get("Green"), f"{where} has no Green")
-            self.assertIn(fields.get("Evidence", "output"), ("output", "exit", "image", "judgment"), where)
+            self.assertIn(fields.get("Evidence", "output"), ("output", "exit", "image", "judgment", "review"), where)
             self.assertIn(fields.get("Tier", "branch"), ("task", "branch", "sweep"), where)
             for path in re.findall(r"tools/[A-Za-z0-9_./-]+", fields["Command"]):
                 self.assertTrue(os.path.exists(os.path.join(ROOT, path)), f"{where} names {path}, which does not exist")
 
         why = " ".join(g["fields"].get("Why", "") for g in gates)
         for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
-            self.assertRegex(why, rf"(?<!data )(?<![A-Za-z0-9-]){requirement}(?![0-9])", f"{requirement} is named in no gate's Why")
+            self.assertRegex(why, rf"(?<!data )(?<!framework )(?<![A-Za-z0-9-]){requirement}(?![0-9])", f"{requirement} is named in no gate's Why")
         # R6 and R7 must be named by a Why that is not just the range "R1-R7".
         for requirement in ("R6", "R7"):
-            holders = [g for g in gates if re.search(rf"(?<!data )(?<![A-Za-z0-9-]){requirement}(?![0-9])", g["fields"].get("Why", ""))]
+            holders = [g for g in gates if re.search(rf"(?<!data )(?<!framework )(?<![A-Za-z0-9-]){requirement}(?![0-9])", g["fields"].get("Why", ""))]
             self.assertTrue(holders, requirement)
 
     def test_a18_src_projects_lists_every_tracked_src_csproj_sorted(self):

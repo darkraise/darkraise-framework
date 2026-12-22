@@ -234,8 +234,10 @@ internal sealed class GraphZoomControls : ContainerControl, IGraphPanelContent
         {
             for (int index = 0; index < Children.Count; index++)
             {
-                Children[index].Width = Tokens.Cell;
-                Children[index].Height = Tokens.Cell;
+                // Authored, not dropped: a Toggle caps its arrange at its natural size unless it is
+                // explicitly sized, so the cell size must stay its authored size.
+                Children[index].SetAuthoredWidth(Tokens.Cell);
+                Children[index].SetAuthoredHeight(Tokens.Cell);
                 Children[index]
                     .ArrangeOverride(
                         new Rectangle(

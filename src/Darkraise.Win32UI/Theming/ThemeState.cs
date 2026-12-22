@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Application;
 namespace Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// The persisted theme state — the eight enum/scalar axes plus the font family override. Stores <see cref="Mode"/> (not the
+/// The persisted theme state — the eight enum/scalar axes plus the selection tint and the font family override. Stores <see cref="Mode"/> (not the
 /// derived <c>Theme</c>) so a "follow system" choice survives. Custom accent/surface and the surface
 /// recipe are deferred (see spec §12).
 /// </summary>
@@ -28,6 +28,9 @@ public sealed class ThemeState
     /// the active preset's family.</summary>
     public string? FontFamily { get; set; }
 
+    /// <summary>The hue of the selected row's fill. Absent in older saves ⇒ deserializes to Accent.</summary>
+    public SelectionTint SelectionTint { get; set; } = SelectionTint.Accent;
+
     /// <summary>Copy the persisted axes from <paramref name="other"/> into this instance (in place).</summary>
     public void CopyFrom(ThemeState other)
     {
@@ -42,6 +45,7 @@ public sealed class ThemeState
         AccentTitleBar = other.AccentTitleBar;
         Density = other.Density;
         FontFamily = other.FontFamily;
+        SelectionTint = other.SelectionTint;
     }
 
     /// <summary>Project an <see cref="ApplicationConfiguration"/> onto a ThemeState (first run / no saved file).</summary>
@@ -60,6 +64,7 @@ public sealed class ThemeState
             AccentTitleBar = config.AccentTitleBar,
             Density = config.Density,
             FontFamily = null,
+            SelectionTint = config.SelectionTint,
         };
     }
 }

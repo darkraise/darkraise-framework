@@ -130,11 +130,52 @@ public class EpubWriter
         var writer = new EpubWriter(book);
         writer.Write(stream);
         stream.Seek(0, SeekOrigin.Begin);
-        var epub = EpubReader.Read(stream, false);
+        var epub = EpubReader.Read(
+            stream,
+            false,
+            options: new EpubPackageOptions(int.MaxValue, long.MaxValue, long.MaxValue, double.MaxValue)
+        );
         return epub;
     }
 
     public void AddFile(string filename, byte[] content, EpubContentType type)
+    {
+        ValidateFile(filename, content);
+        ValidateType(type);
+        AddFile(filename, content, type, ContentType.ContentTypeToMimeType[type]);
+    }
+
+    public void AddFile(string filename, byte[] content, string mediaType)
+    {
+        ValidateFile(filename, content);
+        ValidateMediaType(mediaType);
+
+        var type = EpubContentType.Other;
+        foreach (var pair in ContentType.MimeTypeToContentType)
+        {
+            if (System.Text.Ascii.EqualsIgnoreCase(pair.Key, mediaType))
+            {
+                type = pair.Value;
+                break;
+            }
+        }
+
+        if (type == EpubContentType.DtbookNcx)
+        {
+            throw new ArgumentException(NcxRefusal, nameof(mediaType));
+        }
+
+        AddFile(filename, content, type, mediaType);
+    }
+
+    public void AddFile(string filename, string content, EpubContentType type)
+    {
+        AddFile(filename, Format.Constants.DefaultEncoding.GetBytes(content), type);
+    }
+
+    private const string NcxRefusal = "An NCX cannot be added: the writer generates the NCX.";
+
+    private static void ValidateFile(string filename, byte[] content)
     {
         if (string.IsNullOrWhiteSpace(filename))
         {
@@ -142,13 +183,53 @@ public class EpubWriter
         }
 
         ArgumentNullException.ThrowIfNull(content);
+    }
 
+    private static void ValidateType(EpubContentType type)
+    {
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Undefined EPUB content type.");
+        }
+
+        if (type == EpubContentType.Other)
+        {
+            throw new ArgumentException(
+                "Other names no media type: add the file with AddFile(string, byte[], string) and its media type.",
+                nameof(type)
+            );
+        }
+
+        if (type == EpubContentType.DtbookNcx)
+        {
+            throw new ArgumentException(NcxRefusal, nameof(type));
+        }
+    }
+
+    private static void ValidateMediaType(string mediaType)
+    {
+        ArgumentNullException.ThrowIfNull(mediaType);
+
+        var slash = mediaType.IndexOf('/', StringComparison.Ordinal);
+        var malformed =
+            slash <= 0
+            || slash == mediaType.Length - 1
+            || mediaType.IndexOf('/', slash + 1) >= 0
+            || mediaType.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == ';');
+        if (malformed)
+        {
+            throw new ArgumentException($"'{mediaType}' is not a media type of the form type/subtype.", nameof(mediaType));
+        }
+    }
+
+    private void AddFile(string filename, byte[] content, EpubContentType type, string mediaType)
+    {
         var file = new EpubByteFile
         {
             AbsolutePath = filename,
             Href = filename,
             ContentType = type,
-            MimeType = ContentType.ContentTypeToMimeType[type],
+            MimeType = mediaType,
             Content = content,
         };
 
@@ -173,11 +254,17 @@ public class EpubWriter
             case EpubContentType.Xml:
             case EpubContentType.Xhtml11:
             case EpubContentType.Other:
+            case EpubContentType.Dtbook:
+            case EpubContentType.Oeb1Document:
+            case EpubContentType.Oeb1Css:
                 resources.Other.Add(file);
                 break;
 
+            case EpubContentType.DtbookNcx:
+                throw new ArgumentException(NcxRefusal, nameof(type));
+
             default:
-                throw new InvalidOperationException($"Unsupported file type: {type}");
+                throw new ArgumentOutOfRangeException(nameof(type), type, "Undefined EPUB content type.");
         }
 
         Opf.Manifest.Items.Add(
@@ -185,14 +272,9 @@ public class EpubWriter
             {
                 Id = Guid.NewGuid().ToString("N"),
                 Href = filename,
-                MediaType = file.MimeType,
+                MediaType = mediaType,
             }
         );
-    }
-
-    public void AddFile(string filename, string content, EpubContentType type)
-    {
-        AddFile(filename, Format.Constants.DefaultEncoding.GetBytes(content), type);
     }
 
     public void AddAuthor(string author)
@@ -418,7 +500,11 @@ public class EpubWriter
     public void Write(Stream stream)
     {
         using var archive = new ZipArchive(stream, ZipArchiveMode.Create, true);
-        archive.CreateEntry("mimetype", MimeTypeWriter.Format());
+        archive.CreateEntry(
+            "mimetype",
+            Format.Constants.DefaultEncoding.GetBytes(MimeTypeWriter.Format()),
+            CompressionLevel.NoCompression
+        );
         archive.CreateEntry(Format.Constants.OcfPath, OcfWriter.Format(opfPath));
         archive.CreateEntry(opfPath, OpfWriter.Format(Opf));
 

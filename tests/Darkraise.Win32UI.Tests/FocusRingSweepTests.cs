@@ -2,6 +2,7 @@ using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -190,6 +191,7 @@ public class FocusRingSweepTests
         [typeof(FilterChipGroup)] = One(PopulatedChipGroup),
         [typeof(HotkeyInput)] = One(() => new HotkeyInput()),
         [typeof(HueSlider)] = One(() => new HueSlider()),
+        [typeof(ImageInspector)] = One(() => new ImageInspector()),
         [typeof(InputGroup)] = One(() => new InputGroup()),
         [typeof(InputOTP)] = One(() => new InputOTP()),
         [typeof(ListBox)] =
@@ -203,6 +205,8 @@ public class FocusRingSweepTests
         [typeof(Menu)] = Items(PopulatedMenu, () => new Menu()),
         [typeof(MergePanes)] = One(() => new MergePanes()),
         [typeof(MergeView)] = One(() => new MergeView()),
+        [typeof(ModelInspector)] = One(() => new ModelInspector()),
+        [typeof(ModelView)] = One(() => new ModelView()),
         [typeof(MultiSelect)] = One(() => new MultiSelect()),
         [typeof(NavItem)] = One(() => new NavItem(IconKind.Folder, "Documents")),
         [typeof(NodeGraph)] = One(() => new NodeGraph { Height = 240 }),
@@ -250,11 +254,14 @@ public class FocusRingSweepTests
                 },
             () => new TimelineStrip()
         ),
+        [typeof(ThumbnailGrid)] = One(() => new ThumbnailGrid()),
         [typeof(TimePicker)] = One(() => new TimePicker()),
         [typeof(Toggle)] = One(() => new Toggle()),
         [typeof(ToggleSwitch)] = One(() => new ToggleSwitch()),
         [typeof(ToolBar)] = One(PopulatedToolBar),
         [typeof(TreeView)] = Items(PopulatedTree, () => new TreeView()),
+        [typeof(WaveformView)] = One(() => new WaveformView()),
+        [typeof(WebView)] = One(() => new WebView()),
     };
 
     private const string NoTabStop = "no Tab stop";

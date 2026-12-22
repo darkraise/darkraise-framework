@@ -1,0 +1,18 @@
+{
+  "asset": {
+"version": "2.ay"
+  },
+   "meshes": [
+    {  "primitives": [
+ {  "attributes": {
+ "POSITION": 0}, "indices": 0  }
+ ] }],  "accessors": [  {"bufferView": 1,   "componentType": 5121,"count": 3, "type": "SCALAR"
+   }  ],
+"bufferViews": [
+    {
+ },
+   {     "buffer": 0,   "byteLength": 36}
+  ],
+"buffers": [    {
+  "byteLength": 60,     "uri": "data:app;base64,AAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAADACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAAAAgD3="
+    }  ]}

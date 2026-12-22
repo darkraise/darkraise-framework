@@ -100,8 +100,8 @@ public partial class DataGrid
     private void RenderHeaderControl(IDrawingContext ctx, Control control, DataGridColumn col, int x, int originY, int cw)
     {
         var (useW, useH, offX, offY) = HeaderControlFit(control, col, cw);
-        control.Width = useW;
-        control.Height = useH;
+        control.SetAuthoredWidth(useW);
+        control.SetAuthoredHeight(useH);
         control.ArrangeOverride(new Layout.Rectangle(0, 0, useW, useH));
         var state = ctx.SaveState();
         ctx.SetClip(x, originY, cw, HeaderHeight);
@@ -150,8 +150,8 @@ public partial class DataGrid
     {
         var cell = HeaderCellRect(col, bw, colWidths);
         var (useW, useH, offX, offY) = HeaderControlFit(headerControl, Columns[col], cell.Width);
-        headerControl.Width = useW;
-        headerControl.Height = useH;
+        headerControl.SetAuthoredWidth(useW);
+        headerControl.SetAuthoredHeight(useH);
         headerControl.ArrangeOverride(new Layout.Rectangle(0, 0, useW, useH));
         int lx = x - cell.X - offX;
         int ly = y - cell.Y - offY;

@@ -273,6 +273,18 @@ public sealed class TypeToolController : IToolController, IDisposable
         Adopt(opened, newLayer: true);
     }
 
+    /// <summary>
+    /// The press opens no text: a caret would be waiting for typing that now goes elsewhere. The box being drawn
+    /// leaves the screen; text already being edited stays as it is.
+    /// </summary>
+    public void PointerInterrupted(in CanvasPointerEvent e)
+    {
+        _pressDocument = null;
+        _pressPhysical = null;
+        _dragging = false;
+        _context?.Invalidate?.Invoke();
+    }
+
     public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
 
     public bool HandleKey(in KeyChord chord)

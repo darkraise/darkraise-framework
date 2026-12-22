@@ -1,4 +1,5 @@
 using System.Net;
+using Darkraise.Net.Http;
 using Darkraise.Net.Http.Retry;
 
 namespace Darkraise.Tests.Net.Http.Retry;
@@ -11,11 +12,14 @@ public class RetryPolicyTests
         var policy = new RetryPolicy(new RetryOptions { MaxRetries = 3 });
         var attempts = 0;
 
-        var response = await policy.ExecuteAsync(() =>
-        {
-            attempts++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        });
+        var response = await policy.ExecuteAsync(
+            new RestRequest(HttpMethod.Get, "/"),
+            () =>
+            {
+                attempts++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+        );
 
         Assert.Equal(1, attempts);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -34,13 +38,16 @@ public class RetryPolicyTests
         );
         var attempts = 0;
 
-        var response = await policy.ExecuteAsync(() =>
-        {
-            attempts++;
-            return Task.FromResult(
-                new HttpResponseMessage(attempts < 3 ? HttpStatusCode.InternalServerError : HttpStatusCode.OK)
-            );
-        });
+        var response = await policy.ExecuteAsync(
+            new RestRequest(HttpMethod.Get, "/"),
+            () =>
+            {
+                attempts++;
+                return Task.FromResult(
+                    new HttpResponseMessage(attempts < 3 ? HttpStatusCode.InternalServerError : HttpStatusCode.OK)
+                );
+            }
+        );
 
         Assert.Equal(3, attempts);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -59,11 +66,14 @@ public class RetryPolicyTests
         );
         var attempts = 0;
 
-        var response = await policy.ExecuteAsync(() =>
-        {
-            attempts++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-        });
+        var response = await policy.ExecuteAsync(
+            new RestRequest(HttpMethod.Get, "/"),
+            () =>
+            {
+                attempts++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
+        );
 
         Assert.Equal(3, attempts); // 1 initial + 2 retries
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
@@ -75,13 +85,16 @@ public class RetryPolicyTests
         var policy = new RetryPolicy(new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.FromMilliseconds(10) });
         var attempts = 0;
 
-        var response = await policy.ExecuteAsync(() =>
-        {
-            attempts++;
-            if (attempts == 1)
-                throw new HttpRequestException("Connection refused");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        });
+        var response = await policy.ExecuteAsync(
+            new RestRequest(HttpMethod.Get, "/"),
+            () =>
+            {
+                attempts++;
+                if (attempts == 1)
+                    throw new HttpRequestException("Connection refused");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+        );
 
         Assert.Equal(2, attempts);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -93,11 +106,14 @@ public class RetryPolicyTests
         var policy = new RetryPolicy(new RetryOptions { MaxRetries = 3 });
         var attempts = 0;
 
-        var response = await policy.ExecuteAsync(() =>
-        {
-            attempts++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)); // 400 is not retryable
-        });
+        var response = await policy.ExecuteAsync(
+            new RestRequest(HttpMethod.Get, "/"),
+            () =>
+            {
+                attempts++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)); // 400 is not retryable
+            }
+        );
 
         Assert.Equal(1, attempts);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -116,11 +132,14 @@ public class RetryPolicyTests
         );
         var attempts = 0;
 
-        var response = await policy.ExecuteAsync(() =>
-        {
-            attempts++;
-            return Task.FromResult(new HttpResponseMessage(attempts < 3 ? HttpStatusCode.BadRequest : HttpStatusCode.OK));
-        });
+        var response = await policy.ExecuteAsync(
+            new RestRequest(HttpMethod.Get, "/"),
+            () =>
+            {
+                attempts++;
+                return Task.FromResult(new HttpResponseMessage(attempts < 3 ? HttpStatusCode.BadRequest : HttpStatusCode.OK));
+            }
+        );
 
         Assert.Equal(3, attempts);
     }

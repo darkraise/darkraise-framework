@@ -3,6 +3,9 @@
 **Written 2026-11-28** from a discovery conversation with the owner (questions and answers in §11).
 darkraise-framework at `bdd6206d`. **Approved by the owner 2026-11-29.**
 
+**Tracking since 2026-12-17:** `docs/dforge/plans/2026-12-17-data-programme.md` (dforge 6) replaces the register named below and
+orders the remaining epics; CI runs on GitHub-hosted runners, not the ghr pool.
+
 **Execution strategy:** parallel tracks beside the portable media programme — one branch per epic, all in the one
 framework worktree `../darkraise-framework-ef` (owner rule 2026-11-29, `CLAUDE.md`), built and tested only on the
 ghr runner pool through CI (§7). The programme is tracked by its own register
@@ -224,11 +227,11 @@ Every requirement belongs to exactly one epic (§8).
   savepoints.
 - **R32** A database-backed `IJobStorage` in core on this module, passing the existing job-storage behaviour tests
   on PostgreSQL.
-- **R33** A MySQL driver (MySQL 8.0 and 8.4: handshake, `caching_sha2_password` and `mysql_native_password`, TLS,
+- **R33** A MySQL driver (MySQL 8.4 and 9.7: handshake, `caching_sha2_password` and `mysql_native_password`, TLS,
   binary protocol with prepared statements, pooling) meeting R4, R5 and the type list of R15 where MySQL has the
   type.
 - **R34** The MySQL dialect and provider pass the provider behaviour suite.
-- **R35** A SQL Server driver speaking TDS (SQL Server 2019 and 2022: pre-login, TLS, SQL login and integrated
+- **R35** A SQL Server driver speaking TDS (SQL Server 2022 and 2025: pre-login, TLS, SQL login and integrated
   authentication through the BCL, parameterized RPC execution, transactions, cancellation, pooling) meeting R4, R5
   and R15 where SQL Server has the type.
 - **R36** The SQL Server dialect and provider pass the provider behaviour suite.
@@ -330,8 +333,8 @@ caller-supplied Entra access tokens, MariaDB.
 | D1 | Foundations | architecture recorded; the spike's result recorded; database servers reachable from CI and the behaviour suite's skeleton running; the NativeAOT data test app in CI; gates and benchmark rows declared |
 | D2 | PostgreSQL and the base ORM | R13 to R28 met; the sample app passes published with NativeAOT on win-x64 and linux-x64; the module ships marked experimental in the next tagged release |
 | D3 | Relationships and query depth | R29 to R32 met on PostgreSQL |
-| D4 | MySQL | the behaviour suite passes on MySQL 8.0 and 8.4 |
-| D5 | SQL Server | the behaviour suite passes on SQL Server 2019 and 2022 |
+| D4 | MySQL | the behaviour suite passes on MySQL 8.4 and 9.7 |
+| D5 | SQL Server | the behaviour suite passes on SQL Server 2022 and 2025 |
 | D6 | SQLite | the behaviour suite passes on the managed engine; files interchange with the reference `sqlite3` tool |
 | D7 | Migrations | R40 met on every provider merged so far |
 | D8 | Hardening and release | R41 to R43 met |

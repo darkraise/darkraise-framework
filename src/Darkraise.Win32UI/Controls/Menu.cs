@@ -517,7 +517,7 @@ public class Menu : Control
     {
         int index = _pendingTransferIndex;
         _pendingTransferIndex = -1;
-        if (NativeMethods.GetCursorPos(out var cursor))
+        if (InputState.GetCursorPos(out var cursor))
             CommitHoverTransfer(index, cursor);
     }
 

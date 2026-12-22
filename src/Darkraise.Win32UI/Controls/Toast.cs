@@ -20,6 +20,7 @@ public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
     internal override bool IsTopmostOverlay => true;
 
     private static readonly List<Toast> _active = [];
+    private static readonly Lock _activeGate = new();
 
     internal const int EdgeInset = 12; // inset from the client edge (shared with ToastStack)
 
@@ -231,7 +232,8 @@ public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
         // A persistent toast (no auto-dismiss) must stay closable — force the close button on
         // regardless of the caller's showClose, so it can never become a stuck, un-dismissable toast.
         toast._card.ApplyPersistenceGuard(toast._duration);
-        _active.Add(toast);
+        lock (_activeGate)
+            _active.Add(toast);
         // Appended last → paints on top; propagates OwnerWindow + visual-node mode. Document order is
         // only half of it: IsTopmostOverlay stops the renderer hoisting an overlay decoration (a Badge
         // pill) out of a sibling subtree and over this toast, which paint order alone cannot prevent.
@@ -253,7 +255,7 @@ public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
     {
         // Stack each corner independently: a toast's offset is the running distance from its own corner.
         var offsets = new Dictionary<NotificationPosition, int>();
-        foreach (var t in _active)
+        foreach (var t in ActiveSnapshot())
         {
             if (t.OwnerWindow != owner || t.Stack is not null)
                 continue; // deck members lay out via their ToastStack, never this run
@@ -360,7 +362,8 @@ public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
         StopAnim();
         var owner = OwnerWindow;
         bool stacked = Stack is not null;
-        _active.Remove(this);
+        lock (_activeGate)
+            _active.Remove(this);
         ToastStack.Detach(this); // deck path: survivors reflow (and promote) via the group
         owner?.Remove(this); // disposes this toast + its card
         if (!stacked && owner is not null)
@@ -413,7 +416,8 @@ public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
     protected override void OnDisposing()
     {
         StopAnim();
-        _active.Remove(this);
+        lock (_activeGate)
+            _active.Remove(this);
         ToastStack.Detach(this); // clean unregistration on every disposal path, not just DismissNow
         base.OnDisposing();
     }
@@ -465,7 +469,20 @@ public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
             StartAnim();
     }
 
-    internal static int ActiveCountForTest => _active.Count;
+    private static Toast[] ActiveSnapshot()
+    {
+        lock (_activeGate)
+            return [.. _active];
+    }
+
+    internal static int ActiveCountForTest
+    {
+        get
+        {
+            lock (_activeGate)
+                return _active.Count;
+        }
+    }
 
     internal int StackOffsetForTest => _stackOffset;
 

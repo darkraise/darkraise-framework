@@ -270,7 +270,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             0,
             0,
             0,
-            NativeConstants.SWP_SHOWWINDOW
+            // Kept hidden for a driven process that shows nothing; the menu is open in every other way.
+            (Window.DrivenPopupsOffScreen ? 0u : NativeConstants.SWP_SHOWWINDOW)
                 | NativeConstants.SWP_NOACTIVATE
                 | NativeConstants.SWP_NOMOVE
                 | NativeConstants.SWP_NOSIZE
@@ -592,6 +593,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
+                // A popup is no host: content it hosts records its owner window.
+                if (OwnerWindow is { } owner)
+                    PendingHostLayout.FlushFor(owner);
                 HandlePaint();
                 return IntPtr.Zero;
 
@@ -759,7 +763,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// cursor's position relative to that popup, or <c>null</c> when the cursor is outside every popup.</summary>
     private (MenuPopup Popup, int LocalX, int LocalY)? HitPopupAtCursor()
     {
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         return PopupAtScreen(pt.X, pt.Y);
     }
 
@@ -895,7 +899,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     {
         if (_scrollbarPress is not { } p || !p._scrollbar.IsDragging || p.Handle == IntPtr.Zero)
             return false;
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         NativeMethods.GetWindowRect(p.Handle, out var r);
         p.DragScrollbar(DpiUtil.ToLogical(pt.X - r.Left, p._dpiScale), DpiUtil.ToLogical(pt.Y - r.Top, p._dpiScale));
         return true;
@@ -929,7 +933,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     {
         if (Trigger is not Menu bar)
             return;
-        if (NativeMethods.GetCursorPos(out var cursor))
+        if (InputState.GetCursorPos(out var cursor))
             bar.TryTransferHoverTo(cursor);
     }
 
@@ -941,7 +945,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             // Releasing over the trigger is the tail of the opening click — keep the menu open.
             if (TriggerScreenRect is { } tr)
             {
-                NativeMethods.GetCursorPos(out var cp);
+                InputState.GetCursorPos(out var cp);
                 if (cp.X >= tr.Left && cp.X < tr.Right && cp.Y >= tr.Top && cp.Y < tr.Bottom)
                     return;
             }

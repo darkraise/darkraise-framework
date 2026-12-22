@@ -15,6 +15,8 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 | `tests/Darkraise.Benchmarks` (`darkraise-bench`) | the managed side of each row: `list`, and `run <row> --warmup <w> --passes <p> --options <json> <file>...`, printing one JSON object |
 | `tools/benchmarks/png_bench.c` (`png_bench`) | libpng's side: `<decode\|encode> --warmup <w> --passes <p> --options <json> <file>...`, printing the same timing, checksum and `bytesOut` keys plus the library and zlib versions (and the deflate settings for encode); built by `run.py` on the runner |
 | `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
+| `tools/benchmarks/webp_bench.c` (`webp_bench`) | libwebp's side of the WebP rows: `<decode.lossy\|decode.lossless\|decode.alpha\|decode.anim\|encode.lossy\|encode.lossless> --warmup <w> --passes <p> --options <json> <file>...`, printing the same keys plus the library version; built by `run.py` on the runner |
+| `tools/benchmarks/simple_bench.c` (`simple_bench`) | the side of the BMP, TGA, PNM and QOI rows (libnsbmp, stb, libnetpbm, `qoi.h`): `<decode\|encode>.<bmp\|tga\|pnm\|qoi> --warmup <w> --passes <p> --options <json> <file>...`, reading only the files of its format |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -118,9 +120,13 @@ or `fuzz`), and a bench dispatch skips the portable suite. Download the report w
    recipe writes them bare (`cc -o {out} {source}`, never `"{out}"`). The key must match
    `^[A-Za-z0-9][A-Za-z0-9._-]*$` and each part of a tool spec `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`. A lossy format's
    native sets `"lossy": true`, which skips the round-trip check of its encode rows against the decode row.
-3. **Row entry** in `rows.json`: `id`, `corpus`, `native`, `operation`, `compare` (only `exact` is implemented),
-   `options` (passed to both sides as JSON), `bar` and `gated`. An operation `encode` or `encode.<variant>` makes an
-   encode row: both sides report `bytesOut`, and the report gives its `sizeRatio`.
+3. **Row entry** in `rows.json`: `id`, `corpus`, `native`, `operation`, `compare`, `options` (passed to both sides as
+   JSON), `bar` and `gated`. An operation `encode` or `encode.<variant>` makes an encode row: both sides report
+   `bytesOut`, and the report gives its `sizeRatio`. The compare mode is `exact` or `self`. Every round's checksum
+   must equal its own side's round one in both modes; an `exact` row also needs the managed and native checksums to
+   agree, and a `self` row does not compare the two sides, for work whose correct output differs between them (a
+   resampler or colour engine against its reference within a tolerance the conformance corpus holds). The report's
+   `checksum` is the managed side's. A row that checksums a raw output buffer uses `Checksum.OfBytes` over its bytes.
 4. **Corpus:** a register asset in `tests/assets/verification/register.json` with `pathGlob` `benchmark/<dir>/**`,
    storage `lfs` and gate `milestone` (so no push fetches it), holding `benchmark/<dir>/source.json` (each file's
    `name`, `size` and `sha256`, with its `url`, or `derivedFrom` for a file made from another corpus) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
@@ -145,6 +151,35 @@ to libjpeg-turbo, at quality 90 with 4:2:0 chroma, as `<name>.jpg` and `<name>-p
 names each file's `derivedFrom` and the encoder settings. JPEG is lossy, so `natives.jpeg` sets `lossy` and the
 encode rows are not compared with a decode row; their checksums still agree across sides.
 
+## Resampling and colour rows
+
+Six rows time the portable resampler and colour engine, all `self`, bar 2.0, not gated: the two sides agree only
+within the conformance corpora's tolerances (`conformance.resample`, `conformance.icc`), so each side checksums the
+raw bytes of its own output buffer (`Checksum.OfBytes`) and the sides are not compared.
+
+| Row | Native | Work |
+|---|---|---|
+| `resample.lanczos3.down` | `stb-resize` | `Rgba8` 4000x3000 to 800x600, Lanczos3 |
+| `resample.bicubic.down.linear` | `stb-resize` | the same with Bicubic in linear light |
+| `resample.mitchell.up` | `stb-resize` | `Rgba8` 800x600 to 2000x1500, Mitchell |
+| `colour.rgb.matrix` | `lcms2` | `Rgb8` 4000x3000 from Adobe RGB to sRGB |
+| `colour.cmyk.table` | `lcms2` | `Cmyk8` 4000x3000 through a CMYK table profile to sRGB `Rgb8` |
+| `colour.rgb.table16` | `lcms2` | `Rgb16` 4000x3000 through an RGB table profile to sRGB `Rgb16` |
+
+Each pass is one call over the whole image: `Resampler.Resize`, or `ColorTransform.Transform` with the transform
+built before the timing (relative colorimetric, black point compensation). `stb-resize` builds
+`tools/benchmarks/resample_bench.c` against `stb_image_resize2.h` at the pin of `conformance/resample` (Lanczos3
+through its filter callbacks, Bicubic as Catmull-Rom, linear light as its 8-bit sRGB type); `lcms2` builds
+`tools/benchmarks/colour_bench.c` against Little CMS 2.19.1 at the pin of `conformance/icc` with only
+`cmsFLAGS_BLACKPOINTCOMPENSATION`. Both fetch their pin through the conformance generators' cache and compile at
+x86-64-v3, the managed side's instruction set. Each row's options name its sizes, formats, filter or profile kind, and
+the natives accept only that exact text.
+
+The corpora `benchmark.resample` and `benchmark.colour` are generated, never committed (register storage `generated`):
+`python3 tools/benchmarks/resample_colour_corpus.py` writes PAM images of seeded gradients with noise (`--pin`
+rewrites the committed `source.json` pins) and copies `builtin-adobe-rgb.icc`, `cmyk-lut16.icc` and `rgb-lut16.icc`
+from `conformance.icc`. The bench job's `Generate the benchmark corpora` step runs it when the plan names either corpus.
+
 ## GIF rows
 
 Two rows time `GifCodec` on `benchmark.gif`, both `exact`, bar 2.0, not gated:
@@ -163,6 +198,124 @@ line fetches the two archives `conformance/gif/source.json` pins, checks their S
 photograph first reduced to 256 colours, and one generated 60-frame sprite animation with sub-region (disposal 1) and
 clearing (disposal 2) frames, all written with Wu at 256 colours and no dither, so every frame holds at most 256
 colours and both encoders write it exactly; its `source.json` names each file's `derivedFrom` and the encoder settings.
+
+## WebP rows
+
+Six rows time `WebPCodec` against libwebp 1.6.0 on `benchmark.webp`, all `exact`, bar 2.0, not gated:
+
+| Row | Work |
+|---|---|
+| `webp.decode.lossy` | decode the lossy stills (`VP8 `) to RGBA 8-bit; native `WebPDecodeRGBA` |
+| `webp.decode.lossless` | decode the lossless stills (`VP8L`) |
+| `webp.decode.alpha` | decode the lossy stills with alpha (`VP8X` with the alpha flag) |
+| `webp.decode.anim` | decode every composited frame of the animations (`VP8X` with the animation flag); native `WebPAnimDecoder` (`MODE_RGBA`, no threads) |
+| `webp.encode.lossy` | encode the lossless stills' pixels lossy at the row's `quality` 75 and `effort` 4 |
+| `webp.encode.lossless` | the same, lossless |
+
+Each side gets the files without names, so both pick by the first chunk and the `VP8X` flags. The encode rows decode
+their inputs (the photographs, exactly) before the timing, take `{"quality": 75, "effort": 4}` as their options, and
+encode with spec Ruling 12's configuration (`WebPConfigInit` defaults except quality, method and lossless, pictures
+imported with `WebPPictureImportRGBA` into `use_argb = 1`); an encode row's checksum is that of its output decoded.
+WebP encodes lossy, so `natives.webp` sets `lossy`.
+
+The native's `build` line fetches the libwebp and optimized-routines archives `conformance/webp-encode/source.json`
+pins, checks their SHA-256 with `sha256sum -c`, compiles libwebp with `-O2` and SIMD and run-time dispatch on (SSE2,
+SSE4.1 and AVX2, each intrinsics file with its own `-m` flag, no `-march` and none of `notes.simdOffFlags`), compiles
+optimized-routines' `exp`, `log` and `pow` with `-O2 -ffp-contract=off` and links them ahead of libm, as the
+conformance reference does. The encode rows use that native because `source.json`'s `simdOnMatches` is true: libwebp
+with SIMD on writes the same bytes as the SIMD-off reference the managed encoder matches (spec section 8). Were it
+false, the encode rows would name a `webp-simd-off` native built the same way plus `notes.simdOffFlags`.
+
+The corpus (`tools/benchmarks/webp_corpus.py`) is the 24 `benchmark.png` photographs encoded by that reference at
+quality 75 and effort 4 as `<name>-lossy.webp`, `<name>-lossless.webp` and `<name>-alpha.webp` (lossy under a
+generated elliptical alpha mask), three 8-frame lossy pans of a 384x384 window across a photograph's centre 512x512
+crop, and one 60-frame lossless sprite animation over a 192x128 crop with a transparent hole; its `source.json` names
+each file's `kind`, `derivedFrom` and options. `WebPSizeTargetTests` checks the spec's A18 size bars against it.
+
+## Simple format rows
+
+Eight rows time `BmpCodec`, `TgaCodec`, `PnmCodec` and `QoiCodec` on `benchmark.simple`, all `exact`, bar 2.0, not
+gated. `rows.json` gives each the `operation` `decode.<format>` or `encode.<format>`, which `simple_bench.c` takes as
+its first argument and names in its result (`simple.decode.bmp` for `bmp.decode`):
+
+| Row | Managed side | Native side (`simple_bench.c`) |
+|---|---|---|
+| `bmp.decode` | decode every BMP to RGBA 8-bit | libnsbmp 0.1.7 |
+| `bmp.encode` | `BmpEncoderOptions { Depth = Rgb24 }` | `stbi_write_bmp_to_func`, 3 channels |
+| `tga.decode` | decode every TGA to RGBA 8-bit | `stbi_load_from_memory`, 4 channels |
+| `tga.encode` | `TgaEncoderOptions { Kind = TrueColor24, Rle = true }` | `stbi_write_tga_to_func`, 3 channels, `stbi_write_tga_with_rle` 1 |
+| `pnm.decode` | decode every PPM to RGBA 8-bit | libnetpbm 10.86.51 (`pnm_readpamrow` over `fmemopen`) |
+| `pnm.encode` | `PnmEncoderOptions { Format = Ppm }`, raw | libnetpbm's `pnm_writepamrow`, raw `P6` |
+| `qoi.decode` | decode every QOI to RGBA 8-bit | `qoi.h`'s `qoi_decode`, 4 channels |
+| `qoi.encode` | `QoiEncoderOptions` defaults on an RGB 8-bit frame | `qoi_encode`, 3 channels, sRGB |
+
+One corpus serves the eight rows and each side gets its files without names, so both pick a row's files by content:
+a BMP starts with `BM`, a QOI with `qoif`, a raw PPM with `P6`, and a TGA, which has no signature, is every other file
+(`SimpleInputs.FormatOf`, `format_of` in `simple_bench.c`); a row with no file of its format fails. The decode rows
+deliver RGBA 8-bit inside the timing, as the four native decoders do. The encode rows decode their inputs before the
+timing and encode with the settings the corpus was written with; an encode row's checksum is that of its output
+decoded by the same side's decoder, so header layout and run-length choices do not matter. `qoi.encode` is the
+exception: `qoi.h` fixes the choice among QOI's operations, so its `options` are `{"checksum": "bytes"}` and both sides
+checksum the encoded bytes of every input in order (FNV-1a 64, no sizes) instead of pixels, which holds the managed
+encoder to `qoi_encode`'s bytes. With `{}` the row checksums pixels as the others do; no other row takes an option.
+
+No row of this corpus has the operation `decode`, so the same-work check's round trip between an encode row and its
+corpus's decode row does not run here (it also skips any encode row whose `options` hold `"checksum": "bytes"`):
+`BenchRowsTests` and `test_benchmark_corpus.py`'s `SimpleBenchBuildTests` assert instead that `bmp.encode`,
+`tga.encode` and `pnm.encode` print their decode row's checksum.
+
+The native's `build` line fetches the five sources `conformance/bmp`, `tga`, `pnm` and `qoi`'s `source.json` pin
+(libnsbmp, `stb_image.h`, `stb_image_write.h`, Netpbm, `qoi.h`), checks each with `sha256sum -c`, compiles libnetpbm's
+objects with the headers its make rules generate, as the conformance reference does, and links them and libnsbmp with
+`simple_bench.c`; the `library` field names the four versions. The corpus (`tools/benchmarks/simple_corpus.py`,
+through `simple-encode-host benchmark`) is the 24 `benchmark.png` photographs written by the managed encoders as
+`<name>.bmp` (24-bit), `<name>.tga` (24-bit run-length, top-left origin), `<name>.ppm` (raw `P6`) and `<name>.qoi`
+(3 channels, sRGB), 96 files; its `source.json` names each file's `derivedFrom` and `format` and the encoder settings.
+
+## Serving and AVIF rows
+
+Four rows time the serving pipeline and the AVIF codec, all `self`, bar 2.0, not gated (the serving spec's
+Decision 12 and the AVIF decode plan's decision 3: their ratios are recorded, and the 2x judgement is M13's): neither
+side's bytes are the other's, so each side checksums its own encoded files (`Checksum.OfBytes`, FNV-1a 64 over the
+files in order), or for `avif.decode` its own decoded images (`Checksum.Of`).
+
+| Row | Native | Managed side | Native side |
+|---|---|---|---|
+| `serve.jpeg.tiers` | `serve` | one `ImageServer.Serve` of the `benchmark.serve` JPEG to three WebP outputs, Fit into 2048, 1024 and 320 boxes, quality 75, effort 4, `MemoryBudget` 1 GiB | `serve_bench.c`: libjpeg-turbo 3.1.4.1's scaled decode, Little CMS 2.19.1, `stb_image_resize2.h` 2.51, libwebp 1.6.0 |
+| `avif.encode.s6` | `avif` | `AvifCodec.Encode` of the first 8 `benchmark.png` photographs at quality 60, speed 6 | `avif_bench.c`: libavif 1.4.2's `avifEncoderWrite` with libaom 3.14.1, one thread |
+| `avif.encode.s9` | `avif` | the same at speed 9 | the same at speed 9 |
+| `avif.decode` | `avif` | decoding to RGBA 8-bit the files `AvifCodec` wrote of the same photographs at speed 6 | `avif_bench.c`: libavif 1.4.2's `avifDecoderReadMemory` with dav1d 1.5.3, one thread, and `avifImageYUVToRGB`, over the files libaom wrote at speed 6 |
+
+`serve_bench` does what Serving plans for the request: each tier the Fit of the stored size (rounded half up), the
+decode at the largest 1/d scale whose rounded-up size holds every tier (1/2 here), one Little CMS transform from the
+embedded Display P3 profile to sRGB (relative colorimetric, black point compensation), and per tier a Lanczos3 resize
+(edges clamped, not in linear light), the transform and a lossy WebP encode (`WebPConfigInit` defaults except quality
+and method, `WebPPictureImportRGB` into `use_argb = 1`); the whole serve from the JPEG bytes is timed on both sides.
+Its `settings` field names the tier sizes. The row's options are `{"tiers": [2048, 1024, 320], "quality": 75,
+"effort": 4}`; the default `MemoryBudget` admits one WebP output near 2048, so the managed row raises it to time the
+work rather than the refusal.
+
+The AVIF rows decode their inputs (RGB 8-bit) before the timing and take `{"quality": 60, "speed": s, "photos": 8}`:
+each pass encodes the first 8 photographs in the order `run.py` passes them, one still each, because a full speed 6
+pass over all 24 would take most of the bench job. `avif_bench` converts with `avifImageRGBToYUV` (8-bit 4:2:0,
+BT.601, full range, averaged chroma, `AvifEncoderOptions`' defaults) and sets the codec options the managed encoder
+follows: `tune=psnr`, `enable-palette=0`, `enable-intrabc=0`, `enable-cdef=1` and `deltaq-mode=0`. The encode rows
+report `bytesOut`, so the report gives each row's `sizeRatio`. `avif.decode` takes `{"quality": 60, "speed": 6,
+"photos": 8}` and encodes the photographs so before the timing, each side with its own encoder: the same pictures at
+the same settings, not the same bytes (the managed encoder's BD-rate is held within +5% of libaom's on average by
+`conformance/avif-encode`); each pass decodes all eight files. It
+measures whether the decoder needs more SIMD before inter prediction (R60) and is expected to miss dav1d's assembly.
+
+`natives.serve` fetches libjpeg-turbo and libwebp as `natives.jpeg` and `natives.webp` do and `stb_image_resize2.h` and
+Little CMS through the conformance generators' cache, and compiles `serve_bench.c` with Little CMS at x86-64-v3.
+`natives.avif` unpacks libaom, dav1d, libavif, meson and ninja from the pins of `tools/conformance/avif_tools.json`
+(with its libaom edits, which turn screen-content detection off as the port does), builds libaom and libavif with cmake
+and dav1d with the pinned meson and ninja; unlike `avif_build.py`, whose generic C build serves the bit-exact vectors,
+it builds libaom with its SIMD and run-time dispatch (which needs `nasm` and `perl`) and without its decoder, and dav1d
+with its assembly (`nasm`), so libavif encodes through libaom and decodes through dav1d. The corpus `benchmark.serve` (`tools/benchmarks/serve_corpus.py`, Pillow 12.3.0)
+is one 6000x4000 JPEG, quality 90 and 4:2:0, an 8x8 mosaic of 750x500 centre crops of the 24 `benchmark.png`
+photographs (portrait ones turned first) with `conformance.icc`'s Display P3 profile embedded; its `source.json`
+names the file's `derivedFrom`, layout and profile.
 
 ## Data rows
 
@@ -237,8 +390,7 @@ allocates nothing.
 with `darkraise-bench list`, runs only the native side for every round, and reports `managedMs`, `ratio` and `spread`
 null with `pending: true`; the summary prints `pending` beside the reference median. A pending row that `list` prints
 is a harness error (`row <id> is pending but darkraise-bench lists it`), and `ledger` accepts those nulls only on
-pending rows. Every data row except the ten PostgreSQL rows (the seven `data.postgres.orm.*` rows and
-`data.postgres.driver.bykey`, `.list` and `.insert`) is pending today. Those ten rows' first recorded Darkraise side
+pending rows. Only the SQLite rows are pending today. The ten PostgreSQL rows' first recorded Darkraise side
 is ledger run 47618515465 (2026-12-06), every row passing. The reference baseline kept on 2026-11-30 (ledger run 46326536191)
 is not stable: 29 of its 36 steady rows miss a 10% spread between rounds or a 5% drift within them (worst 52.4% and
 26.9%). The owner accepted it as recorded; compare a later data run against it only with that spread in mind, and see
