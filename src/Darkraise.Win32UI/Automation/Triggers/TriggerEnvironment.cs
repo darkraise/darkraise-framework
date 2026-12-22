@@ -47,7 +47,7 @@ internal sealed class TriggerEnvironment
         data =>
         {
             // This can run on the hook's own thread, so a key that Windows does not take is reported and never thrown.
-            if (Keyboard.TrySendKey(data.Key, data.IsKeyUp) is { } blocked)
+            if (Keyboard.TrySendKey(data.Key, data.ScanCode, data.IsExtended, data.IsKeyUp) is { } blocked)
                 AutomationFaults.Report("Autotext hold replay", blocked);
         };
 

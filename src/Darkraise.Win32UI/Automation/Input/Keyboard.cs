@@ -271,16 +271,16 @@ public static class Keyboard
     static void SendKey(KeyCode key, bool keyUp) => InputSink.ThrowIfBlocked(TrySendKey(key, keyUp));
 
     /// <summary>Sends one key event as <see cref="InputSink.TrySendInput"/> does.</summary>
-    internal static InputBlockedException? TrySendKey(KeyCode key, bool keyUp)
+    internal static InputBlockedException? TrySendKey(KeyCode key, bool keyUp) =>
+        TrySendKey(key, NativeMethods.MapVirtualKeyW((uint)key, 0), IsExtendedKey(key), keyUp);
+
+    /// <summary>Sends a key event with the scan code and extended-key flag given, not the usual ones of its key.</summary>
+    internal static InputBlockedException? TrySendKey(KeyCode key, uint scan, bool extended, bool keyUp)
     {
         InputSink.ThrowIfRefused();
         uint flags = keyUp ? NativeConstants.KEYEVENTF_KEYUP : 0;
-
-        // Extended keys need the extended flag
-        if (IsExtendedKey(key))
+        if (extended)
             flags |= NativeConstants.KEYEVENTF_EXTENDEDKEY;
-
-        var scan = NativeMethods.MapVirtualKeyW((uint)key, 0);
 
         var input = new INPUT
         {

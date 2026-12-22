@@ -46,6 +46,9 @@ internal sealed class RecordingInputSink : InputSink, IDisposable
 
     public List<string> Events { get; } = [];
 
+    /// <summary>The keyboard events as they were sent, for what <see cref="Events"/> leaves out: scan code and flags.</summary>
+    public List<KEYBDINPUT> Keys { get; } = [];
+
     /// <summary>The cursor position the recorder reports; starts at (0, 0).</summary>
     public AutoPoint Cursor { get; private set; }
 
@@ -65,7 +68,11 @@ internal sealed class RecordingInputSink : InputSink, IDisposable
     protected override InputAnswer SendInputCore(INPUT[] inputs)
     {
         foreach (var input in inputs)
+        {
+            if (input.Type == NativeConstants.INPUT_KEYBOARD)
+                Keys.Add(input.Union.Keyboard);
             Record(Describe(input));
+        }
         return Answers(_calls++) ?? new InputAnswer(inputs.Length, 0);
     }
 

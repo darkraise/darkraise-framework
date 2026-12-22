@@ -29,15 +29,7 @@ public sealed class LowLevelHook : IDisposable
                 // the hook or the process may crash.
                 try
                 {
-                    var data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-                    var hookData = new KeyboardHookData(
-                        (KeyCode)data.VkCode,
-                        data.ScanCode,
-                        (int)wParam == NativeConstants.WM_KEYUP || (int)wParam == NativeConstants.WM_SYSKEYUP,
-                        (data.Flags & 0x20) != 0, // LLKHF_ALTDOWN
-                        (data.Flags & 0x10) != 0 // LLKHF_INJECTED
-                    );
-                    if (callback(hookData))
+                    if (callback(ReadKeyboard(wParam, lParam)))
                         return 1;
                 }
                 catch (Exception ex)
@@ -56,6 +48,20 @@ public sealed class LowLevelHook : IDisposable
         if (hook._hookHandle == 0)
             throw new AutomationException("Failed to set keyboard hook");
         return hook;
+    }
+
+    /// <summary>Reads what Windows passes a keyboard hook: the message, and a pointer to a KBDLLHOOKSTRUCT.</summary>
+    internal static KeyboardHookData ReadKeyboard(nint wParam, nint lParam)
+    {
+        var data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+        return new KeyboardHookData(
+            (KeyCode)data.VkCode,
+            data.ScanCode,
+            (int)wParam == NativeConstants.WM_KEYUP || (int)wParam == NativeConstants.WM_SYSKEYUP,
+            (data.Flags & 0x20) != 0, // LLKHF_ALTDOWN
+            (data.Flags & 0x10) != 0, // LLKHF_INJECTED
+            (data.Flags & 0x01) != 0 // LLKHF_EXTENDED
+        );
     }
 
     /// <summary>
@@ -138,7 +144,23 @@ public sealed class LowLevelHook : IDisposable
 }
 
 /// <summary>Keyboard hook event data.</summary>
-public readonly record struct KeyboardHookData(KeyCode Key, uint ScanCode, bool IsKeyUp, bool IsAltDown, bool IsInjected = false);
+/// <param name="Key">The virtual key, with the left and right modifiers told apart.</param>
+/// <param name="ScanCode">The scan code, without the prefix an extended key has.</param>
+/// <param name="IsKeyUp">Whether the key was released rather than pressed.</param>
+/// <param name="IsAltDown">Whether Alt was held.</param>
+/// <param name="IsInjected">Whether a program sent the key, not a keyboard.</param>
+/// <param name="IsExtended">
+/// Whether it is an extended key. It alone tells the numeric keypad's Enter from the other one, and an arrow, Home, End,
+/// Page Up, Page Down, Insert or Delete key from the keypad's without Num Lock.
+/// </param>
+public readonly record struct KeyboardHookData(
+    KeyCode Key,
+    uint ScanCode,
+    bool IsKeyUp,
+    bool IsAltDown,
+    bool IsInjected = false,
+    bool IsExtended = false
+);
 
 /// <summary>Mouse hook event data.</summary>
 public readonly record struct MouseHookData(AutoPoint Position, uint MessageId, uint MouseData, uint Flags)
