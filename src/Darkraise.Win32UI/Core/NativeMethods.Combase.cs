@@ -15,6 +15,12 @@ internal static partial class NativeMethods
     [LibraryImport("combase.dll")]
     internal static partial void RoUninitialize();
 
+    /// <summary>
+    /// Keeps the process's multithreaded apartment alive, which every thread that initialised no apartment belongs to.
+    /// </summary>
+    [LibraryImport("combase.dll")]
+    internal static unsafe partial int CoIncrementMTAUsage(nint* cookie);
+
     [LibraryImport("combase.dll")]
     internal static unsafe partial int RoGetActivationFactory(nint activatableClassId, Guid* iid, nint* factory);
 
