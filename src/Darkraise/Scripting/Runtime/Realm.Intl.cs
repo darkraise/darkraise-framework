@@ -239,21 +239,25 @@ internal sealed class JsNumberFormat(JsObject prototype, NumberFormatOptions opt
             result.CreateDataProperty("currencySign", Options.CurrencySign);
         }
         result.CreateDataProperty("minimumIntegerDigits", Options.MinimumIntegerDigits);
+        if (Options.Fraction)
+        {
+            result.CreateDataProperty("minimumFractionDigits", Options.MinimumFractionDigits);
+            result.CreateDataProperty("maximumFractionDigits", Options.MaximumFractionDigits);
+        }
         if (Options.Significant)
         {
             result.CreateDataProperty("minimumSignificantDigits", Options.MinimumSignificantDigits);
             result.CreateDataProperty("maximumSignificantDigits", Options.MaximumSignificantDigits);
-        }
-        else
-        {
-            result.CreateDataProperty("minimumFractionDigits", Options.MinimumFractionDigits);
-            result.CreateDataProperty("maximumFractionDigits", Options.MaximumFractionDigits);
         }
         result.CreateDataProperty("useGrouping", Options.Grouping == "false" ? JsValue.False : Options.Grouping);
         result.CreateDataProperty("notation", Options.Notation);
         if (Options.Notation == "compact")
             result.CreateDataProperty("compactDisplay", Options.CompactDisplay);
         result.CreateDataProperty("signDisplay", Options.SignDisplay);
+        result.CreateDataProperty("roundingIncrement", 1);
+        result.CreateDataProperty("roundingMode", Options.RoundingMode);
+        result.CreateDataProperty("roundingPriority", Options.RoundingPriority);
+        result.CreateDataProperty("trailingZeroDisplay", Options.TrailingZeroDisplay);
         return result;
     }
 
@@ -266,7 +270,7 @@ internal sealed class JsNumberFormat(JsObject prototype, NumberFormatOptions opt
 
 /// <summary>
 /// The options of a number format, read as ECMA-402 reads them, and the en-US text they give: the value's shortest
-/// decimal digits, rounded half away from zero, grouped in threes.
+/// decimal digits, rounded half away from zero unless a mode is asked for, grouped in threes.
 /// </summary>
 internal sealed class NumberFormatOptions
 {
@@ -294,6 +298,9 @@ internal sealed class NumberFormatOptions
     public int MinimumIntegerDigits { get; private set; } = 1;
     public int MinimumFractionDigits { get; private set; }
     public int MaximumFractionDigits { get; private set; } = 3;
+
+    // Which digits round the value: those of the fraction, the significant ones, or both, by the rounding priority.
+    public bool Fraction { get; private set; } = true;
     public bool Significant { get; private set; }
     public int MinimumSignificantDigits { get; private set; } = 1;
     public int MaximumSignificantDigits { get; private set; } = 21;
@@ -301,9 +308,9 @@ internal sealed class NumberFormatOptions
     public string Notation { get; private set; } = "standard";
     public string CompactDisplay { get; private set; } = "short";
     public string SignDisplay { get; private set; } = "auto";
-
-    // Compact notation's default rounding: two significant digits below 100, whole numbers above.
-    private bool _compactRounding;
+    public string RoundingMode { get; private set; } = "halfExpand";
+    public string RoundingPriority { get; private set; } = "auto";
+    public string TrailingZeroDisplay { get; private set; } = "auto";
 
     public static NumberFormatOptions Read(Realm realm, JsValue value)
     {
@@ -331,22 +338,40 @@ internal sealed class NumberFormatOptions
         options.Notation = Choice(realm, obj, "notation", "standard", "standard", "scientific", "engineering", "compact");
 
         int currencyDigits = options.Currency is { } code3 && s_currencies.TryGetValue(code3, out var known) ? known.Digits : 2;
-        int defaultMin = options.Style == "currency" && options.Notation != "compact" ? currencyDigits : 0;
+        int defaultMin = options.Style == "currency" && options.Notation == "standard" ? currencyDigits : 0;
         int defaultMax =
-            options.Style == "currency" && options.Notation != "compact" ? Math.Max(currencyDigits, defaultMin)
+            options.Style == "currency" && options.Notation == "standard" ? currencyDigits
             : options.Style == "percent" ? 0
-            : options.Notation == "compact" ? 0
             : 3;
         options.MinimumIntegerDigits = Digits(realm, obj, "minimumIntegerDigits", 1, 21, 1);
         JsValue minFraction = obj.Get("minimumFractionDigits");
         JsValue maxFraction = obj.Get("maximumFractionDigits");
         JsValue minSignificant = obj.Get("minimumSignificantDigits");
         JsValue maxSignificant = obj.Get("maximumSignificantDigits");
+        options.RoundingMode = Choice(
+            realm,
+            obj,
+            "roundingMode",
+            "halfExpand",
+            "ceil",
+            "floor",
+            "expand",
+            "trunc",
+            "halfCeil",
+            "halfFloor",
+            "halfExpand",
+            "halfTrunc",
+            "halfEven"
+        );
+        options.RoundingPriority = Choice(realm, obj, "roundingPriority", "auto", "auto", "morePrecision", "lessPrecision");
+        options.TrailingZeroDisplay = Choice(realm, obj, "trailingZeroDisplay", "auto", "auto", "stripIfInteger");
         bool hasSignificant = !minSignificant.IsUndefined || !maxSignificant.IsUndefined;
         bool hasFraction = !minFraction.IsUndefined || !maxFraction.IsUndefined;
-        if (hasSignificant)
+        bool both = options.RoundingPriority != "auto";
+        options.Significant = both || hasSignificant;
+        options.Fraction = both || !hasSignificant;
+        if (options.Significant)
         {
-            options.Significant = true;
             options.MinimumSignificantDigits = Digits(realm, minSignificant, "minimumSignificantDigits", 1, 21, 1);
             options.MaximumSignificantDigits = Digits(
                 realm,
@@ -357,7 +382,15 @@ internal sealed class NumberFormatOptions
                 21
             );
         }
-        else if (hasFraction)
+        if (!both && !hasSignificant && !hasFraction && options.Notation == "compact")
+        {
+            // Compact notation's own rounding: two significant digits below 100, whole numbers above.
+            options.Significant = true;
+            options.MaximumSignificantDigits = 2;
+            options.MaximumFractionDigits = 0;
+            options.RoundingPriority = "morePrecision";
+        }
+        else if (options.Fraction)
         {
             int? min = minFraction.IsUndefined ? null : Digits(realm, minFraction, "minimumFractionDigits", 0, 100, 0);
             int? max = maxFraction.IsUndefined ? null : Digits(realm, maxFraction, "maximumFractionDigits", 0, 100, 0);
@@ -366,11 +399,6 @@ internal sealed class NumberFormatOptions
             if (resolvedMin > resolvedMax)
                 throw JsException.Range("maximumFractionDigits value is out of range.");
             (options.MinimumFractionDigits, options.MaximumFractionDigits) = (resolvedMin, resolvedMax);
-        }
-        else
-        {
-            (options.MinimumFractionDigits, options.MaximumFractionDigits) = (defaultMin, defaultMax);
-            options._compactRounding = options.Notation == "compact";
         }
         options.CompactDisplay = Choice(realm, obj, "compactDisplay", "short", "short", "long");
         JsValue grouping = obj.Get("useGrouping");
@@ -435,7 +463,7 @@ internal sealed class NumberFormatOptions
             zero = false;
         }
         else
-            (body, zero) = Digits(Math.Abs(x));
+            (body, zero) = Digits(Math.Abs(x), negative);
         bool showMinus = SignDisplay switch
         {
             "never" => false,
@@ -487,7 +515,7 @@ internal sealed class NumberFormatOptions
     }
 
     // The digits of a finite, non-negative value, and whether they round to zero.
-    private (string Text, bool Zero) Digits(double x)
+    private (string Text, bool Zero) Digits(double x, bool negative)
     {
         (BigInteger mantissa, int exponent) = Decimal(x);
         if (Style == "percent")
@@ -496,16 +524,16 @@ internal sealed class NumberFormatOptions
         if (Notation is "scientific" or "engineering")
         {
             if (mantissa.IsZero)
-                return (Rounded(mantissa, exponent, compact: false).Text + "E0", true);
+                return (Rounded(mantissa, exponent, negative).Text + "E0", true);
             int magnitude = exponent + mantissa.ToString(CultureInfo.InvariantCulture).Length - 1;
             int step = Notation == "engineering" ? 3 : 1;
             powerOfTen = (int)Math.Floor(magnitude / (double)step) * step;
-            (string text, bool zero) = Rounded(mantissa, exponent - powerOfTen, compact: false);
+            (string text, bool zero) = Rounded(mantissa, exponent - powerOfTen, negative);
             // Rounding can carry into another digit: 9.9995 is 1E1, not 10E0.
             if (text.Replace(",", "").Split('.')[0].Length > step)
             {
                 powerOfTen += step;
-                (text, zero) = Rounded(mantissa, exponent - powerOfTen, compact: false);
+                (text, zero) = Rounded(mantissa, exponent - powerOfTen, negative);
             }
             return ($"{text}E{powerOfTen}", zero);
         }
@@ -515,9 +543,7 @@ internal sealed class NumberFormatOptions
             int magnitude = exponent + mantissa.ToString(CultureInfo.InvariantCulture).Length - 1;
             int scale = Math.Clamp(magnitude / 3, 0, 4);
             // Rounding can carry into the next scale: 999.9995 is 1K, 999,950 is 1M.
-            while (
-                scale < 4 && Rounded(mantissa, exponent - scale * 3, compact: true).Text.Split('.')[0].Replace(",", "").Length > 3
-            )
+            while (scale < 4 && Rounded(mantissa, exponent - scale * 3, negative).Text.Split('.')[0].Replace(",", "").Length > 3)
                 scale++;
             exponent -= scale * 3;
             if (scale > 0)
@@ -540,7 +566,7 @@ internal sealed class NumberFormatOptions
                         };
             }
         }
-        (string digits, bool isZero) = Rounded(mantissa, exponent, compact: Notation == "compact");
+        (string digits, bool isZero) = Rounded(mantissa, exponent, negative);
         return (digits + suffix, isZero);
     }
 
@@ -553,43 +579,28 @@ internal sealed class NumberFormatOptions
         return (BigInteger.Parse(digits, CultureInfo.InvariantCulture), n - digits.Length);
     }
 
-    private (string Text, bool Zero) Rounded(BigInteger mantissa, int exponent, bool compact)
+    private (string Text, bool Zero) Rounded(BigInteger mantissa, int exponent, bool negative)
     {
         int length = mantissa.IsZero ? 1 : mantissa.ToString(CultureInfo.InvariantCulture).Length;
-        int integerDigits = exponent + length;
-        int maxFraction;
-        int minFraction;
-        if (compact && _compactRounding)
-        {
-            maxFraction = integerDigits >= 2 ? 0 : 2 - integerDigits;
-            minFraction = 0;
-            (BigInteger probe, _) = Round(mantissa, exponent, maxFraction);
-            if (probe.ToString(CultureInfo.InvariantCulture).Length > 2 && maxFraction > 0)
-                maxFraction--;
-        }
-        else if (Significant)
-        {
-            maxFraction = MaximumSignificantDigits - integerDigits;
-            minFraction = MinimumSignificantDigits - integerDigits;
-        }
-        else
-        {
-            maxFraction = MaximumFractionDigits;
-            minFraction = MinimumFractionDigits;
-        }
-        (BigInteger scaled, int fraction) = Round(mantissa, exponent, maxFraction);
+        int significantFraction = MaximumSignificantDigits - (exponent + length);
+        // With both, the digits that keep more of the value or less of it, as asked.
+        bool significant =
+            Significant && (!Fraction || significantFraction >= MaximumFractionDigits == (RoundingPriority == "morePrecision"));
+        (BigInteger scaled, int fraction) = Round(
+            mantissa,
+            exponent,
+            significant ? significantFraction : MaximumFractionDigits,
+            negative
+        );
         bool zero = scaled.IsZero;
         if (zero)
             fraction = 0;
         string text = scaled.ToString(CultureInfo.InvariantCulture);
-        if (Significant && !zero)
-        {
+        int minFraction =
+            !significant ? MinimumFractionDigits
+            : zero ? MinimumSignificantDigits - 1
             // A carry (999 to 1000) leaves one more integer digit and one less fraction digit to show.
-            int newIntegerDigits = text.Length - fraction;
-            minFraction = MinimumSignificantDigits - newIntegerDigits;
-        }
-        else if (Significant)
-            minFraction = MinimumSignificantDigits - 1;
+            : MinimumSignificantDigits - (text.Length - fraction);
         // Trailing zeros past the minimum go.
         while (fraction > Math.Max(minFraction, 0) && text.Length > 1 && text[^1] == '0')
         {
@@ -612,6 +623,8 @@ internal sealed class NumberFormatOptions
         if (fraction == 0)
             integer = text;
         string fractionText = fraction > 0 ? text[^fraction..] : "";
+        if (TrailingZeroDisplay == "stripIfInteger" && !fractionText.AsSpan().ContainsAnyExcept('0'))
+            fractionText = "";
         if (integer.Length < MinimumIntegerDigits)
             integer = new string('0', MinimumIntegerDigits - integer.Length) + integer;
         var result = new StringBuilder();
@@ -632,15 +645,28 @@ internal sealed class NumberFormatOptions
         return (result.ToString(), zero);
     }
 
-    // mantissa × 10^exponent × 10^digits, rounded half away from zero, with the number of fraction digits it holds.
-    private static (BigInteger Scaled, int Fraction) Round(BigInteger mantissa, int exponent, int digits)
+    // mantissa × 10^exponent × 10^digits, rounded by the mode, with the number of fraction digits it holds.
+    private (BigInteger Scaled, int Fraction) Round(BigInteger mantissa, int exponent, int digits, bool negative)
     {
         int shift = exponent + digits;
         if (shift >= 0)
             return (mantissa * BigInteger.Pow(10, shift), digits);
         BigInteger divisor = BigInteger.Pow(10, -shift);
         BigInteger quotient = BigInteger.DivRem(mantissa, divisor, out BigInteger remainder);
-        if (remainder * 2 >= divisor)
+        int half = (remainder * 2).CompareTo(divisor);
+        bool away = RoundingMode switch
+        {
+            "ceil" => !negative,
+            "floor" => negative,
+            "expand" => true,
+            "trunc" => false,
+            "halfCeil" => half > 0 || (half == 0 && !negative),
+            "halfFloor" => half > 0 || (half == 0 && negative),
+            "halfTrunc" => half > 0,
+            "halfEven" => half > 0 || (half == 0 && !quotient.IsEven),
+            _ => half >= 0,
+        };
+        if (away && !remainder.IsZero)
             quotient += 1;
         return (quotient, digits);
     }

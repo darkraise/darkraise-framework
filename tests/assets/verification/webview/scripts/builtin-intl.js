@@ -35,3 +35,9 @@ for (const bad of [{ style: "currency" }, { currency: "US" }, { maximumFractionD
 console.log(attempt(() => new Intl.NumberFormat("not a locale!")), attempt(() => Intl.NumberFormat.prototype.format));
 console.log((1234.5).toLocaleString("en-US", { style: "currency", currency: "USD" }), (0.256).toLocaleString("en-US", { style: "percent", minimumFractionDigits: 1 }));
 console.log((12.5).toLocaleString(["en-US"], { maximumFractionDigits: 0 }), (13.5).toLocaleString("en-US", { maximumFractionDigits: 0 }), [1234.5, 2].toLocaleString());
+for (const roundingMode of ["ceil", "floor", "expand", "trunc", "halfCeil", "halfFloor", "halfExpand", "halfTrunc", "halfEven"])
+  console.log(roundingMode, [2.5, -2.5, 1.21, -1.29, 3.5].map((x) => x.toLocaleString("en-US", { maximumFractionDigits: x === 1.21 || x === -1.29 ? 1 : 0, roundingMode })).join(" "));
+for (const o of [{ trailingZeroDisplay: "stripIfInteger", minimumFractionDigits: 2 }, { roundingPriority: "morePrecision", maximumFractionDigits: 1, maximumSignificantDigits: 3 }, { roundingPriority: "lessPrecision", maximumFractionDigits: 1, maximumSignificantDigits: 3 }, { notation: "compact", minimumFractionDigits: 1 }, { notation: "compact" }, { notation: "scientific", style: "currency", currency: "USD" }])
+  console.log(show(o), [5, 1234.5678, 0.0512].map((x) => x.toLocaleString("en-US", o)).join(" "));
+console.log(JSON.stringify(new Intl.NumberFormat("en-US", { notation: "compact" }).resolvedOptions()));
+console.log(attempt(() => new Intl.NumberFormat("en-US", { roundingMode: "up" })), attempt(() => new Intl.NumberFormat("en-US-US")));

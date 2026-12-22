@@ -107,8 +107,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   which name the zone) and the component options.
 - `Intl.NumberFormat` and `Number.prototype.toLocaleString` are always en-US whatever locale is asked: styles `decimal`,
   `percent` and `currency` (eleven currencies by symbol, any by code), fraction and significant digits, grouping, sign
-  display, and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits half away from
-  zero as ICU does. `formatToParts` gives one literal part.
+  display, `roundingMode`, `roundingPriority` and `trailingZeroDisplay` (not `roundingIncrement`), and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits, half away
+  from zero unless asked otherwise. `formatToParts` gives one literal part.
 - `arguments` is never mapped to the parameters.
 
 ## Limits
