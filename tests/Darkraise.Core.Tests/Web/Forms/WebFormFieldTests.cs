@@ -171,6 +171,35 @@ public sealed class WebFormFieldTests
         }
     }
 
+    // Chrome 150 has a 16 pixel thumb inside the control, whatever the control's height.
+    [Fact]
+    public void A_range_follows_the_centre_of_its_thumb_and_a_press_on_it_changes_nothing()
+    {
+        (WebPage page, _) = Open(Base + "<input type=range id=r value=0 style='width: 200px; height: 8px; margin: 20px 0'>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            float y = Box(page, "#r").Y + 4;
+            foreach (float x in new[] { 1f, 15, 12 })
+                Click(page, (x, y - 7));
+            Assert.Empty(events);
+            foreach (
+                (float x, string value) in new[] { (20f, "7"), (50, "23"), (100, "50"), (150, "77"), (180, "93"), (195, "100") }
+            )
+            {
+                Click(page, (x, y));
+                Assert.Equal(value, Field(page, "#r").Value);
+                page.Update();
+            }
+            events.Clear();
+            Down(page, (195, y));
+            Move(page, (185, y), WebPointerButton.Primary);
+            Up(page, (185, y));
+            Assert.Equal("96", Field(page, "#r").Value);
+            Assert.Equal(["input r", "change r"], events);
+        }
+    }
+
     [Fact]
     public void Typing_edits_a_focused_text_field_and_change_fires_when_it_loses_focus()
     {

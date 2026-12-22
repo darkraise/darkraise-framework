@@ -680,6 +680,9 @@ public sealed class WebViewPainterTests
 
         RecordingDrawingContext.RecordedRect thumb = context.Rects.Last(r => r.Op == "FillEllipse");
         Near(16 / 2f + 0.3f * (116 - 16), thumb.X + thumb.W / 2);
+        // The page follows the drag of the box the painter fills, in a lower control too.
+        DisplayRect low = FormFieldItem.RangeThumb(range with { Y = 10, Height = 4 }, 0.3f);
+        Assert.Equal((thumb.X, 4, 16, 16), (low.X, low.Y, low.Width, low.Height));
         RecordingDrawingContext.RecordedRect arrow = Assert.Single(context.Rects, r => r.Op == "StrokePath");
         Assert.InRange(arrow.X, select.Right - 16, select.Right);
         Assert.InRange(arrow.Y, select.Y, select.Bottom);

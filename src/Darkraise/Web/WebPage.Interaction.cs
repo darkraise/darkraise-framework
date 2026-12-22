@@ -39,6 +39,9 @@ public sealed partial class WebPage
     private bool _selectionMoved;
     private FormFieldState? _dragging;
     private string _dragStart = "";
+
+    // Where the pointer last had a range's thumb.
+    private float? _draggedTo;
     private HtmlElement? _scrollTarget;
     private bool _scrollTargetIsFragment;
 
@@ -1633,6 +1636,13 @@ public sealed partial class WebPage
         {
             _dragging = field;
             _dragStart = field.Value;
+            _draggedTo = null;
+            // The thumb stays where it is taken hold of.
+            if (
+                RangeItem(field) is { } item
+                && FormFieldItem.RangeThumb(item.Bounds, field.Fraction).Contains(pointer.X, pointer.Y)
+            )
+                _draggedTo = pointer.X;
             DragRange(field, pointer.X);
             if (!IsLive(page))
                 return true;
@@ -1817,11 +1827,18 @@ public sealed partial class WebPage
 
     private void DragRange(FormFieldState range, float x)
     {
-        if (_frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == range.Element) is not { } item)
+        if (x == _draggedTo || RangeItem(range) is not { } item)
             return;
-        double fraction = item.Bounds.Width > 0 ? Math.Clamp((x - item.Bounds.X) / item.Bounds.Width, 0, 1) : 0;
-        SetRange(range, range.Minimum + fraction * (range.Maximum - range.Minimum), change: false);
+        _draggedTo = x;
+        SetRange(
+            range,
+            range.Minimum + FormFieldItem.RangeValueAt(item.Bounds, x) * (range.Maximum - range.Minimum),
+            change: false
+        );
     }
+
+    private FormFieldItem? RangeItem(FormFieldState range) =>
+        _frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == range.Element);
 
     private HtmlTextNode? TextUnder(DisplayList frame, float x, float y)
     {

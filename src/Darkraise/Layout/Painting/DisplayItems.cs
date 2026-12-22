@@ -473,6 +473,30 @@ public sealed class FormFieldItem : DisplayItem
 
     /// <summary>Whether <see cref="Text"/> is the placeholder, shown because the field is empty.</summary>
     public bool IsPlaceholder { get; init; }
+
+    private const float RangeThumbSize = 16;
+
+    /// <summary>
+    /// Where a range's thumb stands, for a painter and for the page that follows its drag: 16 by 16, inside the control at
+    /// either end, and centred over it where it is lower.
+    /// </summary>
+    /// <param name="bounds">The control's <see cref="Bounds"/>.</param>
+    /// <param name="value">The control's <see cref="Value"/>.</param>
+    /// <returns>The thumb's box.</returns>
+    public static DisplayRect RangeThumb(DisplayRect bounds, float value) =>
+        new(
+            bounds.X + Math.Clamp(value, 0, 1) * Math.Max(0, bounds.Width - RangeThumbSize),
+            bounds.Y + (bounds.Height - RangeThumbSize) / 2,
+            RangeThumbSize,
+            RangeThumbSize
+        );
+
+    // The value of a range whose thumb has its centre at a place.
+    internal static double RangeValueAt(DisplayRect bounds, double x)
+    {
+        double way = bounds.Width - RangeThumbSize;
+        return way > 0 ? Math.Clamp((x - bounds.X - RangeThumbSize / 2) / way, 0, 1) : 0;
+    }
 }
 
 /// <summary>How good a meter's value is: whether it lies in the range that holds the optimum, next to it or beyond.</summary>
