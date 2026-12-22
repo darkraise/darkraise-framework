@@ -96,6 +96,8 @@ public sealed class ScriptMemoryTests
     [InlineData("var s = 'ab'; for (let i = 0; i < 18; i++) s += s; /(?:a|ab)*$/.test(s);")]
     [InlineData("var s = 'a'.repeat(1 << 14); new RegExp('(?:' + '(?=(a))'.repeat(500) + 'a)*').test(s);")]
     [InlineData("/(){1000000}/.test('');")]
+    [InlineData("/(?:a?b?c?d?e?f?g?h?){100000}/.test('');")]
+    [InlineData("var s = 'x'.repeat(1 << 16); /(?:a?b?c?d?e?f?g?h?x)*$/.test(s);")]
     [InlineData("var s = 'a'.repeat(4000); for (const m of s.matchAll(/(?=(a+))/g));")]
     [InlineData("var s = 'a'.repeat(2048); for (const m of s.matchAll(/(?=(a)+)/g));")]
     [InlineData("for (;;) (1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' });")]

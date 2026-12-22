@@ -847,13 +847,15 @@ internal sealed class RegExpProgram : HeapItem
     private const int Buckets = 32;
     private const int FixedBytes = Heap.ObjectBytes + 2 * (Heap.HeaderBytes + 8 * (Buckets + 1));
 
-    // What one match can hold, estimated for each iteration it can make and reserved before it starts: the
-    // backtracking positions, which the regular expression keeps for its next match, and for each capture group the
-    // positions it records, at most once an iteration (.NET measured 43 to 79 bytes a character for each group on a
-    // first match, from one group to 500). A match iterates at most once for each character of its text and once
-    // more, times the translation's EmptyIterations; a capture repeated inside a repeated lookaround, which could do
-    // more, is refused. After a match, the captures it recorded are charged as garbage (measured 11 bytes each).
-    private const int BacktrackBytesPerCharacter = 16;
+    // What one match can hold, reserved before it starts: the backtracking entries, which the regular expression
+    // keeps for its next match, as many for each character of the text and once as the translation weighs them; and
+    // for each capture group the positions it records, at most once an iteration (.NET measured 43 to 79 bytes a
+    // character for each group on a first match, from one group to 500). A match iterates at most once for each
+    // character of its text and once more, times the translation's EmptyIterations; a capture repeated inside a
+    // repeated lookaround, which could do more, is refused. After a match, its captures are charged as garbage
+    // (measured 11 bytes each), at least as many as its length for each group. Captures a match recorded and
+    // backtracked out of are not charged: .NET's arrays keep their size, but they are garbage and bounded by the time.
+    private const int BytesPerPush = 16;
     private const int GroupBytesPerCharacter = 48;
     private const int BytesPerCapture = 12;
 
@@ -862,6 +864,8 @@ internal sealed class RegExpProgram : HeapItem
     private readonly RegexOptions _options;
     private readonly string _pattern;
     private readonly long _emptyIterations;
+    private readonly long _pushesPerCharacter;
+    private readonly long _pushesOnce;
 
     private RegExpProgram(string source, string flags, RegExpTranslator.Result translation)
         : base(FixedBytes + Heap.StringBytes(translation.Pattern.Length) + (long)translation.Names.Count * Heap.ValueBytes)
@@ -871,13 +875,15 @@ internal sealed class RegExpProgram : HeapItem
         _pattern = translation.Pattern;
         GroupCount = translation.GroupCount;
         _emptyIterations = translation.EmptyIterations;
+        _pushesPerCharacter = translation.PushesPerCharacter;
+        _pushesOnce = translation.PushesOnce;
         Names = translation.Names;
         HasNames = translation.Names.Any(name => name is not null);
         _options = RegexOptions.CultureInvariant | (flags.Contains('i') ? RegexOptions.IgnoreCase : RegexOptions.None);
     }
 
     /// <summary>One built regular expression and the memory it keeps.</summary>
-    internal sealed class Matcher(Regex regex, long bytes, long bytesPerCharacter)
+    internal sealed class Matcher(Regex regex, long bytes, long bytesPerCharacter, long bytesOnce)
     {
         public Regex Regex { get; } = regex;
 
@@ -890,7 +896,7 @@ internal sealed class RegExpProgram : HeapItem
         // adds nothing, so a global search is charged once.
         public void Reserve(int textLength)
         {
-            long bytes = Saturated(bytesPerCharacter, textLength + 1L);
+            long bytes = Math.Min(Saturated(bytesPerCharacter, textLength + 1L) + bytesOnce, 1L << 50);
             if (bytes <= _backtrackBytes)
                 return;
             Heap.Allocate(bytes - _backtrackBytes);
@@ -913,7 +919,7 @@ internal sealed class RegExpProgram : HeapItem
         long captures = 0;
         for (int i = 1; i <= GroupCount; i++)
             captures += match.Groups[i].Captures.Count;
-        return BytesPerCapture * captures;
+        return BytesPerCapture * Math.Max(captures, (long)GroupCount * match.Length);
     }
 
     public IReadOnlyList<string?> Names { get; }
@@ -985,7 +991,11 @@ internal sealed class RegExpProgram : HeapItem
         return cache[bucket] ??= new Matcher(
             Build(timeout, sticky),
             BuildBytes(sticky),
-            PerIteration(BacktrackBytesPerCharacter + (long)GroupBytesPerCharacter * GroupCount)
+            Math.Min(
+                Saturated(BytesPerPush, _pushesPerCharacter) + PerIteration(GroupBytesPerCharacter * (long)GroupCount),
+                1L << 50
+            ),
+            Saturated(BytesPerPush, _pushesOnce)
         );
     }
 
@@ -995,7 +1005,9 @@ internal sealed class RegExpProgram : HeapItem
     private static long Saturated(long a, long b)
     {
         const long Cap = 1L << 50;
-        return a > Cap / b ? Cap : Math.Min(Cap, a * b);
+        return b == 0 ? 0
+            : a > Cap / b ? Cap
+            : Math.Min(Cap, a * b);
     }
 
     // The pattern's parsed tree and code, about a few dozen bytes for each character.

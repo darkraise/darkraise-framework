@@ -53,10 +53,18 @@ internal sealed class RegExpTranslator
     }
 
     /// <summary>
-    /// The .NET pattern, the number of capture groups, the name of each (null for an unnamed one), and how many
-    /// iterations matching no text a match can make for each character of its text (see <see cref="EmptyIterations"/>).
+    /// The .NET pattern, the number of capture groups, the name of each (null for an unnamed one), how many iterations
+    /// a match can make for each character of its text (see <see cref="EmptyIterations"/>), and how many backtracking
+    /// entries it can push for each character and once (see <see cref="Weigh"/>).
     /// </summary>
-    public sealed record Result(string Pattern, int GroupCount, IReadOnlyList<string?> Names, long EmptyIterations);
+    public sealed record Result(
+        string Pattern,
+        int GroupCount,
+        IReadOnlyList<string?> Names,
+        long EmptyIterations,
+        long PushesPerCharacter,
+        long PushesOnce
+    );
 
     // Thrown with the reason a pattern is refused; the caller makes the SyntaxError's message.
     public sealed class InvalidPatternException(string reason) : Exception(reason);
@@ -75,7 +83,16 @@ internal sealed class RegExpTranslator
         translator.Emit(tree, output);
         if (output.Length > MaxTranslatedLength)
             throw TooLarge();
-        return new Result(output.ToString(), translator._groups, translator._names, EmptyIterations(tree, 1));
+        var weight = new Weight();
+        Weigh(tree, 1, inLoop: false, weight);
+        return new Result(
+            output.ToString(),
+            translator._groups,
+            translator._names,
+            EmptyIterations(tree, 1),
+            weight.PerCharacter,
+            weight.Once
+        );
     }
 
     private static Node Parse(string pattern, string flags, out RegExpTranslator translator)
@@ -1013,6 +1030,62 @@ internal sealed class RegExpTranslator
                 return EmptyIterations(quantified.Atom, outer);
             default:
                 return outer;
+        }
+    }
+
+    // .NET pushes a backtracking entry where a match may come back: at each alternation, capture and lookaround, at
+    // each iteration of a repeated atom, and once for a repeated single character or class. A node inside a repeated
+    // atom runs at most once for each iteration (EmptyIterations' bound); any other once a match.
+    private sealed class Weight
+    {
+        public long PerCharacter;
+        public long Once;
+
+        public void Push(long count, bool inLoop)
+        {
+            const long Cap = 1L << 40;
+            if (inLoop)
+                PerCharacter = Math.Min(Cap, PerCharacter + count);
+            else
+                Once = Math.Min(Cap, Once + count);
+        }
+    }
+
+    private static void Weigh(Node node, long outer, bool inLoop, Weight weight)
+    {
+        const long Cap = 1L << 40;
+        switch (node)
+        {
+            case Sequence sequence:
+                foreach (Node item in sequence.Items)
+                    Weigh(item, outer, inLoop, weight);
+                break;
+            case Alternation alternation:
+                weight.Push(outer, inLoop);
+                foreach (Node branch in alternation.Branches)
+                    Weigh(branch, outer, inLoop, weight);
+                break;
+            case Group group:
+                if (group.Prefix != "?:")
+                    weight.Push(outer, inLoop);
+                Weigh(group.Body, outer, inLoop, weight);
+                break;
+            case Quantified { Atom: Character or CharacterClass or Raw }:
+                weight.Push(outer, inLoop);
+                break;
+            case Quantified quantified:
+            {
+                long inner =
+                    quantified.Min > 1 && MatchesEmpty(quantified.Atom)
+                        ? outer > Cap / quantified.Min
+                            ? Cap
+                            : outer * quantified.Min
+                        : outer;
+                bool repeats = inLoop || quantified.Max is < 0 or > 1;
+                weight.Push(inner, repeats);
+                Weigh(quantified.Atom, inner, repeats, weight);
+                break;
+            }
         }
     }
 
