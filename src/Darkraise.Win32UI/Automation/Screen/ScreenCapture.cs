@@ -194,7 +194,7 @@ public static class ScreenCapture
     {
         // Windows stretches a scaled window's picture, so its pixels no longer match the window's coordinates.
         if (gdi.IsScaled(window))
-            throw new InvalidOperationException("The window is scaled by Windows; its own picture cannot be taken.");
+            throw ScaledWindow();
 
         var clientRect = window.ClientRect;
         if (clientRect.Width <= 0 || clientRect.Height <= 0 || rect.Width <= 0 || rect.Height <= 0)
@@ -286,6 +286,9 @@ public static class ScreenCapture
             _ = NativeMethods.ReleaseDC(0, hdc);
         }
     }
+
+    internal static InvalidOperationException ScaledWindow() =>
+        new("The window is scaled by Windows; its own picture cannot be taken.");
 
     static ImageData CaptureFromDC(nint hdcSource, int x, int y, int width, int height, GdiCalls gdi, bool throwOnFailure)
     {
