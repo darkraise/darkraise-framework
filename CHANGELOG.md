@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   without what the panes' pixel bounds or a collapse make of it. It is the one to store: `LeftFraction` reads the live
   split, which a narrow window's `minPixels` raises, so a host that stored it opened with a wider pane. A drag or key that
   a bound keeps from moving the pane leaves it. While `LeftPreferredWidth` applies, it is the share that width gives.
+- `LogView`: PageUp and PageDown move the selection by the rows in view, as in `TreeView` and `DataGrid`.
 - `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared
   tooltip with the node's `Tooltip`, or else its `Text`; it hides when the pointer leaves the node or the tree scrolls.
 - `TreeNode.Tooltip`: the tip `ShowsTrimmedTooltips` shows for the node; null shows its `Text`.
@@ -1163,6 +1164,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `OcrFinder.Find`, `FindAll` and `Wait` return the place of the text they found; they returned the rectangle of
   everything that was read, so `OcrResult.MouseClick` clicked its middle. `skip` finds the later places, counted in
   reading order, and `FindAll` returns one result for each.
+- `LogView`: once a key or a scrollbar drag has scrolled the log under a resting pointer, the line now under it is hovered
+  and clicked instead of the one that was there. A key pressed between a resize and its paint scrolls by the new height.
 - `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
   `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to
