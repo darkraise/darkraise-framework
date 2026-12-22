@@ -458,6 +458,7 @@ internal sealed partial class DomBindings
         foreach (string message in ReportClassification.Of(fragment.LimitsHit))
             Page.Report(PageIssueKind.Limit, message);
         Heap.Allocate(SubtreeSize(fragment));
+        DetailsMade(fragment);
         return fragment;
     }
 

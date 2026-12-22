@@ -283,7 +283,8 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
 - for fields and forms: `input`, `change`, `submit`, `reset`, `select` after a script selected another part of a field's
   text or the user a part that is not empty; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a text field clicks its form's submit button;
-- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
+- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details` that opened or
+  closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
   `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 

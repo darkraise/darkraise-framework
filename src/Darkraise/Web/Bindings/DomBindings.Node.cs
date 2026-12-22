@@ -230,6 +230,9 @@ internal sealed partial class DomBindings
         clone.SetOwnerDocument(Document);
         CopyFields(node, clone);
         CopyUnstarted(node, clone);
+        DetailsMade(clone);
+        if (clone is HtmlElement { LocalName: "details" } details)
+            DetailsChanged(details, wasOpen: false);
         return Wrap(clone);
     }
 
