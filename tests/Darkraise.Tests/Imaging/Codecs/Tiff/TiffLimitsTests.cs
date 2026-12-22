@@ -204,6 +204,21 @@ public sealed class TiffLimitsTests
     }
 
     [Fact]
+    public void A_page_is_charged_what_it_stores_when_that_passes_what_it_delivers()
+    {
+        // Sixteen 32-bit samples a pixel delivered as one gray float: 6,400 bytes decompressed for 400 delivered.
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(100, 1, bitsPerSample: 32, samples: 16));
+        byte[] file = tiff.Build();
+
+        Assert.Equal(400, TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 6_416 }).Pixels.Length);
+        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 6_415 })
+        );
+        Assert.Contains("MaxDecompressedBytes", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Strips_that_share_one_range_are_charged_to_MaxInputBytes_each_time_they_are_read()
     {
         byte[] file = SharedStrips(width: 4096, strips: 8);

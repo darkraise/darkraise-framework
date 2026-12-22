@@ -7,7 +7,7 @@ using Darkraise.IO.Containers;
 namespace Darkraise.Imaging.Codecs.Tiff;
 
 // The offsets and byte counts of a page's strips or tiles (D14): read into arrays sized by what the page needs, the
-// entries past them unread, after the arrays and the page's delivered bytes are charged to MaxDecompressedBytes. A
+// entries past them unread, after the arrays and the page's bytes are charged to MaxDecompressedBytes. A
 // segment is opened only when it lies inside the file, and its bytes are charged to MaxInputBytes as it opens.
 internal sealed class TiffSegmentTable
 {
@@ -38,7 +38,7 @@ internal sealed class TiffSegmentTable
         DecodeLimits limits
     )
     {
-        Charge(page, limits);
+        Charge(page, segmentRowBytes, limits);
         long[] offsets = AllocationHook.Allocate<long>(page.SegmentCount);
         long[] counts = AllocationHook.Allocate<long>(page.SegmentCount);
         reader.ReadInt64s(page.OffsetsEntry, offsets);
@@ -109,15 +109,21 @@ internal sealed class TiffSegmentTable
         };
     }
 
-    // D14: the page's delivered bytes and 16 bytes for each segment's offset and count, before either is allocated.
-    private static void Charge(TiffPage page, DecodeLimits limits)
+    // D14: the page's bytes and 16 bytes for each segment's offset and count, before either is allocated. A page's bytes
+    // are the larger of what it delivers and what its segments decompress to: a page can store many samples it does not
+    // deliver, and every stored byte is decompressed. Strips decompress the page's rows; tiles every row of every tile.
+    private static void Charge(TiffPage page, long segmentRowBytes, DecodeLimits limits)
     {
+        long rows = page.Tiled
+            ? (long)page.SegmentHeight * page.SegmentCount
+            : (long)page.Height * (page.SegmentCount / page.SegmentsDown);
+        Int128 stored = (Int128)segmentRowBytes * rows;
         Int128 delivered = (Int128)page.Width * page.Height * page.Format.BytesPerPixel(0);
         Int128 arrays = (Int128)page.SegmentCount * 16;
-        if (delivered + arrays > limits.MaxDecompressedBytes)
+        if (Int128.Max(stored, delivered) + arrays > limits.MaxDecompressedBytes)
         {
             throw new ImageLimitExceededException(
-                $"TIFF page {page.Index} decodes to {delivered} bytes and has {page.SegmentCount} {(page.Tiled ? "tiles" : "strips")}, 16 bytes each to locate; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
+                $"TIFF page {page.Index} decompresses to {stored} bytes and decodes to {delivered}, and has {page.SegmentCount} {(page.Tiled ? "tiles" : "strips")}, 16 bytes each to locate; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
             );
         }
     }
