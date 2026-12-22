@@ -148,6 +148,10 @@ internal class WindowInputSink
     /// <see cref="WindowInput.RoundTripSliceMilliseconds"/> so a cancellation is seen between them; false on a hung or
     /// gone window, at once, or when the time runs out.
     /// </summary>
+    /// <remarks>
+    /// Each slice asks anew. A window that is busy with another message answers the slice that finds it free again; one
+    /// that spends more than a slice on <c>WM_NULL</c> itself would answer none, but no such application is known.
+    /// </remarks>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public bool RoundTrip(nint hwnd, int timeoutMs, CancellationToken cancellationToken)
     {

@@ -464,6 +464,34 @@ public sealed class WindowInputCombinationTests : IDisposable
     }
 
     [Fact]
+    public void RoundTrip_ToABusyWindow_IsAnsweredOnceTheWindowIsFree()
+    {
+        using var window = new PumpedTestWindow(nameof(RoundTrip_ToABusyWindow_IsAnsweredOnceTheWindowIsFree));
+        using var busy = new ManualResetEventSlim();
+        using var free = new ManualResetEventSlim();
+        window.OnMessage = _ =>
+        {
+            busy.Set();
+            return free.Wait(TimeSpan.FromSeconds(10));
+        };
+        NativeMethods.PostMessage(window.Handle, NativeConstants.WM_NULL, 0, 0);
+        Assert.True(busy.Wait(TimeSpan.FromSeconds(10)));
+        // Busy for four slices, 200 ms, as in any message that takes a while.
+        var answers = new List<RoundTripAnswer>();
+        var sink = new WatchedSink(answer =>
+        {
+            answers.Add(answer);
+            if (answers.Count == 4)
+                free.Set();
+        });
+
+        Assert.True(sink.RoundTrip(window.Handle, 2000, CancellationToken.None));
+
+        Assert.All(answers.Take(4), answer => Assert.Equal(RoundTripAnswer.TimedOut, answer));
+        Assert.Equal(RoundTripAnswer.Answered, answers[^1]);
+    }
+
+    [Fact]
     public void SecondRoundTripFails_RestoresAndDetaches()
     {
         _sink.RoundTripSliceAnswers = i => i == 1 ? RoundTripAnswer.Failed : null;
