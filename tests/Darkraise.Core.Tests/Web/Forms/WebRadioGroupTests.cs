@@ -37,6 +37,25 @@ public sealed class WebRadioGroupTests
         Assert.InRange(Allocated(800), 0, 8 * Allocated(200));
     }
 
+    // What a script allocates by checking one button of each group grows with the groups, and not with their square.
+    [Fact]
+    public void Checking_a_button_of_every_group_reads_the_page_once()
+    {
+        static long Allocated(int groups)
+        {
+            var html = new StringBuilder();
+            for (int i = 0; i < groups; i++)
+                html.Append($"<input type=radio name=r{i}>");
+            using Scripted.Page page = Scripted.Open(html.ToString(), "const all = [...document.querySelectorAll('input')];");
+            page.Eval("all[0].checked = true");
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            page.Eval("(all.forEach(e => e.checked = true), 0)");
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Allocated(10);
+        Assert.InRange(Allocated(800), 0, 8 * Allocated(200));
+    }
+
     [Fact]
     public void A_group_is_of_the_form_owner()
     {
@@ -81,6 +100,7 @@ public sealed class WebRadioGroupTests
     [InlineData("(two.checked = true, one.checked)", "two other")]
     [InlineData("host.append(tree())", "last")]
     [InlineData("(host.append(made()), one.checked = true)", "one other")]
+    [InlineData("(two.checked = true, two.name = 'x', one.checked = true)", "one two other")]
     public void A_radio_button_that_comes_checked_unchecks_its_group(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(

@@ -13,6 +13,7 @@ internal sealed class RadioGroups
 
     internal RadioGroups(HtmlNode root)
     {
+        Root = root;
         List<HtmlElement> radios = [.. DomBindings.Elements(root).Where(IsGrouped)];
         // A form attribute names a form of the document only (HTML §4.10.17.3).
         Dictionary<string, HtmlElement>? named = null;
@@ -40,6 +41,8 @@ internal sealed class RadioGroups
             _groups[radio] = group;
         }
     }
+
+    internal HtmlNode Root { get; }
 
     // A radio button without a name is in no group.
     internal static bool IsGrouped(HtmlElement element) =>
