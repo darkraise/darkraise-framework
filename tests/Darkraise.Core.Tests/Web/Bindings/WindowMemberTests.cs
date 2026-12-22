@@ -70,6 +70,30 @@ public sealed class WindowMemberTests
     }
 
     [Fact]
+    public void An_offset_given_as_undefined_stays()
+    {
+        using Scripted.Page page = Scripted.Open("<div style='height: 3000px; width: 2000px'></div>", "scrollTo(20, 30);");
+        Assert.Equal("7 30", page.Eval("(scrollTo({ left: 7, top: undefined }), [scrollX, scrollY].join(' '))"));
+        Assert.Equal("7 30", page.Eval("(scrollTo({ left: undefined }), [scrollX, scrollY].join(' '))"));
+    }
+
+    [Theory]
+    [InlineData("var scrollY = 5; scrollY = 7;", "scrollY", "7")]
+    [InlineData("'use strict'; scrollX = 9;", "scrollX", "9")]
+    [InlineData("function innerWidth() {} innerHeight = 'h';", "typeof innerWidth + innerHeight", "functionh")]
+    [InlineData(
+        "devicePixelRatio = 3;",
+        "JSON.stringify(Object.getOwnPropertyDescriptor(window, 'devicePixelRatio'))",
+        "{\"value\":3,\"writable\":true,\"enumerable\":true,\"configurable\":true}"
+    )]
+    public void A_scripts_value_takes_the_place_of_a_measure(string script, string expression, string expected)
+    {
+        using Scripted.Page page = Scripted.Open("", script);
+        Assert.Empty(page.ScriptIssues);
+        Assert.Equal(expected, page.Eval(expression));
+    }
+
+    [Fact]
     public void Media_queries_match_the_page_media()
     {
         using Scripted.Page page = Scripted.Open("", "var wide = matchMedia('(min-width: 600px)');", width: 800);
@@ -108,7 +132,7 @@ public sealed class WindowMemberTests
         using var folder = new TempFolder();
         string path = folder.Write(
             "page.html",
-            "<script>var where = [location.href, location.protocol, location.pathname, String(location), document.URL === location.href];</script>"
+            "<script>var where = [location.href, location.protocol, location.pathname, String(location), document.URL === location.href, (location.hash = 'a', document.URL.slice(-2)), document.documentURI === location.href];</script>"
         );
         var host = new ManualWebHost();
         (WebPage view, _) = WebPages.Load(host, path);
@@ -116,7 +140,7 @@ public sealed class WindowMemberTests
         {
             string expected = new Uri(path).AbsoluteUri;
             Assert.Equal(
-                $"{expected},file:,{new Uri(path).AbsolutePath},{expected},true",
+                $"{expected},file:,{new Uri(path).AbsolutePath},{expected},true,#a,true",
                 view.Dom!.Engine.Evaluate("where.join()").Value.ToString()
             );
         }

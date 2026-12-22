@@ -39,8 +39,8 @@ internal sealed partial class DomBindings
         );
         Getter(p, "currentScript", static (realm, _, _) => Of(realm).Wrap(Of(realm).CurrentScript));
         Getter(p, "defaultView", static (realm, _, _) => realm.GlobalObject.AsValue());
-        Getter(p, "URL", static (realm, _, _) => Of(realm).Page.Address);
-        Getter(p, "documentURI", static (realm, _, _) => Of(realm).Page.Address);
+        Getter(p, "URL", static (realm, _, _) => Of(realm).Href());
+        Getter(p, "documentURI", static (realm, _, _) => Of(realm).Href());
         Getter(p, "characterSet", static (_, _, _) => "UTF-8");
         Getter(p, "charset", static (_, _, _) => "UTF-8");
         Getter(p, "inputEncoding", static (_, _, _) => "UTF-8");

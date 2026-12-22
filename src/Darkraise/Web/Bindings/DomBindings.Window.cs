@@ -87,15 +87,15 @@ internal sealed partial class DomBindings
         global.Add("origin", "null", PropertyFlags.Default);
         global.Add("name", "", PropertyFlags.Default);
 
-        Getter(global, "innerWidth", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
-        Getter(global, "innerHeight", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);
-        Getter(global, "outerWidth", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
-        Getter(global, "outerHeight", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);
-        Getter(global, "devicePixelRatio", static (realm, _, _) => Of(realm).Page.DevicePixelRatio);
-        Getter(global, "scrollX", static (realm, _, _) => (double)Of(realm).Page.Scroll.X);
-        Getter(global, "scrollY", static (realm, _, _) => (double)Of(realm).Page.Scroll.Y);
-        Getter(global, "pageXOffset", static (realm, _, _) => (double)Of(realm).Page.Scroll.X);
-        Getter(global, "pageYOffset", static (realm, _, _) => (double)Of(realm).Page.Scroll.Y);
+        Replaceable(global, "innerWidth", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
+        Replaceable(global, "innerHeight", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);
+        Replaceable(global, "outerWidth", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportWidth);
+        Replaceable(global, "outerHeight", static (realm, _, _) => (int)Of(realm).Page.Media.ViewportHeight);
+        Replaceable(global, "devicePixelRatio", static (realm, _, _) => Of(realm).Page.DevicePixelRatio);
+        Replaceable(global, "scrollX", static (realm, _, _) => (double)Of(realm).Page.Scroll.X);
+        Replaceable(global, "scrollY", static (realm, _, _) => (double)Of(realm).Page.Scroll.Y);
+        Replaceable(global, "pageXOffset", static (realm, _, _) => (double)Of(realm).Page.Scroll.X);
+        Replaceable(global, "pageYOffset", static (realm, _, _) => (double)Of(realm).Page.Scroll.Y);
         Method(global, "scrollTo", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(arguments, relative: false));
         Method(global, "scroll", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(arguments, relative: false));
         Method(global, "scrollBy", 2, static (realm, _, arguments) => Of(realm).ScrollWindow(arguments, relative: true));
@@ -155,6 +155,22 @@ internal sealed partial class DomBindings
         AddLocation(global);
     }
 
+    // A member of the window that a script's own value takes the place of (Web IDL's [Replaceable]).
+    private void Replaceable(JsObject global, string name, NativeCall get) =>
+        Getter(
+            global,
+            name,
+            get,
+            (realm, _, arguments) =>
+            {
+                realm.GlobalObject.DefineOwnProperty(
+                    name,
+                    PropertyDescriptor.Data(Argument(arguments, 0), PropertyFlags.Default)
+                );
+                return JsValue.Undefined;
+            }
+        );
+
     // Scrolling the page.
     private JsValue ScrollWindow(ReadOnlySpan<JsValue> arguments, bool relative)
     {
@@ -174,10 +190,10 @@ internal sealed partial class DomBindings
         }
         else if (Argument(arguments, 0).ObjectOrNull is { } options)
         {
-            if (options.HasProperty("left"))
-                x = Coordinate(Realm, options.Get("left"));
-            if (options.HasProperty("top"))
-                y = Coordinate(Realm, options.Get("top"));
+            if (options.Get("left") is { IsUndefined: false } left)
+                x = Coordinate(Realm, left);
+            if (options.Get("top") is { IsUndefined: false } top)
+                y = Coordinate(Realm, top);
         }
         else
             return null;
