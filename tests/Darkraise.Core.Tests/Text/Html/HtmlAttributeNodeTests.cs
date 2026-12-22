@@ -109,6 +109,23 @@ public class HtmlAttributeNodeTests
     }
 
     [Fact]
+    public void Attributes_keep_the_order_they_were_added_in()
+    {
+        var element = new HtmlElement("div");
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            element.SetAttribute(name, "");
+        }
+
+        element.RemoveAttribute("a");
+        element.SetAttribute("d", "");
+        element.SetAttribute("b", "1");
+        element.SetAttribute("a", "");
+
+        Assert.Equal(["b", "c", "d", "a"], element.Attributes.Select(attribute => attribute.Name));
+    }
+
+    [Fact]
     public void The_writer_writes_an_attribute_node()
     {
         var href = new HtmlAttribute("href", "x?a=1&b=2");
