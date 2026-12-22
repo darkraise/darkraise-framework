@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
@@ -44,6 +45,43 @@ public sealed class CssCascadeEngineTests
         engine.Rules.CollectCandidates(document.GetElementById("x")!, candidates);
         Assert.Equal(3, candidates.Count(r => r.Origin == CssOrigin.Author));
         Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
+    }
+
+    private sealed class Counter : ISelectorMeter
+    {
+        public long Steps { get; private set; }
+
+        public void Step(int count) => Steps += count;
+
+        public void Allocate(long bytes) { }
+    }
+
+    // The rules of ::before are found by the element's id, class or type, and what they answer is kept with its style.
+    [Fact]
+    public void Rules_of_pseudo_elements_cost_the_elements_they_may_match()
+    {
+        string rules = string.Concat(Enumerable.Range(0, 2000).Select(i => $".i{i}::before {{ content: '{i}' }}"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>{rules} #x.i3::before {{ content: 'x' }} b::after {{ content: 'b' }}</style><i id=x class='i3 i4'></i><b id=y></b>"
+        );
+        var counter = new Counter();
+        engine.Meter = counter;
+        (HtmlElement x, HtmlElement y) = (document.GetElementById("x")!, document.GetElementById("y")!);
+        Assert.Equal("\"x\"", engine.GetComputedStyle(x, "::before").GetPropertyValue("content"));
+        long before = counter.Steps;
+        foreach (int _ in Enumerable.Range(0, 100))
+            Assert.Equal(
+                (true, false, false, true),
+                (
+                    engine.MayGenerateContent(x, CssPseudoElement.Before),
+                    engine.MayGenerateContent(x, CssPseudoElement.After),
+                    engine.MayGenerateContent(y, CssPseudoElement.Before),
+                    engine.MayGenerateContent(y, CssPseudoElement.After)
+                )
+            );
+        Assert.InRange(counter.Steps - before, 1, 100);
+        x.SetAttribute("class", "");
+        Assert.False(engine.MayGenerateContent(x, CssPseudoElement.Before));
     }
 
     // What Chrome 150 computes for a control whatever the page's rules say, unless they take its appearance away.

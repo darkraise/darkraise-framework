@@ -1,6 +1,7 @@
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Css.Cascade;
 
@@ -116,6 +117,75 @@ internal sealed class CssLoadedSheet(string text, string location)
     internal StyleSheet Read(CssBudget budget) => _parsed.Read(budget);
 }
 
+/// <summary>Rules by the id, class or type of their rightmost compound, the first of those it names.</summary>
+internal sealed class RuleIndex
+{
+    private readonly Dictionary<string, List<CascadeRule>> _byId = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<CascadeRule>> _byClass = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<CascadeRule>>.AlternateLookup<ReadOnlySpan<char>> _byClassLookup;
+    private readonly Dictionary<string, List<CascadeRule>> _byType = new(StringComparer.Ordinal);
+    private readonly List<CascadeRule> _universal = [];
+
+    internal RuleIndex() => _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    internal void Add(CascadeRule rule)
+    {
+        SimpleSelector[] last = rule.Selector.Compounds[^1];
+        if (last.OfType<IdSelector>().FirstOrDefault() is { } id)
+            Bucket(_byId, id.Id).Add(rule);
+        else if (last.OfType<ClassSelector>().FirstOrDefault() is { } cls)
+            Bucket(_byClass, cls.Name).Add(rule);
+        else if (last.OfType<TypeSelector>().FirstOrDefault(t => t.LocalName is not null) is { LocalName: { } type })
+            Bucket(_byType, type).Add(rule);
+        else
+            _universal.Add(rule);
+    }
+
+    // The rules that may match the element, in no particular order.
+    internal void Collect(HtmlElement element, List<CascadeRule> into)
+    {
+        if (element.GetAttributeValue("id") is { Length: > 0 } id && _byId.TryGetValue(id, out List<CascadeRule>? byId))
+            into.AddRange(byId);
+        if (element.GetAttributeValue("class") is { Length: > 0 } classes)
+            AddClasses(classes, into);
+        if (_byType.TryGetValue(element.LocalName, out List<CascadeRule>? byType))
+            into.AddRange(byType);
+        into.AddRange(_universal);
+    }
+
+    private void AddClasses(string classes, List<CascadeRule> into)
+    {
+        // A class written twice adds its rules once; the set holds buckets, so its size is bounded by the sheets.
+        HashSet<List<CascadeRule>>? added = null;
+        List<CascadeRule>? first = null;
+        int i = 0;
+        while (i < classes.Length)
+        {
+            while (i < classes.Length && ClassSelector.IsAsciiWhitespace(classes[i]))
+                i++;
+            int start = i;
+            while (i < classes.Length && !ClassSelector.IsAsciiWhitespace(classes[i]))
+                i++;
+            if (i == start)
+                break;
+            if (!_byClassLookup.TryGetValue(classes.AsSpan(start, i - start), out List<CascadeRule>? rules))
+                continue;
+            if (first is null)
+                first = rules;
+            else if (ReferenceEquals(first, rules) || !(added ??= new(ReferenceEqualityComparer.Instance) { first }).Add(rules))
+                continue;
+            into.AddRange(rules);
+        }
+    }
+
+    private static List<CascadeRule> Bucket(Dictionary<string, List<CascadeRule>> buckets, string key)
+    {
+        if (!buckets.TryGetValue(key, out List<CascadeRule>? list))
+            buckets[key] = list = [];
+        return list;
+    }
+}
+
 /// <summary>
 /// The style rules of a document's sheets for one media environment, indexed by the rightmost compound's id, class or
 /// type, with the keyframes and font faces they define.
@@ -132,19 +202,15 @@ internal sealed class CascadeRuleSet
     // per selector of the parent, so one sheet within the parser's caps could still ask for billions.
     internal const int MaxRules = 1_000_000;
 
-    private readonly Dictionary<string, List<CascadeRule>> _byId = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<CascadeRule>> _byClass = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<CascadeRule>>.AlternateLookup<ReadOnlySpan<char>> _byClassLookup;
-    private readonly Dictionary<string, List<CascadeRule>> _byType = new(StringComparer.Ordinal);
-    private readonly List<CascadeRule> _universal = [];
-    private readonly Dictionary<CssPseudoElement, List<CascadeRule>> _pseudo = [];
-    private readonly Dictionary<CssPseudoElement, List<CascadeRule>> _pseudoContent = [];
+    private readonly RuleIndex _elements = new();
+    private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudo = [];
+    private readonly Dictionary<CssPseudoElement, RuleIndex> _pseudoContent = [];
     private readonly Dictionary<string, CssKeyframes> _keyframes = new(StringComparer.Ordinal);
     private readonly List<CssFontFace> _fontFaces = [];
     private int _order;
     private bool _full;
 
-    private CascadeRuleSet() => _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
+    private CascadeRuleSet() { }
 
     internal int RuleCount { get; private set; }
 
@@ -185,48 +251,16 @@ internal sealed class CascadeRuleSet
     }
 
     // The rules whose rightmost compound may match the element, in no particular order.
-    internal void CollectCandidates(Darkraise.Text.Html.Core.HtmlElement element, List<CascadeRule> into)
+    internal void CollectCandidates(HtmlElement element, List<CascadeRule> into) => _elements.Collect(element, into);
+
+    // The same for the rules of the element's pseudo-element, or those of them that set content.
+    internal void CollectPseudoCandidates(HtmlElement element, CssPseudoElement pseudo, bool withContent, List<CascadeRule> into)
     {
-        if (element.GetAttributeValue("id") is { Length: > 0 } id && _byId.TryGetValue(id, out List<CascadeRule>? byId))
-            into.AddRange(byId);
-        if (element.GetAttributeValue("class") is { Length: > 0 } classes)
-            AddClasses(classes, into);
-        if (_byType.TryGetValue(element.LocalName, out List<CascadeRule>? byType))
-            into.AddRange(byType);
-        into.AddRange(_universal);
+        if ((withContent ? _pseudoContent : _pseudo).TryGetValue(pseudo, out RuleIndex? rules))
+            rules.Collect(element, into);
     }
 
-    internal IReadOnlyList<CascadeRule> PseudoRules(CssPseudoElement pseudo) =>
-        _pseudo.TryGetValue(pseudo, out List<CascadeRule>? rules) ? rules : [];
-
-    // The rules of a pseudo-element that set content.
-    internal IReadOnlyList<CascadeRule> PseudoContentRules(CssPseudoElement pseudo) =>
-        _pseudoContent.TryGetValue(pseudo, out List<CascadeRule>? rules) ? rules : [];
-
-    private void AddClasses(string classes, List<CascadeRule> into)
-    {
-        // A class written twice adds its rules once; the set holds buckets, so its size is bounded by the sheets.
-        HashSet<List<CascadeRule>>? added = null;
-        List<CascadeRule>? first = null;
-        int i = 0;
-        while (i < classes.Length)
-        {
-            while (i < classes.Length && ClassSelector.IsAsciiWhitespace(classes[i]))
-                i++;
-            int start = i;
-            while (i < classes.Length && !ClassSelector.IsAsciiWhitespace(classes[i]))
-                i++;
-            if (i == start)
-                break;
-            if (!_byClassLookup.TryGetValue(classes.AsSpan(start, i - start), out List<CascadeRule>? rules))
-                continue;
-            if (first is null)
-                first = rules;
-            else if (ReferenceEquals(first, rules) || !(added ??= new(ReferenceEqualityComparer.Instance) { first }).Add(rules))
-                continue;
-            into.AddRange(rules);
-        }
-    }
+    internal bool HasPseudoContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
 
     private void Add(ComplexSelector selector, CssOrigin origin, DeclarationBlock block, int order)
     {
@@ -235,30 +269,19 @@ internal sealed class CascadeRuleSet
         Inspect(selector);
         if (selector.PseudoElement != CssPseudoElement.None)
         {
-            if (!_pseudo.TryGetValue(selector.PseudoElement, out List<CascadeRule>? list))
-                _pseudo[selector.PseudoElement] = list = [];
-            list.Add(rule);
+            IndexOf(_pseudo, selector.PseudoElement).Add(rule);
             if (block.SetsContent)
-                Bucket(_pseudoContent, selector.PseudoElement).Add(rule);
+                IndexOf(_pseudoContent, selector.PseudoElement).Add(rule);
             return;
         }
-        SimpleSelector[] last = selector.Compounds[^1];
-        if (last.OfType<IdSelector>().FirstOrDefault() is { } id)
-            Bucket(_byId, id.Id).Add(rule);
-        else if (last.OfType<ClassSelector>().FirstOrDefault() is { } cls)
-            Bucket(_byClass, cls.Name).Add(rule);
-        else if (last.OfType<TypeSelector>().FirstOrDefault(t => t.LocalName is not null) is { LocalName: { } type })
-            Bucket(_byType, type).Add(rule);
-        else
-            _universal.Add(rule);
+        _elements.Add(rule);
     }
 
-    private static List<CascadeRule> Bucket<TKey>(Dictionary<TKey, List<CascadeRule>> buckets, TKey key)
-        where TKey : notnull
+    private static RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
     {
-        if (!buckets.TryGetValue(key, out List<CascadeRule>? list))
-            buckets[key] = list = [];
-        return list;
+        if (!indexes.TryGetValue(pseudo, out RuleIndex? index))
+            indexes[pseudo] = index = new RuleIndex();
+        return index;
     }
 
     private void Inspect(ComplexSelector selector)

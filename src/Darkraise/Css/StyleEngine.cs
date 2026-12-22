@@ -306,13 +306,23 @@ public sealed class StyleEngine : IDisposable
         Update();
         if (_rules!.Keyframes.Count > 0)
             return true;
-        IReadOnlyList<CascadeRule> rules = _rules.PseudoContentRules(pseudo);
-        if (rules.Count == 0)
+        if (!_rules.HasPseudoContent(pseudo))
             return false;
+        if (!_styles.TryGetValue(element, out ElementStyle? data))
+            return MatchesContent(element, pseudo);
+        // It stands as long as the element's style does, as the styles of its pseudo-elements.
+        ref bool? kept = ref pseudo == CssPseudoElement.Before ? ref data.HasBefore : ref data.HasAfter;
+        return kept ??= MatchesContent(element, pseudo);
+    }
+
+    private bool MatchesContent(HtmlElement element, CssPseudoElement pseudo)
+    {
+        _candidates.Clear();
+        _rules!.CollectPseudoCandidates(element, pseudo, withContent: true, _candidates);
         SelectorMatcher.Enter();
         try
         {
-            foreach (CascadeRule rule in rules)
+            foreach (CascadeRule rule in _candidates)
                 if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
                     return true;
         }
@@ -485,7 +495,7 @@ public sealed class StyleEngine : IDisposable
         if (_styleBytes > MaxStyleBytes)
             return Hidden(isRoot: false);
         _candidates.Clear();
-        _candidates.AddRange(_rules!.PseudoRules(pseudo));
+        _rules!.CollectPseudoCandidates(element, pseudo, withContent: false, _candidates);
         CascadeRule[] matched = Match(element, _candidates);
         var key = new ShareKey(elementStyle, matched, pseudo);
         if (!_shared.TryGetValue(key, out ComputedStyle? style))
@@ -1240,6 +1250,10 @@ public sealed class StyleEngine : IDisposable
     private sealed class ElementStyle(ComputedStyle style)
     {
         internal ComputedStyle Style { get; } = style;
+
+        // Whether a rule may give the element a ::before or an ::after box; null until a layout asks.
+        internal bool? HasBefore;
+        internal bool? HasAfter;
 
         internal Dictionary<CssPseudoElement, ComputedStyle>? Pseudo { get; set; }
     }
