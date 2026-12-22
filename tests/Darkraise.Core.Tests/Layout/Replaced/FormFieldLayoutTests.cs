@@ -156,4 +156,13 @@ public sealed class FormFieldLayoutTests
             Assert.Equal(0, Box(html, "t").Y);
         }
     }
+
+    // A sizing keyword is a field's own width, as a limit too.
+    [Theory]
+    [InlineData("<input id=f style='width:100px;min-width:max-content'>", 275)]
+    [InlineData("<input id=f style='width:100%;max-width:fit-content'>", 275)]
+    [InlineData("<div style='display:flex'><input id=f style='width:max-content'></div>", 275)]
+    [InlineData("<select id=f style='width:20px;min-width:min-content'><option>abc</select>", 62)]
+    public void A_width_keyword_is_a_fields_own_width(string html, float width) =>
+        Assert.Equal(width, Box($"<div style='width:300px'>{html}</div>", "f").Width, 0.05f);
 }

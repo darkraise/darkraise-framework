@@ -273,7 +273,7 @@ internal static class FlexLayout
             CssProperty minSize = _row ? BoxStyles.MinWidth : BoxStyles.MinHeight;
             CssProperty maxSize = _row ? BoxStyles.MaxWidth : BoxStyles.MaxHeight;
             float? specified = anonymous ? null : MainSize(item, mainSize);
-            if (child.Replaced != ReplacedKind.None && specified is null)
+            if (child.Replaced != ReplacedKind.None && (specified is null || style.IsSizingKeyword(mainSize)))
                 specified = ReplacedMain(item);
             item.Max = anonymous ? float.PositiveInfinity : MainSize(item, maxSize) ?? float.PositiveInfinity;
             item.Min = anonymous ? 0 : Math.Max(0, MainSize(item, minSize) ?? 0);

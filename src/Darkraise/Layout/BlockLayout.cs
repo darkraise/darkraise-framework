@@ -452,10 +452,10 @@ internal static class BlockLayout
             : Adjust(box.Style.LengthOrNull(property, cbWidth), borderBox, bp);
 
     // What a sizing keyword (CSS Sizing 3 §3.1) is under a min-content and a max-content constraint; null for any other
-    // value, and for a replaced box, whose keywords this layout reads as auto and none.
+    // value.
     private static (float Min, float Max)? KeywordWidths(LayoutBox box, CssProperty property, LayoutContext context)
     {
-        if (box.Replaced != ReplacedKind.None || !box.Style.IsSizingKeyword(property))
+        if (!box.Style.IsSizingKeyword(property))
             return null;
         (float min, float max) = ContentIntrinsic(box, context);
         return box.Style.Keyword(property) switch
@@ -676,6 +676,8 @@ internal static class BlockLayout
     // The min-content and max-content widths of a box's content box.
     internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context)
     {
+        if (box.Replaced != ReplacedKind.None)
+            return Same(ReplacedSize(box, null, null, 300, context, leftOut: BoxStyles.Width).Width);
         if (box.ChildrenInline)
             return InlineLayout.Intrinsic(box, context);
         if (box.IsFlexContainer)
