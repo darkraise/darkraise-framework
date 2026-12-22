@@ -1,5 +1,5 @@
-"""tools/conformance/tiff_generate.py: sample packing, the directory editor, the 24-bit float layout and the case
-list's rules. The cases themselves are checked against libtiff when the corpus is generated."""
+"""tools/conformance/tiff_generate.py: sample packing, the directory editor, the 24-bit float layout, the case
+list's rules and the exception a refusal names. The cases themselves are checked against libtiff when the corpus is generated."""
 
 import os
 import struct
@@ -86,6 +86,15 @@ class MatrixTests(unittest.TestCase):
     def test_every_rgba_class_has_a_case(self):
         classes = {case.rgba for case in g.matrix() if case.rgba}
         self.assertEqual(classes, set(g.RGBA_CLASSES))
+
+    def test_a_refusal_names_the_codec_s_exception_except_a_damaged_jpeg_segment(self):
+        named = {case.id: g.refusal_exception(case.groups) for case in g.matrix() if case.outcome == "refuse"}
+        self.assertEqual(named["refuse-cut-lzw"], "MalformedFileException")
+        self.assertEqual(named["refuse-strip-past-end"], "MalformedFileException")
+        self.assertEqual(named["refuse-compression-old-jpeg"], "UnsupportedFormatException")
+        self.assertEqual(named["refuse-bits-per-channel"], "UnsupportedFormatException")
+        self.assertIsNone(named["refuse-jpeg-tall-frame"])
+        self.assertEqual(g.refusal_exception(["public-libtiff"]), "UnsupportedFormatException")
 
 
 if __name__ == "__main__":

@@ -20,8 +20,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-libtiff"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "libtiff-testfax3-bug54-1dnoeol",
@@ -75,14 +74,14 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-libtiff"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-caspian",
       "input": "cases/pics-caspian.tif",
       "sha256": "8d24d6e871994785469a8609d3730213ffdc86108b467e241cbc8175e4346319",
       "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
       "referenceMessage": "page 0: BitsPerSample 64 is not supported",
       "groups": [
         "public-pics"
@@ -98,8 +97,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-cramps-tile",
@@ -111,8 +109,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-dscf0013",
@@ -179,8 +176,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-jim---ah",
@@ -192,8 +188,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-jim---cg",
@@ -205,8 +200,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-jim---dg",
@@ -218,8 +212,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-jim---gg",
@@ -231,8 +224,7 @@
       "pixelFormat": "Gray8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-ladoga",
@@ -244,14 +236,14 @@
       "pixelFormat": "Gray16",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-off-l16",
       "input": "cases/pics-off-l16.tif",
       "sha256": "db3aef0764247a6b31fdb3eae095bbe2333c1b184e139ca52f9105711104c8c6",
       "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
       "referenceMessage": "page 0: Compression 34676 (SGILog) is not supported",
       "groups": [
         "public-pics"
@@ -262,6 +254,7 @@
       "input": "cases/pics-off-luv24.tif",
       "sha256": "35fcaf859368f30b1abd76941d7a670eb47eb71de2ae9a5d9af1dddb9e780e6b",
       "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
       "referenceMessage": "page 0: Compression 34677 (SGILog) is not supported",
       "groups": [
         "public-pics"
@@ -272,6 +265,7 @@
       "input": "cases/pics-off-luv32.tif",
       "sha256": "9ffc561bbbd27969715d9f52e7c5cfbeba0d37c6542f0a350de881b0ea6dac63",
       "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
       "referenceMessage": "page 0: Compression 34676 (SGILog) is not supported",
       "groups": [
         "public-pics"
@@ -287,8 +281,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-pc260001",
@@ -300,8 +293,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-quad-jpeg",
@@ -326,8 +318,7 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-quad-tile",
@@ -339,14 +330,14 @@
       "pixelFormat": "Rgb8",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-smallliz",
       "input": "cases/pics-smallliz.tif",
       "sha256": "e8f722bc322b9a7621d1d858bec36ea78d31b85221f314a2b9872d3af91d600a",
       "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
       "referenceMessage": "page 0: Compression 6 (old-style JPEG) is not supported",
       "groups": [
         "public-pics"
@@ -362,14 +353,14 @@
       "pixelFormat": "Rgba8Premultiplied",
       "groups": [
         "public-pics"
-      ],
-      "pending": "docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3"
+      ]
     },
     {
       "id": "pics-text",
       "input": "cases/pics-text.tif",
       "sha256": "0b9c03248c2e1d4acaf1437e9b16326a1e0da46342c56f38a4a1b62a51d448d7",
       "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
       "referenceMessage": "page 0: Compression 32809 (ThunderScan) is not supported",
       "groups": [
         "public-pics"
@@ -393,6 +384,7 @@
       "input": "cases/pics-zackthecat.tif",
       "sha256": "0d31f2acb25bfbde4d79975572369c3e4bea8e978fc1935075a545e3f8321b6e",
       "outcome": "refuse",
+      "exception": "UnsupportedFormatException",
       "referenceMessage": "page 0: Compression 6 (old-style JPEG) is not supported",
       "groups": [
         "public-pics"

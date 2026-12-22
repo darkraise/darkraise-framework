@@ -58,14 +58,14 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds fourteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
-QOI, DDS, AVIF and HEIC (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds fifteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
+QOI, DDS, AVIF, HEIC and TIFF (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
-and encode portably on Windows too, and only TIFF goes through WIC. A host that wants WIC for JPEG or GIF adds
+and encode portably on Windows too; TIFF decodes portably and is written through WIC. A host that wants WIC for JPEG or GIF adds
 `WicJpegCodec` or `WicGifCodec` itself above `CodecPriority.Default`. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
 listed by `DocumentFormats.All`. A new codec implements `IImageCodec`; [Adding a format](../../../docs/assets/adding-a-format.md)
 lists what it needs to be catalogued, previewed and verified.

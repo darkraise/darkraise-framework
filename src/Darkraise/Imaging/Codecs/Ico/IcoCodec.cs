@@ -13,9 +13,9 @@ namespace Darkraise.Imaging.Codecs.Ico;
 /// <remarks>
 /// <see cref="DecodeRequest.Region"/> is in the coordinates of the frame decoded: a frame delivers its intersection
 /// with the region, and a frame the region misses is an <see cref="ArgumentOutOfRangeException"/>.
-/// <see cref="CodecRegistry.DecodeRegion"/> checks a region against frame 0's size, so it can refuse a region that
-/// fits another frame; for a region of another frame, take that frame's size from <see cref="IconDirectory.Read"/>
-/// and call the codec with the region in the request.
+/// <see cref="CodecRegistry.DecodeRegion"/> checks a region of frame 0 against frame 0's size and leaves a region of
+/// another frame to the codec, so a region inside that frame is decoded whatever frame 0's size, and one that is not
+/// is an <see cref="ArgumentOutOfRangeException"/>; <see cref="IconDirectory.Read"/> gives each frame's size.
 /// </remarks>
 public sealed class IcoCodec : IImageCodec
 {

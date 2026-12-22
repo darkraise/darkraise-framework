@@ -10,6 +10,7 @@ using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -38,8 +39,8 @@ public sealed class CodecRegistry
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
     /// <summary>
-    /// A registry of the built-in PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM, QOI, DDS, AVIF and HEIC codecs at
-    /// <see cref="CodecPriority.Default"/>.
+    /// A registry of the built-in PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM, QOI, DDS, AVIF, HEIC and TIFF
+    /// codecs at <see cref="CodecPriority.Default"/>.
     /// </summary>
     /// <remarks>
     /// Codecs of equal priority resolve in the order they were added, so a host codec for one of these formats, such as
@@ -62,6 +63,7 @@ public sealed class CodecRegistry
             .Add(new DdsCodec())
             .Add(new AvifCodec())
             .Add(new HeicCodec())
+            .Add(new TiffCodec())
             .Build();
 
     /// <summary>A builder holding this registry's codecs with their priorities, to add more to.</summary>
@@ -240,6 +242,11 @@ public sealed class CodecRegistry
     }
 
     /// <summary>Decodes exactly <paramref name="region"/> of one frame of <paramref name="source"/> into a new buffer.</summary>
+    /// <remarks>
+    /// Frame 0's region is checked against the size <see cref="IImageCodec.Identify"/> reports. A later frame can have
+    /// another size, so its region is left to the codec, whose <see cref="ArgumentOutOfRangeException"/> for the region
+    /// passes through.
+    /// </remarks>
     /// <param name="source">The encoded image.</param>
     /// <param name="frame">The frame index.</param>
     /// <param name="region">The region, in stored pixel coordinates.</param>
@@ -271,13 +278,17 @@ public sealed class CodecRegistry
         ThrowIfPastCount(info, frame, nameof(frame));
         if (region.IsEmpty)
             throw new ArgumentException($"The region {region} is empty.", nameof(region));
-        if (region.X < 0 || region.Y < 0 || region.Right > info.Width || region.Bottom > info.Height)
+        if (frame == 0 && (region.X < 0 || region.Y < 0 || region.Right > info.Width || region.Bottom > info.Height))
             throw new ArgumentOutOfRangeException(
                 nameof(region),
                 region,
                 $"The region is not inside the {info.Width}x{info.Height} image."
             );
-        return Invoke(codec, () => codec.DecodeRegion(source, frame, region, checkedLimits, cancellationToken));
+        return Invoke(
+            codec,
+            () => codec.DecodeRegion(source, frame, region, checkedLimits, cancellationToken),
+            regionChecked: frame > 0
+        );
     }
 
     /// <summary>Encodes <paramref name="frames"/> as <paramref name="formatId"/> into <paramref name="output"/>.</summary>
@@ -417,9 +428,10 @@ public sealed class CodecRegistry
     }
 
     // Everything a codec throws reaches the caller as a FileFormatException, except what a caller must see as itself:
-    // cancellation, I/O, memory exhaustion, and the registry's own refusal of an extra frame (thrown inside the
-    // codec's pull from the guard).
-    private static T Invoke<T>(IImageCodec codec, Func<T> call, FrameGuard? guard = null)
+    // cancellation, I/O, memory exhaustion, the registry's own refusal of an extra frame (thrown inside the codec's
+    // pull from the guard), and, where the codec checks a region, its refusal of the region: an
+    // ArgumentOutOfRangeException for the region, the request or the header, so a fault inside a codec still shows.
+    private static T Invoke<T>(IImageCodec codec, Func<T> call, FrameGuard? guard = null, bool regionChecked = false)
     {
         try
         {
@@ -428,6 +440,7 @@ public sealed class CodecRegistry
         catch (Exception ex)
             when (ex is not (OperationCanceledException or FileFormatException or IOException or OutOfMemoryException)
                 && !ReferenceEquals(ex, guard?.Thrown)
+                && !(regionChecked && ex is ArgumentOutOfRangeException { ParamName: "region" or "request" or "header" })
             )
         {
             throw new CodecFaultException(codec.Format.Id, ex);

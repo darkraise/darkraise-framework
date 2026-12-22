@@ -33,7 +33,7 @@ public sealed class TiffCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode;
 
     /// <inheritdoc />
     public IReadOnlyList<PixelFormat> EncodeFormats => [];
@@ -79,77 +79,69 @@ public sealed class TiffCodec : IImageCodec
     }
 
     /// <summary>
-    /// Decodes one page into <paramref name="sink"/> in the format <see cref="Identify"/> names for it, in bands of at
-    /// most 256 rows: strips in no compression, PackBits, LZW (both variants) or Deflate, with or without a predictor,
-    /// at every bit depth and sample format of gray, RGB, palette and CMYK pages. An integer sample is scaled to the
-    /// delivered depth by rounding to nearest, one of more than 16 bits becomes a 0-to-1 float, a signed one is read as
-    /// unsigned after its sign bit is flipped, WhiteIsZero is inverted, and a float is delivered as stored. Of the extra
-    /// samples only the first alpha one of a gray or RGB page is kept. The header carries the page's own size, format,
-    /// orientation and ICC profile; the region and the target size are not used.
+    /// Decodes one page into <paramref name="sink"/> in the format <see cref="Identify"/> names for it, in bands of rows:
+    /// strips and tiles, chunky and planar, in no compression, PackBits, LZW (both variants) or Deflate, with or without
+    /// a predictor, at every bit depth and sample format of gray, RGB, palette and CMYK pages. An integer sample is
+    /// scaled to the delivered depth by rounding to nearest, one of more than 16 bits becomes a 0-to-1 float, a signed
+    /// one is read as unsigned after its sign bit is flipped, WhiteIsZero is inverted, and a float is delivered as
+    /// stored. Of the extra samples only the first alpha one of a gray or RGB page is kept. The header carries the page's
+    /// own size, format, orientation and ICC profile, and as its extent the page's intersection with the region; the
+    /// target size is not used.
     /// </summary>
     /// <remarks>
-    /// A strip that ends before its last row, lies past the end of the file or does not decompress fails the decode;
-    /// the rows delivered before it stay delivered. Tiled and planar pages, CCITT and JPEG compression, YCbCr and Lab
-    /// pages are refused with <see cref="UnsupportedFormatException"/>.
+    /// A strip or tile that ends before its last row, lies past the end of the file or does not decompress fails the
+    /// decode; the rows delivered before it stay delivered. CCITT and JPEG compression, YCbCr and Lab pages are refused
+    /// with <see cref="UnsupportedFormatException"/>.
     /// </remarks>
     /// <param name="source">The encoded file.</param>
-    /// <param name="request">The page and limits.</param>
+    /// <param name="request">The page, the region in that page's coordinates, and the limits.</param>
     /// <param name="sink">Receives the header and the rows.</param>
-    /// <param name="cancellationToken">Checked for each directory of the chain and before each band of rows.</param>
+    /// <param name="cancellationToken">Checked for each directory of the chain, before each band of strip rows and before each tile.</param>
     /// <returns>
     /// What <see cref="Identify"/> returns, with the warnings <c>tiff.directory-damaged</c> when the chain ends early
     /// at a damaged directory and <c>tiff.metadata-ignored</c> when page 0's metadata was left out.
     /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException">The frame does not exist.</exception>
-    /// <exception cref="MalformedFileException">The page's tags are inconsistent, or a strip is cut, out of the file or corrupt.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the page.</exception>
+    /// <exception cref="MalformedFileException">The page's tags are inconsistent, or a strip or tile is cut, out of the file or corrupt.</exception>
     /// <exception cref="UnsupportedFormatException">The page uses a feature the codec does not read; the message names it.</exception>
     /// <exception cref="ImageLimitExceededException">
-    /// The page passes an image limit, its pixels and strip table pass <see cref="DecodeLimits.MaxDecompressedBytes"/>,
-    /// or the compressed bytes read pass <see cref="DecodeLimits.MaxInputBytes"/>.
+    /// The page passes an image limit, its pixels and segment table pass <see cref="DecodeLimits.MaxDecompressedBytes"/>,
+    /// or the bytes read pass <see cref="DecodeLimits.MaxInputBytes"/>.
     /// </exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        DecodeLimits limits = request.Limits;
-        TiffChain chain = TiffChain.Read(source, limits, cancellationToken);
-        if (request.Frame < 0 || request.Frame >= chain.Pages.Count)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(request),
-                request.Frame,
-                $"The TIFF file holds {chain.Pages.Count} pages; frame {request.Frame} does not exist."
-            );
-        }
+        return Deliver(source, request, new OneFrameSink(sink), all: false, cancellationToken);
+    }
 
-        (ImageInfo info, TiffPage first, string? ignored) = Describe(chain, limits, cancellationToken);
-        TiffPage page =
-            request.Frame == 0
-                ? first
-                : TiffPage.Read(chain.Reader, chain.Reader.ReadIfd(chain.Pages[request.Frame]), request.Frame, limits);
-        RefuseUnread(page);
-        byte[]? icc =
-            request.Frame == 0
-                ? info.IccProfile
-                : TiffMetadataReader.Read(chain.Reader, page.Directory, limits, cancellationToken).Blocks.IccProfile;
-        DecodeStrips(source, chain.Reader, page, icc, limits, sink, cancellationToken);
-
-        List<DecodeWarning> warnings = [];
-        if (chain.Damage is { } damage)
-        {
-            warnings.Add(new DecodeWarning(DirectoryDamagedCode, $"the pages end at a directory that cannot be read: {damage}"));
-        }
-
-        if (ignored is not null)
-        {
-            warnings.Add(new DecodeWarning(TiffMetadataReader.IgnoredCode, ignored));
-        }
-
-        return info with
-        {
-            Warnings = warnings,
-        };
+    /// <summary>
+    /// Decodes the pages from <see cref="DecodeRequest.Frame"/> on, in order, each as <see cref="Decode"/> delivers it,
+    /// at its own size and with a zero delay. The pages delivered are charged together: what they decompress or deliver
+    /// against <see cref="DecodeLimits.MaxDecompressedBytes"/>, each page's before it begins, and the bytes read for
+    /// them against <see cref="DecodeLimits.MaxInputBytes"/>.
+    /// </summary>
+    /// <param name="source">The encoded file.</param>
+    /// <param name="request">The first page, the region in each page's own coordinates, and the limits.</param>
+    /// <param name="sink">Receives each page; a page it declines ends the decode.</param>
+    /// <param name="cancellationToken">Checked for each directory of the chain, before each band of strip rows and before each tile.</param>
+    /// <returns>What <see cref="Decode"/> returns.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The first page does not exist, or the region misses a page; the pages before that one were delivered.
+    /// </exception>
+    /// <exception cref="MalformedFileException">A page's tags are inconsistent, or a strip or tile is cut, out of the file or corrupt.</exception>
+    /// <exception cref="UnsupportedFormatException">A page uses a feature the codec does not read; the pages before it were delivered.</exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// A page passes an image limit, or takes the bytes decompressed or read past the limit; the pages before it were
+    /// delivered.
+    /// </exception>
+    public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(sink);
+        return Deliver(source, request, sink, all: true, cancellationToken);
     }
 
     /// <summary>Not supported: the codec does not encode.</summary>
@@ -190,13 +182,82 @@ public sealed class TiffCodec : IImageCodec
         return (info, page, ignored);
     }
 
+    // Every page from the one the request names on, or that page alone. A page's segment table and its charge come
+    // before its sink is asked for, its ICC profile before its header.
+    private static ImageInfo Deliver(
+        IByteSource source,
+        DecodeRequest request,
+        IFrameSink sink,
+        bool all,
+        CancellationToken cancellationToken
+    )
+    {
+        DecodeLimits limits = request.Limits;
+        TiffChain chain = TiffChain.Read(source, limits, cancellationToken);
+        if (request.Frame < 0 || request.Frame >= chain.Pages.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.Frame,
+                $"The TIFF file holds {chain.Pages.Count} pages; frame {request.Frame} does not exist."
+            );
+        }
+
+        (ImageInfo info, TiffPage first, string? ignored) = Describe(chain, limits, cancellationToken);
+        var budget = new TiffBudget(limits);
+        int last = all ? chain.Pages.Count - 1 : request.Frame;
+        for (int index = request.Frame; index <= last; index++)
+        {
+            TiffPage page =
+                index == 0 ? first : TiffPage.Read(chain.Reader, chain.Reader.ReadIfd(chain.Pages[index]), index, limits);
+            RefuseUnread(page);
+            var whole = new RectI(0, 0, page.Width, page.Height);
+            RectI extent = request.Region is { } region ? RectI.Intersect(region, whole) : whole;
+            if (extent.IsEmpty)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(request),
+                    $"The region {request.Region} misses TIFF page {index}, which is {page.Width}x{page.Height}."
+                );
+            }
+
+            var raster = new PageRaster(source, chain.Reader, page, budget);
+            byte[]? icc =
+                index == 0
+                    ? info.IccProfile
+                    : TiffMetadataReader.ReadIccProfile(chain.Reader, page.Directory, limits, budget, cancellationToken);
+            IPixelSink? pixels = sink.BeginFrame(index, TimeSpan.Zero);
+            if (pixels is null)
+            {
+                break;
+            }
+
+            var header = new ImageHeader(new SizeI(page.Width, page.Height), page.Format, page.Orientation, icc, whole);
+            raster.Decode(header, extent == whole ? pixels : new CroppingSink(pixels, extent), cancellationToken);
+        }
+
+        List<DecodeWarning> warnings = [];
+        if (chain.Damage is { } damage)
+        {
+            warnings.Add(new DecodeWarning(DirectoryDamagedCode, $"the pages end at a directory that cannot be read: {damage}"));
+        }
+
+        if (ignored is not null)
+        {
+            warnings.Add(new DecodeWarning(TiffMetadataReader.IgnoredCode, ignored));
+        }
+
+        return info with
+        {
+            Warnings = warnings,
+        };
+    }
+
     // What the decoder does not read is refused as a feature, as the tags D15 names are.
     private static void RefuseUnread(TiffPage page)
     {
         string? what =
-            page.Tiled ? "tiled pages"
-            : page.Planar ? "planar pages"
-            : page.Compression is 2 or 3 or 4 ? "CCITT compression"
+            page.Compression is 2 or 3 or 4 ? "CCITT compression"
             : page.Compression == 7 ? "JPEG compression"
             : page.Model == TiffModel.YCbCr ? "YCbCr pages"
             : page.Model == TiffModel.Lab ? "CIELab pages"
@@ -207,95 +268,255 @@ public sealed class TiffCodec : IImageCodec
         }
     }
 
-    // D6 for strips: each strip is decoded row by row into one stored row, which the predictor and D3's mapping turn
-    // into a row of the band delivered next.
-    private static void DecodeStrips(
-        IByteSource source,
-        TiffReader reader,
-        TiffPage page,
-        byte[]? icc,
-        DecodeLimits limits,
-        IPixelSink sink,
-        CancellationToken cancellationToken
-    )
+    // Decode delivers only the page the request names, the one page Deliver begins.
+    private sealed class OneFrameSink(IPixelSink sink) : IFrameSink
     {
-        var mapping = new TiffSampleRows(page);
-        long storedBytes = mapping.StoredRowBytes(page.Width);
-        TiffSegmentTable strips = TiffSegmentTable.Read(source, reader, page, storedBytes, limits);
-        long rowBytes = (long)page.Width * page.Format.BytesPerPixel(0);
-        if (storedBytes > Array.MaxLength || rowBytes > Array.MaxLength)
+        public IPixelSink BeginFrame(int index, TimeSpan delay) => sink;
+    }
+
+    // Narrows a page's rows to the extent the region keeps: the rows and columns outside it are dropped.
+    private sealed class CroppingSink(IPixelSink inner, RectI extent) : IFormatChoosingSink
+    {
+        private int _pixelBytes;
+
+        public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available) =>
+            inner is IFormatChoosingSink chooser ? chooser.ChooseFormat(native, available) : native;
+
+        public void Begin(ImageHeader header)
         {
-            throw new ImageLimitExceededException(
-                $"A row of TIFF page {page.Index} holds {Math.Max(storedBytes, rowBytes)} bytes, more than an array holds."
-            );
+            _pixelBytes = header.Format.BytesPerPixel(0);
+            inner.Begin(header with { Extent = extent });
         }
 
-        int stride = (int)rowBytes;
-        int bandRows = (int)Math.Clamp(BandBytes / rowBytes, 1, Math.Min(BandRows, page.Height));
-        sink.Begin(
-            new ImageHeader(
-                new SizeI(page.Width, page.Height),
-                page.Format,
-                page.Orientation,
-                icc,
-                new RectI(0, 0, page.Width, page.Height)
-            )
-        );
-        byte[] stored = CodecBuffers.Rent((int)storedBytes);
-        byte[] scratch = page.Predictor == 3 ? CodecBuffers.Rent((int)storedBytes) : [];
-        byte[] band = CodecBuffers.Rent(bandRows * stride);
-        try
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
         {
-            int y = 0;
-            int filled = 0;
-            for (int s = 0; s < page.SegmentsDown; s++)
+            int first = Math.Max(y, extent.Y);
+            int end = Math.Min(y + rowCount, extent.Bottom);
+            if (first >= end)
             {
-                int rows = Math.Min(page.SegmentHeight, page.Height - (s * page.SegmentHeight));
-                using TiffSegmentDecoder strip = strips.Open(source, s, limits);
-                for (int r = 0; r < rows; r++)
-                {
-                    if (filled == 0)
-                    {
-                        TiffCheckpoints.Check(TiffCheckpoint.Band, y, cancellationToken);
-                    }
+                return;
+            }
 
-                    Span<byte> row = stored.AsSpan(0, (int)storedBytes);
-                    strip.ReadRow(row);
-                    TiffPredictor.Apply(
-                        row,
-                        page.Predictor,
-                        page.BitsPerSample,
-                        page.SamplesPerPixel,
-                        reader.LittleEndian,
-                        scratch
-                    );
-                    mapping.Convert(row, band.AsSpan(filled * stride, stride), page.Width);
-                    filled++;
-                    y++;
-                    if (filled == bandRows)
-                    {
-                        sink.WriteRows(0, y - filled, filled, band.AsSpan(0, filled * stride), stride);
-                        filled = 0;
-                    }
+            int offset = ((first - y) * stride) + (extent.X * _pixelBytes);
+            int length = ((end - first - 1) * stride) + (extent.Width * _pixelBytes);
+            inner.WriteRows(plane, first - extent.Y, end - first, rows.Slice(offset, length), stride);
+        }
+    }
+
+    // D6: a page's strips or tiles, each decoded row by row with one resumable decoder a plane into one stored row,
+    // which the predictor and D3's mapping turn into delivered pixels. Strips are delivered in bands of rows; tiles
+    // are decoded one at a time into a row of tiles, which holds only the part of it inside the image, every row of
+    // a tile read so that a damaged one fails as it does in libtiff. Building it reads the segment table and charges
+    // the page (D14).
+    private sealed class PageRaster
+    {
+        private readonly IByteSource _source;
+        private readonly TiffPage _page;
+        private readonly bool _littleEndian;
+        private readonly TiffSampleRows _mapping;
+        private readonly TiffSegmentTable _segments;
+        private readonly int _storedBytes;
+        private readonly int _pixelBytes;
+        private readonly int _stride;
+        private readonly int _bandRows;
+
+        public PageRaster(IByteSource source, TiffReader reader, TiffPage page, TiffBudget budget)
+        {
+            _source = source;
+            _page = page;
+            _littleEndian = reader.LittleEndian;
+            _mapping = new TiffSampleRows(page);
+            _segments = TiffSegmentTable.Read(source, reader, page, _mapping.SegmentRowBytes, budget);
+            long stored = _mapping.SegmentRowBytes * _mapping.Planes;
+            _pixelBytes = page.Format.BytesPerPixel(0);
+            long stride = (long)page.Width * _pixelBytes;
+            long bandRows = page.Tiled
+                ? Math.Min(page.SegmentHeight, page.Height)
+                : Math.Clamp(BandBytes / stride, 1, Math.Min(BandRows, page.Height));
+            long largest = Math.Max(stored, stride * bandRows);
+            if (largest > Array.MaxLength)
+            {
+                throw new ImageLimitExceededException(
+                    $"TIFF page {page.Index} needs a buffer of {largest} bytes for its {(page.Tiled ? "row of tiles" : "rows")}, more than an array holds."
+                );
+            }
+
+            _storedBytes = (int)stored;
+            _stride = (int)stride;
+            _bandRows = (int)bandRows;
+        }
+
+        public void Decode(ImageHeader header, IPixelSink sink, CancellationToken cancellationToken)
+        {
+            sink.Begin(header);
+            byte[] stored = CodecBuffers.Rent(_storedBytes);
+            byte[] scratch = _page.Predictor == 3 ? CodecBuffers.Rent((int)_mapping.SegmentRowBytes) : [];
+            byte[] band = CodecBuffers.Rent(_bandRows * _stride);
+            try
+            {
+                if (_page.Tiled)
+                {
+                    DecodeTiles(sink, stored, scratch, band, cancellationToken);
+                }
+                else
+                {
+                    DecodeStrips(sink, stored, scratch, band, cancellationToken);
+                }
+            }
+            finally
+            {
+                CodecBuffers.Return(stored);
+                if (scratch.Length > 0)
+                {
+                    CodecBuffers.Return(scratch);
                 }
 
-                strip.Finish();
+                CodecBuffers.Return(band);
+            }
+        }
+
+        private void DecodeStrips(
+            IPixelSink sink,
+            byte[] stored,
+            byte[] scratch,
+            byte[] band,
+            CancellationToken cancellationToken
+        )
+        {
+            var decoders = new TiffSegmentDecoder?[_mapping.Planes];
+            int y = 0;
+            int filled = 0;
+            for (int s = 0; s < _page.SegmentsDown; s++)
+            {
+                int rows = Math.Min(_page.SegmentHeight, _page.Height - (s * _page.SegmentHeight));
+                try
+                {
+                    Open(decoders, s, _page.SegmentsDown);
+                    for (int r = 0; r < rows; r++)
+                    {
+                        if (filled == 0)
+                        {
+                            TiffCheckpoints.Check(TiffCheckpoint.Band, y, cancellationToken);
+                        }
+
+                        ReadRow(decoders, stored, scratch);
+                        _mapping.Convert(stored, band.AsSpan(filled * _stride, _stride), _page.Width);
+                        filled++;
+                        y++;
+                        if (filled == _bandRows)
+                        {
+                            sink.WriteRows(0, y - filled, filled, band.AsSpan(0, filled * _stride), _stride);
+                            filled = 0;
+                        }
+                    }
+
+                    Finish(decoders);
+                }
+                finally
+                {
+                    Close(decoders);
+                }
             }
 
             if (filled > 0)
             {
-                sink.WriteRows(0, y - filled, filled, band.AsSpan(0, filled * stride), stride);
+                sink.WriteRows(0, y - filled, filled, band.AsSpan(0, filled * _stride), _stride);
             }
         }
-        finally
-        {
-            CodecBuffers.Return(stored);
-            if (scratch.Length > 0)
-            {
-                CodecBuffers.Return(scratch);
-            }
 
-            CodecBuffers.Return(band);
+        private void DecodeTiles(IPixelSink sink, byte[] stored, byte[] scratch, byte[] band, CancellationToken cancellationToken)
+        {
+            var decoders = new TiffSegmentDecoder?[_mapping.Planes];
+            long perPlane = (long)_page.SegmentsAcross * _page.SegmentsDown;
+            for (int ty = 0; ty < _page.SegmentsDown; ty++)
+            {
+                int y = ty * _page.SegmentHeight;
+                int rows = Math.Min(_page.SegmentHeight, _page.Height - y);
+                for (int tx = 0; tx < _page.SegmentsAcross; tx++)
+                {
+                    long tile = ((long)ty * _page.SegmentsAcross) + tx;
+                    TiffCheckpoints.Check(TiffCheckpoint.Tile, tile, cancellationToken);
+                    int x = tx * _page.SegmentWidth;
+                    int width = Math.Min(_page.SegmentWidth, _page.Width - x);
+                    try
+                    {
+                        Open(decoders, tile, perPlane);
+                        for (int r = 0; r < _page.SegmentHeight; r++)
+                        {
+                            if (r >= rows)
+                            {
+                                Skip(decoders, stored);
+                                continue;
+                            }
+
+                            ReadRow(decoders, stored, scratch);
+                            _mapping.Convert(stored, band.AsSpan((r * _stride) + (x * _pixelBytes), width * _pixelBytes), width);
+                        }
+
+                        Finish(decoders);
+                    }
+                    finally
+                    {
+                        Close(decoders);
+                    }
+                }
+
+                sink.WriteRows(0, y, rows, band.AsSpan(0, rows * _stride), _stride);
+            }
+        }
+
+        // Plane p's segment of a strip or tile index is index + p * the segments a plane holds, as libtiff numbers them.
+        private void Open(TiffSegmentDecoder?[] decoders, long index, long perPlane)
+        {
+            for (int p = 0; p < decoders.Length; p++)
+            {
+                decoders[p] = _segments.Open(_source, index + (p * perPlane));
+            }
+        }
+
+        private void ReadRow(TiffSegmentDecoder?[] decoders, byte[] stored, byte[] scratch)
+        {
+            int planeBytes = (int)_mapping.SegmentRowBytes;
+            for (int p = 0; p < decoders.Length; p++)
+            {
+                Span<byte> row = stored.AsSpan(p * planeBytes, planeBytes);
+                decoders[p]!.ReadRow(row);
+                TiffPredictor.Apply(
+                    row,
+                    _page.Predictor,
+                    _page.BitsPerSample,
+                    _page.Planar ? 1 : _page.SamplesPerPixel,
+                    _littleEndian,
+                    scratch
+                );
+            }
+        }
+
+        // A tile row below the image: decoded, so the tile's data is checked as libtiff checks it, and dropped.
+        private void Skip(TiffSegmentDecoder?[] decoders, byte[] stored)
+        {
+            int planeBytes = (int)_mapping.SegmentRowBytes;
+            foreach (TiffSegmentDecoder? decoder in decoders)
+            {
+                decoder!.ReadRow(stored.AsSpan(0, planeBytes));
+            }
+        }
+
+        private static void Finish(TiffSegmentDecoder?[] decoders)
+        {
+            foreach (TiffSegmentDecoder? decoder in decoders)
+            {
+                decoder!.Finish();
+            }
+        }
+
+        private static void Close(TiffSegmentDecoder?[] decoders)
+        {
+            for (int p = 0; p < decoders.Length; p++)
+            {
+                decoders[p]?.Dispose();
+                decoders[p] = null;
+            }
         }
     }
 }

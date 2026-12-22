@@ -6,23 +6,55 @@ using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Codecs.Tiff;
 
+// D14's running totals of one Decode or DecodeFrames call: what its pages decompress or deliver, against
+// MaxDecompressedBytes, and the bytes it reads for their segments and later pages' ICC profiles, against MaxInputBytes,
+// so neither pages nor segments that share their data can multiply the work.
+internal sealed class TiffBudget(DecodeLimits limits)
+{
+    private long _decompressed;
+    private long _read;
+
+    public void Decompress(Int128 bytes, string what)
+    {
+        if (bytes > limits.MaxDecompressedBytes - _decompressed)
+        {
+            string before = _decompressed > 0 ? $", after {_decompressed} bytes of the pages before it" : "";
+            throw new ImageLimitExceededException(
+                $"{what}{before}; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
+            );
+        }
+
+        _decompressed += (long)bytes;
+    }
+
+    public void Read(long bytes, string what)
+    {
+        _read += bytes;
+        if (_read > limits.MaxInputBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"{what} brings the bytes read to {_read}; the MaxInputBytes limit is {limits.MaxInputBytes}."
+            );
+        }
+    }
+}
+
 // The offsets and byte counts of a page's strips or tiles (D14): read into arrays sized by what the page needs, the
-// entries past them unread, after the arrays and the page's bytes are charged to MaxDecompressedBytes. A
+// entries past them unread, after the arrays and the page's bytes are charged to the call's MaxDecompressedBytes. A
 // segment is opened only when it lies inside the file, and its bytes are charged to MaxInputBytes as it opens.
 internal sealed class TiffSegmentTable
 {
     private readonly long[] _offsets;
     private readonly long[] _counts;
     private readonly TiffPage _page;
-    private readonly long _segmentBytes;
-    private long _charged;
+    private readonly TiffBudget _budget;
 
-    private TiffSegmentTable(TiffPage page, long[] offsets, long[] counts, long segmentBytes)
+    private TiffSegmentTable(TiffPage page, long[] offsets, long[] counts, TiffBudget budget)
     {
         _page = page;
         _offsets = offsets;
         _counts = counts;
-        _segmentBytes = segmentBytes;
+        _budget = budget;
     }
 
     // Whether the page's LZW data is the old LSB-first variant: libtiff decides it once a page, from the first two bytes
@@ -35,10 +67,10 @@ internal sealed class TiffSegmentTable
         TiffReader reader,
         TiffPage page,
         long segmentRowBytes,
-        DecodeLimits limits
+        TiffBudget budget
     )
     {
-        Charge(page, segmentRowBytes, limits);
+        Charge(page, segmentRowBytes, budget);
         long[] offsets = AllocationHook.Allocate<long>(page.SegmentCount);
         long[] counts = AllocationHook.Allocate<long>(page.SegmentCount);
         reader.ReadInt64s(page.OffsetsEntry, offsets);
@@ -67,13 +99,13 @@ internal sealed class TiffSegmentTable
             );
         }
 
-        return new TiffSegmentTable(page, offsets, counts, segmentBytes)
+        return new TiffSegmentTable(page, offsets, counts, budget)
         {
             LegacyLzw = page.Compression == 5 && StartsLegacyLzw(source, offsets[0], counts[0], page.ReverseBits),
         };
     }
 
-    public TiffSegmentDecoder Open(IByteSource source, long segment, DecodeLimits limits)
+    public TiffSegmentDecoder Open(IByteSource source, long segment)
     {
         long offset = _offsets[segment];
         long count = _counts[segment];
@@ -90,14 +122,7 @@ internal sealed class TiffSegmentTable
             throw new MalformedFileException($"{name} holds no bytes.");
         }
 
-        _charged += count;
-        if (_charged > limits.MaxInputBytes)
-        {
-            throw new ImageLimitExceededException(
-                $"{name} brings the compressed bytes read to {_charged}; the MaxInputBytes limit is {limits.MaxInputBytes}."
-            );
-        }
-
+        _budget.Read(count, name);
         var input = new TiffSegmentInput(source, offset, count, _page.ReverseBits, name);
         return _page.Compression switch
         {
@@ -112,7 +137,7 @@ internal sealed class TiffSegmentTable
     // D14: the page's bytes and 16 bytes for each segment's offset and count, before either is allocated. A page's bytes
     // are the larger of what it delivers and what its segments decompress to: a page can store many samples it does not
     // deliver, and every stored byte is decompressed. Strips decompress the page's rows; tiles every row of every tile.
-    private static void Charge(TiffPage page, long segmentRowBytes, DecodeLimits limits)
+    private static void Charge(TiffPage page, long segmentRowBytes, TiffBudget budget)
     {
         long rows = page.Tiled
             ? (long)page.SegmentHeight * page.SegmentCount
@@ -120,12 +145,10 @@ internal sealed class TiffSegmentTable
         Int128 stored = (Int128)segmentRowBytes * rows;
         Int128 delivered = (Int128)page.Width * page.Height * page.Format.BytesPerPixel(0);
         Int128 arrays = (Int128)page.SegmentCount * 16;
-        if (Int128.Max(stored, delivered) + arrays > limits.MaxDecompressedBytes)
-        {
-            throw new ImageLimitExceededException(
-                $"TIFF page {page.Index} decompresses to {stored} bytes and decodes to {delivered}, and has {page.SegmentCount} {(page.Tiled ? "tiles" : "strips")}, 16 bytes each to locate; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
-            );
-        }
+        budget.Decompress(
+            Int128.Max(stored, delivered) + arrays,
+            $"TIFF page {page.Index} decompresses to {stored} bytes and decodes to {delivered}, and has {page.SegmentCount} {(page.Tiled ? "tiles" : "strips")}, 16 bytes each to locate"
+        );
     }
 
     // libtiff's ByteCountLooksBad for a single uncompressed strip (owner choice 2): no count, one that runs past the

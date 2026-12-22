@@ -937,12 +937,24 @@ def read_pam(path):
         fields["TUPLTYPE"], body
 
 
+def refusal_exception(groups):
+    """The portable codec's exception for a refusal: data that does not decode is malformed (D10), every other refusal
+    names a feature the codec does not read (D15). A damaged JPEG segment names none yet: the codec still refuses JPEG
+    compression itself."""
+    if "refuse-jpeg-malformed" in groups:
+        return None
+    return "MalformedFileException" if "refuse-cut-segment" in groups else "UnsupportedFormatException"
+
+
 def rows_for(case_id, input_path, result, tree, extension, groups, warnings=None):
     """The manifest row of a decoded or refused file, its files copied into tree."""
     name = f"cases/{case_id}{extension}"
     shutil.copyfile(input_path, os.path.join(tree, name))
     row = {"id": case_id, "input": name, "sha256": file_sha256(input_path), "outcome": result["outcome"]}
     if result["outcome"] == "refuse":
+        exception = refusal_exception(groups)
+        if exception:
+            row["exception"] = exception
         row["referenceMessage"] = result["message"]
         row["groups"] = groups
         return row

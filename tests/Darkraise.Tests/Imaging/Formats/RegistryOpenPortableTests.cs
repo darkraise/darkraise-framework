@@ -79,8 +79,9 @@ public sealed class RegistryOpenPortableTests
         string renamed = await WriteTempAsync(".nef", DocumentFormatSnifferTests.MinimalTiff());
         try
         {
-            var ex = await Assert.ThrowsAsync<CodecUnavailableException>(() => engine.Documents.OpenAsync(renamed, ct: Ct));
-            Assert.Contains("tiff", ex.Message, StringComparison.Ordinal);
+            // The TIFF codec reads it and finds no pixels in it to decode.
+            var ex = await Assert.ThrowsAsync<MalformedFileException>(() => engine.Documents.OpenAsync(renamed, ct: Ct));
+            Assert.StartsWith("TIFF page 0", ex.Message, StringComparison.Ordinal);
         }
         finally
         {

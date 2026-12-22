@@ -85,6 +85,23 @@ internal static class TiffMetadataReader
         return (new ImageMetadata(icc, exif, xmp, iptc is null ? null : WithoutPadding(iptc)), walk.Ignored);
     }
 
+    // A later page's ICC profile alone, null when it has none or it cannot be read: each page's header carries its own
+    // profile, and no caller sees a later page's other metadata. Its bytes also count against the call's reads, so
+    // pages that share one large profile cannot multiply them.
+    public static byte[]? ReadIccProfile(
+        TiffReader reader,
+        TiffIfd directory,
+        DecodeLimits limits,
+        TiffBudget budget,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(limits);
+        return new Walk(reader, limits, cancellationToken, budget).Block(directory, TiffTags.IccProfile, "the ICC profile");
+    }
+
     // Tag 33723 is an array of LONGs, so writers pad the IIM with up to three zeros. They are cut only when the data
     // sets end cleanly right before them.
     internal static byte[] WithoutPadding(byte[] iim)
@@ -129,7 +146,12 @@ internal static class TiffMetadataReader
         return end > 0 && rest.Length is > 0 and < 4 && !rest.ContainsAnyExcept((byte)0) ? iim[..end] : iim;
     }
 
-    private sealed class Walk(TiffReader reader, DecodeLimits limits, CancellationToken cancellationToken)
+    private sealed class Walk(
+        TiffReader reader,
+        DecodeLimits limits,
+        CancellationToken cancellationToken,
+        TiffBudget? budget = null
+    )
     {
         private long _charged;
 
@@ -148,6 +170,7 @@ internal static class TiffMetadataReader
             }
 
             Charge((long)entry.StoredSize, $"{what} (tag {tag})");
+            budget?.Read((long)entry.StoredSize, $"TIFF {what} of the directory at {directory.Offset}");
             return reader.ReadBytes(entry);
         }
 

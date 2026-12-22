@@ -105,9 +105,11 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
     {
         int fieldSize = BigTiff ? 8 : 4;
         var fields = new List<byte[]>();
+        var valuesAt = new List<int>();
         foreach (TiffTestEntry entry in directory.Entries)
         {
             var field = new byte[fieldSize];
+            valuesAt.Add(-1);
             if (entry.Child is { } child)
             {
                 Place(child, output, nextFields);
@@ -124,6 +126,7 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
             else
             {
                 Align(output);
+                valuesAt[^1] = output.Count;
                 Write(field, fieldSize, (ulong)output.Count);
                 output.AddRange(entry.Value);
             }
@@ -157,6 +160,24 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
             int field = directory.Offset + countSize + (index * (BigTiff ? 20 : 12)) + (BigTiff ? 12 : 8);
             Write(CollectionsMarshal.AsSpan(output).Slice(field, fieldSize), fieldSize, (ulong)offset);
         }
+
+        foreach ((int index, byte[][] blocks) in directory.SegmentData)
+        {
+            var offsets = new List<ulong>();
+            foreach (byte[] block in blocks)
+            {
+                Align(output);
+                offsets.Add((ulong)output.Count);
+                output.AddRange(block);
+            }
+
+            byte[] encoded = Encode(4, offsets);
+            int arrayAt =
+                valuesAt[index] >= 0
+                    ? valuesAt[index]
+                    : directory.Offset + countSize + (index * (BigTiff ? 20 : 12)) + (BigTiff ? 12 : 8);
+            encoded.CopyTo(CollectionsMarshal.AsSpan(output).Slice(arrayAt, encoded.Length));
+        }
     }
 
     private static void Align(List<byte> output)
@@ -181,6 +202,9 @@ internal sealed class TiffTestDirectory(TiffTestFile file)
 
     // Strip data written after the table; the entry at the index gets its offset.
     public List<(int EntryIndex, byte[] Data)> StripData { get; } = [];
+
+    // Segments written after the table; the LONG offsets entry at the index gets their offsets.
+    public List<(int EntryIndex, byte[][] Data)> SegmentData { get; } = [];
 
     public int Offset { get; set; }
 
@@ -244,6 +268,16 @@ internal sealed class TiffTestDirectory(TiffTestFile file)
         return Long(279, (uint)data.Length);
     }
 
+    // Sets the offsets and byte counts of segments holding data: of strips, or of tiles.
+    public TiffTestDirectory Segments(IReadOnlyList<byte[]> data, bool tiles = false)
+    {
+        foreach (ushort tag in (ushort[])[273, 279, 324, 325])
+            Remove(tag);
+        Entries.Add(new TiffTestEntry(tiles ? (ushort)324 : (ushort)273, 4, (ulong)data.Count, new byte[data.Count * 4]));
+        SegmentData.Add((Entries.Count - 1, [.. data]));
+        return Long(tiles ? (ushort)325 : (ushort)279, [.. data.Select(d => (uint)d.Length)]);
+    }
+
     public TiffTestDirectory Remove(ushort tag)
     {
         int index = Entries.FindIndex(e => e.Tag == tag);
@@ -251,10 +285,17 @@ internal sealed class TiffTestDirectory(TiffTestFile file)
         {
             Entries.RemoveAt(index);
             StripData.RemoveAll(s => s.EntryIndex == index);
+            SegmentData.RemoveAll(s => s.EntryIndex == index);
             for (int i = 0; i < StripData.Count; i++)
             {
                 if (StripData[i].EntryIndex > index)
                     StripData[i] = (StripData[i].EntryIndex - 1, StripData[i].Data);
+            }
+
+            for (int i = 0; i < SegmentData.Count; i++)
+            {
+                if (SegmentData[i].EntryIndex > index)
+                    SegmentData[i] = (SegmentData[i].EntryIndex - 1, SegmentData[i].Data);
             }
         }
 

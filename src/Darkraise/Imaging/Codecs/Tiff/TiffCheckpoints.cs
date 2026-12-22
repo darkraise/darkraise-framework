@@ -7,6 +7,9 @@ internal enum TiffCheckpoint
 
     // Value: the first row of the band of rows about to be decoded.
     Band,
+
+    // Value: the index in its plane of the tile about to be decoded.
+    Tile,
 }
 
 // The TIFF codec's cancellation checks (D14). Tests install Hook to see where each check falls and to cancel from inside

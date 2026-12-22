@@ -912,6 +912,7 @@ internal static class CodecChecks
             typeof(QoiCodec),
             typeof(AvifCodec),
             typeof(HeicCodec),
+            typeof(TiffCodec),
         ];
         context.Require(
             types.All(Codecs.Contains) && builtIn.All(types.Contains),

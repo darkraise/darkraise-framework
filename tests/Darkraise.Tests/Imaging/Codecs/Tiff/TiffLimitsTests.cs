@@ -271,6 +271,93 @@ public sealed class TiffLimitsTests
         }
     }
 
+    [Fact]
+    public void A_page_of_1x1_tiles_is_refused_before_its_tile_arrays_are_allocated()
+    {
+        // 4,096 tiles: 4,096 bytes stored and delivered, and 16 bytes to locate each tile.
+        byte[] file = Tiled(64, 64, 1, 1, _ => [0]);
+        TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 69_632 });
+        long largest = 0;
+        AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
+        try
+        {
+            var refused = Assert.Throws<ImageLimitExceededException>(() =>
+                TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 69_631 })
+            );
+            Assert.Contains("4096 tiles", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.True(largest < 1_000, $"{largest} bytes were asked for before the refusal.");
+    }
+
+    [Fact]
+    public void A_giant_tile_on_a_1x1_image_is_charged_every_row_it_stores()
+    {
+        byte[] tile = new byte[1024 * 1024];
+        tile[0] = 77;
+        byte[] file = Tiled(1, 1, 1024, 1024, _ => tile);
+
+        Assert.Equal((byte[])[77], TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 1_048_592 }).Pixels);
+        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 1_048_591 })
+        );
+        Assert.Contains("decompresses to 1048576 bytes", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Cancellation_is_checked_before_each_tile()
+    {
+        byte[] file = Tiled(4, 4, 2, 2, t => [.. Enumerable.Repeat((byte)t, 4)]);
+        var tiles = new List<long>();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Tile)
+                tiles.Add(value);
+        };
+        try
+        {
+            Assert.Equal((byte[])[0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3], TiffMappingTests.Decode(file).Pixels);
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+
+        Assert.Equal([0L, 1L, 2L, 3L], tiles);
+
+        using var cancellation = new CancellationTokenSource();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Tile && value == 2)
+                cancellation.Cancel();
+        };
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => TiffMappingTests.Decode(file, null, cancellation.Token));
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+    }
+
+    // A gray page of tiles, the bytes of each given by its index.
+    private static byte[] Tiled(int width, int height, int tileWidth, int tileHeight, Func<int, byte[]> tile)
+    {
+        int count = ((width + tileWidth - 1) / tileWidth) * ((height + tileHeight - 1) / tileHeight);
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(width, height))
+            .Remove(278)
+            .Long(322, (uint)tileWidth)
+            .Long(323, (uint)tileHeight)
+            .Segments([.. Enumerable.Range(0, count).Select(tile)], tiles: true);
+        return tiff.Build();
+    }
+
     // A gray page of one row a strip whose strips all name the same width bytes.
     private static byte[] SharedStrips(int width, int strips)
     {

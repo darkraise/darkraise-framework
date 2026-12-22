@@ -4,11 +4,12 @@ using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Tiff;
 
-// D3's mapping of a chunky page's stored rows to its delivered format, with D5's alpha: integers scaled by rounding to
+// D3's mapping of a page's stored rows to its delivered format, with D5's alpha: integers scaled by rounding to
 // nearest, WhiteIsZero inverted on the stored value, signed samples moved by their sign bit, integers above 16 bits
 // and 24-bit floats widened to Float32, palettes looked up by libtiff's rule. A stored row arrives as TiffPredictor
-// leaves it: samples of 16, 24 and 32 bits little-endian, every other depth packed most significant bit first. The
-// conversions of floats follow the reference tool's (tools/conformance/tiff_reference.c), bit for bit.
+// leaves it: samples of 16, 24 and 32 bits little-endian, every other depth packed most significant bit first. A
+// planar page's row is one stored row of each plane, back to back. The conversions of floats follow the reference
+// tool's (tools/conformance/tiff_reference.c), bit for bit.
 internal sealed class TiffSampleRows
 {
     private readonly Kind _kind;
@@ -24,12 +25,16 @@ internal sealed class TiffSampleRows
     private readonly ushort[]? _scale16;
     private readonly byte[]? _palette;
     private readonly bool _copy;
+    private readonly bool _planar;
 
     public TiffSampleRows(TiffPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
         _bits = page.BitsPerSample;
         _samples = page.SamplesPerPixel;
+        _planar = page.Planar;
+        Planes = _planar ? _samples : 1;
+        SegmentRowBytes = (((long)page.SegmentWidth * (_planar ? 1 : _samples) * _bits) + 7) / 8;
         _invert = page.WhiteIsZero;
         _signFlip = page.SampleFormat == 2 ? 1u << (_bits - 1) : 0;
         _inMax = _bits == 32 ? uint.MaxValue : (1UL << _bits) - 1;
@@ -93,7 +98,8 @@ internal sealed class TiffSampleRows
 
         bool identity = _channels.Length == _samples && _channels.Select((s, c) => s == c).All(same => same);
         _copy =
-            _kind == Kind.Integer
+            !_planar
+            && _kind == Kind.Integer
             && _bits == _outBytes * 8
             && _signFlip == 0
             && (!_invert || _colours == 0)
@@ -111,9 +117,14 @@ internal sealed class TiffSampleRows
         Palette,
     }
 
-    // The bytes of a stored row of width pixels, padded to a whole byte as TIFF pads rows.
-    public long StoredRowBytes(int width) => (((long)width * _samples * _bits) + 7) / 8;
+    // A stored row of one segment, a strip's or a tile's width, of one plane on a planar page, padded to a whole byte
+    // as TIFF pads rows.
+    public long SegmentRowBytes { get; }
 
+    // The stored rows a row of pixels takes: one a plane.
+    public int Planes { get; }
+
+    // Converts the first width pixels of one segment's stored row (each plane's, on a planar page).
     public void Convert(ReadOnlySpan<byte> stored, Span<byte> output, int width)
     {
         if (_copy)
@@ -126,7 +137,7 @@ internal sealed class TiffSampleRows
         {
             for (int x = 0; x < width; x++)
             {
-                _palette.AsSpan((int)Sample(stored, (long)x * _samples) * 3, 3).CopyTo(output[(x * 3)..]);
+                _palette.AsSpan((int)SampleOf(stored, x, 0) * 3, 3).CopyTo(output[(x * 3)..]);
             }
 
             return;
@@ -135,10 +146,9 @@ internal sealed class TiffSampleRows
         int o = 0;
         for (int x = 0; x < width; x++)
         {
-            long pixel = (long)x * _samples;
             for (int c = 0; c < _channels.Length; c++)
             {
-                uint v = Sample(stored, pixel + _channels[c]) ^ _signFlip;
+                uint v = SampleOf(stored, x, _channels[c]) ^ _signFlip;
                 bool invert = _invert && c < _colours;
                 switch (_kind)
                 {
@@ -212,6 +222,9 @@ internal sealed class TiffSampleRows
     }
 
     private uint Scale(uint v, ulong outMax) => (uint)(((v * outMax) + (_inMax / 2)) / _inMax);
+
+    private uint SampleOf(ReadOnlySpan<byte> stored, int x, int sample) =>
+        _planar ? Sample(stored[(int)(sample * SegmentRowBytes)..], x) : Sample(stored, ((long)x * _samples) + sample);
 
     private uint Sample(ReadOnlySpan<byte> row, long index)
     {

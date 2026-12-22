@@ -7,8 +7,9 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Tiff;
 
-// D3's mapping and D5's alpha proved without the reference tool, for chunky pages: hand-computed values for the depths,
-// sample formats and photometrics, and the depth/ pictures of one flower at every depth agreeing with its 16-bit one.
+// D3's mapping and D5's alpha proved without the reference tool: hand-computed values for the depths, sample formats
+// and photometrics, the depth/ pictures of one flower at every depth agreeing with its 16-bit one, and each planar
+// picture equal to its chunky twin.
 public sealed class TiffMappingTests
 {
     [Fact]
@@ -199,7 +200,14 @@ public sealed class TiffMappingTests
             { "rgb-contig", 10 },
             { "rgb-contig", 12 },
             { "rgb-contig", 14 },
+            { "rgb-planar", 2 },
+            { "rgb-planar", 4 },
+            { "rgb-planar", 8 },
+            { "rgb-planar", 10 },
+            { "rgb-planar", 12 },
+            { "rgb-planar", 14 },
             { "separated-contig", 8 },
+            { "separated-planar", 8 },
         };
 
     // One step of the picture's depth plus half a delivered step: the two quantize the same flower.
@@ -218,6 +226,7 @@ public sealed class TiffMappingTests
     [Theory]
     [InlineData("minisblack")]
     [InlineData("rgb-contig")]
+    [InlineData("rgb-planar")]
     public void The_32_bit_pictures_are_within_a_16_bit_step_and_the_24_bit_ones_equal_the_8_bit_ones(string kind)
     {
         double[] sixteen = Sixteen($"depth-flower-{kind}-16");
@@ -227,6 +236,34 @@ public sealed class TiffMappingTests
         double[] eight = Sixteen($"depth-flower-{kind}-08");
         double[] twentyFour = Sixteen($"depth-flower-{kind}-24");
         Assert.All(Enumerable.Range(0, eight.Length), i => Assert.InRange(Math.Abs(twentyFour[i] - eight[i]), 0.0, 0.01));
+    }
+
+    public static TheoryData<string, int> PlanarPictures() =>
+        new()
+        {
+            { "rgb", 2 },
+            { "rgb", 4 },
+            { "rgb", 8 },
+            { "rgb", 10 },
+            { "rgb", 12 },
+            { "rgb", 14 },
+            { "rgb", 16 },
+            { "rgb", 24 },
+            { "rgb", 32 },
+            { "separated", 8 },
+            { "separated", 16 },
+        };
+
+    // The planar pictures store the chunky ones' samples one plane at a time.
+    [Theory]
+    [MemberData(nameof(PlanarPictures))]
+    public void A_planar_picture_decodes_as_its_chunky_twin(string kind, int depth)
+    {
+        (PixelFormat format, byte[] pixels) = Decode(Picture($"depth-flower-{kind}-planar-{depth:00}"));
+        (PixelFormat chunkyFormat, byte[] chunky) = Decode(Picture($"depth-flower-{kind}-contig-{depth:00}"));
+
+        Assert.Equal(chunkyFormat, format);
+        Assert.Equal(chunky, pixels);
     }
 
     internal static (PixelFormat Format, byte[] Pixels) Decode(
@@ -299,10 +336,12 @@ public sealed class TiffMappingTests
 
     private static float[] Floats(byte[] pixels) => MemoryMarshal.Cast<byte, float>(pixels).ToArray();
 
+    private static byte[] Picture(string id) => File.ReadAllBytes(TiffCorpus.PathOf(TiffCorpus.Commit, $"cases/{id}.tif"));
+
     // A corpus picture's colour samples in 16-bit units, whatever its delivered depth.
     private static double[] Sixteen(string id)
     {
-        (PixelFormat format, byte[] pixels) = Decode(File.ReadAllBytes(TiffCorpus.PathOf(TiffCorpus.Commit, $"cases/{id}.tif")));
+        (PixelFormat format, byte[] pixels) = Decode(Picture(id));
         return format.SampleType switch
         {
             SampleType.UInt8 => [.. pixels.Select(p => p * 257.0)],

@@ -2330,12 +2330,11 @@ public sealed class CodecArchitectureAcceptanceTests
         await File.WriteAllBytesAsync(path, Tiff(make: null, dngVersion: false), Ct);
         try
         {
-            var open = await Assert.ThrowsAsync<CodecUnavailableException>(() => engine.Documents.OpenAsync(path, ct: Ct));
-            Assert.Contains("tiff", open.Message, StringComparison.OrdinalIgnoreCase);
-            var place = await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-                engine.Documents.PlacedSources.LoadAsync(path, null, Ct)
-            );
-            Assert.Contains("tiff", place.Message, StringComparison.OrdinalIgnoreCase);
+            // The registry's TIFF codec reads it.
+            var open = await engine.Documents.OpenAsync(path, ct: Ct);
+            Assert.Equal(new SizeI(4, 3), open.Document.CurrentRevision.CanvasSize);
+            using var place = await engine.Documents.PlacedSources.LoadAsync(path, null, Ct);
+            Assert.Equal(new SizeI(4, 3), place.Surface.Size);
         }
         finally
         {
