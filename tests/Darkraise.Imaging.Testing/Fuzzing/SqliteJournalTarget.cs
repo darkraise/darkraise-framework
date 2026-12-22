@@ -15,7 +15,9 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <see cref="SqliteFileTarget"/> does and commits a write transaction that changes page 1 and grows the file by a page.
 /// A log is then checkpointed, read again beside a second commit, and copied and cut by the close. With bit 2 set the
 /// target first seals the log: the header's checksum, and each frame's salts and checksum, are written anew, so that a
-/// changed page number, page count or page gets past the checksums that would otherwise end the log there.
+/// changed page number, page count or page gets past the checksums that would otherwise end the log there. With bit 3 set
+/// the engine opens them read-only, which refuses a hot journal and follows the log: it is shown the log's first half,
+/// then all of it as another process appends the rest, and then a log cut to nothing under a running read transaction.
 /// </summary>
 public static class SqliteJournalTarget
 {
@@ -49,7 +51,7 @@ public static class SqliteJournalTarget
         uint length = BinaryPrimitives.ReadUInt32BigEndian(input.Span[1..]);
         if (length > input.Length - 5)
             return;
-        int selector = input.Span[0] & 7;
+        int selector = input.Span[0] & 15;
         ReadOnlyMemory<byte> database = input.Slice(5, (int)length);
         ReadOnlyMemory<byte> journal = input[(5 + (int)length)..];
         // Every operation of the in-memory files completes at once, so the awaits below finish on the oracle's thread.
@@ -65,28 +67,63 @@ public static class SqliteJournalTarget
     {
         CancellationToken token = context.CancellationToken;
         bool log = (selector & 3) == 3;
+        bool readOnly = (selector & 8) != 0;
+        byte[] beside = (selector & 7) == 7 ? Sealed(journal.Span) : journal.ToArray();
+        int shown = log && readOnly ? beside.Length / 2 : beside.Length;
         var fs = new FaultFileSystem();
         fs.AddFile("db", database.Span);
-        fs.AddFile(log ? "db-wal" : "db-journal", selector == 7 ? Sealed(journal.Span) : journal.Span);
+        fs.AddFile(log ? "db-wal" : "db-journal", beside.AsSpan(0, shown));
         PagerOptions pager = SqliteFileTarget.Options();
         var options = new SqliteEngineOptions
         {
             JournalMode = log ? JournalMode.Truncate : (JournalMode)(selector & 3),
             PageCachePages = pager.PageCachePages,
             Limits = pager.Limits,
+            ReadOnly = readOnly,
         };
         await using SqliteDatabase db = await SqliteDatabase.OpenAsync(fs, "db", options, token);
         context.MarkIdentifyDone();
+        if (log && readOnly)
+        {
+            using ReadTransaction before = await db.BeginReadAsync(token);
+            using SqliteFile other = await fs.OpenAsync("db-wal", SqliteOpenMode.ReadWrite, token);
+            await other.WriteAsync(shown, beside.AsMemory(shown), token);
+            await ReadPagesAsync(before, token);
+        }
         using (ReadTransaction read = await db.BeginReadAsync(token))
             await SqliteFileTarget.WalkAsync(read, 8L * Math.Max(database.Length + journal.Length, 4096), token);
+        if (readOnly)
+        {
+            if (log)
+                await ReadUnderCutAsync(fs, db, token);
+            return;
+        }
         await GrowAsync(db, token);
         if (!log)
             return;
         await db.CheckpointAsync(token);
         using ReadTransaction reader = await db.BeginReadAsync(token);
         await GrowAsync(db, token);
-        for (uint page = 1; page <= Math.Min(reader.PageCount, 64); page++)
-            await reader.GetPageAsync(page, token);
+        await ReadPagesAsync(reader, token);
+    }
+
+    private static async ValueTask ReadPagesAsync(ReadTransaction read, CancellationToken token)
+    {
+        for (uint page = 1; page <= Math.Min(read.PageCount, 64); page++)
+            await read.GetPageAsync(page, token);
+    }
+
+    // The cut log gives a new read a snapshot of the database file alone; the running one may miss a frame it needs,
+    // which ends the run with the expected exception, so it reads last.
+    private static async ValueTask ReadUnderCutAsync(FaultFileSystem fs, SqliteDatabase db, CancellationToken token)
+    {
+        using ReadTransaction running = await db.BeginReadAsync(token);
+        db.Engine.Store.ClearCache();
+        using (SqliteFile other = await fs.OpenAsync("db-wal", SqliteOpenMode.ReadWrite, token))
+            await other.TruncateAsync(0, token);
+        using (ReadTransaction read = await db.BeginReadAsync(token))
+            await ReadPagesAsync(read, token);
+        await ReadPagesAsync(running, token);
     }
 
     private static async ValueTask GrowAsync(SqliteDatabase db, CancellationToken token)

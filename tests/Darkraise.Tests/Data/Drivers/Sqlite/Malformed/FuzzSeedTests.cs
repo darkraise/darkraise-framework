@@ -10,7 +10,7 @@ public sealed class FuzzSeedTests
 {
     [Theory]
     [InlineData("data-sqlite-file", 10)]
-    [InlineData("data-sqlite-journal", 14)]
+    [InlineData("data-sqlite-journal", 24)]
     public void Seeds_run_clean(string id, int minimum)
     {
         FuzzTarget target = FuzzTargets.Find(id) ?? throw new InvalidOperationException($"no fuzz target {id}");

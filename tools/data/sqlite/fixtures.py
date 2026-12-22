@@ -724,7 +724,8 @@ def write_seeds(out):
     """The fuzz targets' seeds. data-sqlite-file: each fixture under 300 KB without a journal or log, once behind selector
     byte 0 (the read-only mode, -s0) and once behind 1 (the read-write mode, -s1). data-sqlite-journal: a selector byte,
     the database's length as four bytes big-endian, the database, then what is beside it: a journal behind selector 0, a
-    write-ahead log behind 3 and again behind 7, which has the target seal the log's checksums anew."""
+    write-ahead log behind 3 and again behind 7, which has the target seal the log's checksums anew, and either of them
+    behind 8 more than its first, the read-only mode."""
     for folder in (SEEDS, JOURNAL_SEEDS):
         os.makedirs(folder, exist_ok=True)
         for name in os.listdir(folder):
@@ -741,7 +742,7 @@ def write_seeds(out):
         else:
             with open(log, "rb") as handle:
                 body = struct.pack(">I", len(data)) + data + handle.read()
-            seeds = {stem + "-s%d" % selector: bytes([selector]) + body for selector in ((3, 7) if log.endswith("-wal") else (0,))}
+            seeds = {stem + "-s%d" % selector: bytes([selector]) + body for selector in ((3, 7, 11) if log.endswith("-wal") else (0, 8))}
             folder = JOURNAL_SEEDS
         for seed_name, seed in seeds.items():
             if len(seed) <= SEED_MAX_BYTES:

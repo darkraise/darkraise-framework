@@ -431,4 +431,37 @@ public sealed class MalformedFileTests
         IntegrityReport report = await IntegrityCheck.RunAsync(opened.Store, SqliteFixtures.Shapes(name), None);
         Assert.False(report.IsSound);
     }
+
+    // 1 TiB at 512 bytes, which a sparse file reaches.
+    [Fact]
+    public async Task The_integrity_check_takes_more_pages_than_an_int_counts()
+    {
+        await using var opened = await SqliteFixtures.OpenAsync("page-512.db");
+        uint real = opened.Store.PageCount;
+
+        var report = await IntegrityCheck.RunAsync(
+            new Stretched(opened.Store, int.MaxValue),
+            SqliteFixtures.Shapes("page-512.db"),
+            None
+        );
+
+        Assert.Equal(
+            Enumerable.Range((int)real + 1, IntegrityCheck.MaxProblems).Select(page => $"page {page} is never used"),
+            report.Problems
+        );
+    }
+
+    private sealed class Stretched(IPageSource source, uint pageCount) : IPageSource
+    {
+        public uint PageCount => pageCount;
+
+        public int UsableSize => source.UsableSize;
+
+        public DatabaseLimits Limits => source.Limits;
+
+        public uint LockBytePage => source.LockBytePage;
+
+        public ValueTask<byte[]> GetPageAsync(uint number, CancellationToken cancellationToken) =>
+            source.GetPageAsync(number, cancellationToken);
+    }
 }

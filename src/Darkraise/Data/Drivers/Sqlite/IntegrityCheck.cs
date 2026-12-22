@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Darkraise.Data.Drivers.Sqlite.BTree;
@@ -35,7 +34,8 @@ internal static class IntegrityCheck
 
     private sealed class Run(IPageSource store, DatabaseHeader header, IReadOnlyDictionary<string, IndexShape> shapes)
     {
-        private readonly BitArray _used = new(checked((int)store.PageCount + 1));
+        // A bit per page; a file can have more pages than BitArray counts.
+        private readonly ulong[] _used = new ulong[(store.PageCount >> 6) + 1];
         private readonly int _usable = store.UsableSize;
 
         public List<string> Problems { get; } = [];
@@ -61,7 +61,7 @@ internal static class IntegrityCheck
             for (uint page = 1; page <= store.PageCount && Problems.Count < MaxProblems; page++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!_used[(int)page] && page != store.LockBytePage)
+                if (!IsUsed(page) && page != store.LockBytePage)
                     Problem($"page {page} is never used");
             }
         }
@@ -325,14 +325,16 @@ internal static class IntegrityCheck
                 Problem($"{user}: the lock-byte page {page} is used");
                 return false;
             }
-            if (_used[(int)page])
+            if (IsUsed(page))
             {
                 Problem($"{user}: page {page} is used twice");
                 return false;
             }
-            _used[(int)page] = true;
+            _used[page >> 6] |= 1UL << (int)(page & 63);
             return true;
         }
+
+        private bool IsUsed(uint page) => (_used[page >> 6] & (1UL << (int)(page & 63))) != 0;
 
         private void Problem(string text)
         {
