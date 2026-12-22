@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Clipboard.TryGetText(out text)`: reads the clipboard text and says whether it could be read. Null is a clipboard
+  without text; false is one that another process kept locked, or text its owner did not deliver, which
+  `Clipboard.Text` answers with the same empty string. `Clipboard.SequenceNumber`: Windows' count of clipboard
+  changes, which tells whether another program wrote since.
 - `ProcessOutput.StartError`: why `ProcessLauncher.RunCapture` could not start the process, as the `Win32Exception` with
   Windows' error code, and null for a process that ran, so a failed start no longer looks like the exit code -1.
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the

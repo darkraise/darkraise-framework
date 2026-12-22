@@ -26,6 +26,51 @@ public static class Clipboard
     /// process, in which case the old contents are untouched. <see cref="Text"/> discards that answer.</summary>
     public static bool TrySetText(string text) => SetText(text);
 
+    /// <summary>
+    /// Reads the clipboard text and says whether it could be read, where <see cref="Text"/> answers an empty string both
+    /// for a clipboard without text and for one it could not open.
+    /// </summary>
+    /// <param name="text">The text, or null when the clipboard holds none; null as well when the call fails.</param>
+    /// <returns>
+    /// False when another process kept the clipboard locked, or when the program that owns its text did not deliver it.
+    /// </returns>
+    public static bool TryGetText(out string? text)
+    {
+        text = null;
+        if (!TryOpenClipboard())
+            return false;
+        try
+        {
+            var hData = NativeMethods.GetClipboardData(NativeConstants.CF_UNICODETEXT);
+            if (hData == 0)
+                return !NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_UNICODETEXT);
+
+            var ptr = NativeMethods.GlobalLock(hData);
+            if (ptr == 0)
+                return false;
+
+            try
+            {
+                text = Marshal.PtrToStringUni(ptr);
+                return true;
+            }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hData);
+            }
+        }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
+    }
+
+    /// <summary>
+    /// Windows' count of clipboard changes: any program's write or clear changes it, a read does not. Compare it with the
+    /// value after a write to tell whether the clipboard still holds what was written.
+    /// </summary>
+    public static uint SequenceNumber => NativeMethods.GetClipboardSequenceNumber();
+
     /// <summary>Clears the clipboard. Returns true on success.</summary>
     public static bool Clear()
     {
@@ -772,34 +817,7 @@ public static class Clipboard
         }
     }
 
-    static string GetText()
-    {
-        if (!TryOpenClipboard())
-            return "";
-        try
-        {
-            var hData = NativeMethods.GetClipboardData(NativeConstants.CF_UNICODETEXT);
-            if (hData == 0)
-                return "";
-
-            var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0)
-                return "";
-
-            try
-            {
-                return Marshal.PtrToStringUni(ptr) ?? "";
-            }
-            finally
-            {
-                NativeMethods.GlobalUnlock(hData);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
-    }
+    static string GetText() => TryGetText(out var text) && text is not null ? text : "";
 
     // Returns true on success. The clipboard is only opened/emptied once the payload is fully
     // prepared (GlobalAlloc/GlobalLock/copy all succeed), so a write that fails after that point

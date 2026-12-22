@@ -28,7 +28,7 @@ public class ClipboardTests
     /// would be wrong, because "no HTML on the clipboard" is a real answer that callers depend on and
     /// must not be turned into a spin.</para>
     /// </summary>
-    private static void RoundTrip(Action attempt)
+    internal static void RoundTrip(Action attempt)
     {
         const int Attempts = 5;
         for (var i = 1; ; i++)
@@ -54,6 +54,42 @@ public class ClipboardTests
             Clipboard.Text = value;
 
             Assert.Equal(value, Clipboard.Text);
+        });
+
+    [Theory]
+    [InlineData("some text")]
+    [InlineData("")]
+    public void TryGetText_ReadsTheText(string value) =>
+        RoundTrip(() =>
+        {
+            Assert.True(Clipboard.TrySetText(value));
+
+            Assert.True(Clipboard.TryGetText(out var text));
+            Assert.Equal(value, text);
+        });
+
+    [Fact]
+    public void TryGetText_OfAClipboardWithoutText_SucceedsWithNull() =>
+        RoundTrip(() =>
+        {
+            Assert.True(Clipboard.SetFiles(@"C:\temp\clipboard-test-a.txt"));
+
+            Assert.True(Clipboard.TryGetText(out var text));
+            Assert.Null(text);
+        });
+
+    [Fact]
+    public void SequenceNumber_ChangesWithAWrite_NotWithARead() =>
+        RoundTrip(() =>
+        {
+            Assert.True(Clipboard.TrySetText("first " + Guid.NewGuid()));
+            var written = Clipboard.SequenceNumber;
+
+            Assert.True(Clipboard.TryGetText(out _));
+            Assert.Equal(written, Clipboard.SequenceNumber);
+
+            Assert.True(Clipboard.TrySetText("second " + Guid.NewGuid()));
+            Assert.NotEqual(written, Clipboard.SequenceNumber);
         });
 
     [Fact]
@@ -167,19 +203,76 @@ public class ClipboardTests
     [InlineData(150)]
     public void SetText_UnderTransientContention_RetriesAndSucceeds(int holdMs)
     {
-        // Another clipboard user holds the lock for a moment, then releases it; the write must wait it out. The
-        // contender opens the clipboard with a message-only window (owner-approved exception to the no-HWND rule):
-        // OpenClipboard(NULL) excludes nothing inside one process, so a NULL-owner contender never contended and
-        // its close could land in the middle of the write.
-        using var contenderReady = new ManualResetEventSlim(false);
-        using var release = new ManualResetEventSlim(false);
-        string holder = "nobody seen";
-        var contender = new Thread(() =>
+        // Another clipboard user holds the lock for a moment, then releases it; the write must wait it out.
+        using var contender = new Contender(holdMs);
+        bool openedWhileHeld = RawOpenClipboard(0);
+        if (openedWhileHeld)
+            RawCloseClipboard();
+        contender.Release();
+        Assert.False(openedWhileHeld, "the contender's hold did not exclude this thread");
+
+        var value = "contended write " + Guid.NewGuid();
+        Clipboard.Text = value;
+
+        Assert.True(contender.Join(), "contender thread never released the clipboard");
+        Assert.Equal(value, Clipboard.Text);
+    }
+
+    [Fact]
+    public void TryGetText_WhileTheClipboardStaysLocked_FailsInsteadOfReadingAsNoText()
+    {
+        using var contender = new Contender(holdMs: 0);
+
+        var read = Clipboard.TryGetText(out var text);
+
+        Assert.False(read);
+        Assert.Null(text);
+        Assert.Equal("", Clipboard.Text);
+    }
+
+    /// <summary>
+    /// Another clipboard user: holds the clipboard open on a thread of its own until <see cref="Release"/>, then
+    /// <c>holdMs</c> longer. It opens it with a message-only window (owner-approved exception to the no-HWND rule):
+    /// OpenClipboard(NULL) excludes nothing inside one process, so a NULL-owner contender never contended and its close
+    /// could land in the middle of a write.
+    /// </summary>
+    private sealed class Contender : IDisposable
+    {
+        private readonly ManualResetEventSlim _ready = new(false);
+        private readonly ManualResetEventSlim _release = new(false);
+        private readonly Thread _thread;
+        private string _holder = "nobody seen";
+
+        public Contender(int holdMs)
+        {
+            _thread = new Thread(() => Hold(holdMs));
+            _thread.Start();
+            Assert.True(
+                _ready.Wait(TimeSpan.FromSeconds(5)),
+                $"contender thread never acquired the clipboard (held by {_holder})"
+            );
+        }
+
+        public void Release() => _release.Set();
+
+        public bool Join() => _thread.Join(TimeSpan.FromSeconds(2));
+
+        public void Dispose()
+        {
+            Release();
+            // A thread that is still running may touch the events, so they are disposed only after the join.
+            if (!Join())
+                return;
+            _ready.Dispose();
+            _release.Dispose();
+        }
+
+        private void Hold(int holdMs)
         {
             nint window = CreateWindowExW(0, "Static", null, 0, 0, 0, 0, 0, HwndMessage, 0, 0, 0);
             if (window == 0)
             {
-                holder = $"no message-only window (error {Marshal.GetLastPInvokeError()})";
+                _holder = $"no message-only window (error {Marshal.GetLastPInvokeError()})";
                 return;
             }
             try
@@ -191,13 +284,13 @@ public class ClipboardTests
                 {
                     if (Environment.TickCount64 > deadline)
                     {
-                        holder = DescribeClipboardHolder();
+                        _holder = DescribeClipboardHolder();
                         return;
                     }
                     Thread.Sleep(5);
                 }
-                contenderReady.Set();
-                release.Wait(TimeSpan.FromSeconds(5));
+                _ready.Set();
+                _release.Wait(TimeSpan.FromSeconds(5));
                 Thread.Sleep(holdMs);
                 RawCloseClipboard();
             }
@@ -205,24 +298,7 @@ public class ClipboardTests
             {
                 DestroyWindow(window);
             }
-        });
-        contender.Start();
-
-        Assert.True(
-            contenderReady.Wait(TimeSpan.FromSeconds(5)),
-            $"contender thread never acquired the clipboard (held by {holder})"
-        );
-        bool openedWhileHeld = RawOpenClipboard(0);
-        if (openedWhileHeld)
-            RawCloseClipboard();
-        release.Set();
-        Assert.False(openedWhileHeld, "the contender's hold did not exclude this thread");
-
-        var value = "contended write " + Guid.NewGuid();
-        Clipboard.Text = value;
-
-        Assert.True(contender.Join(TimeSpan.FromSeconds(2)), "contender thread never released the clipboard");
-        Assert.Equal(value, Clipboard.Text);
+        }
     }
 
     [Fact]
