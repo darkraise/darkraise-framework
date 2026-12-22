@@ -74,6 +74,8 @@ internal static class StyleComputer
         ),
     ];
 
+    private static readonly CssProperty OverflowX = CssProperties.Find("overflow-x")!;
+    private static readonly CssProperty OverflowY = CssProperties.Find("overflow-y")!;
     private static readonly CssProperty Appearance = CssProperties.Find("appearance")!;
 
     // What a checkbox or radio button the user agent draws takes from no rule.
@@ -161,6 +163,10 @@ internal static class StyleComputer
 
         AdjustControl(values, cascaded.UserAgent?[Appearance.Id].Value, lengths, dark);
         FixBorderWidths(values);
+        (values[OverflowX.Id], values[OverflowY.Id]) = (
+            BesideOverflow(values[OverflowX.Id], values[OverflowY.Id]),
+            BesideOverflow(values[OverflowY.Id], values[OverflowX.Id])
+        );
         bool originallyInline =
             values[Display.Id] is CssKeyword { Name: var original } && original.StartsWith("inline", StringComparison.Ordinal);
         values[Display.Id] = Blockify(values[Display.Id], values[Position.Id], parent, isRoot);
@@ -193,6 +199,16 @@ internal static class StyleComputer
             LargeCustomValues = variables.LargeValues,
         };
     }
+
+    // CSS Overflow 3 §3.1: an axis cannot show or merely clip what overflows while the other one can scroll.
+    private static CssValue BesideOverflow(CssValue value, CssValue other) =>
+        (value, other) switch
+        {
+            (_, CssKeyword { Name: "visible" or "clip" }) => value,
+            (CssKeyword { Name: "visible" }, _) => CssKeyword.Of("auto"),
+            (CssKeyword { Name: "clip" }, _) => CssKeyword.Of("hidden"),
+            _ => value,
+        };
 
     // What the values take that neither the parent, nor a sheet's rule, nor a property's initial value holds. The large
     // ones of an attribute, whose declarations other elements may share, are listed instead.

@@ -47,6 +47,19 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
     }
 
+    [Theory]
+    [InlineData("overflow-x: auto", "auto auto")]
+    [InlineData("overflow-y: hidden", "auto hidden")]
+    [InlineData("overflow-x: clip; overflow-y: scroll", "hidden scroll")]
+    [InlineData("overflow-x: hidden; overflow-y: clip", "hidden hidden")]
+    [InlineData("overflow-x: clip", "clip visible")]
+    [InlineData("overflow: clip", "clip clip")]
+    public void An_axis_beside_one_that_scrolls_can_scroll(string declarations, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<div id=x style='{declarations}'></div>");
+        Assert.Equal(expected, Value(engine, document, "x", "overflow-x") + " " + Value(engine, document, "x", "overflow-y"));
+    }
+
     private sealed class Counter : ISelectorMeter
     {
         public long Steps { get; private set; }
