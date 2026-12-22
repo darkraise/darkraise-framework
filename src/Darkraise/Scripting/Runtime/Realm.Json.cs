@@ -298,6 +298,7 @@ internal sealed partial class Realm
             var quoted = new StringBuilder(text.Length + 2).Append('"');
             for (int i = 0; i < text.Length; i++)
             {
+                Heap.Pace(i);
                 char c = text[i];
                 switch (c)
                 {
@@ -500,6 +501,8 @@ internal sealed class JsonParser(Realm realm, string text)
     // An open container: its frame, its list or object, and its place on the stack.
     private const int OpenBytes = 96;
 
+    private const string UnexpectedEnd = "Unexpected end of JSON input";
+
     private int _position;
 
     private sealed class Open
@@ -527,7 +530,7 @@ internal sealed class JsonParser(Realm realm, string text)
                 {
                     Heap.Allocate(OpenBytes);
                     var open = new Open { Object = new JsObject(realm.ObjectPrototype) };
-                    open.Key = PropertyName();
+                    open.Key = PropertyName("Expected property name or '}' in JSON");
                     stack.Add(open);
                     continue;
                 }
@@ -566,11 +569,11 @@ internal sealed class JsonParser(Realm realm, string text)
                     if (TryTake(','))
                     {
                         SkipWhiteSpace();
-                        top.Key = PropertyName();
+                        top.Key = PropertyName("Expected double-quoted property name in JSON");
                         break;
                     }
                     if (!TryTake('}'))
-                        throw Error(Unexpected("Expected ',' or '}' after property value in JSON"));
+                        throw Expected("Expected ',' or '}' after property value in JSON");
                     value = obj.AsValue();
                 }
                 else
@@ -580,7 +583,7 @@ internal sealed class JsonParser(Realm realm, string text)
                     if (TryTake(','))
                         break;
                     if (!TryTake(']'))
-                        throw Error(Unexpected("Expected ',' or ']' after array element in JSON"));
+                        throw Expected("Expected ',' or ']' after array element in JSON");
                     value = new JsArray(realm.ArrayPrototype, [.. top.Items]).AsValue();
                 }
                 stack.RemoveAt(stack.Count - 1);
@@ -588,14 +591,14 @@ internal sealed class JsonParser(Realm realm, string text)
         }
     }
 
-    private string PropertyName()
+    private string PropertyName(string expected)
     {
-        if (Peek() != '"')
-            throw Error(Unexpected("Expected property name or '}' in JSON"));
+        if (_position >= text.Length || text[_position] != '"')
+            throw Expected(expected);
         string name = StringLiteral();
         SkipWhiteSpace();
         if (!TryTake(':'))
-            throw Error(Unexpected("Expected ':' after property name in JSON"));
+            throw Expected("Expected ':' after property name in JSON");
         return name;
     }
 
@@ -611,11 +614,12 @@ internal sealed class JsonParser(Realm realm, string text)
                 [("true", true), ("false", false), ("null", JsValue.Null)]
         )
         {
-            if (text.AsSpan(_position).StartsWith(word, StringComparison.Ordinal))
-            {
-                _position += word.Length;
-                return value;
-            }
+            if (c != word[0])
+                continue;
+            int same = text.AsSpan(_position).CommonPrefixLength(word);
+            // The character that is not the word's is the one shown.
+            _position += same;
+            return same == word.Length ? value : throw Error(UnexpectedToken());
         }
         throw Error(UnexpectedToken());
     }
@@ -626,11 +630,13 @@ internal sealed class JsonParser(Realm realm, string text)
         TryTake('-');
         if (!TryTake('0'))
         {
-            if (!char.IsAsciiDigit(Peek()))
+            if (_position >= text.Length || !char.IsAsciiDigit(text[_position]))
                 throw Error($"No number after minus sign in JSON{At(_position)}");
             while (_position < text.Length && char.IsAsciiDigit(text[_position]))
                 _position++;
         }
+        else if (_position < text.Length && char.IsAsciiDigit(text[_position]))
+            throw Error($"Unexpected number in JSON{At(_position)}");
         if (TryTake('.'))
         {
             if (_position >= text.Length || !char.IsAsciiDigit(text[_position]))
@@ -675,12 +681,12 @@ internal sealed class JsonParser(Realm realm, string text)
             {
                 int run = _position;
                 while (_position < text.Length && text[_position] is not ('"' or '\\') && text[_position] >= ' ')
-                    _position++;
+                    Heap.Pace(_position++);
                 result.Append(text, run, _position - run);
                 continue;
             }
             if (_position + 1 >= text.Length)
-                throw Error($"Unterminated string in JSON{At(_position)}");
+                throw Error(UnexpectedEnd);
             char escape = text[_position + 1];
             _position += 2;
             switch (escape)
@@ -713,7 +719,7 @@ internal sealed class JsonParser(Realm realm, string text)
                             out int unit
                         )
                     )
-                        throw Error($"Bad Unicode escape in JSON{At(_position - 2)}");
+                        throw Error($"Bad Unicode escape in JSON{At(FirstNotHex())}");
                     result.Append((char)unit);
                     _position += 4;
                     break;
@@ -728,13 +734,13 @@ internal sealed class JsonParser(Realm realm, string text)
     private void SkipWhiteSpace()
     {
         while (_position < text.Length && text[_position] is ' ' or '\t' or '\n' or '\r')
-            _position++;
+            Heap.Pace(_position++);
     }
 
     private char Peek()
     {
         if (_position >= text.Length)
-            throw Error("Unexpected end of JSON input");
+            throw Error(UnexpectedEnd);
         return text[_position];
     }
 
@@ -748,13 +754,32 @@ internal sealed class JsonParser(Realm realm, string text)
         return false;
     }
 
-    private string Unexpected(string expectation) =>
-        _position >= text.Length ? "Unexpected end of JSON input" : $"{expectation}{At(_position)}";
+    private int FirstNotHex()
+    {
+        int at = _position;
+        while (at < text.Length && char.IsAsciiHexDigit(text[at]))
+            at++;
+        return at;
+    }
 
+    private JsException Expected(string message) => Error(message + At(_position));
+
+    // V8's texts: values a page often parses by mistake are named, and a long text is shown around the character.
     private string UnexpectedToken()
     {
-        string shown = text.Length <= 40 ? $"\"{text}\"" : $"\"{text.AsSpan(0, 40)}\"...";
-        return $"Unexpected token '{text[_position]}', {shown} is not valid JSON";
+        const int Around = 10;
+        if (_position >= text.Length)
+            return UnexpectedEnd;
+        if (text[_position] is '"' or '-' or (>= '0' and <= '9'))
+            return $"Unexpected {(text[_position] == '"' ? "string" : "number")} in JSON{At(_position)}";
+        if (text is "NaN" or "Infinity" or "undefined" or "[object Object]")
+            return $"\"{text}\" is not valid JSON";
+        bool whole = text.Length <= 2 * Around;
+        int start = whole || _position < Around ? 0 : _position - Around;
+        int end = whole || _position >= text.Length - Around ? text.Length : _position + Around;
+        string before = start > 0 ? "..." : "";
+        string after = end < text.Length ? "..." : "";
+        return $"Unexpected token '{text[_position]}', {before}\"{text.AsSpan(start, end - start)}\"{after} is not valid JSON";
     }
 
     private string At(int position)
@@ -763,6 +788,7 @@ internal sealed class JsonParser(Realm realm, string text)
         int column = 1;
         for (int i = 0; i < position && i < text.Length; i++)
         {
+            Heap.Pace(i);
             if (text[i] == '\n')
             {
                 line++;
