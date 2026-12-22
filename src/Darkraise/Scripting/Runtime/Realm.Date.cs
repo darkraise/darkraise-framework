@@ -381,7 +381,8 @@ internal static class DateMath
     public static double Part(double t, double unit, double count)
     {
         double value = Math.Floor(t / unit) % count;
-        return value < 0 ? value + count : value;
+        // Adding zero makes the negative zero of a time before 1970 a positive one.
+        return value < 0 ? value + count : value + 0;
     }
 
     public static double DayFromYear(double y) =>
