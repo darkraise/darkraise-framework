@@ -48,6 +48,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The webview scripts' committed outputs are Node 24's; the image's older Node lacks built-ins they print.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
       - name: Remove the image's .NET
         run: |

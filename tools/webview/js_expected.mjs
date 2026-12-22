@@ -80,7 +80,7 @@ function main(argv) {
       writeFileSync(out, text);
       console.log(`${file}: wrote ${basename(out)}`);
     } else if (!existsSync(out) || readFileSync(out, "utf8") !== text) {
-      console.error(`${file}: ${basename(out)} ${existsSync(out) ? "differs from Node's output" : "is missing"}`);
+      console.error(`${file}: ${basename(out)} ${existsSync(out) ? `differs from the output of Node ${process.versions.node}` : "is missing"}`);
       failed++;
     } else {
       console.log(`${file}: same`);
