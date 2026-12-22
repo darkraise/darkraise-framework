@@ -150,5 +150,16 @@ public sealed class PositionedLayoutTests
         Assert.Equal((width, height), Size(layout.BorderBox(document.GetElementById("x")!)!.Value));
     }
 
+    // Chrome's static position of a block-level box: its line's top when it is the first thing there, else the next line's.
+    [Theory]
+    [InlineData("<div id=x style='position:absolute'>q</div>text", 0)]
+    [InlineData("<b><div id=x style='position:absolute'>q</div>text</b>", 0)]
+    [InlineData("a<div id=x style='position:absolute'>q</div>text", 16)]
+    public void An_absolute_box_that_starts_a_line_stays_on_it(string content, float top)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load($"<body style='margin:0'><div>{content}</div>");
+        Assert.Equal(top, layout.BorderBox(document.GetElementById("x")!)!.Value.Y);
+    }
+
     private static (float, float) Size(LayoutRect rect) => (rect.Width, rect.Height);
 }
