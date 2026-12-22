@@ -184,6 +184,8 @@ Every requirement belongs to exactly one epic (§8).
 
 ### Release
 - **R57** Each feature milestone ships as a tagged nuget.org release and darkcloud moves to it with green suites.
+  Ruled by the owner on 2026-12-22: the media stack is a module of the framework, so it ships in one tagged release
+  at the end (M14); the versions §9 names per milestone are not tagged (programme plan, decision 9).
 
 ### NativeAOT
 - **R58** A NativeAOT-published test app exercises every module and passes in CI on linux-x64, linux-arm64, win-x64

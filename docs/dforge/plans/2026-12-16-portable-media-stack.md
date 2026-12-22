@@ -3,7 +3,7 @@
 **Asked:** 1. Raster codecs for the remaining popular formats: AVIF and HEIC decode and encode, JPEG XL, TIFF, camera raw 2. Fonts and vector: shaping, glyph rasterization, vector canvas, SVG, a portable text backend 3. PDF read, render, write and edit 4. Ebooks, documents and the layout engine 5. OCR 6. Video and audio 7. Hardening and release — all under the owner's 2026-12-14 rescope (codecs and popular formats first, darkcloud adoption deferred, lighter gates, 4-5 parallel lanes (replaced by D6), finished work merged before new branches)
 **Spec:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md (requirements §6, epic dependencies §8, milestone exit criteria §9)
 **Panel:** none for this tracker; each epic plan runs its own panel
-**Approved:** 2026-12-16 by the owner, decisions 1-5 as recommended; revised 2026-12-22 by the owner, decisions 6-8 as recommended
+**Approved:** 2026-12-16 by the owner, decisions 1-5 as recommended; revised 2026-12-22 by the owner, decisions 6-8 as recommended and decision 9
 
 ## What reading the code found (2026-12-22)
 
@@ -44,6 +44,7 @@ Answered 2026-12-22, all as recommended:
 6. Wave B runs one epic at a time: TIFF codec, then Vector canvas, then HEIC encode, then JPEG XL encode. TIFF is the most used format still missing and removes the WIC dependency; the vector canvas comes second because glyph rasterization, the SVG renderer and the PDF renderer wait for it. The alternative was the vector canvas first.
 7. Milestone reviews and epic plan panels run on Opus instead of Fable, per the owner's CLAUDE.md (Opus 5.5 matched Fable on reviews at lower cost).
 8. The metadata-rewrite fuzz crash on a Panasonic RW2 file (Open items) is fixed on its own small branch before wave B starts, rather than inside the TIFF epic.
+9. R57: the media stack is a module of the framework, so it ships in one tagged release at the end (phase 9), not in a release per feature milestone; the versions spec §9 names per milestone are not tagged. Answered by the owner, against the option of tagging at each D3 close.
 
 ## Phases
 
@@ -95,8 +96,8 @@ Delivers: asked 5, 6 · Changes: the M10, M11 and M12 epics of spec §8
 - Check: each epic's check; M10, M11 and M12 close (D3).
 
 ### Phase 9: Hardening and release (M13, M14)
-Delivers: asked 7 · Changes: every fuzz campaign, the performance budget, the notice audit, documentation, M13's carried rows and the rows of Open items; tagged release
-- Check: M13 and M14 close (D3); the owner tags the release.
+Delivers: asked 7 · Changes: every fuzz campaign, the performance budget, the notice audit, documentation, M13's carried rows and the rows of Open items; the single tagged release (decision 9)
+- Check: M13 and M14 close (D3); the owner tags the programme's one release.
 
 ## Sessions
 
@@ -106,7 +107,7 @@ Session 1: phase 1 · Session 2: phase 2 — every later phase is built through 
 
 - A1 (asked 1): AVIF, HEIC and JPEG XL decode and encode, TIFF, DNG and vendor raw each have a clean verification report and pass their conformance corpus.
 - A2 (asked 2): text renders on Linux through the portable backend; SVG renders its corpus.
-- A3-A6 (asked 3-6): each milestone's exit criteria in spec §9 apart from its darkcloud rows, checked by its close (D3); D7's audits say which requirements other programmes already met.
+- A3-A6 (asked 3-6): each milestone's exit criteria in spec §9 apart from its darkcloud rows and its release version (decision 9), checked by its close (D3); D7's audits say which requirements other programmes already met.
 - A7 (asked 7): M13's four epics, its carried rows and every row of Open items closed or ruled; release tagged by the owner.
 
 ## Gates
@@ -128,7 +129,6 @@ Carried here from the Log and the 2026-12-22 review; phase 9 closes or rules eve
 - HEIC phone files for the HEIC conformance set wait on the owner (HEIC plan decision 4).
 - Deferred from wave A with no epic yet: HEIC range extensions (HEIC plan), AAT shaping (shaping plan).
 - Waiting on the owner's rulings: the licensing ruling for H.264, HEVC video and AAC (M11, M12; phase 8); the CMS ruling for PDF editing, forms and signatures (M5; phase 6).
-- R57, a tagged nuget.org release per feature milestone (spec §9 names v2.1.0 to v2.11.0): no tag after `v1.0.1` exists, and the rescope deferred only darkcloud's moves. For the owner: tag at each D3 close, or defer the per-milestone releases to phase 9's single release.
 - Outside this plan, seen in the review: `publish.yml` failed in its "Core tests" step on the `master` pushes `ca252e5ef` (2026-12-20) and `db408f9eb` (2026-12-21, local time); `gh run view --log-failed` returned no log, so the cause is not known.
 
 ## Log
@@ -145,3 +145,4 @@ Carried here from the Log and the 2026-12-22 review; phase 9 closes or rules eve
 - 2026-12-22: the WIC TIFF metadata plan (`docs/dforge/work/2026-12-21-1153-wic-tiff-metadata`) merged into local `master` (`191b9b773`): WIC TIFF reads and writes its metadata through the portable metadata module, which the TIFF codec epic builds on.
 - 2026-12-22, review: the plan reread against the code, dforge 6.16.0 and CI. Phase 2 marked done, decision 5 marked done, the code findings rewritten, D2 moved to work folders, D3 to Opus with darkcloud rows deferred at each close, D6 (one epic at a time) and D7 (audit what other programmes built) added, JPEG XL encode placed in wave B, every later phase given Changes and a Check, phase 7's changes to `Css`, `Layout` and `Text/Html` held until the webview plan's milestone B is merged, spec §9's closing line rewritten to match D3, the gates corrected, and the open items gathered under Open items. The owner answered decisions 6-8 as recommended.
 - 2026-12-22, review: one read-only Opus reviewer checked the revision; its 13 findings folded in: M13's carried rows counted as 12, D3 given the `GATES_BASE=all` run, D5's canvas exception, phase 4's audit of R36 and R38, checks for the RW2 fix and the fuzz take, the Windows and asset-sweep needs of wave B, the gates' Applies lines, the owner-blocked rulings and R57 under Open items, and spec §8 noting the JPEG XL split.
+- 2026-12-22, decision 9: the owner ruled R57 a single release at the end, since the media stack is a module of the framework; the R57 row left Open items, A3-A6 and phase 9 follow it, and spec §6 carries the ruling under R57.
