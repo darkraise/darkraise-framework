@@ -52,8 +52,11 @@ internal sealed class RegExpTranslator
         _namedGroups = CountGroups();
     }
 
-    /// <summary>The .NET pattern, the number of capture groups and the name of each (null for an unnamed one).</summary>
-    public sealed record Result(string Pattern, int GroupCount, IReadOnlyList<string?> Names);
+    /// <summary>
+    /// The .NET pattern, the number of capture groups, the name of each (null for an unnamed one), and how many
+    /// iterations matching no text a match can make for each character of its text (see <see cref="EmptyIterations"/>).
+    /// </summary>
+    public sealed record Result(string Pattern, int GroupCount, IReadOnlyList<string?> Names, long EmptyIterations);
 
     // Thrown with the reason a pattern is refused; the caller makes the SyntaxError's message.
     public sealed class InvalidPatternException(string reason) : Exception(reason);
@@ -72,7 +75,7 @@ internal sealed class RegExpTranslator
         translator.Emit(tree, output);
         if (output.Length > MaxTranslatedLength)
             throw TooLarge();
-        return new Result(output.ToString(), translator._groups, translator._names);
+        return new Result(output.ToString(), translator._groups, translator._names, EmptyIterations(tree, 1));
     }
 
     private static Node Parse(string pattern, string flags, out RegExpTranslator translator)
@@ -83,7 +86,7 @@ internal sealed class RegExpTranslator
         Node tree = translator.ParseDisjunction();
         if (translator._position < pattern.Length)
             throw new InvalidPatternException(pattern[translator._position] == ')' ? "Unmatched ')'" : "Unexpected character");
-        CheckRepeatedCaptures(tree, repeated: false, optional: false, depth: 0);
+        CheckRepeatedCaptures(tree, repeated: false, optional: false, lookaround: 0, depth: 0);
         return tree;
     }
 
@@ -103,9 +106,12 @@ internal sealed class RegExpTranslator
         public List<Node> Branches { get; } = branches;
     }
 
-    private sealed class Raw(string text) : Node
+    private sealed class Raw(string text, bool empty) : Node
     {
         public string Text { get; } = text;
+
+        // An assertion, which matches no text.
+        public bool Empty { get; } = empty;
     }
 
     private sealed class Character(int codePoint) : Node
@@ -198,12 +204,12 @@ internal sealed class RegExpTranslator
         {
             case '^':
                 _position++;
-                atom = new Raw(_multiline ? $"(?<![^{LineTerminators}])" : @"(?<![\s\S])");
+                atom = new Raw(_multiline ? $"(?<![^{LineTerminators}])" : @"(?<![\s\S])", empty: true);
                 quantifiable = false;
                 break;
             case '$':
                 _position++;
-                atom = new Raw(_multiline ? $"(?![^{LineTerminators}])" : @"(?![\s\S])");
+                atom = new Raw(_multiline ? $"(?![^{LineTerminators}])" : @"(?![\s\S])", empty: true);
                 quantifiable = false;
                 break;
             case '\\' when Peek(1) is 'b' or 'B':
@@ -211,7 +217,10 @@ internal sealed class RegExpTranslator
                 bool boundary = Peek(1) == 'b';
                 _position += 2;
                 string w = $"[{WordChars}]";
-                atom = new Raw(boundary ? $"(?:(?<={w})(?!{w})|(?<!{w})(?={w}))" : $"(?:(?<={w})(?={w})|(?<!{w})(?!{w}))");
+                atom = new Raw(
+                    boundary ? $"(?:(?<={w})(?!{w})|(?<!{w})(?={w}))" : $"(?:(?<={w})(?={w})|(?<!{w})(?!{w}))",
+                    empty: true
+                );
                 quantifiable = false;
                 break;
             }
@@ -221,7 +230,7 @@ internal sealed class RegExpTranslator
             case '.':
                 _position++;
                 string any = _dotAll ? @"[\s\S]" : $"[^{LineTerminators}]";
-                atom = new Raw(_unicode ? $"(?:{Pair}|{any})" : any);
+                atom = new Raw(_unicode ? $"(?:{Pair}|{any})" : any, empty: false);
                 break;
             case '[':
                 atom = ParseClass();
@@ -927,35 +936,97 @@ internal sealed class RegExpTranslator
     // JavaScript clears a group's capture at each iteration of a repeated atom around it; .NET keeps the last one, so
     // a group that can sit out an iteration would read differently.
     // `repeated`: inside a repeated atom; `optional`: since entering one, past something an iteration may skip.
-    private static void CheckRepeatedCaptures(Node node, bool repeated, bool optional, int depth)
+    // `lookaround`: 1 inside a lookahead or lookbehind that is itself repeated, 2 when also inside a repeated atom of
+    // its own. .NET keeps every capture a match makes, and each iteration of the outer atom runs the lookaround over the
+    // text again, so a capture repeated there could record a number of positions growing with the square of the text.
+    private static void CheckRepeatedCaptures(Node node, bool repeated, bool optional, int lookaround, int depth)
     {
         switch (node)
         {
             case Sequence sequence:
                 foreach (Node item in sequence.Items)
-                    CheckRepeatedCaptures(item, repeated, optional, depth + 1);
+                    CheckRepeatedCaptures(item, repeated, optional, lookaround, depth + 1);
                 break;
             case Alternation alternation:
                 foreach (Node branch in alternation.Branches)
-                    CheckRepeatedCaptures(branch, repeated, optional || repeated, depth + 1);
+                    CheckRepeatedCaptures(branch, repeated, optional || repeated, lookaround, depth + 1);
                 break;
             case Group group:
                 if (group.Index > 0 && repeated && optional)
                     throw new InvalidPatternException(
                         "A capture group that may not take part in each repetition is not supported"
                     );
-                CheckRepeatedCaptures(group.Body, repeated, optional || (repeated && group.Prefix is "?!" or "?<!"), depth + 1);
+                if (group.Index > 0 && lookaround == 2)
+                    throw new InvalidPatternException("A repeated capture group inside a repeated lookaround is not supported");
+                CheckRepeatedCaptures(
+                    group.Body,
+                    repeated,
+                    optional || (repeated && group.Prefix is "?!" or "?<!"),
+                    repeated && group.Prefix is "?=" or "?<=" ? Math.Max(lookaround, 1) : lookaround,
+                    depth + 1
+                );
                 break;
             case Quantified quantified:
+                bool repeats = quantified.Max is < 0 or > 1;
                 CheckRepeatedCaptures(
                     quantified.Atom,
-                    repeated || quantified.Max is < 0 or > 1,
+                    repeated || repeats,
                     optional || (repeated && quantified.Min == 0),
+                    lookaround == 1 && repeats ? 2 : lookaround,
                     depth + 1
                 );
                 break;
         }
     }
+
+    // .NET ends a loop at an iteration that matched no text only once its minimum count is reached, so a counted atom
+    // that can match nothing iterates that many times without reading a character, at each entry. A match makes at
+    // most this many iterations for each character of its text and one more: 1, and for each such atom the product of
+    // its count and those of such atoms around it. Held to 2^40, far past any reservation.
+    private static long EmptyIterations(Node node, long outer)
+    {
+        const long Cap = 1L << 40;
+        switch (node)
+        {
+            case Sequence sequence:
+            {
+                long total = outer;
+                foreach (Node item in sequence.Items)
+                    total = Math.Min(Cap, total + EmptyIterations(item, outer) - outer);
+                return total;
+            }
+            case Alternation alternation:
+            {
+                long total = outer;
+                foreach (Node branch in alternation.Branches)
+                    total = Math.Min(Cap, total + EmptyIterations(branch, outer) - outer);
+                return total;
+            }
+            case Group group:
+                return EmptyIterations(group.Body, outer);
+            case Quantified quantified when quantified.Min > 1 && MatchesEmpty(quantified.Atom):
+            {
+                long inner = outer > Cap / quantified.Min ? Cap : outer * quantified.Min;
+                return Math.Min(Cap, outer + EmptyIterations(quantified.Atom, inner));
+            }
+            case Quantified quantified:
+                return EmptyIterations(quantified.Atom, outer);
+            default:
+                return outer;
+        }
+    }
+
+    private static bool MatchesEmpty(Node node) =>
+        node switch
+        {
+            Sequence sequence => sequence.Items.All(MatchesEmpty),
+            Alternation alternation => alternation.Branches.Any(MatchesEmpty),
+            Group group => group.Prefix is "?=" or "?!" or "?<=" or "?<!" || MatchesEmpty(group.Body),
+            Quantified quantified => quantified.Min == 0 || MatchesEmpty(quantified.Atom),
+            Raw raw => raw.Empty,
+            Backreference => true,
+            _ => false,
+        };
 
     // The .NET pattern.
 

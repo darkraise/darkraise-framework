@@ -14,6 +14,7 @@ public sealed class AsyncDatePatternTests
     [InlineData("\\p{Script=Greek}", "u", "Property \\p{Script=Greek} is not supported")]
     [InlineData("(?:(a)|b)+", "", "A capture group that may not take part in each repetition is not supported")]
     [InlineData("(?:x(a)?)*", "", "A capture group that may not take part in each repetition is not supported")]
+    [InlineData("(?:(?=(.)+).)*", "", "A repeated capture group inside a repeated lookaround is not supported")]
     [InlineData("a", "d", "The 'd' flag is not supported")]
     [InlineData("a", "v", "The 'v' flag is not supported")]
     public void Untranslatable_patterns_are_syntax_errors(string pattern, string flags, string reason)

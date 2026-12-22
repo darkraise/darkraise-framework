@@ -93,7 +93,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   syntax is checked when its script is compiled, as V8 does; it is translated and built by .NET where it is first
   evaluated, so a literal too large for .NET is a `SyntaxError` thrown there. Refused with a `SyntaxError`, because .NET cannot give their
   meaning: a capture that can sit out an iteration of a repeated group (`(?:(a)|b)+`, which JavaScript clears at each
-  iteration), other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`,
+  iteration), other property escapes (`\p{Script=…}`), and the `d` and `v` flags. Refused as a limit: a capture repeated
+  inside a lookaround that is itself repeated (`(?:(?=(.)+).)*`), whose captures .NET would keep for every pass. `match`, `matchAll`, `replace`,
   `search` and `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
 - `Date` keeps a time value in milliseconds with the standard's arithmetic; local time goes through the engine's
   `TimeZoneInfo`. `Date.parse` reads the ISO format and the forms V8's fallback reads most often (toString's and
@@ -140,9 +141,11 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   translated, checked as the translation is made). The 64 most recent patterns are kept translated. A pattern's
   translation and built `Regex`es (64 bytes a character each) are counted as its task makes them and held by its
   `RegExpProgram`, which the RegExp and the realm's cache keep. A match reserves what it can hold before it
-  starts, 16 bytes a character of the text plus 48 for each capture group (which .NET records at each repetition),
-  once for the largest text each `Regex` has matched, since .NET keeps its backtracking memory for the next match; after
-  it, the captures it leaves are charged at 12 bytes a character of the match for each group.
+  starts, 16 bytes plus 48 for each capture group (which .NET records at each repetition) for each iteration it can make:
+  one for each character of the text and one more, times the counts of repeated atoms that can match nothing
+  (`(?:a?){1000}` iterates a thousand times on an empty text); once for the largest text each `Regex` has matched, since
+  .NET keeps its backtracking memory for the next match. After it, the captures it recorded are charged at 12 bytes
+  each, and each group's value as a string.
 - Promise jobs run as one task: `RunMicrotasks` is held to `TaskTimeout`, and an `await` loop that never ends is ended
   there.
 - A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that
