@@ -120,3 +120,48 @@ NaN NaN Invalid Date null
 {hourCycle: "h23", hour: "numeric", minute: "numeric"} => 09:05 | 00:00
 Mar 5 | 09:05 AM
 !RangeError !TypeError
+America/New_York 3/5/2024, 4:05:03 AM | 7/4/2024, 11:00:00 PM EDT | 4 AM GMT-05:00
+america/los_angeles 3/5/2024, 1:05:03 AM | 7/4/2024, 8:00:00 PM PDT | 1 AM GMT-08:00
+Asia/Tokyo 3/5/2024, 6:05:03 PM | 7/5/2024, 12:00:00 PM GMT+9 | 6 PM GMT+09:00
+Europe/London 3/5/2024, 9:05:03 AM | 7/5/2024, 4:00:00 AM GMT+1 | 9 AM GMT+00:00
+Asia/Kolkata 3/5/2024, 2:35:03 PM | 7/5/2024, 8:30:00 AM GMT+5:30 | 2 PM GMT+05:30
+GMT 3/5/2024, 9:05:03 AM | 7/5/2024, 3:00:00 AM UTC | 9 AM GMT+00:00
+Etc/UTC 3/5/2024, 9:05:03 AM | 7/5/2024, 3:00:00 AM UTC | 9 AM GMT+00:00
++05:30 3/5/2024, 2:35:03 PM | 7/5/2024, 8:30:00 AM GMT+5:30 | 2 PM GMT+05:30
+-0800 3/5/2024, 1:05:03 AM | 7/4/2024, 7:00:00 PM GMT-8 | 1 AM GMT-08:00
+"" !RangeError
+"Foo/Bar" !RangeError
+"../UTC" !RangeError
+"+5" !RangeError
+"+24:00" !RangeError
+"posixrules" !RangeError
+null !RangeError
+{hour: "numeric", minute: "numeric", timeZoneName: "short"} => "9:05 AM UTC" | "3/5/2024, 9:05 AM UTC" | "9:05 AM UTC"
+{timeZoneName: "short"} => "3/5/2024, 9:05:03 AM UTC" | "3/5/2024, UTC" | "9:05:03 AM UTC"
+{timeStyle: "long"} => "9:05:03 AM UTC" | !TypeError | "9:05:03 AM UTC"
+{dateStyle: "full", timeStyle: "full"} => "Tuesday, March 5, 2024 at 9:05:03 AM Coordinated Universal Time" | !TypeError | !TypeError
+{timeStyle: "long", timeZone: "America/Chicago"} => "3:05:03 AM CST" | !TypeError | "3:05:03 AM CST"
+{timeZoneName: "long", timeZone: "America/New_York"} => "3/5/2024, 4:05:03 AM Eastern Standard Time" | "3/5/2024, Eastern Standard Time" | "4:05:03 AM Eastern Standard Time"
+{timeZoneName: "shortGeneric", timeZone: "America/Denver"} => "3/5/2024, 2:05:03 AM MT" | "3/5/2024, MT" | "2:05:03 AM MT"
+{hour: "numeric", timeZoneName: "short", timeZone: "America/Phoenix"} => "2 AM MST" | "3/5/2024, 2 AM MST" | "2 AM MST"
+{minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3} => "05:03.000" | "3/5/2024, 05:03.000" | "05:03.000"
+{fractionalSecondDigits: 2} => "00" | "3/5/2024, 00" | "00"
+{fractionalSecondDigits: 4} => !RangeError | !RangeError | !RangeError
+{weekday: "short", hour: "numeric"} => "Tue 9 AM" | "Tue 9 AM" | "Tue 9 AM"
+{weekday: "long", hour: "numeric"} => "Tuesday 9 AM" | "Tuesday 9 AM" | "Tuesday 9 AM"
+{weekday: "short", day: "numeric"} => "5 Tue" | "5 Tue" | "5 Tue, 9:05:03 AM"
+{second: "2-digit"} => "3" | "3/5/2024, 3" | "3"
+{minute: "2-digit"} => "5" | "3/5/2024, 5" | "5"
+{dateStyle: "medium", timeStyle: "short"} => "Mar 5, 2024, 9:05 AM" | !TypeError | !TypeError
+{month: "long", weekday: "long", hour: "numeric"} => "March Tuesday at 9 AM" | "March Tuesday at 9 AM" | "March Tuesday at 9 AM"
+Fri Jan 01 -0001 00:00:00 GMT+0000 (Coordinated Universal Time) | Fri, 01 Jan -0001 00:00:00 GMT | !RangeError
+EST 946731600000 1717254000000
+EDT 946728000000 1717250400000
+CST 946735200000 1717257600000
+CDT 946731600000 1717254000000
+MST 946738800000 1717261200000
+MDT 946735200000 1717257600000
+PST 946742400000 1717264800000
+pdt 946738800000 1717261200000
+NaN NaN
+920264400000 978307200000 NaN 1

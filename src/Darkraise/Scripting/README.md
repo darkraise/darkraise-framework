@@ -102,9 +102,12 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `search` and `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
 - `Date` keeps a time value in milliseconds with the standard's arithmetic; local time goes through the engine's
   `TimeZoneInfo`. `Date.parse` reads the ISO format and the forms V8's fallback reads most often (toString's and
-  toUTCString's output, `March 5, 2024 2:30 PM`, `5 Mar 2024`, `2024/03/05`, `3/5/2024`); V8's other guesses are NaN.
-  `toLocaleString` and its kin are en-US as ICU writes them, with `dateStyle`, `timeStyle` (but `full` and `long`,
-  which name the zone) and the component options.
+  toUTCString's output, `March 5, 2024 2:30 PM`, `5 Mar 2024`, `2024/03/05`, `3/5/2024`), with the zones
+  `EST` to `PDT`; V8's other guesses are NaN. `toLocaleString` and its kin are en-US as ICU writes them, with
+  `dateStyle`, `timeStyle` and the component options but `era` and `dayPeriod`, which are ignored. `timeZone` takes any
+  zone of the system by its IANA name in any letter case, or an offset (`DateZone`; on Windows without culture data, the
+  zones of its table). `timeZoneName` names the North American zones and UTC; any other is `GMT+9` or `GMT+09:00`,
+  where ICU's long and generic forms have a name.
 - `Intl.NumberFormat` and `Number.prototype.toLocaleString` are always en-US whatever locale is asked: styles `decimal`,
   `percent` and `currency` (eleven currencies by symbol, any by code), fraction and significant digits, grouping, sign
   display, `roundingMode`, `roundingPriority` and `trailingZeroDisplay` (not `roundingIncrement`), and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits, half away

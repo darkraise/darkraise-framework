@@ -93,6 +93,24 @@ internal sealed partial class Realm
                 return target.Time = DateMath.TimeClip(Operations.ToNumber(realm, Argument(arguments, 0)));
             }
         );
+        Method(
+            prototype,
+            "setYear",
+            1,
+            static (realm, self, arguments) =>
+            {
+                JsDate target = ThisDate(self, "setYear");
+                double year = Operations.ToNumber(realm, Argument(arguments, 0));
+                if (double.IsNaN(year))
+                    return target.Time = double.NaN;
+                double t = double.IsNaN(target.Time) ? 0 : realm.LocalTime(target.Time);
+                double day = DateMath.FromFields(
+                    FullYear(year),
+                    [year, DateMath.MonthFromTime(t), DateMath.DateFromTime(t), 0, 0, 0, DateMath.TimeInDay(t)]
+                );
+                return target.Time = DateMath.TimeClip(realm.UtcTime(day));
+            }
+        );
         DateSetter(prototype, "setUTCDate", 1, local: false, DateField.Date);
         DateSetter(prototype, "setUTCFullYear", 3, local: false, DateField.Year);
         DateSetter(prototype, "setUTCHours", 4, local: false, DateField.Hours);
@@ -252,9 +270,11 @@ internal sealed partial class Realm
             (realm, self, arguments) =>
             {
                 double t = ThisTime(self, name);
-                return double.IsNaN(t)
-                    ? "Invalid Date"
-                    : Allocated(DateLocale.Format(realm, t, Argument(arguments, 1), defaults));
+                if (double.IsNaN(t))
+                    return "Invalid Date";
+                // The text is en-US's whatever is asked for.
+                Locales(realm, Argument(arguments, 0));
+                return Allocated(DateLocale.Format(realm, t, Argument(arguments, 1), defaults));
             }
         );
 
@@ -308,24 +328,29 @@ internal sealed partial class Realm
             DateTime.UnixEpoch.Ticks + (long)clamped * TimeSpan.TicksPerMillisecond,
             DateTimeKind.Unspecified
         );
-        return local - TimeZone.GetUtcOffset(wall).TotalMilliseconds;
+        // The hour that comes twice when daylight saving ends is the first one, which has the larger offset; .NET's is the
+        // second.
+        TimeSpan offset = TimeZone.IsAmbiguousTime(wall)
+            ? TimeZone.GetAmbiguousTimeOffsets(wall).Max()
+            : TimeZone.GetUtcOffset(wall);
+        return local - offset.TotalMilliseconds;
     }
 
-    public double OffsetAt(double utc)
-    {
-        if (!double.IsFinite(utc) || TimeZone == TimeZoneInfo.Utc)
-            return 0;
-        double clamped = Math.Clamp(utc, DateMath.MinDotNet, DateMath.MaxDotNet);
-        return TimeZone.GetUtcOffset(DateTimeOffset.FromUnixTimeMilliseconds((long)clamped)).TotalMilliseconds;
-    }
+    public double OffsetAt(double utc) => OffsetAt(TimeZone, utc);
+
+    public static double OffsetAt(TimeZoneInfo zone, double utc) =>
+        !double.IsFinite(utc) || zone == TimeZoneInfo.Utc ? 0 : zone.GetUtcOffset(DotNetTime(utc)).TotalMilliseconds;
+
+    public static bool IsDaylight(TimeZoneInfo zone, double utc) => zone.IsDaylightSavingTime(DotNetTime(utc));
+
+    private static DateTimeOffset DotNetTime(double utc) =>
+        DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Clamp(utc, DateMath.MinDotNet, DateMath.MaxDotNet));
 
     public string ZoneName(double utc)
     {
         if (TimeZone == TimeZoneInfo.Utc)
             return "Coordinated Universal Time";
-        double clamped = Math.Clamp(utc, DateMath.MinDotNet, DateMath.MaxDotNet);
-        bool daylight = TimeZone.IsDaylightSavingTime(DateTimeOffset.FromUnixTimeMilliseconds((long)clamped));
-        return daylight ? TimeZone.DaylightName : TimeZone.StandardName;
+        return IsDaylight(TimeZone, utc) ? TimeZone.DaylightName : TimeZone.StandardName;
     }
 }
 
@@ -350,6 +375,8 @@ internal static class DateMath
     public const double MaxDotNet = 253_402_300_799_999;
 
     public static double Day(double t) => Math.Floor(t / MsPerDay);
+
+    public static double TimeInDay(double t) => t - Math.Floor(t / MsPerDay) * MsPerDay;
 
     public static double Part(double t, double unit, double count)
     {
@@ -468,7 +495,7 @@ internal static class DateText
     private static string Year(double year) =>
         year >= 0
             ? ((long)year).ToString("D4", CultureInfo.InvariantCulture)
-            : "-" + ((long)-year).ToString("D6", CultureInfo.InvariantCulture);
+            : "-" + ((long)-year).ToString("D4", CultureInfo.InvariantCulture);
 
     public static string Two(double value) => ((long)value).ToString("D2", CultureInfo.InvariantCulture);
 
@@ -487,7 +514,7 @@ internal static class DateText
 /// <summary>
 /// Date.parse: the standard's ISO format, then the forms V8's fallback reads most often — toString's and
 /// toUTCString's output, "March 5, 2024 10:00", "5 Mar 2024", "2024/03/05" and "3/5/2024", with an optional time,
-/// AM or PM, and a zone (Z, UTC, GMT, ±hh:mm). Anything else is NaN.
+/// AM or PM, and a zone (Z, UTC, GMT, ±hh:mm, EST to PDT). Anything else is NaN.
 /// </summary>
 internal static class DateParser
 {
@@ -684,6 +711,9 @@ internal static class DateParser
                         return double.NaN;
                     continue;
                 }
+                // No date has more than three.
+                if (numbers.Count == 3)
+                    return double.NaN;
                 numbers.Add((value, i - start));
                 continue;
             }
@@ -719,6 +749,8 @@ internal static class DateParser
                     meridiem = word == "am" ? 1 : 2;
                 else if (word is "z" or "ut" or "utc" or "gmt")
                     offset = 0;
+                else if (word is ['e' or 'c' or 'm' or 'p', 's' or 'd', 't'])
+                    offset = 60 * ((word[1] == 'd' ? 1 : 0) - 5 - "ecmp".IndexOf(word[0]));
                 else if (word == "t" && hours < 0)
                     continue;
                 else if (
@@ -827,8 +859,8 @@ internal static class DateParser
 
 /// <summary>
 /// toLocaleString, toLocaleDateString and toLocaleTimeString in en-US, as ICU writes them: the default forms, the
-/// dateStyle and timeStyle forms, and the components (weekday, year, month, day, hour, minute, second, hour12, timeZone
-/// of UTC or the engine's zone).
+/// dateStyle and timeStyle forms, and the components (weekday, year, month, day, hour, minute, second,
+/// fractionalSecondDigits, hour12, hourCycle, timeZone and timeZoneName).
 /// </summary>
 internal static class DateLocale
 {
@@ -866,52 +898,62 @@ internal static class DateLocale
         public string? Hour;
         public string? Minute;
         public string? Second;
+        public int FractionalDigits;
+        public DateZone.Form? ZoneName;
         public bool Hour12 = true;
         public string? DateStyle;
         public string? TimeStyle;
-        public bool Utc;
+        public DateZone? Zone;
+
+        public bool HasDate => (Weekday ?? Year ?? Month ?? Day) is not null;
+        public bool HasTime => (Hour ?? Minute ?? Second) is not null || FractionalDigits > 0;
     }
 
     public static string Format(Realm realm, double t, JsValue optionsValue, Defaults defaults)
     {
         Options options = Read(realm, optionsValue);
-        bool any =
-            (options.Weekday ?? options.Year ?? options.Month ?? options.Day ?? options.Hour ?? options.Minute ?? options.Second)
-            is not null;
         if (options.DateStyle is not null || options.TimeStyle is not null)
         {
-            if (any)
-                throw JsException.Type("Can't set option dateStyle or timeStyle when other date or time options are set");
-            if (defaults == Defaults.Date && options.DateStyle is null)
+            if (options.HasDate || options.HasTime || options.ZoneName is not null)
+                throw JsException.Type("Invalid option : option");
+            if (defaults == Defaults.Date && options.TimeStyle is not null)
                 throw JsException.Type("Invalid option : timeStyle");
-            if (defaults == Defaults.Time && options.TimeStyle is null)
+            if (defaults == Defaults.Time && options.DateStyle is not null)
                 throw JsException.Type("Invalid option : dateStyle");
             ApplyStyles(options);
         }
         else
         {
-            bool needDate =
-                defaults != Defaults.Time
-                && options.Weekday is null
-                && options.Year is null
-                && options.Month is null
-                && options.Day is null;
-            bool needTime = defaults != Defaults.Date && options.Hour is null && options.Minute is null && options.Second is null;
-            if ((defaults == Defaults.All && needDate && needTime) || (defaults == Defaults.Date && needDate))
+            bool needed = defaults switch
+            {
+                Defaults.Date => !options.HasDate,
+                Defaults.Time => !options.HasTime,
+                _ => !options.HasDate && !options.HasTime,
+            };
+            if (needed && defaults != Defaults.Time)
                 (options.Year, options.Month, options.Day) = ("numeric", "numeric", "numeric");
-            if ((defaults == Defaults.All && needDate && needTime) || (defaults == Defaults.Time && needTime))
+            if (needed && defaults != Defaults.Date)
                 (options.Hour, options.Minute, options.Second) = ("numeric", "numeric", "numeric");
         }
-        double local = options.Utc ? t : realm.LocalTime(t);
+        DateZone zone = options.Zone ?? new DateZone(realm.TimeZone);
+        double local = t + zone.OffsetAt(t);
         string date = DatePart(options, local);
         string time = TimePart(options, local);
+        if (options.ZoneName is { } form)
+            time = time.Length == 0 ? zone.Name(t, form) : $"{time} {zone.Name(t, form)}";
+        // A second without its minute is no time of day: ICU adds it at the end.
+        bool loneSecond = options.Hour is not null && options.Minute is null && options.Second is not null;
+        if (loneSecond)
+            time += $" (second: {DateMath.Part(local, DateMath.MsPerSecond, 60)})";
         if (date.Length == 0)
             return time;
         if (time.Length == 0)
             return date;
-        // ICU joins a date with a long month or weekday to its time with " at ".
-        bool textual = options.Month == "long" || options.Weekday == "long";
-        return textual ? $"{date} at {time}" : $"{date}, {time}";
+        bool onlyWeekday = (options.Year ?? options.Month ?? options.Day) is null;
+        if (onlyWeekday && options.Hour is not null && options.ZoneName is null && !loneSecond && options.FractionalDigits == 0)
+            return $"{date} {time}";
+        // ICU joins a date with a long month to its time with " at ".
+        return options.Month == "long" ? $"{date} at {time}" : $"{date}, {time}";
     }
 
     private static void ApplyStyles(Options options)
@@ -935,6 +977,7 @@ internal static class DateLocale
         {
             case "full" or "long":
                 (options.Hour, options.Minute, options.Second) = ("numeric", "2-digit", "2-digit");
+                options.ZoneName = options.TimeStyle == "full" ? DateZone.Form.Long : DateZone.Form.Short;
                 break;
             case "medium":
                 (options.Hour, options.Minute, options.Second) = ("numeric", "2-digit", "2-digit");
@@ -958,6 +1001,34 @@ internal static class DateLocale
         options.Hour = Choice(realm, obj, "hour", "2-digit", "numeric");
         options.Minute = Choice(realm, obj, "minute", "2-digit", "numeric");
         options.Second = Choice(realm, obj, "second", "2-digit", "numeric");
+        JsValue digits = obj.Get("fractionalSecondDigits");
+        if (!digits.IsUndefined)
+        {
+            double count = Operations.ToNumber(realm, digits);
+            options.FractionalDigits = count is >= 1 and < 4
+                ? (int)count
+                : throw JsException.Range("fractionalSecondDigits value is out of range.");
+        }
+        options.ZoneName = Choice(
+            realm,
+            obj,
+            "timeZoneName",
+            "short",
+            "long",
+            "shortOffset",
+            "longOffset",
+            "shortGeneric",
+            "longGeneric"
+        ) switch
+        {
+            null => null,
+            "short" => DateZone.Form.Short,
+            "long" => DateZone.Form.Long,
+            "shortOffset" => DateZone.Form.ShortOffset,
+            "longOffset" => DateZone.Form.LongOffset,
+            "shortGeneric" => DateZone.Form.ShortGeneric,
+            _ => DateZone.Form.LongGeneric,
+        };
         JsValue hour12 = obj.Get("hour12");
         if (!hour12.IsUndefined)
             options.Hour12 = Operations.ToBoolean(hour12);
@@ -970,14 +1041,8 @@ internal static class DateLocale
         if (!zone.IsUndefined)
         {
             string name = Operations.ToString(realm, zone);
-            options.Utc =
-                name.Equals("UTC", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("Etc/UTC", StringComparison.OrdinalIgnoreCase);
-            if (!options.Utc && name != realm.TimeZone.Id)
-                throw JsException.Range($"Invalid time zone specified: {name}");
+            options.Zone = DateZone.Find(name) ?? throw JsException.Range($"Invalid time zone specified: {name}");
         }
-        if (options.TimeStyle is "full" or "long")
-            throw JsException.Range("timeStyle full and long, which name the zone, are not supported");
         return options;
     }
 
@@ -1018,7 +1083,7 @@ internal static class DateLocale
             "numeric" => ((long)dayValue).ToString(CultureInfo.InvariantCulture),
             _ => null,
         };
-        if (options.Month is "numeric" or "2-digit" || (options.Month is null && (day is not null && year is not null)))
+        if (options.Month is "numeric" or "2-digit")
         {
             string? month = options.Month switch
             {
@@ -1027,9 +1092,7 @@ internal static class DateLocale
                 _ => null,
             };
             string numeric = string.Join('/', new[] { month, day, year }.Where(part => part is not null));
-            return weekday is null ? numeric
-                : numeric.Length == 0 ? weekday
-                : $"{weekday}, {numeric}";
+            return weekday is null ? numeric : WithWeekday(numeric);
         }
         string? monthText = options.Month switch
         {
@@ -1038,6 +1101,11 @@ internal static class DateLocale
             "narrow" => s_longMonths[monthIndex][..1],
             _ => null,
         };
+        // ICU has forms of its own only for a whole date: it adds what these lack one by one.
+        if (monthText is null && day is not null && weekday is not null)
+            return string.Join(' ', new[] { day, weekday, year }.Where(part => part is not null));
+        if (monthText is null && day is not null && year is not null)
+            return $"{year} (day: {day})";
         var text = new StringBuilder();
         if (monthText is not null)
         {
@@ -1049,20 +1117,26 @@ internal static class DateLocale
         }
         else
             text.Append(string.Join(' ', new[] { day, year }.Where(part => part is not null)));
-        if (weekday is not null)
-            return text.Length == 0 ? weekday : $"{weekday}, {text}";
-        return text.ToString();
+        return weekday is null ? text.ToString()
+            : text.Length == 0 ? weekday
+            : WithWeekday(text.ToString());
+
+        string WithWeekday(string rest) => day is null ? $"{rest} {weekday}" : $"{weekday}, {rest}";
     }
 
     private static string TimePart(Options options, double t)
     {
-        if (options.Hour is null && options.Minute is null && options.Second is null)
+        if (!options.HasTime)
             return "";
         double hours = DateMath.Part(t, DateMath.MsPerHour, 24);
         double minutes = DateMath.Part(t, DateMath.MsPerMinute, 60);
         double seconds = DateMath.Part(t, DateMath.MsPerSecond, 60);
-        var parts = new List<string>();
+        string fraction =
+            options.FractionalDigits > 0
+                ? DateMath.Part(t, 1, 1000).ToString("000", CultureInfo.InvariantCulture)[..options.FractionalDigits]
+                : "";
         string suffix = "";
+        string? hour = null;
         if (options.Hour is not null)
         {
             double shown = hours;
@@ -1071,24 +1145,23 @@ internal static class DateLocale
                 suffix = hours < 12 ? " AM" : " PM";
                 shown = hours % 12 == 0 ? 12 : hours % 12;
             }
-            parts.Add(
-                options.Hour == "2-digit" || (!options.Hour12 && (options.Minute is not null || options.Second is not null))
-                    ? DateText.Two(shown)
-                    : ((long)shown).ToString(CultureInfo.InvariantCulture)
-            );
+            hour = options.Hour == "2-digit" || !options.Hour12 ? DateText.Two(shown) : Plain(shown);
         }
-        if (options.Minute is not null)
-            parts.Add(
-                options.Hour is null && options.Second is null && options.Minute == "numeric"
-                    ? ((long)minutes).ToString(CultureInfo.InvariantCulture)
-                    : DateText.Two(minutes)
-            );
-        if (options.Second is not null)
-            parts.Add(
-                options.Hour is null && options.Minute is null && options.Second == "numeric"
-                    ? ((long)seconds).ToString(CultureInfo.InvariantCulture)
-                    : DateText.Two(seconds)
-            );
-        return string.Join(':', parts) + suffix;
+        // The fraction belongs to a second, which it brings with a minute.
+        bool hasSecond = options.Minute is null
+            ? hour is null && options.Second is not null
+            : options.Second is not null || fraction.Length > 0;
+        // A minute or a second alone is never padded.
+        string? minute =
+            options.Minute is null ? null
+            : hour is null && !hasSecond ? Plain(minutes)
+            : DateText.Two(minutes);
+        string? second = !hasSecond
+            ? (hour is null && fraction.Length > 0 ? fraction : null)
+            : (hour is null && minute is null ? Plain(seconds) : DateText.Two(seconds))
+                + (fraction.Length > 0 ? "." + fraction : "");
+        return string.Join(':', new[] { hour, minute, second }.Where(part => part is not null)) + suffix;
     }
+
+    private static string Plain(double value) => ((long)value).ToString(CultureInfo.InvariantCulture);
 }

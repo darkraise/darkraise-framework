@@ -151,9 +151,6 @@ public sealed class AsyncDatePatternTests
         Assert.Equal("2", engine.Evaluate("/a/.exec('ba').index + 1").Value.ToString());
     }
 
-    [Fact]
-    public void Promise_jobs_run_as_one_task_held_to_the_deadline()
-    {
     // Repeating what can match nothing is beyond .NET: the engine's own matcher has the same deadline and memory cap.
     [Fact]
     public void The_engines_own_matcher_is_held_to_the_tasks_limits()
@@ -176,6 +173,41 @@ public sealed class AsyncDatePatternTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64L * 1024 * 1024);
     }
 
+    [Fact]
+    public void A_text_of_many_numbers_is_no_date_and_holds_none()
+    {
+        var engine = new ScriptEngine();
+        engine.Evaluate("var s = '1 '.repeat(1 << 20); s[0];");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("NaN", engine.Evaluate("Date.parse(s)").Value.ToString());
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1024 * 1024);
+    }
+
+    // Node's answers with TZ=America/New_York: clocks go back at 2:00 on 3 November, and forward at 2:00 on 10 March.
+    [Fact]
+    public void An_hour_that_comes_twice_is_the_first_one()
+    {
+        TimeZoneInfo eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        var engine = new ScriptEngine(new ScriptEngineOptions { TimeZone = eastern });
+        Assert.Equal(
+            "1730611800000 1730611800000 1730617200000 1710055800000",
+            engine
+                .Evaluate(
+                    "[new Date(2024, 10, 3, 1, 30).getTime(), Date.parse('2024-11-03T01:30'), new Date(2024, 10, 3, 2).getTime(), new Date(2024, 2, 10, 2, 30).getTime()].join(' ')"
+                )
+                .Value.ToString()
+        );
+        Assert.Equal(
+            "8/1/2024, 8:00:00 AM EDT",
+            engine
+                .Evaluate("new Date(Date.UTC(2024, 7, 1, 12)).toLocaleString('en-US', { timeZoneName: 'short' })")
+                .Value.ToString()
+        );
+    }
+
+    [Fact]
+    public void Promise_jobs_run_as_one_task_held_to_the_deadline()
+    {
         var engine = new ScriptEngine(
             new ScriptEngineOptions { Limits = new ScriptLimits { TaskTimeout = TimeSpan.FromMilliseconds(100) } }
         );
