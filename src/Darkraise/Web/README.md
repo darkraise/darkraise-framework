@@ -220,11 +220,24 @@ Members for fields and lists:
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
   classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
 
-Left out, so undefined for a script: `confirm`, `history`, `getSelection`, `URLSearchParams`, `FormData`,
-`MutationObserver`, `ResizeObserver`, `IntersectionObserver`, `DOMParser`, `XMLSerializer`, `customElements`,
-`document.elementFromPoint`, `scripts`, `images` and `links`, `attributes`, `getClientRects`, `attachShadow`, `getElementsByTagNameNS`,
-`checkValidity`, `reportValidity`, `setCustomValidity`, and the interfaces of SVG elements (`getBBox`,
-`createSVGPoint`), which are `HTMLElement`s here.
+Left out, so undefined for a script, which can only test for them (a call or `new` throws):
+
+- of the window: `URL`, `URLSearchParams`, `crypto`, `AbortController`, `FormData`, `Blob`, `File`, `FileReader`,
+  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`, `ResizeObserver`,
+  `IntersectionObserver`, `PerformanceObserver`, `customElements`, `CSS`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `history`, `screen`,
+  `visualViewport`, `requestIdleCallback`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
+  and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
+- of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
+  `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
+  `getSelection`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
+- of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
+  `getAnimations`, `requestFullscreen`, `showPopover`, `contentEditable`, `draggable`, `role` and the `aria` properties
+  (their attributes can be set), `setRangeText`, `checkValidity`, `reportValidity`, `setCustomValidity`, `validity`,
+  `valueAsDate`, `files`, `list`, `indeterminate`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  `decode` of an image, `sheet` of a `style`;
+- the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
+  elements without members of their own (`HTMLDivElement`).
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
