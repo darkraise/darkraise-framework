@@ -53,6 +53,8 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
   harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. `Guarded<T>.Trailing` (a guard after the body
   only) is only for a kernel that takes a whole array and writes through bounds-checked spans; any other kernel's
   buffers are guarded on both sides. The vector helpers it reaches go into `SimdChecks.Helpers` under its name.
+- A kernel in `Remote/Cryptography` is checked on a known answer written into the check. The published vector sets are
+  repository files, so they run in `darkraise-core-tests`, natively too.
 - A check that pins a result the JIT computed through `Math.Sin`, `Math.Pow` or `Math.Cbrt` (Lanczos3, the sRGB curve,
   Lab) compares within a level or a small float tolerance: those functions can differ in the last bit between the C
   runtimes of the `aot=true` legs. Fixed-point and polynomial results match exactly (`ResamplingChecks`,
@@ -60,7 +62,8 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 - Guards in the core suite fail until a new module or kernel has its check: `ModuleGuardTests` (every documented
   module folder, and each of the seven folders above, has a check, and every codec in core is in
   `CodecChecks.Codecs`) and `SimdGuardTests` (every method that uses a vector has a 128-bit path, an Arm path beside
-  any x86 intrinsic, and a check or a reaching helper entry; only `SimdSupport` reads the acceleration flags).
+  any x86 intrinsic, and a check or a reaching helper entry; only `SimdSupport` reads the acceleration flags, and
+  `KernelAcceleration` for the kernels in `Remote/Cryptography`, which may not reference it).
 - `--minimum-expected-checks` in `.github/workflows/portable-tests.yml` and `.github/workflows/ci.yml` must equal
   `CheckRegistry.All.Count`; `AotWorkflowTests` fails otherwise, so an epic that adds checks raises it in both.
 
@@ -70,7 +73,7 @@ The Linux job, on every push (`portable-tests.yml`, job `linux`, on `ubuntu-24.0
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
-"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 228 --results test-results/aot/aot.trx
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 242 --results test-results/aot/aot.trx
 ```
 
 The Linux job runs both builds on every push: the one above and the x86-64-v3 build of the table's first row, into

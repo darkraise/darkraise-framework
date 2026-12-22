@@ -39,6 +39,7 @@ public sealed class CheckRegistryTests
         "Business/Actions",
         "Jobs",
         "Remote",
+        "Remote/Cryptography",
     ];
 
     private static readonly (string Module, string Name)[] PrimitiveSimdChecks =
@@ -86,6 +87,8 @@ public sealed class CheckRegistryTests
         ("Imaging/Develop/Pipeline/Spatial", "simd PixelPack.Bgra8"),
         ("Imaging/Develop/Pipeline/Spatial", "simd CoefficientMap.SampleRow"),
         ("Imaging/Develop/Pipeline/Spatial", "simd DehazeOp.ApplyRow"),
+        ("Remote/Cryptography", "simd ChaCha20.Xor"),
+        ("Remote/Cryptography", "simd Poly1305.Blocks"),
     ];
 
     private static readonly string[] JpegChecks =
@@ -129,6 +132,24 @@ public sealed class CheckRegistryTests
         ("Imaging/Resampling", "resizes match pinned bytes"),
         ("Imaging/Color", "profiles parse, convert and write"),
         ("Imaging/Color/Icc", "table profiles link and interpolate"),
+    ];
+
+    // Every kernel of the Remote module that has no vector form, OpenSSH's cipher over the two that have one, and the probe
+    // these two choose their path by. ModuleGuard is content with one check of their folder.
+    private static readonly string[] KernelChecks =
+    [
+        "X25519 agrees on a secret",
+        "Ed25519 signs and verifies",
+        "OpenSSH ChaCha20-Poly1305 seals and opens packets",
+        "AES-CTR encrypts and decrypts in parts",
+        "Keccak reads SHAKE128 past its first block",
+        "ML-KEM-768 from its seeds to both secrets",
+        "ML-KEM-768 key pairs, managed and the system's",
+        "bcrypt-pbkdf derives a key",
+        "BLAKE2b hashes",
+        "Argon2 derives each kind's tag",
+        "Finite-field Diffie-Hellman in groups 14, 16 and 18",
+        "KernelAcceleration finds this build's vectors",
     ];
 
     private static readonly string[] BmpFileChecks = ["24-bit file decodes", "32-bit BI_BITFIELDS file decodes"];
@@ -200,7 +221,10 @@ public sealed class CheckRegistryTests
         foreach ((string module, string name) in ResamplingColourChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
 
-        Assert.Equal(228, CheckRegistry.All.Count);
+        foreach (string name in KernelChecks)
+            Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
+
+        Assert.Equal(242, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

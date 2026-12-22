@@ -1274,7 +1274,15 @@ public sealed class AotMatrixAcceptanceTests
 
     // ---------------------------------------------------------------- A11
 
-    private static string[] FlagReadersOutsideSimdSupport(Assembly core, out bool simdSupportReads)
+    // SimdSupport, and the probe of the Remote module's kernels, whose layer table does not let them name SimdSupport
+    // (Remote module design, section 4.5).
+    private static readonly string[] FlagProbes =
+    [
+        "Darkraise.Imaging.Pixels.SimdSupport",
+        "Darkraise.Remote.Cryptography.KernelAcceleration",
+    ];
+
+    private static string[] FlagReaders(Assembly core)
     {
         SortedSet<string> readers = new(StringComparer.Ordinal);
         foreach (Type type in AllTypes(core))
@@ -1291,18 +1299,19 @@ public sealed class AotMatrixAcceptanceTests
                     readers.Add(Outermost(type).FullName!);
             }
         }
-        simdSupportReads = readers.Any(r => r.EndsWith(".SimdSupport", StringComparison.Ordinal));
-        return [.. readers.Where(r => !r.EndsWith(".SimdSupport", StringComparison.Ordinal))];
+        return [.. readers];
     }
 
     [Fact(
-        DisplayName = "A11: no core method outside SimdSupport reads Vector128.IsHardwareAccelerated or Vector256.IsHardwareAccelerated"
+        DisplayName = "A11: no core method outside the two probes reads Vector128.IsHardwareAccelerated or Vector256.IsHardwareAccelerated"
     )]
-    public void a11_only_simd_support_reads_the_flags()
+    public void a11_only_the_two_probes_read_the_flags()
     {
-        string[] others = FlagReadersOutsideSimdSupport(typeof(IImageCodec).Assembly, out bool simdSupportReads);
-        Assert.True(simdSupportReads, "the scan did not find SimdSupport reading the flags, so it cannot be trusted");
-        Assert.True(others.Length == 0, "readers outside SimdSupport: " + string.Join(", ", others));
+        string[] readers = FlagReaders(typeof(IImageCodec).Assembly);
+        string[] unread = [.. FlagProbes.Except(readers)];
+        Assert.True(unread.Length == 0, "the scan cannot be trusted, it did not find " + string.Join(", ", unread));
+        string[] others = [.. readers.Except(FlagProbes)];
+        Assert.True(others.Length == 0, "readers outside the probes: " + string.Join(", ", others));
     }
 
     [Fact(DisplayName = "A11: the scan finds a reader in a fake type")]

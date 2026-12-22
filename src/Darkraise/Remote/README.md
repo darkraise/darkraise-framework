@@ -3,7 +3,7 @@
 The Remote module is the framework's client for remote hosts: SSH (shells, commands, forwarding), SFTP, Telnet and
 raw TCP, written against .NET only, with no package and no native import, and publishable with NativeAOT.
 
-**Status.** The module is being built epic by epic. Today it holds only the root namespace's contracts, the types
+**Status.** The module is being built epic by epic. Its public types today are the root namespace's contracts, which
 two or more protocols share:
 
 - `ITerminalChannel`, the endpoint a terminal emulator drives;
@@ -13,13 +13,15 @@ two or more protocols share:
 - `RemoteException` and the five exceptions derived from it: `RemoteConnectionException`,
   `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException` and `RemoteTimeoutException`.
 
-No protocol, parser or cryptography code exists yet. Every public type carries `[Experimental("DRREMOTE001")]`, so
-a project that uses the module adds `DRREMOTE001` to its `NoWarn`. The sections from Algorithm policy to Untrusted
-text, secrets and diagnostics state rules the module is built to; the code they bind arrives with later epics.
+Beside them it holds the cryptography the protocols need and .NET 10 lacks, all of it internal (Cryptography below). No
+protocol or parser code exists yet, so nothing uses that cryptography but its tests. Every public type carries
+`[Experimental("DRREMOTE001")]`, so a project that uses the module adds `DRREMOTE001` to its `NoWarn`. The sections
+from Algorithm policy to Untrusted text, secrets and diagnostics state rules the module is built to; apart from the
+cryptography, the code they bind arrives with later epics.
 
 ## Layers
 
-Everything is under `src/Darkraise/Remote`, namespace by folder. Only the first row holds types today.
+Everything is under `src/Darkraise/Remote`, namespace by folder. Only the first two rows hold types today.
 
 | Namespace | Holds | May reference, besides the BCL and `Darkraise.Logging` |
 |---|---|---|
@@ -127,32 +129,52 @@ algorithm is named by a member, never by a string the module might not know.
   and `MLKem` where `MLKem.IsSupported` are used as they are. ECDSA and RSA are never hand-written: nonce
   generation stays with the platform (PuTTY's CVE-2024-31497 is the lesson).
 - **Hand-written, internal, in `Darkraise.Remote.Cryptography`:** X25519, Ed25519, ChaCha20, Poly1305, AES-CTR as
-  a wrapper over the built-in AES, ML-KEM-768, and later bcrypt-pbkdf and Argon2 with BLAKE2b. When a runtime
-  gains one of these (X25519 is announced for .NET 11), the kernel defers to it where it is supported.
-- **Constant time.** No branch and no table index depends on a secret in the curve arithmetic, Poly1305 or ML-KEM.
-  Tags and MACs are compared with `CryptographicOperations.FixedTimeEquals` before the payload is touched. Keys and
-  intermediate secrets are cleared with `CryptographicOperations.ZeroMemory`.
+  a wrapper over the built-in AES, ML-KEM-768 with the SHA-3 and SHAKE functions under it (macOS has none of them,
+  and OpenSSL before 3.3 cannot read SHAKE in pieces), finite-field Diffie-Hellman in groups 14, 16 and 18
+  (RFC 3526) over a modular exponentiation that takes any odd modulus of 1,024 to 8,192 bits, bcrypt-pbkdf for
+  OpenSSH key files, and Argon2 with BLAKE2b for PuTTY's. When a runtime gains one of these (X25519 is announced for
+  .NET 11), the kernel defers to it where it is supported.
+- **Constant time.** No branch and no table index depends on a secret in the curve arithmetic, ChaCha20, Poly1305,
+  ML-KEM or the modular exponentiation. The key derivations cannot promise that: bcrypt indexes Blowfish's S-boxes
+  with secret values, and Argon2d, and Argon2id after the first half of its first pass, choose the blocks they read
+  by what the memory holds. These two run on the passphrase of a key file, on the machine that holds the file, and
+  nothing else may use them. Tags and MACs are compared with `CryptographicOperations.FixedTimeEquals` before the
+  payload is touched.
+- **Secrets are cleared.** Keys and intermediate secrets are cleared with `CryptographicOperations.ZeroMemory`, and an
+  array in which a kernel keeps one is pinned, because a garbage collection that moved it would leave a copy. One key
+  is out of reach: on Windows `MLKem.Dispose` leaves the native key to the finalizer, so `MlKem768KeyPair.Dispose`
+  drops its reference and the key goes with a later garbage collection.
 - **Each kernel is proved by every one of these four that exists for it, and by no fewer than two,** because a
   verifier that accepts a malformed signature passes every test against an honest server:
-  - known-answer tests from its specification (RFC 7748, RFC 8032, RFC 8439, FIPS 203);
+  - known-answer tests from its specification (RFC 7748, RFC 8032, RFC 8439, FIPS 197 with SP 800-38A, FIPS 202,
+    FIPS 203 with the vectors of NIST's ACVP server, RFC 7693, RFC 9106, and OpenBSD's test suite for bcrypt-pbkdf),
+    and for the finite-field groups the primes computed from RFC 3526's formulas;
   - the Project Wycheproof vector sets for X25519, Ed25519, ChaCha20-Poly1305 and ML-KEM, which hold the cases the
     specifications' own vectors lack (low-order and non-canonical points, a non-canonical `S`, carry edges), kept
     as test assets with their notice. An all-zero X25519 result and an Ed25519 signature whose `S` is not below the
     group order are rejected;
   - a cross-check against the platform wherever the running platform has the same function: the ChaCha20 and
     Poly1305 kernels composed as the standard AEAD must equal `ChaCha20Poly1305`; managed ML-KEM must interoperate
-    with `MLKem`; AES-CTR must equal a counter mode built block by block; X25519 must equal the runtime's own type
-    once a runtime has one. Where `MLKem.IsSupported` is false the ML-KEM cross-check is a skipped test;
-  - a differential test against OpenSSH in the CI matrix for the two the platform cannot check: signatures made by
+    with `MLKem`, and its hashes must equal the platform's SHA-3 and SHAKE; AES-CTR must equal a counter mode built
+    block by block; the modular exponentiation must equal `BigInteger.ModPow`; X25519 must equal the runtime's own
+    type once a runtime has one. Where the platform lacks the function, as macOS lacks `MLKem`, the cross-check is a
+    skipped test;
+  - a differential test against OpenSSH in the CI matrix for what the platform cannot check: signatures made by
     the Ed25519 kernel verify with `ssh-keygen -Y verify` and signatures made by `ssh-keygen -Y sign` verify with
-    the kernel, and an altered signature is rejected by both; X25519 is exercised by every key exchange of the
-    behaviour suite.
+    the kernel, and an altered signature is rejected by both; a key file that `ssh-keygen` encrypted opens with the
+    key bcrypt-pbkdf derives; X25519 will be exercised by every key exchange of the behaviour suite, once there is a
+    transport to make one. Without an `ssh-keygen` on the PATH these are skipped tests.
+
+  BLAKE2b and Argon2 have only the first of the four, because neither .NET nor OpenSSH has them. Their second proof is
+  the answers of other implementations: CPython's `hashlib` for BLAKE2b, the reference implementation and OpenSSL for
+  Argon2.
 - **Constant time is reviewed, not assumed.** The review of a change names, for each kernel it touches, every line
   where a secret could reach a branch, a table index or a variable-time instruction.
 - **Vector kernels follow the existing SIMD rule** (`SimdGuardTests`): a scalar path, a 128-bit twin for every
   wider path, each width exercised by the NativeAOT check app. `Cryptography` may not reference
-  `Darkraise.Imaging.Pixels.SimdSupport`, so the kernels read the acceleration flags through a probe of their own
-  in `Darkraise.Remote.Cryptography`.
+  `Darkraise.Imaging.Pixels.SimdSupport`, so the kernels read the acceleration flags through a probe of their own,
+  `KernelAcceleration`. ChaCha20 has a 128-bit and a 256-bit path and Poly1305 a 128-bit one; the other kernels are
+  scalar.
 
 ## Bounded input
 
@@ -294,6 +316,11 @@ Where each kind of test goes:
 - **Unit and protocol tests** go to `tests/Darkraise.Core.Tests/Remote`, on `Darkraise.Testing`, so they run under
   the JIT and as the NativeAOT binary `darkraise-core-tests` on every push. A protocol test drives the module
   against a scripted peer and needs no network.
+- **Published vectors** for the kernels are extracts under `tests/assets/verification/remote-vectors`, whose README
+  names each origin and says how a case reads; `python3 tools/remote/vectors.py` writes them from pinned originals, and
+  `--check` compares them with their recorded hashes.
+- **The NativeAOT check app** (`tests/Darkraise.AotTests`) checks the root namespace's types and the kernels, each
+  kernel on a known answer and the vector kernels at every width, and nothing else of this module.
 - **Behaviour tests** run the module against real servers. Each is an ordinary theory of the same host, in
   `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers` and one
   row per announced server; with no server announced it has the one placeholder row `(none)`, which skips.
