@@ -464,6 +464,33 @@ public sealed class TiffRewriteTests
         Assert.NotEqual(U32(source, 4), U32(output, 4));
     }
 
+    // Properties read an RW2's own IFDs (ExifTool's main document), and its Exif IFD holds the capture date, so an
+    // edit that only reached the JpgFromRaw EXIF read back as the old date.
+    [Fact]
+    public void Rw2_capture_date_edit_reads_back()
+    {
+        byte[] source = CaseBytes("rw2-trimmed");
+        var date = new MetadataDateTime(new DateTime(2021, 3, 4, 5, 6, 7), TimeSpan.FromHours(9));
+
+        byte[] output = Rewrite(source, new MetadataEdit().SetCaptureDate(date));
+
+        Assert.Equal(date, Read(output).Properties.CaptureDate);
+    }
+
+    [Fact]
+    public void Rw2_gps_edit_reads_back()
+    {
+        byte[] source = CaseBytes("rw2-trimmed");
+
+        byte[] output = Rewrite(source, new MetadataEdit().SetGps(35.5, 139.25, 12));
+
+        var gps = Read(output).Properties.Gps;
+        Assert.NotNull(gps);
+        Assert.Equal(35.5, gps.Value.Latitude, 6);
+        Assert.Equal(139.25, gps.Value.Longitude, 6);
+        Assert.Equal(12, gps.Value.Altitude!.Value, 6);
+    }
+
     private static byte[] Rewrite(byte[] source, MetadataEdit edit)
     {
         using IByteSource bytes = ByteSource.FromMemory(source);
