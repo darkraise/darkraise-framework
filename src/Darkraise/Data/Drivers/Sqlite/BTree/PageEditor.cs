@@ -160,9 +160,11 @@ internal sealed class PageEditor(BTreePage page)
         Write16(_data, _header + 3, count);
     }
 
-    // Moves every cell to the end of the page in pointer order, leaving one gap and no freeblock or fragment.
+    // Moves every cell to the end of the page in pointer order, leaving one gap and no freeblock or fragment. The gap is
+    // then all the free space the page had, or its header, its freeblocks or its pointers were false.
     public void Defragment()
     {
+        int free = FreeSpace();
         byte[] copy = (byte[])_data.Clone();
         var source = BTreePage.Parse(Page.Number, copy, _usable);
         int first = Page.CellPointerEnd;
@@ -177,6 +179,8 @@ internal sealed class PageEditor(BTreePage page)
             copy.AsSpan(offset, size).CopyTo(_data.AsSpan(top));
             Write16(_data, Page.CellPointerOffset + 2 * i, top);
         }
+        if (top - first != free)
+            throw SqliteFormat.Malformed("a B-tree page's free space is inconsistent");
         _data[_header + 1] = 0;
         _data[_header + 2] = 0;
         _data[_header + 7] = 0;

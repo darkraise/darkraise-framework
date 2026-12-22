@@ -3,6 +3,7 @@ using Darkraise.Data.Drivers.Sqlite;
 using Darkraise.Data.Drivers.Sqlite.Pager;
 using Darkraise.Data.Drivers.Sqlite.Storage;
 using static Darkraise.Tests.Data.Drivers.Sqlite.Pager.Pagers;
+using static Darkraise.Tests.Data.Drivers.Sqlite.Wal.Logs;
 
 namespace Darkraise.Tests.Data.Drivers.Sqlite.Pager;
 
@@ -64,5 +65,59 @@ public sealed class JournalFixtureTests
         await using (await OpenAsync(fs)) { }
 
         Assert.Equal(SqliteFixtures.Bytes("super-journal-present.db"), fs.ReadFile("db"));
+    }
+
+    // SQLite's hasHotJournal: a journal beside a database with no pages belongs to a deleted database of that name.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_hot_journal_beside_a_database_without_pages_is_emptied_not_played_back(bool exists)
+    {
+        FaultFileSystem fs = new();
+        if (exists)
+            fs.AddFile("db", []);
+        fs.AddFile("db-journal", SqliteFixtures.Bytes("hot-spilled.db-journal"));
+
+        await using SqliteDatabase db = await OpenAsync(fs);
+
+        Assert.Equal(0u, db.Engine.Store.PageCount);
+        Assert.Empty(fs.ReadFile("db")!);
+        Assert.Empty(fs.ReadFile("db-journal")!);
+    }
+
+    [Fact]
+    public async Task A_read_only_open_of_a_database_without_pages_ignores_a_hot_journal()
+    {
+        FaultFileSystem fs = new();
+        fs.AddFile("db", []);
+        fs.AddFile("db-journal", SqliteFixtures.Bytes("hot-spilled.db-journal"));
+
+        await using SqliteDatabase db = await OpenAsync(fs, Options() with { ReadOnly = true });
+
+        Assert.Equal(0u, db.Engine.Store.PageCount);
+        Assert.Empty(fs.Trace);
+    }
+
+    // A journal ends with the name of its super-journal. Left behind a zeroed header, that name would end the next,
+    // shorter journal too, and a crash in that transaction would pass for one its super-journal had committed.
+    [Theory]
+    [InlineData("super-journal-missing.db")]
+    [InlineData("super-journal-present.db")]
+    public async Task A_recovered_journal_s_super_journal_does_not_outlive_it_in_persist_mode(string name)
+    {
+        FaultFileSystem fs = SqliteFixtures.FileSystem(name);
+        SqliteEngineOptions persist = Options(JournalMode.Persist);
+        await using SqliteDatabase db = await OpenAsync(fs, persist);
+        await fs.DeleteAsync(name + "-super", None);
+        byte[] before = fs.ReadFile("db")!;
+        int start = fs.Operations;
+        await CommitAsync(db, (2, 0xEE));
+        int commitPoint = fs.Trace.Last(op => op is { Kind: FileOperationKind.Write, Path: "db-journal", Offset: 0 }).Index;
+
+        FaultFileSystem crashed = fs.Crash(commitPoint, LossPattern.KeepUnsynced, seed: 0, inFlightFrom: start);
+
+        Assert.NotEqual(before, crashed.ReadFile("db"));
+        await using (await OpenAsync(crashed, persist)) { }
+        Assert.Equal(before, crashed.ReadFile("db"));
     }
 }

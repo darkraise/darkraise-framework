@@ -325,4 +325,21 @@ public sealed class DatabaseStorageTests
         BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
         await other.WriteAsync(24, bytes, None);
     }
+
+    // D3: the first open finds that the process cannot write the file; a later writable open gets what there is.
+    [Theory]
+    [InlineData((int)FaultKind.AccessDenied)]
+    [InlineData((int)FaultKind.ReadOnlyFileSystem)]
+    public async Task A_file_the_process_cannot_write_opens_read_only_and_later_opens_join_it(int refusal)
+    {
+        FaultFileSystem fs = Database(LockScope.Handle);
+        fs.Fail(fs.Operations, (FaultKind)refusal);
+
+        await using StorageLease first = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+        await using StorageLease second = await DatabaseStorage.OpenAsync(fs, "db", Writable, None);
+
+        Assert.True(first.IsReadOnly);
+        Assert.True(second.IsReadOnly);
+        Assert.Same(first.Storage, second.Storage);
+    }
 }

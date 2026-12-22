@@ -36,9 +36,10 @@ internal sealed class WriteAheadLog : IDisposable
     private WalChecksum _committedChecksum;
     private WalChecksum _checksum;
 
-    // What D2's check expects through the path. The length is unknown while a write runs and after one failed.
+    // What D2's check expects through the path. The length is unknown while a write runs and after one failed; the tail
+    // is null while the header is written and when the file has none.
     private long _length;
-    private volatile WalHeader? _headerInFile;
+    private volatile Tail? _tail;
 
     private WriteAheadLog(PageStore store, SqliteFile file, string path, ScannedLog? found, long length)
     {
@@ -46,7 +47,9 @@ internal sealed class WriteAheadLog : IDisposable
         _file = file;
         _path = path;
         _length = length;
-        _last = _headerInFile = found?.Header;
+        _last = found?.Header;
+        if (_last is not null)
+            _tail = new Tail(_last, found!.Mark, found.Checksum, null);
         if (found is not { Mark: > 0 })
             return;
         _run = found.Header;
@@ -165,6 +168,9 @@ internal sealed class WriteAheadLog : IDisposable
                     running = WalFrame.Write(buffer.AsSpan(i * size, size), _run!, page, pageCount, content, running);
                 }
                 long offset = WalFrame.Offset(_appended + 1, _store.PageSize);
+                // Set before the write, since a failed one may have reached the file.
+                if (_appended == _committed)
+                    _tail = _tail! with { OwnNext = buffer.AsSpan(0, WalFrame.HeaderSize).ToArray() };
                 await WriteAsync(offset, buffer.AsMemory(0, count * size), null, cancellationToken).ConfigureAwait(false);
                 _checksum = running;
                 for (int i = 0; i < count; i++)
@@ -193,6 +199,7 @@ internal sealed class WriteAheadLog : IDisposable
             _committed = _appended;
             _committedChecksum = _checksum;
             _committedPageCount = pageCount;
+            _tail = new Tail(_run!, _committed, _committedChecksum, null);
             _store.Publish(_store.Current with { Header = header, PageCount = pageCount, Log = _index, Mark = _committed });
         }
     }
@@ -249,7 +256,7 @@ internal sealed class WriteAheadLog : IDisposable
         try
         {
             Volatile.Write(ref _length, Unknown);
-            _headerInFile = null;
+            _tail = null;
             await EmptyFileAsync(_file, cancellationToken).ConfigureAwait(false);
             Volatile.Write(ref _length, 0);
         }
@@ -260,8 +267,10 @@ internal sealed class WriteAheadLog : IDisposable
         return true;
     }
 
-    // D2: the path still names the file this engine appends to, as long and with the salts it last wrote. A mismatch
-    // counts only when no write of this process is under way, so it is looked at again with the writes held back.
+    // D2: the path still names the file this engine appends to, as long and with the salts it last wrote, and no other
+    // process has committed behind its last commit, which changes neither where an older run left the file longer. A
+    // mismatch counts only when no write of this process is under way, so it is looked at again with the writes held
+    // back.
     public async ValueTask<bool> IsUnchangedAsync(CancellationToken cancellationToken)
     {
         if (await MatchesAsync(cancellationToken).ConfigureAwait(false))
@@ -313,10 +322,10 @@ internal sealed class WriteAheadLog : IDisposable
             long length = _length;
             Volatile.Write(ref _length, Unknown);
             if (header is not null)
-                _headerInFile = null;
+                _tail = null;
             await _file.WriteAsync(offset, bytes, cancellationToken).ConfigureAwait(false);
             if (header is not null)
-                _headerInFile = header;
+                _tail = new Tail(header, 0, header.Checksum, null);
             if (length != Unknown)
                 Volatile.Write(ref _length, Math.Max(length, offset + bytes.Length));
         }
@@ -329,7 +338,7 @@ internal sealed class WriteAheadLog : IDisposable
     private async ValueTask<bool> MatchesAsync(CancellationToken cancellationToken)
     {
         long expected = Volatile.Read(ref _length);
-        WalHeader? header = _headerInFile;
+        Tail? tail = _tail;
         if (expected == Unknown)
             return false;
         try
@@ -339,14 +348,41 @@ internal sealed class WriteAheadLog : IDisposable
                 .ConfigureAwait(false);
             if (await check.GetLengthAsync(cancellationToken).ConfigureAwait(false) != expected)
                 return false;
-            if (header is null)
+            if (tail is null)
                 return true;
             byte[] bytes = await ScannedLog.ReadHeaderAsync(check, cancellationToken).ConfigureAwait(false);
-            return WalHeader.TryParse(bytes, out WalHeader? found) && found == header;
+            return WalHeader.TryParse(bytes, out WalHeader? found)
+                && found == tail.Header
+                && !await HoldsForeignCommitAsync(check, tail, cancellationToken).ConfigureAwait(false);
         }
         catch (FileNotFoundException)
         {
             return false;
         }
     }
+
+    // Whether a sound commit follows the last one this process knows. Its own frames there are part of none: those of a
+    // transaction rolled back were never ended by a commit, and a commit under way starts with the frame it recorded.
+    private static async ValueTask<bool> HoldsForeignCommitAsync(SqliteFile file, Tail tail, CancellationToken cancellationToken)
+    {
+        int size = WalFrame.Size(tail.Header.PageSize);
+        long offset = WalFrame.Offset(tail.Committed + 1, tail.Header.PageSize);
+        byte[] next = new byte[WalFrame.HeaderSize];
+        int read = await RollbackJournal.ReadFullyAsync(file, offset, next, cancellationToken).ConfigureAwait(false);
+        if (read < next.Length || !WalFrame.HasSalts(next, tail.Header) || next.AsSpan().SequenceEqual(tail.OwnNext))
+            return false;
+        byte[] frame = new byte[size];
+        WalChecksum running = tail.Checksum;
+        for (; ; offset += size)
+        {
+            read = await RollbackJournal.ReadFullyAsync(file, offset, frame, cancellationToken).ConfigureAwait(false);
+            if (read < size || !WalFrame.TryRead(frame, tail.Header, ref running, out _, out uint commitPageCount))
+                return false;
+            if (commitPageCount != 0)
+                return true;
+        }
+    }
+
+    // The run in the file up to its last commit, and the header of the frame this process last wrote right behind it.
+    private sealed record Tail(WalHeader Header, uint Committed, WalChecksum Checksum, byte[]? OwnNext);
 }

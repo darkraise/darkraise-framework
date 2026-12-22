@@ -100,6 +100,39 @@ public sealed class ReadOnlyLogTests
         Assert.Equal(0x21, await MarkOfAsync(after, 2));
     }
 
+    // A log that is absent or empty at both reads says nothing about what happened between them.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_commit_that_was_checkpointed_and_cut_from_the_log_between_two_reads_is_seen(bool present)
+    {
+        FaultFileSystem own = Fixture();
+        await using (await OpenWalAsync(own)) { }
+        var files = new FaultFileSystem(LockScope.Process);
+        files.AddFile("db", own.ReadFile("db")!);
+        if (present)
+            files.AddFile("db-wal", []);
+        await using SqliteDatabase db = await OpenAsync(files, ReadOnly);
+        using ReadTransaction first = await db.BeginReadAsync(None);
+        byte[] before = await ImageAsync(first);
+
+        await using (SqliteDatabase writer = await OpenAsync(own))
+        await using (WriteTransaction tx = await writer.BeginWriteAsync(None))
+        {
+            await MarkAsync(tx, 2, 0x21);
+            await tx.AllocatePageAsync(None);
+            await tx.CommitAsync(None);
+        }
+        Assert.Empty(own.ReadFile("db-wal")!);
+        using (SqliteFile file = await files.OpenAsync("db", SqliteOpenMode.ReadWrite, None))
+            await file.WriteAsync(0, own.ReadFile("db")!, None);
+
+        using ReadTransaction second = await db.BeginReadAsync(None);
+        Assert.Equal(first.PageCount + 1, second.PageCount);
+        Assert.Equal(0x21, await MarkOfAsync(second, 2));
+        Assert.Equal(before, await ImageAsync(first));
+    }
+
     [Fact]
     public async Task Reads_of_an_unchanged_log_keep_their_page_cache()
     {

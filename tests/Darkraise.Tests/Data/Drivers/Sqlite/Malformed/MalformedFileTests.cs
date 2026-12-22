@@ -127,6 +127,52 @@ public sealed class MalformedFileTests
     }
 
     [Fact]
+    public async Task An_overflow_chain_that_runs_on_past_its_payload_is_reported()
+    {
+        byte[] image = SqliteFixtures.Bytes("overflow.db");
+        uint page;
+        await using (var opened = await SqliteFixtures.OpenAsync(image))
+            page = await FirstOverflowPageAsync(opened.Store, "overflow.db", "t", minimumPages: 3);
+        while (SqliteFixtures.ReadUInt32(image, (int)(page - 1) * 1024) is var next and not 0)
+            page = next;
+        SqliteFixtures.WriteUInt32(image, (int)(page - 1) * 1024, 1);
+
+        await AssertReportedAsync(image, "overflow.db");
+    }
+
+    // Three interior cells name one leaf, whose fifty cell pointers name one row with a 40-page overflow chain: read once
+    // for each pointer, the schema would cost 150 times the chain.
+    [Fact]
+    public async Task A_schema_whose_rows_share_one_chain_costs_the_check_no_more_than_the_file()
+    {
+        byte[] image = SharedSchemaChain(chain: 40, parents: 3, pointers: 50);
+        await using var opened = await SqliteFixtures.OpenAsync(image);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        IntegrityReport report = await IntegrityCheck.RunAsync(opened.Store, new Dictionary<string, IndexShape>(), None);
+
+        Assert.False(report.IsSound);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
+    }
+
+    [Fact]
+    public async Task A_cancelled_check_stops_with_every_page_in_the_cache()
+    {
+        await using var opened = await SqliteFixtures.OpenAsync("overflow.db");
+        await IntegrityCheck.RunAsync(opened.Store, SqliteFixtures.Shapes("overflow.db"), None);
+        uint root = RootPages(SqliteFixtures.Entry("overflow.db"))["t"];
+        BTreeCursor cursor = await BTreeCursor.OpenAsync(opened.Store, root, None);
+        Assert.True(await cursor.SeekAsync(7, None));
+        var cancelled = new CancellationToken(canceled: true);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await IntegrityCheck.RunAsync(opened.Store, SqliteFixtures.Shapes("overflow.db"), cancelled)
+        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await cursor.ReadRecordAsync(cancelled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await cursor.FirstAsync(cancelled));
+    }
+
+    [Fact]
     public async Task A_cycle_in_a_tree_is_refused_at_the_depth_limit_and_reported()
     {
         byte[] image = SqliteFixtures.Bytes("page-512.db");
@@ -268,6 +314,54 @@ public sealed class MalformedFileTests
                 await IntegrityCheck.RunAsync(opened.Store, shapes, None);
             }
             catch (DatabaseProtocolException) { }
+        }
+    }
+
+    // Page 1, an interior sqlite_schema root, reaches page 2 through every cell; every cell pointer of page 2 names one
+    // cell, a schema row whose name lies on one overflow chain.
+    private static byte[] SharedSchemaChain(int chain, int parents, int pointers)
+    {
+        const int Page = 512;
+        const int Local = 39;
+        int payload = Local + 508 * chain;
+        int text = payload - 9;
+        byte[] name = Varint3(2 * text + 13);
+        byte[] record = [8, 0, .. name, 0, 1, 0, .. Enumerable.Repeat((byte)'n', text), 5];
+        byte[] image = new byte[(2 + chain) * Page];
+        SqliteFixtures.Bytes("empty.db").AsSpan(0, 100).CopyTo(image);
+        BinaryPrimitives.WriteUInt16BigEndian(image.AsSpan(16), Page);
+        image[20] = 0;
+        SqliteFixtures.WriteUInt32(image, 28, (uint)(2 + chain));
+        SqliteFixtures.WriteUInt32(image, 92, SqliteFixtures.ReadUInt32(image, 24));
+        Fill(image.AsSpan(100, Page - 100), 100, BTreePage.TableInterior, [0, 0, 0, 2, 1], parents);
+        SqliteFixtures.WriteUInt32(image, 108, 2);
+        Fill(
+            image.AsSpan(Page, Page),
+            0,
+            BTreePage.TableLeaf,
+            [.. Varint3(payload), 1, .. record[..Local], 0, 0, 0, 3],
+            pointers
+        );
+        for (int i = 0; i < chain; i++)
+        {
+            int at = (2 + i) * Page;
+            SqliteFixtures.WriteUInt32(image, at, i + 1 < chain ? (uint)(4 + i) : 0);
+            record.AsSpan(Local + 508 * i, 508).CopyTo(image.AsSpan(at + 4));
+        }
+        return image;
+
+        static byte[] Varint3(int value) => [(byte)(0x80 | value >> 14), (byte)(0x80 | value >> 7), (byte)(value & 0x7F)];
+
+        static void Fill(Span<byte> page, int skipped, byte type, byte[] cell, int count)
+        {
+            int at = page.Length - cell.Length;
+            cell.CopyTo(page[at..]);
+            page[0] = type;
+            BinaryPrimitives.WriteUInt16BigEndian(page[3..], (ushort)count);
+            BinaryPrimitives.WriteUInt16BigEndian(page[5..], (ushort)(at + skipped));
+            int first = type == BTreePage.TableInterior ? 12 : 8;
+            for (int i = 0; i < count; i++)
+                BinaryPrimitives.WriteUInt16BigEndian(page[(first + 2 * i)..], (ushort)(at + skipped));
         }
     }
 

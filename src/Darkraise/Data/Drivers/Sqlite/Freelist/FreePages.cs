@@ -56,7 +56,8 @@ internal static class FreePages
         CheckPage(transaction, page);
         byte[] one = await transaction.GetPageAsync(1, cancellationToken).ConfigureAwait(false);
         uint count = Read(one, CountOffset);
-        uint trunk = Read(one, FirstTrunkOffset);
+        // A freelist counted empty has no trunk, whatever number the header still holds.
+        uint trunk = count == 0 ? 0 : Read(one, FirstTrunkOffset);
         if (count == uint.MaxValue || count >= transaction.PageCount)
             throw SqliteFormat.Malformed("the freelist counts more pages than the file holds");
         if (trunk != 0)

@@ -74,4 +74,9 @@ internal abstract class SqliteFileSystem
     // A byte-range lock held by someone else: EAGAIN or EACCES from fcntl, EWOULDBLOCK on BSD, ERROR_LOCK_VIOLATION
     // and ERROR_SHARING_VIOLATION on Windows.
     internal static bool IsLockConflict(IOException exception) => (exception.HResult & 0xFFFF) is 11 or 13 or 35 or 32 or 33;
+
+    // The process may not write the file: an access denial, or a read-only file system, which .NET reports as an
+    // IOException with EROFS as the bare code or ERROR_WRITE_PROTECT in an HRESULT.
+    internal static bool IsUnwritable(Exception exception) =>
+        exception is UnauthorizedAccessException or IOException { HResult: 30 or unchecked((int)0x80070013) };
 }

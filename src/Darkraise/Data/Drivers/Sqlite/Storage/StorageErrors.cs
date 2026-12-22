@@ -14,6 +14,9 @@ internal static class StorageErrors
     public const string JournalChanged =
         "The rollback journal was changed by another process while a transaction of this process had written it.";
 
+    public const string JournalLeft =
+        "Another process left a rollback journal beside the database while this process had it open.";
+
     public const string LogChanged =
         "The write-ahead log was changed or removed by another process while this process had the database open.";
 

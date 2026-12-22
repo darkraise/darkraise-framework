@@ -1,10 +1,13 @@
+// Origin: https://sqlite.org/src/tree?ci=version-3.55.0 src/btree.c (btreeCreateTable, clearDatabasePage, btreeDropTable)
+// Version: SQLite 3.55.0, adapted for Darkraise.Data.
+// Licence: public domain (THIRD-PARTY-NOTICES.md).
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Drivers.Sqlite.Freelist;
 
 namespace Darkraise.Data.Drivers.Sqlite.BTree;
 
 // Whole trees created and dropped: a new tree is one empty leaf; a dropped tree returns every page it reaches, its
-// overflow chains included, to the freelist (btree.c clearTable and freePage). A drop walks at most 20 levels and
+// overflow chains included, to the freelist (btree.c clearDatabasePage). A drop walks at most 20 levels and
 // reaches no page twice.
 [Experimental("DRDATA001")]
 internal static class TreePages

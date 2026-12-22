@@ -151,6 +151,20 @@ public sealed class NativeLockTests : IDisposable
     }
 
     [Fact]
+    public async Task On_posix_the_locks_a_copy_dropped_are_taken_again_at_the_next_check()
+    {
+        Locking();
+        Assert.SkipUnless(OsFileSystem.Instance.LockScope == LockScope.Process, "POSIX record locks only");
+        ReferenceSqlite.Create(_path);
+        await using StorageLease lease = await DatabaseStorage.OpenAsync(OsFileSystem.Instance, _path, Writable, None);
+
+        File.Copy(_path, _path + ".copy");
+        await lease.Storage.EnsureLocksAsync(None);
+
+        Assert.True(ReferenceSqlite.Run(_path, "INSERT INTO t VALUES (2);").IsLocked);
+    }
+
+    [Fact]
     public async Task On_windows_a_copy_of_the_open_file_keeps_the_locks()
     {
         Locking();

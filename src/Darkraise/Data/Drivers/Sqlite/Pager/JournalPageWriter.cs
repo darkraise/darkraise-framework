@@ -4,13 +4,15 @@ using Darkraise.Data.Drivers.Sqlite.Storage;
 namespace Darkraise.Data.Drivers.Sqlite.Pager;
 
 // A write transaction in rollback mode (D5): a page is journaled before its first change, if it existed when the
-// transaction began, and changed pages go into the database file once the journal is durable.
+// transaction began, and changed pages go into the database file once the journal is durable. The engine's check runs
+// before every write to the journal that precedes a spill or the commit (D2).
 [Experimental("DRDATA001")]
 internal sealed class JournalPageWriter(
     PageStore store,
     RollbackJournal journal,
     SqliteFileSystem fileSystem,
-    long subJournalMemoryBytes
+    long subJournalMemoryBytes,
+    Func<CancellationToken, ValueTask> checkBeforeJournal
 ) : PageWriter(store, fileSystem, subJournalMemoryBytes)
 {
     private readonly HashSet<uint> _journaled = [];
@@ -86,8 +88,10 @@ internal sealed class JournalPageWriter(
 
     protected override async ValueTask BeginChangesAsync(CancellationToken cancellationToken)
     {
-        if (!journal.IsActive)
-            await journal.BeginAsync(PageSize, OriginalPageCount, cancellationToken).ConfigureAwait(false);
+        if (journal.IsActive)
+            return;
+        await checkBeforeJournal(cancellationToken).ConfigureAwait(false);
+        await journal.BeginAsync(PageSize, OriginalPageCount, cancellationToken).ConfigureAwait(false);
     }
 
     protected override async ValueTask<bool> TryJournalAsync(uint number, byte[] content, CancellationToken cancellationToken)
@@ -96,6 +100,7 @@ internal sealed class JournalPageWriter(
             return false;
         try
         {
+            await checkBeforeJournal(cancellationToken).ConfigureAwait(false);
             _records.Add((number, await journal.AppendAsync(number, content, cancellationToken).ConfigureAwait(false)));
             return true;
         }

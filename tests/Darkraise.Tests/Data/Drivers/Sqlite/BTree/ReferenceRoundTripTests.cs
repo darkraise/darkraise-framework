@@ -9,7 +9,8 @@ using static Darkraise.Tests.Data.Drivers.Sqlite.BTree.Trees;
 namespace Darkraise.Tests.Data.Drivers.Sqlite.BTree;
 
 // A2: files the engine writes in each rollback journal mode and in WAL mode (no journal mode given), at 512, 4,096 and 65,536-byte pages, with
-// overflow, a tree deleted down to empty, freelist reuse, a NOCASE DESC index, a WITHOUT ROWID table and savepoints
+// overflow, a tree deleted down to empty, freelist reuse, a BINARY and a NOCASE DESC index over names of mixed case, with
+// prefixes, NULs and letters outside ASCII, a WITHOUT ROWID table and savepoints
 // rolled back and released, pass the reference sqlite3's integrity check and read back as written; the engine then
 // reads what sqlite3 writes into them.
 [Trait("Category", ReferenceSqlite.Category)]
@@ -24,7 +25,12 @@ public sealed class ReferenceRoundTripTests : IDisposable
         new IndexColumn(SqliteCollation.Binary, true),
     ]);
 
-    private static readonly Dictionary<string, IndexShape> Shapes = new() { ["t_b"] = NameShape, ["kv"] = KvShape };
+    private static readonly Dictionary<string, IndexShape> Shapes = new()
+    {
+        ["t_b"] = NameShape,
+        ["t_bin"] = IndexShape.Binary,
+        ["kv"] = KvShape,
+    };
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "sqlite-btree-" + Guid.NewGuid().ToString("N"));
 
@@ -97,6 +103,10 @@ public sealed class ReferenceRoundTripTests : IDisposable
         Assert.Equal(modeValue is null ? "wal" : "delete", Sql(path, "PRAGMA journal_mode;"));
         Assert.Equal(model.Totals(), Sql(path, "SELECT count(*), total(length(c)), sum(a) FROM t;"));
         Assert.Equal(model.FirstNames(5), Sql(path, "SELECT b FROM t ORDER BY b COLLATE NOCASE DESC, a LIMIT 5;"));
+        Assert.Equal(
+            model.BinaryOrder(),
+            Sql(path, "SELECT group_concat(a) FROM (SELECT a FROM t INDEXED BY t_bin ORDER BY b, a);")
+        );
         Assert.Equal(model.FirstKeys(5), Sql(path, "SELECT k || ':' || n FROM kv LIMIT 5;"));
         Assert.Equal("0", Sql(path, "SELECT count(*) FROM e;"));
 
@@ -122,13 +132,15 @@ public sealed class ReferenceRoundTripTests : IDisposable
         return result.Output;
     }
 
-    // What the engine wrote: t(a INTEGER PRIMARY KEY, b TEXT, c) with index t_b on b COLLATE NOCASE DESC, the WITHOUT
-    // ROWID table kv keyed on k COLLATE NOCASE then n DESC, and e(x), filled and emptied.
+    // What the engine wrote: t(a INTEGER PRIMARY KEY, b TEXT, c) with indexes t_b on b COLLATE NOCASE DESC and t_bin on
+    // b, the WITHOUT ROWID table kv keyed on k COLLATE NOCASE then n DESC, and e(x), filled and emptied.
     private sealed class Model(int pageSize)
     {
         public uint TableRoot { get; private set; }
 
         public uint IndexRoot { get; private set; }
+
+        public uint BinaryRoot { get; private set; }
 
         public uint KvRoot { get; private set; }
 
@@ -144,6 +156,7 @@ public sealed class ReferenceRoundTripTests : IDisposable
             IndexRoot = await tx.CreateIndexAsync(None);
             KvRoot = await tx.CreateIndexAsync(None);
             EmptyRoot = await tx.CreateTableAsync(None);
+            BinaryRoot = await tx.CreateIndexAsync(None);
             BTreeCursor schema = await BTreeCursor.OpenAsync(tx, 1, None);
             await schema.InsertAsync(
                 1,
@@ -167,17 +180,20 @@ public sealed class ReferenceRoundTripTests : IDisposable
                 None
             );
             await schema.InsertAsync(4, Schema("table", "e", "e", EmptyRoot, "CREATE TABLE e(x)"), None);
+            await schema.InsertAsync(5, Schema("index", "t_bin", "t", BinaryRoot, "CREATE INDEX t_bin ON t(b)"), None);
             await tx.SetHeaderFieldAsync(HeaderField.SchemaCookie, 1, None);
         }
 
         public async Task InsertAsync(WriteTransaction tx, long a, bool keep = true)
         {
-            string name = (a % 3 == 0 ? "NAME " : "name ") + (a * 7919 % 1_000).ToString("D3", CultureInfo.InvariantCulture);
+            string name = Name(a);
             int size = a % 9 == 0 ? pageSize * 2 + 100 : (int)(a % 50);
             BTreeCursor table = await BTreeCursor.OpenAsync(tx, TableRoot, None);
             await table.InsertAsync(a, Record(SqliteValue.Null, Utf8(name), SqliteValue.Blob(new byte[size])), None);
             BTreeCursor index = await BTreeCursor.OpenAsync(tx, IndexRoot, None);
             await index.InsertAsync(IndexKey(name, a), NameShape, SqliteTextEncoding.Utf8, None);
+            BTreeCursor binary = await BTreeCursor.OpenAsync(tx, BinaryRoot, None);
+            await binary.InsertAsync(IndexKey(name, a), IndexShape.Binary, SqliteTextEncoding.Utf8, None);
             if (keep)
                 Rows[a] = (name, size);
         }
@@ -193,6 +209,10 @@ public sealed class ReferenceRoundTripTests : IDisposable
                 await index.SeekAsync(RecordView.Parse(IndexKey(name, a), Limits), NameShape, SqliteTextEncoding.Utf8, None)
             );
             await index.DeleteAsync(None);
+            BTreeCursor binary = await BTreeCursor.OpenAsync(tx, BinaryRoot, None);
+            RecordView key = RecordView.Parse(IndexKey(name, a), Limits);
+            Assert.True(await binary.SeekAsync(key, IndexShape.Binary, SqliteTextEncoding.Utf8, None));
+            await binary.DeleteAsync(None);
             Rows.Remove(a);
         }
 
@@ -231,6 +251,14 @@ public sealed class ReferenceRoundTripTests : IDisposable
                     .Select(r => r.Value.Name)
             );
 
+        public string BinaryOrder() =>
+            string.Join(
+                ",",
+                Rows.OrderBy(r => Convert.ToHexString(Encoding.UTF8.GetBytes(r.Value.Name)), StringComparer.Ordinal)
+                    .ThenBy(r => r.Key)
+                    .Select(r => r.Key.ToString(CultureInfo.InvariantCulture))
+            );
+
         public string FirstKeys(int count) =>
             string.Join(
                 "\n",
@@ -239,6 +267,21 @@ public sealed class ReferenceRoundTripTests : IDisposable
                     .Take(count)
                     .Select(e => e.K + ":" + e.N.ToString(CultureInfo.InvariantCulture))
             );
+
+        // The names that are not plain all sort after "name" in descending order, so FirstNames reads only plain ones.
+        private static string Name(long a)
+        {
+            string number = (a * 7919 % 1_000).ToString("D3", CultureInfo.InvariantCulture);
+            return (a % 11) switch
+            {
+                1 => "nab\0" + number,
+                2 => "NAB\0" + number[..1],
+                3 => "mañana " + number,
+                4 => "MAÑANA",
+                5 => "na",
+                _ => (a % 3 == 0 ? "NAME " : "name ") + number,
+            };
+        }
 
         private static byte[] IndexKey(string name, long a) => Record(Utf8(name), SqliteValue.FromInt64(a));
 

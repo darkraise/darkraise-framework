@@ -82,6 +82,9 @@ internal sealed class PageStore : IPageSource
 
     public ValueTask<byte[]> GetPageAsync(Snapshot snapshot, uint number, CancellationToken cancellationToken)
     {
+        // Cached pages too, or a walk over them would never see its token.
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]>(cancellationToken);
         if (number == 1 && snapshot.PageCount == 0)
             return new(NewPageOne());
         if (number == 0 || number > snapshot.PageCount)

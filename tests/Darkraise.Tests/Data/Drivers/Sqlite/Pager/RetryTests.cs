@@ -24,7 +24,8 @@ public sealed class RetryTests
         FaultFileSystem fs = Retrying();
         await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
-        fs.Fail(fs.Operations, FaultKind.SharingViolation, repeat: 3);
+        // The journal is opened after D2's look at the change counter.
+        fs.Fail(fs.Operations + 1, FaultKind.SharingViolation, repeat: 3);
 
         await MarkAsync(tx, 2, 0x22);
         await tx.CommitAsync(None);
@@ -42,7 +43,8 @@ public sealed class RetryTests
         FaultFileSystem fs = Retrying();
         await using SqliteDatabase db = await OpenAsync(fs);
         await using WriteTransaction tx = await db.BeginWriteAsync(None);
-        fs.Fail(fs.Operations, FaultKind.SharingViolation, repeat: SqliteFileSystem.TransientRetries + 1);
+        // The journal is opened after D2's look at the change counter.
+        fs.Fail(fs.Operations + 1, FaultKind.SharingViolation, repeat: SqliteFileSystem.TransientRetries + 1);
 
         var failed = await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await tx.GetWritablePageAsync(2, None));
 

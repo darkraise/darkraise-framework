@@ -5,6 +5,7 @@ using Darkraise.Data.Drivers.Sqlite.Records;
 using Darkraise.Data.Drivers.Sqlite.Storage;
 using static Darkraise.Tests.Data.Drivers.Sqlite.BTree.Trees;
 using static Darkraise.Tests.Data.Drivers.Sqlite.Pager.Pagers;
+using static Darkraise.Tests.Data.Drivers.Sqlite.Reading.FixtureReadingTests;
 
 namespace Darkraise.Tests.Data.Drivers.Sqlite.BTree;
 
@@ -55,6 +56,28 @@ public sealed class TreeLifecycleTests
             None
         );
         Assert.True(report.IsSound, string.Join("\n", report.Problems));
+    }
+
+    // btree.c reads the first trunk's number only when the freelist counts pages; here it still names a table's root.
+    [Fact]
+    public async Task A_page_freed_onto_a_freelist_counted_empty_leaves_the_page_its_header_names_alone()
+    {
+        uint live = RootPages(SqliteFixtures.Entry("page-4096.db"))["empty"];
+        byte[] image = SqliteFixtures.Bytes("page-4096.db");
+        byte[] named = image.AsSpan((int)(live - 1) * 4096, 4096).ToArray();
+        SqliteFixtures.WriteUInt32(image, 32, live);
+        var fs = new FaultFileSystem();
+        fs.AddFile("db", image);
+        await using SqliteDatabase db = await OpenAsync(fs);
+        await using WriteTransaction tx = await db.BeginWriteAsync(None);
+        uint freed = await tx.CreateTableAsync(None);
+
+        await tx.DropTreeAsync(freed, None);
+
+        Assert.Equal(named, await tx.GetPageAsync(live, None));
+        DatabaseHeader header = await tx.ReadHeaderAsync(None);
+        Assert.Equal((freed, 1u), (header.FirstFreelistTrunk, header.FreelistCount));
+        await AssertSoundAsync(tx);
     }
 
     // overflow.db's table and its index hold overflow chains in both trees; with them dropped and their schema rows

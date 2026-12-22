@@ -6,8 +6,8 @@ namespace Darkraise.Data.Drivers.Sqlite.Wal;
 
 // The log beside a read-only engine (D3), which writes nothing: native processes may append to the log, checkpoint it
 // and restart it meanwhile, since in WAL mode they lock a file this engine never opens. Every read transaction looks at
-// the path again; a commit or a run it has not seen gives it a new snapshot with an empty page cache, and transactions
-// already running keep theirs.
+// the path again; a commit or a run it has not seen, and a log that holds no commit, give it a new snapshot with an
+// empty page cache, and transactions already running keep theirs.
 [Experimental("DRDATA001")]
 internal sealed class ReadOnlyLog(PageStore store, string path, SqliteFile? file, ScannedLog? scanned) : IDisposable
 {
@@ -32,7 +32,9 @@ internal sealed class ReadOnlyLog(PageStore store, string path, SqliteFile? file
                 // scan and its reload.
                 if (_scanned is not null)
                     await _scanned.ContinueAsync(cancellationToken).ConfigureAwait(false);
-                if (_scanned is not null && _scanned.Mark != store.Current.Mark)
+                // A log without a commit does not show one that was checkpointed and cut from it since the last read, and
+                // no field of the database file has to move for it.
+                if (_scanned is not { Mark: > 0 } || _scanned.Mark != store.Current.Mark)
                     await store.ReloadAsync(_scanned, cancellationToken).ConfigureAwait(false);
                 return store.Current;
             }

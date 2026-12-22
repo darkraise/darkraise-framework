@@ -61,10 +61,20 @@ internal sealed class SqliteEngine : IAsyncDisposable
         {
             if (await RollbackJournal.IsHotAsync(storage.FileSystem, journalPath, cancellationToken).ConfigureAwait(false))
             {
-                if (storage.IsReadOnly)
-                    throw StorageErrors.NeedsRecovery();
-                await journal.RecoverAsync(storage.File, options.LockOffset, cancellationToken).ConfigureAwait(false);
-                await storage.RefreshChangeCounterAsync(cancellationToken).ConfigureAwait(false);
+                // SQLite's rule: beside a database without pages the journal is left from a deleted database that had
+                // this name, and playing it back would bring a part of that one back.
+                if (await storage.File.GetLengthAsync(cancellationToken).ConfigureAwait(false) == 0)
+                {
+                    if (!storage.IsReadOnly)
+                        await journal.DiscardAsync(cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    if (storage.IsReadOnly)
+                        throw StorageErrors.NeedsRecovery();
+                    await journal.RecoverAsync(storage.File, options.LockOffset, cancellationToken).ConfigureAwait(false);
+                    await storage.RefreshChangeCounterAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
             return await CreateAsync(storage, journal, options, cancellationToken).ConfigureAwait(false);
         }
@@ -237,17 +247,31 @@ internal sealed class SqliteEngine : IAsyncDisposable
             return;
         }
         await EnsureLocksAsync(cancellationToken).ConfigureAwait(false);
-        bool unchanged;
-        try
+        await CheckAsync(Journal.IsUnchangedAsync(cancellationToken), StorageErrors.JournalChanged).ConfigureAwait(false);
+    }
+
+    // D2, before the journal's first header and before each record. Under dropped locks another process's journal is the
+    // same file, because the engine keeps it, and nothing may be written into that one.
+    internal async ValueTask CheckBeforeJournalAsync(CancellationToken cancellationToken)
+    {
+        if (!Journal.IsActive)
         {
-            unchanged = await Journal.IsUnchangedAsync(cancellationToken).ConfigureAwait(false);
+            await CheckFilesAsync(cancellationToken).ConfigureAwait(false);
+            return;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw StorageErrors.Io(e);
-        }
-        if (!unchanged)
-            throw Lost(StorageErrors.JournalChanged);
+        RetakeLocks();
+        await CheckAsync(Journal.HasOwnHeaderAsync(cancellationToken), StorageErrors.JournalChanged).ConfigureAwait(false);
+    }
+
+    // D2, before a rollback writes the original pages back and finalizes the journal. The change counter is not looked
+    // at: a commit that failed may have written its own. Whoever changed the database meanwhile rolled the journal back
+    // or wrote its own over it first.
+    internal async ValueTask CheckBeforeRollbackAsync()
+    {
+        if (!Journal.IsActive)
+            return;
+        RetakeLocks();
+        await CheckAsync(Journal.IsUnchangedAsync(CancellationToken.None), StorageErrors.JournalChanged).ConfigureAwait(false);
     }
 
     // Marks the engine as refusing every call until the last connection closes (D13), dropping its cache.
@@ -363,7 +387,8 @@ internal sealed class SqliteEngine : IAsyncDisposable
         }
     }
 
-    private JournalPageWriter NewJournalWriter() => new(Store, Journal, Storage.FileSystem, Options.SubJournalMemoryBytes);
+    private JournalPageWriter NewJournalWriter() =>
+        new(Store, Journal, Storage.FileSystem, Options.SubJournalMemoryBytes, CheckBeforeJournalAsync);
 
     private async ValueTask DeleteEmptyLogAsync()
     {
@@ -378,33 +403,52 @@ internal sealed class SqliteEngine : IAsyncDisposable
     }
 
     // D2 at a transaction's start and before a checkpoint: the locks taken again and, with them, that no other process
-    // wrote meanwhile, by the file's change counter in rollback mode and by the log in WAL mode. A failure marks the
-    // engine lost, so the cache is dropped and nothing more is written. A read-only engine in WAL mode follows the log's
-    // changes instead (D3).
+    // wrote meanwhile, by the file's change counter and a hot journal it left in rollback mode, and by the log in WAL
+    // mode. A failure marks the engine lost, so the cache is dropped and nothing more is written. A read-only engine in
+    // WAL mode follows the log's changes instead (D3).
     private async ValueTask CheckFilesAsync(CancellationToken cancellationToken)
     {
         if (!IsWal)
         {
             await EnsureLocksAsync(cancellationToken).ConfigureAwait(false);
+            // No journal of this engine is hot here: one that is belongs to a transaction holding the exclusive state.
+            await CheckAsync(JournalIsColdAsync(cancellationToken), StorageErrors.JournalLeft).ConfigureAwait(false);
             return;
         }
-        bool unchanged;
+        RetakeLocks();
+        if (Log is not null)
+            await CheckAsync(Log.IsUnchangedAsync(cancellationToken), StorageErrors.LogChanged).ConfigureAwait(false);
+    }
+
+    private async ValueTask<bool> JournalIsColdAsync(CancellationToken cancellationToken) =>
+        !await RollbackJournal.IsHotAsync(Storage.FileSystem, Journal.Path, cancellationToken).ConfigureAwait(false);
+
+    private async ValueTask CheckAsync(ValueTask<bool> check, string reason)
+    {
+        bool passed;
+        try
+        {
+            passed = await check.ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw StorageErrors.Io(e);
+        }
+        if (!passed)
+            throw Lost(reason);
+    }
+
+    private void RetakeLocks()
+    {
         try
         {
             Storage.RetakeLocks();
-            unchanged = Log is null || await Log.IsUnchangedAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (DatabaseConnectionException)
         {
             Store.ClearCache();
             throw;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw StorageErrors.Io(e);
-        }
-        if (!unchanged)
-            throw Lost(StorageErrors.LogChanged);
     }
 
     private async ValueTask EnsureLocksAsync(CancellationToken cancellationToken)

@@ -297,6 +297,8 @@ internal sealed class FaultFileSystem : SqliteFileSystem
                 {
                     FaultKind.DiskFull => new IOException("Injected: the disk is full.", unchecked((int)0x80070070)),
                     FaultKind.SharingViolation => new IOException("Injected: sharing violation.", unchecked((int)0x80070020)),
+                    FaultKind.AccessDenied => new UnauthorizedAccessException("Injected: access denied."),
+                    FaultKind.ReadOnlyFileSystem => new IOException("Injected: read-only file system.", 30),
                     _ => new IOException("Injected I/O error."),
                 };
             }

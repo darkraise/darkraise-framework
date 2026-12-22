@@ -109,6 +109,7 @@ internal static class RecordComparer
         ReadOnlySpan<byte> b = rightUtf8 ?? right;
         if (collation == SqliteCollation.RTrim)
             return CompareBytes(a.TrimEnd((byte)' '), b.TrimEnd((byte)' '));
+        // As sqlite3StrNICmp compares them: a NUL both hold ends the comparison, and the lengths decide.
         int length = Math.Min(a.Length, b.Length);
         for (int i = 0; i < length; i++)
         {
@@ -116,6 +117,8 @@ internal static class RecordComparer
             int y = FoldAscii(b[i]);
             if (x != y)
                 return x - y;
+            if (x == 0)
+                break;
         }
         return a.Length.CompareTo(b.Length);
     }

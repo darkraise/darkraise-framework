@@ -89,8 +89,8 @@ public sealed class LogFailureTests
             for (uint page = 2; page <= 6; page++)
                 await MarkAsync(tx, page, 0xEE);
             await tx.GetWritablePageAsync(7, None);
-            // D2's look at the log takes three operations: an open, a length and the header.
-            fs.Fail(fs.Operations + 3, FaultKind.DiskFull);
+            // D2's look at the log takes four operations: an open, a length, the header and the frame behind the last commit.
+            fs.Fail(fs.Operations + 4, FaultKind.DiskFull);
 
             await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await tx.SpillIfNeededAsync(None));
 

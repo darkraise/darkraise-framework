@@ -1,3 +1,6 @@
+// Origin: https://sqlite.org/src/tree?ci=version-3.55.0 src/pager.c (hasHotJournal, readSuperJournal, pager_playback, zeroJournalHdr, syncJournal)
+// Version: SQLite 3.55.0, adapted for Darkraise.Data.
+// Licence: public domain (THIRD-PARTY-NOTICES.md).
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Drivers.Sqlite.Storage;
@@ -28,7 +31,10 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
     private uint _nonce;
     private uint _firstNonce;
     private long _end;
+
+    // The file's length after this engine's last write; unknown once a write failed, which may have reached it in part.
     private long _length;
+    private bool _lengthKnown;
 
     public string Path { get; } = path;
 
@@ -54,6 +60,7 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
     {
         _file ??= await fileSystem.OpenAsync(Path, SqliteOpenMode.ReadWriteCreate, cancellationToken).ConfigureAwait(false);
         _length = await _file.GetLengthAsync(cancellationToken).ConfigureAwait(false);
+        _lengthKnown = true;
         if (Mode != JournalMode.Persist && _length > 0)
         {
             await _file.TruncateAsync(0, cancellationToken).ConfigureAwait(false);
@@ -62,9 +69,9 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
         _pageSize = pageSize;
         _originalPageCount = originalPageCount;
         _headerOffset = 0;
-        IsActive = true;
         await WriteHeaderAsync(cancellationToken).ConfigureAwait(false);
         _firstNonce = _nonce;
+        IsActive = true;
     }
 
     // Appends one page's original content and returns the record's offset.
@@ -118,19 +125,45 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
 
     // The commit point (D5): one write per mode and a sync of the journal. In DELETE mode the file is deleted after
     // that, and a failed delete is only reported, since the zeroed header already makes the journal cold.
-    public async ValueTask FinalizeAsync(CancellationToken cancellationToken)
+    public ValueTask FinalizeAsync(CancellationToken cancellationToken) =>
+        FinalizeAsync(Mode == JournalMode.Truncate, cancellationToken);
+
+    private async ValueTask FinalizeAsync(bool truncate, CancellationToken cancellationToken)
     {
         IsActive = false;
-        await FinalizeFileAsync(_file!, cancellationToken).ConfigureAwait(false);
-        _length = Mode == JournalMode.Truncate ? 0 : Math.Max(_length, HeaderBytes);
+        if (truncate)
+            await _file!.TruncateAsync(0, cancellationToken).ConfigureAwait(false);
+        else
+            await _file!.WriteAsync(0, new byte[HeaderBytes], cancellationToken).ConfigureAwait(false);
+        await _file.SyncAsync(cancellationToken).ConfigureAwait(false);
         if (Mode == JournalMode.Delete)
             await DeleteFileAsync().ConfigureAwait(false);
     }
+
+    // Empties a journal that belongs to no transaction of this database.
+    public async ValueTask DiscardAsync(CancellationToken cancellationToken)
+    {
+        _file ??= await fileSystem.OpenAsync(Path, SqliteOpenMode.ReadWrite, cancellationToken).ConfigureAwait(false);
+        await FinalizeAsync(truncate: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    // D2, before a record is appended: the open file still starts with the header this transaction wrote. A process that
+    // got in through dropped locks writes its own journal into the same file.
+    public async ValueTask<bool> HasOwnHeaderAsync(CancellationToken cancellationToken) =>
+        await HasNonceAsync(_file!, cancellationToken).ConfigureAwait(false);
 
     // D2: the journal path still names the file this transaction wrote, as long and with the nonce it wrote. A native
     // process that rolled a spilled journal back as hot truncated or deleted it.
     public async ValueTask<bool> IsUnchangedAsync(CancellationToken cancellationToken)
     {
+        if (!_lengthKnown)
+        {
+            long length = await _file!.GetLengthAsync(cancellationToken).ConfigureAwait(false);
+            if (length < _length)
+                return false;
+            _length = length;
+            _lengthKnown = true;
+        }
         try
         {
             using SqliteFile check = await fileSystem
@@ -138,14 +171,19 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
                 .ConfigureAwait(false);
             if (await check.GetLengthAsync(cancellationToken).ConfigureAwait(false) != _length)
                 return false;
-            byte[] nonce = new byte[4];
-            int read = await ReadFullyAsync(check, 12, nonce, cancellationToken).ConfigureAwait(false);
-            return read == 4 && BinaryPrimitives.ReadUInt32BigEndian(nonce) == _firstNonce;
+            return await HasNonceAsync(check, cancellationToken).ConfigureAwait(false);
         }
         catch (FileNotFoundException)
         {
             return false;
         }
+    }
+
+    private async ValueTask<bool> HasNonceAsync(SqliteFile file, CancellationToken cancellationToken)
+    {
+        byte[] nonce = new byte[4];
+        int read = await ReadFullyAsync(file, 12, nonce, cancellationToken).ConfigureAwait(false);
+        return read == 4 && BinaryPrimitives.ReadUInt32BigEndian(nonce) == _firstNonce;
     }
 
     // A transaction ended without its journal: the next one begins anew.
@@ -183,9 +221,11 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
     // Rolls a hot journal back into the database in D5's order: every valid segment's records written back (the first
     // record of each page only, pages past the first header's page count skipped), the database truncated to that page
     // count and synced, and only then the journal finalized by the mode's commit-point write and its sync, so a crash
-    // inside leaves a journal that is still hot. A journal naming a super-journal that no longer exists is finalized
-    // (and not empty) without being played back. Playback stops at the first segment whose magic is wrong and at the first record whose
-    // page number or checksum is; a segment with the right magic and an impossible header is malformed.
+    // inside leaves a journal that is still hot. A journal naming a super-journal that is gone or empty is finalized
+    // without being played back. In every mode a journal that names one is truncated, as pager.c does: the name lies at
+    // the file's end, where a later, shorter transaction would leave it behind its own records. Playback stops at the
+    // first segment whose magic is wrong and at the first record whose page number or checksum is; a segment with the
+    // right magic and an impossible header is malformed.
     public async ValueTask RecoverAsync(SqliteFile database, long lockOffset, CancellationToken cancellationToken)
     {
         _file ??= await fileSystem.OpenAsync(Path, SqliteOpenMode.ReadWrite, cancellationToken).ConfigureAwait(false);
@@ -193,8 +233,8 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
         string superJournal = await ReadSuperJournalAsync(_file, length, cancellationToken).ConfigureAwait(false);
         if (superJournal.Length == 0 || fileSystem.SuperJournalPresent(superJournal))
             await PlayBackAsync(database, length, lockOffset, cancellationToken).ConfigureAwait(false);
-        _length = length;
-        await FinalizeAsync(cancellationToken).ConfigureAwait(false);
+        bool truncate = Mode == JournalMode.Truncate || superJournal.Length > 0;
+        await FinalizeAsync(truncate, cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask PlayBackAsync(SqliteFile database, long length, long lockOffset, CancellationToken cancellationToken)
@@ -205,6 +245,7 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
         int pageSize = 0;
         uint pageCount = 0;
         bool stop = false;
+        long databaseLength = await database.GetLengthAsync(cancellationToken).ConfigureAwait(false);
         while (!stop && offset + HeaderBytes <= length)
         {
             await ReadFullyAsync(_file!, offset, header, cancellationToken).ConfigureAwait(false);
@@ -223,6 +264,11 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
             {
                 pageSize = (int)segmentPageSize;
                 pageCount = segmentPageCount;
+                // Every page the transaction found is still in the file or was journaled before the file was cut, but
+                // for the lock-byte page. Nothing else bounds the count, which bounds the offsets written below.
+                long filePages = (databaseLength + pageSize - 1) / pageSize;
+                if (pageCount > filePages + length / (pageSize + 8) + 1)
+                    throw SqliteFormat.Malformed("a rollback journal header states more pages than the database can have had");
             }
             else if (segmentPageSize != pageSize)
             {
@@ -290,20 +336,10 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
         return System.Text.Encoding.UTF8.GetString(name, 0, end < 0 ? name.Length : end);
     }
 
-    private async ValueTask FinalizeFileAsync(SqliteFile file, CancellationToken cancellationToken)
-    {
-        if (Mode == JournalMode.Truncate)
-            await file.TruncateAsync(0, cancellationToken).ConfigureAwait(false);
-        else
-            await file.WriteAsync(0, new byte[HeaderBytes], cancellationToken).ConfigureAwait(false);
-        await file.SyncAsync(cancellationToken).ConfigureAwait(false);
-    }
-
     private async ValueTask DeleteFileAsync()
     {
         _file?.Dispose();
         _file = null;
-        _length = 0;
         try
         {
             await fileSystem.DeleteAsync(Path, CancellationToken.None).ConfigureAwait(false);
@@ -329,8 +365,11 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
 
     private async ValueTask WriteAsync(long offset, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
     {
+        bool known = _lengthKnown;
+        _lengthKnown = false;
         await _file!.WriteAsync(offset, bytes, cancellationToken).ConfigureAwait(false);
         _length = Math.Max(_length, offset + bytes.Length);
+        _lengthKnown = known;
     }
 
     internal static async ValueTask<int> ReadFullyAsync(

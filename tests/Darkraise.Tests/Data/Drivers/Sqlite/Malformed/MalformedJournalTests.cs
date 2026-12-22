@@ -80,4 +80,22 @@ public sealed class MalformedJournalTests
 
         Assert.Equal(11 * PageSize, fs.ReadFile("db")!.Length);
     }
+
+    // Neither field is under a checksum: believed, they would write a page two gigabytes past the file.
+    [Fact]
+    public async Task A_page_count_past_what_the_files_can_hold_fails_as_malformed_before_any_write()
+    {
+        byte[] journal = Journal();
+        Put(journal, 16, uint.MaxValue);
+        Put(journal, 512, 0x0020_0000);
+        var fs = new FaultFileSystem();
+        fs.AddFile("db", SqliteFixtures.Bytes(Fixture));
+        fs.AddFile("db-journal", journal);
+
+        await Assert.ThrowsAsync<DatabaseProtocolException>(async () =>
+            await SqliteDatabase.OpenAsync(fs, "db", new SqliteEngineOptions(), None)
+        );
+
+        Assert.Empty(fs.Trace);
+    }
 }

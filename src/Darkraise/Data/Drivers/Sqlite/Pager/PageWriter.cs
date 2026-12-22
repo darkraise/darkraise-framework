@@ -47,6 +47,8 @@ internal abstract class PageWriter : IDisposable
 
     public ValueTask<byte[]> GetPageAsync(uint number, CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<byte[]>(cancellationToken);
         CheckNumber(number);
         return Dirty.TryGetValue(number, out byte[]? page) ? new(page) : ReadCurrentAsync(number, cancellationToken);
     }

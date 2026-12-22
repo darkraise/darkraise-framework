@@ -18,6 +18,8 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
     private State _state;
     private bool _rolledBack;
     private bool _spillGivenUp;
+    private readonly Dictionary<uint, long> _treeChanges = [];
+    private long _rollbacks;
 
     internal WriteTransaction(SqliteEngine engine, PageWriter writer)
     {
@@ -95,6 +97,18 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
         await SpillIfNeededAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    // ChangeAsync for one tree, whose cursors lose their positions. The number moves before the change, since a failed
+    // one may have moved cells.
+    public ValueTask ChangeTreeAsync(uint root, Func<CancellationToken, ValueTask> change, CancellationToken cancellationToken)
+    {
+        ThrowIfNotActive();
+        _treeChanges[root] = _treeChanges.GetValueOrDefault(root) + 1;
+        return ChangeAsync(change, cancellationToken);
+    }
+
+    // What a cursor compares to know whether the pages it went through still are its tree's.
+    public TreeVersion VersionOf(uint root) => new(_rollbacks, _treeChanges.GetValueOrDefault(root));
+
     public async ValueTask<uint> CreateTableAsync(CancellationToken cancellationToken) =>
         await CreateTreeAsync(BTreePage.TableLeaf, cancellationToken).ConfigureAwait(false);
 
@@ -106,7 +120,7 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(root, 2u);
         ThrowIfNotActive();
-        await ChangeAsync(token => TreePages.DropAsync(this, root, token), cancellationToken).ConfigureAwait(false);
+        await ChangeTreeAsync(root, token => TreePages.DropAsync(this, root, token), cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<DatabaseHeader> ReadHeaderAsync(CancellationToken cancellationToken) =>
@@ -155,6 +169,7 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
         ThrowIfNotActive();
         if (!_writer.HasSavepoint(name))
             throw new InvalidOperationException("No savepoint of that name is open.");
+        _rollbacks++;
         await MutateAsync(
                 async token =>
                 {
@@ -353,9 +368,11 @@ internal sealed class WriteTransaction : IAsyncDisposable, IPageSource
         }
     }
 
-    // With the original pages the file has its change counter back, which a spill of page 1 had moved.
+    // With the original pages the file has its change counter back, which a spill of page 1 had moved. A lost engine
+    // writes nothing (D2): the journal is then another process's, or it rolled this one back.
     private async ValueTask RollBackPagesAsync()
     {
+        await _engine.CheckBeforeRollbackAsync().ConfigureAwait(false);
         await _writer.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         if (_writer.WritesDatabase)
             _engine.Storage.ExpectChangeCounter(_engine.Store.Header.ChangeCounter);

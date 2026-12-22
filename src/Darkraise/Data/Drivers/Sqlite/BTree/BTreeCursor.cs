@@ -11,7 +11,9 @@ namespace Darkraise.Data.Drivers.Sqlite.BTree;
 // A position in one table or index tree. A table cursor rests on leaf cells; an index cursor also rests on interior
 // cells, which are entries between their children. Each frame's index is the cell it rests on, or the child it went
 // down through. Descent stops at 20 levels, and the pages entered since the last positioning or change of direction
-// cannot outnumber the file's pages, so a malformed tree that reaches a page twice fails instead of running on.
+// cannot outnumber the file's pages, so a malformed tree that reaches a page twice fails instead of running on. A
+// position lasts until its tree is changed in any other way than through this cursor: btree.c saves every cursor's key
+// and seeks it again (saveAllCursors), while here each use of the position is refused until the caller seeks again.
 [Experimental("DRDATA001")]
 internal sealed partial class BTreeCursor
 {
@@ -23,6 +25,7 @@ internal sealed partial class BTreeCursor
     private int _depth = -1;
     private long _entered;
     private bool _forward = true;
+    private TreeVersion _version;
 
     private BTreeCursor(IPageSource store, uint rootPage, bool isTable)
     {
@@ -81,6 +84,7 @@ internal sealed partial class BTreeCursor
     {
         if (!IsValid)
             return new(false);
+        ThrowIfStale();
         Turn(forward: true);
         BTreePage page = _pages[_depth];
         if (!page.IsLeaf)
@@ -120,6 +124,7 @@ internal sealed partial class BTreeCursor
     {
         if (!IsValid)
             return new(false);
+        ThrowIfStale();
         Turn(forward: false);
         BTreePage page = _pages[_depth];
         if (!page.IsLeaf)
@@ -173,7 +178,7 @@ internal sealed partial class BTreeCursor
         WriteTransaction transaction = Writable();
         _depth = -1;
         await transaction
-            .ChangeAsync(token => InsertRowAsync(transaction, rowid, record, token), cancellationToken)
+            .ChangeTreeAsync(RootPage, token => InsertRowAsync(transaction, rowid, record, token), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -194,7 +199,11 @@ internal sealed partial class BTreeCursor
         WriteTransaction transaction = Writable();
         _depth = -1;
         await transaction
-            .ChangeAsync(token => InsertEntryAsync(transaction, key, parsed, shape, encoding, token), cancellationToken)
+            .ChangeTreeAsync(
+                RootPage,
+                token => InsertEntryAsync(transaction, key, parsed, shape, encoding, token),
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 
@@ -204,7 +213,9 @@ internal sealed partial class BTreeCursor
     {
         ThrowIfInvalid();
         WriteTransaction transaction = Writable();
-        await transaction.ChangeAsync(token => DeleteCurrentAsync(transaction, token), cancellationToken).ConfigureAwait(false);
+        await transaction
+            .ChangeTreeAsync(RootPage, token => DeleteCurrentAsync(transaction, token), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async ValueTask DeleteCurrentAsync(WriteTransaction transaction, CancellationToken cancellationToken)
@@ -217,7 +228,10 @@ internal sealed partial class BTreeCursor
             Cell cell = page.ReadCell(cellIndex);
             bool interior = !page.IsLeaf;
             if (interior)
-                await PreviousAsync(cancellationToken).ConfigureAwait(false);
+            {
+                Turn(forward: false);
+                await PreviousFromInteriorAsync(page, cancellationToken).ConfigureAwait(false);
+            }
             await Overflow.FreeAsync(transaction, cell, cancellationToken).ConfigureAwait(false);
             int leafDepth = _depth;
             _depth = cellDepth;
@@ -485,6 +499,7 @@ internal sealed partial class BTreeCursor
         _depth = -1;
         _entered = 0;
         _forward = forward;
+        _version = CurrentVersion;
         BTreePage root = await LoadAsync(_store, RootPage, cancellationToken).ConfigureAwait(false);
         if (root.IsTable != IsTable)
             throw SqliteFormat.Malformed("a B-tree mixes table and index pages");
@@ -563,9 +578,18 @@ internal sealed partial class BTreeCursor
         _entered = 0;
     }
 
+    private TreeVersion CurrentVersion => (_store as WriteTransaction)?.VersionOf(RootPage) ?? default;
+
     private void ThrowIfInvalid()
     {
         if (!IsValid)
             throw new InvalidOperationException("The cursor rests on no entry.");
+        ThrowIfStale();
+    }
+
+    private void ThrowIfStale()
+    {
+        if (_version != CurrentVersion)
+            throw new InvalidOperationException("The tree changed since the cursor was positioned; position it again.");
     }
 }
