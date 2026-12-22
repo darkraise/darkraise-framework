@@ -243,6 +243,29 @@ internal static class ReplacedLayout
         }
     }
 
+    // The first or last baseline a field has as a block or an item: its text's, which a text area and a list box have at
+    // their first row alone; null without one.
+    internal static float? BlockBaseline(LayoutBox box, bool first, LayoutContext context)
+    {
+        FontInfo Font() => context.FontOf(box.Style);
+        return box.Replaced switch
+        {
+            ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range => null,
+            ReplacedKind.TextArea when first => box.ContentTop + ListMarkers.Above(Font()),
+            ReplacedKind.ListBox when first && HasRow(box.Element!) => box.ContentTop + Font().Ascent,
+            _ => Baseline(box, context),
+        };
+    }
+
+    // Whether a select's list has a row to show.
+    private static bool HasRow(HtmlElement select)
+    {
+        for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
+            if (child.LocalName is "option" or "optgroup")
+                return true;
+        return false;
+    }
+
     // The used content width and height (CSS 2.1 §10.3.2 and §10.6.2, with §10.4's table when a ratio ties them).
     // Width and height are the specified content sizes, null for auto; min and max sizes are content sizes too.
     internal static (float Width, float Height) Size(

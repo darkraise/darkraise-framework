@@ -763,7 +763,7 @@ internal static class TableLayout
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        cell.Baseline = Align(box) == "baseline" ? BlockLayout.FirstBaseline(box) ?? box.ContentTop + box.ContentExtent : null;
+        cell.Baseline = Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent

@@ -83,7 +83,7 @@ internal static class ItemLayout
             if (!measure)
                 return;
             _measure.Save(box, sizes, context);
-            _measure.Baseline = BlockLayout.FirstBaseline(box);
+            _measure.Baseline = BlockLayout.FirstBaseline(box, context);
         }
     }
 

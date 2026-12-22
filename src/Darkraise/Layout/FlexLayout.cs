@@ -257,7 +257,10 @@ internal static class FlexLayout
             string align = anonymous ? "auto" : style.Keyword(BoxStyles.AlignSelf);
             if (align == "auto")
                 align = _style.Keyword(BoxStyles.AlignItems);
-            item.Align = align == "normal" ? "stretch" : align;
+            item.Align =
+                align == "normal" ? "stretch"
+                : align is "baseline" or "last baseline" && (item.CrossStart is null || item.CrossEnd is null) ? "flex-start"
+                : align;
             CssProperty crossSize = _row ? BoxStyles.Height : BoxStyles.Width;
             float? crossBasis = _row ? definiteHeight : width;
             item.Stretch =
@@ -529,7 +532,7 @@ internal static class FlexLayout
             else
                 item.Cross = CrossContent(item, null) + item.CrossBp;
             if (_row && item.Align is "baseline" or "last baseline")
-                item.Ascent = (item.CrossStart ?? 0) + (BlockLayout.FirstBaseline(child) ?? child.Height);
+                item.Ascent = (item.CrossStart ?? 0) + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
         }
 
         private bool Baseline(Item item) => _row && item.Align is "baseline" or "last baseline";
@@ -791,7 +794,7 @@ internal static class FlexLayout
             List<Item> first = _lines[0].Items;
             Item item = first.Find(Baseline) ?? first[0];
             LayoutBox child = item.Box;
-            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child) ?? child.Height);
+            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
         }
     }
 }

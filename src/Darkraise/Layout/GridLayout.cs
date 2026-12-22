@@ -947,7 +947,7 @@ internal static class GridLayout
         private bool IsBaseline(Item item) =>
             SelfAlignment(item.Box, inline: false) is "baseline" or "first baseline" or "last baseline";
 
-        private static float Ascent(LayoutBox child) => child.Margin.Top + (BlockLayout.FirstBaseline(child) ?? child.Height);
+        private float Ascent(LayoutBox child) => child.Margin.Top + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
 
         // The size of an item's grid area: its tracks, the gaps and the space content alignment put between them.
         private static float AreaSize(Axis axis, Item item, int index)
@@ -1640,7 +1640,7 @@ internal static class GridLayout
             if (first is null)
                 return;
             LayoutBox child = first.Box;
-            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child) ?? child.Height);
+            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
         }
     }
 }

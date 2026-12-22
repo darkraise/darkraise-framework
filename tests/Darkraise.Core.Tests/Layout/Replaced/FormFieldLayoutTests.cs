@@ -136,4 +136,24 @@ public sealed class FormFieldLayoutTests
         LayoutRect box = layout.BorderBox(document.GetElementById("f")!)!.Value;
         Assert.Equal((9f, 7f), (box.Width, box.Height));
     }
+
+    // Chrome's top of a field aligned by its baseline with 40 px text on 50 px lines: a text area's is its first line's, a
+    // list box's its first row's, and a range has none.
+    [Theory]
+    [InlineData("<input id=f>", 23)]
+    [InlineData("<textarea id=f></textarea>", 23)]
+    [InlineData("<select id=f><option>a</select>", 24)]
+    [InlineData("<select id=f size=3><option>a</select>", 25)]
+    [InlineData("<div id=f><input></div>", 23)]
+    [InlineData("<input id=f type=range>", 21)]
+    public void A_field_in_a_flex_or_grid_line_aligns_by_its_text(string field, float top)
+    {
+        foreach (string display in new[] { "flex", "grid;grid-auto-flow:column;justify-content:start" })
+        {
+            string html =
+                $"<div style='display:{display};align-items:baseline'><b id=t style='font-size:40px;line-height:50px'>y</b>{field}</div>";
+            Assert.Equal(top, Box(html, "f").Y, 0.05f);
+            Assert.Equal(0, Box(html, "t").Y);
+        }
+    }
 }

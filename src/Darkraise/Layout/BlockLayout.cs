@@ -519,10 +519,10 @@ internal static class BlockLayout
             box.Replaced != ReplacedKind.None ? ReplacedLayout.Baseline(box, context)
             // A scroll container's baseline is its bottom margin edge for a block container alone (CSS 2.1 §10.8.1);
             // a flex or grid container keeps its items'.
-            : box.IsButton ? LastBaseline(box) ?? box.Height - box.Border.Bottom - box.Padding.Bottom
+            : box.IsButton ? LastBaseline(box, context) ?? box.Height - box.Border.Bottom - box.Padding.Bottom
             : box.HasContainerBaseline ? box.ContainerBaseline
             : box.IsScrollContainer ? null
-            : LastBaseline(box);
+            : LastBaseline(box, context);
     }
 
     // A replaced box's used content size, its specified and min and max sizes made content sizes; a property left out is
@@ -563,10 +563,12 @@ internal static class BlockLayout
     }
 
     // The baseline of a box's first line, from its border-box top, through its first block children; null without one.
-    internal static float? FirstBaseline(LayoutBox box)
+    internal static float? FirstBaseline(LayoutBox box, LayoutContext context)
     {
         if (box.IsStale)
             return box.Item!.MeasuredBaseline;
+        if (box.Replaced != ReplacedKind.None)
+            return ReplacedLayout.BlockBaseline(box, first: true, context);
         if (box.HasContainerBaseline)
             return box.ContainerBaseline;
         if (box.ChildrenInline)
@@ -577,14 +579,16 @@ internal static class BlockLayout
             return null;
         }
         foreach (LayoutBox child in box.Children)
-            if (child.IsBlockLevel && child.Replaced == ReplacedKind.None && FirstBaseline(child) is { } baseline)
+            if (child.IsBlockLevel && FirstBaseline(child, context) is { } baseline)
                 return child.Y + baseline;
         return null;
     }
 
     // The baseline of a box's last line box, from its border-box top; null without one.
-    internal static float? LastBaseline(LayoutBox box)
+    internal static float? LastBaseline(LayoutBox box, LayoutContext context)
     {
+        if (box.Replaced != ReplacedKind.None)
+            return ReplacedLayout.BlockBaseline(box, first: false, context);
         if (box.HasContainerBaseline)
             return box.ContainerBaseline;
         if (box.ChildrenInline)
@@ -599,7 +603,7 @@ internal static class BlockLayout
         for (int i = box.Children.Count - 1; i >= 0; i--)
         {
             LayoutBox child = box.Children[i];
-            if (child.IsBlockLevel && child.Replaced == ReplacedKind.None && LastBaseline(child) is { } baseline)
+            if (child.IsBlockLevel && LastBaseline(child, context) is { } baseline)
                 return child.Y + baseline;
         }
         return null;
