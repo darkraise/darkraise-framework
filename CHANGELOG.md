@@ -1245,6 +1245,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reports the disk-full error, as one that runs out of space already did, instead of a generic IO failure.
 - `Darkraise.Win32UI.Automation`: `Coord.ToString` writes its fraction and reverse forms in the invariant culture,
   so `0.50f` reads the same under every locale.
+- `WindowInput.SendKeys`: a combination stopped while its key is held waits, for up to
+  `WindowInput.StopWaitMilliseconds`, until the window has taken the key, not only until it answers once. A busy window
+  could still read the key without its modifier.
 - `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
   document instead of one tagged with a profile no document may have.
 - `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,

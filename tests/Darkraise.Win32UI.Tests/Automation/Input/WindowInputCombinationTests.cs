@@ -513,6 +513,41 @@ public sealed class WindowInputCombinationTests : IDisposable
     }
 
     [Fact]
+    public void StopDuringHold_WaitsForBothRoundTrips_BeforeItRestores()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        // A busy window answers the first trip before it has read the posted key, and the second after handling it.
+        _sink.RoundTripSliceAnswers = i => i is 0 or 7 ? RoundTripAnswer.Answered : RoundTripAnswer.TimedOut;
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
+
+        Assert.Equal("Wait", _sink.Calls[5].Member);
+        Assert.Equal(8, Slices().Count());
+        var secondAnswer = _sink.Calls.FindLastIndex(c => c.Member == "RoundTripSlice");
+        var restore = _sink.Calls.FindLastIndex(c => c.Member == "SetKeyState");
+        Assert.True(secondAnswer < restore, $"second answer at {secondAnswer}, restore at {restore}");
+        Assert.False(stopped.Data.Contains(WindowInput.KeysNotTakenData));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
+    }
+
+    [Fact]
+    public void StopWait_IsSharedByBothRoundTrips()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
+        _sink.RoundTripSliceAnswers = i => i == 5 ? RoundTripAnswer.Answered : RoundTripAnswer.TimedOut;
+
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+S", cancel.Token));
+
+        Assert.Equal(true, stopped.Data[WindowInput.KeysNotTakenData]);
+        // The first trip's five timed-out slices leave the second half of the wait at most.
+        Assert.InRange(Slices().Skip(6).Sum(s => s.Ms), 1, WindowInput.StopWaitMilliseconds / 2);
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Fact]
     public void StopWaitRunsOut_MarksKeysNotTaken()
     {
         using var cancel = new CancellationTokenSource();

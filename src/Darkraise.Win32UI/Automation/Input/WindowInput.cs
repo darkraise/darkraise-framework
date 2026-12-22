@@ -304,8 +304,8 @@ public static class WindowInput
     /// <summary>
     /// Presses a Ctrl, Shift or Alt combination by marking the modifiers down in the target thread's key state around
     /// the posted key. The state stays marked until two round trips after the key-down have returned, so the window
-    /// reads the modifiers while it handles the key; the state is restored and the thread detached on every path, after
-    /// one more round trip when the combination is stopped while its key is held.
+    /// reads the modifiers while it handles the key; a combination stopped while its key is held waits for them too, up
+    /// to <see cref="StopWaitMilliseconds"/>. The state is restored and the thread detached on every path.
     /// </summary>
     static void PressCombination(
         WindowInputSink sink,
@@ -353,12 +353,13 @@ public static class WindowInput
                 PostOrThrow(sink, target, system ? NativeConstants.WM_SYSKEYDOWN : NativeConstants.WM_KEYDOWN, key, down);
                 posted = true;
                 sink.Wait(Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds), cancellationToken);
-                AwaitTwoRoundTrips(sink, target, cancellationToken);
+                if (!AwaitTwoRoundTrips(sink, target, RoundTripBudgetMilliseconds, cancellationToken))
+                    throw KeysNotTaken("The window did not take the keys in time.");
             }
             catch (OperationCanceledException stopped) when (posted)
             {
                 // Restored at once, the state would let the window read the posted key with its modifiers up.
-                if (!sink.RoundTrip(target, StopWaitMilliseconds, CancellationToken.None))
+                if (!AwaitTwoRoundTrips(sink, target, StopWaitMilliseconds, CancellationToken.None))
                     stopped.Data[KeysNotTakenData] = true;
                 throw;
             }
@@ -395,15 +396,14 @@ public static class WindowInput
     }
 
     // A thread retrieves sent messages before posted ones, so two answered round trips show the window came back to
-    // its message loop after the key-down: a heuristic, not proof it read the key.
-    static void AwaitTwoRoundTrips(WindowInputSink sink, nint target, CancellationToken cancellationToken)
+    // its message loop after the key-down: a heuristic, not proof it read the key. Both share the budget.
+    static bool AwaitTwoRoundTrips(WindowInputSink sink, nint target, int budgetMs, CancellationToken cancellationToken)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds, cancellationToken))
-            throw KeysNotTaken("The window did not take the keys in time.");
-        var left = RoundTripBudgetMilliseconds - (int)clock.ElapsedMilliseconds;
-        if (left <= 0 || !sink.RoundTrip(target, left, cancellationToken))
-            throw KeysNotTaken("The window did not take the keys in time.");
+        if (!sink.RoundTrip(target, budgetMs, cancellationToken))
+            return false;
+        var left = budgetMs - (int)clock.ElapsedMilliseconds;
+        return left > 0 && sink.RoundTrip(target, left, cancellationToken);
     }
 
     static void CheckOtherThreadForeground(WindowInputSink sink, nint window)
