@@ -528,13 +528,10 @@ internal sealed class NumberFormatOptions
             int magnitude = exponent + mantissa.ToString(CultureInfo.InvariantCulture).Length - 1;
             int step = Notation == "engineering" ? 3 : 1;
             powerOfTen = (int)Math.Floor(magnitude / (double)step) * step;
-            (string text, bool zero) = Rounded(mantissa, exponent - powerOfTen, negative);
             // Rounding can carry into another digit: 9.9995 is 1E1, not 10E0.
-            if (text.Replace(",", "").Split('.')[0].Length > step)
-            {
+            if (IntegerDigits(mantissa, exponent - powerOfTen, negative) > step)
                 powerOfTen += step;
-                (text, zero) = Rounded(mantissa, exponent - powerOfTen, negative);
-            }
+            (string text, bool zero) = Rounded(mantissa, exponent - powerOfTen, negative);
             return ($"{text}E{powerOfTen}", zero);
         }
         string suffix = "";
@@ -543,7 +540,7 @@ internal sealed class NumberFormatOptions
             int magnitude = exponent + mantissa.ToString(CultureInfo.InvariantCulture).Length - 1;
             int scale = Math.Clamp(magnitude / 3, 0, 4);
             // Rounding can carry into the next scale: 999.9995 is 1K, 999,950 is 1M.
-            while (scale < 4 && Rounded(mantissa, exponent - scale * 3, negative).Text.Split('.')[0].Replace(",", "").Length > 3)
+            while (scale < 4 && IntegerDigits(mantissa, exponent - scale * 3, negative) > 3)
                 scale++;
             exponent -= scale * 3;
             if (scale > 0)
@@ -579,7 +576,16 @@ internal sealed class NumberFormatOptions
         return (BigInteger.Parse(digits, CultureInfo.InvariantCulture), n - digits.Length);
     }
 
-    private (string Text, bool Zero) Rounded(BigInteger mantissa, int exponent, bool negative)
+    // How many digits a rounded value has before its point, without the zeros minimumIntegerDigits puts there.
+    private int IntegerDigits(BigInteger mantissa, int exponent, bool negative)
+    {
+        ReadOnlySpan<char> text = Rounded(mantissa, exponent, negative, padded: false).Text;
+        int point = text.IndexOf('.');
+        ReadOnlySpan<char> integer = point < 0 ? text : text[..point];
+        return integer.Length - integer.Count(',');
+    }
+
+    private (string Text, bool Zero) Rounded(BigInteger mantissa, int exponent, bool negative, bool padded = true)
     {
         int length = mantissa.IsZero ? 1 : mantissa.ToString(CultureInfo.InvariantCulture).Length;
         int significantFraction = MaximumSignificantDigits - (exponent + length);
@@ -625,13 +631,14 @@ internal sealed class NumberFormatOptions
         string fractionText = fraction > 0 ? text[^fraction..] : "";
         if (TrailingZeroDisplay == "stripIfInteger" && !fractionText.AsSpan().ContainsAnyExcept('0'))
             fractionText = "";
-        if (integer.Length < MinimumIntegerDigits)
+        if (padded && integer.Length < MinimumIntegerDigits)
             integer = new string('0', MinimumIntegerDigits - integer.Length) + integer;
         var result = new StringBuilder();
         bool group = Grouping switch
         {
             "false" => false,
             "min2" => integer.Length >= 5,
+            "auto" when Notation == "compact" => integer.Length >= 5,
             _ => true,
         };
         for (int i = 0; i < integer.Length; i++)
