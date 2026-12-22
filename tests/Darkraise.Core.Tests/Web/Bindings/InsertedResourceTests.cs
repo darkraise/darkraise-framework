@@ -195,6 +195,29 @@ public sealed class InsertedResourceTests
         Assert.Empty(page.View.Report.Items);
     }
 
+    [Theory]
+    [InlineData("i.src = one; i.src = two", "load 2")]
+    [InlineData("i.src = one; i.src = one", "load 1")]
+    [InlineData("i.src = one; i.src = 'gone.png'", "error")]
+    [InlineData("i.src = one; i.src = ''", "error")]
+    [InlineData("i.src = ''; i.src = one", "load 1")]
+    [InlineData("i.src = one; i.removeAttribute('src')", "")]
+    public void An_image_tells_only_of_its_last_source(string script, string expected)
+    {
+        using var folder = new TempFolder();
+        using Scripted.Page page = Open(
+            folder,
+            "",
+            "const gif = w => 'data:image/gif;base64,' + btoa('GIF89a' + String.fromCharCode(w, 0, 1, 0, 128, 0, 0, 0, 0, 0, 255, 255, 255, 44, 0, 0, 0, 0, w, 0, 1, 0, 0, 2, 2, 68, 1, 0, 59));"
+                + "const one = gif(1), two = gif(2); for (const src of [one, two]) new Image().src = src;"
+                + "const i = new Image(); i.onload = () => log('load', i.naturalWidth); i.onerror = () => log('error');"
+        );
+        page.Settle();
+        page.Eval($"(() => {{ {script} }})()");
+        page.Settle();
+        Assert.Equal(expected, string.Join("|", page.Log));
+    }
+
     [Fact]
     public void An_empty_source_fails_an_image()
     {

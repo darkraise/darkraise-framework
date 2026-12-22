@@ -145,8 +145,7 @@ public sealed partial class WebPage
     // debug build.
     private const int LayoutStack = 1024 * 1024;
 
-    private bool IsLayoutStale(Load page) =>
-        _layoutDirty || page.Styles.IsDirty || page.Styles.Version != _laidOutStyles;
+    private bool IsLayoutStale(Load page) => _layoutDirty || page.Styles.IsDirty || page.Styles.Version != _laidOutStyles;
 
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
     // whether it did: never again once a layout took too long.
@@ -248,12 +247,12 @@ public sealed partial class WebPage
             Dom = new DomBindings(Engine, load.Document, this);
             _links = [.. load.Styles.SettledLinks];
             load.Images.Settled = Settled;
-            load.Styles.LinkSettled = Settled;
+            load.Styles.LinkSettled = (link, loaded) => Settled(link, loaded);
             load.Styles.Kept = Engine.Realm.Heap.Grow;
         }
 
-        private void Settled(HtmlElement element, bool loaded) =>
-            Dom.Queue(element, EventInterface.Event, loaded ? "load" : "error");
+        private void Settled(HtmlElement element, bool loaded, Func<bool>? stands = null) =>
+            Dom.QueueWhile(stands, element, loaded ? "load" : "error");
 
         // The document's own scripts have run; the links whose sheets were read before them are told of it now.
         public void Loaded()

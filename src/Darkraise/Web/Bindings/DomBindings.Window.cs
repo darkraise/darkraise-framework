@@ -306,7 +306,9 @@ internal sealed partial class DomBindings
         bool worked = false;
         for (int events = _events.Count; events > 0 && IsRunnable && !(worked && Page.Now >= until); events--)
         {
-            (HtmlNode? target, DomEvent e) = _events.Dequeue();
+            (HtmlNode? target, DomEvent e, Func<bool>? stands) = _events.Dequeue();
+            if (stands is not null && !stands())
+                continue;
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
                 node.Toggle = null;
             Dispatch(e, target);
@@ -673,8 +675,6 @@ internal sealed partial class DomBindings
         return JsValue.Undefined;
     }
 
-    private string Href() => Page.Address + Hash;
-
     // The setter of a part of the address: the page is left for the address with another one there.
     private static NativeCall NavigateTo(Func<DomBindings, string, string> address) =>
         (realm, _, arguments) =>
@@ -685,6 +685,8 @@ internal sealed partial class DomBindings
         };
 
     private static string EscapeHash(string part) => part.Replace("#", "%23", StringComparison.Ordinal);
+
+    private string Href() => Page.Address + Hash;
 
     private Uri? AddressUri() => Uri.TryCreate(Page.Address, UriKind.Absolute, out Uri? uri) && uri.IsFile ? uri : null;
 }
