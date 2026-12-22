@@ -198,7 +198,11 @@ Members for fields and lists:
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
   classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
 
-Left out, so undefined for a script: `confirm`, `history`, `getSelection` and `URLSearchParams`.
+Left out, so undefined for a script: `confirm`, `history`, `getSelection`, `URLSearchParams`, `FormData`,
+`MutationObserver`, `ResizeObserver`, `IntersectionObserver`, `DOMParser`, `XMLSerializer`, `customElements`,
+`document.elementFromPoint`, `scripts`, `images` and `links`, `attributes`, `getClientRects`, `attachShadow`, `getElementsByTagNameNS`,
+`checkValidity`, `reportValidity`, `setCustomValidity`, and the interfaces of SVG elements (`getBBox`,
+`createSVGPoint`), which are `HTMLElement`s here.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
