@@ -41,6 +41,8 @@ internal sealed class DocumentLayout
     // What the pass resolved fonts and image sizes with; painting reads the same.
     internal LayoutContext? Context { get; private init; }
 
+    private StyleEngine? Styles { get; init; }
+
     internal float ViewportWidth { get; }
 
     internal float ViewportHeight { get; }
@@ -89,6 +91,7 @@ internal sealed class DocumentLayout
         {
             Issues = builder.Issues,
             Context = context,
+            Styles = styles,
             TopLayer = builder.TopLayer,
         };
         layout.ScrollWidth = viewportWidth;
@@ -126,14 +129,51 @@ internal sealed class DocumentLayout
         return frame;
     }
 
-    // The element's border box from the viewport's top left; null for one with no box.
+    // The element's border box from the viewport's top left, or the box of a shape of an inline svg; null for one with no box.
     internal LayoutRect? BorderBox(HtmlElement element)
     {
+        HtmlElement holder = element;
         if (!_boxes.TryGetValue(element, out LayoutRect rect))
-            return null;
+        {
+            if (SvgAround(element) is not { Element: { } svg } around || DrawingOf(around)?.BoxOf(element) is not { } shape)
+                return null;
+            holder = svg;
+            rect = shape.Offset(around.PaintX + around.ContentLeft, around.PaintY + around.ContentTop);
+        }
         _transformed ??= Transformed();
-        return _transformed.Count == 0 ? rect : Transform(element, rect);
+        return _transformed.Count == 0 ? rect : Transform(holder, rect);
     }
+
+    // The box of the inline svg an element is a part of; null for any other.
+    internal LayoutBox? SvgAround(HtmlElement element)
+    {
+        for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
+            if (_boxes.ContainsKey(e))
+                return e.LocalName == "svg" && BoxOf(e) is { Replaced: ReplacedKind.Svg } box ? box : null;
+        return null;
+    }
+
+    private readonly Dictionary<LayoutBox, SvgDrawing> _drawings = new(ReferenceEqualityComparer.Instance);
+    private int _drawingPoints = SvgDrawing.MaxPoints;
+
+    // The shapes of an inline svg, read when they are first asked for.
+    internal SvgDrawing? DrawingOf(LayoutBox svg)
+    {
+        if (svg.Element is not { } element || Styles is null)
+            return null;
+        if (!_drawings.TryGetValue(svg, out SvgDrawing? drawing))
+        {
+            _drawings[svg] = drawing = new SvgDrawing(element, Styles, svg.ContentWidth, svg.ContentHeight, _drawingPoints);
+            _drawingPoints = Math.Max(0, _drawingPoints - drawing.Cost);
+        }
+        return drawing;
+    }
+
+    // The box of an element's shapes in its own units, for an svg or a part of one; null for any other.
+    internal LayoutRect? ShapeBox(HtmlElement element) =>
+        (BoxOf(element) is { Replaced: ReplacedKind.Svg } own ? own : SvgAround(element)) is { } svg
+            ? DrawingOf(svg)?.OwnBoxOf(element)
+            : null;
 
     // The boxes a transform applies to (block-level and atomic ones, CSS Transforms 1 §3), found once: the tree does
     // not change after layout.

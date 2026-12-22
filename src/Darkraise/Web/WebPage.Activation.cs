@@ -171,16 +171,29 @@ public sealed partial class WebPage
         ScrollNow(page);
     }
 
-    // Once the page is laid out, unless something has the focus or a fragment names where the page starts (HTML §6.6.7).
+    // Once the page is laid out, and again when scripts put more elements that ask for it there, unless something has the
+    // focus or a fragment names where the page starts (HTML §6.6.7).
     private void Autofocus(Load page)
     {
-        if (_focused is not null || page.Styles.Context.Target is not null)
+        if (page.IsAutofocused && _autofocusing.Count == 0)
             return;
-        HtmlElement? element = page
-            .Document.DescendantElements()
-            .FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e));
+        List<HtmlElement> asking = page.IsAutofocused
+            ? [.. _autofocusing]
+            : [.. page.Document.DescendantElements().Where(e => e.HasAttribute("autofocus"))];
+        page.IsAutofocused = true;
+        _autofocusing.Clear();
+        if (_autofocusSpent || asking.Count == 0 || page.Styles.Context.Target is not null)
+            return;
+        HtmlElement? element = _focused is null ? asking.Find(IsFocusable) : null;
+        _autofocusSpent = _focused is not null || element is not null;
         if (element is not null)
             FocusFromScript(page, element, scroll: true);
+    }
+
+    private void AutofocusCame(Load page, HtmlElement element)
+    {
+        if (page.IsAutofocused && !_autofocusSpent && _autofocusing.Count < MaxAutofocusing)
+            _autofocusing.Add(element);
     }
 
     // A script changed an attribute, or (attribute null) the children or the text of an element: what layout and the
@@ -333,6 +346,9 @@ public sealed partial class WebPage
             "start" => start,
             "end" => end - view,
             "center" => (start + end - view) / 2,
+            // Where the focus goes: out of view to the middle, down also from the edge; sideways one that shows at all stays.
+            "shown" or "touched" when end <= 0 || start >= view => (start + end - view) / 2,
+            "touched" => 0,
             _ => Nearest(start, end, view),
         };
 

@@ -79,7 +79,8 @@ public sealed class DisplayList
     /// <summary>
     /// Finds the element at a point of the viewport, as <c>document.elementFromPoint</c> does: the topmost box in
     /// painting order whose border box (or line fragment) holds the point inside every clip and transform around it,
-    /// leaving out boxes with <c>visibility: hidden</c> or <c>pointer-events: none</c>. Text hits its parent element.
+    /// leaving out boxes with <c>visibility: hidden</c> or <c>pointer-events: none</c>. Text hits its parent element, and a point
+    /// on a shape of an inline <c>svg</c> hits the shape.
     /// </summary>
     /// <param name="x">The point's x from the viewport's left.</param>
     /// <param name="y">The point's y from the viewport's top.</param>
@@ -89,7 +90,7 @@ public sealed class DisplayList
     // The topmost element the pointer does not pass through.
     internal HtmlElement? HitTest(float x, float y, Func<HtmlElement, bool>? passes)
     {
-        var found = new List<HtmlElement>();
+        var found = new List<(HitRegion Region, Vector2 Point)>();
         var states = new Stack<(Vector2 Point, bool Inside)>();
         var point = new Vector2(x, y);
         bool inside = true;
@@ -98,7 +99,7 @@ public sealed class DisplayList
         {
             for (; next < _hits.Length && _hits[next].Index == i; next++)
                 if (inside && _hits[next].Radii.Contains(_hits[next].Bounds, point.X, point.Y))
-                    found.Add(_hits[next].Element);
+                    found.Add((_hits[next], point));
             if (i == _items.Length)
                 break;
             switch (_items[i])
@@ -126,12 +127,29 @@ public sealed class DisplayList
                     break;
             }
         }
-        return found.FindLast(element => passes?.Invoke(element) != true);
+        for (int i = found.Count - 1; i >= 0; i--)
+        {
+            (HitRegion region, Vector2 at) = found[i];
+            HtmlElement? element =
+                region.Shapes is not null ? region.Shapes()?.HitTest(at.X - region.Bounds.X, at.Y - region.Bounds.Y, passes)
+                : passes?.Invoke(region.Element) == true ? null
+                : region.Element;
+            if (element is not null)
+                return element;
+        }
+        return null;
     }
 }
 
-// A box's hit area, tested once the items before Index are drawn: the groups open at that point apply to it.
-internal readonly record struct HitRegion(int Index, DisplayRect Bounds, BoxRadii Radii, HtmlElement Element);
+// A box's hit area, tested once the items before Index are drawn: the groups open at that point apply to it. With shapes,
+// the content box of an inline svg, of which those are hit and not the box.
+internal readonly record struct HitRegion(
+    int Index,
+    DisplayRect Bounds,
+    BoxRadii Radii,
+    HtmlElement Element,
+    Func<SvgDrawing?>? Shapes = null
+);
 
 internal enum DisplayListCut : byte
 {

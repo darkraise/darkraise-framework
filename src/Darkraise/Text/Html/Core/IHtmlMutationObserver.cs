@@ -12,7 +12,8 @@ internal interface IHtmlMutationObserver
 
     void ChildInserted(HtmlNode parent, HtmlNode child);
 
-    void ChildRemoved(HtmlNode parent, HtmlNode child);
+    /// <summary>A child was removed; <paramref name="previous"/> is the sibling it stood after, null for the first.</summary>
+    void ChildRemoved(HtmlNode parent, HtmlNode child, HtmlNode? previous);
 
     /// <summary>An attribute was set, changed or removed; <paramref name="oldValue"/> is null when it was added.</summary>
     void AttributeChanged(HtmlElement element, string name, string? oldValue);

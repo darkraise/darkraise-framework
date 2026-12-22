@@ -37,6 +37,26 @@ internal sealed partial class DomBindings
         return prototype;
     }
 
+    // The elements of an inline svg that are drawn.
+    private static readonly string[] ShapeTags =
+    [
+        "svg",
+        "g",
+        "path",
+        "rect",
+        "circle",
+        "ellipse",
+        "line",
+        "polyline",
+        "polygon",
+        "image",
+        "text",
+        "tspan",
+        "use",
+        "switch",
+        "foreignobject",
+    ];
+
     private void AddElementTypes()
     {
         AddInput(ElementType("HTMLInputElement", "input"));
@@ -75,6 +95,7 @@ internal sealed partial class DomBindings
         ReflectBoolean(details, "open");
         Reflect(details, "name");
         AddDialog(ElementType("HTMLDialogElement", "dialog"));
+        AddShape(ElementType("SVGGraphicsElement", ShapeTags));
         JsObject progress = ElementType("HTMLProgressElement", "progress");
         Number(progress, "value", static e => Gauge.Progress(e).Value, static value => Math.Max(0, value));
         Number(progress, "max", static e => Gauge.Progress(e).Maximum, static value => value > 0 ? value : null);

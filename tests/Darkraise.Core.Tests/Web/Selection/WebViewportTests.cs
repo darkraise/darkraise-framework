@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Bindings;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
 using static Darkraise.Tests.Web.Page.WebInteraction;
@@ -300,5 +301,39 @@ public sealed class WebViewportTests
                 requests
             );
         }
+    }
+
+    // The keys scroll what the user is in, the page's own scrolling locked or not, and tell the host when nothing moved.
+    [Theory]
+    [InlineData("#in", "PageDown", "87 0", true)]
+    [InlineData("#in", "End", "920 0", true)]
+    [InlineData("#in", "ArrowUp", "0 0", false)]
+    [InlineData("#locked", "PageDown", "0 525", true)]
+    [InlineData("#out", "ArrowDown", "0 40", true)]
+    [InlineData("#area", "PageDown", "0 0 area", true)]
+    public void Keys_scroll_the_innermost_container_that_can_move(string pressed, string key, string expected, bool used)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>body, p { margin: 0 } div { height: 100px } p { height: 20px } .tall { height: 1000px }</style>"
+                + "<div id=s style='overflow: auto'><p id=in>text</p><p class=tall></p></div>"
+                + "<div style='overflow: hidden'><p id=locked>text</p><p class=tall></p></div><p id=out>text</p>"
+                + "<textarea id=area readonly rows=2>1\n2\n3\n4\n5\n6\n7</textarea><p class=tall></p><p class=tall></p>"
+        );
+        Click(page.View, pressed);
+        Assert.Equal(used, Key(page.View, key));
+        page.View.Update();
+        Assert.Equal(expected, page.Eval("s.scrollTop + ' ' + scrollY + (area.scrollTop > 0 ? ' area' : '')"));
+    }
+
+    [Theory]
+    [InlineData("body { overflow: hidden }", 0)]
+    [InlineData("html { overflow-y: hidden }", 0)]
+    [InlineData("body { overflow-x: hidden }", 48)]
+    public void A_page_whose_overflow_is_hidden_scrolls_by_script_alone(string css, float expected)
+    {
+        using Scripted.Page page = Scripted.Open($"<style>{css}</style><div style='height: 3000px'></div>");
+        Assert.Equal(expected > 0, Wheel(page.View, (100, 100), 48));
+        Assert.Equal(expected > 0, Key(page.View, "ArrowUp"));
+        Assert.Equal("30", page.Eval("(scrollTo(0, 30), scrollY)"));
     }
 }

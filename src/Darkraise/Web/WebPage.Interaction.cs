@@ -41,6 +41,17 @@ public sealed partial class WebPage
     private string _dragStart = "";
     private HtmlElement? _scrollTarget;
     private bool _scrollTargetIsFragment;
+
+    // Where Tab goes on from, and the element pressed last, around which the keys scroll while nothing has the focus.
+    private FocusStart? _start;
+    private HtmlElement? _pressedLast;
+
+    // The elements with autofocus that scripts put into the document since the last update, and whether one took the focus or
+    // came too late: a document gives it once.
+    private const int MaxAutofocusing = 256;
+
+    private readonly List<HtmlElement> _autofocusing = [];
+    private bool _autofocusSpent;
     private bool _editorWanted;
     private FormFieldState? _editorOpen;
     private FieldEditorPlacement? _editorPlacement;
@@ -340,6 +351,7 @@ public sealed partial class WebPage
         if (target is null && name.Length > 0 && !name.Equals("top", StringComparison.OrdinalIgnoreCase))
             return false;
         page.Styles.SetTarget(target);
+        _start = target is null ? null : new FocusStart(target);
         if (target is null)
         {
             _scrollTarget = null;
@@ -355,18 +367,24 @@ public sealed partial class WebPage
         return true;
     }
 
-    // A fragment's target goes to the top; a focused element is scrolled the least that shows it. Whether there was one.
+    // A fragment's target goes to the top; a focused element is scrolled into view where it is out of it. Whether there was one.
     private bool ApplyPendingScroll()
     {
         if (_scrollTarget is not { } target || _layout is not { } layout)
             return false;
         _scrollTarget = null;
-        ScrollIntoView(layout, target, _scrollTargetIsFragment ? "start" : "nearest", "nearest");
+        ScrollIntoView(
+            layout,
+            target,
+            _scrollTargetIsFragment ? "start" : "shown",
+            _scrollTargetIsFragment ? "nearest" : "touched"
+        );
         return true;
     }
 
+    // The least that shows it; what is longer than the view is brought in by its nearer end, and left where it covers it.
     private static float Nearest(float start, float end, float view) =>
-        start < 0 ? start
+        start < 0 ? Math.Min(0, Math.Max(start, end - view))
         : end > view ? Math.Min(end - view, start)
         : 0;
 
@@ -464,6 +482,10 @@ public sealed partial class WebPage
         _selecting = false;
         _dragging = null;
         _scrollTarget = null;
+        _start = null;
+        _pressedLast = null;
+        _autofocusing.Clear();
+        _autofocusSpent = false;
         _editorWanted = false;
         _cursor = "default";
     }
@@ -672,6 +694,8 @@ public sealed partial class WebPage
 
     private bool Type(string text)
     {
+        if (_current is not { } page || !FixFocus(page))
+            return false;
         if (_textBlocked || text.Length == 0 || FocusedField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field)
             return false;
         Insert(field, field.Kind == FormFieldKind.TextArea ? text.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(text));
@@ -854,6 +878,8 @@ public sealed partial class WebPage
     {
         if (_current is not { } page)
             return;
+        if (element is not null)
+            _start = new FocusStart(element);
         if (element == _focused)
         {
             page.Styles.SetFocused(element, visible);
@@ -936,6 +962,29 @@ public sealed partial class WebPage
             );
     }
 
+    // What a new layout changes of the focus. Whether the page is still the one shown.
+    private bool SettleFocus(Load page)
+    {
+        LayOut(page);
+        Autofocus(page);
+        if (!IsLive(page) || !FixFocus(page))
+            return false;
+        LayOut(page);
+        return true;
+    }
+
+    // An element that was disabled or hidden, or made inert, loses the focus (HTML §6.6.3, the focus fixup): no key reaches it
+    // any more. Whether the page is still the one shown.
+    private bool FixFocus(Load page)
+    {
+        if (_focused is not { } focused)
+            return true;
+        LayOut(page);
+        if (_layout is not null && _layoutStopped is null && !IsFocusable(focused))
+            Focus(null, visible: false, byKey: false);
+        return IsLive(page);
+    }
+
     // Whether an element takes focus from a click (Tab also needs a tabindex of 0 or more).
     private bool IsFocusable(HtmlElement element)
     {
@@ -997,49 +1046,74 @@ public sealed partial class WebPage
         return [.. stops.Where(e => TabIndex(e) > 0).OrderBy(e => TabIndex(e)), .. stops.Where(e => (TabIndex(e) ?? 0) == 0)];
     }
 
+    // Where Tab starts (HTML §6.6.3, the sequential focus navigation starting point): the node focused or pressed last or a
+    // fragment names, or once that is gone the place where it stood, in a parent, after a sibling or first.
+    private readonly record struct FocusStart(HtmlNode? Node, HtmlNode? Parent = null, HtmlNode? Previous = null)
+    {
+        public FocusStart AfterRemoval(HtmlNode parent, HtmlNode? previous) =>
+            DomBindings.RootOf(Node ?? Parent!) is not HtmlDocument ? new FocusStart(null, parent, previous)
+            : Previous is not null && !ReferenceEquals(Previous.ParentNode, Parent) ? this with { Previous = previous }
+            : this;
+    }
+
+    private void NodeRemoved(HtmlNode parent, HtmlNode? previous)
+    {
+        DropRemoved(parent as HtmlElement);
+        _start = _start?.AfterRemoval(parent, previous);
+        if (_pressedLast is not null && DomBindings.RootOf(_pressedLast) is not HtmlDocument)
+            _pressedLast = parent as HtmlElement;
+    }
+
     private bool MoveFocus(bool backwards)
     {
         if (_current?.Document is not { } document)
             return false;
         RadioGroups radios = RadiosOf(document);
         List<HtmlElement> order = TabOrder(document, radios);
-        int at = _focused is null ? -1 : order.IndexOf(_focused);
-        if (at < 0 && _focused is not null && radios.Of(_focused) is { Count: > 0 } group)
+        FocusStart? start = _start ?? (_focused is null ? null : new FocusStart(_focused));
+        var from = start?.Node as HtmlElement;
+        int at = from is null ? -1 : order.IndexOf(from);
+        if (at < 0 && from is not null && radios.Of(from) is { Count: > 0 } group)
             at = order.FindIndex(e => ReferenceEquals(radios.Of(e), group));
         int next =
-            _focused is null ? (backwards ? order.Count - 1 : 0)
-            : at < 0 ? StopBeside(_focused, order, backwards)
+            start is null ? (backwards ? order.Count - 1 : 0)
+            : at < 0 ? StopBeside(document, start.Value, order, backwards)
             : backwards ? at - 1
             : at + 1;
         if (next < 0 || next >= order.Count)
         {
             Focus(null, false, byKey: true);
+            if (_focused is null)
+                _start = null;
             return false;
         }
         Focus(order[next], visible: true, byKey: true);
         return true;
     }
 
-    // The stop before or after, in document order, an element that is none itself (a clicked tabindex="-1"); -1 for none.
-    private int StopBeside(HtmlElement element, List<HtmlElement> order, bool backwards)
+    // The stop before or after, in document order, a place that is none itself; -1 for none.
+    private static int StopBeside(HtmlDocument document, FocusStart start, List<HtmlElement> order, bool backwards)
     {
+        // The place where a node stood is right after the last node before it, which can be a stop.
+        HtmlNode last = start.Node ?? start.Previous ?? start.Parent!;
+        if (start.Previous is not null)
+            while (last.LastChild is { } inner)
+                last = inner;
         var stops = new HashSet<HtmlElement>(order);
         HtmlElement? before = null;
         bool passed = false;
-        foreach (HtmlElement e in _current!.Document.DocumentElement!.DescendantElements())
+        foreach (HtmlNode node in document.Descendants())
         {
-            if (e == element)
-            {
-                if (backwards)
-                    break;
-                passed = true;
-            }
-            else if (stops.Contains(e))
+            bool isLast = ReferenceEquals(node, last);
+            if (node is HtmlElement e && stops.Contains(e) && !(isLast && start.Node is not null))
             {
                 if (passed)
                     return order.IndexOf(e);
                 before = e;
             }
+            if (isLast && backwards)
+                break;
+            passed |= isLast;
         }
         return backwards && before is not null ? order.IndexOf(before) : -1;
     }
@@ -1084,7 +1158,7 @@ public sealed partial class WebPage
     private bool ReleaseKey(WebKeyEvent key)
     {
         _textBlocked = false;
-        return _current is { } page && !FireKey(page, "keyup", key);
+        return _current is { } page && (!FixFocus(page) || !FireKey(page, "keyup", key));
     }
 
     private bool PressKey(WebKeyEvent key)
@@ -1092,6 +1166,8 @@ public sealed partial class WebPage
         if (_current is not { } page)
             return false;
         Activated(key);
+        if (!FixFocus(page))
+            return true;
         _textBlocked = !FireKey(page, "keydown", key);
         if (_textBlocked || !IsLive(page))
             return true;
@@ -1163,7 +1239,7 @@ public sealed partial class WebPage
         bool isLink = focused.LocalName is "a" or "area" && focused.HasAttribute("href");
         if (key.Key != "Enter" && (key.Key != " " || isLink) || !isLink && !IsSummary(focused) && !IsButton(focused))
             return false;
-        if (!key.IsRepeat || key.Key == "Enter")
+        if ((!key.IsRepeat || key.Key == "Enter") && !IsDisabledControl(focused))
             Click(page, focused, new ClickSource(null, NewWindow: newWindow));
         return true;
     }
@@ -1176,6 +1252,8 @@ public sealed partial class WebPage
             case FormFieldKind.TextField when key is "ArrowUp" or "ArrowDown" && field.IsNumber:
                 StepNumber(field, up: key == "ArrowUp");
                 return true;
+            case FormFieldKind.TextField or FormFieldKind.TextArea when field.IsReadOnly && key is "PageUp" or "PageDown":
+                return false;
             case FormFieldKind.TextField or FormFieldKind.TextArea:
                 TextKey(field, key);
                 if (key == "Enter" && field.Kind == FormFieldKind.TextField && IsLive(page))
@@ -1187,7 +1265,7 @@ public sealed partial class WebPage
                     Click(page, field.Element, new ClickSource(null));
                 return true;
             case FormFieldKind.Radio when key is "ArrowUp" or "ArrowLeft" or "ArrowDown" or "ArrowRight":
-                List<FormFieldState> group = [.. Group(field).Where(r => !r.IsDisabled)];
+                List<FormFieldState> group = [.. Group(field).Where(r => IsFocusable(r.Element))];
                 int at = group.IndexOf(field);
                 int step = key is "ArrowDown" or "ArrowRight" ? 1 : -1;
                 FormFieldState next = group[((at + step) % group.Count + group.Count) % group.Count];
@@ -1310,26 +1388,78 @@ public sealed partial class WebPage
 
     private bool ScrollKey(string key, bool shift)
     {
-        if (_layout is null)
-            return false;
-        float page = _layout.ViewportHeight * 0.875f;
-        (float dx, float dy) = key switch
+        Func<ScrollRange, (float X, float Y)>? by = key switch
         {
-            "ArrowDown" => (0f, 40f),
-            "ArrowUp" => (0f, -40f),
-            "ArrowRight" => (40f, 0f),
-            "ArrowLeft" => (-40f, 0f),
-            "PageDown" => (0f, page),
-            "PageUp" => (0f, -page),
-            " " => (0f, shift ? -page : page),
-            "Home" => (0f, -_scrollY),
-            "End" => (0f, _layout.ScrollHeight - _scrollY),
-            _ => (float.NaN, 0f),
+            "ArrowDown" => static _ => (0, 40),
+            "ArrowUp" => static _ => (0, -40),
+            "ArrowRight" => static _ => (40, 0),
+            "ArrowLeft" => static _ => (-40, 0),
+            "PageUp" => static range => (0, -range.Page),
+            " " when shift => static range => (0, -range.Page),
+            "PageDown" or " " => static range => (0, range.Page),
+            "Home" => static range => (0, -range.Y),
+            "End" => static range => (0, range.MaxY - range.Y),
+            _ => null,
         };
-        if (float.IsNaN(dx))
+        return by is not null && ScrollFrom(_focused ?? _pressedLast, by);
+    }
+
+    // How far the page or a scroll container is scrolled, how far it can be, and the height it shows.
+    private readonly record struct ScrollRange(float X, float Y, float MaxX, float MaxY, float Height)
+    {
+        public float Page => MathF.Floor(Height * 0.875f);
+
+        // An offset without what the overflow of an axis does not let the user scroll: hidden scrolls by script alone, and a
+        // scroll container's visible axis counts as auto (CSS Overflow 3 §3.1).
+        public static (float X, float Y) Allowed((float X, float Y) by, ComputedStyle? style) =>
+            (
+                style?.GetPropertyValue("overflow-x") is "hidden" or "clip" ? 0 : by.X,
+                style?.GetPropertyValue("overflow-y") is "hidden" or "clip" ? 0 : by.Y
+            );
+
+        public bool Moves((float X, float Y) by) =>
+            by.Y > 0 && Y < MaxY || by.Y < 0 && Y > 0 || by.X > 0 && X < MaxX || by.X < 0 && X > 0;
+    }
+
+    // Scrolls the innermost scroll container or text area around an element that can move that way, else the page. Whether
+    // one moved.
+    private bool ScrollFrom(HtmlElement? from, Func<ScrollRange, (float X, float Y)> by)
+    {
+        if (_layout is not { } layout || _current is not { } page)
             return false;
-        ScrollBy(dx, dy);
-        return true;
+        for (HtmlElement? e = from; e is not null; e = e.ParentElement)
+        {
+            if (layout.ScrollerOf(e) is not { } box)
+                continue;
+            (float width, float height) = layout.ScrollSizeOf(box);
+            var range = new ScrollRange(
+                box.ScrollX,
+                box.ScrollY,
+                Math.Max(0, width - box.ClientWidth),
+                Math.Max(0, height - box.ClientHeight),
+                box.ClientHeight
+            );
+            (float X, float Y) move = ScrollRange.Allowed(by(range), page.Styles.StyleOf(e));
+            if (range.Moves(move))
+                return ScrollElement(layout, e, box.ScrollX + move.X, box.ScrollY + move.Y);
+        }
+        var whole = new ScrollRange(
+            _scrollX,
+            _scrollY,
+            layout.ScrollWidth - layout.ViewportWidth,
+            layout.ScrollHeight - layout.ViewportHeight,
+            layout.ViewportHeight
+        );
+        (float x, float y) = ScrollRange.Allowed(by(whole), ViewportStyle(page));
+        return ScrollBy(x, y);
+    }
+
+    // The style whose overflow is the page's (CSS Overflow 3 §3.3): the root's, or where that is visible the body's.
+    private static ComputedStyle? ViewportStyle(Load page)
+    {
+        ComputedStyle? root = page.Document.DocumentElement is { } element ? page.Styles.StyleOf(element) : null;
+        bool isVisible = root?.GetPropertyValue("overflow-x") == "visible" && root.GetPropertyValue("overflow-y") == "visible";
+        return isVisible && page.Document.Body is { } body ? page.Styles.StyleOf(body) : root;
     }
 
     // The link is the element that names the address, if one does.
@@ -1367,10 +1497,15 @@ public sealed partial class WebPage
         NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
     }
 
-    // A javascript: link's code is a task of its own, after the script that clicked it.
+    // A javascript: link's code is a task of its own: at once for the user's click, among the page's tasks for a script's, so that
+    // a link that clicks itself leaves the page time to paint and to hear its input.
     private void RunLink(Load page, string code, HtmlElement? link)
     {
-        if (page.Scripting is { } scripting && !Hold(() => scripting.RunLink(code, link)))
+        if (page.Scripting is not { } scripting)
+            return;
+        if (IsBusy)
+            scripting.Dom.QueueLink(code, link);
+        else
             scripting.RunLink(code, link);
     }
 
@@ -1398,6 +1533,10 @@ public sealed partial class WebPage
         if (_current is not { } page || _frame is not { } frame)
             return false;
         Activated(pointer);
+        if (pointer.Action is WebPointerAction.Move or WebPointerAction.Down or WebPointerAction.Up)
+            SettleCapture(page, pointer);
+        if (!IsLive(page))
+            return true;
         HtmlElement? hit = frame.HitTest(pointer.X, pointer.Y, IsOutOfReach);
         HtmlElement? target = _capture ?? hit ?? (Modal is null ? page.Document.DocumentElement : null);
         switch (pointer.Action)
@@ -1480,6 +1619,7 @@ public sealed partial class WebPage
         page.Styles.SetActive(hit);
         if (!goes)
             return true;
+        _pressedLast = hit;
         FormFieldState? field = hit is null ? null : FieldOf(hit);
         if (field is { Kind: FormFieldKind.Select })
             _pressedSelect = field;
@@ -1495,6 +1635,11 @@ public sealed partial class WebPage
         for (HtmlElement? e = hit; e is not null && focusable is null; e = e.ParentElement)
             if (IsFocusable(e))
                 focusable = e;
+        if (focusable is null && hit is not null)
+        {
+            HtmlTextNode? text = TextUnder(frame, pointer.X, pointer.Y);
+            _start = new FocusStart(ReferenceEquals(text?.ParentNode, hit) ? text : hit);
+        }
         Focus(focusable, visible: false, byKey: false);
         if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;
@@ -1563,7 +1708,12 @@ public sealed partial class WebPage
             return true;
         _mouseBlocked = false;
         if (_buttons == 0)
+        {
             _capture = null;
+            SettleCapture(page, pointer);
+            if (!IsLive(page))
+                return true;
+        }
         HtmlElement? pressed = _pressed;
         FormFieldState? select = _pressedSelect;
         _pressed = null;
@@ -1610,16 +1760,15 @@ public sealed partial class WebPage
         if (_buttons == 0)
             return false;
         HtmlElement? target = _capture ?? _over ?? page.Document.DocumentElement;
+        var pointer = new WebPointerEvent(WebPointerAction.Cancel, _pointer?.X ?? 0, _pointer?.Y ?? 0);
         _buttons = 0;
-        FirePointer(
-            page,
-            target,
-            "pointercancel",
-            new WebPointerEvent(WebPointerAction.Cancel, _pointer?.X ?? 0, _pointer?.Y ?? 0)
-        );
+        FirePointer(page, target, "pointercancel", pointer);
         if (!IsLive(page))
             return true;
         _capture = null;
+        SettleCapture(page, pointer);
+        if (!IsLive(page))
+            return true;
         _mouseBlocked = false;
         _pressed = null;
         _pressedSelect = null;
@@ -1693,31 +1842,11 @@ public sealed partial class WebPage
 
     private bool Wheel(HtmlElement? hit, float dx, float dy)
     {
-        if (_layout is null || !float.IsFinite(dx) || !float.IsFinite(dy))
+        if (!float.IsFinite(dx) || !float.IsFinite(dy))
             return false;
-        for (HtmlElement? e = hit; e is not null; e = e.ParentElement)
-        {
-            if (_editorOpen is { } open && open.Element == e && _options.FieldEditor?.ScrollEditor(open, dx, dy) == true)
-                return true;
-            if (_layout.ScrollerOf(e) is not { } box)
-                continue;
-            // overflow: hidden scrolls by script alone. A scroll container's visible axis counts as auto (CSS Overflow 3 §3.1).
-            ComputedStyle? style = _current?.Styles.StyleOf(e);
-            float boxX = style?.GetPropertyValue("overflow-x") is "hidden" or "clip" ? 0 : dx;
-            float boxY = style?.GetPropertyValue("overflow-y") is "hidden" or "clip" ? 0 : dy;
-            (float width, float height) = _layout.ScrollSizeOf(box);
-            float maxX = Math.Max(0, width - box.ClientWidth);
-            float maxY = Math.Max(0, height - box.ClientHeight);
-            bool moves =
-                boxY > 0 && box.ScrollY < maxY
-                || boxY < 0 && box.ScrollY > 0
-                || boxX > 0 && box.ScrollX < maxX
-                || boxX < 0 && box.ScrollX > 0;
-            if (!moves)
-                continue;
-            return ScrollElement(_layout, e, box.ScrollX + boxX, box.ScrollY + boxY);
-        }
-        return ScrollBy(dx, dy);
+        if (_editorOpen is { } open && open.Element == hit && _options.FieldEditor?.ScrollEditor(open, dx, dy) == true)
+            return true;
+        return ScrollFrom(hit, _ => (dx, dy));
     }
 
     // The host's editor over the focused text field: opened once it is painted and on top, moved with it by a layout, closed

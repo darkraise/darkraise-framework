@@ -13,9 +13,9 @@ namespace Darkraise.Web;
 /// <summary>
 /// D13: an inline <c>svg</c> element written as an SVG document for the host's rasterizer. Each SVG element's computed
 /// <c>fill</c>, <c>stroke</c>, <c>stroke-width</c>, <c>opacity</c> and <c>color</c> are written as presentation
-/// attributes (the root's opacity is its box's, which layout paints), so the page's style sheets reach a rasterizer that
-/// reads no CSS; <c>style</c> and <c>class</c> attributes and <c>style</c>, <c>script</c>, <c>foreignObject</c> and
-/// <c>text</c> elements are left out. The HTML parser lower-cases names; the HTML standard's tables give SVG's back.
+/// attributes (the root's opacity is its box's, which layout paints), and <c>display</c> and <c>visibility</c> where they hide
+/// it, so the page's style sheets reach a rasterizer that reads no CSS; <c>style</c> and <c>class</c> attributes and
+/// <c>style</c>, <c>script</c>, <c>foreignObject</c> and <c>text</c> elements are left out. The HTML parser lower-cases names; the HTML standard's tables give SVG's back.
 /// </summary>
 internal static class InlineSvg
 {
@@ -32,7 +32,16 @@ internal static class InlineSvg
 
     private static readonly SearchValues<char> Escaped = SearchValues.Create("&<>\"\t\n\r");
 
-    private static readonly HashSet<string> PaintNames = new(Paint.Select(property => property.Name), StringComparer.Ordinal);
+    private static readonly CssProperty Display = CssProperties.Find("display")!;
+
+    private static readonly CssProperty Visibility = CssProperties.Find("visibility")!;
+
+    private static readonly HashSet<string> PaintNames =
+    [
+        .. Paint.Select(property => property.Name),
+        Display.Name,
+        Visibility.Name,
+    ];
 
     private static readonly HashSet<string> Skipped = new(StringComparer.Ordinal) { "style", "script", "foreignobject", "text" };
 
@@ -124,7 +133,16 @@ internal static class InlineSvg
         foreach (CssProperty property in Paint)
             if (!(root && property.Name == "opacity"))
                 Attribute(builder, property.Name, PaintText(style, property));
+        if (root)
+            return;
+        if (style.Get(Display) is CssKeyword { Name: "none" })
+            Attribute(builder, Display.Name, "none");
+        // A part of what is hidden can be visible again.
+        if (!IsVisible(style) || element.ParentElement is { } parent && !IsVisible(styles.GetComputedStyle(parent)))
+            Attribute(builder, Visibility.Name, PaintText(style, Visibility));
     }
+
+    private static bool IsVisible(ComputedStyle style) => style.Get(Visibility) is CssKeyword { Name: "visible" };
 
     // The host's rasterizer is given a paint server's address unquoted.
     private static string PaintText(ComputedStyle style, CssProperty property) =>

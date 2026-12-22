@@ -11,6 +11,9 @@ internal sealed partial class DomBindings
 {
     private readonly Dictionary<EventInterface, JsObject> _eventPrototypes = new(ReferenceEqualityComparer.Instance);
     private readonly Queue<QueuedEvent> _events = new();
+
+    // The code of the javascript: links that scripts followed, each a task.
+    private readonly Queue<(string Code, HtmlElement? Link)> _linkTasks = new();
     private bool _reportingError;
 
     // The event whose listener runs, which window.event gives; undefined between events.
@@ -217,6 +220,9 @@ internal sealed partial class DomBindings
             || layout.BorderBox(target) is not { } box
         )
             return default;
+        // A shape's is that of the svg it is in.
+        if (layout.SvgAround(target) is { Element: { } svg } && layout.BorderBox(svg) is { } around)
+            (target, box) = (svg, around);
         Layout.BoxEdges border = layout.BoxOf(target)?.Border ?? default;
         return (box.X + border.Left, box.Y + border.Top);
     }
@@ -331,6 +337,14 @@ internal sealed partial class DomBindings
                     stands
                 )
             );
+    }
+
+    internal void QueueLink(string code, HtmlElement? link)
+    {
+        if (Engine.StoppedBy is not null)
+            return;
+        Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(code.Length));
+        _linkTasks.Enqueue((code, link));
     }
 
     // A details element opened or closed: one toggle event tells of all the changes made before it is dispatched.
@@ -593,6 +607,12 @@ internal sealed partial class DomBindings
             tracer.Visit(e);
             if (target is not null)
                 TraceTree(tracer, target);
+        }
+        foreach ((string code, HtmlElement? link) in _linkTasks)
+        {
+            tracer.Add(Heap.ObjectBytes + Heap.StringBytes(code.Length));
+            if (link is not null)
+                TraceTree(tracer, link);
         }
         foreach (HtmlElement waiting in Page.Images.Waiting.Concat(Page.InsertedScripts))
             TraceTree(tracer, waiting);

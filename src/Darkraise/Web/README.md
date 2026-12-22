@@ -86,9 +86,10 @@ drawn empty and reported). Before an SVG reaches it, the DOCTYPE (its entities i
 comments, `@import` in `style` elements and every `href`, `xlink:href` and `url()` that is neither a `#fragment` nor a
 `data:` URI are removed and reported; a `data:` URI holding SVG is sanitized the same way, at most four documents
 deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
-`stroke`, `stroke-width`, `opacity` and `color` written as presentation attributes (so the page's style sheets reach
-the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
-is reported); it is drawn again when its serialization changes.
+`stroke`, `stroke-width`, `opacity` and `color`, and the `display` and `visibility` that hide it, written as
+presentation attributes (so the page's style sheets, `:hover` rules among them, reach the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
+is reported); it is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
+to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 
 `background-image: url()` draws local files and `data:` addresses through the same store and limits: an `ImageItem` whose
 `IsBackground` is set, with the area it paints (`Clip`, `ClipRadii`), its first image (`Destination`) and how it repeats
@@ -106,7 +107,7 @@ returns true for a key the page used or a script refused: the host does nothing 
 would type. A character key in a text field gives false, because its text comes through `DispatchTextInput`. The page keeps
 hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
 form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
-layout is hovered with that frame.
+layout is hovered with that frame, a button down or not; until then what held content that a script replaced stays hovered.
 
 - **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
   `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
@@ -119,8 +120,9 @@ layout is hovered with that frame.
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
   top of each scroll container around it and of the viewport, and sets `:target`; a `javascript:` link runs its code
-  in the page after the click's listeners and never reaches the host; any other link raises `NavigationRequested` with
-  the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
+  in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its
+  own in a later `Update`, so a link that clicks itself leaves the page its time); any other link raises
+  `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
   address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
   `method=dialog` closes the dialog around the form.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
@@ -131,10 +133,17 @@ layout is hovered with that frame.
   field takes the characters of numbers only and steps on the up and down arrows; a script's value is held to neither. A
   text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move. Radio buttons are one
   group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.
+- **Scrolling.** The wheel scrolls the innermost scroll container under the pointer that can move, then the page. The
+  arrows, Space, Page Up, Page Down, Home and End do the same from the focused element, or else from what was pressed
+  last. A page whose own `overflow` is `hidden` is scrolled by scripts and by the focus alone. When nothing moves,
+  `DispatchKey` and `DispatchPointer` return false.
 - **Focus.** Tab and Shift+Tab follow the sequential focus order (positive `tabindex` first, one stop per radio group);
-  `DispatchKey` returns false when the focus leaves the page. An element that takes the focus is scrolled into view in every
-  scroll container around it. The first `autofocus` element has the focus once the page is laid out, unless the page starts
-  at a fragment or a script gave the focus away. An `inert` part of the page is passed through by the pointer and over by
+  `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
+  from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is
+  scrolled into view in every scroll container around it: to the middle when it was out of view, to the nearer edge when it
+  was partly in view. An element that is disabled, hidden or made inert loses the focus before the next key and with the
+  next frame. The first `autofocus` element that can take the focus has it once the page is laid out, one a script inserts
+  too, unless the page starts at a fragment, another element has the focus, or one had it by `autofocus` before. An `inert` part of the page is passed through by the pointer and over by
   the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,
   where another is open is closed.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
@@ -192,6 +201,7 @@ SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and m
 of the HTML and SVG namespaces, so a script can build an `svg` node by node, and it is drawn again after each change; an
 element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
 with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
+A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke.
 
 Members for fields and lists:
 
@@ -265,7 +275,8 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
 
 - for the pointer: `pointerover`, `pointerenter`, `pointermove`, `pointerdown`, `pointerup`, `pointerleave`, `pointerout`
   and the mouse events after each, `click`, `dblclick`, `contextmenu` (after the button is up, as on Windows), `wheel`;
-  `setPointerCapture` keeps them at one element while a button is down;
+  `setPointerCapture` keeps them at one element while a button is down, which hears `gotpointercapture` before the next
+  of them and `lostpointercapture` when it ends;
 - for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a text field clicks its form's submit button;

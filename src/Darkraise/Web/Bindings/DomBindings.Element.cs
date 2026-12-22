@@ -586,6 +586,39 @@ internal sealed partial class DomBindings
         return token;
     }
 
+    private JsValue Rect(LayoutRect box)
+    {
+        var rect = new JsObject(_rectPrototype);
+        foreach (
+            (string name, float value) in (ReadOnlySpan<(string, float)>)
+                [
+                    ("x", box.X),
+                    ("y", box.Y),
+                    ("width", box.Width),
+                    ("height", box.Height),
+                    ("top", box.Y),
+                    ("right", box.Right),
+                    ("bottom", box.Bottom),
+                    ("left", box.X),
+                ]
+        )
+            rect.Add(name, (double)value, PropertyFlags.Enumerable);
+        return rect.AsValue();
+    }
+
+    // The box of a drawn element of an inline svg in its own units (SVG 2 §4.6.4).
+    private void AddShape(JsObject p) =>
+        Method(
+            p,
+            "getBBox",
+            0,
+            static (realm, self, _) =>
+            {
+                DomBindings dom = Of(realm);
+                return dom.Rect(dom.Page.Layout()?.ShapeBox(ElementThis(self)) ?? default);
+            }
+        );
+
     // Geometry, of the layout made when a member is read after a change (CSSOM View).
 
     private void AddGeometry(JsObject p)
@@ -597,23 +630,7 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBindings dom = Of(realm);
-                LayoutRect box = dom.Page.Layout()?.BorderBox(ElementThis(self)) ?? default;
-                var rect = new JsObject(dom._rectPrototype);
-                foreach (
-                    (string name, float value) in (ReadOnlySpan<(string, float)>)
-                        [
-                            ("x", box.X),
-                            ("y", box.Y),
-                            ("width", box.Width),
-                            ("height", box.Height),
-                            ("top", box.Y),
-                            ("right", box.Right),
-                            ("bottom", box.Bottom),
-                            ("left", box.X),
-                        ]
-                )
-                    rect.Add(name, (double)value, PropertyFlags.Enumerable);
-                return rect.AsValue();
+                return dom.Rect(dom.Page.Layout()?.BorderBox(ElementThis(self)) ?? default);
             }
         );
         Number(p, "clientWidth", static (dom, e) => dom.ClientSize(e).Width);

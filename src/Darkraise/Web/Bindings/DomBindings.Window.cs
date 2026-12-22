@@ -51,7 +51,13 @@ internal sealed partial class DomBindings
         {
             if (!IsRunnable)
                 return null;
-            if (_events.Count > 0 || Page.HasReadScript || _awaitsLoad && !Page.IsReading || Page.HasScrolled)
+            if (
+                _events.Count > 0
+                || _linkTasks.Count > 0
+                || Page.HasReadScript
+                || _awaitsLoad && !Page.IsReading
+                || Page.HasScrolled
+            )
                 return Page.Now;
             TimeSpan? due = _frames.Count > 0 ? Page.Now : null;
             while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
@@ -291,6 +297,7 @@ internal sealed partial class DomBindings
         _frames.Clear();
         _frameOrder.Clear();
         _events.Clear();
+        _linkTasks.Clear();
         _awaitsLoad = false;
     }
 
@@ -312,6 +319,12 @@ internal sealed partial class DomBindings
             if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
                 node.Toggle = null;
             Dispatch(e, target);
+            worked = true;
+        }
+        for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)
+        {
+            (string code, HtmlElement? link) = _linkTasks.Dequeue();
+            Page.RunLink(code, link);
             worked = true;
         }
         if (Page.HasReadScript && IsRunnable && !(worked && Page.Now >= until))

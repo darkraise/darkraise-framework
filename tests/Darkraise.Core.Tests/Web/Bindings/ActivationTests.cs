@@ -227,7 +227,7 @@ public sealed class ActivationTests
     // A scroll the script asks for afterwards goes from there, and stays.
     [Theory]
     [InlineData("low.focus({ preventScroll: true })", "0")]
-    [InlineData("low.focus()", "2420")]
+    [InlineData("low.focus()", "2710")]
     [InlineData("(low.focus(), scrollTo(0, 0))", "0")]
     [InlineData("(location.hash = 'end', scrollBy(0, -1000))", "2020")]
     [InlineData("location.hash = 'end'", "3020")]
@@ -325,7 +325,7 @@ public sealed class ActivationTests
             "const j = document.getElementById('j'); const said = []; const log = x => said.push(x);"
         );
         page.Eval($"({source}, log(1))");
-        page.Host.RunUntilIdle();
+        page.Settle();
         Assert.Equal("1 2", page.Eval("said.join(' ')"));
         Assert.Empty(page.ScriptIssues);
     }
@@ -347,5 +347,20 @@ public sealed class ActivationTests
             Assert.Equal(message, item.Message);
             Assert.Equal("2:1", item.Location);
         }
+    }
+
+    // Each run is a task of the page's, between which it paints and hears its input.
+    [Fact]
+    public void A_javascript_link_that_clicks_itself_leaves_the_page_its_time()
+    {
+        using Scripted.Page page = Scripted.Open("<a id=j href='javascript:n++; j.click(); j.click()'>j</a>", "var n = 0;");
+        WebInteraction.Click(page.View, "#j");
+        Assert.Equal("1", page.Eval("n"));
+        page.Host.RunUntilIdle();
+        Assert.Equal(page.Host.Now, page.View.NextWake);
+        page.View.Update();
+        Assert.Equal("3", page.Eval("n"));
+        page.View.Unload();
+        Assert.Null(page.View.NextWake);
     }
 }

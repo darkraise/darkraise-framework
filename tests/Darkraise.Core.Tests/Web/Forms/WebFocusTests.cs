@@ -1,4 +1,5 @@
 using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Bindings;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
 using static Darkraise.Tests.Web.Page.WebInteraction;
@@ -396,5 +397,108 @@ public sealed class WebFocusTests
         Click(page, "#p");
         page.Update();
         Assert.Null(page.FocusedElement);
+    }
+
+    // HTML's focus fixup, before the next key and with the next frame.
+    [Theory]
+    [InlineData("b.disabled = true")]
+    [InlineData("b.hidden = true")]
+    [InlineData("p.style.display = 'none'")]
+    [InlineData("b.style.visibility = 'hidden'")]
+    [InlineData("p.setAttribute('inert', '')")]
+    public void An_element_that_cannot_have_the_focus_any_more_loses_it(string change)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=p><button id=b>send</button></div>",
+            "var log = []; b.onclick = () => { log.push('sent'); "
+                + change
+                + "; };"
+                + " for (const t of ['blur', 'focusout', 'keydown']) document.addEventListener(t, e => log.push(t + ' ' + e.target.id), true);"
+        );
+        Click(page.View, "#b");
+        Key(page.View, "Enter");
+        Key(page.View, " ");
+        Assert.Equal("sent,blur b,focusout b,keydown ,keydown ", page.Eval("log"));
+
+        page.Eval(
+            "(p.style = b.style = '', b.disabled = b.hidden = false, p.removeAttribute('inert'), b.focus(), b.onclick(), log = [])"
+        );
+        page.View.Update();
+        Assert.Equal("blur b,focusout b|BODY", page.Eval("log + '|' + document.activeElement.nodeName"));
+    }
+
+    [Fact]
+    public void Text_typed_after_its_field_was_hidden_goes_nowhere()
+    {
+        using Scripted.Page page = Scripted.Open("<div id=p><input id=i></div>");
+        Click(page.View, "#i");
+        Assert.True(page.View.DispatchTextInput("ab"));
+        page.Eval("p.style.display = 'none'");
+        Assert.False(page.View.DispatchTextInput("cd"));
+        Assert.Equal("ab", page.Eval("i.value"));
+    }
+
+    // Tab goes on from the text clicked, or from where the element that had the focus stood, as in Chrome.
+    [Theory]
+    [InlineData("#text", "", "b", "a")]
+    [InlineData("#c", "c.remove()", "d", "b")]
+    [InlineData("#c", "c.disabled = true", "d", "b")]
+    [InlineData("#c", "c.blur()", "d", "b")]
+    [InlineData("#c", "list.innerHTML = '<button id=n1>1</button><button id=n2>2</button>'", "n1", "b")]
+    [InlineData("#a", "location.hash = 'list'", "c", "b")]
+    [InlineData("#text", "text.parentNode.innerHTML = '<p><button id=n>n</button></p>'", "n", "a")]
+    public void Tab_goes_on_from_where_the_user_was(string clicked, string change, string next, string previous)
+    {
+        foreach ((WebModifiers held, string expected) in new[] { (WebModifiers.None, next), (WebModifiers.Shift, previous) })
+        {
+            using Scripted.Page page = Scripted.Open(
+                "<button id=a>a</button><div><p><span id=text>text</span></p></div><button id=b>b</button><div id=list><button id=c>c</button></div><button id=d>d</button>"
+            );
+            Click(page.View, clicked);
+            page.Eval($"(() => {{ {change} }})()");
+            page.View.Update();
+            Assert.True(Key(page.View, "Tab", held));
+            Assert.Equal(expected, page.View.FocusedElement!.Id);
+        }
+    }
+
+    // Chrome's: out of view goes to the middle, partly in view to the nearer edge; sideways what shows at all stays.
+    [Theory]
+    [InlineData("top: 500px; height: 20px", 0, 0, 460)]
+    [InlineData("top: 90px; height: 20px", 0, 0, 10)]
+    [InlineData("top: 90px; height: 20px", 100, 0, 90)]
+    [InlineData("top: 40px; height: 20px", 0, 0, 0)]
+    [InlineData("top: 50px; height: 300px", 0, 0, 50)]
+    [InlineData("top: 50px; height: 300px", 300, 0, 250)]
+    [InlineData("top: 50px; height: 300px", 100, 0, 100)]
+    [InlineData("left: 195px; width: 40px", 0, 0, 0)]
+    [InlineData("left: 200px; width: 40px", 0, 120, 0)]
+    [InlineData("left: 300px; width: 400px", 0, 400, 0)]
+    public void Focus_scrolls_what_is_out_of_view_to_the_middle(string place, int from, int x, int y)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=s style='position: relative; width: 200px; height: 100px; overflow: hidden'><div style='width: 2000px; height: 2000px'></div>"
+                + $"<button id=t style='position: absolute; left: 0; top: 0; width: 40px; height: 20px; padding: 0; border: 0; {place}'></button></div>"
+        );
+        Assert.Equal($"{x} {y}", page.Eval($"(s.scrollTop = {from}, t.focus(), s.scrollLeft + ' ' + s.scrollTop)"));
+    }
+
+    // One element takes the focus by autofocus, and none while another has it.
+    [Theory]
+    [InlineData("", "[]", "q2")]
+    [InlineData("", "(a.focus(), a.blur())", "q2")]
+    [InlineData("", "a.focus()", "a")]
+    [InlineData("autofocus", "a.blur()", "")]
+    public void Autofocus_of_an_element_a_script_inserts_takes_the_focus(string first, string before, string expected)
+    {
+        using Scripted.Page page = Scripted.Open($"<input id=a {first}><div id=h></div>");
+        page.Eval(
+            $"({before}, h.innerHTML = '<input id=q1><input disabled autofocus><input id=q2 autofocus><input id=q3 autofocus>')"
+        );
+        page.View.Update();
+        Assert.Equal(expected, page.View.FocusedElement?.Id ?? "");
+        page.Eval("(document.activeElement.blur(), h.innerHTML = '<input autofocus>')");
+        page.View.Update();
+        Assert.True(expected == "a" || page.View.FocusedElement is null);
     }
 }
