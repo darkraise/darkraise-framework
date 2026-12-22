@@ -181,6 +181,29 @@ public sealed class InlineSvgTests
         }
     }
 
+    [Fact]
+    public void Elements_nested_deeper_than_a_page_goes_are_left_out()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(
+            """
+            <svg id=s width=10 height=10></svg>
+            <script>
+              let at = document.getElementById("s");
+              for (let i = 0; i < 400; i++) at = at.appendChild(document.createElement("g"));
+            </script>
+            """,
+            rasterizer
+        );
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            (string document, _) = Assert.Single(rasterizer.Calls);
+            Assert.Equal(WebLimits.MaxTreeDepth - 1, document.Split("<g ").Length - 1);
+        }
+    }
+
     private static WebPageOptions Options(ISvgRasterizer rasterizer) =>
         new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = rasterizer };
 

@@ -71,13 +71,15 @@ internal static class InlineSvg
         Attribute(builder, "height", Number(height));
         WriteAttributes(builder, svg, styles, root: true);
         builder.Append('>');
-        WriteChildren(builder, svg, styles, ref hasText);
+        WriteChildren(builder, svg, styles, depth: 1, ref hasText);
         builder.Append("</svg>");
         return builder.ToString();
     }
 
-    private static void WriteChildren(StringBuilder builder, HtmlElement parent, StyleEngine styles, ref bool hasText)
+    private static void WriteChildren(StringBuilder builder, HtmlElement parent, StyleEngine styles, int depth, ref bool hasText)
     {
+        if (depth >= WebLimits.MaxTreeDepth)
+            return;
         for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
             if (node is HtmlTextNode text)
@@ -98,7 +100,7 @@ internal static class InlineSvg
             builder.Append('<').Append(name);
             WriteAttributes(builder, element, styles, root: false);
             builder.Append('>');
-            WriteChildren(builder, element, styles, ref hasText);
+            WriteChildren(builder, element, styles, depth + 1, ref hasText);
             builder.Append("</").Append(name).Append('>');
         }
     }
