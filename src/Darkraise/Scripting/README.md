@@ -91,10 +91,12 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching empty,
   code points under `u`, `\p{…}` for general categories, Annex B's leniencies without `u`, and flags `gimsuy`. A literal's
   syntax is checked when its script is compiled, as V8 does; it is translated and built by .NET where it is first
-  evaluated, so a literal too large for .NET is a `SyntaxError` thrown there. Refused with a `SyntaxError`, because .NET cannot give their
-  meaning: a capture that can sit out an iteration of a repeated group (`(?:(a)|b)+`, which JavaScript clears at each
-  iteration), other property escapes (`\p{Script=…}`), and the `d` and `v` flags. Refused as a limit: a capture repeated
-  inside a lookaround that is itself repeated (`(?:(?=(.)+).)*`), whose captures .NET would keep for every pass. `match`, `matchAll`, `replace`,
+  evaluated, so a literal too large for .NET is a `SyntaxError` thrown there. The `i` flag is translated into classes of
+  JavaScript's own case table (`RegExpCase`), never .NET's. Where .NET would match differently, `RegExpMachine` matches
+  in its place, a backtracking matcher with the standard's rules: a repetition of what can match nothing (`(a*)*`,
+  `(.*)?`), a capture that can sit out an iteration (`(?:(a)|b)+`), a repeated capture in a repeated lookaround, a
+  backreference inside the group it names or under `i`, and `i` with `u`. It also takes over a pattern on which .NET's own
+  matcher fails. Refused with a `SyntaxError`: other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`,
   `search` and `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
 - `Date` keeps a time value in milliseconds with the standard's arithmetic; local time goes through the engine's
   `TimeZoneInfo`. `Date.parse` reads the ISO format and the forms V8's fallback reads most often (toString's and
@@ -138,7 +140,9 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - `JSON.parse` and its reviver keep their own stacks, so data of any depth reads. `JSON.stringify` and `structuredClone`
   recurse to a depth of 256 (`Maximum call stack size exceeded`) and throw a `TypeError` on a cycle; V8's
   `structuredClone` keeps cycles.
-- A regular expression matches with .NET's match timeout set to the task's time left, rounded down to a power of two
+- `RegExpMachine` counts a step for each of its instructions and its backtracking stack as it grows, so a pattern it
+  matches ends at the deadline or the allocation cap, on no native stack.
+- Any other regular expression matches with .NET's match timeout set to the task's time left, rounded down to a power of two
   milliseconds (one .NET `Regex` per such step, made when needed), so a catastrophic pattern ends its task as a
   deadline does. Patterns nest at most 256 groups deep and hold at most 65,536 characters (1 Mi once
   translated, checked as the translation is made). The 64 most recent patterns are kept translated. A pattern's

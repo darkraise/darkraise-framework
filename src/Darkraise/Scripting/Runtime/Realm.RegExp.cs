@@ -345,37 +345,27 @@ internal sealed partial class Realm
                 Operations.SetValue(this, self, "lastIndex", 0, strict: true);
             return JsValue.Null;
         }
-        Match match = Run(regExp.Program, text, (int)lastIndex, sticky: regExp.Program.Sticky);
-        if (!match.Success)
+        if (Run(regExp.Program, text, (int)lastIndex, sticky: regExp.Program.Sticky) is not { } match)
         {
             if (advancing)
                 Operations.SetValue(this, self, "lastIndex", 0, strict: true);
             return JsValue.Null;
         }
         if (advancing)
-            Operations.SetValue(this, self, "lastIndex", match.Index + match.Length, strict: true);
+            Operations.SetValue(this, self, "lastIndex", match[1], strict: true);
         return MatchArray(regExp.Program, match, text);
     }
 
-    private JsValue MatchArray(RegExpProgram program, Match match, string text)
+    // `bounds`: the start and end of the match and of each group, as RegExpProgram gives them.
+    private JsValue MatchArray(RegExpProgram program, int[] bounds, string text)
     {
         int count = program.GroupCount + 1;
         Heap.Allocate((long)count * (Heap.ValueBytes + Heap.HeaderBytes));
         var elements = new JsValue[count];
         for (int i = 0; i < count; i++)
-        {
-            Group group = match.Groups[i];
-            if (!group.Success)
-            {
-                elements[i] = JsValue.Undefined;
-                continue;
-            }
-            // Each group's value is a new string, and a group inside a lookaround can be longer than the match.
-            Heap.Allocate(Heap.StringBytes(group.Length));
-            elements[i] = group.Value;
-        }
+            elements[i] = GroupText(bounds, i, text);
         var array = new JsArray(ArrayPrototype, elements);
-        array.CreateDataProperty("index", match.Index);
+        array.CreateDataProperty("index", bounds[0]);
         array.CreateDataProperty("input", text);
         JsValue groups = JsValue.Undefined;
         if (program.HasNames)
@@ -392,19 +382,22 @@ internal sealed partial class Realm
         return array.AsValue();
     }
 
-    // One .NET match, held to the task's time left.
-    private Match Run(RegExpProgram program, string text, int start, bool sticky)
+    // Each group's value is a new string, and a group inside a lookaround can be longer than the match.
+    private static JsValue GroupText(int[] bounds, int group, string text)
+    {
+        int start = bounds[2 * group];
+        return start < 0 ? JsValue.Undefined : Allocated(text[start..bounds[2 * group + 1]]);
+    }
+
+    // One match, held to the task's time left.
+    private int[]? Run(RegExpProgram program, string text, int start, bool sticky)
     {
         TimeSpan left = Interpreter.Deadline == TimeSpan.MaxValue ? Timeout.InfiniteTimeSpan : Interpreter.Deadline - Clock();
         if (left != Timeout.InfiniteTimeSpan && left <= TimeSpan.Zero)
             throw Interpreter.TimedOut();
-        RegExpProgram.Matcher matcher = program.MatcherFor(left, sticky);
-        matcher.Reserve(text.Length);
         try
         {
-            Match match = matcher.Regex.Match(text, start);
-            Heap.Allocate(program.CaptureBytes(match));
-            return match;
+            return program.Match(text, start, sticky, left);
         }
         catch (RegexMatchTimeoutException)
         {
@@ -683,14 +676,13 @@ internal sealed partial class Realm
             int at;
             int end;
             JsObject? match = null;
-            Match? found = null;
+            int[]? found = null;
             if (builtin)
             {
                 found = Run(((JsRegExp)splitter).Program, text, q, sticky: false);
-                if (!found.Success || found.Index >= text.Length)
+                if (found is null || found[0] >= text.Length)
                     break;
-                at = found.Index;
-                end = Math.Min(found.Index + found.Length, text.Length);
+                (at, end) = (found[0], found[1]);
             }
             else
             {
@@ -716,10 +708,9 @@ internal sealed partial class Realm
             p = end;
             if (found is not null)
             {
-                for (int i = 1; i < found.Groups.Count; i++)
+                for (int i = 1; 2 * i < found.Length; i++)
                 {
-                    Group group = found.Groups[i];
-                    parts.Append(group.Success ? Allocated(group.Value) : JsValue.Undefined);
+                    parts.Append(GroupText(found, i, text));
                     if (parts.Length == limit)
                         return parts.AsValue();
                 }
@@ -839,8 +830,9 @@ internal sealed class JsRegExp : JsObject
 }
 
 /// <summary>
-/// A translated pattern and the .NET regular expressions made from it, one per match timeout: the task's time left,
-/// rounded down to a power of two milliseconds, so a match never runs past the deadline and few are made.
+/// A pattern ready to match: translated, with the .NET regular expressions made from it, one per match timeout (the
+/// task's time left, rounded down to a power of two milliseconds, so a match never runs past the deadline and few are
+/// made); or, when .NET cannot give its meaning, a <see cref="RegExpMachine"/>.
 /// </summary>
 internal sealed class RegExpProgram : HeapItem
 {
@@ -861,29 +853,32 @@ internal sealed class RegExpProgram : HeapItem
 
     private readonly Matcher?[] _search = new Matcher?[Buckets + 1];
     private readonly Matcher?[] _sticky = new Matcher?[Buckets + 1];
-    private readonly RegexOptions _options;
     private readonly string _pattern;
     private readonly long _emptyIterations;
     private readonly long _pushesPerCharacter;
     private readonly long _pushesOnce;
 
-    private RegExpProgram(string source, string flags, RegExpTranslator.Result translation)
-        : base(FixedBytes + Heap.StringBytes(translation.Pattern.Length) + (long)translation.Names.Count * Heap.ValueBytes)
+    // Null while .NET matches the pattern.
+    private RegExpMachine? _machine;
+
+    private RegExpProgram(string source, string flags, RegExpTranslator pattern, RegExpTranslator.Result? translation)
+        : base(FixedBytes + Heap.StringBytes(translation?.Pattern.Length ?? 0) + (long)pattern.Names.Count * Heap.ValueBytes)
     {
         Source = source;
         Flags = flags;
-        _pattern = translation.Pattern;
-        GroupCount = translation.GroupCount;
-        _emptyIterations = translation.EmptyIterations;
-        _pushesPerCharacter = translation.PushesPerCharacter;
-        _pushesOnce = translation.PushesOnce;
-        Names = translation.Names;
-        HasNames = translation.Names.Any(name => name is not null);
-        _options = RegexOptions.CultureInvariant | (flags.Contains('i') ? RegexOptions.IgnoreCase : RegexOptions.None);
+        GroupCount = pattern.GroupCount;
+        Names = pattern.Names;
+        HasNames = pattern.Names.Any(name => name is not null);
+        _pattern = translation?.Pattern ?? "";
+        _emptyIterations = translation?.EmptyIterations ?? 0;
+        _pushesPerCharacter = translation?.PushesPerCharacter ?? 0;
+        _pushesOnce = translation?.PushesOnce ?? 0;
+        if (translation is null)
+            _machine = new RegExpMachine(pattern);
     }
 
     /// <summary>One built regular expression and the memory it keeps.</summary>
-    internal sealed class Matcher(Regex regex, long bytes, long bytesPerCharacter, long bytesOnce)
+    private sealed class Matcher(Regex regex, long bytes, long bytesPerCharacter, long bytesOnce)
     {
         public Regex Regex { get; } = regex;
 
@@ -911,8 +906,51 @@ internal sealed class RegExpProgram : HeapItem
 
     public int GroupCount { get; }
 
+    /// <summary>
+    /// The first match at or after a place: the start and end of the whole and of each group, -1 for a group that did
+    /// not take part, or null. Throws .NET's exception when it takes longer than the time left.
+    /// </summary>
+    public int[]? Match(string text, int start, bool sticky, TimeSpan left)
+    {
+        Heap.Allocate(Heap.HeaderBytes + 2L * sizeof(int) * (GroupCount + 1));
+        if (_machine is null)
+        {
+            Matcher matcher = MatcherFor(left, sticky);
+            matcher.Reserve(text.Length);
+            try
+            {
+                Match match = matcher.Regex.Match(text, start);
+                Heap.Allocate(CaptureBytes(match));
+                if (!match.Success)
+                    return null;
+                if (Bounds(match, text.Length) is { } bounds)
+                    return bounds;
+            }
+            catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException)
+            {
+                // .NET's own fault, on patterns that nest lazy repeats of what can match nothing.
+            }
+            _machine = new RegExpMachine(RegExpTranslator.Parse(Source, Flags));
+        }
+        return _machine.Match(text, start, sticky);
+    }
+
+    // Null when .NET gives a range that is not in the text.
+    private int[]? Bounds(Match match, int length)
+    {
+        int[] bounds = new int[2 * (GroupCount + 1)];
+        for (int i = 0; i <= GroupCount; i++)
+        {
+            Group group = match.Groups[i];
+            if (group.Success && (group.Index < 0 || group.Length < 0 || group.Index + group.Length > length))
+                return null;
+            (bounds[2 * i], bounds[2 * i + 1]) = group.Success ? (group.Index, group.Index + group.Length) : (-1, -1);
+        }
+        return bounds;
+    }
+
     // What a match's captures left, within what was reserved before it.
-    public long CaptureBytes(Match match)
+    private long CaptureBytes(Match match)
     {
         if (!match.Success)
             return 0;
@@ -935,7 +973,7 @@ internal sealed class RegExpProgram : HeapItem
         CheckFlags(source, flags);
         try
         {
-            RegExpTranslator.Check(source, flags);
+            RegExpTranslator.Parse(source, flags);
         }
         catch (RegExpTranslator.InvalidPatternException e)
         {
@@ -946,18 +984,19 @@ internal sealed class RegExpProgram : HeapItem
     public static RegExpProgram Create(string source, string flags)
     {
         CheckFlags(source, flags);
-        RegExpTranslator.Result translation;
+        RegExpProgram program;
         try
         {
-            translation = RegExpTranslator.Translate(source, flags);
+            RegExpTranslator pattern = RegExpTranslator.Parse(source, flags);
+            program = new RegExpProgram(source, flags, pattern, pattern.IsTranslatable ? pattern.Translate() : null);
         }
         catch (RegExpTranslator.InvalidPatternException e)
         {
             throw Invalid(source, flags, e.Message);
         }
-        var program = new RegExpProgram(source, flags, translation);
         // Made once here, so a translation .NET refuses is a SyntaxError and not a later failure.
-        program.Build(Timeout.InfiniteTimeSpan, sticky: false);
+        if (program._machine is null)
+            program.Build(Timeout.InfiniteTimeSpan, sticky: false);
         return program;
     }
 
@@ -977,7 +1016,7 @@ internal sealed class RegExpProgram : HeapItem
     private static JsException Invalid(string source, string flags, string reason) =>
         JsException.Syntax($"Invalid regular expression: /{source}/{flags}: {reason}");
 
-    public Matcher MatcherFor(TimeSpan left, bool sticky)
+    private Matcher MatcherFor(TimeSpan left, bool sticky)
     {
         Matcher?[] cache = sticky ? _sticky : _search;
         int bucket = Buckets;
@@ -1019,7 +1058,7 @@ internal sealed class RegExpProgram : HeapItem
         Heap.Allocate(BuildBytes(sticky));
         try
         {
-            return new Regex(pattern, _options, timeout);
+            return new Regex(pattern, RegexOptions.CultureInvariant, timeout);
         }
         catch (ArgumentException e)
         {
@@ -1029,7 +1068,7 @@ internal sealed class RegExpProgram : HeapItem
 
     internal override void Trace(HeapTracer tracer)
     {
-        tracer.Add(FixedBytes + (long)Names.Count * Heap.ValueBytes);
+        tracer.Add(FixedBytes + (long)Names.Count * Heap.ValueBytes + (_machine?.Bytes ?? 0));
         tracer.VisitReference(Source);
         tracer.VisitReference(Flags);
         tracer.VisitReference(_pattern);

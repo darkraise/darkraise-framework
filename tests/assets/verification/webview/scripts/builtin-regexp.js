@@ -96,3 +96,17 @@ class Loud extends RegExp {
 console.log("a-b".replace(new Loud("[ab]", "g"), "<$&>"), new Loud("a") instanceof RegExp, show("a1a".split(new Loud("1"))));
 console.log(Symbol.match.toString(), typeof Symbol.split, show(Object.getOwnPropertyNames(RegExp.prototype).filter((k) => k !== "compile").sort()));
 console.log(show(/(a)(?<b>b)?/.exec("a").groups), show([..."ab".matchAll(/(?<l>[a-z])/g)].map((x) => x.groups.l)));
+
+// A repetition of what can match nothing: the captures of a repetition that matched nothing are dropped.
+for (const [pattern, flags, text] of [
+  ["^(https?:\\/\\/)?([\\da-z\\.-]+)\\.([a-z\\.]{2,6})([\\/\\w \\.-]*)*\\/?$", "", "http://example.com/docs/a.html"],
+  ["^(\\w+):(.*)?$", "", "a:"], ["^(\\w+)(\\s*\\w*)*$", "", "ab cd ef"], ["((?:\\w+)?,?)*", "", "a,b,c"], ["(a*)*", "", "b"], ["(a*)+", "", "b"],
+  ["a(b??b*?|.+)+", "", "ab1a"], ["^((?:\\w*|\\s??b*)+?.)+\\s?", "", "1 ab"], ["(z)((a+)?(b+)?(c))*", "", "zaacbbbcac"], ["(?:(a)|b)+", "", "ab"],
+  ["(?:x(a)?)*", "", "xax"], ["(?:(?=(.)+).)*", "", "abc"], ["(?=(a*))a*b\\1", "", "baaabac"], ["(a\\1b?)+", "", "aab"],
+  ["b?(?:(?:a.*?|.??)+?(a)|(?:\\d*.)+.*?\\d?)", "", "a"], ["(?=.{2,}($(?:\\b|[^a]){0,2})+?(?<!(?!\\b1)[ab]|[^\\d\\s]))[a-c1]", "y", "bba\u00e9 1"],
+  ["(?<=(\\d+)(\\d+))$", "", "1053"], ["(?<=\\1(.))b", "", "aab"],
+])
+  console.log(pattern, show(new RegExp(pattern, flags).exec(text)));
+// The case table is Unicode's simple one, which i alone keeps from mapping a letter past ASCII to one in it.
+for (const [pattern, text] of [["\u212a", "k"], ["k", "\u212a"], ["\u017f", "s"], ["[a-z]", "\u0130"], ["\u0130", "i"], ["\u00df", "\u1e9e"], ["\u03c3", "\u03c2"], ["\u03b8", "\u03f4"], ["\u01c4", "\u01c5"], ["\u{10400}", "\u{10428}"], ["\\W", "\u017f"], ["[^x]", "X"], ["(\u00e9)\\1", "\u00e9\u00c9"]])
+  console.log(show(pattern), show(text), new RegExp(pattern, "i").test(text), new RegExp(pattern, "iu").test(text));

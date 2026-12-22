@@ -12,9 +12,6 @@ public sealed class AsyncDatePatternTests
     // D9: a construct .NET cannot give the meaning of is a SyntaxError, not a different match.
     [Theory]
     [InlineData("\\p{Script=Greek}", "u", "Property \\p{Script=Greek} is not supported")]
-    [InlineData("(?:(a)|b)+", "", "A capture group that may not take part in each repetition is not supported")]
-    [InlineData("(?:x(a)?)*", "", "A capture group that may not take part in each repetition is not supported")]
-    [InlineData("(?:(?=(.)+).)*", "", "A repeated capture group inside a repeated lookaround is not supported")]
     [InlineData("a", "d", "The 'd' flag is not supported")]
     [InlineData("a", "v", "The 'v' flag is not supported")]
     public void Untranslatable_patterns_are_syntax_errors(string pattern, string flags, string reason)
@@ -94,8 +91,9 @@ public sealed class AsyncDatePatternTests
     }
 
     [Fact]
-    public void Captures_that_take_part_in_every_repetition_are_translated()
+    public void Captures_hold_their_last_repetitions_text()
     {
+        Assert.Equal("b,", Js.Value("String(/(?:(a)|b)+/.exec('ab').slice(1).concat('b').reverse())"));
         Assert.Equal("c,c", Js.Value("String(/(?:(a|c)b)+/.exec('abcb').slice(1).concat('c'))"));
         Assert.Equal("b", Js.Value("/(?:(a)|b)/.exec('b')[0]"));
         Assert.Equal("true", Js.Value("/((a+)+)b/.test('aab')"));
@@ -117,12 +115,16 @@ public sealed class AsyncDatePatternTests
     {
         ScriptError? error = null;
         string? deep = null;
+        string? repeated = null;
         var thread = new Thread(
             () =>
             {
                 var engine = new ScriptEngine();
                 deep = engine
                     .Evaluate("/" + new string('(', 200) + "a" + new string(')', 200) + "/.exec('a').length")
+                    .Value.ToString();
+                repeated = engine
+                    .Evaluate("new RegExp('(?:'.repeat(200) + 'a*' + ')*'.repeat(200) + 'b').exec('aab')[0]")
                     .Value.ToString();
                 error = engine.Evaluate("new RegExp('('.repeat(100000) + ')'.repeat(100000))").Error;
             },
@@ -131,6 +133,7 @@ public sealed class AsyncDatePatternTests
         thread.Start();
         thread.Join();
         Assert.Equal("201", deep);
+        Assert.Equal("aab", repeated);
         Assert.Equal("SyntaxError", error?.Name);
     }
 
@@ -151,6 +154,28 @@ public sealed class AsyncDatePatternTests
     [Fact]
     public void Promise_jobs_run_as_one_task_held_to_the_deadline()
     {
+    // Repeating what can match nothing is beyond .NET: the engine's own matcher has the same deadline and memory cap.
+    [Fact]
+    public void The_engines_own_matcher_is_held_to_the_tasks_limits()
+    {
+        const string Pattern = "/^(?:(a*)|b)*$/.test('a'.repeat(40) + '!')";
+        var now = TimeSpan.Zero;
+        var engine = new ScriptEngine(new ScriptEngineOptions { Clock = () => now += TimeSpan.FromMilliseconds(100) });
+        Assert.Equal(ScriptErrorKind.Timeout, engine.Evaluate($"try {{ {Pattern} }} catch (e) {{ 'caught'; }}").Error?.Kind);
+
+        var small = new ScriptEngine(
+            new ScriptEngineOptions
+            {
+                Clock = () => TimeSpan.Zero,
+                Limits = new ScriptLimits { MaxTaskAllocation = 8 * 1024 * 1024 },
+            }
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ScriptError? error = small.Evaluate("/^(?:(a)|b?)*$/.test('ab'.repeat(1 << 20))").Error;
+        Assert.Equal(ScriptErrorKind.Limit, error?.Kind);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64L * 1024 * 1024);
+    }
+
         var engine = new ScriptEngine(
             new ScriptEngineOptions { Limits = new ScriptLimits { TaskTimeout = TimeSpan.FromMilliseconds(100) } }
         );

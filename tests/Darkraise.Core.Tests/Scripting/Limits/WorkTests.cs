@@ -111,6 +111,7 @@ public sealed class WorkTests
     [InlineData(LongText, "s.replace(/(a)/g, '$1$1');")]
     [InlineData(LongText, "s.split(/a/);")]
     [InlineData(LongText, "for (const m of s.matchAll(/ab/g)) ;")]
+    [InlineData(LongText, "s.match(/(a*?)*b/g);")]
     [InlineData(LongText, "Date.parse(s);")]
     [InlineData(Elements, "Promise.all(a);")]
     [InlineData(Elements, "Promise.allSettled(a);")]
