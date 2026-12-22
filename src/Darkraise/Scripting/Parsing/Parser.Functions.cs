@@ -86,6 +86,8 @@ internal sealed partial class Parser
         _function = outer;
     }
 
+    private const string AwaitInParameters = "Illegal await-expression in formal parameters of async function";
+
     private void ParseFunctionRest(FunctionNode function, Token start, bool allowSuperProperty, bool allowSuperCall)
     {
         Enter();
@@ -111,6 +113,8 @@ internal sealed partial class Parser
             if (_token.Kind != TokenKind.RightParen)
                 Expect(TokenKind.Comma);
         }
+        if (function.IsAsync && _function.Await is { } awaited)
+            throw Error(AwaitInParameters, awaited);
         Next();
         DeclareParameters(function, strictDuplicates: function.Kind != FunctionKind.Normal);
         ParseFunctionBody(function);
@@ -184,9 +188,19 @@ internal sealed partial class Parser
         }
     }
 
-    // From "=>", with the parameters read before it.
-    private FunctionExpression ParseArrowFunction(List<Expression> items, Expression? rest, bool isAsync, Token start)
+    // From "=>", with the parameters read before it, `awaited` telling where they have an await.
+    private FunctionExpression ParseArrowFunction(
+        List<Expression> items,
+        Expression? rest,
+        bool isAsync,
+        Token start,
+        int? awaited = null
+    )
     {
+        if (awaited is { } at && _function.InAsync)
+            throw Error(AwaitInParameters, at);
+        if (awaited is not null && isAsync)
+            throw Error("'await' is not a valid identifier name in an async function", awaited.Value);
         Enter();
         var function = new FunctionNode(null, FunctionKind.Arrow, isAsync);
         List<Label>? labelChain = _labelChain;
@@ -222,10 +236,10 @@ internal sealed partial class Parser
     }
 
     // async(a, b) => …, read as a call's arguments first.
-    private FunctionExpression ParseArrowFromArguments(List<Expression> arguments, Token start)
+    private FunctionExpression ParseArrowFromArguments(List<Expression> arguments, Token start, int? awaited)
     {
         Expression? rest = null;
-        if (arguments.Count > 0 && arguments[^1] is SpreadElement spread)
+        if (arguments.Count > 0 && arguments[^1] is SpreadElement spread && !_spreadWithComma.Contains(spread))
         {
             rest = spread.Argument;
             arguments.RemoveAt(arguments.Count - 1);
@@ -235,7 +249,7 @@ internal sealed partial class Parser
             if (argument is SpreadElement)
                 throw Error("Rest parameter must be last formal parameter", argument);
         }
-        return ParseArrowFunction(arguments, rest, isAsync: true, start);
+        return ParseArrowFunction(arguments, rest, isAsync: true, start, awaited);
     }
 
     private ClassDeclaration ParseClassDeclaration()
@@ -270,6 +284,8 @@ internal sealed partial class Parser
         {
             Enter();
             superClass = ParseLeftHandSide();
+            if (IsBareArrow(superClass))
+                throw Error("Unexpected token '=>'", superClass);
             Leave();
         }
         var node = new ClassNode(name, superClass, scope) { InnerBinding = inner };
@@ -296,6 +312,8 @@ internal sealed partial class Parser
             isStatic = true;
             Next();
         }
+        if (isStatic && _token.Kind == TokenKind.LeftBrace)
+            throw Error("Class static blocks are not supported", start.Start);
         // The function's text has its modifiers but not `static`.
         Token functionStart = _token;
         bool isAsync = false;

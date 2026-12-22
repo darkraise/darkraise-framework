@@ -97,6 +97,15 @@ internal sealed class Lexer
         return (line, offset - lineStart + 1);
     }
 
+    // A first line that starts with #! is a comment (ES2023 §12.5).
+    public void SkipHashbang()
+    {
+        if (!_source.StartsWith("#!", StringComparison.Ordinal))
+            return;
+        while (_position < _source.Length && !IsLineTerminator(_source[_position]))
+            _position++;
+    }
+
     public Token Next()
     {
         _cancellationToken.ThrowIfCancellationRequested();
@@ -342,7 +351,7 @@ internal sealed class Lexer
                 _ => (TokenKind.Pipe, 1),
             },
             '^' => n1 == '=' ? (TokenKind.CaretAssign, 2) : (TokenKind.Caret, 1),
-            '#' => throw Error("Private names are not supported", _position),
+            '#' when IsIdentifierStart(n1) => throw Error("Private names are not supported", _position),
             _ => throw Error("Invalid or unexpected token", _position),
         };
         token.Kind = kind;
@@ -398,11 +407,7 @@ internal sealed class Lexer
         token.Kind = TokenKind.Identifier;
         if (KeywordLookup.TryGetValue(name, out TokenKind keyword))
         {
-            // An escaped keyword is no keyword, and no identifier either: V8 says "Keyword must not contain escaped
-            // characters" wherever it is used.
-            if (escaped)
-                throw Error("Keyword must not contain escaped characters", start);
-            token.Kind = keyword;
+            token.Kind = escaped ? TokenKind.EscapedKeyword : keyword;
         }
         token.Value = Intern(name);
     }

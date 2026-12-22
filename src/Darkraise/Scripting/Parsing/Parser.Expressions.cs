@@ -20,8 +20,8 @@ internal sealed partial class Parser
     {
         Enter();
         Token start = _token;
-        int outerShorthand = _shorthandAssign;
-        _shorthandAssign = -1;
+        CoverError? outerCover = _coverError;
+        _coverError = null;
         Expression left = ParseConditional();
         if (!IsBareArrow(left) && IsAssignmentOperator(_token.Kind))
         {
@@ -32,7 +32,7 @@ internal sealed partial class Parser
             if (operatorKind == TokenKind.Assign)
             {
                 target = ToAssignmentTarget(left, inPattern: false, forLoop: false);
-                _shorthandAssign = -1;
+                _coverError = null;
             }
             else
             {
@@ -45,17 +45,18 @@ internal sealed partial class Parser
             Expression value = ParseAssignment();
             left = Finish(new AssignmentExpression(CompoundOperator(operatorKind), target, value), start);
         }
-        if (_shorthandAssign >= 0)
-        {
-            if (!cover)
-                throw Error("Invalid shorthand property initializer", _shorthandAssign);
-            if (outerShorthand >= 0)
-                _shorthandAssign = outerShorthand;
-        }
-        else
-            _shorthandAssign = outerShorthand;
+        if (!cover)
+            RefuseCover();
+        _coverError = outerCover ?? _coverError;
         Leave();
         return left;
+    }
+
+    // What was read is an expression after all.
+    private void RefuseCover()
+    {
+        if (_coverError is { } error)
+            throw Error(error.Message, error.Offset);
     }
 
     private static bool IsAssignmentOperator(TokenKind kind) =>
@@ -133,10 +134,12 @@ internal sealed partial class Parser
                     "Unary operator used immediately before exponentiation expression. Parenthesis must be used to disambiguate operator precedence",
                     _token.Start
                 );
+            int operatorStart = _token.Start;
             Next();
             Enter();
             Expression right = ParseBinary(kind == TokenKind.StarStar ? precedence - 1 : precedence);
             Leave();
+            CheckOperand(right, operatorStart);
             left = Finish(MakeBinary(kind, left, right), start);
         }
         return left;
@@ -207,9 +210,7 @@ internal sealed partial class Parser
         if (op is not null)
         {
             Next();
-            Enter();
-            Expression argument = ParseUnary();
-            Leave();
+            Expression argument = ParseOperand(start);
             if (op == UnaryOperator.Delete && _function.Strict && argument is Identifier)
                 throw Error("Delete of an unqualified identifier in strict mode.", argument);
             return Finish(new UnaryExpression(op.Value, argument), start);
@@ -218,18 +219,15 @@ internal sealed partial class Parser
         {
             bool increment = _token.Kind == TokenKind.PlusPlus;
             Next();
-            Enter();
-            Expression argument = ParseUnary();
-            Leave();
+            Expression argument = ParseOperand(start);
             CheckUpdateTarget(argument, "Invalid left-hand side expression in prefix operation");
             return Finish(new UpdateExpression(increment, prefix: true, argument), start);
         }
         if (_function.InAsync && IsContextual("await"))
         {
+            _function.Await ??= start.Start;
             Next();
-            Enter();
-            Expression argument = ParseUnary();
-            Leave();
+            Expression argument = ParseOperand(start);
             return Finish(new AwaitExpression(argument), start);
         }
 
@@ -242,6 +240,25 @@ internal sealed partial class Parser
             return Finish(new UpdateExpression(increment, prefix: false, expression), start);
         }
         return expression;
+    }
+
+    private const string MalformedArrow = "Malformed arrow function parameter list";
+
+    // An arrow function is an assignment expression, so no operator's operand unless in parentheses.
+    private void CheckOperand(Expression operand, int operatorStart)
+    {
+        if (IsBareArrow(operand))
+            throw Error(MalformedArrow, operatorStart);
+    }
+
+    // What a unary operator applies to.
+    private Expression ParseOperand(in Token start)
+    {
+        Enter();
+        Expression argument = ParseUnary();
+        Leave();
+        CheckOperand(argument, start.Start);
+        return argument;
     }
 
     private void CheckUpdateTarget(Expression target, string message)
@@ -330,19 +347,23 @@ internal sealed partial class Parser
                 case TokenKind.LeftParen when allowCalls:
                 {
                     bool asyncArrow = asyncCall && !_token.NewlineBefore;
-                    int outerShorthand = _shorthandAssign;
-                    _shorthandAssign = -1;
+                    CoverError? outerCover = _coverError;
+                    int? outerAwait = _function.Await;
+                    _coverError = null;
+                    _function.Await = null;
                     List<Expression> arguments = ParseArguments(cover: asyncArrow);
                     if (asyncArrow && _token.Kind == TokenKind.Arrow)
                     {
                         if (_token.NewlineBefore)
                             throw Unexpected(_token);
-                        _shorthandAssign = outerShorthand;
-                        return ParseArrowFromArguments(arguments, start);
+                        _coverError = outerCover;
+                        int? awaited = _function.Await;
+                        _function.Await = outerAwait;
+                        return ParseArrowFromArguments(arguments, start, awaited);
                     }
-                    if (_shorthandAssign >= 0)
-                        throw Error("Invalid shorthand property initializer", _shorthandAssign);
-                    _shorthandAssign = outerShorthand;
+                    RefuseCover();
+                    _coverError = outerCover;
+                    _function.Await = outerAwait ?? _function.Await;
                     expression = Finish(new CallExpression(expression, arguments, optional: false), start);
                     break;
                 }
@@ -379,6 +400,8 @@ internal sealed partial class Parser
                 Next();
                 Expression argument = ParseAssignment(cover);
                 arguments.Add(Finish(new SpreadElement(argument), spreadStart));
+                if (cover && _token.Kind == TokenKind.Comma)
+                    _spreadWithComma.Add(arguments[^1]);
             }
             else
                 arguments.Add(ParseAssignment(cover));
@@ -424,26 +447,26 @@ internal sealed partial class Parser
         Expression callee = _token.Kind switch
         {
             TokenKind.New => ParseNew(),
-            TokenKind.Super => ParseSuper(),
+            TokenKind.Super => ParseSuper(allowCall: false),
             TokenKind.Import => throw Error("Cannot use new with import", _token.Start),
             _ => ParsePrimary(),
         };
         if (IsBareArrow(callee))
-            throw Error("Unexpected token '=>'", callee);
+            throw Error(MalformedArrow, start.Start);
         callee = ParseCallTail(callee, calleeStart, allowCalls: false);
         Leave();
         List<Expression> arguments = _token.Kind == TokenKind.LeftParen ? ParseArguments(cover: false) : [];
         return Finish(new NewExpression(callee, arguments), start);
     }
 
-    private SuperExpression ParseSuper()
+    private SuperExpression ParseSuper(bool allowCall = true)
     {
         Token start = _token;
         Next();
         switch (_token.Kind)
         {
             case TokenKind.Dot or TokenKind.LeftBracket when _function.AllowSuperProperty:
-            case TokenKind.LeftParen when _function.AllowSuperCall:
+            case TokenKind.LeftParen when allowCall && _function.AllowSuperCall:
                 return Finish(new SuperExpression(), start);
             default:
                 throw Error("'super' keyword unexpected here", start.Start);
@@ -550,8 +573,12 @@ internal sealed partial class Parser
         string name = _token.Value!;
         if (_function.Strict && IsStrictReserved(name))
             throw Error("Unexpected strict mode reserved word", _token.Start);
-        if (_function.InAsync && name == "await")
-            throw Error("Unexpected reserved word", _token.Start);
+        if (name == "await")
+        {
+            if (_function.InAsync)
+                throw Error("Unexpected reserved word", _token.Start);
+            _function.Await ??= _token.Start;
+        }
         Next();
         return Finish(new Identifier(name), start);
     }
@@ -590,8 +617,10 @@ internal sealed partial class Parser
         Next();
         bool allowIn = _allowIn;
         _allowIn = true;
-        int outerShorthand = _shorthandAssign;
-        _shorthandAssign = -1;
+        CoverError? outerCover = _coverError;
+        int? outerAwait = _function.Await;
+        _coverError = null;
+        _function.Await = null;
         List<Expression> items = [];
         Expression? rest = null;
         int trailingComma = -1;
@@ -603,6 +632,8 @@ internal sealed partial class Parser
                 rest = ParseBindingTarget(lexical: false);
                 if (_token.Kind == TokenKind.Assign)
                     throw Error("Rest parameter may not have a default initializer", _token.Start);
+                if (_token.Kind == TokenKind.Comma)
+                    throw Error("Rest parameter must be last formal parameter", _token.Start);
                 if (_token.Kind != TokenKind.RightParen)
                     throw Unexpected(_token);
                 break;
@@ -622,16 +653,18 @@ internal sealed partial class Parser
 
         if (_token.Kind == TokenKind.Arrow && !_token.NewlineBefore)
         {
-            _shorthandAssign = outerShorthand;
-            return ParseArrowFunction(items, rest, isAsync: false, start);
+            _coverError = outerCover;
+            int? awaited = _function.Await;
+            _function.Await = outerAwait;
+            return ParseArrowFunction(items, rest, isAsync: false, start, awaited);
         }
         if (items.Count == 0 || rest is not null)
             throw Unexpected(rest is null ? close : _token);
         if (trailingComma >= 0)
             throw Unexpected(close);
-        if (_shorthandAssign >= 0)
-            throw Error("Invalid shorthand property initializer", _shorthandAssign);
-        _shorthandAssign = outerShorthand;
+        RefuseCover();
+        _coverError = outerCover;
+        _function.Await = outerAwait ?? _function.Await;
         Expression expression = items.Count == 1 ? items[0] : FinishSequence(items);
         _parenthesized.Add(expression);
         return expression;
@@ -696,19 +729,41 @@ internal sealed partial class Parser
         bool allowIn = _allowIn;
         _allowIn = true;
         List<Node> properties = [];
+        bool prototype = false;
         while (_token.Kind != TokenKind.RightBrace)
         {
-            properties.Add(ParseObjectMember());
+            Node member = ParseObjectMember();
+            properties.Add(member);
+            if (SetsPrototype(member))
+            {
+                if (prototype)
+                    _coverError ??= new CoverError(member.Start, "Duplicate __proto__ fields are not allowed in object literals");
+                prototype = true;
+            }
             if (_token.Kind == TokenKind.RightBrace)
                 break;
             if (_token.Kind != TokenKind.Comma)
                 throw Unexpected(_token);
             Next();
+            if (member is SpreadElement)
+                _spreadWithComma.Add(member);
         }
         Next();
         _allowIn = allowIn;
         return Finish(new ObjectExpression(properties), start);
     }
+
+    // `__proto__: value`, the one form that sets the prototype and may stand only once.
+    private static bool SetsPrototype(Node member) =>
+        member
+            is Property
+            {
+                Kind: PropertyKind.Init,
+                Computed: false,
+                Shorthand: false,
+                Method: false,
+                Key: StringLiteral { Value: "__proto__" }
+            };
 
     private Node ParseObjectMember()
     {
@@ -764,7 +819,7 @@ internal sealed partial class Parser
 
         // Shorthand: {a} or, as a pattern only, {a = 1}.
         if (computed || keyToken.Kind != TokenKind.Identifier)
-            throw Unexpected(_token);
+            throw Unexpected(keyToken.Kind == TokenKind.EscapedKeyword ? keyToken : _token);
         if (_function.Strict && IsStrictReserved(keyToken.Value!))
             throw Error("Unexpected strict mode reserved word", keyToken.Start);
         if (_function.InAsync && keyToken.Value == "await")
@@ -773,8 +828,7 @@ internal sealed partial class Parser
         FinishLike(reference, key);
         if (_token.Kind == TokenKind.Assign)
         {
-            if (_shorthandAssign < 0)
-                _shorthandAssign = _token.Start;
+            _coverError ??= new CoverError(_token.Start, "Invalid shorthand property initializer");
             Next();
             Expression defaultValue = ParseAssignment();
             Expression pattern = FinishLike(new AssignmentPattern(reference, defaultValue), reference);

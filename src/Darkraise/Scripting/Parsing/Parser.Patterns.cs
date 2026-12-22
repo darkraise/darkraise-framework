@@ -94,7 +94,7 @@ internal sealed partial class Parser
             else
             {
                 if (computed || keyToken.Kind != TokenKind.Identifier)
-                    throw Unexpected(_token);
+                    throw Unexpected(keyToken.Kind == TokenKind.EscapedKeyword ? keyToken : _token);
                 var identifier = new Identifier(keyToken.Value!);
                 FinishLike(identifier, key);
                 CheckBindingIdentifier(identifier, lexical, _function.InAsync);
@@ -185,7 +185,7 @@ internal sealed partial class Parser
                     Node member = obj.Properties[i];
                     if (member is SpreadElement spread)
                     {
-                        if (i != obj.Properties.Count - 1)
+                        if (i != obj.Properties.Count - 1 || _spreadWithComma.Contains(spread))
                             throw Error("Rest element must be last element", spread);
                         if (spread.Argument is not (Identifier or MemberExpression))
                             throw Error(
