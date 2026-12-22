@@ -60,7 +60,14 @@ public sealed class StyleEngine : IDisposable
     private readonly Dictionary<HtmlElement, (string Text, StyleSheet Sheet)> _styleElementSheets = new(
         ReferenceEqualityComparer.Instance
     );
+
+    // The parsed style attributes and presentational hints by their text, dropped together past either cap: a script
+    // can write a new text for every restyle.
+    private const int MaxAttributeBlocks = 4096;
+    private const long MaxAttributeBytes = 16 * 1024 * 1024;
+
     private readonly Dictionary<string, DeclarationBlock> _attributeBlocks = new(StringComparer.Ordinal);
+    private long _attributeBytes;
 
     // The issues each cached style attribute's declarations raise, and the elements whose style attribute has been
     // counted: an issue counts once per element carrying it, however often a restyle reads the cached block.
@@ -651,11 +658,6 @@ public sealed class StyleEngine : IDisposable
     {
         if (_attributeBlocks.TryGetValue(key, out DeclarationBlock? block))
             return block;
-        if (_attributeBlocks.Count >= 4096)
-        {
-            _attributeBlocks.Clear();
-            _attributeIssues.Clear();
-        }
         List<(CssIssueKind, string)>? issues = key.StartsWith('s') ? [] : null;
         block = DeclarationReader.Read(
             parse(),
@@ -663,17 +665,56 @@ public sealed class StyleEngine : IDisposable
             issues is null ? null : (kind, subject, _) => issues.Add((kind, subject)),
             _ => location
         );
+        long bytes = CssMemory.Entry + CssMemory.Of(key) + CssMemory.Of(block);
+        if (issues is not null)
+            bytes += issues.Sum(issue => CssMemory.Entry + CssMemory.Of(issue.Item2));
+        if (_attributeBlocks.Count >= MaxAttributeBlocks || _attributeBytes + bytes > MaxAttributeBytes)
+            ClearAttributeBlocks();
         if (issues is { Count: > 0 })
             _attributeIssues[key] = issues;
         _attributeBlocks[key] = block;
+        _attributeBytes += bytes;
         return block;
+    }
+
+    private void ClearAttributeBlocks()
+    {
+        _attributeBlocks.Clear();
+        _attributeIssues.Clear();
+        _attributeBytes = 0;
+    }
+
+    // The memory of what the document's style attributes and elements make the engine keep, or some size past the cap
+    // once it is passed: a page's scripts are held to it with their own. The sheets' rules are not in it.
+    internal long HeldBytes(long cap)
+    {
+        long bytes = _attributeBytes;
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        void Count(ComputedStyle style)
+        {
+            if (!seen.Add(style))
+                return;
+            bytes += style.Bytes;
+            foreach (IReadOnlyList<CssComponentValue> value in style.LargeCustomValues)
+                if (seen.Add(value))
+                    bytes += CssMemory.Of(value);
+        }
+        foreach (ElementStyle style in _styles.Values)
+        {
+            Count(style.Style);
+            if (style.Pseudo is { } pseudo)
+                foreach (ComputedStyle part in pseudo.Values)
+                    Count(part);
+            if (bytes > cap)
+                break;
+        }
+        return bytes;
     }
 
     private void RebuildRules()
     {
         _issues.Clear();
-        _attributeBlocks.Clear();
-        _attributeIssues.Clear();
+        ClearAttributeBlocks();
         _countedStyles.Clear();
         var sheets = new List<CssSheetInput> { new(UserAgentSheet.Value, CssOrigin.UserAgent, MediaQueryList.All, null, 0, 0) };
         var seen = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);

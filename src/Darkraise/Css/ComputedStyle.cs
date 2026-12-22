@@ -38,6 +38,13 @@ public sealed class ComputedStyle
 
     internal IReadOnlyDictionary<string, CustomValue> CustomProperties { get; }
 
+    // The table of custom properties this style made rather than took from its parent, as VarResolver measures it.
+    internal long CustomBytes { get; init; }
+
+    internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeCustomValues { get; init; } = [];
+
+    internal long Bytes => CssMemory.Object + (8L * _values.Length) + CustomBytes;
+
     internal double FontSize { get; }
 
     // The size keyword the font size derives from through em, % and larger/smaller (-1: none) and the factor applied

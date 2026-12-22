@@ -8,7 +8,8 @@ namespace Darkraise.Web.Bindings;
 
 // The DOM a page's scripts see (D11): an interface object and a prototype for each kind of node, a wrapper made the
 // first time a script reaches a node and kept on it (HtmlNode.RuntimeData), the window's members on the global object,
-// and the document's mutation count, against which the live collections rebuild. One per loaded document.
+// and when the document's nodes, elements, names and classes last changed, against which the live collections rebuild.
+// One per loaded document.
 internal sealed partial class DomBindings
 {
     // WebIDL: attributes are enumerable and configurable accessors, operations writable, enumerable and configurable.
@@ -116,6 +117,7 @@ internal sealed partial class DomBindings
         AddServices();
         AddHandlers();
         AddEvents();
+        RememberNames(document);
     }
 
     public ScriptEngine Engine { get; }
@@ -127,9 +129,6 @@ internal sealed partial class DomBindings
     public IScriptPage Page { get; }
 
     public JsValue DocumentValue { get; }
-
-    // Changes with every mutation of the document's nodes, attached or not.
-    public long Version => _mutations.Version;
 
     public JsObject EventTargetPrototype { get; }
 
@@ -166,7 +165,9 @@ internal sealed partial class DomBindings
             return JsValue.Null;
         if (WrapperOf(node) is { } existing)
             return existing.AsValue();
-        var wrapper = new DomNode(PrototypeOf(node), node, this);
+        DomNode wrapper = node is HtmlElement { LocalName: "form" or "select" }
+            ? new DomControlList(PrototypeOf(node), node, this)
+            : new DomNode(PrototypeOf(node), node, this);
         node.RuntimeData = wrapper;
         return wrapper.AsValue();
     }
@@ -187,12 +188,15 @@ internal sealed partial class DomBindings
             _ => NodePrototype,
         };
 
-    // What the heap walk reaches besides the global object: the window's listeners and timers. The document's nodes are
-    // reached through its wrapper.
+    // What the heap walk reaches besides the global object: the window's listeners and timers, the indexes kept of the
+    // document, and what the style engine keeps of what scripts write. The document's nodes are reached through its
+    // wrapper.
     private void Trace(HeapTracer tracer)
     {
         tracer.Visit(DocumentValue);
         TraceWindow(tracer);
+        TraceLookups(tracer);
+        tracer.Add(Page.Styles.HeldBytes(Realm.Limits.MaxLiveBytes));
     }
 
     // A node's whole tree, each node once per walk: its size and its wrapper, whichever node a script holds.
@@ -400,51 +404,71 @@ internal sealed partial class DomBindings
     internal JsException Error(string name, string method, string type, string message) =>
         Realm.DomException(name, $"Failed to execute '{method}' on '{type}': {message}");
 
-    // Counts the document's mutations for the live collections, and passes each on, then counts the steps of what the
-    // style engine did, by walking as it does: up to the root, and through a child put in or taken out. The page learns
-    // which element's markup changed.
+    // Notes when the document's mutations changed what the live collections hold, keeps the ids' index, and passes each
+    // mutation on, then counts the steps of what the style engine did, by walking as it does: up to the root, and through
+    // a child put in or taken out. The page learns which element's markup changed.
     private sealed class Mutations(DomBindings dom, IHtmlMutationObserver? next) : IHtmlMutationObserver
     {
-        public long Version;
-
         public void ChildInserted(HtmlNode parent, HtmlNode child)
         {
-            Version++;
+            Dictionary<string, IdEntry>? ids = dom.TakeIds();
+            dom.TreeChanged(child);
             next?.ChildInserted(parent, child);
             Changed(parent, null);
-            RootOf(parent);
-            // Markup a script wrote brings images, which load from now on.
+            bool attached = RootOf(parent) is HtmlDocument;
             foreach (HtmlNode node in Walk(child).Prepend(child))
-                if (node is HtmlElement { LocalName: "img" or "input" } image)
-                    dom.Page.Images.Ask(image, again: false);
+            {
+                if (node is not HtmlElement element)
+                    continue;
+                // Markup a script wrote brings images, which load from now on.
+                if (element.LocalName is "img" or "input")
+                    dom.Page.Images.Ask(element, again: false);
+                if (attached && ids is not null)
+                    AddId(ids, element, element.GetAttributeValue("id"));
+                dom.RememberName(element);
+                if (element.GetAttributeValue("style") is { } style)
+                    ChargeStyle(style);
+            }
+            dom.GiveIds(ids);
         }
 
         public void ChildRemoved(HtmlNode parent, HtmlNode child)
         {
-            Version++;
+            Dictionary<string, IdEntry>? ids = dom.TakeIds();
+            dom.TreeChanged(child);
             next?.ChildRemoved(parent, child);
             dom.Page.ElementRemoved(parent);
             Changed(parent, null);
-            RootOf(parent);
-            if (child.FirstChild is not null)
-                _ = Walk(child).Count();
+            if (RootOf(parent) is not HtmlDocument)
+                ids = null;
+            foreach (HtmlNode node in Walk(child).Prepend(child))
+                if (ids is not null && node is HtmlElement element)
+                    RemoveId(ids, element.GetAttributeValue("id"));
+            dom.GiveIds(ids);
         }
 
         public void AttributeChanged(HtmlElement element, string name, string? oldValue)
         {
-            Version++;
+            Dictionary<string, IdEntry>? ids = dom.TakeIds();
+            string? value = element.GetAttributeValue(name);
+            dom.AttributeChanged(element, name, oldValue, value);
             next?.AttributeChanged(element, name, oldValue);
             Changed(element, name);
             if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
                 dom.HandlerAttributeChanged(element, name);
             if (element.LocalName == "details" && name.Equals("open", StringComparison.OrdinalIgnoreCase))
                 dom.DetailsChanged(element, oldValue is not null);
-            RootOf(element);
+            bool attached = RootOf(element) is HtmlDocument;
+            if (attached && ids is not null && name.Equals("id", StringComparison.OrdinalIgnoreCase))
+            {
+                RemoveId(ids, oldValue);
+                AddId(ids, element, value);
+            }
+            dom.GiveIds(ids);
         }
 
         public void CharacterDataChanged(HtmlNode node)
         {
-            Version++;
             next?.CharacterDataChanged(node);
             Changed(node.ParentNode, null);
             RootOf(node);
@@ -459,7 +483,7 @@ internal sealed partial class DomBindings
 }
 
 /// <summary>A node as a script sees it: its own properties on top of its interface's prototype.</summary>
-internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsObject(prototype)
+internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsObject(prototype)
 {
     public HtmlNode Node { get; } = node;
 
@@ -470,10 +494,10 @@ internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom
 
     public DomList? Children { get; set; }
 
-    public EventListeners? Listeners { get; set; }
+    // The other live lists of the element, by the name of the member that gives them.
+    public Dictionary<string, DomList>? Lists { get; private set; }
 
-    // A select's options or a form's controls.
-    public DomList? Options { get; set; }
+    public EventListeners? Listeners { get; set; }
 
     public DomTokens? ClassList { get; set; }
 
@@ -484,6 +508,12 @@ internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom
     // The state of the form field this element is, once a script asked for it.
     public FormFieldState? Field { get; set; }
 
+    // Whether an option is chosen that a script chose or made chosen outside a select, instead of its attribute.
+    public bool? IsChosen { get; set; }
+
+    // An output's default value once its value was set apart from it.
+    public string? DefaultValue { get; set; }
+
     // What a dialog was closed with.
     public string ReturnValue { get; set; } = "";
 
@@ -493,18 +523,33 @@ internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom
     // A details element's toggle event while it waits.
     public DomEvent? Toggle { get; set; }
 
+    public DomList List(string name, Func<DomNode, DomList> make)
+    {
+        if (Lists?.TryGetValue(name, out DomList? known) == true)
+            return known;
+        Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(name.Length));
+        return (Lists ??= new Dictionary<string, DomList>(StringComparer.Ordinal))[name] = make(this);
+    }
+
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
         tracer.Visit(ChildNodes);
         tracer.Visit(Children);
-        tracer.Visit(Options);
+        if (Lists is not null)
+            foreach ((string name, DomList list) in Lists)
+            {
+                tracer.Add(Heap.ObjectBytes);
+                tracer.VisitReference(name);
+                tracer.Visit(list);
+            }
         tracer.Visit(ClassList);
         tracer.Visit(Dataset);
         tracer.Visit(Style);
         if (Field is { IsStale: false } field)
             tracer.VisitReference(field.Value);
         tracer.VisitReference(ReturnValue);
+        tracer.VisitReference(DefaultValue);
         Listeners?.Trace(tracer);
         DomBindings.TraceTree(tracer, Node);
     }

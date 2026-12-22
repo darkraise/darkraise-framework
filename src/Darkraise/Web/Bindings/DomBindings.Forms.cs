@@ -55,7 +55,18 @@ internal sealed partial class DomBindings
         AddAnchor(ElementType("HTMLAnchorElement", "a"));
         AddImage(ElementType("HTMLImageElement", "img"));
         JsObject template = ElementType("HTMLTemplateElement", "template");
-        Getter(template, "content", static (realm, self, _) => Of(realm).Wrap(ElementThis(self).TemplateContent));
+        Getter(
+            template,
+            "content",
+            static (realm, self, _) =>
+            {
+                DomBindings dom = Of(realm);
+                HtmlDocumentFragment? content = ElementThis(self).TemplateContent;
+                if (content is not null && content.RuntimeData is null)
+                    dom.RememberNames(content);
+                return dom.Wrap(content);
+            }
+        );
         ReflectBoolean(ElementType("HTMLDetailsElement", "details"), "open");
         AddDialog(ElementType("HTMLDialogElement", "dialog"));
         JsObject progress = ElementType("HTMLProgressElement", "progress");
@@ -78,6 +89,92 @@ internal sealed partial class DomBindings
         Number(meter, "low", static e => Gauge.Meter(e).Low);
         Number(meter, "high", static e => Gauge.Meter(e).High);
         Number(meter, "optimum", static e => Gauge.Meter(e).Optimum);
+        AddOutput(ElementType("HTMLOutputElement", "output"));
+        JsObject list = ElementType("HTMLOListElement", "ol");
+        ReflectNumber(list, "start", "start", static _ => 1);
+        ReflectBoolean(list, "reversed");
+        Reflect(list, "type");
+        JsObject item = ElementType("HTMLLIElement", "li");
+        ReflectNumber(item, "value", "value", static _ => 0);
+        AddTableTypes();
+        foreach (JsObject labelled in new[] { button, progress, meter })
+            AddLabels(labelled);
+        Getter(label, "control", static (realm, self, _) => Of(realm).Wrap(ControlOf(ElementThis(self))));
+        Getter(
+            label,
+            "form",
+            static (realm, self, _) =>
+                Of(realm).Wrap(ControlOf(ElementThis(self)) is { } control && IsListed(control) ? FormOf(control) : null)
+        );
+    }
+
+    // The labels of a control, live; null for a hidden input, which takes none.
+    private void AddLabels(JsObject p) =>
+        Getter(
+            p,
+            "labels",
+            static (realm, self, _) =>
+                IsLabelable(ElementThis(self))
+                    ? ElementWrapper(self)
+                        .List(
+                            "labels",
+                            static node =>
+                                DomList.Live(
+                                    node.Dom.NodeListPrototype,
+                                    node.Dom,
+                                    node.Node,
+                                    control => node.Dom.LabelsOf((HtmlElement)control),
+                                    () => node.Dom.NameVersion
+                                )
+                        )
+                        .AsValue()
+                    : JsValue.Null
+        );
+
+    // An output's value is its text; the default value a reset gives back is the text until the value is set.
+    private void AddOutput(JsObject p)
+    {
+        Reflect(p, "name");
+        Reflect(p, "htmlFor", "for");
+        AddLabels(p);
+        Getter(p, "form", static (realm, self, _) => Of(realm).Wrap(FormOf(ElementThis(self))));
+        Getter(p, "type", static (_, _, _) => "output");
+        Getter(
+            p,
+            "value",
+            static (_, self, _) => TextContent(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                DomNode node = ElementWrapper(self);
+                string text = Text(realm, Argument(arguments, 0));
+                node.DefaultValue ??= TextContent(node.Node).ToString();
+                Of(realm).SetContent(node.Node, text);
+                return JsValue.Undefined;
+            }
+        );
+        Getter(
+            p,
+            "defaultValue",
+            static (_, self, _) => ElementWrapper(self).DefaultValue is { } value ? value : TextContent(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                DomNode node = ElementWrapper(self);
+                string text = Text(realm, Argument(arguments, 0));
+                if (node.DefaultValue is null)
+                    Of(realm).SetContent(node.Node, text);
+                else
+                    node.DefaultValue = text;
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    internal void ResetOutput(HtmlElement output)
+    {
+        if (WrapperOf(output) is not { DefaultValue: { } text } node)
+            return;
+        node.DefaultValue = null;
+        SetContent(output, text);
     }
 
     // A number an attribute holds; accept gives what a set writes, null for nothing.
@@ -103,15 +200,10 @@ internal sealed partial class DomBindings
     // A form control's form: the one its form attribute names, else the one around it.
     internal static HtmlElement? FormOf(HtmlElement element)
     {
-        if (
-            element.LocalName
-            is not ("button" or "fieldset" or "input" or "object" or "output" or "select" or "textarea" or "img" or "option")
-        )
+        if (!IsListed(element) && element.LocalName is not ("img" or "option"))
             return null;
         if (element.GetAttributeValue("form") is { } id && RootOf(element) is HtmlDocument document)
-            return Elements(document).FirstOrDefault(e => e.GetAttributeValue("id") == id) is { LocalName: "form" } named
-                ? named
-                : null;
+            return ById(document, id) is { LocalName: "form" } named ? named : null;
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
         {
             Heap.Step();
@@ -120,6 +212,10 @@ internal sealed partial class DomBindings
         }
         return null;
     }
+
+    // HTML's listed elements: those a form counts among its own.
+    private static bool IsListed(HtmlElement element) =>
+        element.LocalName is "button" or "fieldset" or "input" or "object" or "output" or "select" or "textarea";
 
     // What every form control has.
     private void AddFormMember(JsObject p)
@@ -191,9 +287,42 @@ internal sealed partial class DomBindings
         return node.Field;
     }
 
+    // A copy of an input or a text area holds what a script or the user put there, as the copied one does (HTML's cloning
+    // steps); the two trees are walked side by side.
+    private void CopyFields(HtmlNode source, HtmlNode copy)
+    {
+        var pending = new Stack<(HtmlNode Source, HtmlNode Copy)>();
+        pending.Push((source, copy));
+        while (pending.TryPop(out (HtmlNode Source, HtmlNode Copy) pair))
+        {
+            Heap.Step();
+            if (
+                pair.Source is HtmlElement { LocalName: "input" or "textarea" } element
+                && Page.FieldOf(element) is { } field
+                && (field.IsDirty || field.IsCheckedDirty)
+                && FieldOf(Wrap(pair.Copy)) is { } copied
+            )
+                copied.CopyFrom(field);
+            for (
+                (HtmlNode? from, HtmlNode? to) = (pair.Source.FirstChild, pair.Copy.FirstChild);
+                from is not null && to is not null;
+                (from, to) = (from.NextSibling, to.NextSibling)
+            )
+                pending.Push((from, to));
+            if (
+                pair is
+                (HtmlElement { CreatedTemplateContent: { } content }, HtmlElement { CreatedTemplateContent: { } copiedContent })
+            )
+                pending.Push((content, copiedContent));
+        }
+    }
+
     private void AddInput(JsObject p)
     {
         AddFormMember(p);
+        AddLabels(p);
+        PositiveNumber(p, "size", 20);
+        ReflectBoolean(p, "multiple");
         AddTextField(p);
         FieldType(p, static (_, e) => InputType(e));
         Getter(p, "value", static (realm, self, _) => Of(realm).InputValue(self), SetInputValue);
@@ -220,38 +349,35 @@ internal sealed partial class DomBindings
             p,
             "valueAsNumber",
             static (realm, self, _) =>
-                InputType(ElementThis(self)) is "number" or "range" && FloatOf(Of(realm).InputValue(self)) is { } number
-                    ? number
-                    : double.NaN,
+            {
+                string type = InputType(ElementThis(self));
+                double? number =
+                    type is "number" or "range" ? FormFieldState.ParseNumber(Of(realm).InputValue(self))
+                    : DateFieldValue.Is(type) ? DateFieldValue.Parse(type, Of(realm).InputValue(self))
+                    : null;
+                return number ?? double.NaN;
+            },
             static (realm, self, arguments) =>
             {
-                HtmlElement element = ElementThis(self);
+                string type = InputType(ElementThis(self));
                 double number = Operations.ToNumber(realm, Argument(arguments, 0));
-                if (InputType(element) is not ("number" or "range"))
+                if (double.IsInfinity(number))
+                    throw JsException.Type(
+                        "Failed to set the 'valueAsNumber' property on 'HTMLInputElement': The value provided is infinite."
+                    );
+                if (type is not ("number" or "range") && !DateFieldValue.Is(type))
                     throw realm.DomException(
                         "InvalidStateError",
                         "Failed to set the 'valueAsNumber' property on 'HTMLInputElement': This input element does not support Number values."
                     );
-                string text = double.IsNaN(number) ? "" : Operations.ToString(realm, number);
+                string text =
+                    double.IsNaN(number) ? ""
+                    : DateFieldValue.Is(type) ? DateFieldValue.Format(type, number)
+                    : Operations.ToString(realm, number);
                 return SetInputValue(realm, self, [text]);
             }
         );
     }
-
-    // HTML's rules for a valid floating-point number, which .NET's parser is wider than.
-    private static double? FloatOf(string text) =>
-        text.Length > 0
-        && (char.IsAsciiDigit(text[0]) || text[0] is '-' or '.')
-        && char.IsAsciiDigit(text[^1])
-        && double.TryParse(
-            text,
-            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
-            CultureInfo.InvariantCulture,
-            out double value
-        )
-        && double.IsFinite(value)
-            ? value
-            : null;
 
     private string InputValue(JsValue self) =>
         FieldOf(self) is { IsCheckable: false } field ? field.Value
@@ -262,22 +388,12 @@ internal sealed partial class DomBindings
     private static JsValue SetInputValue(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         HtmlElement element = ElementThis(self);
-        JsValue value = Argument(arguments, 0);
-        string text = value.IsNull ? "" : Text(realm, value);
+        string text = TextOrEmpty(realm, Argument(arguments, 0));
         DomBindings dom = Of(realm);
         if (dom.FieldOf(self) is not { IsCheckable: false } field)
         {
             SetAttribute(element, "value", text);
             return JsValue.Undefined;
-        }
-        if (field.Kind == FormFieldKind.Range)
-            text = FormFieldState.Format(field.Snap(FloatOf(text) ?? (field.Minimum + field.Maximum) / 2));
-        else
-        {
-            Heap.StepText(text.Length);
-            text = FormFieldState.StripNewlines(text);
-            if (InputType(element) == "number" && FloatOf(text) is null)
-                text = "";
         }
         dom.SetFieldText(field, text);
         return JsValue.Undefined;
@@ -285,6 +401,10 @@ internal sealed partial class DomBindings
 
     private void SetFieldText(FormFieldState field, string text)
     {
+        Heap.StepText(text.Length);
+        if (field.Kind == FormFieldKind.Color)
+            ChargeCss(text);
+        text = field.Sanitize(text);
         bool changed = field.Value != text;
         field.IsDirty = true;
         field.SetText(text);
@@ -318,6 +438,10 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomBindings dom = Of(realm);
+                HtmlElement element = ElementThis(self);
+                if (RootOf(element) is HtmlDocument)
+                    dom.Page.Focus(element, scroll: false);
+                // A focus listener may have changed the field.
                 if (dom.FieldOf(self) is { IsText: true } field)
                     dom.SetSelection(field, 0, field.Value.Length);
                 return JsValue.Undefined;
@@ -330,11 +454,26 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 DomBindings dom = Of(realm);
+                RequireSelection(realm, self, "execute 'setSelectionRange' on");
                 if (dom.FieldOf(self) is { IsText: true } field)
                     dom.SetSelection(field, Position(realm, arguments, 0), Position(realm, arguments, 1));
                 return JsValue.Undefined;
             }
         );
+    }
+
+    // The fields whose selection scripts read and set: of the inputs, those of plain text.
+    private static bool HasSelection(HtmlElement element) =>
+        element.LocalName == "textarea" || InputType(element) is "text" or "search" or "url" or "tel" or "password";
+
+    private static void RequireSelection(Realm realm, JsValue self, string what)
+    {
+        HtmlElement element = ElementThis(self);
+        if (!HasSelection(element))
+            throw realm.DomException(
+                "InvalidStateError",
+                $"Failed to {what} 'HTMLInputElement': The input element's type ('{InputType(element)}') does not support selection."
+            );
     }
 
     private static int Position(Realm realm, ReadOnlySpan<JsValue> arguments, int index) =>
@@ -356,9 +495,11 @@ internal sealed partial class DomBindings
         Getter(
             p,
             name,
-            (realm, self, _) => Of(realm).FieldOf(self) is { IsText: true } field ? read(field) : JsValue.Null,
+            (realm, self, _) =>
+                HasSelection(ElementThis(self)) && Of(realm).FieldOf(self) is { IsText: true } field ? read(field) : JsValue.Null,
             (realm, self, arguments) =>
             {
+                RequireSelection(realm, self, $"set the '{name}' property on");
                 DomBindings dom = Of(realm);
                 if (dom.FieldOf(self) is { IsText: true } field)
                 {
@@ -373,21 +514,21 @@ internal sealed partial class DomBindings
     {
         AddFormMember(p);
         AddTextField(p);
+        AddLabels(p);
         FieldType(p, static (_, _) => "textarea");
-        ReflectNumber(p, "rows", "rows", static _ => 2);
-        ReflectNumber(p, "cols", "cols", static _ => 20);
+        PositiveNumber(p, "rows", 2);
+        PositiveNumber(p, "cols", 20);
+        Getter(p, "textLength", static (realm, self, _) => Of(realm).FieldOf(self)?.Value.Length ?? 0);
         Getter(
             p,
             "value",
             static (realm, self, _) => Of(realm).FieldOf(self)?.Value ?? "",
             static (realm, self, arguments) =>
             {
-                JsValue value = Argument(arguments, 0);
-                string text = value.IsNull ? "" : Text(realm, value);
-                Heap.StepText(text.Length);
+                string text = TextOrEmpty(realm, Argument(arguments, 0));
                 DomBindings dom = Of(realm);
                 if (dom.FieldOf(self) is { } field)
-                    dom.SetFieldText(field, text.ReplaceLineEndings("\n"));
+                    dom.SetFieldText(field, text);
                 return JsValue.Undefined;
             }
         );
@@ -396,7 +537,7 @@ internal sealed partial class DomBindings
             "defaultValue",
             static (_, self, _) =>
                 TextContent(ElementThis(self)).ToString() is var text && text.StartsWith('\n') ? text[1..] : text,
-            SetTextContent
+            SetText
         );
     }
 
@@ -422,30 +563,229 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+        Getter(p, "selectedIndex", static (realm, self, _) => Of(realm).FieldOf(self)?.SelectedIndex ?? -1, SetSelectedIndex);
+        Getter(p, "options", static (realm, self, _) => Of(realm).OptionsOf(ElementWrapper(self)).AsValue());
+        Getter(
+            p,
+            "selectedOptions",
+            static (_, self, _) =>
+                ElementWrapper(self)
+                    .List(
+                        "selectedOptions",
+                        static node =>
+                            node.Dom.Collection(
+                                node.Node,
+                                select => node.Dom.SelectedOptions((HtmlElement)select),
+                                () => node.Dom.Page.FieldOf((HtmlElement)node.Node)?.ChoiceVersion ?? 0
+                            )
+                    )
+                    .AsValue()
+        );
+        AddLabels(p);
+        Getter(
+            p,
+            "length",
+            static (_, self, _) => OptionList(ElementThis(self)).Count,
+            static (realm, self, arguments) => Of(realm).SetOptionCount(ElementThis(self), arguments)
+        );
+        Method(
+            p,
+            "item",
+            1,
+            static (realm, self, arguments) =>
+                Of(realm).OptionsOf(ElementWrapper(self)).Items is var items
+                && Operations.ToUint32(Operations.ToNumber(realm, Argument(arguments, 0))) is var index
+                && index < items.Count
+                    ? Of(realm).Wrap(items[(int)index])
+                    : JsValue.Null
+        );
+        Method(
+            p,
+            "namedItem",
+            1,
+            static (realm, self, arguments) =>
+                Of(realm).OptionsOf(ElementWrapper(self)).Named(Text(realm, Argument(arguments, 0))) ?? JsValue.Null
+        );
+        AddOptionEditing(p, static self => ElementThis(self), "HTMLSelectElement");
+        AddOptionsCollection();
+    }
+
+    // Chrome makes no more options than this for an index or a length.
+    private const int MaxOptions = 100_000;
+
+    private JsObject _optionsPrototype = null!;
+
+    private void AddOptionsCollection()
+    {
+        JsObject p = _optionsPrototype = new JsObject(CollectionPrototype);
+        Interface("HTMLOptionsCollection", p, (JsObject)CollectionPrototype.Get("constructor").ObjectOrNull!, null);
+        Getter(
+            p,
+            "length",
+            static (_, self, _) => ListThis(self).Items.Count,
+            static (realm, self, arguments) => Of(realm).SetOptionCount(SelectOf(self), arguments)
+        );
         Getter(
             p,
             "selectedIndex",
-            static (realm, self, _) => Of(realm).FieldOf(self)?.SelectedIndex ?? -1,
-            static (realm, self, arguments) =>
+            static (realm, self, _) => Of(realm).Page.FieldOf(SelectOf(self))?.SelectedIndex ?? -1,
+            static (realm, self, arguments) => SetSelectedIndex(realm, Of(realm).Wrap(SelectOf(self)), arguments)
+        );
+        AddOptionEditing(p, SelectOf, "HTMLOptionsCollection");
+    }
+
+    private static HtmlElement SelectOf(JsValue options) =>
+        ListThis(options).Root is HtmlElement { LocalName: "select" } select
+            ? select
+            : throw JsException.Type("Illegal invocation");
+
+    internal DomList OptionsOf(DomNode select) =>
+        select.List(
+            "options",
+            static node =>
+                DomList.Collection(
+                    node.Dom._optionsPrototype,
+                    node.Dom,
+                    node.Node,
+                    OptionList,
+                    () => node.Dom.ElementVersion,
+                    put: (index, value) => node.Dom.PutOption((HtmlElement)node.Node, index, value)
+                )
+        );
+
+    private List<HtmlNode> SelectedOptions(HtmlElement select) =>
+        Page.FieldOf(select) is { } field ? [.. field.OptionElements.Where(field.IsSelected)] : [];
+
+    // add() and remove(), which a select and its options collection share.
+    private void AddOptionEditing(JsObject p, Func<JsValue, HtmlElement> selectOf, string type)
+    {
+        Method(
+            p,
+            "add",
+            1,
+            (realm, self, arguments) =>
             {
-                int index = Operations.ToInt32(Operations.ToNumber(realm, Argument(arguments, 0)));
+                HtmlElement select = selectOf(self);
+                RequireArguments(arguments, 1, "add", type);
+                if ((arguments[0].ObjectOrNull as DomNode)?.Node is not HtmlElement { LocalName: "option" or "optgroup" } added)
+                    throw JsException.Type(
+                        $"Failed to execute 'add' on '{type}': The provided value is not of type '(HTMLOptGroupElement or HTMLOptionElement)'."
+                    );
                 DomBindings dom = Of(realm);
-                if (dom.FieldOf(self) is { } field)
-                    dom.Choose(field, index >= 0 && index < field.OptionElements.Count ? index : -1);
+                JsValue before = Argument(arguments, 1);
+                HtmlNode? next = null;
+                if ((before.ObjectOrNull as DomNode)?.Node is HtmlElement given)
+                {
+                    next = given;
+                    if (!IsUnder(given, select))
+                        throw dom.Error(
+                            "NotFoundError",
+                            "add",
+                            type,
+                            "The node before which the new node is to be inserted is not a child of this node."
+                        );
+                }
+                else if (!before.IsNull && !before.IsUndefined)
+                {
+                    int index = Operations.ToInt32(Operations.ToNumber(realm, before));
+                    List<HtmlNode> options = OptionList(select);
+                    next = index >= 0 && index < options.Count ? options[index] : null;
+                }
+                if (!ReferenceEquals(next, added))
+                    dom.Insert(next?.ParentNode ?? select, added, next, "add", type);
                 return JsValue.Undefined;
             }
         );
-        Getter(
+        Method(
             p,
-            "options",
-            static (realm, self, _) =>
+            "remove",
+            0,
+            (realm, self, arguments) =>
             {
-                DomBindings dom = Of(realm);
-                DomNode node = ElementWrapper(self);
-                return (node.Options ??= DomList.Live(dom.CollectionPrototype, dom, ElementThis(self), OptionList)).AsValue();
+                HtmlElement select = selectOf(self);
+                // Without an index a select's remove() is every element's.
+                if (arguments.Length == 0 && type == "HTMLSelectElement")
+                    select.ParentNode?.RemoveChild(select);
+                else
+                {
+                    int index = Operations.ToInt32(Operations.ToNumber(realm, Argument(arguments, 0)));
+                    List<HtmlNode> options = OptionList(select);
+                    if (index >= 0 && index < options.Count)
+                        options[index].ParentNode!.RemoveChild(options[index]);
+                }
+                return JsValue.Undefined;
             }
         );
-        Getter(p, "length", static (_, self, _) => OptionList(ElementThis(self)).Count);
+    }
+
+    private static bool IsUnder(HtmlNode node, HtmlNode ancestor)
+    {
+        for (HtmlNode? n = node.ParentNode; n is not null; n = n.ParentNode)
+        {
+            Heap.Step();
+            if (ReferenceEquals(n, ancestor))
+                return true;
+        }
+        return false;
+    }
+
+    // options[index] = option: replaces the one there, or puts it at the end after as many empty ones as it takes.
+    private void PutOption(HtmlElement select, uint index, JsValue value)
+    {
+        List<HtmlNode> options = OptionList(select);
+        if (value.IsNull || value.IsUndefined)
+        {
+            if (index < options.Count)
+                options[(int)index].ParentNode!.RemoveChild(options[(int)index]);
+            return;
+        }
+        if ((value.ObjectOrNull as DomNode)?.Node is not HtmlElement { LocalName: "option" } option)
+            throw JsException.Type(
+                $"Failed to set an indexed property [{index}] on 'HTMLOptionsCollection': parameter 2 is not of type 'HTMLOptionElement'."
+            );
+        if (index < options.Count)
+        {
+            Replace(options[(int)index].ParentNode!, options[(int)index], option, "replaceChild");
+            return;
+        }
+        if (index >= MaxOptions)
+            return;
+        AddOptions(select, (int)index - options.Count);
+        select.AppendChild(option);
+    }
+
+    private JsValue SetOptionCount(HtmlElement select, ReadOnlySpan<JsValue> arguments)
+    {
+        uint count = Operations.ToUint32(Operations.ToNumber(Realm, Argument(arguments, 0)));
+        List<HtmlNode> options = OptionList(select);
+        if (count > options.Count && count <= MaxOptions)
+            AddOptions(select, (int)count - options.Count);
+        for (int i = options.Count - 1; i >= count; i--)
+        {
+            Heap.Step();
+            options[i].ParentNode!.RemoveChild(options[i]);
+        }
+        return JsValue.Undefined;
+    }
+
+    private void AddOptions(HtmlElement select, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Heap.Step();
+            HtmlElement option = Document.CreateElement("option");
+            Heap.Allocate(SizeOf(option));
+            select.AppendChild(option);
+        }
+    }
+
+    private static JsValue SetSelectedIndex(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        int index = Operations.ToInt32(Operations.ToNumber(realm, Argument(arguments, 0)));
+        DomBindings dom = Of(realm);
+        if (dom.FieldOf(self) is { } field)
+            dom.Choose(field, index >= 0 && index < field.OptionElements.Count ? index : -1);
+        return JsValue.Undefined;
     }
 
     private static List<HtmlNode> OptionList(HtmlNode select)
@@ -459,13 +799,13 @@ internal sealed partial class DomBindings
         return options;
     }
 
-    private void Choose(FormFieldState field, int index)
+    private void Choose(FormFieldState field, int index) => Chosen(field, field.Choose(index));
+
+    private void Chosen(FormFieldState field, bool changed)
     {
         field.IsDirty = true;
-        if (index == field.SelectedIndex)
+        if (!changed)
             return;
-        field.SelectedIndex = index;
-        field.Value = index >= 0 ? FormFieldState.OptionValue(field.OptionElements[index]) : "";
         field.CommittedValue = field.Value;
         Page.Styles.CheckedStateChanged(field.Element);
         Page.FieldSet(field);
@@ -485,12 +825,7 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        Getter(
-            p,
-            "text",
-            static (_, self, _) => string.Join(' ', Words(TextContent(ElementThis(self)).ToString())),
-            SetTextContent
-        );
+        Getter(p, "text", static (_, self, _) => string.Join(' ', Words(TextContent(ElementThis(self)).ToString())), SetText);
         Getter(
             p,
             "label",
@@ -510,28 +845,62 @@ internal sealed partial class DomBindings
             p,
             "selected",
             static (realm, self, _) =>
-                Of(realm).OptionAt(self) is ({ } field, var index)
-                    ? field.SelectedIndex == index
-                    : ElementThis(self).HasAttribute("selected"),
+                Of(realm).OptionAt(self) is ({ } field, _)
+                    ? field.IsSelected(ElementThis(self))
+                    : ElementWrapper(self).IsChosen ?? ElementThis(self).HasAttribute("selected"),
             static (realm, self, arguments) =>
             {
                 bool selected = Operations.ToBoolean(Argument(arguments, 0));
                 DomBindings dom = Of(realm);
-                if (dom.OptionAt(self) is not ({ } field, var index))
-                    SetFlag(ElementThis(self), "selected", selected);
-                else if (selected)
-                    dom.Choose(field, index);
-                else if (field.SelectedIndex == index)
-                    // A drop-down always shows an option: its first enabled one.
-                    dom.Choose(
-                        field,
-                        field.Kind == FormFieldKind.ListBox
-                            ? -1
-                            : field.OptionElements.ToList().FindIndex(o => !Css.Selectors.FormStates.IsDisabled(o))
-                    );
+                if (dom.OptionAt(self) is ({ } field, var index))
+                    dom.Chosen(field, field.Choose(index, selected));
+                else
+                    ElementWrapper(self).IsChosen = selected;
                 return JsValue.Undefined;
             }
         );
+        Constructor(
+            p,
+            "Option",
+            "option",
+            static (realm, arguments, element) =>
+            {
+                DomBindings dom = Of(realm);
+                if (Argument(arguments, 0) is { IsUndefined: false } text)
+                    dom.SetContent(element, Text(realm, text));
+                if (Argument(arguments, 1) is { IsUndefined: false } value)
+                    SetAttribute(element, "value", Text(realm, value));
+                if (Operations.ToBoolean(Argument(arguments, 2)))
+                    SetAttribute(element, "selected", "");
+                dom.Wrap(element);
+                dom.WrapperOf(element)!.IsChosen = Operations.ToBoolean(Argument(arguments, 3));
+            }
+        );
+    }
+
+    private delegate void Fill(Realm realm, ReadOnlySpan<JsValue> arguments, HtmlElement element);
+
+    // A constructor beside the interface's own that makes an element from its arguments: Image and Option.
+    private void Constructor(JsObject prototype, string name, string tag, Fill fill)
+    {
+        var constructor = new NativeFunction(
+            Realm,
+            name,
+            0,
+            (_, _, _) =>
+                throw JsException.Type(
+                    $"Failed to construct '{name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
+                ),
+            (realm, arguments, newTarget) =>
+            {
+                HtmlElement element = Of(realm).Document.CreateElement(tag);
+                Heap.Allocate(SizeOf(element));
+                fill(realm, arguments, element);
+                return Of(realm).Wrap(element);
+            }
+        );
+        constructor.Add("prototype", prototype.AsValue(), PropertyFlags.None);
+        Realm.GlobalObject.Add(name, constructor.AsValue(), PropertyFlags.Hidden);
     }
 
     // An option's select and its place there; no field for an option outside a select.
@@ -554,18 +923,9 @@ internal sealed partial class DomBindings
         Reflect(p, "name");
         Reflect(p, "action");
         Reflect(p, "method");
-        Getter(
-            p,
-            "elements",
-            static (realm, self, _) =>
-            {
-                DomBindings dom = Of(realm);
-                DomNode node = ElementWrapper(self);
-                HtmlElement form = ElementThis(self);
-                return (node.Options ??= DomList.Live(dom.CollectionPrototype, dom, dom.Document, _ => Controls(form))).AsValue();
-            }
-        );
-        Getter(p, "length", static (realm, self, _) => Controls(ElementThis(self)).Count);
+        AddControlLists();
+        Getter(p, "elements", static (realm, self, _) => Of(realm).ControlsOf(ElementWrapper(self)).AsValue());
+        Getter(p, "length", static (realm, self, _) => Of(realm).ControlsOf(ElementWrapper(self)).Items.Count);
         Method(
             p,
             "reset",
@@ -598,13 +958,105 @@ internal sealed partial class DomBindings
         );
     }
 
+    private JsObject _controlsPrototype = null!;
+    private JsObject _radioListPrototype = null!;
+
+    // A form's controls by name, and the list several of one name are found as.
+    private void AddControlLists()
+    {
+        _controlsPrototype = new JsObject(CollectionPrototype);
+        Interface(
+            "HTMLFormControlsCollection",
+            _controlsPrototype,
+            (JsObject)CollectionPrototype.Get("constructor").ObjectOrNull!,
+            null
+        );
+        JsObject p = _radioListPrototype = new JsObject(NodeListPrototype);
+        Interface("RadioNodeList", p, (JsObject)NodeListPrototype.Get("constructor").ObjectOrNull!, null);
+        Getter(
+            p,
+            "value",
+            static (realm, self, _) =>
+            {
+                DomBindings dom = Of(realm);
+                foreach (HtmlElement radio in dom.Radios(self))
+                    if (dom.Page.FieldOf(radio) is { IsChecked: true } field)
+                        return field.Value;
+                return "";
+            },
+            static (realm, self, arguments) =>
+            {
+                DomBindings dom = Of(realm);
+                string value = Text(realm, Argument(arguments, 0));
+                foreach (HtmlElement radio in dom.Radios(self))
+                    if (dom.Page.FieldOf(radio) is { } field && field.Value == value)
+                    {
+                        dom.Page.SetChecked(field, true);
+                        break;
+                    }
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    private IEnumerable<HtmlElement> Radios(JsValue list)
+    {
+        foreach (HtmlNode node in ListThis(list).Items)
+        {
+            Heap.Step();
+            if (node is HtmlElement { LocalName: "input" } input && InputType(input) == "radio")
+                yield return input;
+        }
+    }
+
+    internal DomList ControlsOf(DomNode form) =>
+        form.List(
+            "elements",
+            static node =>
+                DomList.Collection(
+                    node.Dom._controlsPrototype,
+                    node.Dom,
+                    node.Dom.Document,
+                    _ => Controls((HtmlElement)node.Node),
+                    () => node.Dom.NameVersion,
+                    group: name =>
+                        DomList.Live(
+                            node.Dom._radioListPrototype,
+                            node.Dom,
+                            node.Node,
+                            form =>
+                                Controls((HtmlElement)form)
+                                    .FindAll(control =>
+                                        ((HtmlElement)control).GetAttributeValue("id") == name
+                                        || ((HtmlElement)control).GetAttributeValue("name") == name
+                                    ),
+                            () => node.Dom.NameVersion
+                        )
+                )
+        );
+
+    // What a form's wrapper has under a name: a control or several, or else an image; null for the form's own member.
+    internal JsValue? NamedIn(DomNode form, in PropertyKey key)
+    {
+        if (!MayHideMember(key.Name) && form.Prototype?.HasProperty(key) == true)
+            return null;
+        return ControlsOf(form).Named(key.Name)
+            ?? form.List(
+                    "images",
+                    static node =>
+                        node.Dom.Collection(
+                            node.Dom.Document,
+                            root => Collect(root, e => e.LocalName == "img" && ReferenceEquals(FormOf(e), node.Node)),
+                            () => node.Dom.NameVersion
+                        )
+                )
+                .Named(key.Name);
+    }
+
     internal static List<HtmlNode> Controls(HtmlElement form) =>
         [
             .. Elements(RootOf(form))
-                .Where(e =>
-                    e.LocalName is "button" or "fieldset" or "output" or "select" or "textarea"
-                    || e.LocalName == "input" && InputType(e) != "image"
-                )
+                .Where(e => IsListed(e) && !(e.LocalName == "input" && InputType(e) == "image"))
                 .Where(e => ReferenceEquals(FormOf(e), form)),
         ];
 
@@ -613,7 +1065,9 @@ internal sealed partial class DomBindings
         Address(p, "href");
         Reflect(p, "target");
         Reflect(p, "rel");
-        Getter(p, "text", static (_, self, _) => TextContent(ElementThis(self)), SetTextContent);
+        Reflect(p, "download");
+        AddAddressParts(p);
+        Getter(p, "text", static (_, self, _) => TextContent(ElementThis(self)), SetText);
     }
 
     // An attribute that reads as the whole address it names.
@@ -628,6 +1082,87 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
+
+    // The parts of a link's address, as the URL standard names them; all empty for a link to nowhere.
+    private void AddAddressParts(JsObject p)
+    {
+        Method(
+            p,
+            "toString",
+            0,
+            static (realm, self, _) => ElementThis(self).GetAttributeValue("href") is { } href ? Of(realm).Absolute(href) : ""
+        );
+        Part("protocol", static uri => uri.Scheme + ":", none: ":");
+        Part("username", static uri => HasAuthority(uri) ? uri.UserInfo.Split(':')[0] : "");
+        Part("host", static uri => HostOf(uri));
+        Part("hostname", static uri => HasAuthority(uri) ? uri.Host : "");
+        Part("port", static uri => uri.IsDefaultPort || uri.Port < 0 ? "" : uri.Port.ToString(CultureInfo.InvariantCulture));
+        Part("pathname", static uri => PathOf(uri));
+        Part(
+            "origin",
+            static uri =>
+                uri.IsFile ? "file://"
+                : HasAuthority(uri) ? $"{uri.Scheme}://{HostOf(uri)}"
+                : "null"
+        );
+        Part("search", static uri => uri.Query is "?" ? "" : uri.Query, static (uri, value) => (value, uri.Fragment));
+        Part("hash", static uri => uri.Fragment is "#" ? "" : uri.Fragment, static (uri, value) => (uri.Query, value));
+
+        void Part(
+            string name,
+            Func<Uri, string> read,
+            Func<Uri, string, (string Query, string Fragment)>? write = null,
+            string none = ""
+        ) =>
+            Getter(
+                p,
+                name,
+                (realm, self, _) => Of(realm).AddressOf(ElementThis(self)) is { } uri ? read(uri) : none,
+                write is null
+                    ? null
+                    : (realm, self, arguments) =>
+                    {
+                        HtmlElement element = ElementThis(self);
+                        string value = Text(realm, Argument(arguments, 0));
+                        if (Of(realm).AddressOf(element) is not { } uri)
+                            return JsValue.Undefined;
+                        char mark = name == "hash" ? '#' : '?';
+                        value = value is "" || value[0] == mark ? value : mark + value;
+                        if (value.Length == 1)
+                            value = "";
+                        (string query, string fragment) = write(uri, name == "search" ? value.Replace("#", "%23") : value);
+                        string whole = uri.GetComponents(
+                            UriComponents.AbsoluteUri & ~UriComponents.Query & ~UriComponents.Fragment,
+                            UriFormat.UriEscaped
+                        );
+                        if (Uri.TryCreate(whole + query + fragment, UriKind.Absolute, out Uri? changed))
+                            SetAttribute(element, "href", changed.AbsoluteUri);
+                        return JsValue.Undefined;
+                    }
+            );
+    }
+
+    // Not so of mailto: and data:, where .NET may still find a host in a mail address.
+    private static bool HasAuthority(Uri uri) => uri.AbsoluteUri.AsSpan(uri.Scheme.Length + 1).StartsWith("//");
+
+    private static string HostOf(Uri uri) =>
+        !HasAuthority(uri) ? ""
+        : uri.IsDefaultPort || uri.Port < 0 ? uri.Host
+        : $"{uri.Host}:{uri.Port}";
+
+    // An address without an authority has the whole of what stands before its query for a path.
+    private static string PathOf(Uri uri)
+    {
+        if (HasAuthority(uri))
+            return uri.AbsolutePath;
+        string address = uri.AbsoluteUri;
+        int start = uri.Scheme.Length + 1;
+        int end = address.AsSpan(start).IndexOfAny('?', '#');
+        return end < 0 ? address[start..] : address[start..(start + end)];
+    }
+
+    private Uri? AddressOf(HtmlElement link) =>
+        link.GetAttributeValue("href") is { } href && Uri.TryCreate(Absolute(href), UriKind.Absolute, out Uri? uri) ? uri : null;
 
     private string Absolute(string reference)
     {
@@ -660,28 +1195,18 @@ internal sealed partial class DomBindings
             static (realm, self, _) => Math.Round(Of(realm).Page.Images.SizeOf(ElementThis(self))?.Height ?? 0)
         );
         Getter(p, "complete", static (realm, self, _) => Of(realm).Page.Images.IsComplete(ElementThis(self)));
-        var image = new NativeFunction(
-            Realm,
+        Constructor(
+            p,
             "Image",
-            0,
-            static (_, _, _) =>
-                throw JsException.Type(
-                    "Failed to construct 'Image': Please use the 'new' operator, this DOM object constructor cannot be called as a function."
-                ),
-            static (realm, arguments, newTarget) =>
+            "img",
+            static (realm, arguments, element) =>
             {
-                DomBindings dom = Of(realm);
-                HtmlElement element = dom.Document.CreateElement("img");
-                Heap.Allocate(SizeOf(element));
                 if (arguments.Length > 0)
                     SetAttribute(element, "width", Position(realm, arguments, 0).ToString(CultureInfo.InvariantCulture));
                 if (arguments.Length > 1)
                     SetAttribute(element, "height", Position(realm, arguments, 1).ToString(CultureInfo.InvariantCulture));
-                return dom.Wrap(element);
             }
         );
-        image.Add("prototype", p.AsValue(), PropertyFlags.None);
-        Realm.GlobalObject.Add("Image", image.AsValue(), PropertyFlags.Hidden);
     }
 
     // The drawn size of an image with a box, else its attribute's or its natural one.

@@ -365,6 +365,25 @@ public sealed class WebFormFieldTests
     }
 
     [Fact]
+    public void A_list_box_that_takes_several_paints_each_chosen_option()
+    {
+        (WebPage page, _) = Open(
+            Base + "<select id=s multiple size=3><option selected>Ant<option>Bee<option selected>Cat</select>"
+        );
+        using (page)
+        {
+            var select = Element(page, "#s");
+            // The first is the box's own background.
+            IEnumerable<FillItem> Rows() => page.Frame!.Items.OfType<FillItem>().Where(item => item.Element == select).Skip(1);
+            Assert.Equal(2, Rows().Count());
+            Click(page, At(page, "Bee", 1));
+            page.Update();
+            Assert.Equal(1, SelectedRow(page));
+            Assert.Single(Rows());
+        }
+    }
+
+    [Fact]
     public void A_read_only_field_takes_the_focus_but_no_edit()
     {
         var editor = new RecordingEditor();

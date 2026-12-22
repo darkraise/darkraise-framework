@@ -149,12 +149,15 @@ internal readonly record struct FieldPaint(
 );
 
 /// <summary>The options a list box shows: which is chosen, and the rows the latest paint gave them.</summary>
-internal sealed class FieldOptions(IReadOnlyList<string> labels, IReadOnlyList<bool> disabled)
+internal sealed class FieldOptions(IReadOnlyList<string> labels, IReadOnlyList<bool> disabled, Func<int, bool> isChosen)
 {
     internal IReadOnlyList<string> Labels => labels;
 
     internal IReadOnlyList<bool> Disabled => disabled;
 
+    internal bool IsChosen(int option) => isChosen(option);
+
+    // The first chosen option, which is kept in view.
     internal int Selected { get; set; } = -1;
 
     // The option in the first row; a paint moves it the least that shows the chosen one.

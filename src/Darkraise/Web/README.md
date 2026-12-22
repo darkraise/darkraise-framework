@@ -142,15 +142,16 @@ yet. `type=module` scripts, network scripts and timer code given as a string do 
 script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
 exceptions (`DOMException`, its names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
-creation, navigation, insertion and removal, `textContent`, clones, live `childNodes`, `children` and
-`getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location`,
-timers, animation frames, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
+creation, navigation, insertion and removal, `insertAdjacentElement`, `textContent`, clones, live `childNodes`,
+`children` and `getElementsBy*`, static `querySelectorAll`, `document.forms`, the viewport, `scrollingElement`,
+scrolling, `matchMedia`, `performance.now`, `location`, timers, animation frames, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
-`template`, `details`, `dialog`, `progress` and `meter`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
+`template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with their rows and cells, and a
+link's address by its parts. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
 script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`. Reading geometry lays the page out when it changed. `style` holds the
 declarations of the `style` attribute as longhands, by index and under their CSS and camel case names; it writes them
 as Chrome does, values normalized and shorthands put together again where their longhands allow. A property or value
@@ -158,6 +159,19 @@ outside the subset is reported. Logical properties are written as the physical o
 shorthands too, and the used value of `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's
 tracks, `transform` (a matrix) and `transform-origin` where the element has a box. An element of an inline `svg` keeps
 SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup.
+
+Members for fields and lists:
+
+- A form's controls are found by index, `id` and `name` in `form.elements` and on the form itself, where a name hides the
+  form's own member as in browsers; several of one name are a `RadioNodeList`. Any `HTMLCollection` takes an `id` or `name`.
+- A select has `options` (an assigned index, `length`, `add` and `remove` change it), `selectedOptions` and the `Option`
+  constructor; one with `multiple` holds any number of chosen options, and each is painted.
+- `value` is sanitized by the input's type (HTML §4.10.5.1) when it is read from the markup, set by a script or the type
+  changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`). `select()` focuses the field.
+- A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
+  classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
+
+Left out, so undefined for a script: `confirm`, `history`, `getSelection` and `URLSearchParams`.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface is reported.
@@ -169,7 +183,8 @@ other than Escape and the modifiers in the last five seconds. A refused navigati
 needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's
 message box closes, and at most ten are shown until the user acts on the page.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
-heap wherever a script holds one of them. A member that walks nodes counts each as a step of its task, selector queries
+heap wherever a script holds one of them, with the custom properties of its elements and the style attributes the style
+engine keeps parsed. A member that walks nodes counts each as a step of its task, selector queries
 through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a
 script forces is followed by the deadline check. A new member keeps to this: `Walk` and `Elements` for a subtree,
 `Heap.Step` in a loop over siblings, ancestors or a list, `ChargeCss` before CSS text is parsed. A member starts with
@@ -202,7 +217,8 @@ No script holds the page (D10):
 
 A trusted event goes from the window down to its target and back up, with `preventDefault`, `stopPropagation`, `once`,
 `passive` and handlers that return false; `dispatchEvent` and the constructors of the event interfaces (`Event`,
-`CustomEvent`, `MouseEvent`, `KeyboardEvent` and their kin) let a script make its own. The page fires, in Chrome's order:
+`CustomEvent`, `MouseEvent`, `KeyboardEvent` and their kin) let a script make its own. `window.event` is the event being
+dispatched, for functions called without it. The page fires, in Chrome's order:
 
 - for the pointer: `pointerover`, `pointerenter`, `pointermove`, `pointerdown`, `pointerup`, `pointerleave`, `pointerout`
   and the mouse events after each, `click`, `dblclick`, `contextmenu` (after the button is up, as on Windows), `wheel`;

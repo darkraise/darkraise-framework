@@ -1,4 +1,5 @@
 using Darkraise.Scripting;
+using Darkraise.Web;
 
 namespace Darkraise.Tests.Web.Bindings;
 
@@ -28,9 +29,9 @@ public sealed class DocumentLimitTests
     [InlineData(Elements, "r.querySelector('u');")]
     [InlineData(Elements, "r.querySelectorAll('b');")]
     [InlineData(Elements, "r.getElementsByTagName('b').length; r.append('');")]
-    [InlineData(Elements, "r.children.length; r.append('');")]
+    [InlineData(Elements, "r.children.length; r.append(document.createElement('i'));")]
     [InlineData(Elements, "r.childElementCount;")]
-    [InlineData(Elements + " var all = r.children;", "all.namedItem('x');")]
+    [InlineData(Elements + " var all = r.children;", "all.namedItem('x'); r.id = n;")]
     [InlineData(Texts, "last.matches(':first-child');")]
     [InlineData(Texts, "last.matches('i + b');")]
     [InlineData(Texts, "r.matches(':has(u)');")]
@@ -50,7 +51,7 @@ public sealed class DocumentLimitTests
     [InlineData(Deep, "last.append('');")]
     [InlineData(Deep + " document.body.append(r); var t = last.appendChild(document.createTextNode(''));", "t.data = 'x';")]
     [InlineData(Attached, "document.body.append(r);")]
-    [InlineData(Attached, "document.getElementById('none');")]
+    [InlineData(Attached + " last.id = 'x'; r.append(last.cloneNode());", "document.getElementById('x');")]
     [InlineData(Attached + " document.head.replaceChildren();", "document.title;")]
     [InlineData("var c = document.querySelector('p');", "c.matches('.none');")]
     [InlineData("var c = document.querySelector('p');", "c.matches('[class*=none]');")]
@@ -132,5 +133,122 @@ public sealed class DocumentLimitTests
                 "(() => { const main = document.createElement('main'), body = document.createElement('body'); main.append(document.createElement('body')); document.documentElement.append(main, body); return document.body === body; })()"
             )
         );
+    }
+
+    // Each step of these loops would otherwise walk the document, and the deadline falls at the tenth reading of the clock.
+    [Theory]
+    [InlineData("const all = document.getElementsByTagName('i');", "all[k].style.color = k < all.length ? 'red' : '';")]
+    [InlineData("const all = document.getElementsByClassName('c');", "all[k].dataset.k = all.length; all[k].className = 'c d';")]
+    [InlineData("const all = document.querySelector('div').children;", "all[k].title = all.length;")]
+    [InlineData("", "document.getElementById('e' + k).textContent = k;")]
+    [InlineData("", "document.querySelector('#e' + k).append(document.createElement('b'));")]
+    public void A_loop_over_a_live_list_or_ids_does_not_walk_the_document_at_each_step(string setup, string work)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div></div>",
+            "for (let k = 0; k < 5000; k++) { const e = document.createElement('i'); e.id = 'e' + k; e.className = 'c'; document.querySelector('div').append(e); }"
+        );
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(100);
+        ScriptResult result = page.View.Dom!.Engine.Evaluate($"{setup} for (let k = 0; k < 200; k++) {{ {work} }}");
+        Assert.Null(result.Error);
+    }
+
+    [Theory]
+    [InlineData("$('a').id = 'z'; [name('a'), name('z')]", "null,p")]
+    [InlineData(
+        "$('a').after(make('i', 'a')); const p = $('a'); [name('a'), (p.remove(), name('a')), (p.remove(), name('a'))]",
+        "p,i,i"
+    )]
+    [InlineData("$('a').before(make('i', 'a')); [name('a'), ($('a').removeAttribute('id'), name('a'))]", "i,p")]
+    [InlineData(
+        "$('d').innerHTML = '<b id=q><u id=r></u></b>'; [name('a'), name('r'), ($('q').remove(), name('r'))]",
+        "null,u,null"
+    )]
+    [InlineData(
+        "const e = make('i', 'n'); e.append(make('b', 'm')); [name('m'), (document.body.append(e), name('m'))]",
+        "null,b"
+    )]
+    [InlineData(
+        "$('a').after(make('i', 'a')); [$('d').querySelectorAll('#a').length, document.body.querySelector('#a').localName]",
+        "2,p"
+    )]
+    [InlineData(
+        "[$('d').querySelector('#d'), $('d').querySelector('#a').localName, $('a').querySelector('#a')].map(String)",
+        "null,p,null"
+    )]
+    [InlineData(
+        "const l = document.getElementsByClassName('x'), n = [l.length]; $('a').className = 'y x'; n.push(l.length); $('a').className = 'xx'; n.concat(l.length)",
+        "0,1,0"
+    )]
+    [InlineData(
+        "const l = document.getElementsByClassName('x y'), n = [l.length]; $('a').className = 'x'; n.push(l.length); $('a').classList.add('y'); n.push(l.length); $('a').remove(); n.concat(l.length)",
+        "0,0,1,0"
+    )]
+    [InlineData(
+        "const l = $('d').childNodes, n = [l.length]; $('d').append('t'); n.push(l.length); $('d').innerHTML = ''; n.concat(l.length)",
+        "1,2,0"
+    )]
+    [InlineData(
+        "const l = $('d').children, n = [typeof l.w]; $('a').setAttribute('name', 'w'); n.concat(l.w.localName)",
+        "undefined,p"
+    )]
+    public void Ids_and_live_lists_follow_the_document(string script, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=d><p id=a></p></div>",
+            """
+            const $ = id => document.getElementById(id), name = id => $(id)?.localName ?? 'null';
+            const make = (tag, id) => { const e = document.createElement(tag); e.id = id; return e; };
+            $('a');
+            """
+        );
+        ScriptResult result = page.View.Dom!.Engine.Evaluate(script + ".join()");
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Value.ToString());
+    }
+
+    // The style engine keeps the declarations and the custom properties of what a script writes into style attributes.
+    [Fact]
+    public void Styles_scripts_write_count_as_memory_they_hold()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            """
+            var part = 0, n = 0;
+            for (let i = 0; i < 1000; i++) part += '--v' + i + ':1;';
+            function fill() {
+                for (let i = 0; i < 40; i++) {
+                    const e = document.createElement('p');
+                    e.setAttribute('style', part + '--n:' + n++);
+                    document.body.append(e);
+                    getComputedStyle(e).color;
+                }
+            }
+            """,
+            limits: new WebLimits
+            {
+                Scripts = new ScriptLimits
+                {
+                    MaxTaskAllocation = long.MaxValue,
+                    MaxLiveBytes = 24 * 1024 * 1024,
+                    TaskTimeout = TimeSpan.FromHours(1),
+                },
+            }
+        );
+        ScriptError? error = null;
+        for (int i = 0; i < 20 && error is null; i++)
+            error = page.View.Dom!.Engine.Evaluate("fill()").Error;
+        Assert.Equal(ScriptErrorKind.Limit, error?.Kind);
+    }
+
+    [Fact]
+    public void The_style_texts_of_one_element_are_not_kept_past_a_bound()
+    {
+        using Scripted.Page page = Scripted.Open("<p id=p></p>", "const p = document.getElementById('p');");
+        ScriptResult result = page.View.Dom!.Engine.Evaluate(
+            "let s = ''; for (let i = 0; i < 1500; i++) s += '--v' + i + ':1;'; for (let i = 0; i < 100; i++) { p.setAttribute('style', s + '--n:' + i); getComputedStyle(p).color; }"
+        );
+        Assert.Null(result.Error);
+        Assert.InRange(page.View.Styles!.HeldBytes(long.MaxValue), 1, 18 * 1024 * 1024);
     }
 }

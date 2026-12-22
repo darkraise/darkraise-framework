@@ -191,7 +191,9 @@ internal sealed partial class DomBindings
                 if (node is HtmlDocument)
                     throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "Documents cannot be cloned.");
                 Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
-                return Of(realm).Wrap(node.Clone(deep));
+                HtmlNode clone = node.Clone(deep);
+                Of(realm).CopyFields(node, clone);
+                return Of(realm).Wrap(clone);
             }
         );
     }
@@ -265,10 +267,13 @@ internal sealed partial class DomBindings
                 || e.LocalName is "embed" or "form" or "img" or "object" && e.GetAttributeValue("name") == name
         );
 
-    internal JsValue NamedCollection(string name) =>
-        DomList.Live(CollectionPrototype, this, Document, _ => Named(name)).AsValue();
+    internal JsValue NamedCollection(string name) => Collection(Document, _ => Named(name), () => NameVersion).AsValue();
 
-    private static string? NullableText(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
+    // A string or null, as nodeValue and textContent take it: undefined is null.
+    private static string NullableText(Realm realm, JsValue value) => value.IsNull || value.IsUndefined ? "" : Text(realm, value);
+
+    // A string for which null alone is the empty one.
+    private static string TextOrEmpty(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
 
     private static JsValue TextContent(HtmlNode node)
     {
@@ -295,8 +300,7 @@ internal sealed partial class DomBindings
     private static JsValue SetTextContent(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         HtmlNode node = This(self).Node;
-        JsValue value = Argument(arguments, 0);
-        string text = value.IsNull || value.IsUndefined && arguments.Length == 0 ? "" : Text(realm, value);
+        string text = NullableText(realm, Argument(arguments, 0));
         switch (node)
         {
             case HtmlDocument or HtmlDocumentType:
@@ -305,9 +309,24 @@ internal sealed partial class DomBindings
                 node.NodeValue = text;
                 return JsValue.Undefined;
         }
-        ReplaceAll(node, text.Length == 0 ? null : Of(realm).NewText(text));
+        Of(realm).SetContent(node, text);
         return JsValue.Undefined;
     }
+
+    private static JsValue SetInnerText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        Of(realm).SetContent(ElementThis(self), TextOrEmpty(realm, Argument(arguments, 0)));
+        return JsValue.Undefined;
+    }
+
+    // The text members of single elements take any value as a string, null among them.
+    private static JsValue SetText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        Of(realm).SetContent(ElementThis(self), Text(realm, Argument(arguments, 0)));
+        return JsValue.Undefined;
+    }
+
+    private void SetContent(HtmlNode node, string text) => ReplaceAll(node, text.Length == 0 ? null : NewText(text));
 
     private HtmlTextNode NewText(string text)
     {
@@ -440,7 +459,7 @@ internal sealed partial class DomBindings
             static (_, self, _) => CharacterDataThis(self).NodeValue!,
             static (realm, self, arguments) =>
             {
-                CharacterDataThis(self).NodeValue = NullableText(realm, Argument(arguments, 0));
+                CharacterDataThis(self).NodeValue = TextOrEmpty(realm, Argument(arguments, 0));
                 return JsValue.Undefined;
             }
         );
@@ -588,6 +607,8 @@ internal sealed partial class DomBindings
     {
         RequireArguments(arguments, 1, "querySelector", type);
         CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelector", type);
+        if (TryById(root, selector, first: true, out HtmlElement? named))
+            return Wrap(named);
         SelectorContext context = QueryContext(root);
         foreach (HtmlElement element in Elements(root))
             if (selector.Matches(element, context))
@@ -599,6 +620,8 @@ internal sealed partial class DomBindings
     {
         RequireArguments(arguments, 1, "querySelectorAll", type);
         CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelectorAll", type);
+        if (TryById(root, selector, first: false, out HtmlElement? named))
+            return DomList.Static(NodeListPrototype, this, named is null ? [] : [named]).AsValue();
         var found = new List<HtmlNode>();
         SelectorContext context = QueryContext(root);
         foreach (HtmlElement element in Elements(root))
@@ -770,6 +793,58 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) => Of(realm).ByClassName(ElementThis(self), arguments, "Element")
         );
+        Method(
+            p,
+            "insertAdjacentElement",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 2, "insertAdjacentElement", "Element");
+                string where = Text(realm, arguments[0]);
+                if ((arguments[1].ObjectOrNull as DomNode)?.Node is not HtmlElement inserted)
+                    throw JsException.Type(
+                        "Failed to execute 'insertAdjacentElement' on 'Element': parameter 2 is not of type 'Element'."
+                    );
+                return Of(realm).InsertAdjacent(element, where, inserted, "insertAdjacentElement") ? arguments[1] : JsValue.Null;
+            }
+        );
+        Method(
+            p,
+            "insertAdjacentText",
+            2,
+            static (realm, self, arguments) =>
+            {
+                HtmlElement element = ElementThis(self);
+                RequireArguments(arguments, 2, "insertAdjacentText", "Element");
+                string where = Text(realm, arguments[0]);
+                DomBindings dom = Of(realm);
+                dom.InsertAdjacent(element, where, dom.NewText(Text(realm, arguments[1])), "insertAdjacentText");
+                return JsValue.Undefined;
+            }
+        );
+    }
+
+    // False beside an element without a parent, where there is no place.
+    private bool InsertAdjacent(HtmlElement element, string where, HtmlNode node, string method)
+    {
+        (HtmlNode? parent, HtmlNode? before) = where.ToLowerInvariant() switch
+        {
+            "beforebegin" => (element.ParentNode, element),
+            "afterbegin" => (element, element.FirstChild),
+            "beforeend" => (element, null),
+            "afterend" => (element.ParentNode, element.NextSibling),
+            _ => throw Error(
+                "SyntaxError",
+                method,
+                "Element",
+                $"The value provided ('{where}') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'."
+            ),
+        };
+        if (parent is null)
+            return false;
+        Insert(parent, node, before, method, "Element");
+        return true;
     }
 
     private JsValue ByTagName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
@@ -777,17 +852,19 @@ internal sealed partial class DomBindings
         RequireArguments(arguments, 1, "getElementsByTagName", type);
         string name = Text(Realm, arguments[0]);
         string lower = name.ToLowerInvariant();
-        return DomList.Live(CollectionPrototype, this, root, r => Collect(r, e => name == "*" || e.LocalName == lower)).AsValue();
+        return Collection(root, r => Collect(r, e => name == "*" || e.LocalName == lower), () => ElementVersion).AsValue();
     }
 
     private JsValue ByClassName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
     {
         RequireArguments(arguments, 1, "getElementsByClassName", type);
         string[] names = Words(Text(Realm, arguments[0]));
-        return DomList
-            .Live(CollectionPrototype, this, root, r => names.Length == 0 ? [] : Collect(r, e => HasClasses(e, names)))
+        return Collection(root, r => names.Length == 0 ? [] : Collect(r, e => HasClasses(e, names)), () => ClassVersion(names))
             .AsValue();
     }
+
+    private DomList Collection(HtmlNode root, Func<HtmlNode, List<HtmlNode>> collect, Func<long> version) =>
+        DomList.Collection(CollectionPrototype, this, root, collect, version);
 
     internal static readonly char[] AsciiWhitespace = [' ', '\t', '\n', '\f', '\r'];
 
@@ -815,15 +892,14 @@ internal sealed partial class DomBindings
     private static List<HtmlNode> Collect(HtmlNode root, Func<HtmlElement, bool> match) => [.. Elements(root).Where(match)];
 
     private JsValue ChildNodesOf(DomNode wrapper) =>
-        (wrapper.ChildNodes ??= DomList.Live(NodeListPrototype, this, wrapper.Node, ChildList)).AsValue();
+        (wrapper.ChildNodes ??= DomList.Live(NodeListPrototype, this, wrapper.Node, ChildList, () => NodeVersion)).AsValue();
 
     private JsValue ChildrenOf(DomNode wrapper) =>
         (
-            wrapper.Children ??= DomList.Live(
-                CollectionPrototype,
-                this,
+            wrapper.Children ??= Collection(
                 wrapper.Node,
-                static root => ChildList(root).FindAll(c => c is HtmlElement)
+                static root => ChildList(root).FindAll(c => c is HtmlElement),
+                () => ElementVersion
             )
         ).AsValue();
 
@@ -861,13 +937,8 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) =>
             {
-                string name = Text(realm, Argument(arguments, 0));
-                List<HtmlNode> items = ListThis(self).Items;
-                Heap.Step(items.Count);
-                foreach (HtmlNode node in items)
-                    if (node is HtmlElement element && (element.Id == name || element.GetAttributeValue("name") == name))
-                        return Of(realm).Wrap(element);
-                return JsValue.Null;
+                RequireArguments(arguments, 1, "namedItem", "HTMLCollection");
+                return ListThis(self).Named(Text(realm, arguments[0])) ?? JsValue.Null;
             }
         );
     }

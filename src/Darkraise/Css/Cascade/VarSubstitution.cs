@@ -16,6 +16,44 @@ internal sealed class CustomValue(IReadOnlyList<CssComponentValue> values, int l
 
     // The length of its text, which the substitution caps count.
     internal int Length { get; } = length;
+
+    // The estimated memory of its tokens.
+    internal long Bytes => _bytes ??= CssMemory.Of(Values);
+
+    private long? _bytes;
+}
+
+/// <summary>What the style engine keeps, estimated in a 64-bit process, for the page's scripts to be held to.</summary>
+internal static class CssMemory
+{
+    internal const int Entry = 48;
+    internal const int Object = 64;
+
+    // Component values nest no deeper than CssLimits.MaxNesting, which bounds the recursion.
+    internal static long Of(IReadOnlyList<CssComponentValue> values)
+    {
+        long bytes = Object + (8L * values.Count);
+        foreach (CssComponentValue value in values)
+            bytes += value switch
+            {
+                CssToken token => Object + Of(token.Value),
+                CssFunction function => Object + Of(function.Name) + Of(function.Arguments),
+                CssSimpleBlock block => Object + Of(block.Contents),
+                _ => Object,
+            };
+        return bytes;
+    }
+
+    internal static long Of(string text) => text.Length == 0 ? 0 : 24 + (2L * text.Length);
+
+    // A declaration keeps what it was written as and what that was parsed into.
+    internal static long Of(DeclarationBlock block)
+    {
+        long bytes = Object;
+        foreach (CascadeDeclaration declaration in block.Items)
+            bytes += (3 * Object) + Of(declaration.Name) + (2 * Of(declaration.Raw));
+        return bytes;
+    }
 }
 
 /// <summary>
@@ -129,8 +167,23 @@ internal sealed class VarResolver(
                 result.Remove(name);
         }
         budget.Spend(((long)result.Count * EntryLength) + ((long)_resolved.Count * ValueLength));
+        TableBytes = (long)result.Count * CssMemory.Entry;
+        foreach (CustomValue value in _resolved.Values)
+            if (value.Bytes > SharedBytes)
+                (_large ??= []).Add(value.Values);
+            else
+                TableBytes += CssMemory.Object + value.Bytes;
         return result;
     }
+
+    // What the table ResolveAll made takes, apart from its large values: many elements may share one of those, which a
+    // sum over the elements would count once for each.
+    internal long TableBytes { get; private set; }
+
+    internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeValues => _large ?? [];
+
+    private const int SharedBytes = 1024;
+    private List<IReadOnlyList<CssComponentValue>>? _large;
 
     /// <summary>The value with every <c>var()</c> substituted, or null when the value is invalid at computed-value time.</summary>
     internal IReadOnlyList<CssComponentValue>? Substitute(IReadOnlyList<CssComponentValue> values)
