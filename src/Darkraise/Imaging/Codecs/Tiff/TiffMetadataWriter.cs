@@ -162,7 +162,8 @@ internal static class TiffMetadataWriter
 
     // The entries of a directory the rules carry, the first readable one of each tag, values in little-endian order. A
     // type with no known size or a BigTIFF one (a classic file cannot hold it), a value the module defers (over its 1 MiB,
-    // or a strip, tile or free-space table), a value past the block and one over the remaining bytes are left out.
+    // or a strip, tile or free-space table), a value past the block and one over the remaining bytes are left out. Every
+    // value read takes its bytes from the remaining ones, carried or not.
     private static List<Value> Carried(TiffReader reader, TiffIfd directory, Func<ushort, bool> keep, ref long remaining)
     {
         var seen = new HashSet<ushort>();
@@ -192,6 +193,7 @@ internal static class TiffMetadataWriter
                 continue;
             }
 
+            remaining -= value.Length;
             if (!reader.LittleEndian)
             {
                 if (FollowsBlockOrder(entry.Tag, entry.Type, value))
@@ -203,7 +205,6 @@ internal static class TiffMetadataWriter
             }
 
             seen.Add(entry.Tag);
-            remaining -= value.Length;
             carried.Add(new Value(entry.Tag, entry.Type, value));
         }
 

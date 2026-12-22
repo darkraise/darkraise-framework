@@ -260,6 +260,48 @@ public sealed class TiffEncodeTests
         Assert.Equal(0x1000, Assert.Single(carried.Entries).Tag);
     }
 
+    // The same 200 tags in a big-endian block, their value UTF-16 text in the block's order, which the writer reads and
+    // then leaves out. Reading each one would copy 12.8 MB from a 66 KiB block; the bytes read count against the block's
+    // length whether the value is carried or not.
+    [Fact]
+    public void Exif_values_left_out_after_reading_count_against_the_block_s_length()
+    {
+        const int Tags = 200;
+        const int ValueBytes = 65_536;
+        int exifIfd = 8 + 2 + 12 + 4;
+        int value = exifIfd + 2 + (12 * Tags) + 4;
+        var block = new byte[value + ValueBytes];
+        "MM\0*"u8.CopyTo(block);
+        BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(4), 8);
+        BinaryPrimitives.WriteUInt16BigEndian(block.AsSpan(8), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(block.AsSpan(10), ExifTags.ExifIfd);
+        BinaryPrimitives.WriteUInt16BigEndian(block.AsSpan(12), 4);
+        BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(14), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(18), (uint)exifIfd);
+        BinaryPrimitives.WriteUInt16BigEndian(block.AsSpan(exifIfd), Tags);
+        for (int i = 0; i < Tags; i++)
+        {
+            Span<byte> entry = block.AsSpan(exifIfd + 2 + (12 * i), 12);
+            BinaryPrimitives.WriteUInt16BigEndian(entry, (ushort)(0x1000 + i));
+            BinaryPrimitives.WriteUInt16BigEndian(entry[2..], 7);
+            BinaryPrimitives.WriteUInt32BigEndian(entry[4..], ValueBytes);
+            BinaryPrimitives.WriteUInt32BigEndian(entry[8..], (uint)value);
+        }
+
+        "UNICODE\0"u8.CopyTo(block.AsSpan(value));
+        using PixelBuffer source = Pattern(2, 2, PixelFormat.Gray8, seed: 10);
+        var options = new TiffEncoderOptions { Metadata = new ImageMetadata(Exif: block) };
+        _ = Encode(source, options);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        byte[] file = Encode(source, options);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 4 * block.Length, $"{allocated} bytes allocated for a {block.Length}-byte block");
+        using IByteSource read = ByteSource.FromMemory(file);
+        Assert.Null(MetadataReader.Read(read, cancellationToken: Ct).Exif?.ExifIfd);
+    }
+
     [Fact]
     public void Plain_options_encode_LZW_with_their_metadata()
     {
