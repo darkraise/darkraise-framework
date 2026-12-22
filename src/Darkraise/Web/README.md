@@ -138,8 +138,9 @@ ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` en
 `WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
 yet. `type=module` scripts, network scripts and timer code given as a string do not run and are reported. The DOM is in
 `Bindings/`: an interface object and prototype for each node kind (`Node`, `Element`, `HTMLElement`, `Text`, `Comment`,
-`Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), a wrapper made the first
-time a script reaches a node and kept on it, and Chrome's exceptions (`DOMException` names and messages). The window,
+`Document`, `DocumentFragment`, `NodeList`, `HTMLCollection`, `Window`, `MediaQueryList`), `EventTarget`, which a
+script can construct and extend, a wrapper made the first time a script reaches a node and kept on it, and Chrome's
+exceptions (`DOMException`, its names and messages). The window,
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `textContent`, clones, live `childNodes`, `children` and
 `getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location`,
@@ -151,8 +152,12 @@ Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML`
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
 `template`, `details`, `dialog`, `progress` and `meter`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
 script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`. Reading geometry lays the page out when it changed. `style` holds the
-declarations of the `style` attribute under their CSS and camel case names; a property or value outside the subset is
-reported, and the colour of a longhand set through a shorthand reads as `rgb()`.
+declarations of the `style` attribute as longhands, by index and under their CSS and camel case names; it writes them
+as Chrome does, values normalized and shorthands put together again where their longhands allow. A property or value
+outside the subset is reported. Logical properties are written as the physical ones they set. `getComputedStyle` gives
+shorthands too, and the used value of `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's
+tracks, `transform` (a matrix) and `transform-origin` where the element has a box. An element of an inline `svg` keeps
+SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface is reported.
