@@ -30,6 +30,7 @@ internal static class TiffJpegStream
         byte[] rows,
         int rowBytes,
         DecodeLimits limits,
+        TiffBudget budget,
         string name,
         CancellationToken cancellationToken
     )
@@ -42,9 +43,13 @@ internal static class TiffJpegStream
             MaxHeight = Math.Max(limits.MaxHeight, height),
             MaxPixels = Math.Max(limits.MaxPixels, (long)width * height),
         };
-        JpegFrame frame = JpegMarkerReader
-            .ReadHeaders(new JpegInput(stream), frameLimits, stopAtFirstSos: true, cancellationToken)
-            .Frame;
+        JpegHeaders headers = JpegMarkerReader.ReadHeaders(
+            new JpegInput(stream),
+            frameLimits,
+            stopAtFirstSos: true,
+            cancellationToken
+        );
+        JpegFrame frame = headers.Frame;
         if (frame.Components.Length != components || (page.JpegRgb && components != 3))
         {
             throw new MalformedFileException(
@@ -67,6 +72,9 @@ internal static class TiffJpegStream
             );
         }
 
+        // The decoder checks a whole-segment store against the whole MaxDecompressedBytes, and holds it beside the page's
+        // rows, which the page's charge took, so it must fit what the call has left.
+        budget.Hold(WholeSegmentStore(headers), $"{name}: its JPEG stream's whole-segment store");
         rows.AsSpan(0, height * rowBytes).Clear();
         var sink = new RowSink(rows, rowBytes, height);
         ImageInfo info = JpegDecoder.Decode(stream, new DecodeRequest { Limits = frameLimits }, sink, cancellationToken);
@@ -83,6 +91,36 @@ internal static class TiffJpegStream
         return frame.Width < width || frame.Height < height
             ? $"{name}: its JPEG frame of {frame.Width}x{frame.Height} pixels is smaller than the {width}x{height} it holds; the rest is zero samples"
             : null;
+    }
+
+    // What JpegSampleStore.Create allocates for a lossless frame and JpegCoefficientStore.WholeImage for a multi-scan
+    // one (progressive, or a first scan without every component); a single-scan stream streams its rows.
+    private static long WholeSegmentStore(JpegHeaders headers)
+    {
+        JpegFrame frame = headers.Frame;
+        long bytes = 0;
+        if (frame.Lossless)
+        {
+            foreach (JpegComponent component in frame.Components)
+            {
+                bytes += (long)component.BlocksPerLine * component.BlockRows * sizeof(ushort);
+            }
+
+            return bytes;
+        }
+
+        if (!frame.Progressive && headers.FirstScan.Components.Length == frame.Components.Length)
+        {
+            return 0;
+        }
+
+        foreach (JpegComponent component in frame.Components)
+        {
+            long blocks = Math.Max(frame.McusPerLine * component.H, component.BlocksPerLine);
+            bytes += blocks * frame.McuRows * component.V * 64 * sizeof(short);
+        }
+
+        return bytes;
     }
 
     private static byte[] Build(ReadOnlySpan<byte> segment, byte[]? tables, int components, bool ycbcr, string name)

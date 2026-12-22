@@ -522,6 +522,53 @@ public sealed class TiffLimitsTests
         return file;
     }
 
+    // D14: a progressive JPEG segment's coefficients are held beside the page's rows and each is checked against the
+    // limit, so the two come out of one MaxDecompressedBytes: a 64x64 4:2:0 page charges 12,304 bytes (its RGB rows and
+    // 16 for its one segment) and its coefficient store takes 12,288 more. Each alone against the limit admitted 12,304.
+    [Fact]
+    public void A_progressive_JPEG_segment_s_store_counts_beside_its_page()
+    {
+        var tiff = new TiffTestFile();
+        tiff.AddProgressiveJpegPage(64);
+        byte[] file = tiff.Build();
+
+        long low = 1;
+        long high = 1 << 20;
+        while (low < high)
+        {
+            long limit = (low + high) / 2;
+            if (Decodes(file, limit))
+                high = limit;
+            else
+                low = limit + 1;
+        }
+
+        Assert.Equal(12_304 + 12_288, low);
+        var refused = Assert.Throws<ImageLimitExceededException>(() => Decodes(file, low - 1, rethrow: true));
+        Assert.Contains("whole-segment store", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"limit is {low - 1}", refused.Message, StringComparison.Ordinal);
+    }
+
+    private static bool Decodes(byte[] file, long maxDecompressedBytes, bool rethrow = false)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        using var sink = new BufferSink();
+        try
+        {
+            _ = new TiffCodec().Decode(
+                source,
+                new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = maxDecompressedBytes } },
+                sink,
+                CancellationToken.None
+            );
+            return true;
+        }
+        catch (ImageLimitExceededException) when (!rethrow)
+        {
+            return false;
+        }
+    }
+
     // D9 and D14: a progressive frame allocates its whole image before the sink learns its size, so a JPEG segment's
     // frame is checked against the segment first. The page's last strip may hold a frame as tall as a whole strip,
     // and no taller.

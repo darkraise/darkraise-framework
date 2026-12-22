@@ -262,8 +262,8 @@ public sealed class MemoryProbeTests
     }
 
     // One strip of 4:2:0 JPEG (compression 7) in YCbCr, which the encoder does not write; the decoder holds the whole
-    // decoded segment. A progressive segment's coefficient store comes beside it, which the JPEG decoder checks against
-    // the whole limit as TIFF checks the page: the reason for the row's divisor of 2.
+    // decoded segment. A progressive segment's coefficient store comes beside it, which the TIFF codec holds against what
+    // the page's charge left of the limit, so the row keeps divisor 1.
     private static byte[] JpegTiff(PixelBuffer image, JpegEncoderOptions options)
     {
         using var jpeg = new MemoryStream();

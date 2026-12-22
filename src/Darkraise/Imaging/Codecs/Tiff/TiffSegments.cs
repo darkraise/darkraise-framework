@@ -27,6 +27,17 @@ internal sealed class TiffBudget(DecodeLimits limits)
         _decompressed += (long)bytes;
     }
 
+    // A buffer held only while one segment decodes: checked against what the call has left, and not kept.
+    public void Hold(long bytes, string what)
+    {
+        if (bytes > limits.MaxDecompressedBytes - _decompressed)
+        {
+            throw new ImageLimitExceededException(
+                $"{what} needs {bytes} bytes beside the {_decompressed} its pages take; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
+            );
+        }
+    }
+
     public void Read(long bytes, string what)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
@@ -233,6 +244,7 @@ internal sealed class TiffSegmentTable
                 rows,
                 (int)_segmentRowBytes,
                 _limits,
+                _budget,
                 name,
                 cancellationToken
             );
