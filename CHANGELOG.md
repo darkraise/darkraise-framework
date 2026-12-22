@@ -272,6 +272,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   monitor, and `CaptureVirtualScreen` throws
   `InvalidOperationException` when the copy fails instead of returning an empty image; `ImageData.SaveAsPng` writes an
   image as PNG.
+- `CaptureOptions.GraphicsCapture`: `ScreenCapture.CaptureWindow`, and so the window overloads of `ImageFinder` and
+  `OcrFinder`, read the window as the desktop draws it, through Windows Graphics Capture (Windows 10 version 1903 and
+  later), for windows whose own print is black, as a game's can be, also while they are covered. The first picture of a
+  window starts a capture that later pictures use, at 2 to 15 ms each for 1280x720 to 3840x2160; it closes with the
+  window, when that is minimized or hidden, gets another style or other borders, as when it is maximized or restored, or
+  grows by more than 256 pixels, after 60 s without a picture, and when a fifth window is captured. A minimized, hidden
+  or closed window, a hidden child window, a window Windows does not capture, and one that shows nothing within two
+  seconds give an empty image, and a window Windows scales throws, as `PrintWindow` does. A top-level window that is
+  being resized is given in the size it had in the desktop's last picture of it, a child window in its present size. The
+  mouse pointer is left out, and the yellow border too on Windows 11.
 - `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
   holds `SelectionChanged` until the outermost batch ends, then raises it once. Batches nest.
 - `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and

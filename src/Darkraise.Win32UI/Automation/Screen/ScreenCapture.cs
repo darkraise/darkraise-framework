@@ -111,11 +111,18 @@ public static class ScreenCapture
     /// <param name="options">Capture method.</param>
     /// <returns>
     /// The picture, or <see cref="ImageData.Empty"/> when it cannot be taken; with
-    /// <see cref="CaptureOptions.PrintWindow"/>, also when the window refuses to print itself.
+    /// <see cref="CaptureOptions.PrintWindow"/>, also when the window refuses to print itself. With
+    /// <see cref="CaptureOptions.GraphicsCapture"/>, also when the window is minimized or hidden, when Windows does not capture
+    /// it, or when no picture came within two seconds, as of a window that hung before its first picture (four when Windows
+    /// is slow to answer). A top-level window that is being resized is given in the size it had in the desktop's last picture
+    /// of it, which is not always its present one, and with its old content stretched until it has drawn itself anew. A child
+    /// window always has its present size, black where that picture does not reach. It is looked for where it lies now,
+    /// measured from the top-level window's upper left corner, so one that moves with the right or lower edge can be cut
+    /// out beside its place while that edge moves.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// <paramref name="options"/> is <see cref="CaptureOptions.PrintWindow"/> and Windows scales the window
-    /// (<see cref="WindowHandle.IsDpiScaled"/>).
+    /// <paramref name="options"/> is <see cref="CaptureOptions.PrintWindow"/> or
+    /// <see cref="CaptureOptions.GraphicsCapture"/> and Windows scales the window (<see cref="WindowHandle.IsDpiScaled"/>).
     /// </exception>
     public static ImageData CaptureWindow(
         WindowHandle window,
@@ -130,6 +137,7 @@ public static class ScreenCapture
         {
             CaptureOptions.PrintWindow => CaptureViaPrintWindow(window, captureRect, GdiCalls.Native),
             CaptureOptions.WindowDC => CaptureViaWindowDC(window, captureRect),
+            CaptureOptions.GraphicsCapture => WindowCaptures.Shared.Take(window, rect),
             _ => CaptureViaScreenDC(window, captureRect),
         };
     }

@@ -344,6 +344,10 @@ internal sealed class WindowCaptures(ICaptureSystem system, TimeProvider clock, 
     /// <summary>An open capture holds three pictures of its window in video memory.</summary>
     public const int MostOpen = 4;
 
+    /// <summary>The captures behind <see cref="CaptureOptions.GraphicsCapture"/>.</summary>
+    public static WindowCaptures Shared { get; } =
+        new(new GraphicsCaptureSystem(), TimeProvider.System, WindowCapture.PictureLimit * 2);
+
     readonly Lock _gate = new();
     readonly Dictionary<CaptureKey, WindowCapture> _captures = [];
 
