@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `WindowHandle`: `Activate`, `Minimize`, `MinimizeNoActivate`, `Maximize`, `Restore`, `RestoreNoActivate` and
+  `MoveResize` have overloads that take a `CancellationToken`. They post the request instead of waiting on the
+  window's thread, so a window that hangs cannot hold the caller, and return a `WindowActionResult`: `Done`,
+  `NotReached` (the window answers but stays otherwise, such as one that keeps its own size, or Windows keeps another
+  one in the foreground), `NotResponding` or `Refused` (the window is gone, or elevated where this process is not). The
+  existing members keep waiting as before.
 - `ConsoleProgram.RunAsync` (`Darkraise.Win32UI.Automation.Process`): runs a console program without a window and
   outside the caller's job, and returns a `ConsoleOutput` with its exit code and what it wrote to both outputs, as
   bytes. The program inherits no handle but its standard ones. A time limit or a cancellation ends that program and

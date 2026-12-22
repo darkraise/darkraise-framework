@@ -32,7 +32,7 @@ public static class AutomationSettings
 
     /// <summary>
     /// Refuses every real mouse, keyboard and foreground injection for the rest of the process: such calls on
-    /// <see cref="Input.Mouse"/>, <see cref="Input.Keyboard"/> and <see cref="Windows.WindowHandle.Activate"/> or
+    /// <see cref="Input.Mouse"/>, <see cref="Input.Keyboard"/> and <see cref="Windows.WindowHandle.Activate()"/> or
     /// <see cref="Windows.WindowHandle.SetForeground"/> throw <see cref="InvalidOperationException"/> with
     /// <paramref name="message"/>. Reading the cursor or key state stays allowed. It cannot be undone.
     /// </summary>

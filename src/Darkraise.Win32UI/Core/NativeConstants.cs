@@ -425,6 +425,7 @@ internal static class NativeConstants
 
     // SetWindowPos flags
     internal const uint SWP_HIDEWINDOW = 0x0080;
+    internal const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
     internal static readonly nint HWND_TOP = 0;
     internal static readonly nint HWND_BOTTOM = 1;

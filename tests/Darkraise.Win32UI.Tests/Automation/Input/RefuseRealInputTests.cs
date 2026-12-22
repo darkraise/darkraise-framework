@@ -56,6 +56,7 @@ public sealed class RefuseRealInputTests : IDisposable
         var foregroundBefore = NativeMethods.GetForegroundWindow();
 
         AssertRefused(() => handle.Activate());
+        AssertRefused(() => handle.Activate(TestContext.Current.CancellationToken));
         AssertRefused(() => handle.SetForeground());
 
         Assert.Equal(foregroundBefore, NativeMethods.GetForegroundWindow());

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Windows;
 
@@ -27,26 +28,44 @@ internal sealed class PumpedTestWindow : IDisposable
     const uint WS_POPUP = 0x80000000;
     const uint WS_CHILD = 0x40000000;
     const uint WS_VISIBLE = 0x10000000;
+    const uint WS_MINIMIZE = 0x20000000;
     const uint WS_EX_TOOLWINDOW = 0x00000080;
     const uint WS_EX_NOACTIVATE = 0x08000000;
     const uint WM_CLOSE = 0x0010;
     const uint WM_QUIT = 0x0012;
+    const uint WM_APP_SLEEP = 0x8001;
+    const uint WM_APP_SLOW = 0x8002;
+    const uint PM_REMOVE = 0x0001;
 
     readonly Thread _thread;
     readonly ManualResetEventSlim _ready = new();
+    readonly ManualResetEventSlim _asleep = new();
+    readonly ManualResetEventSlim _wake = new();
     readonly uint _exStyle;
     readonly uint? _childExStyle;
+    readonly PrivateDesktop? _desktop;
+    readonly bool _minimized;
     uint _threadId;
     bool _disposed;
 
     /// <param name="title">The window's title.</param>
     /// <param name="exStyle">Extended styles added to the window's own.</param>
     /// <param name="childExStyle">When set, one child window filling the client area is created with this extended style.</param>
-    public PumpedTestWindow(string title, uint exStyle = 0, uint? childExStyle = null)
+    /// <param name="desktop">When set, the desktop the window is created on, for a test whose calls would show the window.</param>
+    /// <param name="minimized">Whether the window starts minimized; it is hidden all the same.</param>
+    public PumpedTestWindow(
+        string title,
+        uint exStyle = 0,
+        uint? childExStyle = null,
+        PrivateDesktop? desktop = null,
+        bool minimized = false
+    )
     {
         Title = title;
         _exStyle = exStyle;
         _childExStyle = childExStyle;
+        _desktop = desktop;
+        _minimized = minimized;
         _thread = new Thread(Run) { IsBackground = true, Name = nameof(PumpedTestWindow) };
         _thread.Start();
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || Handle == 0)
@@ -63,6 +82,28 @@ internal sealed class PumpedTestWindow : IDisposable
     /// <summary>The child window filling the client area, or 0 when none was asked for.</summary>
     public nint ChildHandle { get; private set; }
 
+    /// <summary>
+    /// Stops the window's thread from handling any message, as a program that hangs does, until <see cref="Wake"/>; after
+    /// 15 s it wakes by itself, so a call that waits on the window fails its test instead of holding the run.
+    /// </summary>
+    public void Sleep()
+    {
+        _wake.Reset();
+        PostMessageW(Handle, WM_APP_SLEEP, 0, 0);
+        if (!_asleep.Wait(TimeSpan.FromSeconds(10)))
+            throw new InvalidOperationException("The test window did not fall asleep.");
+    }
+
+    public bool IsAsleep => _asleep.IsSet;
+
+    public void Wake() => _wake.Set();
+
+    /// <summary>
+    /// From now on the window's thread handles whatever messages have come and then sleeps this long, as a game with few
+    /// frames a second does.
+    /// </summary>
+    public void SlowDown(int milliseconds) => PostMessageW(Handle, WM_APP_SLOW, milliseconds, 0);
+
     /// <summary>Asks the window to close; its own thread destroys it.</summary>
     public void Close() => PostMessageW(Handle, WM_CLOSE, 0, 0);
 
@@ -71,21 +112,26 @@ internal sealed class PumpedTestWindow : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        Wake();
         PostThreadMessageW(_threadId, WM_QUIT, 0, 0);
-        // A thread that never finished starting may still touch _ready, so it is disposed only after the join.
-        if (_thread.Join(TimeSpan.FromSeconds(10)))
-            _ready.Dispose();
+        // A thread that never finished starting may still touch the events, so they are disposed only after the join.
+        if (!_thread.Join(TimeSpan.FromSeconds(10)))
+            return;
+        _ready.Dispose();
+        _asleep.Dispose();
+        _wake.Dispose();
     }
 
     void Run()
     {
         _threadId = GetCurrentThreadId();
+        _desktop?.Enter();
         // Creating the window also creates this thread's message queue, so PostThreadMessageW works once _ready is set.
         Handle = CreateWindowExW(
             _exStyle | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             "STATIC",
             Title,
-            WS_POPUP,
+            _minimized ? WS_POPUP | WS_MINIMIZE : WS_POPUP,
             0,
             0,
             100,
@@ -101,14 +147,36 @@ internal sealed class PumpedTestWindow : IDisposable
         if (Handle == 0)
             return;
 
-        while (GetMessageW(out var msg, 0, 0, 0) > 0)
+        var pause = 0;
+        while (Next(out var msg, pause))
         {
+            if (msg.message == WM_APP_SLOW)
+            {
+                pause = (int)msg.wParam;
+                continue;
+            }
+            if (msg.message == WM_APP_SLEEP)
+            {
+                _asleep.Set();
+                _wake.Wait(TimeSpan.FromSeconds(15));
+                _asleep.Reset();
+                continue;
+            }
             TranslateMessage(ref msg);
             DispatchMessageW(ref msg);
         }
 
         if (IsWindow(Handle))
             DestroyWindow(Handle);
+    }
+
+    static bool Next(out MSG msg, int pause)
+    {
+        if (pause == 0)
+            return GetMessageW(out msg, 0, 0, 0) > 0;
+        while (!PeekMessageW(out msg, 0, 0, 0, PM_REMOVE))
+            Thread.Sleep(pause);
+        return msg.message != WM_QUIT;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -141,6 +209,9 @@ internal sealed class PumpedTestWindow : IDisposable
 
     [DllImport("user32.dll")]
     static extern int GetMessageW(out MSG msg, nint hwnd, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    static extern bool PeekMessageW(out MSG msg, nint hwnd, uint min, uint max, uint remove);
 
     [DllImport("user32.dll")]
     static extern bool TranslateMessage(ref MSG msg);
