@@ -32,6 +32,12 @@ public enum WindowInputFailure
 
     /// <summary>The window, or a child window the input reaches, is laid out right to left.</summary>
     RightToLeft,
+
+    /// <summary>
+    /// The control inside the window that was to get the input no longer exists, though the window does. The input before it
+    /// can have closed the control.
+    /// </summary>
+    ControlGone,
 }
 
 /// <summary>Thrown by <see cref="WindowInput"/> when input cannot be delivered to a window.</summary>

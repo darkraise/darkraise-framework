@@ -180,7 +180,7 @@ public sealed class WindowInputKeyTests : IDisposable
     [Fact]
     public void KeyUpThatFails_Throws()
     {
-        _sink.PostResults[1] = NativeMethods.ERROR_INVALID_WINDOW_HANDLE;
+        _sink.OnWait = () => _sink.Destroyed.UnionWith([Top, Edit]);
 
         var error = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Enter"));
 

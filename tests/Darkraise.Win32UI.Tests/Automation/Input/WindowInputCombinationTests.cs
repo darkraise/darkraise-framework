@@ -249,7 +249,7 @@ public sealed class WindowInputCombinationTests : IDisposable
     [Fact]
     public void Combination_KeyUpThatFails_ThrowsAfterRestoringAndDetaching()
     {
-        _sink.PostResults[1] = NativeMethods.ERROR_INVALID_WINDOW_HANDLE;
+        _sink.OnWait = () => _sink.Destroyed.UnionWith([Top, Edit]);
 
         var error = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
@@ -609,15 +609,91 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Equal(("Attach", (nint)0), (_sink.Calls[^1].Member, _sink.Calls[^1].WParam));
     }
 
-    [Fact]
-    public void KeysThatCloseOnlyTheFocusedControl_ThrowKeysNotTaken()
+    // Ctrl+W on a tab: a control that is gone can receive nothing more, so no key arrives late without its modifier.
+    [Theory]
+    [InlineData("Ctrl+W", 0)]
+    [InlineData("Ctrl+W", 1)]
+    [InlineData("Ctrl+W", 2)]
+    [InlineData("Enter", 2)]
+    [InlineData("{Enter 1}", 2)]
+    [InlineData("\"q\"", 0)]
+    public void KeysThatCloseOnlyTheFocusedControl_AreTaken(string expression, int answered)
     {
+        _sink.OnWait = () => _sink.Destroyed.Add(Edit);
+        _sink.RoundTripSliceAnswers = i =>
+        {
+            if (i < answered)
+                return RoundTripAnswer.Answered;
+            _sink.Destroyed.Add(Edit);
+            return i == answered ? RoundTripAnswer.Failed : RoundTripAnswer.Answered;
+        };
+
+        WindowInput.SendKeys(_window, expression);
+
+        if (expression == "Ctrl+W")
+            Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Theory]
+    [InlineData("Ctrl+W Ctrl+W")]
+    [InlineData("Ctrl+W Enter")]
+    [InlineData("Enter Enter")]
+    [InlineData("{Enter 2}")]
+    [InlineData("\"qq\"")]
+    public void KeysAfterTheFocusedControlHasClosed_ThrowControlGone(string expression)
+    {
+        _sink.OnWait = () => _sink.Destroyed.Add(Edit);
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, expression));
+
+        Assert.Equal(WindowInputFailure.ControlGone, refused.Reason);
+        Assert.False(refused.Data.Contains(WindowInput.KeyStateNotRestoredData));
+    }
+
+    [Fact]
+    public void StopDuringHold_OfKeysThatClosedOnlyTheFocusedControl_IsNotMarked()
+    {
+        using var cancel = new CancellationTokenSource();
+        _sink.CancelAfter(5, cancel);
         _sink.OnWait = () => _sink.Destroyed.Add(Edit);
         _sink.RoundTripResults[0] = false;
 
-        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+W"));
+        var stopped = Assert.ThrowsAny<OperationCanceledException>(() => WindowInput.SendKeys(_window, "Ctrl+W", cancel.Token));
 
-        Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
+        Assert.False(stopped.Data.Contains(WindowInput.KeysNotTakenData));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+    }
+
+    [Theory]
+    [InlineData("Ctrl+W", false)]
+    [InlineData("Ctrl+W", true)]
+    [InlineData("Enter", false)]
+    public void KeysThatCloseOnlyTheFocusedControlOfARealWindow_AreTaken(string expression, bool stopped)
+    {
+        using var window = new PumpedTestWindow(
+            nameof(KeysThatCloseOnlyTheFocusedControlOfARealWindow_AreTaken),
+            childExStyle: 0
+        );
+        using var cancel = new CancellationTokenSource();
+        WindowInputSink.Current = new WatchedSink(_ => { }) { Focus = window.ChildHandle };
+        window.OnMessage = message =>
+        {
+            if (message != NativeConstants.WM_KEYDOWN)
+                return true;
+            NativeMethods.DestroyWindow(window.ChildHandle);
+            if (stopped)
+                cancel.Cancel();
+            return true;
+        };
+
+        var error = Record.Exception(() => WindowInput.SendKeys(new WindowHandle(window.Handle), expression, cancel.Token));
+
+        if (!stopped)
+        {
+            Assert.Null(error);
+            return;
+        }
+        Assert.False(Assert.IsAssignableFrom<OperationCanceledException>(error).Data.Contains(WindowInput.KeysNotTakenData));
     }
 
     [Fact]
@@ -725,6 +801,14 @@ public sealed class WindowInputCombinationTests : IDisposable
         }
 
         Assert.True(sink.Attach(handle, false));
+    }
+
+    [Fact]
+    public void Detach_FromALivingThreadThatWasNeverAttached_IsReportedAsFailed()
+    {
+        using var window = new PumpedTestWindow(nameof(Detach_FromALivingThreadThatWasNeverAttached_IsReportedAsFailed));
+
+        Assert.False(new WindowInputSink().Attach(window.Handle, false));
     }
 
     [Fact]

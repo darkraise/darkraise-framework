@@ -97,6 +97,29 @@ public sealed class WindowInputMouseTests : IDisposable
     }
 
     [Fact]
+    public void AClickThatClosesOnlyItsControl_IsDone()
+    {
+        _sink.OnWait = () => _sink.Destroyed.Add(G);
+
+        Assert.Equal(new WindowHandle(G), WindowInput.Click(_window, new AutoPoint(60, 30)));
+    }
+
+    [Theory]
+    [InlineData(false, WindowInputFailure.ControlGone)]
+    [InlineData(true, WindowInputFailure.Destroyed)]
+    public void AClickOrDragThatGoesOnAfterItsControlHasClosed_SaysWhatIsGone(bool window, WindowInputFailure reason)
+    {
+        _sink.OnWait = () => _sink.Destroyed.UnionWith(window ? [G, C, Top] : [G]);
+        var click = Assert.Throws<WindowInputException>(() => WindowInput.Click(_window, new AutoPoint(60, 30), clicks: 2));
+        _sink.Destroyed.Clear();
+        var drag = Assert.Throws<WindowInputException>(() =>
+            WindowInput.Drag(_window, new AutoPoint(60, 30), new AutoPoint(70, 40))
+        );
+
+        Assert.Equal((reason, reason), (click.Reason, drag.Reason));
+    }
+
+    [Fact]
     public void Click_DownRefused_PostsNoUp()
     {
         _sink.PostResults[1] = NativeMethods.ERROR_ACCESS_DENIED;

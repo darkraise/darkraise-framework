@@ -1261,6 +1261,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WindowInput.SendKeys` and `SendText`: keys or text that close their window throw `WindowInputFailure.Destroyed`
   instead of `KeysNotTaken` or `NotResponding`, and a window whose thread has ended no longer counts as one whose
   modifier keys could not be put back.
+- `WindowInput`: keys, text or a click that close only the control they went to, as Ctrl+W closes a tab, count as taken
+  while the window lives on. They were reported as not taken in time, or the window as gone. Input that is still to go to
+  that control throws the new `WindowInputFailure.ControlGone`.
 - `Clipboard.Copy` and `Clipboard.Paste` leave the clipboard alone while `AutomationSettings.RefuseRealInput` is in
   force. They cleared or replaced it before their keys were refused, and never put the old text back.
 - `Clipboard.Copy` waits up to a second for the copied text, as it was meant to. Its own clearing of the clipboard ended

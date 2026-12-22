@@ -51,13 +51,13 @@ public static class WindowInput
         var hold = Math.Max(AutomationSettings.Mouse.ClickHoldTime, MinimumHoldMilliseconds);
         var doubleClickClass = (sink.ClassStyle(target) & NativeConstants.CS_DBLCLKS) != 0;
 
-        PostOrThrow(sink, target, NativeConstants.WM_MOUSEMOVE, 0, position);
+        PostOrThrow(sink, window.Handle, target, NativeConstants.WM_MOUSEMOVE, 0, position);
         for (var i = 0; i < clicks; i++)
         {
             if (i > 0)
                 Pause(sink, AutomationSettings.Mouse.ClickSpeed, cancellationToken);
             var down = i % 2 == 1 && doubleClickClass ? flags.DoubleClick : flags.Down;
-            PostOrThrow(sink, target, down, flags.WParam, position);
+            PostOrThrow(sink, window.Handle, target, down, flags.WParam, position);
             var up = 0;
             try
             {
@@ -67,7 +67,7 @@ public static class WindowInput
             {
                 up = sink.Post(target, flags.Up, flags.WParam & ~flags.KeyState, position);
             }
-            ThrowIfFailed(up);
+            ThrowIfReleaseFailed(sink, window.Handle, target, up);
         }
         return new WindowHandle(target);
     }
@@ -100,8 +100,8 @@ public static class WindowInput
         var dy = to.Y - from.Y;
         var current = start;
 
-        PostOrThrow(sink, target, NativeConstants.WM_MOUSEMOVE, 0, Pack(start.X, start.Y));
-        PostOrThrow(sink, target, flags.Down, flags.WParam, Pack(start.X, start.Y));
+        PostOrThrow(sink, window.Handle, target, NativeConstants.WM_MOUSEMOVE, 0, Pack(start.X, start.Y));
+        PostOrThrow(sink, window.Handle, target, flags.Down, flags.WParam, Pack(start.X, start.Y));
         var up = 0;
         try
         {
@@ -111,7 +111,7 @@ public static class WindowInput
                     start.X + (int)Math.Round(dx * k / (double)DragSteps, MidpointRounding.AwayFromZero),
                     start.Y + (int)Math.Round(dy * k / (double)DragSteps, MidpointRounding.AwayFromZero)
                 );
-                PostOrThrow(sink, target, NativeConstants.WM_MOUSEMOVE, flags.WParam, Pack(current.X, current.Y));
+                PostOrThrow(sink, window.Handle, target, NativeConstants.WM_MOUSEMOVE, flags.WParam, Pack(current.X, current.Y));
                 sink.Wait(DragStepMilliseconds, cancellationToken);
             }
         }
@@ -119,7 +119,7 @@ public static class WindowInput
         {
             up = sink.Post(target, flags.Up, flags.WParam & ~flags.KeyState, Pack(current.X, current.Y));
         }
-        ThrowIfFailed(up);
+        ThrowIfReleaseFailed(sink, window.Handle, target, up);
         return new WindowHandle(target);
     }
 
@@ -150,6 +150,7 @@ public static class WindowInput
         var delta = (nint)(short)(notches * 120) << 16;
         PostOrThrow(
             sink,
+            window.Handle,
             target,
             NativeConstants.WM_MOUSEWHEEL,
             delta,
@@ -168,8 +169,8 @@ public static class WindowInput
     /// </returns>
     /// <exception cref="WindowInputException">
     /// The window cannot take input, and nothing was posted; or a post was refused, or the window stopped answering
-    /// (<see cref="WindowInputFailure.NotResponding"/>) or closed (<see cref="WindowInputFailure.Destroyed"/>) partway,
-    /// after the characters before.
+    /// (<see cref="WindowInputFailure.NotResponding"/>) or closed (<see cref="WindowInputFailure.Destroyed"/>) partway, or
+    /// only the key target did (<see cref="WindowInputFailure.ControlGone"/>), after the characters before.
     /// </exception>
     public static WindowHandle SendText(WindowHandle window, string text, CancellationToken cancellationToken = default)
     {
@@ -199,14 +200,15 @@ public static class WindowInput
     /// <see cref="WindowInputFailure.SameThreadCombination"/> after earlier keys were posted. With
     /// <see cref="WindowInputFailure.KeysNotTaken"/>, the window did not take a combination in time, or its thread's key
     /// state could not be set; with <see cref="WindowInputFailure.KeyStateNotRestored"/>, it could not be put back; with
-    /// <see cref="WindowInputFailure.Destroyed"/>, the window is gone, which the keys themselves can cause. The keys
-    /// before it were posted. When another exception is in flight, a key state not put back sets
+    /// <see cref="WindowInputFailure.Destroyed"/>, the window is gone, which the keys themselves can cause. Keys that close
+    /// only the key target, as Ctrl+W can, are taken; <see cref="WindowInputFailure.ControlGone"/> says that more were to
+    /// follow. The keys before it were posted. When another exception is in flight, a key state not put back sets
     /// <see cref="KeyStateNotRestoredData"/> in its <see cref="Exception.Data"/> instead.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="cancellationToken"/> was cancelled. A combination stopped while its key is held first waits up to
     /// <see cref="StopWaitMilliseconds"/> for the window to take the key, and sets <see cref="KeysNotTakenData"/> when it
-    /// does not, unless the window is gone.
+    /// does not, unless the window or the key target is gone.
     /// </exception>
     public static WindowHandle SendKeys(WindowHandle window, string expression, CancellationToken cancellationToken = default)
     {
@@ -226,14 +228,14 @@ public static class WindowInput
             switch (action)
             {
                 case KeyComboAction { Modifiers: ModifierKeys.None } key:
-                    PressKey(sink, target, key.Key, cancellationToken);
+                    PressKey(sink, window.Handle, target, key.Key, cancellationToken);
                     break;
                 case KeyComboAction combination:
                     PressCombination(sink, window.Handle, target, combination, cancellationToken);
                     break;
                 case KeyPressAction press:
                     for (var i = 0; i < press.Count; i++)
-                        PressKey(sink, target, press.Key, cancellationToken);
+                        PressKey(sink, window.Handle, target, press.Key, cancellationToken);
                     break;
                 case KeyTextAction text:
                     PostText(sink, window.Handle, target, text.Text, cancellationToken);
@@ -274,23 +276,23 @@ public static class WindowInput
                 i++;
             else if (ch == '\n')
                 ch = '\r';
-            PostOrThrow(sink, target, NativeConstants.WM_CHAR, ch, 1);
+            PostOrThrow(sink, window, target, NativeConstants.WM_CHAR, ch, 1);
             // An app that hands characters on to another thread as they arrive was seen to reorder a burst of them, so
             // each one is answered, and a moment passes, before the next goes.
-            if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds, cancellationToken))
-                throw IsStillThere(sink, window, target) ? NotResponding() : Destroyed();
+            if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds, cancellationToken) && NotTaken(sink, window, target))
+                throw NotResponding();
             Pause(sink, Math.Max(speed, MinimumCharGapMilliseconds), cancellationToken);
         }
     }
 
     const int MinimumCharGapMilliseconds = 10;
 
-    static void PressKey(WindowInputSink sink, nint target, KeyCode key, CancellationToken cancellationToken)
+    static void PressKey(WindowInputSink sink, nint window, nint target, KeyCode key, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var hold = Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds);
         var down = KeyLParam(key);
-        PostOrThrow(sink, target, NativeConstants.WM_KEYDOWN, (nint)key, down);
+        PostOrThrow(sink, window, target, NativeConstants.WM_KEYDOWN, (nint)key, down);
         var up = 0;
         try
         {
@@ -300,7 +302,7 @@ public static class WindowInput
         {
             up = sink.Post(target, NativeConstants.WM_KEYUP, (nint)key, (nint)(down | KeyUpBits));
         }
-        ThrowIfFailed(up);
+        ThrowIfReleaseFailed(sink, window, target, up);
     }
 
     /// <summary>
@@ -352,13 +354,14 @@ public static class WindowInput
             var up = 0;
             try
             {
-                PostOrThrow(sink, target, system ? NativeConstants.WM_SYSKEYDOWN : NativeConstants.WM_KEYDOWN, key, down);
+                PostOrThrow(sink, window, target, system ? NativeConstants.WM_SYSKEYDOWN : NativeConstants.WM_KEYDOWN, key, down);
                 posted = true;
                 sink.Wait(Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds), cancellationToken);
-                if (!AwaitTwoRoundTrips(sink, target, RoundTripBudgetMilliseconds, cancellationToken))
-                    throw IsStillThere(sink, window, target)
-                        ? KeysNotTaken("The window did not take the keys in time.")
-                        : Destroyed();
+                if (
+                    !AwaitTwoRoundTrips(sink, target, RoundTripBudgetMilliseconds, cancellationToken)
+                    && NotTaken(sink, window, target)
+                )
+                    throw KeysNotTaken("The window did not take the keys in time.");
             }
             catch (OperationCanceledException stopped) when (posted)
             {
@@ -366,6 +369,7 @@ public static class WindowInput
                 if (
                     !AwaitTwoRoundTrips(sink, target, StopWaitMilliseconds, CancellationToken.None)
                     && IsStillThere(sink, window, target)
+                    && sink.Exists(target)
                 )
                     stopped.Data[KeysNotTakenData] = true;
                 throw;
@@ -380,7 +384,7 @@ public static class WindowInput
                         (nint)(down | KeyUpBits)
                     );
             }
-            ThrowIfFailed(up);
+            ThrowIfReleaseFailed(sink, window, target, up);
         }
         catch (Exception error)
         {
@@ -420,6 +424,15 @@ public static class WindowInput
         if (target != window && !sink.Exists(target))
             sink.RoundTrip(window, StopWaitMilliseconds, CancellationToken.None);
         return sink.Exists(window);
+    }
+
+    // For a target that did not answer. A control that is gone while its window lives on was closed by the input, as a tab
+    // is by Ctrl+W, and can receive nothing more, so nothing arrives late.
+    static bool NotTaken(WindowInputSink sink, nint window, nint target)
+    {
+        if (!IsStillThere(sink, window, target))
+            throw Destroyed();
+        return sink.Exists(target);
     }
 
     static void CheckOtherThreadForeground(WindowInputSink sink, nint window)
@@ -511,7 +524,7 @@ public static class WindowInput
 
     /// <summary>
     /// The key of <see cref="Exception.Data"/> set to <c>true</c> on the <see cref="OperationCanceledException"/> of a
-    /// combination stopped while its key was held when the window still exists but did not take the key within
+    /// combination stopped while its key was held when its key target still exists but did not take the key within
     /// <see cref="StopWaitMilliseconds"/>.
     /// </summary>
     public const string KeysNotTakenData = "Darkraise.KeysNotTaken";
@@ -583,11 +596,18 @@ public static class WindowInput
         }
     }
 
-    internal static void PostOrThrow(WindowInputSink sink, nint hwnd, uint message, nint wParam, nint lParam) =>
-        ThrowIfFailed(sink.Post(hwnd, message, wParam, lParam));
+    static void PostOrThrow(WindowInputSink sink, nint window, nint target, uint message, nint wParam, nint lParam) =>
+        ThrowIfFailed(sink, window, target, sink.Post(target, message, wParam, lParam));
 
-    // A release is posted from a finally block and checked after it, so an exception already in flight wins.
-    static void ThrowIfFailed(int error)
+    // A release is posted from a finally block and checked after it, so an exception already in flight wins. One whose
+    // press closed only the control has nowhere to go: nothing is left there to hold the key or button.
+    static void ThrowIfReleaseFailed(WindowInputSink sink, nint window, nint target, int error)
+    {
+        if (error != NativeMethods.ERROR_INVALID_WINDOW_HANDLE || !IsStillThere(sink, window, target))
+            ThrowIfFailed(sink, window, target, error);
+    }
+
+    static void ThrowIfFailed(WindowInputSink sink, nint window, nint target, int error)
     {
         switch (error)
         {
@@ -596,7 +616,12 @@ public static class WindowInput
             case NativeMethods.ERROR_ACCESS_DENIED:
                 throw new WindowInputException(WindowInputFailure.AccessDenied, ElevatedMessage);
             case NativeMethods.ERROR_INVALID_WINDOW_HANDLE:
-                throw Destroyed();
+                throw IsStillThere(sink, window, target)
+                    ? new WindowInputException(
+                        WindowInputFailure.ControlGone,
+                        "The control that was to get the input no longer exists, though its window does."
+                    )
+                    : Destroyed();
             case NativeMethods.ERROR_NOT_ENOUGH_QUOTA:
                 throw new WindowInputException(
                     WindowInputFailure.NotResponding,
