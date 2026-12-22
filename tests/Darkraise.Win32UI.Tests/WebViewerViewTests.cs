@@ -187,6 +187,85 @@ public sealed class WebViewerViewTests : IDisposable
         Assert.Empty(_view.Issues);
     }
 
+    [Fact]
+    public void A_scripts_error_is_an_issue_at_its_place_in_the_file()
+    {
+        Open(PagePath("script-error.html"));
+
+        PageReportItem issue = Assert.Single(_view.Issues);
+        Assert.Equal(PageIssueKind.Script, issue.Kind);
+        Assert.Equal("TypeError: Cannot read properties of undefined (reading 'name')", issue.Message);
+        Assert.Equal("script-error.html:14:22", issue.Location);
+
+        Open(PagePath("cards-from-data.html"));
+        Assert.Empty(_view.Issues);
+    }
+
+    // An error that comes after the load shows the strip; one that comes again counts up in its row, which stays.
+    [Fact]
+    public void Errors_that_come_later_join_the_list_without_making_it_again()
+    {
+        _view.Page.WakeAfter = _ => { };
+        Open(Write("", "page.html", "<script>setInterval(() => { throw new Error('again'); }, 300);</script>"));
+        Assert.Empty(_view.Issues);
+
+        Later(300);
+        _view.PanelOpen = true;
+        Assert.Equal("1 issue", Find<Label>(_view, l => l.Text.EndsWith("issue", StringComparison.Ordinal)).Text);
+        Label count = Find<Label>(_view, l => l.Text == "×1");
+        Assert.False(count.Visible);
+        Later(300);
+        Later(300);
+
+        Assert.Equal(3, Assert.Single(_view.Issues).Count);
+        Assert.Equal((true, "×3", false), (count.Visible, count.Text, count.IsDisposed));
+    }
+
+    private void Later(int milliseconds)
+    {
+        _host.Advance(TimeSpan.FromMilliseconds(milliseconds));
+        _view.Page.Tick();
+        Settle();
+    }
+
+    // The steps reference.mjs runs in Chrome, on the page as a capture shows it.
+    [Fact]
+    public async Task A_scenario_types_sets_a_range_and_waits()
+    {
+        _view.Page.UsesLiveEditor = false;
+        Open(
+            Write(
+                "",
+                "page.html",
+                "<title>-</title><textarea id=t>ab</textarea><input id=r type=range value=50><script>const say = e => document.title += e.type[0] + (e.key || '');"
+                    + "for (const t of ['keydown', 'input', 'change']) addEventListener(t, say);</script>"
+            )
+        );
+        string file = Path.Combine(_folder, "steps.json");
+        File.WriteAllText(
+            file,
+            """
+            { "steps": [{ "click": "#t" }, { "key": "Home" }, { "type": { "selector": "#t", "text": "c\ud83d\ude00" } },
+              { "range": { "selector": "#r", "value": 30 } }, { "range": { "selector": "#x", "value": 1 } }, { "spin": 1 },
+              { "advance": 1 }] }
+            """
+        );
+        IReadOnlyList<System.Text.Json.JsonElement> steps = WebScenario.Read(file);
+
+        // These end at once, on the page's thread; the wait, last, may go on elsewhere.
+        var problems = new List<string?>();
+        foreach (System.Text.Json.JsonElement step in steps.SkipLast(1))
+            problems.Add(await WebScenario.ApplyAsync(_view.Page, step));
+
+        Assert.Equal([null, null, null, null], problems[..4]);
+        Assert.StartsWith("no field matches", problems[4], StringComparison.Ordinal);
+        Assert.Equal("unknown step \"spin\"", problems[5]);
+        Assert.Equal("-kHomekcik\U0001F600iic", _view.Page.Title);
+        _view.Page.FocusElement("#t");
+        Assert.Equal("abc\U0001F600", _view.Page.Page!.FocusedField!.Value);
+        Assert.Null(await WebScenario.ApplyAsync(_view.Page, steps[^1]));
+    }
+
     private static readonly KeyChord Escape = new(0x1B, false, false, false);
 
     private static T Find<T>(Control root, Func<T, bool> match)
@@ -207,6 +286,7 @@ public sealed class WebViewerViewTests : IDisposable
     [Theory]
     [InlineData("a.html", null)]
     [InlineData("--capture o.png --size 800x600 --color-scheme dark a.html", null)]
+    [InlineData("--no-scripts a.html", null)]
     [InlineData("", "no page given")]
     [InlineData("a.html b.html", "more than one page given")]
     [InlineData("a.html --size", "--size needs a value")]
@@ -222,6 +302,9 @@ public sealed class WebViewerViewTests : IDisposable
         Assert.Equal(expected, error);
         Assert.Equal(expected is null, parsed is not null);
         if (parsed is not null)
-            Assert.Equal(Path.GetFullPath("a.html"), parsed.Page);
+            Assert.Equal(
+                (Path.GetFullPath("a.html"), !line.Contains("--no-scripts", StringComparison.Ordinal)),
+                (parsed.Page, parsed.RunsScripts)
+            );
     }
 }

@@ -93,7 +93,7 @@ class WebviewJobTests(unittest.TestCase):
 
 
 class WebviewPixelsJobTests(unittest.TestCase):
-    """D15 and D17: the webview=true dispatch captures every static variant with the NativeAOT viewer on Windows and
+    """D15 and D17: the webview=true dispatch captures every variant with the NativeAOT viewer on Windows and
     compares its pixels with Chrome's; the real-font captures are uploaded for the eye."""
 
     def setUp(self):

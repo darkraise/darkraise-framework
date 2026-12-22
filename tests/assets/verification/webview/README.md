@@ -25,8 +25,8 @@ gate commit). Everything here was made for this repository; nothing is copied fr
 - `viewport` is 1280x800 or 800x600 and `colorScheme` is `light` or `dark`. Every page has a static `light-1280`
   variant; an 800x600 variant only where the page has a width media query, a dark one only where it queries
   `prefers-color-scheme`.
-- `scripts: false` variants load the page with scripts disabled: they are the static layout milestone A compares.
-  `scripts: true` variants run the page's scripts (milestone B).
+- `scripts: false` variants load the page with scripts disabled: its markup and style sheets alone. `scripts: true`
+  variants run the page's scripts.
 - `steps`, in order, after the load: `{ "click": selector }`, `{ "hover": selector }`, `{ "key": name }`,
   `{ "type": { "selector", "text" } }`, `{ "range": { "selector", "value" } }`, `{ "scroll": { "selector": selector or
   "page", "x", "y" } }`, `{ "advance": milliseconds }`. Steps appear only on scripted, sticky or hover pages.
@@ -87,6 +87,7 @@ uncaught exception or unhandled rejection. The context holds the ECMAScript buil
   the `data-check` regions and the probes in view with Chrome's values); `--no-references` writes and checks no
   `.boxes.json`.
 - `python3 tools/webview/pixel_compare.py run --viewer darkraise-webview.exe --chrome DIR --out DIR` captures every
-  static variant of the corpus and blind pages with the viewer and applies D15's pixel rules against those captures
-  (Windows, the `webview=true` dispatch); `compare A.png B.png [--regions FILE]` compares one pair.
+  variant of the corpus and blind pages with the viewer (`scripts: false` with `--no-scripts`) and applies D15's pixel
+  rules against those captures (Windows, the `webview=true` dispatch); `compare A.png B.png [--regions FILE]` compares one
+  pair.
 - `node tools/webview/js_expected.mjs` writes the scripts' expected output; `--check` compares.

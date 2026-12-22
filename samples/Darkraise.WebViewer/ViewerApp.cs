@@ -56,6 +56,7 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
     {
         WebViewerView view = _screen!.View;
         view.HostWindow = rootWindow;
+        view.Page.RunsScripts = arguments.RunsScripts;
         rootWindow.Title = Path.GetFileName(arguments.Page);
         view.TitleChanged += title => rootWindow.Title = title;
         rootWindow.PreviewKeyDown += view.HandleKey;
@@ -77,6 +78,8 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
                 throw new InvalidOperationException($"a capture needs the display at 100 % scale, not {window.DpiScale:P0}");
 
             WebView page = view.Page;
+            // The page draws its fields itself, as every capture's comparison needs (plan D15).
+            page.UsesLiveEditor = false;
             string? failure = await LoadAsync(page);
             if (failure is not null)
                 throw new InvalidOperationException(failure);
@@ -84,7 +87,7 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
             {
                 foreach (var step in WebScenario.Read(scenario))
                 {
-                    if (WebScenario.Apply(page, step) is { } problem)
+                    if (await WebScenario.ApplyAsync(page, step) is { } problem)
                         throw new InvalidOperationException($"{scenario}: {problem}");
                     await Task.Delay(SettleStep);
                 }

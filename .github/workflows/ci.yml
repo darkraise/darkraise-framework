@@ -67,7 +67,7 @@ on:
         type: string
         default: ''
       webview:
-        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        description: Capture every variant of the webview pages with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
         type: boolean
         default: false
 
@@ -127,7 +127,7 @@ on:
         type: string
         default: ''
       webview:
-        description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
+        description: Capture every variant of the webview pages with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
         type: boolean
         default: false
       sweep:

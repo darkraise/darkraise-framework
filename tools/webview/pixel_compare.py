@@ -10,10 +10,11 @@ data-check="exact" region matches exactly and every data-check="close" region wi
 within 2 levels of Chrome's value. Regions and probes come from reference.mjs --screenshots DIR --no-references, which
 writes <page>.<variant>.png and <page>.<variant>.regions.json for each variant.
 
-`pages` prints the compared pages' file names, one per line, for reference.mjs --page. `run` captures every static variant of the corpus and blind pages with the viewer (box font, the variant's size,
-colour scheme and steps) and compares each with Chrome's capture; --real-fonts captures them with the system fonts
-instead and compares nothing (those are looked at by eye, gate 18). Exit 0 when everything passes, 1 on a failure, 2
-on bad arguments. Python's standard library only: the Windows runner has no Pillow.
+`pages` prints the compared pages' file names, one per line, for reference.mjs --page. `run` captures every variant of the
+corpus and blind pages with the viewer (box font, the variant's size, colour scheme and steps, its scripts off for a
+variant Chrome loads with scripts disabled) and compares each with Chrome's capture; --real-fonts captures them with the
+system fonts instead and compares nothing (those are looked at by eye, gate 18). Exit 0 when everything passes, 1 on a
+failure, 2 on bad arguments. Python's standard library only: the Windows runner has no Pillow.
 """
 
 import argparse
@@ -225,8 +226,8 @@ def compare(ours, chrome, regions, diff=None):
 # --- Variants and the run -------------------------------------------------------------------------------------------
 
 
-def static_variants(pages=None):
-    """The variants without scripts of the corpus and blind pages, in folder, page and file order."""
+def all_variants(pages=None):
+    """The variants of the corpus and blind pages, in folder, page and file order."""
     found, seen = [], set()
     for folder in FOLDERS:
         directory = os.path.join(WEBVIEW, folder)
@@ -239,8 +240,6 @@ def static_variants(pages=None):
                 continue
             with open(os.path.join(directory, name), encoding="utf-8") as f:
                 for v in json.load(f)["variants"]:
-                    if v.get("scripts"):
-                        continue
                     found.append(
                         Variant(
                             folder,
@@ -249,7 +248,7 @@ def static_variants(pages=None):
                             v["viewport"]["width"],
                             v["viewport"]["height"],
                             v.get("colorScheme", "light"),
-                            False,
+                            v["scripts"],
                             v.get("steps", []),
                         )
                     )
@@ -263,6 +262,8 @@ def capture(viewer, variant, out, box_font, scenario_dir):
     args = [*viewer, "--capture", out, "--size", f"{variant.width}x{variant.height}", "--color-scheme", variant.color_scheme]
     if box_font:
         args += ["--font-override", BOX_FONT]
+    if not variant.scripts:
+        args.append("--no-scripts")
     if variant.steps:
         scenario = os.path.join(scenario_dir, f"{variant.stem}.json")
         with open(scenario, "w", encoding="utf-8") as f:
@@ -276,8 +277,8 @@ def capture(viewer, variant, out, box_font, scenario_dir):
 
 
 def run(viewer, chrome_dir, out_dir, pages=None, real_fonts=False):
-    """Captures and compares every static variant; returns the number that failed."""
-    variants = static_variants(pages)
+    """Captures and compares every variant; returns the number that failed."""
+    variants = all_variants(pages)
     ours_dir = os.path.join(out_dir, "real-fonts" if real_fonts else "ours")
     scenario_dir = os.path.join(out_dir, "scenarios")
     diff_dir = os.path.join(out_dir, "diff")
@@ -328,7 +329,7 @@ def main(argv):
     one.add_argument("chrome")
     one.add_argument("--regions")
     one.add_argument("--diff")
-    every = commands.add_parser("run", help="capture and compare every static variant")
+    every = commands.add_parser("run", help="capture and compare every variant")
     every.add_argument("--viewer", required=True)
     every.add_argument("--chrome", required=True)
     every.add_argument("--out", required=True)
@@ -342,7 +343,7 @@ def main(argv):
     if args.command == "pages":
         # Git Bash's `read` keeps a carriage return, so the list ends its lines with LF on Windows too.
         sys.stdout.reconfigure(newline="\n")
-        for name in dict.fromkeys(f"{v.page}.html" for v in static_variants()):
+        for name in dict.fromkeys(f"{v.page}.html" for v in all_variants()):
             print(name)
         return 0
     if args.command == "compare":

@@ -1,13 +1,14 @@
 namespace Darkraise.Samples.WebViewer;
 
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Darkraise.Win32UI.Controls.Web;
 
 /// <summary>
 /// The steps of a scenario file, <c>{"steps": [...]}</c>, as <c>tools/webview/reference.mjs</c> runs them in Chrome:
-/// <c>hover</c>, <c>click</c> and <c>key</c>, and <c>scroll</c> of the page or of a container. The scripted steps
-/// (<c>type</c>, <c>range</c>, <c>advance</c>) come with milestone B's scripted variants.
+/// <c>hover</c>, <c>click</c>, <c>key</c>, <c>type</c> into a field, a <c>range</c>'s value, <c>scroll</c> of the page or of a
+/// container, and <c>advance</c>, which lets the page's timers run for that many milliseconds.
 /// </summary>
 internal static class WebScenario
 {
@@ -25,7 +26,7 @@ internal static class WebScenario
     }
 
     /// <summary>Runs one step on the view; returns why it could not, or null when it ran.</summary>
-    public static string? Apply(WebView view, JsonElement step)
+    public static async Task<string?> ApplyAsync(WebView view, JsonElement step)
     {
         if (step.ValueKind != JsonValueKind.Object || step.EnumerateObject().Count() != 1)
             return $"a step is an object with one member: {step}";
@@ -40,6 +41,19 @@ internal static class WebScenario
             case "key":
                 view.PressKey(value.GetString() ?? "");
                 return null;
+            case "type":
+                if (!view.FocusElement(value.GetProperty("selector").GetString() ?? ""))
+                    return $"nothing to type into matches {value}";
+                foreach (Rune character in (value.GetProperty("text").GetString() ?? "").EnumerateRunes())
+                    view.PressKey(character.ToString());
+                return null;
+            case "range":
+                return view.SetFieldValue(value.GetProperty("selector").GetString() ?? "", value.GetProperty("value").ToString())
+                    ? null
+                    : $"no field matches {value}";
+            case "advance":
+                await Task.Delay(TimeSpan.FromMilliseconds(value.GetDouble()));
+                return null;
             case "scroll":
                 string selector = value.GetProperty("selector").GetString() ?? "";
                 float x = value.GetProperty("x").GetSingle(),
@@ -48,7 +62,7 @@ internal static class WebScenario
                     ? null
                     : string.Create(CultureInfo.InvariantCulture, $"{selector} does not scroll to {x}, {y}");
             default:
-                return $"the step \"{only.Name}\" needs scripts, which come with milestone B";
+                return $"unknown step \"{only.Name}\"";
         }
     }
 }

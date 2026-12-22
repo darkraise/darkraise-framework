@@ -38,7 +38,7 @@ internal sealed class WebViewerView : LPC.DockPanel
     private readonly Label _missingReason = View.Label("").Wrap().Center().Build();
     private readonly Stack<(string Path, float ScrollY)> _back = new();
     private readonly List<PageReportItem> _viewerIssues = [];
-    private readonly List<(PageReportItem Item, Control Row)> _shown = [];
+    private readonly List<(PageReportItem Item, Control Row, Label Count)> _shown = [];
     private string? _path;
     private string? _fragment;
     private float? _restoreScroll;
@@ -52,6 +52,7 @@ internal sealed class WebViewerView : LPC.DockPanel
         LastChildFill = true;
         Page = View.WebView().AutoReload().Build();
         Page.Loaded += (_, _) => OnLoaded();
+        Page.ReportChanged += (_, _) => Refresh();
         Page.LoadFailed += (_, e) => ShowMissing(e.Path, e.Reason);
         Page.NavigationRequested += (_, e) => Follow(e.Location);
 
@@ -201,7 +202,7 @@ internal sealed class WebViewerView : LPC.DockPanel
     /// <summary>Scrolls the panel to the first issue that matches.</summary>
     public void RevealIssue(Func<PageReportItem, bool> match)
     {
-        foreach ((PageReportItem item, Control row) in _shown)
+        foreach ((PageReportItem item, Control row, _) in _shown)
         {
             if (match(item))
             {
@@ -323,15 +324,30 @@ internal sealed class WebViewerView : LPC.DockPanel
 
     private float CurrentScroll() => Page.BoxOf(":root") is { } root ? (float)(-root.Y / Page.Zoom) : 0;
 
+    // Shows the page's issues as they stand. One that only happened again, as a script's error does at every tick of its
+    // timer, counts up in its row; the rows are made again when there is another issue.
     private void Refresh()
     {
+        IReadOnlyList<PageReportItem> issues = Issues;
+        PageReportItem[] ignored = [.. Page.Report.Items.Where(item => item.Severity == PageIssueSeverity.Ignored)];
+        PageReportItem[] all = [.. issues, .. ignored];
+        if (all.Select(item => item with { Count = 0 }).SequenceEqual(_shown.Select(row => row.Item with { Count = 0 })))
+        {
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].Count == _shown[i].Item.Count)
+                    continue;
+                ShowCount(_shown[i].Count, all[i].Count);
+                _shown[i] = _shown[i] with { Item = all[i] };
+            }
+            Arrange();
+            return;
+        }
         _rows.ReplaceChildren([]);
         _ignoredRows.ReplaceChildren([]);
         _shown.Clear();
-        IReadOnlyList<PageReportItem> issues = Issues;
         foreach (PageReportItem item in issues)
             _rows.Add(Row(item));
-        PageReportItem[] ignored = [.. Page.Report.Items.Where(item => item.Severity == PageIssueSeverity.Ignored)];
         foreach (PageReportItem item in ignored)
             _ignoredRows.Add(Row(item));
         _ignoredToggle.Text = $"Ignored ({ignored.Length})";
@@ -350,20 +366,23 @@ internal sealed class WebViewerView : LPC.DockPanel
         kind.Add(badge);
         row.Add(kind);
         row.SetDock(kind, DockPosition.Left);
-        if (item.Count > 1)
-        {
-            string count = item.Count > MaxShownCount ? $"×{MaxShownCount}+" : $"×{item.Count}";
-            Label counted = View.Label(count).Muted().Build();
-            row.Add(counted);
-            row.SetDock(counted, DockPosition.Right);
-        }
+        Label count = View.Label("").Muted().Build();
+        ShowCount(count, item.Count);
+        row.Add(count);
+        row.SetDock(count, DockPosition.Right);
         var text = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Padding = new(8, 0, 8, 0) };
         text.Add(View.Label(item.Message).Wrap().Build());
         if (item.Location is { } location)
             text.Add(View.Label(string.Join('\u200B', location.EnumerateRunes())).Muted().Wrap().Build());
         row.Add(text);
-        _shown.Add((item, row));
+        _shown.Add((item, row, count));
         return row;
+    }
+
+    private static void ShowCount(Label label, int count)
+    {
+        label.Text = count > MaxShownCount ? $"×{MaxShownCount}+" : $"×{count}";
+        label.Visible = count > 1;
     }
 
     private void ToggleIgnored()

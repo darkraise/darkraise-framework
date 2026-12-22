@@ -3,7 +3,8 @@ namespace Darkraise.Samples.WebViewer;
 using System.Globalization;
 
 /// <summary>
-/// The viewer's command line: one page path, and for a capture its size, colour scheme, font and scenario (UX-16).
+/// The viewer's command line: one page path, whether its scripts run, and for a capture its size, colour scheme, font and
+/// scenario (UX-16).
 /// </summary>
 internal sealed record WebViewerArguments(
     string Page,
@@ -12,12 +13,13 @@ internal sealed record WebViewerArguments(
     int Height,
     string? ColorScheme,
     string? FontOverride,
-    string? ScenarioPath
+    string? ScenarioPath,
+    bool RunsScripts
 )
 {
     public const string Usage =
-        "usage: darkraise-webview [--capture FILE.png [--size WxH] [--color-scheme light|dark] [--font-override FONT.ttf]"
-        + " [--scenario FILE.json]] PAGE.html";
+        "usage: darkraise-webview [--no-scripts] [--capture FILE.png [--size WxH] [--color-scheme light|dark]"
+        + " [--font-override FONT.ttf] [--scenario FILE.json]] PAGE.html";
 
     /// <summary>Parses the arguments; null, with the reason, when they are not one page path and known options.</summary>
     public static WebViewerArguments? Parse(IReadOnlyList<string> args, out string? error)
@@ -30,12 +32,18 @@ internal sealed record WebViewerArguments(
             scenario = null;
         int width = 1280,
             height = 800;
+        bool runsScripts = true;
         for (int i = 0; i < args.Count; i++)
         {
             string arg = args[i];
             if (!arg.StartsWith("--", StringComparison.Ordinal))
             {
                 pages.Add(arg);
+                continue;
+            }
+            if (arg == "--no-scripts")
+            {
+                runsScripts = false;
                 continue;
             }
             if (i + 1 >= args.Count)
@@ -87,6 +95,6 @@ internal sealed record WebViewerArguments(
             error = "no page given";
             return null;
         }
-        return new WebViewerArguments(Path.GetFullPath(pages[0]), capture, width, height, scheme, font, scenario);
+        return new WebViewerArguments(Path.GetFullPath(pages[0]), capture, width, height, scheme, font, scenario, runsScripts);
     }
 }
