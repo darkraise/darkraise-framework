@@ -84,6 +84,26 @@ public sealed class CssCascadeEngineTests
         Assert.False(engine.MayGenerateContent(x, CssPseudoElement.Before));
     }
 
+    // A control of a large disabled fieldset is disabled without a look at the fieldset's other children.
+    [Fact]
+    public void A_disabled_fieldset_is_not_searched_for_each_of_its_fields()
+    {
+        const int Fields = 2000;
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>:disabled { color: rgb(1, 2, 3) }</style><fieldset disabled><p></p><legend><input id=a></legend><legend><input id=b></legend>"
+                + string.Concat(Enumerable.Repeat("<input>", Fields))
+                + "<input id=c></fieldset>"
+        );
+        var counter = new Counter();
+        engine.Meter = counter;
+        Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "color"));
+        Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "b", "color"));
+        Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "c", "color"));
+        foreach (HtmlElement element in document.DescendantElements())
+            engine.GetComputedStyle(element);
+        Assert.InRange(counter.Steps, Fields, Fields * 400);
+    }
+
     // What Chrome 150 computes for a control whatever the page's rules say, unless they take its appearance away.
     [Theory]
     [InlineData("<input id=x type=checkbox style='padding:5px;border:3px solid red;border-radius:4px'>", "padding-top", "0px")]

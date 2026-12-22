@@ -321,7 +321,7 @@ public sealed class FormFieldState
                 List<HtmlElement> options = _optionElements;
                 _list = new FieldOptions(
                     _options,
-                    [.. options.Select(FormStates.IsDisabled)],
+                    [.. options.Select(o => FormStates.IsDisabled(o))],
                     i => OptionState.IsSelected(options[i])
                 );
             }
