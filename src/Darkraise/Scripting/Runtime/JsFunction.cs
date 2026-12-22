@@ -32,7 +32,7 @@ internal abstract class JsFunction(Realm realm, JsObject? prototype) : JsObject(
 internal sealed class ScriptFunction : JsFunction
 {
     public ScriptFunction(Realm realm, FunctionTemplate template, Environment? environment)
-        : base(realm, realm.FunctionPrototype)
+        : base(realm, template.IsAsync ? realm.AsyncFunctionPrototype : realm.FunctionPrototype)
     {
         Template = template;
         Environment = environment;

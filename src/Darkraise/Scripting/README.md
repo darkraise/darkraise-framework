@@ -90,20 +90,22 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
   the same questions in the same order as V8, so a function that is no real comparison, `(a, b) => a > b`, leaves a
   short list as Chrome does; on a longer one the order can differ.
-- `async` functions run on their own heap frame until an `await`; the frame then waits in the awaited promise's
-  reaction and a promise job resumes it, so awaits need no native stack. Jobs run in V8's order, ticks included
-  (`Realm.Promise.cs`, `JsPromise.cs`), and each is a `HeapItem` the heap walk sees, as is a waiting frame.
-- `RegExp` translates a pattern into .NET's (`RegExpTranslator`): every capture numbered as in JavaScript, `.`, `^`, `$`,
-  `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching empty,
-  code points under `u`, `\p{…}` for general categories, Annex B's leniencies without `u`, and flags `gimsuy`. A literal's
-  syntax is checked when its script is compiled, as V8 does; it is translated and built by .NET where it is first
-  evaluated, so a literal too large for .NET is a `SyntaxError` thrown there. The `i` flag is translated into classes of
-  JavaScript's own case table (`RegExpCase`), never .NET's. Where .NET would match differently, `RegExpMachine` matches
-  in its place, a backtracking matcher with the standard's rules: a repetition of what can match nothing (`(a*)*`,
-  `(.*)?`), a capture that can sit out an iteration (`(?:(a)|b)+`), a repeated capture in a repeated lookaround, a
-  backreference inside the group it names or under `i`, and `i` with `u`. It also takes over a pattern on which .NET's own
-  matcher fails. Refused with a `SyntaxError`: other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`,
-  `search` and `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
+- `async` functions have a prototype of their own, V8's (`AsyncFunction`, whose constructor refuses code from strings
+  too), and run on their own heap frame until an `await`; the frame then waits in the awaited promise's reaction and a
+  promise job resumes it, so awaits need no native stack. Jobs run in V8's order, ticks included (`Realm.Promise.cs`,
+  `JsPromise.cs`), and each is a `HeapItem` the heap walk sees, as is a waiting frame.
+- `RegExp` translates a pattern into .NET's (`RegExpTranslator`): every capture numbered as in JavaScript, `.`, `^`,
+  `$`, `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching
+  empty, code points under `u` (never half of a surrogate pair), `\p{…}` for general categories, Annex B's leniencies
+  without `u`, and flags `gimsuy`. A literal's syntax is checked when its script is compiled, as V8 does; it is
+  translated and built by .NET where it is first evaluated, so a literal too large for .NET is a `SyntaxError` thrown
+  there. The `i` flag is translated into classes of JavaScript's own case table (`RegExpCase`), never .NET's. Where
+  .NET would match differently, `RegExpMachine` matches in its place, a backtracking matcher with the standard's
+  rules: a repetition of what can match nothing (`(a*)*`, `(.*)?`), a capture that can sit out an iteration
+  (`(?:(a)|b)+`), a repeated capture in a repeated lookaround, a backreference inside the group it names or under `i`,
+  and `i` with `u`. It also takes over a pattern on which .NET's own matcher fails. Refused with a `SyntaxError`:
+  other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`, `search` and
+  `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
 - `Date` keeps a time value in milliseconds with the standard's arithmetic; local time goes through the engine's
   `TimeZoneInfo`. `Date.parse` reads the ISO format and the forms V8's fallback reads most often (toString's and
   toUTCString's output, `March 5, 2024 2:30 PM`, `5 Mar 2024`, `2024/03/05`, `3/5/2024`), with the zones

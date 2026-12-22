@@ -50,3 +50,20 @@ console.log(Array.prototype.push.toString(), add.toString(), Function.prototype.
 console.log(Function.prototype[Symbol.hasInstance].call(Point, p), Function.prototype[Symbol.hasInstance].call({}, p), Function instanceof Object, Object instanceof Function);
 console.log(attempt(() => ({}) instanceof 1), attempt(() => 1 instanceof {}), 1 instanceof (() => 1), attempt(() => ({}) instanceof (() => 1)), p instanceof { [Symbol.hasInstance]: (v) => v === p });
 console.log(typeof Function.prototype, Function.prototype(), Function.prototype.name === "", Function.prototype.length);
+
+// Async functions have a prototype of their own, whose constructor is reached only through them.
+(() => {
+  const arrow = async () => 1;
+  const tag = (value) => Object.prototype.toString.call(value);
+  class A { async m() {} static async s() {} }
+  for (const f of [arrow, async function () {}, new A().m, A.s, arrow.bind(null), () => 1])
+    console.log(tag(f), f.constructor.name, f instanceof Function, "prototype" in f);
+  const AsyncFunction = arrow.constructor;
+  const prototype = Object.getPrototypeOf(arrow);
+  console.log(AsyncFunction === Function, AsyncFunction.prototype === prototype, AsyncFunction.length, typeof globalThis.AsyncFunction);
+  console.log(Object.getPrototypeOf(prototype) === Function.prototype, Object.getPrototypeOf(AsyncFunction) === Function);
+  for (const [object, key] of [[prototype, "constructor"], [prototype, Symbol.toStringTag], [AsyncFunction, "prototype"]]) {
+    const { writable, enumerable, configurable } = Object.getOwnPropertyDescriptor(object, key);
+    console.log(writable, enumerable, configurable);
+  }
+})();

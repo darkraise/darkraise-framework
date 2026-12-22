@@ -21,6 +21,7 @@ internal sealed partial class Realm
         Console = console;
         ObjectPrototype = new JsObject(null) { HasFixedPrototype = true };
         FunctionPrototype = new NativeFunction(this, ObjectPrototype);
+        AsyncFunctionPrototype = new JsObject(FunctionPrototype);
         ArrayPrototype = new JsArray(ObjectPrototype);
         StringPrototype = new JsPrimitiveObject(ObjectPrototype, "");
         NumberPrototype = new JsPrimitiveObject(ObjectPrototype, 0);
@@ -48,6 +49,8 @@ internal sealed partial class Realm
     public JsObject ObjectPrototype { get; }
 
     public JsObject FunctionPrototype { get; }
+
+    public JsObject AsyncFunctionPrototype { get; }
 
     public JsObject ArrayPrototype { get; }
 
@@ -87,6 +90,7 @@ internal sealed partial class Realm
             tracer.Visit(lexical.Value);
         tracer.Visit(ObjectPrototype);
         tracer.Visit(FunctionPrototype);
+        tracer.Visit(AsyncFunctionPrototype);
         tracer.Visit(ArrayPrototype);
         tracer.Visit(StringPrototype);
         tracer.Visit(NumberPrototype);
