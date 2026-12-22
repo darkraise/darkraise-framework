@@ -388,7 +388,6 @@ internal static class NativeConstants
 
     // SystemParametersInfo actions (reduced motion, M-27)
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
-    internal const uint SPI_GETICONTITLELOGFONT = 0x001F;
     internal const uint SPI_GETWHEELSCROLLLINES = 0x0068;
     internal const int WHEEL_PAGESCROLL = -1; // UINT_MAX read as int: one screen per notch
 
