@@ -362,6 +362,39 @@ public sealed class WebFormFieldTests
         }
     }
 
+    private const string Berries =
+        "<option>Apple<option>Banana<option disabled>Blackberry<option>Blueberry<option>Cherry<option>Date<option>bl 2<option disabled>End";
+
+    // The options after each key as Chrome 150 chooses them; '|' lets more than a second pass.
+    [Theory]
+    [InlineData("<select id=s>", "End Home ArrowRight ArrowLeft", "bl 2,Apple,Banana,Apple")]
+    [InlineData("<select id=s>", "PageDown PageDown PageUp PageUp", "Blueberry,bl 2,Blueberry,Apple")]
+    [InlineData("<select id=s>", "b l | B L U | c", "Banana,Blueberry,bl 2,bl 2,Blueberry,Cherry")]
+    [InlineData("<select id=s>", "b b b b | q", "Banana,Blueberry,bl 2,Banana,Banana")]
+    [InlineData("<select id=s>", "b l Space 2", "Banana,Blueberry,bl 2,bl 2")]
+    [InlineData("<select id=s size=4>", "Home PageDown PageDown PageUp PageUp", "Apple,Blueberry,bl 2,Blueberry,Apple")]
+    [InlineData("<select id=s size=3>", "Home PageDown PageUp c", "Apple,Banana,Apple,Cherry")]
+    public void A_focused_select_moves_by_keys_and_by_its_labels_first_letters(string select, string keys, string expected)
+    {
+        (WebPage page, ManualWebHost host) = Open(Base + select + Berries + "</select>");
+        using (page)
+        {
+            Assert.True(page.FocusElement("#s"));
+            var values = new List<string>();
+            foreach (string key in keys.Split(' '))
+            {
+                if (key == "|")
+                {
+                    host.Advance(TimeSpan.FromSeconds(1.1));
+                    continue;
+                }
+                Assert.True(Key(page, key == "Space" ? " " : key));
+                values.Add(Field(page, "#s").Value);
+            }
+            Assert.Equal(expected, string.Join(',', values));
+        }
+    }
+
     [Fact]
     public void A_list_box_paints_its_options_and_chooses_by_click_and_keys()
     {

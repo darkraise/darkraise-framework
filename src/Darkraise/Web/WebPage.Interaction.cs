@@ -1295,27 +1295,21 @@ public sealed partial class WebPage
                     return false;
                 SetRange(field, value, change: true);
                 return true;
+            case FormFieldKind.Select
+            or FormFieldKind.ListBox
+                when IsCharacter(key)
+                    && (press.Modifiers & (WebModifiers.Alt | WebModifiers.Meta)) == 0
+                    && (key != " " || field.IsTypedInto(_host.Now)):
+                if (field.OptionTyped(key, _host.Now) is { } typed)
+                    SetSelectedIndex(field, typed);
+                return true;
             case FormFieldKind.Select when key is "Enter" or " " || key is "ArrowUp" or "ArrowDown" && IsAlt(press):
                 if (!press.IsRepeat)
                     OpenOptions(field);
                 return true;
-            case FormFieldKind.Select or FormFieldKind.ListBox when key is "ArrowUp" or "ArrowDown":
-            case FormFieldKind.ListBox when key is "Home" or "End":
-                int direction = key is "ArrowDown" or "Home" ? 1 : -1;
-                int first = key switch
-                {
-                    "Home" => 0,
-                    "End" => field.Options.Count - 1,
-                    _ => field.SelectedIndex + direction,
-                };
-                for (int i = first; i >= 0 && i < field.Options.Count; i += direction)
-                {
-                    if (!FormStates.IsDisabled(field.OptionElements[i]))
-                    {
-                        SetSelectedIndex(field, i);
-                        break;
-                    }
-                }
+            case FormFieldKind.Select or FormFieldKind.ListBox when field.OptionAt(key) is { } option:
+                if (option >= 0)
+                    SetSelectedIndex(field, option);
                 return true;
         }
         return false;

@@ -126,7 +126,9 @@ layout is hovered with that frame, a button down or not; until then what held co
   address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
   `method=dialog` closes the dialog around the form.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
-  toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
+  toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options.
+  Home, End, Page Up, Page Down and the first letters of a label choose in a focused select, shut or not;
+  `FormFieldItem.RangeThumb` is where the page takes a range's thumb to be, for the painter to draw it there;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
   `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
   field's value, placeholder (`::placeholder`) or chosen option. What the user enters is cut at `maxlength`, and a number
