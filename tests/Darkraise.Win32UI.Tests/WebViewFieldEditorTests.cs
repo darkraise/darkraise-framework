@@ -148,6 +148,45 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal(["ab", "cd"], PageTexts());
     }
 
+    // A page may ask for any size: DirectWrite refuses none of a font, and a row of none has a text area draw one at every pixel.
+    [Theory]
+    [InlineData("font: 0px/0 Georgia", 1, 0, 1)]
+    [InlineData("font: 5000px/1 Georgia", 1, 0, 5000)]
+    [InlineData("font: 0.1px/0.01 Georgia", 1, 255, 1)]
+    [InlineData("font: 10px/1e30px Georgia", 10, 255, 100_000)]
+    public void The_editor_bounds_the_sizes_a_page_asks_for(string style, float size, byte alpha, float line)
+    {
+        _web.Load($"<input id=i style='{style}' value=ab><textarea id=t style='{style}'>ab</textarea>");
+        foreach (string selector in new[] { "#i", "#t" })
+        {
+            Focus(selector);
+
+            HostTextStyle look = Editor!.HostText!;
+            Assert.Equal((size, alpha), (look.Size, look.Color.A));
+            Assert.InRange(look.LineHeight, 1, line);
+            PageTexts();
+            Editor.OnPaintContent(new RecordingDrawingContext(), new Rectangle(0, 0, 100, 30));
+        }
+    }
+
+    [Theory]
+    [InlineData(10, 20f, 0f, 0f, 60f, 0, 3)]
+    [InlineData(10, 20f, 0f, 50f, 90f, 2, 5)]
+    [InlineData(2, 20f, 0f, 0f, 60f, 0, 2)]
+    [InlineData(1_000_000, 1f, 0f, 500_000f, 500_800f, 500_000, 500_800)]
+    [InlineData(10, 20f, 0f, 300f, 400f, 10, 10)]
+    [InlineData(10, 20f, 0f, 60f, 60f, 0, 0)]
+    [InlineData(10, float.NaN, 0f, 0f, 60f, 0, 0)]
+    public void A_text_area_draws_the_rows_that_show(
+        int count,
+        float height,
+        float origin,
+        float top,
+        float bottom,
+        int start,
+        int end
+    ) => Assert.Equal((start, end), Textarea.VisibleRows(count, height, origin, top, bottom));
+
     private string[] PageTexts()
     {
         var context = new RecordingDrawingContext();

@@ -12,6 +12,7 @@ namespace Darkraise.Win32UI.Controls.Web;
 public sealed partial class WebView
 {
     private readonly EditorRelay _editorRelay;
+    private const float MaxEditorLine = 100_000;
     private Control? _editor;
     private FieldEditorPlacement? _editorAt;
 
@@ -63,7 +64,16 @@ public sealed partial class WebView
         WebTextFont font = measurer.FontOf(measurer.ResolveFont(placement.Font));
         float zoom = (float)_zoom;
         Color color = DisplayListPainter.ToColor(placement.Color);
-        return new HostTextStyle(font.Family, font.Size * zoom, font.FontStyle, color, placement.LineHeight * zoom);
+        // Text the page does not draw is not seen here either; any other keeps a pixel, which fonts and rows need.
+        bool drawn = DisplayListPainter.Draws(font.Size);
+        float line = placement.LineHeight * zoom;
+        return new HostTextStyle(
+            string.IsNullOrWhiteSpace(font.Family) ? WebTextMeasurers.DefaultFamily : font.Family,
+            drawn ? Math.Max(1, font.Size * zoom) : 1,
+            font.FontStyle,
+            drawn ? color : color with { A = 0 },
+            line >= 1 ? Math.Min(line, MaxEditorLine) : 1
+        );
     }
 
     private sealed class EditorRelay(WebView view) : IFieldEditorHost

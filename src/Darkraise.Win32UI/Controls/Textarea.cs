@@ -246,8 +246,8 @@ public class Textarea : TextBox, IScrollable
                 return host.LineHeight;
             if (_lineHeight <= 0)
             {
-                float h = ThemeRenderer.MeasureText("Mg", TextFontFamily, Tokens.FontSizeMd).Height;
-                _lineHeight = h > 0 ? h : Tokens.FontSizeMd * 1.4f;
+                float h = ThemeRenderer.MeasureText("Mg", TextFontFamily, TextFontSize).Height;
+                _lineHeight = h > 0 ? h : TextFontSize * 1.4f;
             }
             return _lineHeight;
         }
@@ -428,12 +428,12 @@ public class Textarea : TextBox, IScrollable
         int lo = Math.Min(selStart, selEnd);
         int hi = Math.Max(selStart, selEnd);
 
-        // Draw visible lines.
-        for (int row = first; row < lineCount; row++)
+        // Draw visible lines: of a field over a host's text, as tall as a web page makes it, only those the host shows.
+        (float above, float below) = HostText is not null && Parent is { } parent ? (-Y, parent.Height - Y) : (ty, ty + th);
+        (int start, int end) = VisibleRows(lineCount - first, lineH, ty, Math.Max(ty, above), Math.Min(ty + th, below));
+        for (int row = first + start; row < first + end; row++)
         {
             float ly = ty + (row - first) * lineH;
-            if (ly >= ty + th)
-                break;
 
             int lineStart = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEINDEX, (IntPtr)row, IntPtr.Zero);
             if (lineStart < 0)
@@ -494,6 +494,16 @@ public class Textarea : TextBox, IScrollable
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
 
         ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.TextSelectionFill);
+    }
+
+    /// <summary>The rows of a height, the first one's top at <paramref name="origin"/>, that show between two edges.</summary>
+    internal static (int Start, int End) VisibleRows(int count, float rowHeight, float origin, float top, float bottom)
+    {
+        if (count <= 0 || !(rowHeight > 0) || !(bottom > top))
+            return (0, 0);
+        int start = (int)Math.Clamp(Math.Floor((top - origin) / rowHeight), 0, count);
+        int end = (int)Math.Clamp(Math.Ceiling((bottom - origin) / rowHeight), start, count);
+        return (start, end);
     }
 
     // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved, and the EDIT has

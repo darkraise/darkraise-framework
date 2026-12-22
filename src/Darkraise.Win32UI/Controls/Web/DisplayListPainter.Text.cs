@@ -81,6 +81,9 @@ internal sealed partial class DisplayListPainter
         DrawGlyphs(context, run.Text, run.Font, run.X, run.Baseline, run.Advances, ToColor(run.Color), run.Shadows);
     }
 
+    // Whether text of a font size is drawn: a page may ask for any, and for none.
+    internal static bool Draws(float fontSize) => fontSize > 0 && fontSize <= 1024;
+
     // Text set from x on a baseline with the given advance per UTF-16 unit, its shadows under it, the last one lowest.
     private void DrawGlyphs(
         IDrawingContext context,
@@ -94,7 +97,7 @@ internal sealed partial class DisplayListPainter
     )
     {
         WebTextFont font = _measurer.FontOf(handle);
-        if (text.Length == 0 || advances.Count < text.Length || !(font.Size > 0 && font.Size <= 1024))
+        if (text.Length == 0 || advances.Count < text.Length || !Draws(font.Size))
             return;
         if (string.IsNullOrWhiteSpace(font.Family))
             font = font with { Family = WebTextMeasurers.DefaultFamily };
