@@ -314,8 +314,9 @@ public sealed partial class WebPage
 
     /// <summary>
     /// Scrolls to a fragment's target as following a <c>#fragment</c> link does: the element with that id, else the
-    /// first <c>a</c> with that name, its top less its <c>scroll-margin-top</c> at the viewport's top, and makes it the
-    /// <c>:target</c>. An empty fragment, or <c>top</c> naming no element, scrolls to the top.
+    /// first <c>a</c> with that name, its top less its <c>scroll-margin-top</c> at the top of the viewport and of each scroll
+    /// container it is in, and makes it the <c>:target</c>. An empty fragment, or <c>top</c> naming no element, scrolls the
+    /// page to the top.
     /// </summary>
     /// <param name="fragment">The fragment, without the <c>#</c>; percent-escapes are decoded.</param>
     /// <returns>Whether the page scrolls: false when nothing has that name.</returns>
@@ -339,6 +340,7 @@ public sealed partial class WebPage
         page.Styles.SetTarget(target);
         if (target is null)
         {
+            _scrollTarget = null;
             _scrollX = 0;
             _scrollY = 0;
             _layout?.ScrollTo(null, 0, 0);
@@ -351,34 +353,14 @@ public sealed partial class WebPage
         return true;
     }
 
-    // A fragment's target goes to the top; a focused element is scrolled the least that shows it.
+    // A fragment's target goes to the top; a focused element is scrolled the least that shows it. Whether there was one.
     private bool ApplyPendingScroll()
     {
-        if (_scrollTarget is not { } target || _layout is null || _current is not { } page)
+        if (_scrollTarget is not { } target || _layout is not { } layout)
             return false;
         _scrollTarget = null;
-        if (_layout.BorderBox(target) is not { } box)
-            return false;
-        float x = _scrollX;
-        float y = _scrollY;
-        if (_scrollTargetIsFragment)
-        {
-            float margin =
-                page.Styles.StyleOf(target)?.Get(CssProperties.Find("scroll-margin-top")!) is CssNumeric numeric
-                && page.Styles.StyleOf(target) is { } style
-                    ? (float)numeric.Resolve(style.Lengths, 0)
-                    : 0;
-            y += box.Y - margin;
-        }
-        else
-        {
-            y += Nearest(box.Y, box.Bottom, _layout.ViewportHeight);
-            x += Nearest(box.X, box.Right, _layout.ViewportWidth);
-        }
-        _layout.ScrollTo(null, x, y);
-        bool moved = _layout.ScrollX != _scrollX || _layout.ScrollY != _scrollY;
-        (_scrollX, _scrollY) = (_layout.ScrollX, _layout.ScrollY);
-        return moved;
+        ScrollIntoView(layout, target, _scrollTargetIsFragment ? "start" : "nearest", "nearest");
+        return true;
     }
 
     private static float Nearest(float start, float end, float view) =>

@@ -334,4 +334,23 @@ public sealed class WebFocusTests
             Assert.Empty(editor.Calls);
         }
     }
+
+    [Fact]
+    public void Focus_scrolls_the_scroll_containers_around_the_element()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<div id=c style='height: 100px; overflow: auto'><button id=k1>1</button><div style='height: 900px'></div>"
+                + "<button id=k2 style='height: 20px'>2</button></div>"
+        );
+        using (page)
+        {
+            Key(page, "Tab");
+            Key(page, "Tab");
+            page.Update();
+            Assert.Equal("k2", page.FocusedElement!.Id);
+            Assert.InRange(Box(page, "#k2").Y, 0, 80);
+            Assert.Equal(0, page.Frame!.ScrollY);
+        }
+    }
 }

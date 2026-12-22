@@ -203,6 +203,25 @@ public sealed class ActivationTests
         Assert.Equal(["1"], page.Host.Alerts);
     }
 
+    // A scroll the script asks for afterwards goes from there, and stays.
+    [Theory]
+    [InlineData("low.focus({ preventScroll: true })", "0")]
+    [InlineData("low.focus()", "2420")]
+    [InlineData("(low.focus(), scrollTo(0, 0))", "0")]
+    [InlineData("(location.hash = 'end', scrollBy(0, -1000))", "2020")]
+    [InlineData("location.hash = 'end'", "3020")]
+    public void What_a_script_goes_to_is_in_view_when_its_call_returns(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            "<!doctype html><style>body { margin: 0 } button { display: block; height: 20px; border: 0 }</style><div style='height:3000px'></div><button id=low>b</button><p id=end style='margin:0;height:3000px'>end</p>"
+                + "<script>const low = document.getElementById('low');</script>"
+        );
+        page.Eval($"({source}, 0)");
+        Assert.Equal(expected, page.Eval("Math.round(scrollY)"));
+        page.View.Update();
+        Assert.Equal(expected, page.Eval("Math.round(scrollY)"));
+    }
+
     [Theory]
     [InlineData("<a id=j href=\" JavaScript:log('ran%20' + 1)\">j</a>", "ran 1")]
     [InlineData("<a id=j href='java\nscript:log(2)' onclick='log(1)'>j</a>", "1 2")]

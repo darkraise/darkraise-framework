@@ -279,7 +279,15 @@ public sealed partial class WebPage
 
         public double DevicePixelRatio => _page._zoom * _page._deviceScale;
 
-        public (float X, float Y) Scroll => (_page._scrollX, _page._scrollY);
+        public (float X, float Y) Scroll
+        {
+            get
+            {
+                if (_page._scrollTarget is not null)
+                    Layout();
+                return (_page._scrollX, _page._scrollY);
+            }
+        }
 
         // More than a message box shows.
         private const int MaxAlert = 4096;
@@ -299,12 +307,13 @@ public sealed partial class WebPage
 
         public StorageArea Storage => _page.StorageOf(_load);
 
-        // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after.
+        // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after. What the
+        // user's last input scrolls to is there before a script reads or moves it.
         public DocumentLayout? Layout()
         {
             if (!IsShown)
                 return null;
-            if (_page.LayOut(_load))
+            if (_page.LayOut(_load) | _page.ApplyPendingScroll())
                 Engine.Realm.Interpreter.RequestCheck();
             return _page._layout;
         }

@@ -175,8 +175,7 @@ public sealed partial class WebPage : IDisposable
         else if (!_stoppedUnpainted)
             return null;
         _stoppedUnpainted = false;
-        if (ApplyPendingScroll())
-            _paintDirty = true;
+        ApplyPendingScroll();
         if (page.Images.Advance())
             _paintDirty = true;
         if (!_paintDirty || _layout is null)
