@@ -19,7 +19,7 @@ public static class DetachedProcess
     /// <param name="arguments">The arguments, each quoted as needed.</param>
     /// <param name="workingDirectory">The program's working directory; null for this process's.</param>
     /// <returns>The new process id.</returns>
-    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
     public static int Start(string fileName, IReadOnlyList<string> arguments, string? workingDirectory = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -42,7 +42,7 @@ public static class DetachedProcess
     /// True gives a console program a console window of its own; false starts it with none. A program with its own
     /// windows shows them either way.
     /// </param>
-    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
     public static StartedProcess StartTracked(
         string fileName,
         IReadOnlyList<string> arguments,
@@ -65,7 +65,7 @@ public static class DetachedProcess
     /// How the program is asked to show its first window. The program reads the request when it first shows a window,
     /// and a program may ignore it.
     /// </param>
-    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
     public static StartedProcess StartTracked(
         string fileName,
         IReadOnlyList<string> arguments,
@@ -168,7 +168,7 @@ public static class DetachedProcess
             && TryCreate(fileName, commandLine, workingDirectory, flags, show, out info, out error)
         )
             return info;
-        throw new Win32Exception(error, $"Could not start '{fileName}'.");
+        throw new Win32Exception(error, $"Could not start '{fileName}'. {new Win32Exception(error).Message}");
     }
 
     static bool TryCreate(

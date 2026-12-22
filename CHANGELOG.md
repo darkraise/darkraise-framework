@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ProcessOutput.StartError`: why `ProcessLauncher.RunCapture` could not start the process, as the `Win32Exception` with
+  Windows' error code, and null for a process that ran, so a failed start no longer looks like the exit code -1.
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
@@ -452,6 +454,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `new OcrText(text) { Exact = true }` compares as before. A text that is empty throws an `ArgumentException`.
 - `OcrFinder.Recognize` takes a `CancellationToken`, and its scale is 0 by default (was 2). `Wait` does not read a picture
   again that did not change.
+- `DetachedProcess.Start` and `StartTracked`: the message of a failed start ends with Windows' reason, such as
+  `Access is denied.`, so a missing program, a missing working directory and a program that needs elevation read
+  differently.
 - **Breaking:** `ResampleFilter` moved from `Darkraise.Imaging.Transforms` to `Darkraise.Imaging.Resampling` and
   gained `Box` and `Mitchell`; the existing members keep their values. Replace the `using` of
   `Darkraise.Imaging.Transforms` with `Darkraise.Imaging.Resampling` where only the filter is used.

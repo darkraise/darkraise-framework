@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text;
 // Alias required because the 'Darkraise.Win32UI.Automation.System' namespace introduced by
 // RegistryHelper/Sound would otherwise cause 'System.Diagnostics' to resolve as
@@ -121,7 +122,7 @@ public static class ProcessLauncher
         {
             return SysDiagnostics.Process.Start(psi);
         }
-        catch (System.ComponentModel.Win32Exception)
+        catch (Win32Exception)
         {
             // User cancelled the UAC prompt.
             return null;
@@ -146,6 +147,9 @@ public static class ProcessLauncher
     /// <param name="timeoutMs">
     /// Maximum time to wait in milliseconds. Defaults to 60 000 ms (1 minute).
     /// </param>
+    /// <returns>
+    /// The output; when the process could not be started, <see cref="ProcessOutput.StartError"/> holds Windows' reason.
+    /// </returns>
     public static ProcessOutput RunCapture(
         string fileName,
         string? arguments = null,
@@ -216,6 +220,7 @@ public static class ProcessLauncher
                 ExitCode = -1,
                 StandardOutput = "",
                 StandardError = ex.Message,
+                StartError = ex as Win32Exception,
             };
         }
     }
@@ -270,6 +275,12 @@ public sealed class ProcessOutput
 
     /// <summary>All text written to the standard error stream.</summary>
     public string StandardError { get; init; } = "";
+
+    /// <summary>
+    /// Why the process could not be started, Windows' error code in <see cref="Win32Exception.NativeErrorCode"/>; null when
+    /// it was started, whatever its exit code.
+    /// </summary>
+    public Win32Exception? StartError { get; init; }
 
     /// <summary>Returns <see langword="true"/> if <see cref="ExitCode"/> is zero.</summary>
     public bool Success => ExitCode == 0;
