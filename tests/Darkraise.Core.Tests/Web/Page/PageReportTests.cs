@@ -227,6 +227,22 @@ public sealed class PageReportTests
         );
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("</script")]
+    [InlineData("</script a")]
+    public void A_script_without_its_end_tag_does_not_run_and_is_reported(string end)
+    {
+        using var folder = new TempFolder();
+        PageReport report = ReportOf(folder, $"<p>x</p>\n<script>undefinedCall()</script><script>undefinedCall(){end}");
+
+        Assert.Equal(1, report.Items.Count(item => item.Message.Contains("undefinedCall", StringComparison.Ordinal)));
+        Assert.Contains(
+            Item(PageIssueKind.Script, "A script without its end tag does not run: </script> is missing.", "page.html:2:33"),
+            report.Items
+        );
+    }
+
     [Fact]
     public void Unsupported_elements_and_font_files_are_reported()
     {

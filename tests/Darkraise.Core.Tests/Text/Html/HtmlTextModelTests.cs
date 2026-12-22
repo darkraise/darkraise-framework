@@ -172,6 +172,7 @@ public class HtmlTextModelTests
     [InlineData("<script>x</scr", "script", "x</scr")]
     [InlineData("<title>t<", "title", "t<")]
     [InlineData("<xmp>x</xmp", "xmp", "x</xmp")]
+    [InlineData("<xmp>x</xmp y", "xmp", "x")]
     [InlineData("<textarea>x</", "textarea", "x</")]
     public void Raw_text_at_the_end_of_input_is_kept_as_written(string source, string name, string expected)
     {

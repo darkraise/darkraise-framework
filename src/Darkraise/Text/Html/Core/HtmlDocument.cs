@@ -124,6 +124,9 @@ public class HtmlDocument : HtmlNode
     /// <summary>The caps of <see cref="HtmlParserOptions"/> the parse that made this document reached.</summary>
     internal HtmlParseLimits LimitsHit { get; set; }
 
+    /// <summary>The script the markup ended in, which does not run (WHATWG HTML §13.2.6.4.8); null when it closed them.</summary>
+    internal HtmlElement? UnclosedScript { get; set; }
+
     // -------------------------------------------------------------------------
     // Content
     // -------------------------------------------------------------------------

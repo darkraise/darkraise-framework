@@ -381,6 +381,11 @@ internal sealed class HtmlTreeBuilder
     // The elements left open are closed first so that the implicit body lands under html.
     private void FinishBeforeBody(HtmlToken endOfFile)
     {
+        if (_openElements.Count > 0 && _openElements[^1] is { LocalName: "script" } script)
+        {
+            _document.UnclosedScript = script;
+        }
+
         while (_mode == InsertionMode.InTemplate && HasOpenElement("template"))
         {
             CloseTemplate();

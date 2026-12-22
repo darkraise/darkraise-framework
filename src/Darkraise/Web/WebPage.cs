@@ -583,7 +583,11 @@ public sealed partial class WebPage : IDisposable
                 else
                     load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ScriptNotRun);
             }
-            if (name == "script")
+            if (element == load.Document.UnclosedScript)
+            {
+                load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.UnclosedNotRun);
+            }
+            else if (name == "script")
             {
                 ScanScript(load, element, location, runsScripts);
             }

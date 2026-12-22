@@ -1172,11 +1172,13 @@ internal sealed class HtmlTokenizer
             Advance();
         }
 
-        if (_position < _source.Length)
+        // The input ends inside the end tag, which is dropped as any such tag is.
+        if (_position >= _source.Length)
         {
-            Advance(); // consume '>'
+            return null;
         }
 
+        Advance(); // consume '>'
         _state = TokenizerState.Data;
         _rawEndTagName = string.Empty;
 

@@ -295,7 +295,7 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`,
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
-blocked network references, missing or refused files, scripts and handler attributes of other events not run, script
+blocked network references, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
 errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
