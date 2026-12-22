@@ -1245,6 +1245,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   end of such an expansion no longer ends the hold of a later one. Held keys that do not go out within a further second,
   because Windows does not take one or the expansion has not even started, no longer hold every later key back for good;
   the release of a key still waits for its press when that is held.
+- `AutomationFaults.Report` no longer throws when a trace listener does, such as one that writes to a full disk. The
+  exception ended the process, or the replay of the keys an autotext expansion had held.
 - `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
   before the dwell ends no longer fires for a cursor that left the edge in between, and a cursor back at the edge
   starts a fresh visit. An autotext ending key that was swallowed (the default, without `DontErase`) has its key-up

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Triggers;
 
@@ -485,6 +486,52 @@ public class TriggerManagerHoldTests
         manager.DrainActionsForTest();
 
         Assert.Equal(new[] { "erase 3", "action", "replay 2 down" }, Snapshot());
+        Assert.False(Key(manager, KeyCode.Y, 3));
+    }
+
+    // A trace listener that writes to a file does this once the disk is full.
+    sealed class FailingListener : TraceListener
+    {
+        public override void Write(string? message) => WriteLine(message);
+
+        public override void WriteLine(string? message)
+        {
+            if (message?.Contains("boom", StringComparison.Ordinal) == true)
+                throw new IOException("There is not enough space on the disk.");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AReplayFaultThatCannotBeReported_StillLosesOnlyThatKey(bool handlerFails)
+    {
+        using var faults = new RecordedFaults();
+        AutomationFaults.Handler = handlerFails ? (_, _) => throw new InvalidOperationException("boom") : null;
+        using var listener = new FailingListener();
+        using var manager = NewManager(data =>
+        {
+            if (data.ScanCode == 1)
+                throw new InvalidOperationException("boom");
+            LogReplay(data);
+        });
+        manager.AddAutotext("btw", () => { });
+        Type(manager, "btw");
+        Assert.True(Key(manager, KeyCode.Space));
+        Assert.True(Key(manager, KeyCode.X, 1));
+        Assert.True(Key(manager, KeyCode.X, 2));
+
+        Trace.Listeners.Add(listener);
+        try
+        {
+            manager.DrainActionsForTest();
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+
+        Assert.Equal(new[] { "erase 3", "replay 2 down" }, Snapshot());
         Assert.False(Key(manager, KeyCode.Y, 3));
     }
 
