@@ -35,6 +35,9 @@ internal sealed class ScannedLog
 
     public uint PageCount { get; private set; }
 
+    // Sound frames without a commit follow the last one.
+    public bool HasUncommittedFrames { get; private set; }
+
     // The running checksum the last commit's frame ends with.
     public WalChecksum Checksum { get; private set; }
 
@@ -78,7 +81,8 @@ internal sealed class ScannedLog
                 if (!WalFrame.TryRead(buffer.AsSpan(at, size), header, ref running, out uint page, out uint commitPageCount))
                     return found;
                 pages.Add(page);
-                if (commitPageCount == 0)
+                HasUncommittedFrames = commitPageCount == 0;
+                if (HasUncommittedFrames)
                     continue;
                 foreach (uint added in pages)
                     Index!.Add(added);

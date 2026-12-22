@@ -204,6 +204,34 @@ internal sealed class WriteAheadLog : IDisposable
         }
     }
 
+    // Forgets every frame of the write transaction, which ends with it. False when it wrote none; otherwise they are
+    // still in the file, where from now on they pass for no one's (HoldsForeignCommitAsync).
+    public bool AbandonAll()
+    {
+        AbandonAfter(default);
+        if (_tail is not { OwnNext: not null } tail)
+            return false;
+        _tail = tail with { OwnNext = null };
+        return true;
+    }
+
+    // Ends the file at the last commit. Not synced: frames that come back in a crash still have no commit.
+    public async ValueTask CutAsync(CancellationToken cancellationToken)
+    {
+        long end = WalFrame.Offset(_committed + 1, _store.PageSize);
+        await _io.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Volatile.Write(ref _length, Unknown);
+            await _file.TruncateAsync(end, cancellationToken).ConfigureAwait(false);
+            Volatile.Write(ref _length, end);
+        }
+        finally
+        {
+            _io.Release();
+        }
+    }
+
     // Forgets the frames the write transaction appended after the position; the next ones overwrite them. Nothing is
     // written: without a commit frame behind them they are no part of the database.
     public void AbandonAfter(LogPosition position)
@@ -361,8 +389,9 @@ internal sealed class WriteAheadLog : IDisposable
         }
     }
 
-    // Whether a sound commit follows the last one this process knows. Its own frames there are part of none: those of a
-    // transaction rolled back were never ended by a commit, and a commit under way starts with the frame it recorded.
+    // Whether a sound commit follows the last one this process knows. A transaction under way starts with the frame it
+    // recorded; frames of one rolled back that could not be cut are read through, since another process may have written
+    // the same ones and a commit behind them.
     private static async ValueTask<bool> HoldsForeignCommitAsync(SqliteFile file, Tail tail, CancellationToken cancellationToken)
     {
         int size = WalFrame.Size(tail.Header.PageSize);
@@ -383,6 +412,6 @@ internal sealed class WriteAheadLog : IDisposable
         }
     }
 
-    // The run in the file up to its last commit, and the header of the frame this process last wrote right behind it.
+    // The run in the file up to its last commit, and the header of the frame the write transaction wrote right behind it.
     private sealed record Tail(WalHeader Header, uint Committed, WalChecksum Checksum, byte[]? OwnNext);
 }

@@ -122,7 +122,7 @@ internal sealed class SqliteEngine : IAsyncDisposable
         await EnterWriteAsync(cancellationToken).ConfigureAwait(false);
         PageWriter writer = Log is null
             ? NewJournalWriter()
-            : new LogPageWriter(Store, Log, Storage.FileSystem, Options.SubJournalMemoryBytes);
+            : new LogPageWriter(Store, Log, Storage.FileSystem, Options.SubJournalMemoryBytes, CutLogAsync);
         return new WriteTransaction(this, writer);
     }
 
@@ -361,7 +361,11 @@ internal sealed class SqliteEngine : IAsyncDisposable
             }
             if (log is null && readOnlyLog is null)
                 file?.Dispose();
-            return new SqliteEngine(storage, store, journal, log, readOnlyLog, options);
+            var engine = new SqliteEngine(storage, store, journal, log, readOnlyLog, options);
+            // A process that ended inside a transaction left them.
+            if (log is not null && found is { HasUncommittedFrames: true })
+                await engine.CutLogAsync().ConfigureAwait(false);
+            return engine;
         }
         catch
         {
@@ -389,6 +393,23 @@ internal sealed class SqliteEngine : IAsyncDisposable
 
     private JournalPageWriter NewJournalWriter() =>
         new(Store, Journal, Storage.FileSystem, Options.SubJournalMemoryBytes, CheckBeforeJournalAsync);
+
+    // Cuts the frames behind the last commit, which every transaction's check would read through. They are no part of the
+    // database, so a failure is only reported; an engine the check before it (D2) found lost says so at its next call.
+    private async ValueTask CutLogAsync()
+    {
+        try
+        {
+            await CheckFilesAsync(CancellationToken.None).ConfigureAwait(false);
+            await Log!.CutAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DatabaseException)
+        {
+            Options.Warning?.Invoke(
+                "The write-ahead log could not be cut to its last commit; the next commit overwrites the rest."
+            );
+        }
+    }
 
     private async ValueTask DeleteEmptyLogAsync()
     {
@@ -420,8 +441,13 @@ internal sealed class SqliteEngine : IAsyncDisposable
             await CheckAsync(Log.IsUnchangedAsync(cancellationToken), StorageErrors.LogChanged).ConfigureAwait(false);
     }
 
-    private async ValueTask<bool> JournalIsColdAsync(CancellationToken cancellationToken) =>
-        !await RollbackJournal.IsHotAsync(Storage.FileSystem, Journal.Path, cancellationToken).ConfigureAwait(false);
+    // A read-only open leaves the journal it finds beside a database without pages, which belongs to another database.
+    private async ValueTask<bool> JournalIsColdAsync(CancellationToken cancellationToken)
+    {
+        if (!await RollbackJournal.IsHotAsync(Storage.FileSystem, Journal.Path, cancellationToken).ConfigureAwait(false))
+            return true;
+        return Storage.IsReadOnly && await Storage.File.GetLengthAsync(cancellationToken).ConfigureAwait(false) == 0;
+    }
 
     private async ValueTask CheckAsync(ValueTask<bool> check, string reason)
     {

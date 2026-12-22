@@ -28,7 +28,8 @@ public sealed class LogRecoveryTests
         await using (SqliteDatabase db = await OpenAsync(fs))
         {
             Assert.True(db.Engine.IsWal);
-            Assert.Empty(fs.Trace);
+            // The commit cut in half leaves ten sound frames in front of it.
+            Assert.Equal(name == "wal-torn.db" ? ["Truncate db-wal 46144"] : [], TraceFrom(fs, 0));
             using ReadTransaction read = await db.BeginReadAsync(None);
             Assert.Equal(expected, await SqliteFixtures.ReadTreeAsync(read, TableRoot, read.Header.TextEncoding, 0));
             Assert.Empty((await IntegrityCheck.RunAsync(read, SqliteFixtures.Shapes(name), None)).Problems);
@@ -147,6 +148,56 @@ public sealed class LogRecoveryTests
 
         Assert.True(StatedPages(crashed.ReadFile("db")!) * PageSize > crashed.ReadFile("db")!.Length);
         Assert.Equal(image, await ReopenedImageAsync(crashed));
+    }
+
+    // A process that ended inside a large transaction leaves its spilled frames behind the last commit; every
+    // transaction's look at the log (D2) would read them again.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Frames_without_a_commit_are_cut_from_the_log_at_open(bool committed)
+    {
+        FaultFileSystem fs = Fixture();
+        await using SqliteDatabase db = await OpenWalAsync(fs, Options(cachePages: 2));
+        if (committed)
+            await CommitAsync(db, (2, 0x22));
+        byte[] before = await ImageAsync(db);
+        await using WriteTransaction tx = await db.BeginWriteAsync(None);
+        for (uint page = 2; page <= 7; page++)
+            await MarkAsync(tx, page, 0xEE);
+        FaultFileSystem crashed = fs.Crash(fs.Operations, LossPattern.KeepUnsynced, 0, fs.Operations);
+        long end = WalFrame.Offset(committed ? 2u : 1u, PageSize);
+        Assert.True(crashed.ReadFile("db-wal")!.Length > end);
+
+        await using SqliteDatabase again = await OpenAsync(crashed);
+
+        Assert.Equal(end, crashed.ReadFile("db-wal")!.Length);
+        Assert.Equal(before, await ImageAsync(again));
+        int start = crashed.Operations;
+        using (await again.BeginReadAsync(None)) { }
+        // An open, a length, the header and the frame that is not there.
+        Assert.Equal(4, crashed.Operations - start);
+    }
+
+    [Fact]
+    public async Task An_open_that_cannot_cut_the_log_reads_the_last_commit_and_says_so()
+    {
+        FaultFileSystem clean = SqliteFixtures.FileSystem("wal-torn.db");
+        byte[] expected;
+        await using (SqliteDatabase db = await OpenAsync(clean))
+            expected = await ImageAsync(db);
+        FaultFileSystem fs = SqliteFixtures.FileSystem("wal-torn.db");
+        fs.Fail(
+            Assert.Single(clean.Trace, op => op is { Kind: FileOperationKind.Truncate, Offset: > 0 }).Index,
+            FaultKind.IoError
+        );
+        var warnings = new List<string>();
+
+        await using SqliteDatabase opened = await OpenAsync(fs, Options() with { Warning = warnings.Add });
+
+        Assert.Empty(fs.Trace);
+        Assert.Contains("write-ahead log", Assert.Single(warnings), StringComparison.Ordinal);
+        Assert.Equal(expected, await ImageAsync(opened));
     }
 
     private static List<List<string>> Rows(string name)

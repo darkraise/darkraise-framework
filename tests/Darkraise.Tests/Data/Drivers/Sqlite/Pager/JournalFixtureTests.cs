@@ -85,17 +85,43 @@ public sealed class JournalFixtureTests
         Assert.Empty(fs.ReadFile("db-journal")!);
     }
 
-    [Fact]
-    public async Task A_read_only_open_of_a_database_without_pages_ignores_a_hot_journal()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_read_only_open_of_a_database_without_pages_ignores_a_hot_journal(bool asked)
     {
         FaultFileSystem fs = new();
         fs.AddFile("db", []);
         fs.AddFile("db-journal", SqliteFixtures.Bytes("hot-spilled.db-journal"));
+        if (!asked)
+            fs.Fail(fs.Operations, FaultKind.AccessDenied);
 
-        await using SqliteDatabase db = await OpenAsync(fs, Options() with { ReadOnly = true });
+        await using SqliteDatabase db = await OpenAsync(fs, Options() with { ReadOnly = asked });
 
-        Assert.Equal(0u, db.Engine.Store.PageCount);
+        Assert.True(db.Engine.Storage.IsReadOnly);
+        for (int i = 0; i < 2; i++)
+        {
+            using ReadTransaction read = await db.BeginReadAsync(None);
+            Assert.Equal(0u, read.PageCount);
+        }
+        await using (SqliteDatabase again = await OpenAsync(fs, Options() with { ReadOnly = true }))
+        using (ReadTransaction read = await again.BeginReadAsync(None))
+            Assert.Equal(0u, read.PageCount);
         Assert.Empty(fs.Trace);
+    }
+
+    // The journal stops being ignored once the database has pages: then it is one another process wrote meanwhile.
+    [Fact]
+    public async Task A_read_only_engine_finds_a_hot_journal_once_the_database_has_pages()
+    {
+        FaultFileSystem fs = new();
+        fs.AddFile("db", []);
+        fs.AddFile("db-journal", SqliteFixtures.Bytes("hot-spilled.db-journal"));
+        await using SqliteDatabase db = await OpenAsync(fs, Options() with { ReadOnly = true });
+        using (SqliteFile other = await fs.OpenAsync("db", SqliteOpenMode.ReadWrite, None))
+            await other.WriteAsync(4096, new byte[4096], None);
+
+        await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await db.BeginReadAsync(None));
     }
 
     // A journal ends with the name of its super-journal. Left behind a zeroed header, that name would end the next,
@@ -119,5 +145,43 @@ public sealed class JournalFixtureTests
         Assert.NotEqual(before, crashed.ReadFile("db"));
         await using (await OpenAsync(crashed, persist)) { }
         Assert.Equal(before, crashed.ReadFile("db"));
+    }
+
+    // The name also ends a journal that was never hot: a process killed between writing it and the journal's first sync.
+    [Fact]
+    public async Task A_cold_journal_s_super_journal_does_not_outlive_it_in_persist_mode()
+    {
+        const string name = "super-journal-missing.db";
+        byte[] journal = [.. SqliteFixtures.Bytes(name + "-journal")];
+        journal.AsSpan(0, 12).Clear();
+        FaultFileSystem fs = new();
+        fs.AddFile("db", SqliteFixtures.Bytes(name));
+        fs.AddFile("db-journal", journal);
+        SqliteEngineOptions persist = Options(JournalMode.Persist);
+        await using SqliteDatabase db = await OpenAsync(fs, persist);
+        byte[] before = fs.ReadFile("db")!;
+        int start = fs.Operations;
+        await using (WriteTransaction tx = await db.BeginWriteAsync(None))
+        {
+            await MarkAsync(tx, 2, 0xEE);
+            await MarkAsync(tx, await tx.AllocatePageAsync(None), 0xEE);
+            await tx.CommitAsync(None);
+        }
+        byte[] after = fs.ReadFile("db")!;
+        int end = fs.Operations;
+
+        for (int at = start; at <= end; at++)
+        {
+            foreach (LossPattern pattern in Enum.GetValues<LossPattern>())
+            {
+                FaultFileSystem crashed = fs.Crash(at, pattern, seed: at, inFlightFrom: start);
+                await using (await OpenAsync(crashed, persist)) { }
+                byte[] image = crashed.ReadFile("db")!;
+                Assert.True(
+                    image.AsSpan().SequenceEqual(before) || image.AsSpan().SequenceEqual(after),
+                    $"operation {at}, {pattern}"
+                );
+            }
+        }
     }
 }

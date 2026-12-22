@@ -5,10 +5,16 @@ using Darkraise.Data.Drivers.Sqlite.Storage;
 namespace Darkraise.Data.Drivers.Sqlite.Wal;
 
 // A write transaction in WAL mode (D7): changed pages are appended to the log, the database file is not touched, and a
-// rollback only forgets the frames. As in SQLite, page 1 is written when it changed or the page count it states did.
+// rollback forgets the frames. As in SQLite, page 1 is written when it changed or the page count it states did. The
+// engine cuts the forgotten frames from the log.
 [Experimental("DRDATA001")]
-internal sealed class LogPageWriter(PageStore store, WriteAheadLog log, SqliteFileSystem fileSystem, long subJournalMemoryBytes)
-    : PageWriter(store, fileSystem, subJournalMemoryBytes)
+internal sealed class LogPageWriter(
+    PageStore store,
+    WriteAheadLog log,
+    SqliteFileSystem fileSystem,
+    long subJournalMemoryBytes,
+    Func<ValueTask> cutLog
+) : PageWriter(store, fileSystem, subJournalMemoryBytes)
 {
     private bool _changed;
     private bool _spilled;
@@ -52,10 +58,10 @@ internal sealed class LogPageWriter(PageStore store, WriteAheadLog log, SqliteFi
     public override void Publish() =>
         log.Publish(Dirty.TryGetValue(1, out byte[]? one) ? DatabaseHeader.Parse(one) : Store.Header, PageCount);
 
-    public override ValueTask RollbackAsync(CancellationToken cancellationToken)
+    public override async ValueTask RollbackAsync(CancellationToken cancellationToken)
     {
-        log.AbandonAfter(default);
-        return ValueTask.CompletedTask;
+        if (log.AbandonAll())
+            await cutLog().ConfigureAwait(false);
     }
 
     protected override ValueTask BeginChangesAsync(CancellationToken cancellationToken)

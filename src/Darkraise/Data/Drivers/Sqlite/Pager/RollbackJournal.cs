@@ -55,13 +55,20 @@ internal sealed class RollbackJournal(SqliteFileSystem fileSystem, string path, 
 
     // Opens the journal for a transaction and writes its first header. A journal left from an earlier transaction is
     // truncated first in TRUNCATE and DELETE modes; in PERSIST mode its old content stays behind the new header, which
-    // SyncAsync's guard keeps from being played back.
+    // SyncAsync's guard keeps from being played back, unless it ends with a super-journal's name: that would still end
+    // the file behind a shorter transaction, whose recovery would then take it for committed.
     public async ValueTask BeginAsync(int pageSize, uint originalPageCount, CancellationToken cancellationToken)
     {
         _file ??= await fileSystem.OpenAsync(Path, SqliteOpenMode.ReadWriteCreate, cancellationToken).ConfigureAwait(false);
         _length = await _file.GetLengthAsync(cancellationToken).ConfigureAwait(false);
         _lengthKnown = true;
-        if (Mode != JournalMode.Persist && _length > 0)
+        if (
+            _length > 0
+            && (
+                Mode != JournalMode.Persist
+                || (await ReadSuperJournalAsync(_file, _length, cancellationToken).ConfigureAwait(false)).Length > 0
+            )
+        )
         {
             await _file.TruncateAsync(0, cancellationToken).ConfigureAwait(false);
             _length = 0;
