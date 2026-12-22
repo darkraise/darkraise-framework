@@ -53,6 +53,11 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     internal int MaxBoxLayouts { get; init; } = LayoutLimits.MaxBoxLayouts;
 
+    // The time and the memory the pass may take.
+    internal LayoutBudget Budget { get; init; } = new(meter: null);
+
+    internal void Step(int count) => Budget.Step(count);
+
     internal bool OverBudget => BoxLayouts > MaxBoxLayouts;
 
     // Flex layout skipped a measure or a relayout because the pass was over its budget.

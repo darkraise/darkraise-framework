@@ -102,6 +102,8 @@ internal static class ListMarkers
 
     private static string TextOf(CssValueList list)
     {
+        if (list.Items is [CssString only])
+            return only.Text;
         var text = new StringBuilder();
         foreach (CssValue item in list.Items)
             if (item is CssString s)

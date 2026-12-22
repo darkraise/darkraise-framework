@@ -11,6 +11,11 @@ public sealed class StyleSheet
         LimitHits = limitHits;
     }
 
+    internal static StyleSheet LeftOut { get; } = new([], CssLimitHits.Memory);
+
+    // What a page's budget counted for it.
+    internal long Bytes { get; init; }
+
     /// <summary>Gets the top-level rules in order.</summary>
     public IReadOnlyList<CssRule> Rules { get; }
 

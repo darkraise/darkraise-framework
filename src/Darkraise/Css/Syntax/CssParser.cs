@@ -1,3 +1,5 @@
+using Darkraise.Css.Cascade;
+
 namespace Darkraise.Css.Syntax;
 
 /// <summary>
@@ -12,6 +14,7 @@ internal sealed class CssParser
     private readonly List<CssToken> _tokens;
     private readonly CssLimits _limits;
     private readonly CancellationToken _cancellationToken;
+    private readonly CssBudget? _budget;
     private int _index;
     private int _depth;
     private int _rules;
@@ -19,8 +22,15 @@ internal sealed class CssParser
     private bool _stopped;
     private CssLimitHits _hits;
 
-    private CssParser(CssTokenStream stream, CssLimits limits, CssLimitHits hits, CancellationToken cancellationToken)
+    private CssParser(
+        CssTokenStream stream,
+        CssLimits limits,
+        CssLimitHits hits,
+        CancellationToken cancellationToken,
+        CssBudget? budget = null
+    )
     {
+        _budget = budget;
         _stream = stream;
         _tokens = stream.Tokens;
         _limits = limits;
@@ -28,27 +38,39 @@ internal sealed class CssParser
         _cancellationToken = cancellationToken;
     }
 
-    internal static StyleSheet ParseStyleSheet(string css, CssLimits limits, CancellationToken cancellationToken)
+    internal static StyleSheet ParseStyleSheet(
+        string css,
+        CssLimits limits,
+        CancellationToken cancellationToken,
+        CssBudget? budget = null
+    )
     {
         var hits = CssLimitHits.None;
+        long before = budget?.Taken ?? 0;
+        budget?.Take(CssMemory.Of(css));
         if (css.Length > limits.MaxSheetLength)
         {
             css = css[..limits.MaxSheetLength];
             hits |= CssLimitHits.SheetLength;
         }
-        return Parse(CssTokenizer.Tokenize(css, cancellationToken), limits, hits, cancellationToken);
+        CssTokenStream stream = CssTokenizer.Tokenize(css, cancellationToken, budget);
+        if (budget?.IsSpent == true)
+            hits |= CssLimitHits.Memory;
+        return Parse(stream, limits, hits, cancellationToken, budget, before);
     }
 
     internal static StyleSheet Parse(
         CssTokenStream stream,
         CssLimits limits,
         CssLimitHits hits,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        CssBudget? budget = null,
+        long before = 0
     )
     {
-        var parser = new CssParser(stream, limits, hits, cancellationToken);
+        var parser = new CssParser(stream, limits, hits, cancellationToken, budget);
         List<CssRule> rules = parser.ConsumeStyleSheetContents();
-        return new StyleSheet(rules, parser._hits);
+        return new StyleSheet(rules, parser._hits) { Bytes = (budget?.Taken ?? 0) - before };
     }
 
     // §5.3.10: a value's text as component values, as the initial values and var() substitution need it.
@@ -107,6 +129,7 @@ internal sealed class CssParser
 
     private void Step()
     {
+        _budget?.Step(1);
         if (++_steps % CancellationInterval == 0)
             _cancellationToken.ThrowIfCancellationRequested();
     }

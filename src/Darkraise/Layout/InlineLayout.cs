@@ -46,6 +46,7 @@ internal static class InlineLayout
     internal static (float Min, float Max) Intrinsic(LayoutBox container, LayoutContext context)
     {
         InlineContent content = ContentOf(container, context);
+        context.Step(content.Events.Length);
         ComputedStyle style = container.Style;
         float indent = Indent(style, null);
         float min = 0;
@@ -263,6 +264,9 @@ internal static class InlineLayout
             bool eachLine = IndentsEachLine(style);
             int clamp = style.IsLineClamped(out int clampLines) ? clampLines : 0;
             var lines = new List<LineBox>();
+            context.Step(events.Length);
+            context.Budget.TakeLines(-container.LineBytes);
+            container.LineBytes = 0;
             float y = 0;
             float? clampHeight = null;
             bool indentNext = true;
@@ -283,6 +287,7 @@ internal static class InlineLayout
                 float at = leavesTop ? y : y + before.Value;
                 LineBox line = Place(ev, end, lineIndent, isLast: end == events.Length - 1, forced, at, out bool blank);
                 lines.Add(line);
+                CountLine(line);
                 if (block is { Through: true } through)
                 {
                     pending = before;
@@ -324,6 +329,16 @@ internal static class InlineLayout
             return clampHeight ?? Math.Max(0, y);
         }
 
+        // What a line keeps: itself, its fragments, and one of each inline box and text on it.
+        private void CountLine(LineBox line)
+        {
+            int parts = _entries.Count + line.Fragments.Count;
+            context.Step(parts);
+            long bytes = LayoutLimits.BytesPerLine + (long)parts * LayoutLimits.BytesPerFragment;
+            context.Budget.TakeLines(bytes);
+            container.LineBytes += bytes;
+        }
+
         // The margins of the block inside an inline a line holds; null for a line of text.
         private CollapsedMargins? BlockMargins(int start, int end)
         {
@@ -360,6 +375,8 @@ internal static class InlineLayout
         private int FindEnd(int start, float available)
         {
             var events = content.Events;
+            if (context.Budget.AreLinesCut)
+                return FindBlock(start);
             float w = 0;
             bool solid = false;
             bool overflowing = false;
@@ -413,6 +430,18 @@ internal static class InlineLayout
             }
             return events.Length - 1;
         }
+
+        // The last event of a line that breaks nowhere but around a block inside an inline, which stands on its own.
+        private int FindBlock(int start)
+        {
+            var events = content.Events;
+            for (int ev = start; ev < events.Length; ev++)
+                if (events[ev].Char is >= 0 and int c && (IsBlock(c) || c + 1 < content.Text.Length && IsBlock(c + 1)))
+                    return ExtendOverCloses(ev);
+            return events.Length - 1;
+        }
+
+        private bool IsBlock(int c) => content.Items[content.ItemOf[c]].Kind == InlineItemKind.BlockInInline;
 
         private int ExtendOverCloses(int ev)
         {

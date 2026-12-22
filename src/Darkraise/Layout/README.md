@@ -65,6 +65,22 @@ deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included, the pa
 reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a small frame, so a tree at the limit lays
 out on a 512 KiB stack in Debug.
 
+## Limits
+
+A pass has a `LayoutBudget`. Its steps (boxes built, laid out and measured, characters measured, lines, tracks, cells and
+display items) go to the style engine's meter, which a page uses to end the pass by an exception once its time is up; the
+boxes of the layout before are untouched, since every pass builds its own. Loops that a page can make long call
+`LayoutContext.Step`. What the pass keeps is estimated and held to three sizes, each reported once in
+`DocumentLayout.Issues`:
+
+| Size | Most | Past it |
+|---|---|---|
+| boxes and their text (`MaxContentBytes`) | 256 MiB, about 8 million characters | the rest of the document gets no boxes |
+| lines, fragments and grid tracks (`MaxLineBytes`) | 128 MiB, about 350,000 lines | the rest of each paragraph stays on one line |
+| the items of a frame (`MaxDisplayBytes`) | 128 MiB, about 700,000 items | the rest is not painted; open groups are closed |
+
+A display list that ends early, for its size or its time, says so in `DisplayList.Cut`.
+
 ## Scroll containers and sticky positioning
 
 A box whose `overflow` is neither `visible` nor `clip` on either axis is a scroll container
@@ -134,7 +150,8 @@ non-replaced items under `normal`, with auto margins first, where an item with a
 from the one that is set or stretched; `align-self: baseline` aligns the first baselines of a row's items and grows
 the row by the shift. The container's baseline is its first item in row-major order's. Its intrinsic widths are its
 columns sized under a min-content and a max-content constraint. Lines past `LayoutLimits.MaxGridTracks` (10,000 tracks
-on each axis) are clamped to it, auto-placement jumps past the areas it meets, and items measured and laid out again
+on each axis) are clamped to it, placement keeps a bit for each cell taken and starts a dense search where the last item
+of the same size and lines went, so its cost follows what it places, and items measured and laid out again
 count against the pass's box layout budget as flex items do. An absolutely positioned child is placed from the content
 box's start, and its containing block is the container's padding box, never a grid area.
 

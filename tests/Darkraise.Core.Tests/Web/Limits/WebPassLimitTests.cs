@@ -1,0 +1,97 @@
+using Darkraise.Layout;
+using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Bindings;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Limits;
+
+// D10 for the page's own passes: each ends near LayoutTimeout and leaves something to look at.
+[Trait("Category", "Webview")]
+public sealed class WebPassLimitTests
+{
+    private static readonly WebLimits OneSecond = new() { LayoutTimeout = TimeSpan.FromSeconds(1) };
+
+    private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+    private static ManualWebHost Slow() => new() { AdvancePerCheck = TimeSpan.FromMilliseconds(20) };
+
+    private static DisplayList Open(string html, ManualWebHost host, out WebPage page)
+    {
+        page = WebPage.Create(Scripted.Options([], limits: OneSecond), host);
+        page.LoadHtml(html, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        TimeSpan start = host.Now;
+        DisplayList? frame = page.Update();
+        Assert.InRange(host.Now - start, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2.1));
+        Assert.NotNull(frame);
+        return frame;
+    }
+
+    [Theory]
+    [InlineData("<p>text</p>", 20_000, "")]
+    [InlineData("<p>text</p>", 2_000, "div:has(~ div > span.z), p:has(~ p > span.z) { color: red }")]
+    public void A_first_pass_that_ends_shows_a_part_of_the_page(string part, int count, string rules)
+    {
+        DisplayList frame = Open(
+            $"<style>{rules} b::before {{ content: 'made' }}</style><b>first</b>{Repeat(part, count)}"
+                + "<script>setInterval(() => document.title += 'x', 10)</script>",
+            Slow(),
+            out WebPage page
+        );
+        using (page)
+        {
+            Assert.Contains(frame.Items.OfType<TextRunItem>(), run => run.Text == "first");
+            Assert.Contains(frame.Items.OfType<TextRunItem>(), run => run.Text == "made");
+            Assert.Contains(
+                page.Report.Items,
+                item =>
+                    item.Message.EndsWith("only a part of the page is shown, and it stopped updating.", StringComparison.Ordinal)
+            );
+            Assert.Null(page.NextWake);
+            Assert.Null(page.Update());
+        }
+    }
+
+    [Fact]
+    public void A_first_frame_that_ends_shows_what_was_drawn()
+    {
+        string layers = string.Join(",", Enumerable.Repeat("0 0 1px red", 500));
+        DisplayList frame = Open(
+            $"<style>i {{ box-shadow: {layers} }}</style>{Repeat("<i>a</i>", 500)}",
+            Slow(),
+            out WebPage page
+        );
+        using (page)
+        {
+            Assert.Equal(DisplayListCut.Time, frame.Cut);
+            Assert.NotEmpty(frame.Items.OfType<BoxShadowItem>());
+            Assert.Null(page.Update());
+        }
+    }
+
+    [Theory]
+    [InlineData("document.body.innerHTML = '<p>text</p>'.repeat(5000)")]
+    [InlineData("document.body.style.boxShadow = Array(100000).fill('0 0 1px red').join()")]
+    public void A_later_pass_that_ends_leaves_what_is_shown(string change)
+    {
+        using Scripted.Page page = Scripted.Open("<p id=t>kept</p>", limits: OneSecond);
+        page.Eval($"({change}, setInterval(() => 0, 10), 1)");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(40);
+        Assert.NotNull(page.View.NextWake);
+        Assert.Null(page.View.Update());
+        Assert.Null(page.View.NextWake);
+        Assert.Equal("t", page.View.HitTest(12, 24)?.Id);
+        Assert.Contains(
+            page.View.Report.Items,
+            item => item.Message.EndsWith("limit: the page stopped updating.", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void Sheets_that_take_too_long_to_read_leave_the_page_unstyled()
+    {
+        DisplayList frame = Open($"<style>{Repeat("a{top:0}", 60_000)}</style><p>text</p>", Slow(), out WebPage page);
+        using (page)
+            Assert.Contains(frame.Items.OfType<TextRunItem>(), run => run.Text == "text");
+    }
+}

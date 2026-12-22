@@ -1,11 +1,12 @@
 using Darkraise.Css.Selectors;
+using Darkraise.Layout;
 using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Web;
 
 // What ends a pass of style, layout or painting that takes too long. Selectors can make a restyle cost the square of the
 // document's size and more, so it reads the clock on its way: past LayoutTimeout the page stops updating and keeps what
-// it shows, and a pass a script forced ends with the script's own time.
+// it shows, or a part of it when that was its first layout. A pass a script forced ends with the script's own time.
 public sealed partial class WebPage
 {
     private readonly PassMeter _meter;
@@ -43,7 +44,41 @@ public sealed partial class WebPage
         page.Styles.Halt();
     }
 
-    private sealed class PassEndedException : Exception;
+    // How many times less than a whole layout those of a page's first part may keep, each tried when the one before took
+    // too long, and the share of LayoutTimeout each has.
+    private static readonly int[] FirstParts = [16, 512];
+    private const int FirstPartTime = 4;
+
+    // The first layout took too long: lays out as much of the page as may still be done in time, so that it shows something.
+    private void LayOutPart(Load page)
+    {
+        page.Styles.StylesPseudoElements = true;
+        TimeSpan time = _options.Limits.LayoutTimeout / FirstPartTime;
+        foreach (int part in FirstParts)
+        {
+            _meter.Begin(_host.Now + time);
+            try
+            {
+                page.Styles.StylePart();
+                _meter.Begin(_host.Now + time);
+                _layout = RunLayout(page, new LayoutBudget(_meter, part));
+                break;
+            }
+            catch (PassEndedException)
+            {
+                page.Styles.Interrupted();
+            }
+            finally
+            {
+                _meter.End();
+            }
+        }
+        page.Styles.StylesPseudoElements = false;
+        if (_layout is null)
+            return;
+        Settle(page);
+        _stoppedUnpainted = _isPart = true;
+    }
 
     private sealed class PassMeter(IWebHost host) : ISelectorMeter
     {

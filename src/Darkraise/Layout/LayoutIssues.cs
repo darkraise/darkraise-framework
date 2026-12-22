@@ -23,6 +23,15 @@ internal enum LayoutIssueKind : byte
 
     // A gradient with more than LayoutLimits.MaxGradientStops colour stops: the rest are left out.
     GradientStops,
+
+    // The boxes and their text reached LayoutLimits.MaxContentBytes: the rest of the document is not laid out.
+    ContentSize,
+
+    // The lines reached LayoutLimits.MaxLineBytes: the rest of each paragraph stays on one line.
+    LineSize,
+
+    // The display list reached LayoutLimits.MaxDisplayBytes: the rest is not painted.
+    DisplaySize,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -55,4 +64,20 @@ internal static class LayoutLimits
     // Colour stops of a gradient that are drawn (colour hints included): a raster searches them for every pixel, and
     // every paint resolves them again.
     internal const int MaxGradientStops = 1_000;
+
+    // What a pass may keep, estimated in a 64-bit process: the boxes with their text as measured, their lines and
+    // fragments, and what one frame draws.
+    internal const long MaxContentBytes = 256L * 1024 * 1024;
+    internal const long MaxLineBytes = 128L * 1024 * 1024;
+    internal const long MaxDisplayBytes = 128L * 1024 * 1024;
+
+    internal const int BytesPerBox = 768;
+    internal const int BytesPerCharacter = 32;
+    internal const int BytesPerLine = 256;
+    internal const int BytesPerFragment = 96;
+    internal const int BytesPerDisplayItem = 192;
+    internal const int BytesPerHit = 64;
+
+    // Different issues of one layout that are kept.
+    internal const int MaxIssues = 4096;
 }

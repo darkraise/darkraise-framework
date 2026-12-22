@@ -65,7 +65,8 @@ internal sealed class DocumentLayout
         int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
         Func<HtmlElement, FieldPaint?>? fields = null,
         IReadOnlyList<HtmlElement>? topLayer = null,
-        Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null
+        Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null,
+        LayoutBudget? budget = null
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -73,14 +74,16 @@ internal sealed class DocumentLayout
         (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
+        budget ??= new LayoutBudget(styles.Meter);
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
         {
+            Budget = budget,
             ImageSizes = imageSizes,
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
             BackgroundSizes = backgroundSizes,
         };
-        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null);
+        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, budget: budget);
         LayoutBox? root = builder.Build(document);
         var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
         {
@@ -104,12 +107,24 @@ internal sealed class DocumentLayout
             layout.Collect();
         }
         if (context.BudgetSpent)
-            layout.Issues = [.. builder.Issues, new LayoutIssue(LayoutIssueKind.LayoutBudget, "flex or grid")];
+            layout.Report(LayoutIssueKind.LayoutBudget, "flex or grid");
+        if (budget.IsContentCut)
+            layout.Report(LayoutIssueKind.ContentSize, "");
+        if (budget.AreLinesCut)
+            layout.Report(LayoutIssueKind.LineSize, "");
         return layout;
     }
 
-    // The display list of the current frame, at the current scroll offsets.
-    internal Painting.DisplayList Paint() => Painting.DisplayListBuilder.Build(this);
+    private void Report(LayoutIssueKind kind, string subject) => Issues = [.. Issues, new LayoutIssue(kind, subject)];
+
+    // The display list of the current frame, at the current scroll offsets, cut short past `most` bytes.
+    internal DisplayList Paint(long most = LayoutLimits.MaxDisplayBytes)
+    {
+        DisplayList frame = DisplayListBuilder.Build(this, most);
+        if (frame.Cut == DisplayListCut.Size && Issues.All(issue => issue.Kind != LayoutIssueKind.DisplaySize))
+            Report(LayoutIssueKind.DisplaySize, "");
+        return frame;
+    }
 
     // The element's border box from the viewport's top left; null for one with no box.
     internal LayoutRect? BorderBox(HtmlElement element)

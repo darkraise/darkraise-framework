@@ -15,4 +15,7 @@ public enum CssLimitHits
 
     /// <summary>Blocks were nested deeper than <see cref="CssLimits.MaxNesting"/>.</summary>
     Nesting = 4,
+
+    /// <summary>A page's sheets took all the memory they may keep: this one was cut short or left out.</summary>
+    Memory = 8,
 }

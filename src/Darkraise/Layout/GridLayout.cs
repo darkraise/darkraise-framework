@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Values;
@@ -195,6 +196,10 @@ internal static class GridLayout
     {
         private const int Columns = 0;
         private const int Rows = 1;
+        private const int BytesPerTrack = 160;
+
+        // The tracks a grid gets on an axis once the pass keeps no more lines: the items past them are held on the last.
+        private const int TracksPastBudget = 64;
 
         private readonly ComputedStyle _style = box.Style;
         private readonly Axis[] _axes = [new(), new()];
@@ -218,7 +223,8 @@ internal static class GridLayout
             for (int i = 0; i < _items.Count; i++)
                 FinalLayout(_items[i]);
             SetBaseline();
-            box.Tracks = (columns.Used(), _axes[Rows].Used());
+            ReleaseTracks();
+            KeepTracks();
             return content;
         }
 
@@ -256,7 +262,20 @@ internal static class GridLayout
             float min = Total(columns);
             ColumnContributions(Mode.MaxContent);
             SizeTracks(columns, Columns, null, Mode.MaxContent);
+            ReleaseTracks();
             return (min, Total(columns));
+        }
+
+        // Grids inside one another all hold their tracks while the innermost is laid out.
+        private void ReleaseTracks() =>
+            context.Budget.TakeLines(-(long)BytesPerTrack * (_axes[Columns].Tracks.Count + _axes[Rows].Tracks.Count));
+
+        // The used tracks a script reads back; without them it reads the template as computed.
+        private void KeepTracks()
+        {
+            int tracks = _axes[Columns].Tracks.Count + _axes[Rows].Tracks.Count;
+            context.Budget.TakeLines(sizeof(float) * (long)tracks);
+            box.Tracks = context.Budget.AreLinesCut ? null : (_axes[Columns].Used(), _axes[Rows].Used());
         }
 
         private static float? ContentSize(float? value, bool borderBox, float bp) =>
@@ -348,6 +367,7 @@ internal static class GridLayout
                     axis.Explicit.Add(SizeOf(item));
             }
             axis.ExplicitCount = axis.Explicit.Count;
+            context.Step(list.Items.Count + axis.ExplicitCount);
         }
 
         private static List<TrackSize>? TrackSizes(CssValue value)
@@ -445,6 +465,7 @@ internal static class GridLayout
                 return;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             IReadOnlyList<IReadOnlyList<string?>> rows = areas.Rows;
+            context.Step(rows.Count * areas.ColumnCount);
             for (int r = 0; r < rows.Count; r++)
             {
                 for (int c = 0; c < rows[r].Count; c++)
@@ -484,10 +505,21 @@ internal static class GridLayout
                 ResolveLines(item, Columns, anonymous, style, BoxStyles.GridColumnStart, BoxStyles.GridColumnEnd);
                 ResolveLines(item, Rows, anonymous, style, BoxStyles.GridRowStart, BoxStyles.GridRowEnd);
             }
-            var occupied = new Occupancy(minor);
+            int minorStart = 0;
+            int majorStart = 0;
+            foreach (Item item in _items)
+            {
+                minorStart = Math.Min(minorStart, item.Start[minor] ?? 0);
+                majorStart = Math.Min(majorStart, item.Start[major] ?? 0);
+            }
+            var occupied = new Occupancy(minor, majorStart, minorStart, context);
             foreach (Item item in _items)
                 if (item.Start[minor] is not null && item.Start[major] is not null)
                     occupied.Add(item);
+
+            // Dense packing looks from the start for every item, but cells are only ever taken: an item as large as an
+            // earlier one, held to the same lines, fits nowhere before that one.
+            var found = new Dictionary<(int? Major, int? Minor, int MajorSpan, int MinorSpan), (int Major, int Minor)>();
 
             // Items locked to a major line: the first minor position that fits, past earlier ones in that line unless dense.
             var cursors = new Dictionary<int, int>();
@@ -495,29 +527,20 @@ internal static class GridLayout
             {
                 if (item.Start[major] is not { } line || item.Start[minor] is not null)
                     continue;
-                int position = dense ? 0 : cursors.GetValueOrDefault(line);
-                while (occupied.Blocker(item, line, position, alongMinor: true) is { } past)
-                    position = past;
+                (int?, int?, int, int) kind = (line, null, item.Span[major], item.Span[minor]);
+                int position = dense ? found.GetValueOrDefault(kind).Minor : cursors.GetValueOrDefault(line);
+                position = occupied.FindMinor(item, line, position, int.MaxValue);
                 item.Start[minor] = position;
-                cursors[line] = position + item.Span[minor];
+                if (dense)
+                    found[kind] = (line, position);
+                else
+                    cursors[line] = position + item.Span[minor];
                 occupied.Add(item);
             }
 
-            int minorStart = 0;
             int minorEnd = _axes[minor].ExplicitCount;
-            int majorStart = 0;
             foreach (Item item in _items)
-            {
-                if (item.Start[minor] is { } start)
-                {
-                    minorStart = Math.Min(minorStart, start);
-                    minorEnd = Math.Max(minorEnd, start + item.Span[minor]);
-                }
-                else
-                    minorEnd = Math.Max(minorEnd, item.Span[minor]);
-                if (item.Start[major] is { } majorLine)
-                    majorStart = Math.Min(majorStart, majorLine);
-            }
+                minorEnd = Math.Max(minorEnd, (item.Start[minor] ?? 0) + item.Span[minor]);
             minorEnd = Math.Min(minorEnd, LayoutLimits.MaxGridTracks);
 
             int cursorMajor = majorStart;
@@ -526,60 +549,135 @@ internal static class GridLayout
             {
                 if (item.Start[major] is not null)
                     continue;
+                (int?, int?, int, int) kind = (null, item.Start[minor], item.Span[major], item.Span[minor]);
                 if (dense)
-                    (cursorMajor, cursorMinor) = (majorStart, minorStart);
+                    (cursorMajor, cursorMinor) = found.TryGetValue(kind, out (int, int) last) ? last : (majorStart, minorStart);
                 if (item.Start[minor] is { } fixedMinor)
                 {
                     if (!dense && fixedMinor < cursorMinor)
                         cursorMajor++;
                     cursorMinor = fixedMinor;
-                    while (occupied.Blocker(item, cursorMajor, cursorMinor, alongMinor: false) is { } past)
-                        cursorMajor = past;
+                    cursorMajor = occupied.FindMajor(item, cursorMajor, cursorMinor);
                 }
                 else
                 {
                     int span = item.Span[minor];
                     while (cursorMajor < LayoutLimits.MaxGridTracks)
                     {
-                        if (cursorMinor + span > minorEnd)
-                        {
-                            cursorMajor++;
-                            cursorMinor = minorStart;
-                            continue;
-                        }
-                        if (occupied.Blocker(item, cursorMajor, cursorMinor, alongMinor: true) is not { } past)
+                        cursorMinor = occupied.FindMinor(item, cursorMajor, cursorMinor, minorEnd);
+                        if (cursorMinor + span <= minorEnd)
                             break;
-                        cursorMinor = past;
+                        cursorMajor++;
+                        cursorMinor = minorStart;
                     }
                     item.Start[minor] = cursorMinor;
                 }
                 item.Start[major] = cursorMajor;
+                if (dense)
+                    found[kind] = (cursorMajor, cursorMinor);
                 occupied.Add(item);
             }
         }
 
-        // The areas placed items take. A search past an overlap jumps to the end of the area it met, so placement
-        // costs the items times the areas met, whatever the spans.
-        private sealed class Occupancy(int minor)
+        // The cells placed items take: a bit per minor position for each major line, so placing an item costs the words its
+        // area covers, and a search the words it passes.
+        private sealed class Occupancy(int minor, int majorStart, int minorStart, LayoutContext context)
         {
-            private readonly List<(int MajorStart, int MajorEnd, int MinorStart, int MinorEnd)> _areas = [];
+            // BuildTracks makes no track from this line on, so nothing is told apart there.
+            private const int End = 2 * LayoutLimits.MaxGridTracks;
+
+            private readonly List<ulong[]> _lines = [];
 
             internal void Add(Item item)
             {
                 int major = 1 - minor;
-                _areas.Add((item.Start[major]!.Value, item.End(major), item.Start[minor]!.Value, item.End(minor)));
+                int from = item.Start[minor]!.Value - minorStart;
+                int to = Math.Min(item.End(minor), End) - minorStart;
+                int first = item.Start[major]!.Value - majorStart;
+                int last = Math.Min(item.End(major), End) - majorStart;
+                if (from >= to)
+                    return;
+                for (int line = first; line < last; line++)
+                {
+                    while (_lines.Count <= line)
+                        _lines.Add([]);
+                    ulong[] words = _lines[line];
+                    int length = (to + 63) >> 6;
+                    if (words.Length < length)
+                    {
+                        Array.Resize(ref words, Math.Max(length, words.Length * 2));
+                        _lines[line] = words;
+                    }
+                    context.Step(length - (from >> 6));
+                    for (int cell = from; cell < to; cell = (cell | 63) + 1)
+                        words[cell >> 6] |= Mask(cell, to);
+                }
             }
 
-            // The end, on the axis the search moves along, of an area the item would overlap at these lines; null
-            // when it fits there.
-            internal int? Blocker(Item item, int majorLine, int minorLine, bool alongMinor)
+            // The first minor position from `from` on where the item fits at a major line; one it does not fit at when
+            // there is none before `end`.
+            internal int FindMinor(Item item, int majorLine, int from, int end)
             {
-                int majorEnd = majorLine + item.Span[1 - minor];
+                int span = item.Span[minor];
+                int lines = item.Span[1 - minor];
+                int clear = 0;
+                for (int line = 0; clear < lines && from + span <= end && from < End; line = (line + 1) % lines)
+                {
+                    int past = Past(majorLine + line, from, from + span);
+                    clear = past == from ? clear + 1 : 0;
+                    from = past;
+                }
+                return Math.Min(from, End);
+            }
+
+            // The first major line from `from` on where the item fits at a minor position.
+            internal int FindMajor(Item item, int from, int minorLine)
+            {
                 int minorEnd = minorLine + item.Span[minor];
-                foreach ((int majorStart, int areaMajorEnd, int minorStart, int areaMinorEnd) in _areas)
-                    if (majorStart < majorEnd && majorLine < areaMajorEnd && minorStart < minorEnd && minorLine < areaMinorEnd)
-                        return alongMinor ? areaMinorEnd : areaMajorEnd;
-                return null;
+                int lines = item.Span[1 - minor];
+                for (int line = from; line < from + lines && line - majorStart < _lines.Count; line++)
+                    if (Past(line, minorLine, minorEnd) != minorLine)
+                        from = line + 1;
+                return Math.Min(from, End);
+            }
+
+            // `from` when the cells from it up to `to` are free, else the first free cell past the last one taken among them.
+            private int Past(int majorLine, int from, int to)
+            {
+                int line = majorLine - majorStart;
+                if (line >= _lines.Count)
+                    return from;
+                ulong[] words = _lines[line];
+                int start = from - minorStart;
+                int end = Math.Min(to - minorStart, words.Length << 6);
+                context.Step(1 + Math.Max(0, end - start) / 64);
+                for (int cell = end; cell > start; cell = (cell - 1) & ~63)
+                {
+                    int word = (cell - 1) >> 6;
+                    ulong taken = words[word] & Mask(Math.Max(start, word << 6), cell);
+                    if (taken != 0)
+                        return NextFree(words, (word << 6) + 64 - BitOperations.LeadingZeroCount(taken)) + minorStart;
+                }
+                return from;
+            }
+
+            private int NextFree(ulong[] words, int cell)
+            {
+                for (; cell >> 6 < words.Length; cell = (cell | 63) + 1)
+                {
+                    context.Step(1);
+                    ulong free = ~words[cell >> 6] & (ulong.MaxValue << cell);
+                    if (free != 0)
+                        return (cell & ~63) + BitOperations.TrailingZeroCount(free);
+                }
+                return cell;
+            }
+
+            // The bits of cell's word from the cell on, up to `to` when it is in that word.
+            private static ulong Mask(int cell, int to)
+            {
+                ulong mask = ulong.MaxValue << cell;
+                return to - (cell & ~63) < 64 ? mask & ~(ulong.MaxValue << to) : mask;
             }
         }
 
@@ -658,12 +756,13 @@ internal static class GridLayout
         }
 
         // The line a span reaches from a definite line, forward for an end and backward for a start.
-        private static int SpanFrom(Axis axis, int line, LineValue span, bool forward)
+        private int SpanFrom(Axis axis, int line, LineValue span, bool forward)
         {
             int count = Math.Max(1, span.Number);
             if (span.Name is null)
                 return forward ? line + count : line - count;
             List<int> lines = axis.Names.GetValueOrDefault(span.Name) ?? [];
+            context.Step(lines.Count);
             int found = 0;
             if (forward)
             {
@@ -689,7 +788,10 @@ internal static class GridLayout
                 start = Math.Min(start, item.Start[index]!.Value);
                 end = Math.Max(end, item.End(index));
             }
-            end = Math.Min(end, start + 2 * LayoutLimits.MaxGridTracks);
+            context.Budget.TakeLines((long)BytesPerTrack * Math.Min(end - start, 2 * LayoutLimits.MaxGridTracks));
+            context.Step(end - start);
+            int most = context.Budget.AreLinesCut ? TracksPastBudget : 2 * LayoutLimits.MaxGridTracks;
+            end = Math.Min(end, start + most);
             axis.Offset = -start;
             axis.Tracks.Clear();
             for (int line = start; line < end; line++)
@@ -704,7 +806,7 @@ internal static class GridLayout
             if (axis.AutoFitStart < 0)
                 return;
             // repeat(auto-fit) tracks with no item collapse: no size, and their gaps go too.
-            for (int line = axis.AutoFitStart; line < axis.AutoFitEnd; line++)
+            for (int line = axis.AutoFitStart; line < Math.Min(axis.AutoFitEnd, end); line++)
                 axis.Tracks[line + axis.Offset].Collapsed = true;
             foreach (Item item in _items)
                 for (int t = item.Start[index]!.Value; t < item.End(index); t++)
@@ -759,6 +861,7 @@ internal static class GridLayout
             if (item.Box.IsScrollContainer)
                 return false;
             Axis axis = _axes[index];
+            context.Step(item.Span[index]);
             bool auto = false;
             bool flex = false;
             for (int t = item.Start[index]!.Value; t < item.End(index); t++)
@@ -932,6 +1035,7 @@ internal static class GridLayout
         private void SizeTracks(Axis axis, int index, float? available, Mode mode)
         {
             List<Track> tracks = axis.Tracks;
+            context.Step(4 * tracks.Count);
             foreach (Track track in tracks)
                 Initialize(track, available);
             ResolveIntrinsic(axis, index, mode);
@@ -979,8 +1083,9 @@ internal static class GridLayout
             return axis.Gap * Math.Max(0, open - 1);
         }
 
-        private static bool SpansFlex(Axis axis, Item item, int index)
+        private bool SpansFlex(Axis axis, Item item, int index)
         {
+            context.Step(item.Span[index]);
             for (int t = item.Start[index]!.Value; t < item.End(index); t++)
                 if (axis.Tracks[t].IsFlex)
                     return true;
@@ -991,15 +1096,18 @@ internal static class GridLayout
         private void ResolveIntrinsic(Axis axis, int index, Mode mode)
         {
             List<Track> tracks = axis.Tracks;
-            var spans = new SortedSet<int>();
+            List<Item> spanning = [];
+            List<Item> crossing = [];
             foreach (Item item in _items)
             {
                 if (item.Span[index] != 1)
                 {
-                    spans.Add(item.Span[index]);
+                    (SpansFlex(axis, item, index) ? crossing : spanning).Add(item);
                     continue;
                 }
                 Track track = tracks[item.Start[index]!.Value];
+                if (track.IsFlex)
+                    crossing.Add(item);
                 if (track.IsFlex || track.Collapsed)
                     continue;
                 float minContent = item.MinContent[index];
@@ -1020,17 +1128,11 @@ internal static class GridLayout
                 };
             }
             RaiseLimits(tracks);
-            if (spans.Count > 0)
+            if (spanning.Count > 0)
             {
-                List<Item> group = [];
-                foreach (int span in spans)
+                foreach (IGrouping<int, Item> spans in spanning.GroupBy(item => item.Span[index]).OrderBy(spans => spans.Key))
                 {
-                    group.Clear();
-                    foreach (Item item in _items)
-                        if (item.Span[index] == span && !SpansFlex(axis, item, index))
-                            group.Add(item);
-                    if (group.Count == 0)
-                        continue;
+                    List<Item> group = [.. spans];
                     DistributeBases(
                         axis,
                         index,
@@ -1063,7 +1165,6 @@ internal static class GridLayout
                     DistributeLimits(axis, index, group, item => item.MaxContent[index], t => t.MaxContentMax);
                 }
             }
-            List<Item> crossing = [.. _items.Where(item => SpansFlex(axis, item, index))];
             if (crossing.Count > 0)
             {
                 crossing.Sort((a, b) => a.Span[index].CompareTo(b.Span[index]));
@@ -1094,7 +1195,7 @@ internal static class GridLayout
         // §12.5.1 for base sizes: each item's space past its tracks' sizes goes to the affected tracks equally up to
         // their growth limits, then past them to the tracks `beyond` picks (all affected ones when none); each track
         // takes the largest increase an item of the group asks of it.
-        private static void DistributeBases(
+        private void DistributeBases(
             Axis axis,
             int index,
             List<Item> group,
@@ -1105,6 +1206,7 @@ internal static class GridLayout
         )
         {
             List<Track> tracks = axis.Tracks;
+            context.Step(tracks.Count);
             foreach (Track track in tracks)
                 track.Planned = 0;
             List<Track> affected = [];
@@ -1113,6 +1215,7 @@ internal static class GridLayout
             {
                 int start = item.Start[index]!.Value;
                 int end = item.End(index);
+                context.Step(4 * (end - start));
                 affected.Clear();
                 float space = contribution(item) - GapsIn(axis, start, end);
                 for (int t = start; t < end; t++)
@@ -1147,7 +1250,7 @@ internal static class GridLayout
 
         // §12.5.1 for growth limits: an infinite limit counts as the base size; fit-content() tracks grow up to their
         // limit, others without one.
-        private static void DistributeLimits(
+        private void DistributeLimits(
             Axis axis,
             int index,
             List<Item> group,
@@ -1156,6 +1259,7 @@ internal static class GridLayout
         )
         {
             List<Track> tracks = axis.Tracks;
+            context.Step(tracks.Count);
             foreach (Track track in tracks)
                 track.Planned = 0;
             List<Track> affected = [];
@@ -1164,6 +1268,7 @@ internal static class GridLayout
             {
                 int start = item.Start[index]!.Value;
                 int end = item.End(index);
+                context.Step(4 * (end - start));
                 affected.Clear();
                 float space = contribution(item) - GapsIn(axis, start, end);
                 for (int t = start; t < end; t++)

@@ -78,8 +78,14 @@ internal static class TableLayout
 {
     // The grid of a table whose children the box tree builder fixed: captions and row groups. spanArea sums the slots
     // the document's spanning cells cover.
-    internal static TableGrid Build(LayoutBox table, Action<LayoutIssueKind, string> report, ref long spanArea)
+    internal static TableGrid Build(
+        LayoutBox table,
+        Action<LayoutIssueKind, string> report,
+        ref long spanArea,
+        LayoutBudget? budget = null
+    )
     {
+        budget ??= new LayoutBudget(meter: null);
         ComputedStyle style = table.Style;
         bool collapse = style.Keyword(BoxStyles.BorderCollapse) == "collapse";
         (float sx, float sy) = collapse ? (0, 0) : Spacing(style);
@@ -152,6 +158,7 @@ internal static class TableLayout
                         report(LayoutIssueKind.TableSpans, cell.Element?.LocalName ?? "(anonymous)");
                         (rowSpan, columnSpan) = (1, 1);
                     }
+                    budget.Step(1 + columnSpan);
                     while (held.Count < column + columnSpan)
                         held.Add(0);
                     for (int k = column; k < column + columnSpan; k++)
@@ -166,7 +173,7 @@ internal static class TableLayout
         }
         MergeColumns(grid);
         if (collapse)
-            new CollapsedBorders(table, grid).Resolve();
+            new CollapsedBorders(table, grid, budget).Resolve();
         return grid;
     }
 
@@ -316,7 +323,10 @@ internal static class TableLayout
         {
             // OrderBy is stable: cells of one span keep their grid order.
             foreach ((TableCell cell, Contribution contribution) in spanning.OrderBy(s => s.Cell.ColumnSpan))
+            {
+                context.Step(8 * cell.ColumnSpan);
                 DistributeSpanning(columns, cell, contribution, grid.SpacingX);
+            }
         }
         grid.Columns = columns;
         grid.ColumnsPass = context.Pass;
@@ -672,7 +682,7 @@ internal static class TableLayout
         foreach (TableCell cell in grid.Cells)
             LayoutCell(cell, left[cell.Column + cell.ColumnSpan] - sx - left[cell.Column], context);
 
-        float[] heights = RowHeights(grid, out float?[] baselines);
+        float[] heights = RowHeights(grid, out float?[] baselines, context);
         float sectionX = table.ContentLeft + sx;
         float sectionWidth = Math.Max(0, contentWidth - 2 * sx);
         var top = new float[grid.Rows.Count];
@@ -759,7 +769,7 @@ internal static class TableLayout
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent
     // around the row's baseline; a cell spanning rows that are too short for it grows them in proportion to their
     // heights, or the last one when they have none.
-    private static float[] RowHeights(TableGrid grid, out float?[] baselines)
+    private static float[] RowHeights(TableGrid grid, out float?[] baselines, LayoutContext context)
     {
         int count = grid.Rows.Count;
         var heights = new float[count];
@@ -786,6 +796,7 @@ internal static class TableLayout
         {
             if (cell.RowSpan == 1)
                 continue;
+            context.Step(cell.RowSpan);
             int end = cell.Row + cell.RowSpan;
             float have = (cell.RowSpan - 1) * grid.SpacingY;
             for (int r = cell.Row; r < end; r++)
@@ -852,7 +863,7 @@ internal static class TableLayout
     // The collapsing border model (CSS 2.1 §17.6.2): each edge between grid lines takes the border that wins among the
     // cells, rows, row groups and the table meeting there; a cell's and the table's border widths are half of the
     // widest edge on each side.
-    private sealed class CollapsedBorders(LayoutBox table, TableGrid grid)
+    private sealed class CollapsedBorders(LayoutBox table, TableGrid grid, LayoutBudget budget)
     {
         // Far larger grids keep their cells' own edges against their rows and the table.
         private const long MaxSlots = 1 << 22;
@@ -921,6 +932,7 @@ internal static class TableLayout
         {
             if ((long)_rows * _columns <= MaxSlots)
             {
+                budget.Step(_rows * _columns / 8);
                 _slots = new TableCell?[_rows * _columns];
                 foreach (TableCell cell in grid.Cells)
                     for (int r = cell.Row; r < cell.Row + cell.RowSpan; r++)
@@ -929,6 +941,7 @@ internal static class TableLayout
             }
             foreach (TableCell cell in grid.Cells)
             {
+                budget.Step(8 * (cell.ColumnSpan + cell.RowSpan) + cell.ColumnSpan * cell.RowSpan / 8);
                 Edge top = default,
                     bottom = default,
                     left = default,
@@ -950,6 +963,7 @@ internal static class TableLayout
                 tableBottom = default,
                 tableLeft = default,
                 tableRight = default;
+            budget.Step(4 * (_rows + _columns));
             if (_rows > 0 && _columns > 0)
             {
                 for (int c = 0; c < _columns; c++)

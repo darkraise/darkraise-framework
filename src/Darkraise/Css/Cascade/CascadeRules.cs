@@ -1,4 +1,5 @@
 using Darkraise.Css.Selectors;
+using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
 
 namespace Darkraise.Css.Cascade;
@@ -104,16 +105,15 @@ internal sealed class CssLoadedSheet(string text, string location)
     internal static readonly CssLoadedSheet Pending = new("", "");
     internal static readonly CssLoadedSheet LeftOut = new("", "");
 
-    private StyleSheet? _parsed;
+    private readonly ParsedSheet _parsed = new(text);
 
-    internal string Text { get; } = text;
+    internal string Text => _parsed.Text;
 
     internal string Location { get; } = location;
 
     internal bool HasText => !ReferenceEquals(this, Pending) && !ReferenceEquals(this, LeftOut);
 
-    // Kept, because every change of a sheet builds all the rules again.
-    internal StyleSheet Parsed => _parsed ??= StyleSheet.Parse(Text);
+    internal StyleSheet Read(CssBudget budget) => _parsed.Read(budget);
 }
 
 /// <summary>
@@ -165,17 +165,20 @@ internal sealed class CascadeRuleSet
         IEnumerable<CssSheetInput> sheets,
         CssMedia media,
         Func<string, string?, CssLoadedSheet?>? loadSheet,
-        CssIssueLog issues
+        CssIssueLog issues,
+        CssBudget? parsing = null,
+        CssBudget? reading = null
     )
     {
         var set = new CascadeRuleSet();
-        var imports = new Imports();
+        var imports = new Imports(parsing ?? new CssBudget(long.MaxValue, meter: null));
+        reading ??= new CssBudget(long.MaxValue, meter: null);
         foreach (CssSheetInput input in sheets)
         {
             if (!input.Media.Matches(media))
                 continue;
             HashSet<string> loading = input.Source is { } source ? [source] : [];
-            var walker = new Walker(set, input, media, loadSheet, issues, depth: 0, loading, imports);
+            var walker = new Walker(set, input, media, loadSheet, issues, depth: 0, loading, imports, reading);
             walker.Sheet(input.Sheet);
         }
         return set;
@@ -289,7 +292,7 @@ internal sealed class CascadeRuleSet
     }
 
     // The imports of one build: how many were followed, and each file parsed once.
-    private sealed class Imports
+    private sealed class Imports(CssBudget parsing)
     {
         private readonly Dictionary<string, StyleSheet> _parsed = new(StringComparer.Ordinal);
 
@@ -298,7 +301,7 @@ internal sealed class CascadeRuleSet
         internal StyleSheet Parse(CssLoadedSheet loaded)
         {
             if (!_parsed.TryGetValue(loaded.Location, out StyleSheet? sheet))
-                _parsed[loaded.Location] = sheet = loaded.Parsed;
+                _parsed[loaded.Location] = sheet = loaded.Read(parsing);
             return sheet;
         }
     }
@@ -311,9 +314,14 @@ internal sealed class CascadeRuleSet
         CssIssueLog issues,
         int depth,
         HashSet<string> loading,
-        Imports imports
+        Imports imports,
+        CssBudget budget
     )
     {
+        // What a rule for one selector takes, and each component of the selectors.
+        private const int RuleBytes = 128;
+        private const int SelectorPartBytes = 96;
+
         private bool Author => input.Origin == CssOrigin.Author;
 
         internal void Sheet(StyleSheet sheet)
@@ -361,6 +369,8 @@ internal sealed class CascadeRuleSet
 
         private void StyleRule(CssStyleRule rule, CssSelector? parent)
         {
+            if (!Take((long)rule.Prelude.Count * SelectorPartBytes))
+                return;
             if (CssSelector.ParseRule(rule.Prelude, parent) is not { } selector)
             {
                 Report(CssIssueKind.UnsupportedSelector, CssComponentWriter.Write(rule.Prelude, 80).Trim(), rule.Position);
@@ -388,12 +398,28 @@ internal sealed class CascadeRuleSet
                     issues.Add(CssIssueKind.SheetLimit, "MaxRules", Location(new CssSourcePosition(1, 1)));
                     return;
                 }
+                if (!Take(RuleBytes))
+                    return;
                 set.Add(complex, input.Origin, block, order);
             }
         }
 
+        // False, once and for all the rules after, when they would keep more than they may.
+        private bool Take(long bytes)
+        {
+            budget.Step(1 + (int)(bytes / SelectorPartBytes));
+            if (set._full)
+                return false;
+            if (budget.Take(bytes))
+                return true;
+            set._full = true;
+            issues.Add(CssIssueKind.SheetLimit, nameof(CssLimitHits.Memory), Location(new CssSourcePosition(1, 1)));
+            return false;
+        }
+
         private void AtRule(CssAtRule rule, CssSelector? parent)
         {
+            budget.Step(1 + rule.Prelude.Count);
             switch (rule.Name)
             {
                 case "media":
@@ -477,7 +503,7 @@ internal sealed class CascadeRuleSet
             }
             loading.Add(loaded.Location);
             var imported = new CssSheetInput(imports.Parse(loaded), input.Origin, importMedia, loaded.Location, 0, 0);
-            new Walker(set, imported, media, loadSheet, issues, depth + 1, loading, imports).Sheet(imported.Sheet);
+            new Walker(set, imported, media, loadSheet, issues, depth + 1, loading, imports, budget).Sheet(imported.Sheet);
             loading.Remove(loaded.Location);
         }
 
@@ -540,8 +566,12 @@ internal sealed class CascadeRuleSet
             set._fontFaces.Add(new CssFontFace(descriptors, input.Source));
         }
 
-        private DeclarationBlock Block(IReadOnlyList<CssDeclaration> declarations, bool keyframe) =>
-            DeclarationReader.Read(declarations, keyframe, Author ? Report : null, Location);
+        private DeclarationBlock Block(IReadOnlyList<CssDeclaration> declarations, bool keyframe)
+        {
+            DeclarationBlock block = DeclarationReader.Read(declarations, keyframe, Author ? Report : null, Location, budget);
+            Take(CssMemory.Object);
+            return block;
+        }
 
         private void Report(CssIssueKind kind, string subject, CssSourcePosition position)
         {
@@ -565,7 +595,8 @@ internal static class DeclarationReader
         IReadOnlyList<CssDeclaration> declarations,
         bool keyframe,
         Action<CssIssueKind, string, CssSourcePosition>? report,
-        Func<CssSourcePosition, CssIssueLocation> locate
+        Func<CssSourcePosition, CssIssueLocation> locate,
+        CssBudget? budget = null
     )
     {
         if (declarations.Count == 0)
@@ -577,6 +608,7 @@ internal static class DeclarationReader
             // Keyframes ignore !important declarations and the animation properties (CSS Animations §4).
             if (keyframe && (declaration.Important || declaration.Name.StartsWith("animation", StringComparison.Ordinal)))
                 continue;
+            budget?.Step(4 + declaration.Value.Count);
             CssIssueLocation location = locate(declaration.Position);
             CssParsedDeclaration parsed = CssDeclarationParser.Parse(declaration.Name, declaration.Value, location.Source);
             switch (parsed.Status)
@@ -605,6 +637,8 @@ internal static class DeclarationReader
                     report?.Invoke(CssIssueKind.IgnoredProperty, declaration.Name, declaration.Position);
                     continue;
             }
+            if (budget?.Take(CssMemory.Of(parsed)) == false)
+                break;
             items.Add(new CascadeDeclaration(declaration.Name, parsed, declaration.Value, declaration.Important, location));
         }
         return new DeclarationBlock(items);

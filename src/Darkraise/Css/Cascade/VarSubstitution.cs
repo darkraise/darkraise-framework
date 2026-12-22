@@ -108,6 +108,16 @@ internal static class CssMemory
 
     internal static long Of(string text) => text.Length == 0 ? 0 : 24 + (2L * text.Length);
 
+    // A declaration read from a sheet, without the components it shares with it.
+    internal static long Of(CssParsedDeclaration parsed)
+    {
+        long bytes = (3 * Object) + (16L * parsed.Values.Count);
+        foreach (CssPropertyValue value in parsed.Values)
+            if (!ReferenceEquals(value.Value, value.Property.Initial))
+                bytes += Of(value.Value);
+        return bytes;
+    }
+
     // A declaration keeps what it was written as and what that was parsed into.
     internal static long Of(DeclarationBlock block)
     {

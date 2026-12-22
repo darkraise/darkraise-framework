@@ -14,7 +14,8 @@ public sealed partial class WebPage
 {
     /// <summary>
     /// Gets when the page's scripts next have timers, events or animation frames due, on the host's clock
-    /// (<see cref="IWebHost.Now"/>): the host calls <see cref="Update"/> then, which runs them. Null when none waits.
+    /// (<see cref="IWebHost.Now"/>): the host calls <see cref="Update"/> then, which runs them. Null when none waits, and
+    /// once the page stopped updating.
     /// </summary>
     /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
@@ -23,6 +24,8 @@ public sealed partial class WebPage
         get
         {
             CheckAccess();
+            if (_layoutStopped is not null)
+                return _stoppedUnpainted ? _host.Now : null;
             return _current?.Scripting?.Dom.NextWake;
         }
     }
@@ -145,8 +148,7 @@ public sealed partial class WebPage
     // debug build.
     private const int LayoutStack = 1024 * 1024;
 
-    private bool IsLayoutStale(Load page) =>
-        _layoutDirty || page.Styles.IsDirty || page.Styles.Version != _laidOutStyles;
+    private bool IsLayoutStale(Load page) => _layoutDirty || page.Styles.IsDirty || page.Styles.Version != _laidOutStyles;
 
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
     // whether it did: never again once a layout took too long.
@@ -159,35 +161,16 @@ public sealed partial class WebPage
         if (IsBusy && !NativeStack.Has(LayoutStack))
             throw JsException.Range("Maximum call stack size exceeded");
         TimeSpan start = _host.Now;
-        CssMedia media = Media;
-        if (
-            !Bounded(
-                page,
-                start,
-                () =>
-                    _layout = DocumentLayout.Run(
-                        page.Document,
-                        page.Styles,
-                        _options.TextMeasurer,
-                        _options.LineBreaker,
-                        (float)media.ViewportWidth,
-                        (float)media.ViewportHeight,
-                        page.Images.SizeOf,
-                        _options.Limits.MaxBoxLayouts,
-                        PaintOf,
-                        [.. TopLayer],
-                        page.Images.BackgroundSize
-                    )
-            )
-        )
-            return false;
+        if (!Bounded(page, start, () => _layout = RunLayout(page, new LayoutBudget(_meter))))
+        {
+            if (_layout is not null)
+                return false;
+            LayOutPart(page);
+            return _layout is not null;
+        }
         TimeSpan end = _host.Now;
         TimeSpan spent = end - start;
-        RestoreScrolling();
-        _selection?.Invalidate();
-        _layoutDirty = false;
-        _laidOutStyles = page.Styles.Version;
-        _paintDirty = true;
+        Settle(page);
         if (spent > _options.Limits.LayoutTimeout)
         {
             Stop(page, spent);
@@ -196,6 +179,35 @@ public sealed partial class WebPage
         page.Scripting?.LaidOut(end, spent);
         ReadSheets(page);
         return true;
+    }
+
+    private DocumentLayout RunLayout(Load page, LayoutBudget budget)
+    {
+        CssMedia media = Media;
+        return DocumentLayout.Run(
+            page.Document,
+            page.Styles,
+            _options.TextMeasurer,
+            _options.LineBreaker,
+            (float)media.ViewportWidth,
+            (float)media.ViewportHeight,
+            page.Images.SizeOf,
+            _options.Limits.MaxBoxLayouts,
+            PaintOf,
+            [.. TopLayer],
+            page.Images.BackgroundSize,
+            budget
+        );
+    }
+
+    // A new layout is there: what stood on the one before is brought to it.
+    private void Settle(Load page)
+    {
+        RestoreScrolling();
+        _selection?.Invalidate();
+        _layoutDirty = false;
+        _laidOutStyles = page.Styles.Version;
+        _paintDirty = true;
     }
 
     // Where an error stands in the page's files: its script's start, plus the error's line and column in it.
