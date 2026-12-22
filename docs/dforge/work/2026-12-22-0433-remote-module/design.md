@@ -53,7 +53,11 @@ the scope list, whose items these are:
   the SSH servers only for branches named `feat/remote*`.
 - One part at a time, in the roadmap's order, each cut from `master` after the one before it has landed; no stacked
   parts — there is one worktree, every part touches the `remote` CI job, the README and the fuzz register, and the
-  owner's rule is to merge finished work before a new branch.
+  owner's rule is to merge finished work before a new branch. **Changed 2026-12-22** by the owner's instruction to
+  implement the whole programme: landing stays the owner's, so each part's branch is cut from the branch of the part
+  before it, and the owner lands them in that order or all at once with the last.
+- Parts 3 and 4 share one branch and one landing — a transport that cannot log in is of no use alone, the packet seam lets
+  both be built at the same time, and the first push that holds a file under `Ssh` must already audit the module's client.
 - Each part's first push builds the servers and downloads the audit tools anew, about 100 seconds and several
   outside hosts — a new branch cannot read another's CI cache, and `master` never runs the `remote` job. Part 3 decides whether
   the images go into a registry (old row 32).
@@ -112,7 +116,7 @@ Each is settled when the part named is planned; the recommendation stands until 
 | Part | Asks | Areas it changes | Depends on | Folder |
 |---|---|---|---|---|
 | 1 Land the finished foundation | 1, 2 | the branch's history, `gates.md`, the workflows and their tests, `CLAUDE.md` | - | `docs/dforge/work/2026-12-22-0434-remote-land-foundation` |
-| 2 Cryptography kernels | 3 | `Remote/Cryptography`, `Core.Tests/Remote`, `AotTests`, `SimdGuard`'s list, Wycheproof assets | 1 | |
+| 2 Cryptography kernels | 3 | `Remote/Cryptography`, `Core.Tests/Remote`, `AotTests`, `SimdGuard`'s list, Wycheproof assets | 1 | `docs/dforge/work/2026-12-22-1920-remote-kernels` |
 | 3 SSH transport and host trust | 4, 5 | `Remote` root, `Connections`, `Ssh/Transport`, `Ssh/Keys`, `Ssh/KnownHosts`, `Darkraise.Remote.Testing`, fuzz targets, the `remote` CI job | 2 | |
 | 4 Login, channels and the terminal | 6, 7, 18 | `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Channels`, `Ssh`, benchmark rows | 3 | |
 | 5 SFTP | 8, 18 | `Sftp`, benchmark rows | 4 | |
