@@ -54,6 +54,8 @@ internal sealed partial class DomBindings
         AddForm(ElementType("HTMLFormElement", "form"));
         AddAnchor(ElementType("HTMLAnchorElement", "a"));
         AddImage(ElementType("HTMLImageElement", "img"));
+        AddLink(ElementType("HTMLLinkElement", "link"));
+        AddStyle(ElementType("HTMLStyleElement", "style"));
         JsObject template = ElementType("HTMLTemplateElement", "template");
         Getter(template, "content", static (realm, self, _) => Of(realm).Wrap(ElementThis(self).TemplateContent));
         ReflectBoolean(ElementType("HTMLDetailsElement", "details"), "open");
@@ -640,6 +642,33 @@ internal sealed partial class DomBindings
             : text;
         Heap.Allocate(Heap.StringBytes(address.Length));
         return address;
+    }
+
+    private void AddLink(JsObject p)
+    {
+        Address(p, "href");
+        foreach (string name in new[] { "rel", "media", "type" })
+            Reflect(p, name);
+        ReflectBoolean(p, "disabled");
+    }
+
+    private void AddStyle(JsObject p)
+    {
+        Reflect(p, "media");
+        Reflect(p, "type");
+        Getter(
+            p,
+            "disabled",
+            static (realm, self, _) => Of(realm).Page.Styles.IsDisabled(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                HtmlElement style = ElementThis(self);
+                IScriptPage page = Of(realm).Page;
+                page.Styles.SetDisabled(style, Operations.ToBoolean(Argument(arguments, 0)));
+                page.MarkupChanged(style, "disabled");
+                return JsValue.Undefined;
+            }
+        );
     }
 
     private void AddImage(JsObject p)

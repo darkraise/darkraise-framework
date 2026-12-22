@@ -572,6 +572,9 @@ internal interface IScriptPage
 
     StorageArea Storage { get; }
 
+    // Whether something the window's load event waits for is still being read.
+    bool IsReading { get; }
+
     // The user clicked or pressed a key in the last seconds.
     bool HasActivation { get; }
 

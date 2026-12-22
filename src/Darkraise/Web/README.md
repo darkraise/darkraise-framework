@@ -21,7 +21,7 @@ or a scroll container at an offset, and `HitTest` finds the element at a point. 
 pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating; a
 restyle is ended there instead, with the layout before it kept on screen, because selectors such as `:has()` can cost the
 square of the document's size. A restyle that a script forces ends with its task when that is sooner, and is done again
-later. 
+later. A page reads at most 1,024 style sheets, or 32 Mi characters of them; the rest are reported and left out.
 `Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
@@ -154,8 +154,10 @@ also by its `name`), behind the window's own members and the scripts' variables 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
-`template`, `details`, `dialog`, `progress` and `meter`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
-script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`. Reading geometry lays the page out when it changed. `style` holds the
+`link`, `style`, `template`, `details`, `dialog`, `progress` and `meter`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
+script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`.
+A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or `error`
+event; a sheet whose `media` does not match is not read until it does, and counts as loaded. Reading geometry lays the page out when it changed. `style` holds the
 declarations of the `style` attribute under their CSS and camel case names; a property or value outside the subset is
 reported, and the colour of a longhand set through a shorthand reads as `rgb()`.
 
@@ -211,8 +213,8 @@ A trusted event goes from the window down to its target and back up, with `preve
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a text field clicks its form's submit button;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
-  `hashchange`; `load` and `error` of an image, `DOMContentLoaded`, the window's `load` once the images its scripts asked
-  for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
+  `hashchange`; `load` and `error` of an image or a `link`, `DOMContentLoaded`, the window's
+  `load` once the images and sheets its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
 Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `toggle` of a dialog.
 

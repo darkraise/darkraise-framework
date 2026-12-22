@@ -8,6 +8,26 @@ namespace Darkraise.Tests.Web.Page;
 public sealed class WebPageLoadTests
 {
     [Fact]
+    public void A_page_that_names_too_many_style_sheets_reads_the_first_ones()
+    {
+        using var folder = new TempFolder();
+        folder.Write("0.css", "p { width: 50px }");
+        string links = string.Concat(Enumerable.Range(0, 1500).Select(i => $"<link rel=stylesheet href={i}.css>"));
+        string path = folder.Write("page.html", links + "<p>x</p>");
+        var host = new ManualWebHost();
+        var loader = new SpyLoader(LocalResourceLoader.Instance);
+        (WebPage page, _) = WebPages.Load(host, path, loader);
+        using (page)
+        {
+            page.Update();
+            Assert.Equal(1024, loader.Calls.Count(call => call.Location.EndsWith(".css", StringComparison.Ordinal)));
+            Assert.Equal(50, page.BoxOf("p")!.Value.Width);
+            PageReportItem row = Assert.Single(page.Report.Items, item => item.Kind == PageIssueKind.Limit);
+            Assert.Equal("The page names more style sheets than it can read: the rest are left out.", row.Message);
+        }
+    }
+
+    [Fact]
     public void A_file_loads_with_its_linked_and_imported_sheets()
     {
         using var folder = new TempFolder();

@@ -97,7 +97,24 @@ internal sealed record CssSheetInput(
 );
 
 /// <summary>A style sheet the loader read for an <c>@import</c> or a <c>link</c>: its text and its resolved location.</summary>
-internal sealed record CssLoadedSheet(string Text, string Location);
+internal sealed class CssLoadedSheet(string text, string location)
+{
+    // The loader's answers for a sheet it is still reading, and for one past the most a page may read, which the loader
+    // reports itself.
+    internal static readonly CssLoadedSheet Pending = new("", "");
+    internal static readonly CssLoadedSheet LeftOut = new("", "");
+
+    private StyleSheet? _parsed;
+
+    internal string Text { get; } = text;
+
+    internal string Location { get; } = location;
+
+    internal bool HasText => !ReferenceEquals(this, Pending) && !ReferenceEquals(this, LeftOut);
+
+    // Kept, because every change of a sheet builds all the rules again.
+    internal StyleSheet Parsed => _parsed ??= StyleSheet.Parse(Text);
+}
 
 /// <summary>
 /// The style rules of a document's sheets for one media environment, indexed by the rightmost compound's id, class or
@@ -281,7 +298,7 @@ internal sealed class CascadeRuleSet
         internal StyleSheet Parse(CssLoadedSheet loaded)
         {
             if (!_parsed.TryGetValue(loaded.Location, out StyleSheet? sheet))
-                _parsed[loaded.Location] = sheet = StyleSheet.Parse(loaded.Text);
+                _parsed[loaded.Location] = sheet = loaded.Parsed;
             return sheet;
         }
     }
@@ -451,6 +468,8 @@ internal sealed class CascadeRuleSet
                 return;
             CssLoadedSheet? loaded =
                 depth < MaxImportDepth && imports.Count++ < MaxImports ? loadSheet?.Invoke(href, input.Source) : null;
+            if (loaded is { HasText: false })
+                return;
             if (loaded is null || loading.Contains(loaded.Location))
             {
                 Report(CssIssueKind.SheetNotLoaded, href, rule.Position);

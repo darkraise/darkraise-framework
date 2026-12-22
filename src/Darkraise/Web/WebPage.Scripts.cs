@@ -132,7 +132,7 @@ public sealed partial class WebPage
         scripting.Dom.ReadyState = "interactive";
         foreach (PageScript script in load.Scripts.Where(script => script.Deferred))
             scripting.Run(script);
-        scripting.Dom.Loaded();
+        scripting.Loaded();
     }
 
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
@@ -176,6 +176,7 @@ public sealed partial class WebPage
             _stoppedUnpainted = true;
         }
         page.Scripting?.LaidOut(end, spent);
+        ReadSheets(page);
         return true;
     }
 
@@ -199,6 +200,8 @@ public sealed partial class WebPage
         private readonly WebPage _page;
         private readonly Load _load;
         private readonly ScriptPace _pace = new();
+        private readonly List<(HtmlElement Link, bool Loaded)> _links;
+
         private bool _toldHeld;
 
         // A script changed the document since the last layout.
@@ -223,7 +226,21 @@ public sealed partial class WebPage
             };
             page._engine = Engine;
             Dom = new DomBindings(Engine, load.Document, this);
-            load.Images.Settled = (image, loaded) => Dom.Queue(image, EventInterface.Event, loaded ? "load" : "error");
+            _links = [.. load.Styles.SettledLinks];
+            load.Images.Settled = Settled;
+            load.Styles.LinkSettled = Settled;
+        }
+
+        private void Settled(HtmlElement element, bool loaded) =>
+            Dom.Queue(element, EventInterface.Event, loaded ? "load" : "error");
+
+        // The document's own scripts have run; the links whose sheets were read before them are told of it now.
+        public void Loaded()
+        {
+            foreach ((HtmlElement link, bool loaded) in _links)
+                Settled(link, loaded);
+            _links.Clear();
+            Dom.Loaded();
         }
 
         // Then lets go of a page taken away meanwhile, leaves it when a script asked to, and passes on the input that waited.
@@ -287,6 +304,8 @@ public sealed partial class WebPage
                 Dom.Failed(late);
         }
 
+        public bool IsReading => Images.IsReadingRequested || _load.IsReadingSheets || Styles.HasNewLinks;
+
         public TimeSpan Now => _page._host.Now;
 
         public CssMedia Media => _page.Media;
@@ -310,6 +329,7 @@ public sealed partial class WebPage
                 return Styles.StyleOf(element);
             ComputedStyle? style = null;
             _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
+            _page.ReadSheets(_load);
             return style;
         }
 
