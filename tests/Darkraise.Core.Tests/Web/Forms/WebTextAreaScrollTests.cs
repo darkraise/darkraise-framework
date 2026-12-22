@@ -119,4 +119,19 @@ public sealed class WebTextAreaScrollTests
             Assert.Equal(300, editor.Placement!.ScrollY);
         }
     }
+
+    // The spaces after the last word that fits hang past the edge: five letters fit in 80 pixels.
+    [Theory]
+    [InlineData("aa bb ccccc", 2)]
+    [InlineData("aa bb   ccccc", 2)]
+    [InlineData("aaaaa ccccc", 2)]
+    [InlineData("aa bbb cc", 3)]
+    public void A_word_that_fits_to_the_edge_stays_on_its_line(string text, int lines)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>textarea { box-sizing: content-box; border: 0; padding: 0; width: 80px; height: 20px; overflow: hidden; font: 16px/20px sans-serif }</style><textarea id=t></textarea>",
+            $"const t = document.getElementById('t'); t.value = '{text}';"
+        );
+        Assert.Equal($"{lines * 20}", page.Eval("t.scrollHeight"));
+    }
 }

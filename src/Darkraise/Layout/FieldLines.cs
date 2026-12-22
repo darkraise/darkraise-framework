@@ -94,7 +94,11 @@ internal sealed class FieldLines(LayoutContext context, FontInfo font, string te
             int end = start + 1;
             while (end < paragraph.Length && carets[end + 1] - carets[start] <= width)
                 end++;
-            if (end < paragraph.Length && paragraph[start..end].LastIndexOf(' ') is > 0 and int space)
+            // The spaces after the last word that fits hang past the edge.
+            int fits = end;
+            while (end < paragraph.Length && paragraph[end] == ' ')
+                end++;
+            if (end == fits && end < paragraph.Length && paragraph[start..end].LastIndexOf(' ') is > 0 and int space)
                 end = start + space + 1;
             _lines.Add((offset + start, paragraph[start..end].TrimEnd(' ').Length));
             start = end;
