@@ -142,7 +142,8 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   translation and built `Regex`es (64 bytes a character each) are counted as its task makes them and held by its
   `RegExpProgram`, which the RegExp and the realm's cache keep. A match reserves what it can hold before it
   starts: 16 bytes for each backtracking entry .NET can push (one at each alternation, capture, lookaround and
-  iteration of a repeated atom, and one for a repeated character or class), and 48 for each capture group (which .NET
+  iteration of a repeated atom, one for a repeated character or class, and for any other atom one at each group,
+  alternative and quantifier of the .NET text it is translated to, as `.` under `u`, `\b` and backreferences are), and 48 for each capture group (which .NET
   records at each repetition), for each iteration a node can make: one for each character of the text and one more,
   times the counts of repeated atoms that can match nothing (`(?:a?){1000}` iterates a thousand times on an empty text);
   once for the largest text each `Regex` has matched, since .NET keeps its backtracking memory for the next match.

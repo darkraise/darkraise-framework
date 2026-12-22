@@ -84,7 +84,7 @@ internal sealed class RegExpTranslator
         if (output.Length > MaxTranslatedLength)
             throw TooLarge();
         var weight = new Weight();
-        Weigh(tree, 1, inLoop: false, weight);
+        translator.Weigh(tree, 1, inLoop: false, weight);
         return new Result(
             output.ToString(),
             translator._groups,
@@ -1035,7 +1035,9 @@ internal sealed class RegExpTranslator
 
     // .NET pushes a backtracking entry where a match may come back: at each alternation, capture and lookaround, at
     // each iteration of a repeated atom, and once for a repeated single character or class. A node inside a repeated
-    // atom runs at most once for each iteration (EmptyIterations' bound); any other once a match.
+    // atom runs at most once for each iteration (EmptyIterations' bound); any other once a match. A leaf is weighed by
+    // the .NET text it emits (`.` under `u`, `\b` and a backreference emit groups and alternations), so no construct
+    // goes unweighed.
     private sealed class Weight
     {
         public long PerCharacter;
@@ -1051,7 +1053,7 @@ internal sealed class RegExpTranslator
         }
     }
 
-    private static void Weigh(Node node, long outer, bool inLoop, Weight weight)
+    private void Weigh(Node node, long outer, bool inLoop, Weight weight)
     {
         const long Cap = 1L << 40;
         switch (node)
@@ -1070,7 +1072,7 @@ internal sealed class RegExpTranslator
                     weight.Push(outer, inLoop);
                 Weigh(group.Body, outer, inLoop, weight);
                 break;
-            case Quantified { Atom: Character or CharacterClass or Raw }:
+            case Quantified quantified when IsLeaf(quantified.Atom) && Pushes(quantified.Atom) == 0:
                 weight.Push(outer, inLoop);
                 break;
             case Quantified quantified:
@@ -1086,7 +1088,40 @@ internal sealed class RegExpTranslator
                 Weigh(quantified.Atom, inner, repeats, weight);
                 break;
             }
+            default:
+                long pushes = Pushes(node);
+                weight.Push(
+                    pushes == 0 ? 0
+                        : outer > Cap / pushes ? Cap
+                        : outer * pushes,
+                    inLoop
+                );
+                break;
         }
+    }
+
+    private static bool IsLeaf(Node node) => node is not (Sequence or Alternation or Group or Quantified);
+
+    // The places a leaf's .NET text can push an entry: each group, alternative and quantifier outside a class.
+    private long Pushes(Node leaf)
+    {
+        var text = new StringBuilder();
+        Emit(leaf, text);
+        long pushes = 0;
+        bool inClass = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\\')
+                i++;
+            else if (inClass)
+                inClass = c != ']';
+            else if (c == '[')
+                inClass = true;
+            else if (c is '(' or '|' or '*' or '+' or '?' or '{')
+                pushes++;
+        }
+        return pushes;
     }
 
     private static bool MatchesEmpty(Node node) =>
