@@ -7,12 +7,14 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
-// The Windows half of ExportProfileTests: TIFF is written by WIC, whose codec carries no ICC profile.
+// The Windows half of ExportProfileTests: WicTiffCodec, which a host adds itself now that the portable codec writes
+// TIFF, carries no ICC profile.
 [Collection("VerificationHooks")]
 public sealed class ExportProfileWindowsTests
 {
@@ -29,7 +31,8 @@ public sealed class ExportProfileWindowsTests
             ColorProfile.DisplayP3.Id,
             GroupLayer.NewRoot(size)
         );
-        var service = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
+        CodecRegistry registry = TiffWindowsRegistryTests.WithoutPortableTiff();
+        var service = new ExportService(registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-export-profile-{Guid.NewGuid():N}.tif");
         try
         {
@@ -46,7 +49,7 @@ public sealed class ExportProfileWindowsTests
             Assert.Equal("export.metadata-not-carried", warning.Code);
             Assert.Contains("ICC profile", warning.Message, StringComparison.Ordinal);
             using IByteSource written = ByteSource.FromFile(path);
-            ImageInfo info = TestEngines.Registry.Identify(written, cancellationToken: ct);
+            ImageInfo info = registry.Identify(written, cancellationToken: ct);
             Assert.Equal((size.Width, size.Height), (info.Width, info.Height));
             Assert.Null(info.IccProfile);
         }

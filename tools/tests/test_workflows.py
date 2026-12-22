@@ -1852,6 +1852,13 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
 
+    def test_the_windows_job_keeps_its_results_after_a_green_run(self):
+        # An epic's Verify reads named Windows tests from the uploaded TRX, so a green run keeps it too.
+        upload = self.text(self.named("windows", "ci.yml"), "Upload test results")
+        self.assertIn("if: ${{ !cancelled() }}", upload)
+        self.assertIn("path: test-results", upload)
+        self.assertIn("retention-days: 7", upload)
+
 
 class WindowsMySqlTests(unittest.TestCase):
     """A35: the Windows dispatch starts MySQL 8.4 from the pinned zip beside the PostgreSQL cluster."""

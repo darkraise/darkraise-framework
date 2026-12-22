@@ -16,6 +16,8 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.gif", AssetKind.Image)]
     [InlineData("a.bmp", AssetKind.Image)]
     [InlineData("a.dds", AssetKind.Image)]
+    [InlineData("a.tif", AssetKind.Image)]
+    [InlineData("a.TIFF", AssetKind.Image)]
     [InlineData("a.svg", AssetKind.Image)]
     [InlineData("a.gltf", AssetKind.Model)]
     [InlineData("a.GLB", AssetKind.Model)]
@@ -42,6 +44,7 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.dat", "gif", AssetKind.Image)]
     [InlineData("a.dat", "bmp", AssetKind.Image)]
     [InlineData("a.dat", "dds", AssetKind.Image)]
+    [InlineData("a.dat", "tiff", AssetKind.Image)]
     [InlineData("a.dat", "glb", AssetKind.Model)]
     [InlineData("a.dat", "fbx", AssetKind.Model)]
     [InlineData("a.dat", "wav", AssetKind.Audio)]
@@ -115,10 +118,27 @@ public sealed class AssetClassificationTests : IDisposable
         );
     }
 
+    // Through the registry a raw file whose first directory is a picture shows that picture, as a NEF or a DNG keeps a
+    // small one there; one whose first directory is old-style JPEG, as in a CR2 or an ARW, is refused and keeps the
+    // kind of its extension.
+    [Fact]
+    public async Task ScanAsync_TiffBasedRaw_ShowsItsFirstDirectory_OrFallsBackToTheExtension()
+    {
+        _folder.WriteFile("a.nef", AssetFolder.Tiff(1, 2, new byte[2 * 3]));
+        _folder.WriteFile("b.cr2", AssetFolder.Tiff(6, 6, new byte[2 * 3]));
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(
+            [("a.nef", AssetKind.Image, 2, 1), ("b.cr2", AssetKind.Other, 0, 0)],
+            catalog.Entries.Select(e => (e.RelativePath, e.Kind, e.Width, e.Height))
+        );
+    }
+
     private static byte[] Sample(string content) =>
         content switch
         {
-            "png" or "jpeg" or "gif" => AssetFolder.EncodeImage(content, 4, 4),
+            "png" or "jpeg" or "gif" or "tiff" => AssetFolder.EncodeImage(content, 4, 4),
             // A 2 by 2 bitmap of 24 bits a pixel: the file header, the 40-byte info header, two padded rows.
             "bmp" =>
             [

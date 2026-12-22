@@ -368,6 +368,82 @@
         ]
       },
       "stopsAtNullFrame": false
+    },
+    "tiff": {
+      "fixedBytes": 0,
+      "rowMultiple": 396,
+      "divisor": 1,
+      "measured": {
+        "tiff-lzw": [
+          {
+            "width": 512,
+            "required": 593920,
+            "peak": 628552
+          },
+          {
+            "width": 1024,
+            "required": 2363392,
+            "peak": 1042704
+          },
+          {
+            "width": 1536,
+            "required": 5312512,
+            "peak": 1400640
+          }
+        ],
+        "tiff-deflate": [
+          {
+            "width": 512,
+            "required": 1576960,
+            "peak": 1056528
+          },
+          {
+            "width": 1024,
+            "required": 6295552,
+            "peak": 1216576
+          },
+          {
+            "width": 1536,
+            "required": 14159872,
+            "peak": 1290832
+          }
+        ],
+        "tiff-tiled": [
+          {
+            "width": 512,
+            "required": 790528,
+            "peak": 520952
+          },
+          {
+            "width": 1024,
+            "required": 2363392,
+            "peak": 932808
+          },
+          {
+            "width": 1536,
+            "required": 5902336,
+            "peak": 1408160
+          }
+        ],
+        "tiff-jpeg": [
+          {
+            "width": 512,
+            "required": 593920,
+            "peak": 1220000
+          },
+          {
+            "width": 1024,
+            "required": 2363392,
+            "peak": 3633288
+          },
+          {
+            "width": 1536,
+            "required": 5312512,
+            "peak": 7309688
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
     }
   },
   "largestAnimated": {

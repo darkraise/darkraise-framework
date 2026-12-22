@@ -2,6 +2,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Metadata;
@@ -319,6 +320,32 @@ public sealed class StillServeTests
 
         // Raw 16-bit RGB noise does not compress: the file holds more than its 6 bytes per pixel.
         Assert.True(destination.Length > 256 * 256 * 6, $"the output holds {destination.Length} bytes");
+        Assert.Equal(destination.Length, result.Outputs[0].BytesWritten);
+        using PixelBuffer served = Decode(destination.ToArray());
+        Assert.Equal(PixelFormat.Rgb16, served.Format);
+        Assert.Equal(Bytes(image), Bytes(served));
+    }
+
+    // TIFF is a source and an output: a 16-bit RGB page in LZW serves at its own size to Deflate with its samples kept.
+    [Fact]
+    public void Sixteen_bit_tiff_serves_to_tiff()
+    {
+        using var image = PixelBuffer.Allocate(64, 48, PixelFormat.Rgb16);
+        var random = new Random(20261222);
+        for (int y = 0; y < 48; y++)
+            random.NextBytes(image.GetRow(0, y)[..(64 * 6)]);
+        byte[] file = Encode("tiff", image, new TiffEncoderOptions());
+        using var destination = new MemoryStream();
+        var deflate = new TiffEncoderOptions { Compression = TiffCompression.Zip };
+
+        ServeResult result = ImageServer.Serve(
+            ByteSource.FromMemory(file),
+            new ServeRequest { Outputs = [Output("tiff", 64, destination) with { Encoder = deflate }] },
+            Codecs,
+            Ct
+        );
+
+        Assert.Equal(("tiff", new SizeI(64, 48)), (result.Outputs[0].FormatId, result.Outputs[0].Size));
         Assert.Equal(destination.Length, result.Outputs[0].BytesWritten);
         using PixelBuffer served = Decode(destination.ToArray());
         Assert.Equal(PixelFormat.Rgb16, served.Format);

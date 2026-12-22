@@ -272,10 +272,11 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.Equal(new byte[] { 0xCC }, output.ToArray());
         }
 
-        // Without a stand-in, every WIC codec ranks after the built-in ones, and the portable GIF codec decodes and encodes,
-        // so AddWindowsCodecs adds no WIC GIF codec.
+        // The portable JPEG, GIF and TIFF codecs decode and encode, so AddWindowsCodecs adds no WIC codec to the built-in
+        // registry; one it adds, as WicTiffCodec on a builder without the portable TIFF codec, ranks after the built-in ones.
         CodecRegistry ranked = WindowsRegistry();
-        bool[] isWindows = [.. ranked.Codecs.Select(codec => codec is WicCodec)];
+        Assert.DoesNotContain(ranked.Codecs, codec => codec is WicCodec);
+        bool[] isWindows = [.. TiffWindowsRegistryTests.WithoutPortableTiff().Codecs.Select(codec => codec is WicCodec)];
         Assert.Contains(true, isWindows);
         Assert.Equal(isWindows.Order().ToArray(), isWindows);
         Assert.Same(ranked.Codecs.OfType<PngCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(Png())));
@@ -466,7 +467,15 @@ public sealed class CodecArchitectureAcceptanceTests
             await engine.Export.ExportAsync(pin.Revision, path, Settings(id, options, MetadataPolicy.Preserve), null, Ct);
             using IByteSource source = ByteSource.FromFile(path);
             ImageInfo info = engine.Codecs.Identify(source, cancellationToken: Ct);
-            Assert.NotNull(info.Exif);
+            // The source's EXIF holds only orientation 1, which a TIFF keeps in its own directory and writes no tag for,
+            // so only the JPEG has an EXIF block to show.
+            if (id == "jpeg")
+                Assert.NotNull(info.Exif);
+            else
+            {
+                Assert.Null(info.Exif);
+                Assert.Equal(1, info.Orientation);
+            }
             Assert.NotNull(info.Xmp);
             Assert.Contains("darkraise-wic-codec-test", Encoding.UTF8.GetString(info.Xmp), StringComparison.Ordinal);
             Assert.NotNull(info.Iptc);

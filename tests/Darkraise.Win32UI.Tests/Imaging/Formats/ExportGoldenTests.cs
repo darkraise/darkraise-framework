@@ -18,11 +18,9 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Formats;
 
 // Pins the bytes every export format writes for three fixed documents, so a change meant to leave Encode
-// alone (modder-adoption spec §3.2) is caught by a hash rather than by eye. PNG and JPEG are the managed
-// codecs, whose bytes are the same on every operating system; the JPEG hashes were recorded by a portable run
-// of these cases. TIFF goes through WIC, whose encoders ship with Windows, so a difference on another Windows
-// build skips unless DARKRAISE_REQUIRE_CORPUS=1 makes it fail; matching hashes pass on any build, so a
-// Windows update that leaves WIC alone keeps the check on.
+// alone (modder-adoption spec §3.2) is caught by a hash rather than by eye. PNG, JPEG and TIFF are this library's
+// own codecs, whose bytes do not depend on the Windows build; the JPEG and TIFF hashes were recorded by a portable
+// run of these cases.
 // DARKRAISE_IMAGING_EXPORT_GOLDENS=record rewrites Formats/ExportGoldens.json in the source tree.
 public sealed class ExportGoldenTests
 {
@@ -92,20 +90,19 @@ public sealed class ExportGoldenTests
     {
         var ct = TestContext.Current.CancellationToken;
         var hashes = await HashAllAsync(ct);
-        string build = Environment.OSVersion.Version.ToString();
 
         if (string.Equals(Environment.GetEnvironmentVariable(RecordVariable), "record", StringComparison.OrdinalIgnoreCase))
         {
             string source = Path.GetFullPath(
                 Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Imaging", "Formats", FileName)
             );
-            WriteGoldens(source, build, hashes);
+            WriteGoldens(source, hashes);
             return;
         }
 
         string recorded = Path.Combine(AppContext.BaseDirectory, "Imaging", "Formats", FileName);
         Assert.True(File.Exists(recorded), $"{FileName} is missing from the test output: run once with {RecordVariable}=record");
-        var (recordedBuild, expected) = ReadGoldens(recorded);
+        var expected = ReadGoldens(recorded);
         var mismatches = new List<string>();
         foreach (var (name, hash) in hashes)
         {
@@ -115,29 +112,8 @@ public sealed class ExportGoldenTests
         foreach (string name in expected.Keys.Where(n => !hashes.ContainsKey(n)))
             mismatches.Add($"{name}: recorded {expected[name]}, no longer written");
 
-        string origin = $"the export goldens were recorded on Windows {recordedBuild}; this machine runs {build}";
-        bool required = Environment.GetEnvironmentVariable("DARKRAISE_REQUIRE_CORPUS") == "1";
-        Assert.SkipWhen(ShouldSkip(recordedBuild, build, mismatches.Count > 0, required), origin);
-        Assert.True(mismatches.Count == 0, $"{origin}\n{string.Join('\n', mismatches)}");
+        Assert.True(mismatches.Count == 0, string.Join('\n', mismatches));
     }
-
-    [Theory]
-    [InlineData("same", "same", false, false, false)]
-    [InlineData("same", "same", true, false, false)]
-    [InlineData("old", "new", false, false, false)]
-    [InlineData("old", "new", false, true, false)]
-    [InlineData("old", "new", true, true, false)]
-    [InlineData("old", "new", true, false, true)]
-    public void ADifferenceSkipsOnlyOnAnotherBuildWhenTheCheckIsNotRequired(
-        string recordedBuild,
-        string build,
-        bool hashesDiffer,
-        bool required,
-        bool skips
-    ) => Assert.Equal(skips, ShouldSkip(recordedBuild, build, hashesDiffer, required));
-
-    private static bool ShouldSkip(string recordedBuild, string build, bool hashesDiffer, bool required) =>
-        hashesDiffer && !required && recordedBuild != build;
 
     private static async Task<SortedDictionary<string, string>> HashAllAsync(CancellationToken ct)
     {
@@ -195,12 +171,11 @@ public sealed class ExportGoldenTests
         return (store, revision);
     }
 
-    private static void WriteGoldens(string path, string build, SortedDictionary<string, string> hashes)
+    private static void WriteGoldens(string path, SortedDictionary<string, string> hashes)
     {
         using var stream = File.Create(path);
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
         writer.WriteStartObject();
-        writer.WriteString("windowsBuild", build);
         writer.WriteStartObject("hashes");
         foreach (var (name, hash) in hashes)
             writer.WriteString(name, hash);
@@ -208,13 +183,12 @@ public sealed class ExportGoldenTests
         writer.WriteEndObject();
     }
 
-    private static (string Build, Dictionary<string, string> Hashes) ReadGoldens(string path)
+    private static Dictionary<string, string> ReadGoldens(string path)
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(path));
-        var root = document.RootElement;
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var property in root.GetProperty("hashes").EnumerateObject())
+        foreach (var property in document.RootElement.GetProperty("hashes").EnumerateObject())
             hashes[property.Name] = property.Value.GetString()!;
-        return (root.GetProperty("windowsBuild").GetString()!, hashes);
+        return hashes;
     }
 }

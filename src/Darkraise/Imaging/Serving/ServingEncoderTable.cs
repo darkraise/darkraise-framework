@@ -4,6 +4,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 
@@ -25,10 +26,10 @@ internal static class ServingEncoderTable
     // Every row is measured: each entry is the largest of its photograph, noise, widest-format noise and animation
     // measures over two Release runs on linux-x64, sampling at 1/1024 of the warm-up encode's allocated bytes, times
     // 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12; the 16-bit, float and BMP to PNM rows
-    // 2026-12-13; PNG 2026-12-19, once the meter counted CodecBuffers' large store). Serving keeps a 16-bit or float source's
-    // sample type, so PNG and AVIF rows cover 16-bit pixels and PNM covers PFM. WebP and GIF working bytes grow with the
-    // target's pixels and with its detail: noise needs several times what a photograph does. BMP, ICO, CUR, TGA, QOI
-    // and PNM build the whole file before writing it, so their working bytes include it.
+    // 2026-12-13; PNG 2026-12-19, once the meter counted CodecBuffers' large store; TIFF 2026-12-22). Serving keeps a 16-bit or
+    // float source's sample type, so PNG, AVIF and TIFF rows cover 16-bit pixels and PNM covers PFM. WebP and GIF working bytes
+    // grow with the target's pixels and with its detail: noise needs several times what a photograph does. BMP, ICO, CUR,
+    // TGA, QOI, PNM and TIFF build the whole file before writing it, so their working bytes include it.
     public static IReadOnlyList<EncoderRow> MeasuredRows { get; } =
     [
         new("webp-lossless", "webp", new WebPEncoderOptions { Lossless = true }),
@@ -59,6 +60,10 @@ internal static class ServingEncoderTable
         new("qoi", "qoi", new EncoderOptions()),
         new("pnm", "pnm", new PnmEncoderOptions()),
         new("pnm-plain", "pnm", new PnmEncoderOptions { Plain = true }),
+        new("tiff-none", "tiff", new TiffEncoderOptions { Compression = TiffCompression.None }),
+        new("tiff-packbits", "tiff", new TiffEncoderOptions { Compression = TiffCompression.PackBits }),
+        new("tiff-lzw", "tiff", new TiffEncoderOptions()),
+        new("tiff-deflate", "tiff", new TiffEncoderOptions { Compression = TiffCompression.Zip }),
     ];
 
     public static EncoderCost For(string formatId, EncoderOptions options)
@@ -80,6 +85,7 @@ internal static class ServingEncoderTable
             "qoi" => new(5.25, 5.1),
             // Plain PNM writes up to six characters per 16-bit sample.
             "pnm" => options is PnmEncoderOptions { Plain: true } ? new(19, 24.5) : new(12.75, 12.75),
+            "tiff" => Tiff(options as TiffEncoderOptions ?? new TiffEncoderOptions()),
             _ => Unknown,
         };
     }
@@ -118,6 +124,17 @@ internal static class ServingEncoderTable
             (_, _, >= 90) => new(29.75, 5),
             (_, _, >= 50) => new(24.5, 2.25),
             _ => new(19.25, 1.25),
+        };
+
+    // The widest format, 16-bit RGBA, sets every row. LZW codes noise past its raw size, and the PackBits encode holds
+    // about twice its file at its peak.
+    private static EncoderCost Tiff(TiffEncoderOptions options) =>
+        options.Compression switch
+        {
+            TiffCompression.None => new(8.75, 8.5),
+            TiffCompression.PackBits => new(18.25, 8.5),
+            TiffCompression.Zip => new(11.75, 8.5),
+            _ => new(15.5, 11.75),
         };
 
     // 4:2:2 takes the 4:4:4 rows: its chroma is between the two.

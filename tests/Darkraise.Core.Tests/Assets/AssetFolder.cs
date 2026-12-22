@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Darkraise.Assets;
 using Darkraise.Imaging.Codecs;
@@ -12,7 +13,16 @@ internal sealed class AssetFolder : IDisposable
 
     public void Dispose() => Directory.Delete(Root, recursive: true);
 
-    public AssetEntry WritePng(string name, int width, int height, Func<int, int, (byte R, byte G, byte B, byte A)> pixel)
+    public AssetEntry WritePng(string name, int width, int height, Func<int, int, (byte R, byte G, byte B, byte A)> pixel) =>
+        WriteImage(name, "png", width, height, pixel);
+
+    public AssetEntry WriteImage(
+        string name,
+        string formatId,
+        int width,
+        int height,
+        Func<int, int, (byte R, byte G, byte B, byte A)> pixel
+    )
     {
         using var buffer = PixelBuffer.Allocate(width, height, PixelFormat.Rgba8);
         for (int y = 0; y < height; y++)
@@ -23,7 +33,7 @@ internal sealed class AssetFolder : IDisposable
         }
 
         using var stream = new MemoryStream();
-        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], stream, new EncoderOptions());
+        CodecRegistry.CreateDefault().Encode(formatId, [new EncodeFrame(buffer)], stream, new EncoderOptions());
         return Write(name, stream.ToArray(), AssetKind.Image);
     }
 
@@ -58,5 +68,51 @@ internal sealed class AssetFolder : IDisposable
         using var stream = new MemoryStream();
         CodecRegistry.CreateDefault().Encode(formatId, [new EncodeFrame(buffer)], stream, new EncoderOptions());
         return stream.ToArray();
+    }
+
+    /// <summary>
+    /// A one-row, little-endian TIFF of three 8-bit samples a pixel in one strip, stored as given under the compression
+    /// and photometric tags named.
+    /// </summary>
+    public static byte[] Tiff(int compression, int photometric, byte[] samples)
+    {
+        const int Entries = 9;
+        int bitsPerSample = 8 + 2 + (Entries * 12) + 4;
+        int data = bitsPerSample + 6;
+        var file = new byte[data + samples.Length];
+        "II*\0"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), 8);
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(8), Entries);
+        // ImageWidth, ImageLength, BitsPerSample (its three values follow the directory), Compression,
+        // PhotometricInterpretation, StripOffsets, SamplesPerPixel, RowsPerStrip and StripByteCounts.
+        (ushort Tag, ushort Type, uint Count, uint Value)[] entries =
+        [
+            (256, 4, 1, (uint)(samples.Length / 3)),
+            (257, 4, 1, 1),
+            (258, 3, 3, (uint)bitsPerSample),
+            (259, 3, 1, (uint)compression),
+            (262, 3, 1, (uint)photometric),
+            (273, 4, 1, (uint)data),
+            (277, 3, 1, 3),
+            (278, 4, 1, 1),
+            (279, 4, 1, (uint)samples.Length),
+        ];
+        for (int i = 0; i < Entries; i++)
+        {
+            Span<byte> entry = file.AsSpan(10 + (12 * i), 12);
+            (ushort tag, ushort type, uint count, uint value) = entries[i];
+            BinaryPrimitives.WriteUInt16LittleEndian(entry, tag);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], type);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[4..], count);
+            if (type == 3 && count == 1)
+                BinaryPrimitives.WriteUInt16LittleEndian(entry[8..], (ushort)value);
+            else
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], value);
+        }
+
+        for (int i = 0; i < 3; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(bitsPerSample + (2 * i)), 8);
+        samples.CopyTo(file, data);
+        return file;
     }
 }

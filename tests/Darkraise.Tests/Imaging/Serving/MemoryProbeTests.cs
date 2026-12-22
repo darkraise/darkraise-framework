@@ -10,10 +10,12 @@ using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Memory;
+using Darkraise.Imaging.Tests.Codecs.Tiff;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Imaging.Tests.Serving;
@@ -196,7 +198,64 @@ public sealed class MemoryProbeTests
         ["qoi"] = new("qoi", 2048, 1536, PixelFormat.Rgba8, new QoiEncoderOptions()),
         ["avif"] = new("avif", 1024, 768, PixelFormat.Rgb8, new AvifEncoderOptions { Speed = 9 }),
         ["heic"] = new("heic", 4032, 3024, PixelFormat.Rgb8, new EncoderOptions(), Probe: "serving/heic-probe"),
+        ["tiff-lzw"] = new("tiff", 2048, 1536, PixelFormat.Rgb8, new TiffEncoderOptions()),
+        ["tiff-deflate"] = new(
+            "tiff",
+            2048,
+            1536,
+            PixelFormat.Rgba16,
+            new TiffEncoderOptions { Compression = TiffCompression.Zip }
+        ),
+        ["tiff-tiled"] = new("tiff", 2048, 1536, PixelFormat.Rgb8, new EncoderOptions(), Writer: TiledTiff),
+        ["tiff-jpeg"] = new("tiff", 2048, 1536, PixelFormat.Rgb8, new EncoderOptions(), Writer: JpegTiff),
     };
+
+    // Uncompressed tiles of 256 x 256 pixels, which the encoder does not write; the decoder holds a row of them.
+    private static byte[] TiledTiff(PixelBuffer image)
+    {
+        const int Side = 256;
+        int bytesPerPixel = image.Format.BytesPerPixel(0);
+        var tiles = new List<byte[]>();
+        for (int top = 0; top < image.Height; top += Side)
+        {
+            for (int left = 0; left < image.Width; left += Side)
+            {
+                var tile = new byte[Side * Side * bytesPerPixel];
+                int width = Math.Min(Side, image.Width - left) * bytesPerPixel;
+                for (int y = 0; y < Side && top + y < image.Height; y++)
+                    image.GetRow(0, top + y).Slice(left * bytesPerPixel, width).CopyTo(tile.AsSpan(y * Side * bytesPerPixel));
+                tiles.Add(tile);
+            }
+        }
+
+        var file = new TiffTestFile();
+        file.Add(file.Page(image.Width, 1, samples: bytesPerPixel, photometric: 2))
+            .Remove(257)
+            .Long(257, (uint)image.Height)
+            .Long(322, Side)
+            .Long(323, Side)
+            .Segments(tiles, tiles: true);
+        return file.Build();
+    }
+
+    // One strip of baseline 4:2:0 JPEG (compression 7) in YCbCr, which the encoder does not write; the decoder holds
+    // the whole segment.
+    private static byte[] JpegTiff(PixelBuffer image)
+    {
+        using var jpeg = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("jpeg", [new EncodeFrame(image)], jpeg, new JpegEncoderOptions());
+        var file = new TiffTestFile();
+        file.Add(file.Page(image.Width, 1, samples: 3, photometric: 6))
+            .Remove(257)
+            .Long(257, (uint)image.Height)
+            .Remove(259)
+            .Short(259, 7)
+            .Remove(278)
+            .Long(278, (uint)image.Height)
+            .Short(530, 2, 2)
+            .Strip(jpeg.ToArray());
+        return file.Build();
+    }
 
     private static JsonObject DecoderRow(string formatId)
     {
@@ -241,13 +300,14 @@ public sealed class MemoryProbeTests
         PixelFormat Format,
         EncoderOptions Options,
         int Frames = 1,
-        string? Probe = null
+        string? Probe = null,
+        Func<PixelBuffer, byte[]>? Writer = null
     )
     {
         private static readonly string[] Extensions = ["jpeg:jpg", "pnm:ppm"];
 
         // A format the probe cannot encode reads its committed inputs (Probe, a folder of the verification assets),
-        // one file per fit size.
+        // one file per fit size; a layout the encoder does not write comes from Writer.
         public string Write(string directory, int width, int height)
         {
             if (Probe is not null)
@@ -267,8 +327,13 @@ public sealed class MemoryProbeTests
             var frames = new List<EncodeFrame>();
             for (int f = 0; f < Frames; f++)
                 frames.Add(new EncodeFrame(Fill(width, height, Format, f), TimeSpan.FromMilliseconds(100)));
-            using (FileStream stream = File.Create(path))
+            if (Writer is not null)
+                File.WriteAllBytes(path, Writer(frames[0].Buffer));
+            else
+            {
+                using FileStream stream = File.Create(path);
                 CodecRegistry.CreateDefault().Encode(FormatId, frames, stream, Options);
+            }
             foreach (EncodeFrame frame in frames)
                 frame.Buffer.Dispose();
             return path;

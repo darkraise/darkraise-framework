@@ -3,8 +3,8 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
-and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
+PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC and TIFF are portable codecs, and text comes
+from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
 
@@ -40,7 +40,7 @@ and text from its DirectWrite backend. Raw decoding reaches the engine through `
 | `Darkraise.Imaging.Transforms` | `Darkfoto.Engine.Transforms` | free transform, crop, rotate, resize |
 | `Darkraise.Imaging.Viewports` | `Darkfoto.Engine.Viewports` | render director and viewport rendering |
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
-| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | the WIC JPEG, TIFF and GIF codecs (`AddWindowsCodecs` adds only TIFF to the default registry: JPEG and GIF decode portably), DirectWrite text and interop (in `Darkraise.Win32UI`) |
+| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | the WIC JPEG, TIFF and GIF codecs (`AddWindowsCodecs` adds none of them to the default registry, whose JPEG, GIF and TIFF codecs decode and encode), DirectWrite text and interop (in `Darkraise.Win32UI`) |
 
 Every string the engine writes that names an application derives from one application name (editor spec
 D-ED6, D-ED10): the recovery root (`%LOCALAPPDATA%\<name>\recovery`, overridable by `<NAME>_RECOVERY_ROOT`),
@@ -64,9 +64,10 @@ Codecs of equal priority resolve in the order they were added, so a host codec f
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
-format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
-and encode portably on Windows too; TIFF decodes portably and is written through WIC. A host that wants WIC for JPEG or GIF adds
-`WicJpegCodec` or `WicGifCodec` itself above `CodecPriority.Default`. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
+format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG, GIF and TIFF
+decode and encode portably on Windows too. A host that wants WIC for one of them adds `WicJpegCodec`, `WicGifCodec` or
+`WicTiffCodec` itself above `CodecPriority.Default`; WIC then reads every file of that format it can, not only those the
+portable codec refuses. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
 listed by `DocumentFormats.All`. A new codec implements `IImageCodec`; [Adding a format](../../../docs/assets/adding-a-format.md)
 lists what it needs to be catalogued, previewed and verified.
 
@@ -810,8 +811,8 @@ resampling, colour and metadata modules and uses no document model; nothing else
   of the source included. Before decoding, Serving reserves its own buffers exactly from the target sizes, the
   encoders' working and encoded bytes from a table measured per format and options, and gives the decoder the rest as
   `MaxDecompressedBytes`; a request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
-  read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the PNG encoder's
-  native zlib state are outside the budget and outside its measure. The decoder shares, the encoder table and the
+  read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the native zlib
+  state of the PNG encoder and of TIFF's Deflate are outside the budget and outside its measure. The decoder shares, the encoder table and the
   sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
 - **JPEG floor:** the JPEG decoder checks its full stored decoded size against its share even when it decodes scaled,
   so a JPEG served at 1/8 still needs that size to fit.
