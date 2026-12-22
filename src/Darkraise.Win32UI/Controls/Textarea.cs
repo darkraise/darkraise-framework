@@ -323,6 +323,9 @@ public class Textarea : TextBox, IScrollable
         // Its font has a whole pixel size, which wraps like a host's fractional one at a width in proportion.
         float scale = HostText is null ? 1 : MathF.Round(TextFontSize) / TextFontSize;
         int innerW = Math.Max(1, (int)(w * scale) - 2);
+        // It scrolls by its own font's lines: as many of them fit as a host's do, and half a one to spare.
+        if (HostText is not null)
+            h = (RowsThatFit + 0.5f) * ThemeRenderer.MeasureText("Mg", TextFontFamily, MathF.Round(TextFontSize)).Height;
         int innerH = Math.Max(1, (int)h);
         NativeMethods.MoveWindow(NativeEditHandle, -9999, -9999, innerW, innerH, false);
     }
@@ -404,7 +407,7 @@ public class Textarea : TextBox, IScrollable
             return;
         }
 
-        int first = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+        int first = FirstVisibleLine(edit);
         int lineCount = LineCount;
 
         // Selection — the caret rides the moving end.
@@ -496,6 +499,26 @@ public class Textarea : TextBox, IScrollable
         ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.TextSelectionFill);
     }
 
+    private static int FirstVisibleLine(IntPtr edit) =>
+        (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+
+    private static int LineOf(IntPtr edit, int character) =>
+        (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEFROMCHAR, (IntPtr)character, IntPtr.Zero);
+
+    // The rows of text that fit whole.
+    private int RowsThatFit => Math.Max(1, (int)(TextRegion(PaintedArea()).H / LineHeight));
+
+    // By lines, not with EM_SCROLLCARET, which does nothing in a hidden window.
+    internal override void ScrollToCaret()
+    {
+        if (NativeEditHandle == IntPtr.Zero)
+            return;
+        // The line of the caret, or of the selection's start.
+        int line = LineOf(NativeEditHandle, -1);
+        int first = FirstVisibleLine(NativeEditHandle);
+        ScrollToLine(Math.Clamp(first, line - RowsThatFit + 1, line));
+    }
+
     /// <summary>The rows of a height, the first one's top at <paramref name="origin"/>, that show between two edges.</summary>
     internal static (int Start, int End) VisibleRows(int count, float rowHeight, float origin, float top, float bottom)
     {
@@ -537,7 +560,7 @@ public class Textarea : TextBox, IScrollable
         float fontSize
     )
     {
-        int caretLine = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEFROMCHAR, (IntPtr)caretChar, IntPtr.Zero);
+        int caretLine = LineOf(edit, caretChar);
         if (caretLine < first)
             return null;
         float cy = ty + (caretLine - first) * lineH;
@@ -755,10 +778,12 @@ public class Textarea : TextBox, IScrollable
     {
         if (NativeEditHandle == IntPtr.Zero)
             return;
-        int targetLine = (int)Math.Round(offset / LineHeight);
-        int first = (int)
-            NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
-        int delta = targetLine - first;
+        ScrollToLine((int)Math.Round(offset / LineHeight));
+    }
+
+    private void ScrollToLine(int line)
+    {
+        int delta = line - FirstVisibleLine(NativeEditHandle);
         if (delta != 0)
             NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_LINESCROLL, IntPtr.Zero, (IntPtr)delta);
         Invalidate();

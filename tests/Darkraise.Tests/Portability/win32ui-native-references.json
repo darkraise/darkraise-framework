@@ -226,15 +226,15 @@
       "type": 9
     },
     "Controls/TextBox.cs": {
-      "constant": 62,
+      "constant": 61,
       "direct2d": 3,
-      "pinvoke": 41,
+      "pinvoke": 40,
       "type": 1
     },
     "Controls/Textarea.cs": {
-      "constant": 29,
+      "constant": 28,
       "direct2d": 2,
-      "pinvoke": 22,
+      "pinvoke": 21,
       "type": 2
     },
     "Controls/ThumbnailGrid.cs": {
