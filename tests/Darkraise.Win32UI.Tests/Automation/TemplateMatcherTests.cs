@@ -8,7 +8,7 @@ public class TemplateMatcherTests
 {
     static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // 16x16 and 17x13 take the pre-pass, 6x6 the exhaustive path; each lands at even and odd offsets on both axes.
+    // 16x16 takes the pre-pass, 17x13 and 6x6 the exhaustive path; each lands at even and odd offsets on both axes.
     public static TheoryData<int, int, int, int> Placements()
     {
         var data = new TheoryData<int, int, int, int>();
@@ -124,6 +124,75 @@ public class TemplateMatcherTests
         AssertSameAsExhaustive(haystack, maskedTemplate, 0.95, match);
         Assert.Equal(AutoRect.FromXYWH(x, y, 12, 10), match!.Rect);
         Assert.Equal(1, match.Score);
+    }
+
+    // The kinds of masked game icon a half-size comparison missed: lines thinner than a block, and blobs with gaps.
+    static ImageData Icon(string name)
+    {
+        const uint pale = 0xFFE4F2EE;
+        return name switch
+        {
+            "cross" => TestImages.CutOut(12, 12, pale, (x, y) => x == y || x + y == 11),
+            "thick cross" => TestImages.CutOut(12, 12, pale, (x, y) => x == y || x == y + 1 || x + y == 11 || x + y == 12),
+            "ring and arrow" => TestImages.CutOut(31, 32, pale, (x, y) => Ring(x, y, 8, 8, 8, 6) || (y >= 18 && x >= 48 - y)),
+            "two discs" => TestImages.CutOut(26, 31, pale, (x, y) => Disc(x, y, 5, 8, 5.5) || Disc(x, y, 20, 14, 5.5)),
+            "discs and arc" => TestImages.CutOut(
+                31,
+                24,
+                pale,
+                (x, y) => Disc(x, y, 9, 10, 4.5) || Disc(x, y, 21, 10, 6) || Ring(x, y, 15, 2, 20.5, 19.5)
+            ),
+            "lens" => TestImages.CutOut(18, 18, pale, (x, y) => Disc(x, y, 7, 7, 7.4) || (x > 11 && Math.Abs(x - y) <= 1)),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No such icon."),
+        };
+
+        static bool Disc(int x, int y, double centerX, double centerY, double radius) =>
+            (x - centerX) * (x - centerX) + (y - centerY) * (y - centerY) <= radius * radius;
+
+        static bool Ring(int x, int y, double centerX, double centerY, double outer, double inner) =>
+            Disc(x, y, centerX, centerY, outer) && !Disc(x, y, centerX, centerY, inner);
+    }
+
+    public static TheoryData<string, bool, int, int> MaskedIcons()
+    {
+        var data = new TheoryData<string, bool, int, int>();
+        foreach (var icon in new[] { "cross", "thick cross", "ring and arrow", "two discs", "discs and arc", "lens" })
+        {
+            foreach (var onNoise in new[] { false, true })
+            {
+                foreach (var (x, y) in new[] { (20, 10), (21, 10), (20, 11), (21, 11) })
+                    data.Add(icon, onNoise, x, y);
+            }
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(MaskedIcons))]
+    public void MatchAndMatchAll_AMaskedIcon_FindItsCopyAtEveryOffset(string icon, bool onNoise, int x, int y)
+    {
+        var haystack = onNoise ? TestImages.Noise(56, 46, seed: 5) : TestImages.Solid(56, 46, 0xFF283038);
+        var template = Icon(icon);
+        TestImages.Plant(haystack, template, x, y);
+        var match = TemplateMatcher.Match(haystack, template, 0.95, Token);
+        AssertSameAsExhaustive(haystack, template, 0.95, match);
+        Assert.Equal(AutoRect.FromXYWH(x, y, template.Width, template.Height), match!.Rect);
+        Assert.Equal(1, match.Score);
+        AssertAllSameAsExhaustive(haystack, template, 0.95, TemplateMatcher.MatchAll(haystack, template, 0.95, Token));
+    }
+
+    // The odd last row and column hold the pixels that match, so averages of the blocks before them say 0.749.
+    [Fact]
+    public void Match_WithItsAgreeingPixelsInAnOddLastRowAndColumn_IsFound()
+    {
+        var template = TestImages.Solid(9, 9, 0xFF000000);
+        var haystack = TestImages.Solid(9, 9, 0xFF000000);
+        TestImages.Plant(haystack, TestImages.Solid(8, 8, 0xFF404040), 0, 0);
+        var match = TemplateMatcher.Match(haystack, template, 0.8, Token);
+        AssertSameAsExhaustive(haystack, template, 0.8, match);
+        Assert.Equal(0.8017, match!.Score, 4);
+        Assert.Single(TemplateMatcher.MatchAll(haystack, template, 0.8, Token));
+        Assert.Null(TemplateMatcher.Match(haystack, template, 0.81, Token));
     }
 
     [Fact]
@@ -310,6 +379,7 @@ public class TemplateMatcherTests
     public void AMatch_KeepsAScoreFromZeroToOne(double score) =>
         Assert.Equal(score, new ImageMatch(AutoRect.FromXYWH(1, 2, 3, 4), score).Score);
 
+    // A perfect match ends the search with its row, so rows 0 to 11 are all that is looked at here and below.
     [Fact]
     public void Match_ThroughThePrePass_ScoresOnlyThePositionsItKeeps()
     {
@@ -319,12 +389,11 @@ public class TemplateMatcherTests
         var stats = new MatchStats();
         var match = TemplateMatcher.Match(haystack, template, 0.95, stats, Token);
         AssertSameAsExhaustive(haystack, template, 0.95, match);
-        var positions = (64 - 16 + 1) * (48 - 16 + 1);
         Assert.Equal(1, stats.Preparations);
-        Assert.Equal(positions, stats.PrePassPositions);
-        Assert.InRange(stats.Candidates, 1, positions / 10);
-        Assert.True(stats.Abandoned > 0, "no position was abandoned");
-        Assert.True(stats.RowsCompared < stats.Candidates * 16, $"{stats.RowsCompared} rows for {stats.Candidates} positions");
+        Assert.Equal((64 - 16 + 1) * (11 + 1), stats.PrePassPositions);
+        Assert.Equal(1, stats.Candidates);
+        Assert.Equal(16, stats.RowsCompared);
+        Assert.Equal(0, stats.Abandoned);
     }
 
     [Fact]
@@ -336,7 +405,7 @@ public class TemplateMatcherTests
         var stats = new MatchStats();
         AssertSameAsExhaustive(haystack, template, 0.95, TemplateMatcher.Match(haystack, template, 0.95, stats, Token));
         Assert.Equal(0, stats.PrePassPositions);
-        Assert.Equal((64 - 6 + 1) * (48 - 6 + 1), stats.Candidates);
+        Assert.Equal((64 - 6 + 1) * (11 + 1), stats.Candidates);
         Assert.True(stats.RowsCompared < stats.Candidates * 6 / 2, $"{stats.RowsCompared} rows for {stats.Candidates} positions");
     }
 
@@ -354,6 +423,259 @@ public class TemplateMatcherTests
             best.RowsCompared < all.RowsCompared,
             $"Match compared {best.RowsCompared} rows, MatchAll {all.RowsCompared}"
         );
+    }
+
+    // The widest block of which every offset still leaves eight whole ones, and none for a shape without whole blocks.
+    [Theory]
+    [InlineData(18, 11, 1)]
+    [InlineData(19, 11, 4)]
+    [InlineData(38, 23, 4)]
+    [InlineData(39, 23, 8)]
+    [InlineData(78, 47, 8)]
+    [InlineData(79, 47, 16)]
+    public void ThePrePass_ComparesTheLargestBlocksTheTemplateHoldsEnoughOf(int width, int height, int side)
+    {
+        var haystack = TestImages.Noise(width, height, seed: 1);
+        var stats = new MatchStats();
+        TemplateMatcher.Match(haystack, TestImages.Gradient(width, height), 0.95, stats, Token);
+        Assert.Equal(side, stats.BlockSide);
+        Assert.Equal(side > 1 ? 1 : 0, stats.PrePassPositions);
+
+        var lines = TestImages.CutOut(width, height, 0xFFE4F2EE, (x, y) => x % 4 == 0 || y % 4 == 0);
+        TemplateMatcher.Match(haystack, lines, 0.95, stats, Token);
+        Assert.Equal(1, stats.BlockSide);
+    }
+
+    [Fact]
+    public void Match_ACopyInAPictureOfNoise_ScoresNoOtherPosition()
+    {
+        var haystack = TestImages.Noise(800, 500, seed: 3);
+        var template = haystack.SubImage(301, 203, 400, 60);
+        var stats = new MatchStats();
+        var match = TemplateMatcher.Match(haystack, template, 0.95, stats, Token);
+        Assert.Equal(AutoRect.FromXYWH(301, 203, 400, 60), match?.Rect);
+        Assert.Equal(16, stats.BlockSide);
+        Assert.Equal(1, stats.Candidates);
+        Assert.Equal(60, stats.RowsCompared);
+    }
+
+    [Fact]
+    public void MatchAll_OnAFlatPicture_ScoresNoPositionThatOverlapsAMatch()
+    {
+        var haystack = TestImages.Solid(200, 150, 0xFFF4F4F4);
+        var stats = new MatchStats();
+        var matches = TemplateMatcher.MatchAll(haystack, TestImages.Solid(24, 16, 0xFFF4F4F4), 0.95, stats, Token);
+        Assert.Equal((200 / 24) * (150 / 16), matches.Count);
+        Assert.Equal(matches.Count, stats.Candidates);
+    }
+
+    // The template is a level darker in one pixel of every block of a side, and lies on the grid at its copy. So the
+    // averages of all those blocks are a whole level off, which proves an error as large as the true one and no larger.
+    // The 4x4 blocks are the first of a small template. The 2x2 ones come after larger ones, once many
+    // positions were scored, as those over the chequered part are: its averages are the copy's.
+    [Theory]
+    [InlineData(24, 24, 4, 4)]
+    [InlineData(40, 24, 8, 2)]
+    public void ACopyWhoseAveragesAllRoundTheOtherWay_IsFound(int width, int height, int firstSide, int side)
+    {
+        var (copy, template) = TemplateLayerTests.TightCase(width, height, side);
+        var haystack = TestImages.Noise(80, 60, seed: 9);
+        TestImages.Plant(haystack, Chequered(80, 32, 118, 123), 0, 0);
+        TestImages.Plant(haystack, copy, 16, 32);
+        var minScore = TemplateMatcher.ScoreAt(haystack, template, 16, 32);
+        Assert.InRange(minScore, 0.999, 0.9999);
+        var stats = new MatchStats();
+        var match = TemplateMatcher.Match(haystack, template, minScore, stats, Token);
+        Assert.Equal(firstSide, stats.BlockSide);
+        AssertSameAsExhaustive(haystack, template, minScore, match);
+        Assert.Equal(AutoRect.FromXYWH(16, 32, width, height), match!.Rect);
+        AssertAllSameAsExhaustive(haystack, template, minScore, TemplateMatcher.MatchAll(haystack, template, minScore, Token));
+    }
+
+    // One grey on every other pixel and a second one between, so that every block averages the grey half way.
+    static ImageData Chequered(int width, int height, int one, int other)
+    {
+        var image = TestImages.Solid(width, height, TestImages.Argb(255, one, one, one));
+        for (var i = 0; i < image.Pixels.Length; i++)
+        {
+            if ((i % width + i / width) % 2 == 0)
+                image.Pixels[i] = TestImages.Argb(255, other, other, other);
+        }
+        return image;
+    }
+
+    // Averages of 16x16 pixels of noise are all alike, so they rule out nothing here; those of 4x4 do.
+    [Fact]
+    public void Match_WhereTheLargestBlocksSayNothing_LeavesTheRestToSmallerOnes()
+    {
+        var haystack = TestImages.Noise(300, 200, seed: 3);
+        var stats = new MatchStats();
+        Assert.Null(TemplateMatcher.Match(haystack, TestImages.Noise(100, 60, seed: 4), 0.95, stats, Token));
+        Assert.Equal(16, stats.BlockSide);
+        Assert.Equal((300 - 100 + 1) * (200 - 60 + 1), stats.PrePassPositions);
+        Assert.InRange(stats.Candidates, 1, stats.PrePassPositions / 100);
+    }
+
+    // Both copies are two levels off in every pixel, but only the upper one's averages show it, so the lower is scored first.
+    [Fact]
+    public void OfTwoEquallyGoodPositions_TheUpperWins_ThoughItsAveragesLookWorse()
+    {
+        var template = TestImages.Solid(24, 24, TestImages.Argb(255, 100, 100, 100));
+        var haystack = TestImages.Noise(80, 90, seed: 9);
+        TestImages.Plant(haystack, TestImages.Solid(24, 24, TestImages.Argb(255, 102, 102, 102)), 41, 7);
+        TestImages.Plant(haystack, Chequered(24, 24, 98, 102), 6, 50);
+        Assert.Equal(TemplateMatcher.ScoreAt(haystack, template, 41, 7), TemplateMatcher.ScoreAt(haystack, template, 6, 50));
+        var match = TemplateMatcher.Match(haystack, template, 0.95, Token);
+        Assert.Equal(AutoRect.FromXYWH(41, 7, 24, 24), match?.Rect);
+        var all = TemplateMatcher.MatchAll(haystack, template, 0.95, Token);
+        Assert.Equal([AutoRect.FromXYWH(41, 7, 24, 24), AutoRect.FromXYWH(6, 50, 24, 24)], all.Select(m => m.Rect));
+    }
+
+    // Black and white tiles average the same grey in every block larger than a tile, so only blocks of its size or smaller
+    // tell them from a template of nearly that grey. The position with the lowest bound is scored after each size.
+    [Theory]
+    [InlineData(8, new long[] { 0, 0, 0, 440 }, 1)]
+    [InlineData(4, new long[] { 0, 0, 439, 440 }, 2)]
+    [InlineData(2, new long[] { 0, 438, 439, 440 }, 3)]
+    public void Match_RulesOutWithEachSizeOfBlocks_WhatTheLargerOnesLeft(int tile, long[] finerPositions, int candidates)
+    {
+        var (haystack, template) = TilesAndGrey(tile);
+        var stats = new MatchStats();
+        Assert.Null(TemplateMatcher.Match(haystack, template, 0.95, stats, Token));
+        Assert.Equal(16, stats.BlockSide);
+        Assert.Equal(441, stats.PrePassPositions);
+        Assert.Equal(finerPositions, stats.FinerPositions);
+        Assert.Equal(candidates, stats.Candidates);
+
+        // MatchAll averages by smaller blocks once it has read as many pixels without them.
+        var all = new MatchStats();
+        Assert.Empty(TemplateMatcher.MatchAll(haystack, template, 0.95, all, Token));
+        Assert.Equal(finerPositions.Select(count => count > 0), all.FinerPositions.Select(count => count > 0));
+        Assert.InRange(all.Candidates, 1, 40);
+    }
+
+    static (ImageData Haystack, ImageData Template) TilesAndGrey(int tile)
+    {
+        var haystack = TestImages.Solid(180, 116, 0xFF000000);
+        TestImages.Plant(haystack, TestImages.CutOut(180, 116, 0xFFFFFFFF, (x, y) => (x / tile + y / tile) % 2 == 0), 0, 0);
+        return (haystack, TestImages.Solid(160, 96, TestImages.Argb(255, 118, 118, 118)));
+    }
+
+    // No blocks tell tiles of one pixel from grey, so every position goes through every loop: Match takes 21 rows, then
+    // the three smaller sizes of blocks from steps 23, 464 and 904 on, then the scores from step 1343 on, and MatchAll
+    // scores right after its rows. Cancelled within a loop, a search may finish the position it is at, which takes four
+    // steps at most.
+    [Theory]
+    [InlineData(false, 5)]
+    [InlineData(false, 200)]
+    [InlineData(false, 700)]
+    [InlineData(false, 1100)]
+    [InlineData(false, 1500)]
+    [InlineData(true, 5)]
+    [InlineData(true, 200)]
+    public void MatchAndMatchAll_CancelledWithinAnyLoop_StopThere(bool all, int step)
+    {
+        var (haystack, template) = TilesAndGrey(1);
+        AssertStopsWithinAPosition(haystack, template, all, step);
+    }
+
+    // One row can hold thousands of positions, and each may cost a comparison of the whole template: where the averages prove
+    // nothing at all, in Match, and where a shape of thin lines leaves no whole block to average.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void MatchAndMatchAll_CancelledWithinARow_StopBeforeItsEnd(bool lines, bool all)
+    {
+        var template = TestImages.CutOut(160, 96, 0xFF808080, (x, y) => !lines || x % 4 == 0 || y % 4 == 0);
+        AssertStopsWithinAPosition(GreyWithDots(), template, all, step: 5);
+    }
+
+    // Every fourth pixel is a level lighter, which each average rounds away, so no bound is above 0 and no score is 1.
+    static ImageData GreyWithDots()
+    {
+        var picture = TestImages.Solid(180, 116, 0xFF808080);
+        TestImages.Plant(picture, TestImages.CutOut(180, 116, 0xFF818181, (x, y) => x % 2 == 0 && y % 2 == 0), 0, 0);
+        return picture;
+    }
+
+    // Until then every match waits, because a position still to be scored could be better.
+    [Fact]
+    public void MatchAll_CancelledAfterTheLastScore_DoesNotSortOutTheMatches()
+    {
+        using var cancel = new CancellationTokenSource();
+        var stats = new MatchStats();
+        stats.Counted = () =>
+        {
+            if (stats.Candidates == 21 * 21)
+                cancel.Cancel();
+        };
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            Search(GreyWithDots(), TestImages.Solid(160, 96, 0xFF808080), all: true, stats, cancel.Token)
+        );
+    }
+
+    // Sorted at once, the millions of positions a large plain picture leaves hold a search for up to a second.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MatchAndMatchAll_CancelledWhileSorting_StopThere(bool all)
+    {
+        var haystack = TestImages.Solid(500, 400, TestImages.Argb(255, 128, 128, 128));
+        var template = TestImages.Solid(24, 24, TestImages.Argb(255, 131, 131, 131));
+        var stats = new MatchStats();
+        Search(haystack, template, all, stats, Token);
+        Assert.Equal((477 * 377 + TemplateMatcher.SortedAtOnce - 1) / TemplateMatcher.SortedAtOnce, stats.SortedPieces);
+
+        using var cancel = new CancellationTokenSource();
+        var stopped = new MatchStats();
+        stopped.Counted = () =>
+        {
+            if (stopped.SortedPieces == 2)
+                cancel.Cancel();
+        };
+        Assert.ThrowsAny<OperationCanceledException>(() => Search(haystack, template, all, stopped, cancel.Token));
+        Assert.Equal(2, stopped.SortedPieces);
+    }
+
+    static void Search(ImageData haystack, ImageData template, bool all, MatchStats stats, CancellationToken token)
+    {
+        if (all)
+            TemplateMatcher.MatchAll(haystack, template, 0.95, stats, token);
+        else
+            TemplateMatcher.Match(haystack, template, 0.95, stats, token);
+    }
+
+    static void AssertStopsWithinAPosition(ImageData haystack, ImageData template, bool all, int step)
+    {
+        using var cancel = new CancellationTokenSource();
+        var steps = 0;
+        var stats = new MatchStats
+        {
+            Counted = () =>
+            {
+                if (++steps == step)
+                    cancel.Cancel();
+            },
+        };
+        Assert.ThrowsAny<OperationCanceledException>(() => Search(haystack, template, all, stats, cancel.Token));
+        Assert.InRange(steps, step, step + 3);
+    }
+
+    // The same with a real clock and another thread. Nothing can be ruled out in this picture, so an uncancelled search
+    // scores all 416,000 positions.
+    [Fact]
+    public void MatchAndMatchAll_CancelledFromAnotherThread_StopPromptly()
+    {
+        var random = new Random(5);
+        var haystack = TestImages.Solid(1365, 500, 0xFF808080);
+        for (var i = 0; i < haystack.Pixels.Length; i++)
+            haystack.Pixels[i] += (uint)random.Next(2);
+        var template = TestImages.Solid(400, 70, 0xFF808080);
+        using (var cancel = new TimedCancellation(100))
+            Cancellation.AssertPrompt(() => TemplateMatcher.Match(haystack, template, 0.95, cancel.Token), 2000);
+        using (var cancel = new TimedCancellation(100))
+            Cancellation.AssertPrompt(() => TemplateMatcher.MatchAll(haystack, template, 0.95, cancel.Token), 2000);
     }
 
     [Fact]
@@ -386,6 +708,43 @@ public class TemplateMatcherTests
         AssertSameAsExhaustive(haystack, template, 0.95, TemplateMatcher.Match(haystack, template, 0.95, stats, Token));
         Assert.True(TemplateMatcher.IsFrozen(template));
         Assert.Equal(0, stats.Preparations);
+    }
+
+    // The averages of smaller blocks take as much memory again for each size, and most searches need none of them.
+    [Theory]
+    [InlineData(1000)] // 16x16 blocks
+    [InlineData(6)] // Lines between whole blocks of 8x8 pixels and no larger ones.
+    public void Freeze_AveragesOnlyTheBlocksASearchStartsWith(int gap)
+    {
+        var template = TestImages.CutOut(480, 320, 0xFF808080, (x, y) => (x + 1) % (gap + 8) != 0 && (y + 1) % (gap + 8) != 0);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        TemplateMatcher.Freeze(template);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        // Eight bytes a pixel for the sums, and four each for the pixels and the averages.
+        Assert.InRange(bytes, 16 * 480 * 320, 18 * 480 * 320);
+    }
+
+    [Fact]
+    public void AFrozenTemplate_IsMatchedFromSeveralThreadsAtOnce()
+    {
+        var haystack = TestImages.Noise(200, 120, seed: 7);
+        var template = TestImages.Gradient(40, 24);
+        TestImages.Plant(haystack, template, 21, 11, noise: 9);
+        TestImages.Plant(haystack, template, 90, 62, noise: 12);
+        var expected = TemplateMatcher.MatchAll(haystack, template, 0.9, Token).Select(m => (m.Rect, m.Score)).ToArray();
+        Assert.Equal(2, expected.Length);
+        TemplateMatcher.Freeze(template);
+        Parallel.For(
+            0,
+            16,
+            _ =>
+            {
+                var match = TemplateMatcher.Match(haystack, template, 0.9, Token);
+                Assert.Equal(expected[0], (match!.Rect, match.Score));
+                var all = TemplateMatcher.MatchAll(haystack, template, 0.9, Token);
+                Assert.Equal(expected, all.Select(m => (m.Rect, m.Score)));
+            }
+        );
     }
 
     [Fact]

@@ -257,8 +257,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
   "Save"`); `UIElementFinder` sets it on every element it returns, starts at one with `WithPath`, and skips invisible
   and offscreen subtrees unless `VisibleOnly(false)`. `ImageMatch.Score` (0 to 1) rates a match by colour difference
-  over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore` with a
-  half-size pre-pass and early abandon, and `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
+  over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore`, and
+  `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
   `TemplateCache` keeps up to 64 decoded templates by the file a path names (short names expanded, links followed)
   and its last-write time. `ScreenCapture.CaptureVirtualScreen` and `ScreenCapture.VirtualScreenRect` cover every
   monitor, and `CaptureVirtualScreen` throws
@@ -837,6 +837,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI` automation: `TemplateCache.Get` decodes a template outside the cache's lock, so a call for one
   file no longer waits while another file decodes; callers asking for the same version of one file still share one
   decode. An image whose decode was under way when `TemplateCache.Clear` ran is returned to its callers but not cached.
+- `Darkraise.Win32UI` automation: the `minScore` searches of `ImageFinder` find exactly what scoring every position
+  finds, so thin masked icons and templates with an odd side are no longer missed, and they are much faster: for a 979x116
+  template in 1980x1153 pixels of a screen, `Match` and `Find` take about 0.05 s where it is found, and where it is absent
+  about 0.05 s at a `minScore` of 0.95 and 0.3 to 0.5 s at 0.9; they took over 6 s. `MatchAll` and `FindAll`, which cannot
+  stop at a perfect match, take about 0.4 to 0.7 s at 0.9, found or absent. Averages of pixel blocks, from 16x16 down to
+  2x2, rule out the positions that cannot reach the score; the score and the order of the matches are unchanged.
+- `Darkraise.Win32UI` automation: every search of `ImageFinder` looks at its token before each comparison of the whole
+  template and not only once per row, which with a large plain template went on for seconds after a cancellation.
 - `TriggerManager`: `Add*` and `Remove*` work while the loop runs, applied on its message thread before they return
   (5 s, then `TimeoutException`), and hooks are installed when the first trigger needing them arrives and removed
   when the last one leaves. A hook that fails to install makes `Add*`, `Run` and `RunAsync` throw

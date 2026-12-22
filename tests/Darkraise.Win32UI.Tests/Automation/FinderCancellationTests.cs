@@ -54,6 +54,28 @@ public class ImageFinderCancellationTests
         Cancellation.AssertPrompt(() => ImageFinder.FindAllInPixels(screenshot, template, 0, cancel.Token), 2000);
     }
 
+    // A single row of 1,501 positions that each compare 1.5 million pixels.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheToleranceScans_CancelledWithinARow_StopPromptly(bool all)
+    {
+        var screenshot = TestImages.Solid(3000, 1000, 0xFF000000);
+        var template = TestImages.Solid(1500, 1000, 0xFF000000);
+        template.Pixels[^1] = 0xFFFFFFFF;
+        using var cancel = new TimedCancellation(100);
+        Cancellation.AssertPrompt(
+            () =>
+            {
+                if (all)
+                    ImageFinder.FindAllInPixels(screenshot, template, 0, cancel.Token);
+                else
+                    ImageFinder.FindInPixels(screenshot, template, 0, cancel.Token);
+            },
+            2000
+        );
+    }
+
     [Fact]
     public void TheToleranceScans_PreCancelled_ThrowEvenForATemplateLargerThanTheScreenshot()
     {
