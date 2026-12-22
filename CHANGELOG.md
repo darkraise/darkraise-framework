@@ -1190,6 +1190,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Banner`, `Chart`, `CodeDisplay`, `EmptyState`, `FormGrid`, `MergePanes` and `StatusLine` follow a live density change:
   their paddings and gaps, and the editor's font size, kept the density they were built at. A padding or a font size the
   caller set stays, and `CodeDisplay.ResetZoom` goes back to the size that follows.
+- `WindowDialog`: the frame of an open dialog follows a live density change: the insets of its header, body and footer, the
+  header image, the gaps and the button heights. The window keeps its size and the focus stays. `ContentPadding` follows
+  until the caller sets it.
 - `Popover`: content that missed a theme change while the popover was closed takes it up before it is measured, so the
   popover opens at the size of its content.
 - `CheckBox` and `RadioButton`: the indicator lies on whole pixels. In a row with an odd spare height it was centred half a
