@@ -91,6 +91,10 @@ internal sealed class TiffPage
 
     public required PixelFormat Format { get; init; }
 
+    // A palette page's map: the red entries, then the green and the blue ones. Empty for a palette above 16 bits,
+    // which is refused before its map is read.
+    public required ushort[]? ColorMap { get; init; }
+
     public bool WhiteIsZero => Photometric == 0;
 
     public static TiffPage Read(TiffReader reader, TiffIfd directory, int index, DecodeLimits limits)
@@ -157,7 +161,8 @@ internal sealed class TiffPage
             : 1;
 
         // TIFFReadDirectory: a palette page without a usable ColorMap reads as RGB or gray at 8 bits and more.
-        if (photometricTag == 3 && !tags.HasColorMap(bps))
+        ushort[]? colorMap = photometricTag == 3 ? tags.ColorMap(bps) : null;
+        if (photometricTag == 3 && colorMap is null)
         {
             photometricTag =
                 bps >= 8 && spp == 3 ? 2
@@ -427,6 +432,7 @@ internal sealed class TiffPage
             Units = units,
             Orientation = orientation,
             Format = format,
+            ColorMap = model == TiffModel.Palette ? colorMap : null,
         };
     }
 
@@ -644,8 +650,10 @@ internal sealed class TiffPage
                 : ((int)values[0], (int)values[1]);
         }
 
-        // A ColorMap libtiff keeps: BitsPerSample present and at most 24, three entries per index, readable integers.
-        public bool HasColorMap(int bps)
+        // A ColorMap libtiff keeps: BitsPerSample present and at most 24, three entries per index, readable integers
+        // that fit 16 bits (TIFFReadDirEntryShortArray); null when it would ignore the tag. A map for more than 16 bits
+        // is checked only as far as its extent, because such a palette is refused.
+        public ushort[]? ColorMap(int bps)
         {
             if (
                 directory.Find(TiffTags.BitsPerSample) is null
@@ -655,17 +663,34 @@ internal sealed class TiffPage
                 || entry.Count != 3UL << bps
             )
             {
-                return false;
+                return null;
             }
 
             try
             {
-                reader.ReadInt64s(entry, []);
-                return true;
+                if (bps > 16)
+                {
+                    reader.ReadInt64s(entry, []);
+                    return [];
+                }
+
+                long[] values = reader.ReadInt64s(entry);
+                var map = new ushort[values.Length];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (values[i] is < 0 or > ushort.MaxValue)
+                    {
+                        return null;
+                    }
+
+                    map[i] = (ushort)values[i];
+                }
+
+                return map;
             }
             catch (MalformedFileException)
             {
-                return false;
+                return null;
             }
         }
 

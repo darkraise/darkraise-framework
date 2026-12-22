@@ -1,0 +1,313 @@
+using System.Runtime.InteropServices;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Tiff;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Codecs.Tiff;
+
+// D3's mapping and D5's alpha proved without the reference tool, for chunky pages: hand-computed values for the depths,
+// sample formats and photometrics, and the depth/ pictures of one flower at every depth agreeing with its 16-bit one.
+public sealed class TiffMappingTests
+{
+    [Fact]
+    public void Three_bit_rgb_rounds_to_nearest_eight_bit_values()
+    {
+        (PixelFormat format, byte[] pixels) = Decode(Page(3, 3, 3, 2, Row(3, true, 0, 1, 2, 3, 4, 5, 6, 7, 3)));
+
+        Assert.Equal(PixelFormat.Rgb8, format);
+        Assert.Equal((byte[])[0, 36, 73, 109, 146, 182, 219, 255, 109], pixels);
+    }
+
+    [Fact]
+    public void Low_bit_cmyk_is_scaled_and_never_inverted()
+    {
+        (PixelFormat format, byte[] pixels) = Decode(Page(2, 4, 4, 5, Row(4, true, 0, 1, 2, 3, 12, 13, 14, 15)));
+        Assert.Equal(PixelFormat.Cmyk8, format);
+        Assert.Equal((byte[])[0, 17, 34, 51, 204, 221, 238, 255], pixels);
+
+        (format, pixels) = Decode(Page(1, 12, 4, 5, Row(12, true, 0, 1, 2048, 4095)));
+        Assert.Equal(PixelFormat.Cmyk16, format);
+        Assert.Equal((ushort[])[0, 16, 32776, 65535], Wide(pixels));
+    }
+
+    [Fact]
+    public void A_palette_with_wide_entries_keeps_their_high_bytes_and_a_narrow_one_its_entries()
+    {
+        int[] map = new int[3 * 65536];
+        for (int i = 0; i < 65536; i++)
+        {
+            map[i] = i;
+            map[65536 + i] = 65535 - i;
+            map[131072 + i] = 0x1234;
+        }
+
+        (PixelFormat format, byte[] pixels) = Decode(Page(2, 16, 1, 3, Row(16, true, 0, 65535), p => p.Short(320, map)));
+        Assert.Equal(PixelFormat.Rgb8, format);
+        Assert.Equal((byte[])[0, 255, 0x12, 255, 0, 0x12], pixels);
+
+        int[] narrow = [0, 10, 20, 30, 255, 200, 100, 0, 1, 2, 3, 4];
+        (_, pixels) = Decode(Page(2, 2, 1, 3, Row(2, true, 3, 1), p => p.Short(320, narrow)));
+        Assert.Equal((byte[])[30, 0, 4, 10, 200, 2], pixels);
+    }
+
+    [Fact]
+    public void A_colour_map_value_past_16_bits_is_ignored_as_libtiff_ignores_it()
+    {
+        // TIFFReadDirEntryShortArray refuses the map, so the 8-bit page reads as gray, as with no map at all.
+        TiffTestDirectory? page = null;
+        byte[] file = Page(
+            1,
+            8,
+            1,
+            3,
+            [7],
+            p => page = p.Entry(320, 4, [.. Enumerable.Range(0, 768).Select(i => i == 5 ? 70_000UL : (ulong)i)])
+        );
+        Assert.NotNull(page);
+
+        (PixelFormat format, byte[] pixels) = Decode(file);
+        Assert.Equal(PixelFormat.Gray8, format);
+        Assert.Equal((byte[])[7], pixels);
+    }
+
+    [Fact]
+    public void Signed_samples_are_read_as_unsigned_after_their_sign_bit_flips()
+    {
+        (PixelFormat format, byte[] pixels) = Decode(Page(4, 8, 1, 1, Row(8, true, 0x80, 0xFF, 0x00, 0x7F), SignedInts));
+        Assert.Equal(PixelFormat.Gray8, format);
+        Assert.Equal((byte[])[0, 127, 128, 255], pixels);
+
+        (_, pixels) = Decode(Page(3, 16, 1, 1, Row(16, true, 0x8000, 0, 0x7FFF), SignedInts));
+        Assert.Equal((ushort[])[0, 32768, 65535], Wide(pixels));
+
+        (_, pixels) = Decode(Page(3, 4, 1, 1, Row(4, true, 0b1000, 0b0111, 0b1111), SignedInts));
+        Assert.Equal((byte[])[0, 255, 119], pixels);
+    }
+
+    [Fact]
+    public void Integers_above_16_bits_become_floats_from_0_to_1()
+    {
+        (PixelFormat format, byte[] pixels) = Decode(Page(3, 24, 1, 1, Row(24, true, 0, 0x800000, 0xFFFFFF)));
+        Assert.Equal(new PixelFormat(ColorModel.Gray, SampleType.Float32), format);
+        Assert.Equal((float[])[0f, BitConverter.UInt32BitsToSingle(0x3F000001), 1f], Floats(pixels));
+
+        (_, pixels) = Decode(Page(3, 32, 1, 1, Row(32, false, 0, 0x80000000, 0xFFFFFFFF), little: false));
+        Assert.Equal((float[])[0f, 0.5f, 1f], Floats(pixels));
+    }
+
+    [Fact]
+    public void Floats_are_delivered_as_stored_and_24_bit_ones_widen_exactly()
+    {
+        uint[] bits = [BitConverter.SingleToUInt32Bits(1.5f), 0x80000000, 0x7FC00001, 0x7F800000];
+        (PixelFormat format, byte[] pixels) = Decode(Page(4, 32, 1, 1, Row(32, true, [.. bits.Select(b => (long)b)]), Floats3));
+        Assert.Equal(new PixelFormat(ColorModel.Gray, SampleType.Float32), format);
+        Assert.Equal(bits, MemoryMarshal.Cast<byte, uint>(pixels).ToArray());
+
+        (_, pixels) = Decode(Page(3, 24, 1, 1, Row(24, true, 0x3F0000, 0xC00000, 0x008000), Floats3));
+        Assert.Equal((float[])[1f, -2f, MathF.Pow(2, -63)], Floats(pixels));
+
+        (format, pixels) = Decode(Page(2, 16, 1, 1, Row(16, true, 0x3C00, 0x8000), Floats3));
+        Assert.Equal(new PixelFormat(ColorModel.Gray, SampleType.Float16), format);
+        Assert.Equal((ushort[])[0x3C00, 0x8000], Wide(pixels));
+    }
+
+    [Theory]
+    [InlineData(1, 1, 255)]
+    [InlineData(2, 1, 255)]
+    [InlineData(4, 5, 255)]
+    [InlineData(8, 200, 255)]
+    [InlineData(12, 100, 65535)]
+    [InlineData(16, 1000, 65535)]
+    public void WhiteIsZero_inverts_the_stored_integer_before_scaling(int bits, long middle, int white)
+    {
+        long max = (1L << bits) - 1;
+        (_, byte[] pixels) = Decode(Page(3, bits, 1, 0, Row(bits, true, 0, middle, max)));
+        long expected = ((max - middle) * white + (max / 2)) / max;
+
+        long[] values = bits <= 8 ? [.. pixels.Select(p => (long)p)] : [.. Wide(pixels).Select(p => (long)p)];
+        Assert.Equal((long[])[white, expected, 0], values);
+    }
+
+    [Fact]
+    public void WhiteIsZero_inverts_wide_integers_and_floats()
+    {
+        (_, byte[] pixels) = Decode(Page(2, 24, 1, 0, Row(24, true, 0, 0xFFFFFF)));
+        Assert.Equal((float[])[1f, 0f], Floats(pixels));
+
+        (_, pixels) = Decode(Page(1, 32, 1, 0, Row(32, true, BitConverter.SingleToUInt32Bits(0.25f)), Floats3));
+        Assert.Equal((float[])[0.75f], Floats(pixels));
+
+        (_, pixels) = Decode(Page(1, 16, 1, 0, Row(16, true, 0x3400), Floats3));
+        Assert.Equal((ushort[])[0x3A00], Wide(pixels));
+    }
+
+    [Fact]
+    public void Each_kind_of_alpha_is_kept_or_dropped_as_D5_says()
+    {
+        byte[] rgba = Row(8, true, 10, 20, 30, 40);
+        (PixelFormat format, byte[] pixels) = Decode(Page(1, 8, 4, 2, rgba, p => p.Short(338, 2)));
+        Assert.Equal(PixelFormat.Rgba8, format);
+        Assert.Equal((byte[])[10, 20, 30, 40], pixels);
+
+        (format, pixels) = Decode(Page(1, 8, 4, 2, rgba, p => p.Short(338, 1)));
+        Assert.Equal(new PixelFormat(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Premultiplied, ChannelOrder.Rgb), format);
+        Assert.Equal((byte[])[10, 20, 30, 40], pixels);
+
+        foreach (Action<TiffTestDirectory>? unspecified in new Action<TiffTestDirectory>?[] { null, p => p.Short(338, 0) })
+        {
+            (format, pixels) = Decode(Page(1, 8, 4, 2, rgba, unspecified));
+            Assert.Equal(PixelFormat.Rgb8, format);
+            Assert.Equal((byte[])[10, 20, 30], pixels);
+        }
+
+        byte[] gray = Row(8, true, 50, 60, 70);
+        (format, pixels) = Decode(Page(1, 8, 3, 1, gray, p => p.Short(338, 0, 2)));
+        Assert.Equal(PixelFormat.GrayAlpha8, format);
+        Assert.Equal((byte[])[50, 70], pixels);
+
+        (format, pixels) = Decode(Page(1, 8, 3, 1, gray, p => p.Short(338, 2, 1)));
+        Assert.Equal(PixelFormat.GrayAlpha8, format);
+        Assert.Equal((byte[])[50, 60], pixels);
+
+        (format, pixels) = Decode(Page(1, 8, 5, 5, Row(8, true, 1, 2, 3, 4, 5), p => p.Short(338, 2)));
+        Assert.Equal(PixelFormat.Cmyk8, format);
+        Assert.Equal((byte[])[1, 2, 3, 4], pixels);
+
+        uint[] floats = [BitConverter.SingleToUInt32Bits(0.25f), BitConverter.SingleToUInt32Bits(0.5f)];
+        (format, pixels) = Decode(
+            Page(1, 32, 2, 0, Row(32, true, [.. floats.Select(f => (long)f)]), p => Floats3(p.Short(338, 2)))
+        );
+        Assert.Equal(new PixelFormat(ColorModel.Gray, SampleType.Float32, AlphaMode.Straight), format);
+        Assert.Equal((float[])[0.75f, 0.5f], Floats(pixels));
+    }
+
+    public static TheoryData<string, int> DepthPictures() =>
+        new()
+        {
+            { "minisblack", 2 },
+            { "minisblack", 4 },
+            { "minisblack", 6 },
+            { "minisblack", 8 },
+            { "minisblack", 10 },
+            { "minisblack", 12 },
+            { "minisblack", 14 },
+            { "rgb-contig", 2 },
+            { "rgb-contig", 4 },
+            { "rgb-contig", 8 },
+            { "rgb-contig", 10 },
+            { "rgb-contig", 12 },
+            { "rgb-contig", 14 },
+            { "separated-contig", 8 },
+        };
+
+    // One step of the picture's depth plus half a delivered step: the two quantize the same flower.
+    [Theory]
+    [MemberData(nameof(DepthPictures))]
+    public void A_depth_picture_is_within_a_step_of_the_16_bit_one(string kind, int depth)
+    {
+        double[] reference = Sixteen($"depth-flower-{kind}-16");
+        double[] picture = Sixteen($"depth-flower-{kind}-{depth:00}");
+        double allowed = (65535.0 / ((1 << depth) - 1)) + (depth <= 8 ? 257 / 2.0 : 0.5);
+
+        Assert.Equal(reference.Length, picture.Length);
+        Assert.All(Enumerable.Range(0, picture.Length), i => Assert.InRange(Math.Abs(picture[i] - reference[i]), 0.0, allowed));
+    }
+
+    [Theory]
+    [InlineData("minisblack")]
+    [InlineData("rgb-contig")]
+    public void The_32_bit_pictures_are_within_a_16_bit_step_and_the_24_bit_ones_equal_the_8_bit_ones(string kind)
+    {
+        double[] sixteen = Sixteen($"depth-flower-{kind}-16");
+        double[] wide = Sixteen($"depth-flower-{kind}-32");
+        Assert.All(Enumerable.Range(0, wide.Length), i => Assert.InRange(Math.Abs(wide[i] - sixteen[i]), 0.0, 1.01));
+
+        double[] eight = Sixteen($"depth-flower-{kind}-08");
+        double[] twentyFour = Sixteen($"depth-flower-{kind}-24");
+        Assert.All(Enumerable.Range(0, eight.Length), i => Assert.InRange(Math.Abs(twentyFour[i] - eight[i]), 0.0, 0.01));
+    }
+
+    internal static (PixelFormat Format, byte[] Pixels) Decode(
+        byte[] file,
+        DecodeLimits? limits = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        using var sink = new BufferSink();
+        new TiffCodec().Decode(source, new DecodeRequest { Limits = limits ?? DecodeLimits.Default }, sink, cancellationToken);
+        using PixelBuffer buffer = sink.TakeBuffer();
+        int rowBytes = buffer.Width * buffer.Format.BytesPerPixel(0);
+        var pixels = new byte[rowBytes * buffer.Height];
+        for (int y = 0; y < buffer.Height; y++)
+            buffer.GetRow(0, y)[..rowBytes].CopyTo(pixels.AsSpan(y * rowBytes));
+        return (buffer.Format, pixels);
+    }
+
+    // One page of one row.
+    private static byte[] Page(
+        int width,
+        int bits,
+        int samples,
+        int photometric,
+        byte[] data,
+        Action<TiffTestDirectory>? more = null,
+        bool little = true
+    )
+    {
+        var tiff = new TiffTestFile(little);
+        TiffTestDirectory page = tiff.Add(tiff.Page(width, 1, bits, samples, photometric)).Strip(data);
+        more?.Invoke(page);
+        return tiff.Build();
+    }
+
+    // One row as the file stores it: 8, 16, 24 and 32-bit samples in the file's byte order, every other depth packed
+    // most significant bit first and padded to a byte.
+    private static byte[] Row(int bits, bool little, params long[] samples)
+    {
+        if (bits % 8 == 0)
+        {
+            int size = bits / 8;
+            var bytes = new byte[samples.Length * size];
+            for (int i = 0; i < samples.Length; i++)
+            for (int b = 0; b < size; b++)
+                bytes[(i * size) + b] = (byte)(samples[i] >> (8 * (little ? b : size - 1 - b)));
+            return bytes;
+        }
+
+        var row = new byte[((samples.Length * bits) + 7) / 8];
+        long bit = 0;
+        foreach (long sample in samples)
+        {
+            for (int b = bits - 1; b >= 0; b--, bit++)
+            {
+                if (((sample >> b) & 1) != 0)
+                    row[bit >> 3] |= (byte)(0x80 >> (int)(bit & 7));
+            }
+        }
+
+        return row;
+    }
+
+    private static void SignedInts(TiffTestDirectory page) => page.Short(339, 2);
+
+    private static void Floats3(TiffTestDirectory page) => page.Short(339, 3);
+
+    private static ushort[] Wide(byte[] pixels) => MemoryMarshal.Cast<byte, ushort>(pixels).ToArray();
+
+    private static float[] Floats(byte[] pixels) => MemoryMarshal.Cast<byte, float>(pixels).ToArray();
+
+    // A corpus picture's colour samples in 16-bit units, whatever its delivered depth.
+    private static double[] Sixteen(string id)
+    {
+        (PixelFormat format, byte[] pixels) = Decode(File.ReadAllBytes(TiffCorpus.PathOf(TiffCorpus.Commit, $"cases/{id}.tif")));
+        return format.SampleType switch
+        {
+            SampleType.UInt8 => [.. pixels.Select(p => p * 257.0)],
+            SampleType.UInt16 => [.. Wide(pixels).Select(p => (double)p)],
+            _ => [.. Floats(pixels).Select(f => f * 65535.0)],
+        };
+    }
+}

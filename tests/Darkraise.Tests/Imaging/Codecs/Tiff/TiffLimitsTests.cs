@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Tiff;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Tiff;
@@ -173,6 +175,128 @@ public sealed class TiffLimitsTests
             catch (FileFormatException e)
                 when (e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException) { }
         }
+    }
+
+    [Fact]
+    public void A_page_whose_pixels_and_strip_table_pass_MaxDecompressedBytes_is_refused_before_allocating()
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(100, 100));
+        byte[] file = tiff.Build();
+
+        // 10,000 delivered bytes and 16 bytes to locate the one strip.
+        TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 10_016 });
+        long largest = 0;
+        AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
+        try
+        {
+            var refused = Assert.Throws<ImageLimitExceededException>(() =>
+                TiffMappingTests.Decode(file, new DecodeLimits { MaxDecompressedBytes = 10_015 })
+            );
+            Assert.Contains("MaxDecompressedBytes", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.True(largest < 1_000, $"{largest} bytes were asked for before the refusal.");
+    }
+
+    [Fact]
+    public void Strips_that_share_one_range_are_charged_to_MaxInputBytes_each_time_they_are_read()
+    {
+        byte[] file = SharedStrips(width: 4096, strips: 8);
+        Assert.Equal(PixelFormat.Gray8, TiffMappingTests.Decode(file).Format);
+
+        // Eight reads of the same 4,096 bytes: the fifth passes 16 KiB.
+        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+            TiffMappingTests.Decode(file, new DecodeLimits { MaxInputBytes = 16_384 })
+        );
+        Assert.Contains("MaxInputBytes", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("strip 4", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Cancellation_is_checked_before_each_band_of_rows()
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(1, 600));
+        byte[] file = tiff.Build();
+        var bands = new List<long>();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Band)
+                bands.Add(value);
+        };
+        try
+        {
+            TiffMappingTests.Decode(file);
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+
+        Assert.Equal([0L, 256L, 512L], bands);
+
+        using var cancellation = new CancellationTokenSource();
+        TiffCheckpoints.Hook = (checkpoint, value) =>
+        {
+            if (checkpoint == TiffCheckpoint.Band && value == 256)
+                cancellation.Cancel();
+        };
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => TiffMappingTests.Decode(file, null, cancellation.Token));
+        }
+        finally
+        {
+            TiffCheckpoints.Hook = null;
+        }
+    }
+
+    // A gray page of one row a strip whose strips all name the same width bytes.
+    private static byte[] SharedStrips(int width, int strips)
+    {
+        const int Entries = 9;
+        int arrays = 8 + 2 + (Entries * 12) + 4;
+        int data = arrays + (2 * strips * 4);
+        var file = new byte[data + width];
+        "II*\0"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), 8);
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(8), Entries);
+        (ushort Tag, ushort Type, uint Count, uint Value)[] entries =
+        [
+            (256, 4, 1, (uint)width),
+            (257, 4, 1, (uint)strips),
+            (258, 3, 1, 8),
+            (259, 3, 1, 1),
+            (262, 3, 1, 1),
+            (273, 4, (uint)strips, (uint)arrays),
+            (277, 3, 1, 1),
+            (278, 4, 1, 1),
+            (279, 4, (uint)strips, (uint)(arrays + (strips * 4))),
+        ];
+        for (int i = 0; i < Entries; i++)
+        {
+            Span<byte> entry = file.AsSpan(10 + (i * 12), 12);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry, entries[i].Tag);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], entries[i].Type);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[4..], entries[i].Count);
+            if (entries[i].Type == 3)
+                BinaryPrimitives.WriteUInt16LittleEndian(entry[8..], (ushort)entries[i].Value);
+            else
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], entries[i].Value);
+        }
+
+        for (int s = 0; s < strips; s++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(arrays + (s * 4)), (uint)data);
+            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(arrays + (strips * 4) + (s * 4)), (uint)width);
+        }
+
+        return file;
     }
 
     // count pages of one row each, chained, then an empty directory when asked.

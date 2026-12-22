@@ -1,0 +1,510 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using Darkraise.IO;
+using Darkraise.IO.Compression;
+using Darkraise.IO.Containers;
+
+namespace Darkraise.Imaging.Codecs.Tiff;
+
+// The offsets and byte counts of a page's strips or tiles (D14): read into arrays sized by what the page needs, the
+// entries past them unread, after the arrays and the page's delivered bytes are charged to MaxDecompressedBytes. A
+// segment is opened only when it lies inside the file, and its bytes are charged to MaxInputBytes as it opens.
+internal sealed class TiffSegmentTable
+{
+    private readonly long[] _offsets;
+    private readonly long[] _counts;
+    private readonly TiffPage _page;
+    private readonly long _segmentBytes;
+    private long _charged;
+
+    private TiffSegmentTable(TiffPage page, long[] offsets, long[] counts, long segmentBytes)
+    {
+        _page = page;
+        _offsets = offsets;
+        _counts = counts;
+        _segmentBytes = segmentBytes;
+    }
+
+    // Whether the page's LZW data is the old LSB-first variant: libtiff decides it once a page, from the first two bytes
+    // of the first segment it reads, which for the reference tool is segment 0.
+    public bool LegacyLzw { get; private init; }
+
+    // segmentRowBytes is a stored row of one segment: a strip's or a tile's width of one plane, or of every sample.
+    public static TiffSegmentTable Read(
+        IByteSource source,
+        TiffReader reader,
+        TiffPage page,
+        long segmentRowBytes,
+        DecodeLimits limits
+    )
+    {
+        Charge(page, limits);
+        long[] offsets = AllocationHook.Allocate<long>(page.SegmentCount);
+        long[] counts = AllocationHook.Allocate<long>(page.SegmentCount);
+        reader.ReadInt64s(page.OffsetsEntry, offsets);
+        long segmentBytes = segmentRowBytes * page.SegmentHeight;
+        if (page.ByteCountsEntry is { } entry)
+        {
+            reader.ReadInt64s(entry, counts);
+            if (
+                page.Compression == 1
+                && !page.Tiled
+                && page.SegmentCount == 1
+                && LooksBad(offsets[0], counts[0], segmentBytes, source.Length)
+            )
+            {
+                counts[0] = segmentBytes;
+            }
+        }
+        else if (page.Compression == 1)
+        {
+            Array.Fill(counts, segmentBytes);
+        }
+        else
+        {
+            throw new MalformedFileException(
+                $"TIFF page {page.Index}: {(page.Tiled ? "TileByteCounts" : "StripByteCounts")} is missing; it is derived for uncompressed data only."
+            );
+        }
+
+        return new TiffSegmentTable(page, offsets, counts, segmentBytes)
+        {
+            LegacyLzw = page.Compression == 5 && StartsLegacyLzw(source, offsets[0], counts[0], page.ReverseBits),
+        };
+    }
+
+    public TiffSegmentDecoder Open(IByteSource source, long segment, DecodeLimits limits)
+    {
+        long offset = _offsets[segment];
+        long count = _counts[segment];
+        string name = $"TIFF page {_page.Index}, {(_page.Tiled ? "tile" : "strip")} {segment}";
+        if (offset < 0 || count < 0 || offset > source.Length || count > source.Length - offset)
+        {
+            throw new MalformedFileException(
+                $"{name} at {offset} with {count} bytes lies past the end of the file, which holds {source.Length} bytes."
+            );
+        }
+
+        if (count == 0)
+        {
+            throw new MalformedFileException($"{name} holds no bytes.");
+        }
+
+        _charged += count;
+        if (_charged > limits.MaxInputBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"{name} brings the compressed bytes read to {_charged}; the MaxInputBytes limit is {limits.MaxInputBytes}."
+            );
+        }
+
+        var input = new TiffSegmentInput(source, offset, count, _page.ReverseBits, name);
+        return _page.Compression switch
+        {
+            1 => new TiffSegmentDecoder.Raw(input, name),
+            32773 => new TiffSegmentDecoder.PackBits(input, name),
+            5 => new TiffSegmentDecoder.Lzw(input, LegacyLzw, name),
+            8 or 32946 => new TiffSegmentDecoder.Deflate(input, name),
+            _ => throw new UnreachableException($"Compression {_page.Compression} has no row decoder."),
+        };
+    }
+
+    // D14: the page's delivered bytes and 16 bytes for each segment's offset and count, before either is allocated.
+    private static void Charge(TiffPage page, DecodeLimits limits)
+    {
+        Int128 delivered = (Int128)page.Width * page.Height * page.Format.BytesPerPixel(0);
+        Int128 arrays = (Int128)page.SegmentCount * 16;
+        if (delivered + arrays > limits.MaxDecompressedBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"TIFF page {page.Index} decodes to {delivered} bytes and has {page.SegmentCount} {(page.Tiled ? "tiles" : "strips")}, 16 bytes each to locate; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
+            );
+        }
+    }
+
+    // libtiff's ByteCountLooksBad for a single uncompressed strip (owner choice 2): no count, one that runs past the
+    // file, or one too small for the strip, unless the offset is 0.
+    private static bool LooksBad(long offset, long count, long needed, long fileLength) =>
+        offset != 0 && (count == 0 || (offset <= fileLength && count > fileLength - offset) || count < needed);
+
+    private static bool StartsLegacyLzw(IByteSource source, long offset, long count, bool reverseBits)
+    {
+        Span<byte> first = stackalloc byte[2];
+        if (count < 2 || offset < 0 || offset > source.Length - 2 || TiffSegmentInput.ReadFully(source, offset, first) < 2)
+        {
+            return false;
+        }
+
+        if (reverseBits)
+        {
+            TiffSegmentInput.Reverse(first);
+        }
+
+        return first[0] == 0 && (first[1] & 1) != 0;
+    }
+}
+
+// The bytes of one strip or tile, read from the file as its decoder asks for them. FillOrder 2's bits are reversed as
+// they arrive: libtiff reverses a segment's raw bytes before every decoder but JPEG's reads them.
+internal sealed class TiffSegmentInput(IByteSource source, long offset, long count, bool reverseBits, string name) : Stream
+{
+    private readonly long _end = offset + count;
+    private long _position = offset;
+
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    // Reads from the current position without moving it.
+    public int Peek(Span<byte> destination) => ReadAt(_position, destination);
+
+    public override int Read(Span<byte> buffer)
+    {
+        int read = ReadAt(_position, buffer);
+        _position += read;
+        return read;
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override void Flush() { }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    internal static int ReadFully(IByteSource source, long position, Span<byte> destination)
+    {
+        int done = 0;
+        while (done < destination.Length)
+        {
+            int read = source.ReadAt(position + done, destination[done..]);
+            if (read <= 0)
+            {
+                break;
+            }
+
+            done += read;
+        }
+
+        return done;
+    }
+
+    internal static void Reverse(Span<byte> bytes)
+    {
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            uint b = bytes[i];
+            b = ((b & 0xF0) >> 4) | ((b & 0x0F) << 4);
+            b = ((b & 0xCC) >> 2) | ((b & 0x33) << 2);
+            b = ((b & 0xAA) >> 1) | ((b & 0x55) << 1);
+            bytes[i] = (byte)b;
+        }
+    }
+
+    // The range was checked against the source's length when the segment opened, so a source that ends inside it has
+    // changed or lied about its length.
+    private int ReadAt(long position, Span<byte> buffer)
+    {
+        int wanted = (int)Math.Min(buffer.Length, _end - position);
+        int read = ReadFully(source, position, buffer[..wanted]);
+        if (read < wanted)
+        {
+            throw new MalformedFileException($"{name} ends at byte {position + read} of the file, inside its {count} bytes.");
+        }
+
+        if (reverseBits)
+        {
+            Reverse(buffer[..read]);
+        }
+
+        return read;
+    }
+}
+
+// Decodes one segment's stored rows in order, each whole: a segment that ends before its last row or does not
+// decompress fails with MalformedFileException (D10). Each decoder keeps its state between rows, so only the row being
+// read is held, whatever the segment's size.
+internal abstract class TiffSegmentDecoder : IDisposable
+{
+    private const int InputChunkBytes = 16 * 1024;
+
+    private TiffSegmentDecoder(string name) => Name = name;
+
+    protected string Name { get; }
+
+    public abstract void ReadRow(Span<byte> row);
+
+    // After the segment's last row.
+    public virtual void Finish() { }
+
+    public void Dispose()
+    {
+        Release();
+        GC.SuppressFinalize(this);
+    }
+
+    protected abstract void Release();
+
+    private MalformedFileException EndedEarly() => new($"{Name} ends before its last row.");
+
+    internal sealed class Raw(TiffSegmentInput input, string name) : TiffSegmentDecoder(name)
+    {
+        public override void ReadRow(Span<byte> row)
+        {
+            if (input.ReadAtLeast(row, row.Length, throwOnEndOfStream: false) < row.Length)
+            {
+                throw EndedEarly();
+            }
+        }
+
+        protected override void Release() => input.Dispose();
+    }
+
+    // libtiff's PackBitsDecode over the whole segment: a run may cross rows, the -128 header is skipped, and a run that
+    // passes the segment's end is cut there without complaint.
+    internal sealed class PackBits(TiffSegmentInput input, string name) : TiffSegmentDecoder(name)
+    {
+        private readonly byte[] _buffer = CodecBuffers.Rent(InputChunkBytes);
+        private int _start;
+        private int _end;
+        private int _literal;
+        private int _run;
+        private byte _value;
+
+        public override void ReadRow(Span<byte> row)
+        {
+            int filled = 0;
+            while (filled < row.Length)
+            {
+                if (_run > 0)
+                {
+                    int n = Math.Min(_run, row.Length - filled);
+                    row.Slice(filled, n).Fill(_value);
+                    _run -= n;
+                    filled += n;
+                }
+                else if (_literal > 0)
+                {
+                    if (_start == _end && !Refill())
+                    {
+                        throw EndedEarly();
+                    }
+
+                    int n = Math.Min(Math.Min(_literal, row.Length - filled), _end - _start);
+                    _buffer.AsSpan(_start, n).CopyTo(row[filled..]);
+                    _start += n;
+                    _literal -= n;
+                    filled += n;
+                }
+                else
+                {
+                    if (!Next(out byte header))
+                    {
+                        throw EndedEarly();
+                    }
+
+                    int code = (sbyte)header;
+                    if (code >= 0)
+                    {
+                        _literal = code + 1;
+                    }
+                    else if (code != -128)
+                    {
+                        if (!Next(out _value))
+                        {
+                            throw EndedEarly();
+                        }
+
+                        _run = 1 - code;
+                    }
+                }
+            }
+        }
+
+        protected override void Release()
+        {
+            CodecBuffers.Return(_buffer);
+            input.Dispose();
+        }
+
+        private bool Next(out byte value)
+        {
+            if (_start == _end && !Refill())
+            {
+                value = 0;
+                return false;
+            }
+
+            value = _buffer[_start++];
+            return true;
+        }
+
+        private bool Refill()
+        {
+            _start = 0;
+            _end = input.Read(_buffer.AsSpan(0, InputChunkBytes));
+            return _end > 0;
+        }
+    }
+
+    // LzwDecoder does not say how much input it took when its output fills, so it is fed 16 bytes at a time into a
+    // staging buffer no 16 bytes can overflow: at most 15 codes (eleven bits held over, then 9-bit codes) of at most
+    // 4,096 bytes each. Every call then takes all its input. libtiff fails a segment whose first code is not a clear
+    // code, in either variant, and stops at the segment's last row without needing its end code.
+    internal sealed class Lzw : TiffSegmentDecoder
+    {
+        private const int Piece = 16;
+        private const int StagingBytes = 64 * 1024;
+
+        private readonly TiffSegmentInput _input;
+        private readonly LzwDecoder _decoder;
+        private readonly byte[] _chunk;
+        private readonly byte[] _staging;
+        private int _chunkStart;
+        private int _chunkEnd;
+        private int _stagedStart;
+        private int _stagedEnd;
+        private LzwStatus? _final;
+
+        public Lzw(TiffSegmentInput input, bool legacy, string name)
+            : base(name)
+        {
+            Span<byte> first = stackalloc byte[2];
+            bool clear =
+                input.Peek(first) == 2
+                && (legacy ? first[0] == 0 && (first[1] & 1) != 0 : first[0] == 0x80 && (first[1] & 0x80) == 0);
+            if (!clear)
+            {
+                throw new MalformedFileException($"{name}'s LZW data does not start with a clear code.");
+            }
+
+            _input = input;
+            _decoder = new LzwDecoder(legacy ? LzwOptions.TiffLegacy : LzwOptions.Tiff);
+            _chunk = CodecBuffers.Rent(InputChunkBytes);
+            _staging = CodecBuffers.Rent(StagingBytes);
+        }
+
+        public override void ReadRow(Span<byte> row)
+        {
+            int filled = 0;
+            while (filled < row.Length)
+            {
+                if (_stagedStart < _stagedEnd)
+                {
+                    int n = Math.Min(_stagedEnd - _stagedStart, row.Length - filled);
+                    _staging.AsSpan(_stagedStart, n).CopyTo(row[filled..]);
+                    _stagedStart += n;
+                    filled += n;
+                    continue;
+                }
+
+                if (_final is { } final)
+                {
+                    throw new MalformedFileException(
+                        final == LzwStatus.End
+                            ? $"{Name}'s LZW data ends before its last row."
+                            : $"{Name}'s LZW data uses a code not yet in its table."
+                    );
+                }
+
+                if (_chunkStart == _chunkEnd)
+                {
+                    _chunkStart = 0;
+                    _chunkEnd = _input.Read(_chunk.AsSpan(0, InputChunkBytes));
+                    if (_chunkEnd == 0)
+                    {
+                        throw new MalformedFileException($"{Name}'s LZW data is not ended by its end code.");
+                    }
+                }
+
+                int piece = Math.Min(Piece, _chunkEnd - _chunkStart);
+                LzwResult result = _decoder.Decode(_chunk.AsSpan(_chunkStart, piece), _staging.AsSpan(0, StagingBytes));
+                Debug.Assert(result.Status != LzwStatus.OutputFull, "16 bytes of codes overflowed the staging buffer.");
+                _chunkStart += piece;
+                _stagedStart = 0;
+                _stagedEnd = result.Written;
+                if (result.Status is LzwStatus.End or LzwStatus.Corrupt)
+                {
+                    _final = result.Status;
+                }
+            }
+        }
+
+        protected override void Release()
+        {
+            CodecBuffers.Return(_chunk);
+            CodecBuffers.Return(_staging);
+            _input.Dispose();
+        }
+    }
+
+    internal sealed class Deflate : TiffSegmentDecoder
+    {
+        // FDICT: a preset dictionary, which libtiff's inflate refuses (Z_NEED_DICT) and ZLibStream reports with neither
+        // InvalidDataException nor an end of data.
+        private const byte PresetDictionaryFlag = 0x20;
+
+        private readonly ZLibStream _zlib;
+
+        public Deflate(TiffSegmentInput input, string name)
+            : base(name)
+        {
+            Span<byte> header = stackalloc byte[2];
+            if (input.Peek(header) == 2 && (header[1] & PresetDictionaryFlag) != 0)
+            {
+                throw new MalformedFileException($"{name}'s Deflate data asks for a preset dictionary.");
+            }
+
+            _zlib = new ZLibStream(input, CompressionMode.Decompress);
+        }
+
+        public override void ReadRow(Span<byte> row)
+        {
+            int read;
+            try
+            {
+                read = _zlib.ReadAtLeast(row, row.Length, throwOnEndOfStream: false);
+            }
+            catch (InvalidDataException e)
+            {
+                throw new MalformedFileException($"{Name}'s Deflate data does not decompress: {e.Message}", e);
+            }
+
+            if (read < row.Length)
+            {
+                throw EndedEarly();
+            }
+        }
+
+        // libtiff's inflate runs on past the segment's last byte for as long as it needs no room for more: through the
+        // end of the block and the Adler-32 that ends the stream. One more byte asked for takes ZLibStream that far, and
+        // at most one byte further, so a stream damaged after its last row fails here as it fails in libtiff.
+        public override void Finish()
+        {
+            Span<byte> one = stackalloc byte[1];
+            try
+            {
+                _ = _zlib.Read(one);
+            }
+            catch (InvalidDataException e)
+            {
+                throw new MalformedFileException($"{Name}'s Deflate data does not decompress: {e.Message}", e);
+            }
+        }
+
+        protected override void Release() => _zlib.Dispose();
+    }
+}

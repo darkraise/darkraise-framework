@@ -4,6 +4,9 @@ internal enum TiffCheckpoint
 {
     // Value: the index in the main chain of the directory about to be read.
     Directory,
+
+    // Value: the first row of the band of rows about to be decoded.
+    Band,
 }
 
 // The TIFF codec's cancellation checks (D14). Tests install Hook to see where each check falls and to cancel from inside
