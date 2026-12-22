@@ -296,7 +296,8 @@ function keyOf(name) {
   if ([...name].length !== 1) throw new Error(`unknown key ${JSON.stringify(name)}`);
   const upper = name.toUpperCase();
   const code = /[A-Z]/.test(upper) ? `Key${upper}` : /[0-9]/.test(name) ? `Digit${name}` : "";
-  return { key: name, code, keyCode: upper.charCodeAt(0), text: name };
+  // Only a letter's or a digit's character code is its key's: "." has Delete's (46).
+  return { key: name, code, keyCode: code ? upper.charCodeAt(0) : 0, text: name };
 }
 
 class Tab {
