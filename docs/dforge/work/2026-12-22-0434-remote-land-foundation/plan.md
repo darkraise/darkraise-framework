@@ -3,7 +3,7 @@
 **Asked:** 1. The module's architecture, shared contracts and guard rules, as built, on today's `master` 2. The SSH test servers in CI, the shape of the behaviour suite and the Remote gates, as built, on today's `master`
 **Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 1 of 12
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 12 confirmed and fixed, 0 refuted
-**Approved:** -
+**Approved:** 2026-12-22
 **Closed:** -
 
 ## What reading the code found
@@ -65,12 +65,13 @@
 
 1. Land this foundation on `master` before part 2 starts? — recommended: yes, once its report is clean, because your rule
    is to merge finished work before a new branch, and the gap to `master` grows daily. It replaces the open 5.x choice
-   between keeping the branch and merging it into `feat/remote`.
+   between keeping the branch and merging it into `feat/remote`. **Owner, 2026-12-22: yes, once its report is clean.**
 2. Push `feat/remote-rm0` for CI during Verify, with one push per correction, and dispatch the Windows, arm64 and macOS
    legs once on it? — recommended: yes; pushing is the standing exception for `feat/**`, the servers can only run there,
-   and the dispatch keeps an untried step from first running on `master`.
+   and the dispatch keeps an untried step from first running on `master`. **Owner, 2026-12-22: yes.**
 3. Delete the old-history branches once this has landed (`auto/remote-test-servers`, `feat/remote` and `origin/feat/remote`)?
-   — recommended: yes, and keep `feat/remote-spike` until part 2 has read its code.
+   — recommended: yes, and keep `feat/remote-spike` until part 2 has read its code. **Owner, 2026-12-22: yes, as
+   recommended.** Five of the spike's commits (`1ebf71ea6..527fd7471`) are on this machine only.
 
 ## Phases
 
@@ -186,3 +187,6 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   `git merge-tree`; no branch moved.
 - 2026-12-22, panel: findings in `evidence/panel-findings.md`; all twelve confirmed (F2 and F4 lowered to Medium), each
   fixed as the judge worded it; it asked for no further round.
+- 2026-12-22, approval: the owner approved the plan and took the recommended answer to all three decisions.
+  `origin/master` was still `db408f9eb`, and the replay, rehearsed again with the document commits, kept an identical
+  tree.
