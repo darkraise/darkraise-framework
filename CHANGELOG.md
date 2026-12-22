@@ -1239,6 +1239,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TriggerManager` autotext: a key held during an expansion is replayed with the scan code and extended-key flag it was
   pressed with. Both were made up again from the virtual key, so the numeric keypad's Enter came back as the other Enter,
   and its Home, End, arrow and Page keys without Num Lock as the ones beside it.
+- `TriggerManager` autotext: an expansion that still runs when a key is pressed after the hold's one second is reported to
+  `AutomationFaults` as a `TimeoutException` that names it, and the keys held for it go out in the order they were
+  pressed. That key overtook them, so a Shift released just then came up before its held press and stayed down. The late
+  end of such an expansion no longer ends the hold of a later one. Held keys that do not go out within a further second,
+  because Windows does not take one or the expansion has not even started, no longer hold every later key back for good;
+  the release of a key still waits for its press when that is held.
 - `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
   before the dwell ends no longer fires for a cursor that left the edge in between, and a cursor back at the edge
   starts a fresh visit. An autotext ending key that was swallowed (the default, without `DontErase`) has its key-up
