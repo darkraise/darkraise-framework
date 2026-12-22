@@ -207,7 +207,13 @@ internal sealed partial class DomBindings
             _ => 2,
         };
 
-    private static string NodeName(HtmlNode node) => node is HtmlDocumentType doctype ? doctype.Name : node.NodeName;
+    private static string NodeName(HtmlNode node) =>
+        node switch
+        {
+            HtmlDocumentType doctype => doctype.Name,
+            HtmlElement { IsSvg: true } element => DomMarkup.NameOf(element),
+            _ => node.NodeName,
+        };
 
     internal static HtmlNode RootOf(HtmlNode node)
     {
@@ -713,8 +719,8 @@ internal sealed partial class DomBindings
     private void AddElement()
     {
         JsObject p = ElementPrototype;
-        Getter(p, "tagName", static (_, self, _) => ElementThis(self).TagName);
-        Getter(p, "localName", static (_, self, _) => ElementThis(self).LocalName);
+        Getter(p, "tagName", static (_, self, _) => NodeName(ElementThis(self)));
+        Getter(p, "localName", static (_, self, _) => DomMarkup.NameOf(ElementThis(self)));
         Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(ElementThis(self))));
         Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(ElementThis(self))));
         Method(

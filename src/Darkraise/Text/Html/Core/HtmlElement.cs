@@ -21,6 +21,9 @@ public class HtmlElement : HtmlNode
     internal HtmlDocumentFragment? TemplateContent =>
         _templateContent ??= LocalName == "template" ? new HtmlDocumentFragment(_ownerDocument) : null;
 
+    /// <summary>Whether the parser made it in an <c>svg</c> element's content (or for one), not as an HTML element.</summary>
+    internal bool IsSvg { get; set; }
+
     // -------------------------------------------------------------------------
     // Identity
     // -------------------------------------------------------------------------
@@ -441,7 +444,7 @@ public class HtmlElement : HtmlNode
 
     private HtmlElement CloneShallow()
     {
-        var clone = new HtmlElement(LocalName);
+        var clone = new HtmlElement(LocalName) { IsSvg = IsSvg };
         foreach (var attr in _attributes.Values)
         {
             clone.SetAttribute(attr.Name, attr.Value);

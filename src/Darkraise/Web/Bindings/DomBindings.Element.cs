@@ -280,7 +280,7 @@ internal sealed partial class DomBindings
                 Heap.Step(element.AttributeCount);
                 var names = new JsArray(realm.ArrayPrototype);
                 foreach (HtmlAttribute attribute in element.Attributes)
-                    names.Append(attribute.Name);
+                    names.Append(DomMarkup.NameOf(element, attribute));
                 return names.AsValue();
             }
         );

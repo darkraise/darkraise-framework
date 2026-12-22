@@ -344,6 +344,7 @@ internal sealed class HtmlTreeBuilder
         if (contextElement is not null)
         {
             var ctx = NewElement(contextElement.LocalName);
+            ctx.IsSvg = contextElement.IsSvg;
             bodyEl.AppendChild(ctx);
             _openElements.Add(ctx);
             if (ctx.LocalName == "template")
@@ -2304,10 +2305,15 @@ internal sealed class HtmlTreeBuilder
             CloseAtDepthCap();
         }
 
+        element.IsSvg = element.LocalName == "svg" || CurrentNode is { } parent && HoldsSvg(parent);
         InsertNode(element);
         _openElements.Add(element);
         return element;
     }
+
+    // Whether an element's content is SVG: not the content of the elements that hold HTML (§13.2.6, integration points).
+    private static bool HoldsSvg(HtmlElement element) =>
+        element is { IsSvg: true, LocalName: not ("foreignobject" or "desc" or "title") };
 
     // The scope marker and the template mode an element opened go with it: left behind, they would pile up past the
     // depth cap, and every formatting end tag searches that list.

@@ -95,7 +95,7 @@ internal static class InlineSvg
             }
             if (!IsName(element.LocalName))
                 continue;
-            string name = ElementNames.GetValueOrDefault(element.LocalName, element.LocalName);
+            string name = ElementName(element.LocalName);
             builder.Append('<').Append(name);
             WriteAttributes(builder, element, styles, root: false);
             builder.Append('>');
@@ -116,7 +116,7 @@ internal static class InlineSvg
                 || !Writable(name)
             )
                 continue;
-            Attribute(builder, AttributeNames.GetValueOrDefault(name, name), attribute.Value);
+            Attribute(builder, AttributeName(name), attribute.Value);
         }
         ComputedStyle style = styles.GetComputedStyle(element);
         foreach (CssProperty property in Paint)
@@ -178,6 +178,12 @@ internal static class InlineSvg
     }
 
     private static string Number(float value) => Math.Max(0, value).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>SVG's spelling of an element name the parser lowered.</summary>
+    internal static string ElementName(string name) => ElementNames.GetValueOrDefault(name, name);
+
+    /// <summary>SVG's spelling of an attribute name the parser lowered.</summary>
+    internal static string AttributeName(string name) => AttributeNames.GetValueOrDefault(name, name);
 
     private static Dictionary<string, string> Table(string names) =>
         names.Split(' ').ToDictionary(name => name.ToLowerInvariant(), name => name, StringComparer.Ordinal);
