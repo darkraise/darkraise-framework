@@ -104,7 +104,8 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match, and
   `:nth-*()` positions are counted once per parent for a whole query or restyle. A caller that bounds its queries, as
   the page does for its scripts, passes an `ISelectorMeter` in the `SelectorContext`: every node walked, every 256
-  characters of an attribute read and what a query keeps are counted through it, and it may throw to end the match.
+  characters of an attribute read and what a query keeps are counted through it, and it may throw to end the match. The
+  page's `StyleEngine` counts a restyle the same way (`Meter`); one that is ended leaves the styles before it in place.
 
 ## Cascade
 

@@ -397,9 +397,7 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
     private ComputedStyle? Style()
     {
         Dom.Realm.Interpreter.RequestCheck();
-        return Dom.Page.IsShown && DomBindings.RootOf(element) is HtmlDocument
-            ? Dom.Page.Styles.GetComputedStyle(element, pseudo)
-            : null;
+        return Dom.Page.IsShown && DomBindings.RootOf(element) is HtmlDocument ? Dom.Page.StyleOf(element, pseudo) : null;
     }
 
     public override string Get(string name)

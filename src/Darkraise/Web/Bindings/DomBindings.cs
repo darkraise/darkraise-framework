@@ -501,6 +501,10 @@ internal interface IScriptPage
 
     StyleEngine Styles { get; }
 
+    // An element's computed style, or that of one of its pseudo-elements; null when the page shows another document or
+    // stopped before it styled the element.
+    ComputedStyle? StyleOf(HtmlElement element, string? pseudo);
+
     // The document's layout, made first when the document changed; null when the page shows another document.
     DocumentLayout? Layout();
 

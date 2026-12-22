@@ -1,5 +1,7 @@
 using System.Globalization;
+using Darkraise.Layout.Text;
 using Darkraise.Scripting;
+using Darkraise.Tests.Layout;
 using Darkraise.Tests.Web.Bindings;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
@@ -64,6 +66,49 @@ public sealed class WebDeadlineTests
         Assert.InRange(int.Parse(page.Eval("ran"), CultureInfo.InvariantCulture), 2, 10);
         // The link still does what it is for.
         Assert.Equal("#z", page.Eval("location.hash"));
+    }
+
+    // Measuring text takes 0.9 s of the host's clock here, and nothing else takes any.
+    private sealed class SlowMeasurer(ManualWebHost host) : ITextMeasurer
+    {
+        private readonly ITextMeasurer _inner = WebUnitLayout.Measurer();
+
+        public bool IsSlow { get; set; }
+
+        public FontHandle ResolveFont(FontQuery query) => _inner.ResolveFont(query);
+
+        public FontLineMetrics GetMetrics(FontHandle font) => _inner.GetMetrics(font);
+
+        public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+        {
+            if (IsSlow)
+                host.Advance(TimeSpan.FromSeconds(0.9));
+            _inner.MeasureRun(font, text, caretOffsets, out metrics);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Layouts_that_scripts_make_necessary_count_as_their_time(bool changes)
+    {
+        var host = new ManualWebHost();
+        var measurer = new SlowMeasurer(host);
+        using Scripted.Page page = Scripted.OpenHtml(
+            "<p id=a>text</p><script>var n = 0, a = document.getElementById('a');"
+                + $"setInterval(() => {{ n++; {(changes ? "a.style.width = 100 + n % 2 + 'px';" : "")} }}, 10)</script>",
+            host: host,
+            measurer: measurer
+        );
+        measurer.IsSlow = true;
+        ScriptEngine engine = page.View.Dom!.Engine;
+        for (int i = 0; i < 100 && engine.StoppedBy is null; i++)
+        {
+            if (!changes)
+                page.View.SetViewport(500 + i % 2, 400);
+            page.Advance(10);
+        }
+        Assert.Equal(changes, engine.StoppedBy is not null);
     }
 
     // An interval whose every run takes 0.9 s: one run an update, then one a second, then none.

@@ -18,7 +18,10 @@ load cancels an earlier one; until it completes, the page shown so far stays. `U
 paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
 or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
 `Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout
-pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating.
+pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating; a
+restyle is ended there instead, with the layout before it kept on screen, because selectors such as `:has()` can cost the
+square of the document's size. A restyle that a script forces ends with its task when that is sooner, and is done again
+later. 
 `Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
@@ -183,6 +186,7 @@ animation frame waits), or null.
 No script holds the page (D10):
 
 - A task ends after `ScriptLimits.TaskTimeout`; one dispatch is one task, whatever the number of its listeners.
+- The time of a layout that scripts made necessary is theirs too.
 - Scripts that ran for more than half of the last ten seconds have their timers and frames held to one task a second. Past
   four fifths of it, or after three tasks ended by the deadline in ten seconds, they are stopped for good: links, fields,
   scrolling and selection go on without them. Both are reported.

@@ -143,29 +143,39 @@ public sealed partial class WebPage
             return false;
         TimeSpan start = _host.Now;
         CssMedia media = Media;
-        _layout = DocumentLayout.Run(
-            page.Document,
-            page.Styles,
-            _options.TextMeasurer,
-            _options.LineBreaker,
-            (float)media.ViewportWidth,
-            (float)media.ViewportHeight,
-            page.Images.SizeOf,
-            _options.Limits.MaxBoxLayouts,
-            PaintOf,
-            [.. TopLayer],
-            page.Images.BackgroundSize
-        );
-        TimeSpan spent = _host.Now - start;
+        if (
+            !Bounded(
+                page,
+                start,
+                () =>
+                    _layout = DocumentLayout.Run(
+                        page.Document,
+                        page.Styles,
+                        _options.TextMeasurer,
+                        _options.LineBreaker,
+                        (float)media.ViewportWidth,
+                        (float)media.ViewportHeight,
+                        page.Images.SizeOf,
+                        _options.Limits.MaxBoxLayouts,
+                        PaintOf,
+                        [.. TopLayer],
+                        page.Images.BackgroundSize
+                    )
+            )
+        )
+            return false;
+        TimeSpan end = _host.Now;
+        TimeSpan spent = end - start;
         RestoreScrolling();
         _selection?.Invalidate();
         _layoutDirty = false;
         _paintDirty = true;
         if (spent > _options.Limits.LayoutTimeout)
         {
-            _layoutStopped = spent;
+            Stop(page, spent);
             _stoppedUnpainted = true;
         }
+        page.Scripting?.LaidOut(end, spent);
         return true;
     }
 
@@ -191,6 +201,9 @@ public sealed partial class WebPage
         private readonly ScriptPace _pace = new();
         private bool _toldHeld;
 
+        // A script changed the document since the last layout.
+        private bool _changedByScript;
+
         public PageScripting(WebPage page, Load load)
         {
             _page = page;
@@ -213,11 +226,32 @@ public sealed partial class WebPage
             load.Images.Settled = (image, loaded) => Dom.Queue(image, EventInterface.Event, loaded ? "load" : "error");
         }
 
-        // Stops scripts that take too much of the time, then lets go of a page taken away meanwhile, leaves it when a script
-        // asked to, and passes on the input that waited.
+        // Then lets go of a page taken away meanwhile, leaves it when a script asked to, and passes on the input that waited.
         private void TaskEnded(TimeSpan now, TimeSpan length, ScriptError? error)
         {
-            _pace.Add(now, length, error?.Kind == ScriptErrorKind.Timeout);
+            Count(now, length, error?.Kind == ScriptErrorKind.Timeout);
+            if (_page._closing is { } gone)
+            {
+                _page._closing = null;
+                gone.Close();
+            }
+            _page.Leave();
+            if (_page._held.Count > 0)
+                _page._host.Post(_page.RunHeld);
+        }
+
+        // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's.
+        public void LaidOut(TimeSpan now, TimeSpan length)
+        {
+            if (_changedByScript && !Engine.IsBusy)
+                Count(now, length, timedOut: false);
+            _changedByScript = false;
+        }
+
+        // Holds or stops scripts that take too much of the time.
+        private void Count(TimeSpan now, TimeSpan length, bool timedOut)
+        {
+            _pace.Add(now, length, timedOut);
             if (Engine.StoppedBy is null && _pace.Excess(now) is { } excess)
             {
                 Engine.Stop(new ScriptError(ScriptErrorKind.Limit, "RangeError", excess, 1, 1));
@@ -228,16 +262,9 @@ public sealed partial class WebPage
                 _toldHeld = true;
                 Report(PageIssueKind.Limit, "The scripts take more than half of the time: their timers run once a second.");
             }
-            if (Engine.StoppedBy is not null)
-                Dom.ClearTasks();
-            if (_page._closing is { } gone)
-            {
-                _page._closing = null;
-                gone.Close();
-            }
-            _page.Leave();
-            if (_page._held.Count > 0)
-                _page._host.Post(_page.RunHeld);
+            if (Engine.StoppedBy is null)
+                return;
+            Dom.ClearTasks();
         }
 
         public bool AreTimersHeld => _pace.IsHeld(_page._host.Now);
@@ -275,6 +302,17 @@ public sealed partial class WebPage
 
         public StyleEngine Styles => _load.Styles;
 
+        public ComputedStyle? StyleOf(HtmlElement element, string? pseudo)
+        {
+            if (!IsShown)
+                return null;
+            if (pseudo is null && !Styles.IsDirty)
+                return Styles.StyleOf(element);
+            ComputedStyle? style = null;
+            _page.Bounded(_load, Now, () => style = Styles.GetComputedStyle(element, pseudo));
+            return style;
+        }
+
         public WebImageStore Images => _load.Images;
 
         public StorageArea Storage => _page.StorageOf(_load);
@@ -310,6 +348,7 @@ public sealed partial class WebPage
 
         public void Focus(HtmlElement? element, bool scroll)
         {
+            _changedByScript = true;
             if (IsShown)
                 _page.FocusFromScript(_load, element, scroll);
             Engine.Realm.Interpreter.RequestCheck();
@@ -395,12 +434,14 @@ public sealed partial class WebPage
 
         public void SetChecked(FormFieldState field, bool value)
         {
+            _changedByScript = true;
             _page.SetCheckedByScript(field, value);
             Engine.Realm.Interpreter.RequestCheck();
         }
 
         public void MarkupChanged(HtmlElement element, string? attribute)
         {
+            _changedByScript = true;
             if (IsShown)
                 _page.MarkupChanged(_load, element, attribute);
         }

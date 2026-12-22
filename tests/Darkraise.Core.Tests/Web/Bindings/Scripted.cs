@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Layout.Text;
 using Darkraise.Scripting;
 using Darkraise.Tests.Layout;
 using Darkraise.Web;
@@ -8,10 +9,16 @@ namespace Darkraise.Tests.Web.Bindings;
 // Pages whose scripts run, through a manual host: what they log, and expressions evaluated in their global scope.
 internal static class Scripted
 {
-    internal static WebPageOptions Options(List<string> log, double width = 800, double height = 600, WebLimits? limits = null) =>
+    internal static WebPageOptions Options(
+        List<string> log,
+        double width = 800,
+        double height = 600,
+        WebLimits? limits = null,
+        ITextMeasurer? measurer = null
+    ) =>
         new()
         {
-            TextMeasurer = WebUnitLayout.Measurer(),
+            TextMeasurer = measurer ?? WebUnitLayout.Measurer(),
             Media = new CssMedia { ViewportWidth = width, ViewportHeight = height },
             Limits = limits ?? WebLimits.Default,
             ScriptConsole = (_, line) => log.Add(line),
@@ -32,12 +39,20 @@ internal static class Scripted
             limits
         );
 
-    internal static Page OpenHtml(string html, double width = 800, double height = 600, WebLimits? limits = null)
+    internal static Page OpenHtml(
+        string html,
+        double width = 800,
+        double height = 600,
+        WebLimits? limits = null,
+        string? folder = null,
+        ManualWebHost? host = null,
+        ITextMeasurer? measurer = null
+    )
     {
         var log = new List<string>();
-        var host = new ManualWebHost();
-        WebPage page = WebPage.Create(Options(log, width, height, limits), host);
-        Task<WebLoadResult> load = page.LoadHtml(html, AppContext.BaseDirectory);
+        host ??= new ManualWebHost();
+        WebPage page = WebPage.Create(Options(log, width, height, limits, measurer), host);
+        Task<WebLoadResult> load = page.LoadHtml(html, folder ?? AppContext.BaseDirectory);
         host.RunUntilIdle();
         Assert.True(load.IsCompletedSuccessfully);
         page.Update();
@@ -67,6 +82,16 @@ internal static class Scripted
         {
             Host.Advance(TimeSpan.FromMilliseconds(milliseconds));
             View.Update();
+        }
+
+        // Runs what the host and the page still have to do, at the time it is.
+        public void Settle()
+        {
+            do
+            {
+                Host.RunUntilIdle();
+                View.Update();
+            } while (Host.PendingCount > 0 || View.NextWake <= Host.Now);
         }
 
         public IEnumerable<PageReportItem> ScriptIssues =>

@@ -56,7 +56,6 @@ public sealed class StyleEngine : IDisposable
     private readonly HtmlDocument _document;
     private readonly Observer? _observer;
     private readonly Func<string, string?, CssLoadedSheet?>? _loadSheet;
-    private readonly Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, (string Text, StyleSheet Sheet)> _styleElementSheets = new(
         ReferenceEqualityComparer.Instance
     );
@@ -71,6 +70,7 @@ public sealed class StyleEngine : IDisposable
     private readonly List<CascadeRule> _candidates = [];
     private readonly CssIssueLog _issues = new();
     private readonly VarBudget _varBudget = new();
+    private Dictionary<HtmlElement, ElementStyle> _styles = new(ReferenceEqualityComparer.Instance);
     private CascadeRuleSet? _rules;
     private CssMedia _media;
     private bool _sheetsDirty = true;
@@ -78,7 +78,11 @@ public sealed class StyleEngine : IDisposable
     private double _rootFontSize = StyleComputer.MediumFontSize;
     private double _exRatio = 0.5;
     private double _chRatio = 0.5;
+    private bool _halted;
     private bool _disposed;
+
+    // An element styled counts as this many steps of the meter, besides those of matching its rules.
+    private const int StepsPerElement = 16;
 
     /// <summary>Creates an engine for a document and starts following its changes.</summary>
     /// <param name="document">The document.</param>
@@ -119,7 +123,21 @@ public sealed class StyleEngine : IDisposable
     }
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
-    internal bool IsDirty => _sheetsDirty || _allDirty || _dirty.Count > 0;
+    internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0);
+
+    // Counts the steps of styling, which can be more than the square of the document's size; it ends a pass by throwing.
+    // The styles of the pass before then stand, and the next Update starts again.
+    internal ISelectorMeter? Meter
+    {
+        get => Context.Meter;
+        set => Context.Meter = value;
+    }
+
+    // Lets go of the sibling positions a pass its meter ended may have left half counted.
+    internal void Interrupted() => Context.Siblings!.Clear();
+
+    // Restyles nothing any more: the styles stay as they are.
+    internal void Halt() => _halted = true;
 
     // The hovered, active, focused and targeted elements the selectors read; change them through the setters below.
     internal SelectorContext Context { get; } = new();
@@ -135,6 +153,11 @@ public sealed class StyleEngine : IDisposable
 
     // The different issues found so far, without restyling for them.
     internal int IssueCount => _issues.Items.Count;
+
+    // The issues and the rules as the last update left them.
+    internal IReadOnlyList<CssIssue> KnownIssues => _issues.Items;
+
+    internal CascadeRuleSet? KnownRules => _rules;
 
     internal CascadeRuleSet Rules
     {
@@ -180,12 +203,16 @@ public sealed class StyleEngine : IDisposable
         if (!IsConnected(element))
             throw new ArgumentException("The element is not connected to this engine's document.", nameof(element));
         Update();
-        ElementStyle data = _styles[element];
+        // Only a halted engine has elements it never styled.
+        if (!_styles.TryGetValue(element, out ElementStyle? data))
+            return Finish(new CascadedValues(), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
         data.Pseudo ??= [];
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
-            data.Pseudo[pseudo] = style = ComputePseudo(element, pseudo, data.Style);
+            data.Pseudo[pseudo] = style = _halted
+                ? Finish(new CascadedValues(), data.Style, isRoot: false, pseudo)
+                : ComputePseudo(element, pseudo, data.Style);
         return style;
     }
 
@@ -270,6 +297,8 @@ public sealed class StyleEngine : IDisposable
     internal void Update()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_halted)
+            return;
         if (_sheetsDirty)
         {
             RebuildRules();
@@ -283,22 +312,25 @@ public sealed class StyleEngine : IDisposable
         _shared.Clear();
         _varBudget.Reset();
         Context.Siblings!.Clear();
-        if (_allDirty)
-            _styles.Clear();
+        Dictionary<HtmlElement, ElementStyle> styles = _allDirty
+            ? new(_styles.Count, ReferenceEqualityComparer.Instance)
+            : _styles;
         if (_document.DocumentElement is { } root)
-            StyleTree(root);
+            StyleTree(root, styles);
+        _styles = styles;
         _dirty.Clear();
         _allDirty = false;
     }
 
-    private void StyleTree(HtmlElement root)
+    private void StyleTree(HtmlElement root, Dictionary<HtmlElement, ElementStyle> styles)
     {
         var stack = new Stack<(HtmlElement Element, ComputedStyle? Parent, bool Force)>();
         stack.Push((root, null, false));
         while (stack.Count > 0)
         {
             (HtmlElement element, ComputedStyle? parent, bool force) = stack.Pop();
-            bool restyle = force || _dirty.Contains(element) || !_styles.TryGetValue(element, out ElementStyle? data);
+            Context.Meter?.Step(1);
+            bool restyle = force || _dirty.Contains(element) || !styles.ContainsKey(element);
             ComputedStyle style;
             if (restyle)
             {
@@ -306,12 +338,12 @@ public sealed class StyleEngine : IDisposable
                 style = ComputeElement(element, parent, isRoot);
                 if (isRoot)
                     _rootFontSize = style.FontSize;
-                _styles[element] = new ElementStyle(style);
+                styles[element] = new ElementStyle(style);
                 RestyledCount++;
             }
             else
             {
-                style = _styles[element].Style;
+                style = styles[element].Style;
             }
             // Children pushed last to first, so they are styled in document order.
             HtmlElement? last = null;
@@ -325,6 +357,7 @@ public sealed class StyleEngine : IDisposable
     private ComputedStyle ComputeElement(HtmlElement element, ComputedStyle? parent, bool isRoot)
     {
         CascadeRuleSet rules = _rules!;
+        Context.Meter?.Step(StepsPerElement);
         _candidates.Clear();
         rules.CollectCandidates(element, _candidates);
         CascadeRule[] matched = Match(element, _candidates);
@@ -358,7 +391,10 @@ public sealed class StyleEngine : IDisposable
         {
             foreach (CascadeRule rule in candidates)
                 if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
+                {
+                    Context.Meter?.Step(1 + rule.Block.Items.Count);
                     matched.Add(rule);
+                }
         }
         finally
         {

@@ -57,8 +57,8 @@ public sealed class WebLimits
     }
 
     /// <summary>
-    /// Gets the longest a restyle and layout pass may take: a pass that takes longer is shown, and the page stops
-    /// updating. Defaults to 2 seconds.
+    /// Gets the longest a restyle and layout pass may take: a layout that takes longer is shown, a restyle is ended there,
+    /// and the page stops updating. Defaults to 2 seconds.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">When set to zero or less.</exception>
     public TimeSpan LayoutTimeout

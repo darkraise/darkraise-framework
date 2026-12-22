@@ -51,6 +51,7 @@ public sealed partial class WebPage : IDisposable
     {
         _options = options;
         _host = host;
+        _meter = new PassMeter(host);
         _ownerThread = Environment.CurrentManagedThreadId;
         _viewWidth = options.Media.ViewportWidth;
         _viewHeight = options.Media.ViewportHeight;
@@ -184,22 +185,28 @@ public sealed partial class WebPage : IDisposable
             SyncEditor();
             return null;
         }
-        _frame = PaintFrame(page, _layout);
-        if (FollowPointer(page, _frame) && LayOut(page))
-            _frame = PaintFrame(page, _layout);
+        if (!PaintFrame(page, _layout))
+            return null;
+        if (FollowPointer(page, _frame!) && LayOut(page) && !PaintFrame(page, _layout))
+            return null;
         if (!IsLive(page))
             return null;
         SyncEditor();
         return _frame;
     }
 
-    private DisplayList PaintFrame(Load page, DocumentLayout layout)
-    {
-        _paintDirty = false;
-        DisplayList frame = layout.Paint();
-        page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
-        return _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
-    }
+    private bool PaintFrame(Load page, DocumentLayout layout) =>
+        Bounded(
+            page,
+            _host.Now,
+            () =>
+            {
+                _paintDirty = false;
+                DisplayList frame = layout.Paint();
+                page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
+                _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
+            }
+        );
 
     /// <summary>
     /// Gets the loaded page's images: where each image of the latest display list stands, and its pixels.
@@ -396,7 +403,7 @@ public sealed partial class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = document;
-        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true);
+        load.Styles = new StyleEngine(document, Media, load.LoadSheet, observe: true) { Meter = _meter };
         load.Images = new WebImageStore(
             _options,
             _host,
@@ -535,6 +542,9 @@ public sealed partial class WebPage : IDisposable
 
     private PageReport BuildReport(Load page)
     {
+        // The latest changes' issues too, unless a script is running, whose time this is not.
+        if (page.Styles.IsDirty && !IsBusy)
+            Bounded(page, _host.Now, page.Styles.Update);
         var log = new ReportLog();
         foreach (string message in ReportClassification.Of(page.Document.LimitsHit))
             log.Add(PageIssueSeverity.NotShown, PageIssueKind.Limit, message, page.FileName);
@@ -543,7 +553,7 @@ public sealed partial class WebPage : IDisposable
         foreach ((HtmlSourcePosition at, PageIssueKind kind, string message) in page.Images.Issues())
             located.Add(new Located(at, PageIssueSeverity.NotShown, kind, message, 1));
         var styles = new List<(CssIssue Issue, PageIssueKind Kind, string Message)>();
-        foreach (CssIssue issue in page.Styles.Issues)
+        foreach (CssIssue issue in page.Styles.KnownIssues)
         {
             if (issue.Kind == CssIssueKind.SheetNotLoaded && page.FailedSheet(issue.Subject) is { } failed)
             {
@@ -586,7 +596,7 @@ public sealed partial class WebPage : IDisposable
                     : ReportClassification.SeverityOf(issue.Severity);
             log.Add(severity, kind, message, page.LocationOf(issue.FirstLocation), issue.Count);
         }
-        foreach (CssFontFace face in page.Styles.Rules.FontFaces)
+        foreach (CssFontFace face in page.Styles.KnownRules?.FontFaces ?? [])
             AddFontFace(page, face, log);
         if (_layout is not null)
         {
