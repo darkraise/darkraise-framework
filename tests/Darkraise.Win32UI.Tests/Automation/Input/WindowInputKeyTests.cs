@@ -209,6 +209,21 @@ public sealed class WindowInputKeyTests : IDisposable
         Assert.Single(_sink.Posts);
     }
 
+    [Fact]
+    public void SendText_CharacterThatClosesTheWindow_ThrowsDestroyed()
+    {
+        _sink.RoundTripSliceAnswers = _ =>
+        {
+            _sink.Destroyed.UnionWith([Top, Edit]);
+            return RoundTripAnswer.Failed;
+        };
+
+        var error = Assert.Throws<WindowInputException>(() => WindowInput.SendText(_window, "ab"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, error.Reason);
+        Assert.Single(_sink.Posts);
+    }
+
     IEnumerable<int> Chars(nint hwnd) =>
         _sink.Posts.Where(p => p.Hwnd == hwnd && p.Message == NativeConstants.WM_CHAR).Select(p => (int)p.WParam);
 

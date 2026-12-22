@@ -44,11 +44,13 @@ internal class WindowInputSink
     public virtual AutoRect ClientRectOnScreen(nint hwnd) => new WindowHandle(hwnd).ClientRectInScreen;
 
     /// <summary>The focus window of <paramref name="top"/>'s thread, or 0 when it has none.</summary>
-    public virtual nint FocusWindow(nint top)
+    public virtual nint FocusWindow(nint top) => InputStateOf(NativeMethods.GetWindowThreadProcessId(top, out _))?.HwndFocus ?? 0;
+
+    // Null for a thread that has ended or has no input queue; thread 0 reads the foreground thread.
+    static GUITHREADINFO? InputStateOf(uint thread)
     {
         var info = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
-        var thread = NativeMethods.GetWindowThreadProcessId(top, out _);
-        return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.HwndFocus : 0;
+        return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info : null;
     }
 
     /// <summary>The parent of a child window, or the desktop or 0 for a top-level one (never its owner).</summary>
@@ -69,7 +71,8 @@ internal class WindowInputSink
             // The window may be gone by now (the keys can close it), so detach by the remembered thread, not the handle.
             var attached = _attachedThread != 0 ? _attachedThread : ThreadOf(top);
             _attachedThread = 0;
-            return NativeMethods.AttachThreadInput(current, attached, false);
+            // A thread that has ended has no input queue to detach from, and no key state where a modifier could stay down.
+            return NativeMethods.AttachThreadInput(current, attached, false) || (attached != 0 && InputStateOf(attached) is null);
         }
 
         // A thread has no message queue until it calls a USER function, and AttachThreadInput fails without one.
@@ -112,11 +115,8 @@ internal class WindowInputSink
     /// </summary>
     public virtual nint ActiveWindowOf(uint thread)
     {
-        // GetGUIThreadInfo reads the foreground thread for 0, the id of a window that is gone.
-        if (thread == 0)
-            return 0;
-        var info = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
-        return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.HwndActive : 0;
+        // 0 is the thread of a window that is gone.
+        return thread == 0 ? 0 : InputStateOf(thread)?.HwndActive ?? 0;
     }
 
     /// <summary>The foreground window, or 0 when there is none.</summary>

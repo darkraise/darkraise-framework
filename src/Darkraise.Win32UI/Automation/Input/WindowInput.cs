@@ -167,8 +167,9 @@ public static class WindowInput
     /// The key target: the focus window of the window's thread when it lies inside the window, else the window.
     /// </returns>
     /// <exception cref="WindowInputException">
-    /// The window cannot take input, and nothing was posted; or a post was refused or the window stopped answering
-    /// (<see cref="WindowInputFailure.NotResponding"/>) partway, after the characters before.
+    /// The window cannot take input, and nothing was posted; or a post was refused, or the window stopped answering
+    /// (<see cref="WindowInputFailure.NotResponding"/>) or closed (<see cref="WindowInputFailure.Destroyed"/>) partway,
+    /// after the characters before.
     /// </exception>
     public static WindowHandle SendText(WindowHandle window, string text, CancellationToken cancellationToken = default)
     {
@@ -177,7 +178,7 @@ public static class WindowInput
         var sink = WindowInputSink.Current;
         CheckWindow(sink, window.Handle);
         var target = KeyTarget(sink, window.Handle);
-        PostText(sink, target, text, cancellationToken);
+        PostText(sink, window.Handle, target, text, cancellationToken);
         return new WindowHandle(target);
     }
 
@@ -197,14 +198,15 @@ public static class WindowInput
     /// combination. Nothing was posted when the check failed before the first step; a later combination can fail with
     /// <see cref="WindowInputFailure.SameThreadCombination"/> after earlier keys were posted. With
     /// <see cref="WindowInputFailure.KeysNotTaken"/>, the window did not take a combination in time, or its thread's key
-    /// state could not be set; with <see cref="WindowInputFailure.KeyStateNotRestored"/>, it could not be put back. The
-    /// keys before it were posted. When another exception is in flight, a key state not put back sets
+    /// state could not be set; with <see cref="WindowInputFailure.KeyStateNotRestored"/>, it could not be put back; with
+    /// <see cref="WindowInputFailure.Destroyed"/>, the window is gone, which the keys themselves can cause. The keys
+    /// before it were posted. When another exception is in flight, a key state not put back sets
     /// <see cref="KeyStateNotRestoredData"/> in its <see cref="Exception.Data"/> instead.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// <paramref name="cancellationToken"/> was cancelled. A combination stopped while its key is held first waits up to
-    /// <see cref="StopWaitMilliseconds"/> for the window to answer, and sets <see cref="KeysNotTakenData"/> when it does
-    /// not.
+    /// <see cref="StopWaitMilliseconds"/> for the window to take the key, and sets <see cref="KeysNotTakenData"/> when it
+    /// does not, unless the window is gone.
     /// </exception>
     public static WindowHandle SendKeys(WindowHandle window, string expression, CancellationToken cancellationToken = default)
     {
@@ -234,7 +236,7 @@ public static class WindowInput
                         PressKey(sink, target, press.Key, cancellationToken);
                     break;
                 case KeyTextAction text:
-                    PostText(sink, target, text.Text, cancellationToken);
+                    PostText(sink, window.Handle, target, text.Text, cancellationToken);
                     break;
             }
         }
@@ -261,7 +263,7 @@ public static class WindowInput
         return window;
     }
 
-    static void PostText(WindowInputSink sink, nint target, string text, CancellationToken cancellationToken)
+    static void PostText(WindowInputSink sink, nint window, nint target, string text, CancellationToken cancellationToken)
     {
         var speed = AutomationSettings.Keyboard.TextSpeed;
         for (var i = 0; i < text.Length; i++)
@@ -276,7 +278,7 @@ public static class WindowInput
             // An app that hands characters on to another thread as they arrive was seen to reorder a burst of them, so
             // each one is answered, and a moment passes, before the next goes.
             if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds, cancellationToken))
-                throw new WindowInputException(WindowInputFailure.NotResponding, "The window is not responding.");
+                throw IsStillThere(sink, window, target) ? NotResponding() : Destroyed();
             Pause(sink, Math.Max(speed, MinimumCharGapMilliseconds), cancellationToken);
         }
     }
@@ -354,12 +356,17 @@ public static class WindowInput
                 posted = true;
                 sink.Wait(Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds), cancellationToken);
                 if (!AwaitTwoRoundTrips(sink, target, RoundTripBudgetMilliseconds, cancellationToken))
-                    throw KeysNotTaken("The window did not take the keys in time.");
+                    throw IsStillThere(sink, window, target)
+                        ? KeysNotTaken("The window did not take the keys in time.")
+                        : Destroyed();
             }
             catch (OperationCanceledException stopped) when (posted)
             {
                 // Restored at once, the state would let the window read the posted key with its modifiers up.
-                if (!AwaitTwoRoundTrips(sink, target, StopWaitMilliseconds, CancellationToken.None))
+                if (
+                    !AwaitTwoRoundTrips(sink, target, StopWaitMilliseconds, CancellationToken.None)
+                    && IsStillThere(sink, window, target)
+                )
                     stopped.Data[KeysNotTakenData] = true;
                 throw;
             }
@@ -404,6 +411,15 @@ public static class WindowInput
             return false;
         var left = budgetMs - (int)clock.ElapsedMilliseconds;
         return left > 0 && sink.RoundTrip(target, left, cancellationToken);
+    }
+
+    // Windows destroys a window's controls before the window itself, so one that is closing still exists for a moment after
+    // its control is gone. A round trip to it ends once it is destroyed, or is answered when only the control has closed.
+    static bool IsStillThere(WindowInputSink sink, nint window, nint target)
+    {
+        if (target != window && !sink.Exists(target))
+            sink.RoundTrip(window, StopWaitMilliseconds, CancellationToken.None);
+        return sink.Exists(window);
     }
 
     static void CheckOtherThreadForeground(WindowInputSink sink, nint window)
@@ -466,6 +482,10 @@ public static class WindowInput
 
     static WindowInputException KeysNotTaken(string message) => new(WindowInputFailure.KeysNotTaken, message);
 
+    static WindowInputException NotResponding() => new(WindowInputFailure.NotResponding, "The window is not responding.");
+
+    static WindowInputException Destroyed() => new(WindowInputFailure.Destroyed, "The window no longer exists.");
+
     const int RoundTripBudgetMilliseconds = 2000;
 
     // The most notches one wheel message carries: 273 × 120 is the largest multiple of 120 a short holds.
@@ -478,8 +498,8 @@ public static class WindowInput
     public const int RoundTripSliceMilliseconds = 50;
 
     /// <summary>
-    /// How long a combination stopped while its key is held still waits for the window to answer before it puts the key
-    /// state back.
+    /// How long a combination stopped while its key is held still waits for the window to take the key before it puts the
+    /// key state back. When the control that had the key is gone by then, its window gets as long again to close.
     /// </summary>
     public const int StopWaitMilliseconds = 500;
 
@@ -491,7 +511,7 @@ public static class WindowInput
 
     /// <summary>
     /// The key of <see cref="Exception.Data"/> set to <c>true</c> on the <see cref="OperationCanceledException"/> of a
-    /// combination stopped while its key was held when the window did not answer within
+    /// combination stopped while its key was held when the window still exists but did not take the key within
     /// <see cref="StopWaitMilliseconds"/>.
     /// </summary>
     public const string KeysNotTakenData = "Darkraise.KeysNotTaken";
@@ -518,11 +538,11 @@ public static class WindowInput
     static void CheckWindow(WindowInputSink sink, nint window)
     {
         if (window == 0 || !sink.Exists(window))
-            throw new WindowInputException(WindowInputFailure.Destroyed, "The window no longer exists.");
+            throw Destroyed();
         if (sink.IsMinimized(window))
             throw new WindowInputException(WindowInputFailure.Minimized, "The window is minimized.");
         if (sink.IsHung(window))
-            throw new WindowInputException(WindowInputFailure.NotResponding, "The window is not responding.");
+            throw NotResponding();
         if (sink.IsScaled(window))
             throw new WindowInputException(WindowInputFailure.Scaled, "The window is scaled by Windows on its monitor.");
     }
@@ -576,7 +596,7 @@ public static class WindowInput
             case NativeMethods.ERROR_ACCESS_DENIED:
                 throw new WindowInputException(WindowInputFailure.AccessDenied, ElevatedMessage);
             case NativeMethods.ERROR_INVALID_WINDOW_HANDLE:
-                throw new WindowInputException(WindowInputFailure.Destroyed, "The window no longer exists.");
+                throw Destroyed();
             case NativeMethods.ERROR_NOT_ENOUGH_QUOTA:
                 throw new WindowInputException(
                     WindowInputFailure.NotResponding,

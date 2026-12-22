@@ -83,6 +83,12 @@ internal sealed class PumpedTestWindow : IDisposable
     public nint ChildHandle { get; private set; }
 
     /// <summary>
+    /// Runs on the window's thread for each posted message it reads, before the message is dispatched. False ends the
+    /// thread, and the window with it.
+    /// </summary>
+    public Func<uint, bool>? OnMessage { get; set; }
+
+    /// <summary>
     /// Stops the window's thread from handling any message, as a program that hangs does, until <see cref="Wake"/>; after
     /// 15 s it wakes by itself, so a call that waits on the window fails its test instead of holding the run.
     /// </summary>
@@ -148,7 +154,7 @@ internal sealed class PumpedTestWindow : IDisposable
             return;
 
         var pause = 0;
-        while (Next(out var msg, pause))
+        while (Next(out var msg, pause) && OnMessage?.Invoke(msg.message) != false)
         {
             if (msg.message == WM_APP_SLOW)
             {

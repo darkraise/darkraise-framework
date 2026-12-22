@@ -1248,6 +1248,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WindowInput.SendKeys`: a combination stopped while its key is held waits, for up to
   `WindowInput.StopWaitMilliseconds`, until the window has taken the key, not only until it answers once. A busy window
   could still read the key without its modifier.
+- `WindowInput.SendKeys` and `SendText`: keys or text that close their window throw `WindowInputFailure.Destroyed`
+  instead of `KeysNotTaken` or `NotResponding`, and a window whose thread has ended no longer counts as one whose
+  modifier keys could not be put back.
 - `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
   document instead of one tagged with a profile no document may have.
 - `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,
