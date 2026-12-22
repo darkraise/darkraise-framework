@@ -1097,6 +1097,39 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## libtiff
+
+The CCITT fax decoding tables in `Darkraise` (`IO/Compression/CcittFaxTables.cs`) are ported from
+[libtiff](https://gitlab.com/libtiff/libtiff) 4.7.1, taken from its release archive
+`https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz`
+(SHA-256 `f698d94f3103da8ca7438d84e0344e453fe0ba3b7486e04c5bf7a9a3fabe9b69`): its `tools/mkg3states.c`, whose fax
+decoder support is derived, with permission, from the code in Frank Cringle's viewfax program, Copyright (C) 1990,
+1995 Frank D. Cringle. The TIFF conformance corpus in `tests/assets/verification/conformance/tiff/cases/` holds files
+of that archive's `test/images`, unchanged and under the same licence, and the `depth/` pictures of libtiff's
+`pics-3.8.0.tar.gz`, which are in the public domain; the corpus' `source.json` pins both archives.
+
+Copyright © 1988-1997 Sam Leffler
+Copyright © 1991-1997 Silicon Graphics, Inc.
+
+Permission to use, copy, modify, distribute, and sell this software and
+its documentation for any purpose is hereby granted without fee, provided
+that (i) the above copyright notices and this permission notice appear in
+all copies of the software and related documentation, and (ii) the names of
+Sam Leffler and Silicon Graphics may not be used in any advertising or
+publicity relating to the software without the specific, prior written
+permission of Sam Leffler and Silicon Graphics.
+
+THE SOFTWARE IS PROVIDED "AS-IS" AND WITHOUT WARRANTY OF ANY KIND,
+EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY
+WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+
+IN NO EVENT SHALL SAM LEFFLER OR SILICON GRAPHICS BE LIABLE FOR
+ANY SPECIAL, INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY KIND,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF
+LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
+OF THIS SOFTWARE.
+
 ## Unicode and shaping conformance corpora
 
 The corpora `tests/assets/verification/conformance/unicode`, `shaping` and `shaping-nightly` (written by
