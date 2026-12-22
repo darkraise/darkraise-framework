@@ -126,7 +126,7 @@ public class OcrFinderCancellationTests
     {
         public int Calls { get; private set; }
 
-        public OcrWord[] Recognize(byte[] pngImageData, double scale)
+        public OcrWord[] Recognize(ImageData image, double scale, CancellationToken cancellationToken)
         {
             Calls++;
             onRecognize?.Invoke();
