@@ -149,6 +149,7 @@ public sealed partial class WebPage
     // whether it did: never again once a layout took too long.
     private bool LayOut(Load page)
     {
+        SettleRadios();
         if (_layoutStopped is not null || !_layoutDirty && !page.Styles.IsDirty)
             return false;
         // Scripts ask for it from inside their own calls.
@@ -309,14 +310,27 @@ public sealed partial class WebPage
         public void Run(PageScript script)
         {
             string? text = script.File is null ? script.Element.InnerText : script.Text;
-            if (text is null || !IsShown || Engine.StoppedBy is not null)
+            if (text is not null)
+                Run(text, WebPage.OriginOf(_load, script), script.Element);
+        }
+
+        public void RunLink(string code, HtmlElement? link) =>
+            Run(
+                code,
+                link is null ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true) : (ScriptOrigin)OriginOf(link),
+                null
+            );
+
+        private void Run(string text, ScriptOrigin origin, HtmlElement? element)
+        {
+            if (!IsShown || Engine.StoppedBy is not null)
                 return;
             HtmlElement? outer = Dom.CurrentScript;
-            Dom.CurrentScript = script.Element;
+            Dom.CurrentScript = element;
             ScriptResult result;
             try
             {
-                result = Engine.EvaluateScript(text, WebPage.OriginOf(_load, script));
+                result = Engine.EvaluateScript(text, origin);
             }
             finally
             {
@@ -415,14 +429,29 @@ public sealed partial class WebPage
 
         public double DevicePixelRatio => _page._zoom * _page._deviceScale;
 
-        public (float X, float Y) Scroll => (_page._scrollX, _page._scrollY);
+        public (float X, float Y) Scroll
+        {
+            get
+            {
+                if (_page._scrollTarget is not null)
+                    Layout();
+                return (_page._scrollX, _page._scrollY);
+            }
+        }
 
         // More than a message box shows.
         private const int MaxAlert = 4096;
 
         public bool IsShown => ReferenceEquals(_page._current, _load);
 
-        public StyleEngine Styles => _load.Styles;
+        public StyleEngine Styles
+        {
+            get
+            {
+                SettleRadios();
+                return _load.Styles;
+            }
+        }
 
         public ComputedStyle? StyleOf(HtmlElement element, string? pseudo)
         {
@@ -440,12 +469,13 @@ public sealed partial class WebPage
 
         public StorageArea Storage => _page.StorageOf(_load);
 
-        // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after.
+        // A layout is one long step, and so is moving every box of one: the script's deadline is checked right after. What the
+        // user's last input scrolls to is there before a script reads or moves it.
         public DocumentLayout? Layout()
         {
             if (!IsShown)
                 return null;
-            if (_page.LayOut(_load))
+            if (_page.LayOut(_load) | _page.ApplyPendingScroll())
                 Engine.Realm.Interpreter.RequestCheck();
             return _page._layout;
         }
@@ -547,6 +577,7 @@ public sealed partial class WebPage
         // script's deadline is checked right after.
         public FormFieldState? FieldOf(HtmlElement element)
         {
+            SettleRadios();
             FormFieldState? field = IsShown ? _page.FieldOf(element) : null;
             if (field is { IsStale: true })
                 Engine.Realm.Interpreter.RequestCheck();
@@ -559,6 +590,25 @@ public sealed partial class WebPage
         {
             _changedByScript = true;
             _page.SetCheckedByScript(field, value);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        // It reads the whole tree of a radio button that came.
+        private void SettleRadios()
+        {
+            if (IsShown && _page.SettleRadios())
+                Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void RadioCame(HtmlElement element)
+        {
+            if (IsShown)
+                _page.RadioCame(element);
+        }
+
+        public void DetailsOpened(HtmlElement details)
+        {
+            WebPage.DetailsOpened(details);
             Engine.Realm.Interpreter.RequestCheck();
         }
 

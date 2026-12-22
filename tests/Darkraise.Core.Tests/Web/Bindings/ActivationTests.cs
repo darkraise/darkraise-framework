@@ -1,3 +1,4 @@
+using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
 
 namespace Darkraise.Tests.Web.Bindings;
@@ -219,5 +220,78 @@ public sealed class ActivationTests
         var engine = page.View.Dom!.Engine;
         Assert.Equal("done", engine.Evaluate("alert(1); alert(2); 'done'").Value.ToString());
         Assert.Equal(["1"], page.Host.Alerts);
+    }
+
+    // A scroll the script asks for afterwards goes from there, and stays.
+    [Theory]
+    [InlineData("low.focus({ preventScroll: true })", "0")]
+    [InlineData("low.focus()", "2420")]
+    [InlineData("(low.focus(), scrollTo(0, 0))", "0")]
+    [InlineData("(location.hash = 'end', scrollBy(0, -1000))", "2020")]
+    [InlineData("location.hash = 'end'", "3020")]
+    public void What_a_script_goes_to_is_in_view_when_its_call_returns(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            "<!doctype html><style>body { margin: 0 } button { display: block; height: 20px; border: 0 }</style><div style='height:3000px'></div><button id=low>b</button><p id=end style='margin:0;height:3000px'>end</p>"
+                + "<script>const low = document.getElementById('low');</script>"
+        );
+        page.Eval($"({source}, 0)");
+        Assert.Equal(expected, page.Eval("Math.round(scrollY)"));
+        page.View.Update();
+        Assert.Equal(expected, page.Eval("Math.round(scrollY)"));
+    }
+
+    [Theory]
+    [InlineData("<a id=j href=\" JavaScript:log('ran%20' + 1)\">j</a>", "ran 1")]
+    [InlineData("<a id=j href='java\nscript:log(2)' onclick='log(1)'>j</a>", "1 2")]
+    [InlineData("<a id=j href='javascript:void(0)' onclick='log(1)'>j</a>", "1")]
+    [InlineData("<a id=j href='javascript:log(1)' onclick='return false'>j</a>", "")]
+    [InlineData("<a id=j href='javascript:Promise.resolve().then(() => log(3))'>j</a>", "3")]
+    public void A_javascript_link_runs_its_code_in_the_page(string link, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(link, "const said = []; const log = x => said.push(x);");
+        var left = new List<string>();
+        page.View.NavigationRequested += (_, e) => left.Add(e.Href);
+        WebInteraction.Click(page.View, "#j");
+        Assert.Equal(expected, page.Eval("said.join(' ')"));
+        WebInteraction.Click(page.View, WebInteraction.Centre(page.View, "#j"), button: WebPointerButton.Middle);
+        Assert.Equal(expected, page.Eval("said.join(' ')"));
+        Assert.Empty(left);
+        Assert.Empty(page.ScriptIssues);
+    }
+
+    // The code is a task after the script that asked for it, and needs no click of the user.
+    [Theory]
+    [InlineData("j.click()")]
+    [InlineData("location.href = 'javascript:log(2)'")]
+    public void A_script_s_javascript_address_runs_after_it(string source)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<a id=j href='javascript:log(2)'>j</a>",
+            "const j = document.getElementById('j'); const said = []; const log = x => said.push(x);"
+        );
+        page.Eval($"({source}, log(1))");
+        page.Host.RunUntilIdle();
+        Assert.Equal("1 2", page.Eval("said.join(' ')"));
+        Assert.Empty(page.ScriptIssues);
+    }
+
+    [Theory]
+    [InlineData(true, "ReferenceError: nothing is not defined")]
+    [InlineData(false, "Scripts do not run (the host turned them off).")]
+    public void A_javascript_link_needs_no_script_element_and_is_reported_where_it_stands(bool runs, string message)
+    {
+        (WebPage page, _) = WebInteraction.Open(
+            "\n<a id=j href='javascript:nothing()'>j</a>",
+            new WebPageOptions { TextMeasurer = WebInteraction.Options().TextMeasurer, RunsScripts = runs }
+        );
+        using (page)
+        {
+            page.NavigationRequested += (_, _) => Assert.Fail("The link leaves the page.");
+            WebInteraction.Click(page, "#j");
+            PageReportItem item = Assert.Single(page.Report.Items);
+            Assert.Equal(message, item.Message);
+            Assert.Equal("2:1", item.Location);
+        }
     }
 }

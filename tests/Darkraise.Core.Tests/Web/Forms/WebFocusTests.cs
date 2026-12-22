@@ -334,4 +334,67 @@ public sealed class WebFocusTests
             Assert.Empty(editor.Calls);
         }
     }
+
+    // A change listener that renders its rows anew takes the edited field away, and the focus still goes where it was going.
+    [Fact]
+    public void A_change_that_renders_the_edited_field_anew_keeps_the_focus_moving()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<div id=l><input id=a></div><input id=add><script>const l = document.getElementById('l');"
+                + "l.onchange = () => { l.innerHTML = '<input id=a>'; };</script>"
+        );
+        using (page)
+        {
+            Click(page, "#a");
+            page.DispatchTextInput("x");
+            Click(page, "#add");
+            Assert.Equal("add", page.FocusedElement!.Id);
+            page.DispatchTextInput("new");
+            Assert.Equal("new", page.FocusedField!.Value);
+        }
+    }
+
+    [Fact]
+    public void Focus_scrolls_the_scroll_containers_around_the_element()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<div id=c style='height: 100px; overflow: auto'><button id=k1>1</button><div style='height: 900px'></div>"
+                + "<button id=k2 style='height: 20px'>2</button></div>"
+        );
+        using (page)
+        {
+            Key(page, "Tab");
+            Key(page, "Tab");
+            page.Update();
+            Assert.Equal("k2", page.FocusedElement!.Id);
+            Assert.InRange(Box(page, "#k2").Y, 0, 80);
+            Assert.Equal(0, page.Frame!.ScrollY);
+        }
+    }
+
+    // Chrome leaves the focus alone when the page starts at a fragment or a script gave the focus away.
+    [Theory]
+    [InlineData("", "", "second")]
+    [InlineData("", "p", null)]
+    [InlineData("<script>document.getElementById('b').focus()</script>", "", "b")]
+    public void Autofocus_takes_the_focus_once_the_page_is_laid_out(string script, string fragment, string? expected)
+    {
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(Options(), host);
+        page.LoadHtml(
+            Base + "<input autofocus disabled><input id=second autofocus><button id=b>b</button><p id=p>text</p>" + script,
+            AppContext.BaseDirectory
+        );
+        host.RunUntilIdle();
+        if (fragment.Length > 0)
+            page.ScrollToFragment(fragment);
+        page.Update();
+        Assert.Equal(expected, page.FocusedElement?.Id);
+        Key(page, "Escape");
+        Click(page, "#p");
+        page.Update();
+        Assert.Null(page.FocusedElement);
+    }
 }

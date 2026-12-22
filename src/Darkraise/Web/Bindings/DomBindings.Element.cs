@@ -64,6 +64,7 @@ internal sealed partial class DomBindings
             }
         );
         ReflectBoolean(p, "hidden");
+        ReflectBoolean(p, "inert");
         Reflect(p, "title");
         Reflect(p, "lang");
         Reflect(p, "dir");
@@ -662,14 +663,20 @@ internal sealed partial class DomBindings
             return (layout.ScrollWidth, layout.ScrollHeight);
         if (BlockBox(element) is not { } box)
             return default;
-        // A text area's text is measured whole, any other box's content walked: one long step, checked right after.
-        if (element.LocalName == "textarea" && Page.FieldOf(element) is { } field)
-        {
-            Heap.Allocate(16L * field.Value.Length);
-            Heap.Step(field.Value.Length / 16);
-        }
+        // The box's content is walked, or measured: one long step, checked right after.
+        ChargeText(layout, box);
         Realm.Interpreter.RequestCheck();
         return layout.ScrollSizeOf(box);
+    }
+
+    // A text area's text is measured whole before its scroll size is known, once for each text.
+    private void ChargeText(DocumentLayout layout, LayoutBox box)
+    {
+        if (box.Replaced != ReplacedKind.TextArea || layout.IsMeasured(box) || Page.FieldOf(box.Element!) is not { } field)
+            return;
+        Heap.Allocate(16L * field.Value.Length);
+        Heap.Step(field.Value.Length / 16);
+        Realm.Interpreter.RequestCheck();
     }
 
     // The nearest positioned ancestor, or a table or cell above a static element, or the body; none for a fixed element,
@@ -768,7 +775,13 @@ internal sealed partial class DomBindings
             return default;
         if (IsViewport(element))
             return Page.Scroll;
-        return layout.ScrollerOf(element) is { } box ? (box.ScrollX, box.ScrollY) : default;
+        if (layout.ScrollerOf(element) is not { } box)
+            return default;
+        if (box.Replaced != ReplacedKind.TextArea)
+            return (box.ScrollX, box.ScrollY);
+        // Its text may be shorter than when it was scrolled.
+        ChargeText(layout, box);
+        return (0, Math.Min(box.ScrollY, Math.Max(0, layout.ScrollSizeOf(box).Height - box.ClientHeight)));
     }
 
     private void ScrollOffset(

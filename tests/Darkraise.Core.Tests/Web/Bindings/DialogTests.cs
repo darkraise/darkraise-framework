@@ -187,4 +187,51 @@ public sealed class DialogTests
             page.Eval("(dlg.close(), dlg.show(), dlg.matches(':modal') + ' ' + getComputedStyle(dlg).position)")
         );
     }
+
+    [Fact]
+    public void Escape_leaves_no_return_value_of_an_earlier_close()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Eval("[dlg.showModal(), dlg.close('first'), dlg.showModal()]");
+        Press(page, "Escape");
+        Assert.Equal("false|", page.Eval("dlg.open + '|' + dlg.returnValue"));
+    }
+
+    // An inert part of the page is passed through by the pointer and over by the focus; a modal dialog in it is not part of it.
+    [Fact]
+    public void An_inert_part_is_out_of_reach()
+    {
+        using Scripted.Page page = Scripted.Open(
+            """
+            <style>body { margin: 0 } #under, #over { position: absolute; left: 0; top: 0; width: 100px; height: 40px }</style>
+            <button id=under>under</button><div id=over inert>over</div>
+            <div id=part style="margin-top: 80px"><button id=in>in</button><dialog id=dlg><button id=ok>ok</button></dialog></div>
+            """,
+            """
+            for (const e of document.querySelectorAll('[id]')) window[e.id] = e;
+            const said = []; onclick = e => said.push(e.target.id || e.target.localName);
+            part.inert = true;
+            """
+        );
+        page.View.Update();
+        Assert.Equal("true true", page.Eval("[part.inert, part.hasAttribute('inert')].join(' ')"));
+        WebInteraction.Click(page.View, (20, 20));
+        WebInteraction.Click(page.View, "#in");
+        Assert.Equal("under body", page.Eval("said.join(' ')"));
+        Assert.Equal(
+            "body",
+            page.Eval("(document.activeElement.blur(), document.getElementById('in').focus(), document.activeElement.localName)")
+        );
+        Press(page, "Tab");
+        Assert.Equal("under", page.Eval("document.activeElement.id"));
+        Assert.False(page.View.DispatchKey(new WebKeyEvent("Tab")));
+
+        page.Eval("dlg.showModal()");
+        Assert.Equal("ok", page.Eval("document.activeElement.id"));
+        page.View.Update();
+        WebInteraction.Click(page.View, "#ok");
+        Assert.Equal("under body ok", page.Eval("said.join(' ')"));
+        page.Eval("(dlg.close(), part.inert = false, document.getElementById('in').focus())");
+        Assert.Equal("in", page.Eval("document.activeElement.id"));
+    }
 }

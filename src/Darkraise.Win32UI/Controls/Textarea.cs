@@ -197,6 +197,9 @@ public class Textarea : TextBox, IScrollable
 
     internal float LineHeightOverrideForTest { get; set; }
 
+    // Stands in for the first line a native EDIT shows, which a headless field has none to tell.
+    internal int? FirstLineForTest { get; set; }
+
     // A never-shown EDIT keeps its native caret at 0,0 whatever the selection, so a headless test supplies the point.
     internal POINT? CaretPointForTest { get; set; }
 
@@ -513,17 +516,6 @@ public class Textarea : TextBox, IScrollable
     // its edges are whole pixels.
     internal static int RowsIn(float height, float rowHeight) => Math.Max(1, (int)(height / rowHeight + 0.15f));
 
-    // By lines, not with EM_SCROLLCARET, which does nothing in a hidden window.
-    internal override void ScrollToCaret()
-    {
-        if (NativeEditHandle == IntPtr.Zero)
-            return;
-        // The line of the caret, or of the selection's start.
-        int line = LineOf(NativeEditHandle, -1);
-        int first = FirstVisibleLine(NativeEditHandle);
-        ScrollToLine(Math.Clamp(first, line - RowsThatFit + 1, line));
-    }
-
     /// <summary>The rows of a height, the first one's top at <paramref name="origin"/>, that show between two edges.</summary>
     internal static (int Start, int End) VisibleRows(int count, float rowHeight, float origin, float top, float bottom)
     {
@@ -788,8 +780,15 @@ public class Textarea : TextBox, IScrollable
         ScrollToLine((int)Math.Round(offset / LineHeight));
     }
 
-    private void ScrollToLine(int line)
+    // The first line that shows, as the native EDIT counts them; 0 before it is made.
+    internal int FirstLine => FirstLineForTest ?? (NativeEditHandle == IntPtr.Zero ? 0 : FirstVisibleLine(NativeEditHandle));
+
+    internal void ScrollToLine(int line)
     {
+        if (FirstLineForTest is not null)
+            FirstLineForTest = line;
+        if (NativeEditHandle == IntPtr.Zero)
+            return;
         int delta = line - FirstVisibleLine(NativeEditHandle);
         if (delta != 0)
             NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_LINESCROLL, IntPtr.Zero, (IntPtr)delta);

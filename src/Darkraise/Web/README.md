@@ -113,15 +113,23 @@ layout is hovered with that frame.
   rendered white space and a line break between blocks. The display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
-  viewport's top and sets `:target`; any other link raises `NavigationRequested` with the resolved location and
+  top of each scroll container around it and of the viewport, and sets `:target`; a `javascript:` link runs its code in the
+  page after the click's listeners and never reaches the host; any other link raises `NavigationRequested` with the resolved location and
   whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click). Submitting a form is reported, not done,
   unless a script takes its `submit` event; `method=dialog` closes the dialog around the form.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
   `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
-  field's value, placeholder (`::placeholder`) or chosen option. Tab and Shift+Tab follow the sequential focus order
-  (positive `tabindex` first, one stop per radio group); `DispatchKey` returns false when the focus leaves the page.
+  field's value, placeholder (`::placeholder`) or chosen option. What the user enters is cut at `maxlength`, and a number
+  field takes the characters of numbers only and steps on the up and down arrows; a script's value is held to neither. A
+  text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move. Radio buttons are one
+  group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.
+- **Focus.** Tab and Shift+Tab follow the sequential focus order (positive `tabindex` first, one stop per radio group);
+  `DispatchKey` returns false when the focus leaves the page. An element that takes the focus is scrolled into view in every
+  scroll container around it. The first `autofocus` element has the focus once the page is laid out, unless the page starts
+  at a fragment or a script gave the focus away. An `inert` part of the page is passed through by the pointer and over by
+  the focus. Of the `details` of one `name`, opening one closes the others.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
   the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
@@ -129,7 +137,8 @@ layout is hovered with that frame.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
   field once it is painted and on top (`OpenEditor` with its content box, font and colours), and to remove it when the
   field loses focus, scrolls away or is covered; it opens again on the next click or focus. `OpenEditor` comes again for
-  the same field when a layout moved it or a script changed its value or selection. The editor gives each key to
+  the same field when a layout moved it or a script changed its value, selection or scroll offset (`ScrollY`); the editor
+  tells the page how far it scrolled a text area's text itself (`SetFieldScroll`). It gives each key to
   `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves the rest to it. It
   reports an edit with its caret (`SetFieldValue`). `OpenOptions` asks the host to show a select's options, on a click,
   Enter, Space or Alt with an arrow that no script refused.

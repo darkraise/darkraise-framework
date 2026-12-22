@@ -228,7 +228,7 @@ public sealed partial class WebPage
     {
         if (_pointer is not { } at || _buttons != 0)
             return false;
-        HtmlElement? hit = Reached(frame.HitTest(at.X, at.Y));
+        HtmlElement? hit = frame.HitTest(at.X, at.Y, IsOutOfReach);
         if (ReferenceEquals(hit, _over))
             return false;
         _cursor = CursorAt(hit, at.X, at.Y);
@@ -367,16 +367,22 @@ public sealed partial class WebPage
         {
             string href = e.GetAttributeValue("href") ?? "";
             if (source.ByScript)
-                NavigateFromScript(page, href);
+                NavigateFromScript(page, href, e);
             else
-                Navigate(href, source.NewWindow);
+                Navigate(href, source.NewWindow, e);
         }
         else if (IsSummary(e))
         {
-            if (e.ParentElement!.HasAttribute("open"))
-                e.ParentElement.RemoveAttribute("open");
+            HtmlElement details = e.ParentElement!;
+            if (details.HasAttribute("open"))
+                details.RemoveAttribute("open");
             else
-                e.ParentElement.SetAttribute("open", "");
+            {
+                details.SetAttribute("open", "");
+                // The page hears of attributes through its scripts' document only.
+                if (page.Scripting is null)
+                    DetailsOpened(details);
+            }
         }
         else if (e.LocalName == "label")
             ActivateLabel(page, e, source);
@@ -470,6 +476,8 @@ public sealed partial class WebPage
             if (FieldOf(control) is { } field)
             {
                 field.Reset();
+                if (field.IsChecked)
+                    RadioCame(control);
                 page.Styles.CheckedStateChanged(control);
                 FieldSetByScript(field);
             }

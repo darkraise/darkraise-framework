@@ -206,31 +206,42 @@ internal sealed class DocumentLayout
 
     private readonly Dictionary<LayoutBox, (float Width, float Height)> _scrollSizes = new(ReferenceEqualityComparer.Instance);
 
-    // The lines each text area's text wraps to, counted once for a text, which is not kept alive: it is a script's, whose
-    // memory is measured where the field holds it.
-    private readonly Dictionary<LayoutBox, (WeakReference<string> Text, int Lines)> _areaLines = new(
-        ReferenceEqualityComparer.Instance
-    );
+    private readonly Dictionary<LayoutBox, FieldLines> _areaLines = new(ReferenceEqualityComparer.Instance);
+
+    // The lines of the text a text area shows, found once for a text.
+    internal FieldLines LinesOf(LayoutBox area, string text)
+    {
+        if (!_areaLines.TryGetValue(area, out FieldLines? lines) || !lines.IsOf(text))
+            _areaLines[area] = lines = new FieldLines(Context!, Context!.FontOf(area.Style), text, area.ContentWidth);
+        return lines;
+    }
+
+    // A text area's own text, which its placeholder is not.
+    private string AreaText(LayoutBox area) =>
+        area.Element is { } element && Context?.Fields?.Invoke(element) is { IsPlaceholder: false, Text: { } text } ? text : "";
+
+    // Whether the lines of a text area's text are known, all of them.
+    internal bool IsMeasured(LayoutBox area) =>
+        _areaLines.TryGetValue(area, out FieldLines? lines) && lines.IsComplete && lines.IsOf(AreaText(area));
+
+    // Where the line that holds a place in a text area's text stands in what it scrolls over, the padding at either end with
+    // the first and the last line.
+    internal (float Top, float Bottom) LineAt(LayoutBox area, int place)
+    {
+        FieldLines lines = LinesOf(area, AreaText(area));
+        int line = lines.LineOf(place);
+        float top = area.Padding.Top + line * lines.LineHeight;
+        return (line == 0 ? 0 : top, top + lines.LineHeight + (line == lines.Count - 1 ? area.Padding.Bottom : 0));
+    }
 
     // What scrollWidth and scrollHeight read: a scroll container's scrollable area, any other box's content where it
     // passes its padding box, a text area's lines.
     internal (float Width, float Height) ScrollSizeOf(LayoutBox box)
     {
-        if (box.Replaced == ReplacedKind.TextArea && box.Element is { } area && Context is { } context)
+        if (box.Replaced == ReplacedKind.TextArea)
         {
-            FontInfo font = context.FontOf(box.Style);
-            string text = context.Fields?.Invoke(area) is { IsPlaceholder: false } field ? field.Text ?? "" : "";
-            if (
-                !_areaLines.TryGetValue(box, out (WeakReference<string> Text, int Lines) known)
-                || !known.Text.TryGetTarget(out string? measured)
-                || !ReferenceEquals(measured, text)
-            )
-                _areaLines[box] = known = (
-                    new WeakReference<string>(text),
-                    Math.Max(1, DisplayListBuilder.FieldLines(context, font, text, box.ContentWidth).Count())
-                );
-            int lines = known.Lines;
-            return (box.ClientWidth, Math.Max(box.ClientHeight, lines * font.LineHeight + box.Padding.Vertical));
+            FieldLines lines = LinesOf(box, AreaText(box));
+            return (box.ClientWidth, Math.Max(box.ClientHeight, lines.Count * lines.LineHeight + box.Padding.Vertical));
         }
         if (box.IsScrollContainer)
             return (box.ScrollWidth, box.ScrollHeight);
@@ -239,15 +250,15 @@ internal sealed class DocumentLayout
         return size;
     }
 
-    // The element's box when it is a scroll container, with its scroll offset and scrollable size; null otherwise.
+    // The element's box, with its scroll offset, when it is a scroll container or a text area; null otherwise.
     internal LayoutBox? ScrollerOf(HtmlElement element) => _scrollers.GetValueOrDefault(element);
 
     // The number of distinct lines the element's own text nodes have fragments on; 0 without such text.
     internal int LineCount(HtmlElement element) => _lineTops.TryGetValue(element, out HashSet<int>? tops) ? tops.Count : 0;
 
     /// <summary>
-    /// Scrolls the page (element null or the root element) or a scroll container to an offset, clamped to its
-    /// scrollable area, as <c>scrollTo</c> does. False, with nothing changed, when the element is not a scroll container.
+    /// Scrolls the page (element null or the root element), a scroll container or a text area to an offset, clamped to its
+    /// scrollable area, as <c>scrollTo</c> does. False, with nothing changed, when the element is none of them.
     /// </summary>
     internal bool ScrollTo(HtmlElement? element, float x, float y)
     {
@@ -260,8 +271,12 @@ internal sealed class DocumentLayout
         }
         else if (_scrollers.TryGetValue(element, out LayoutBox? box))
         {
-            box.ScrollX = Clamp(x, box.ScrollWidth - box.ClientWidth);
-            box.ScrollY = Clamp(y, box.ScrollHeight - box.ClientHeight);
+            (float width, float height) = ScrollSizeOf(box);
+            box.ScrollX = Clamp(x, width - box.ClientWidth);
+            box.ScrollY = Clamp(y, height - box.ClientHeight);
+            // No box stands in a text area's text.
+            if (box.Replaced == ReplacedKind.TextArea)
+                return true;
         }
         else
             return false;
@@ -323,7 +338,7 @@ internal sealed class DocumentLayout
         (box.PaintX, box.PaintY) = (rect.X, rect.Y);
         if (box.Marker is { } marker)
             Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
-        if (box.Element is { } element && box.IsScrollContainer)
+        if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))
             _scrollers[element] = box;
         Scrollport inner = port;
         LayoutRect content = ChildLimit(box, rect, cb);

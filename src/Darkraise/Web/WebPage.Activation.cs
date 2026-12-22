@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Darkraise.Css.Values;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
@@ -12,6 +13,8 @@ public sealed partial class WebPage
 {
     // How long a click or a key press lets scripts navigate and write the clipboard.
     private static readonly TimeSpan ActivationLifetime = TimeSpan.FromSeconds(5);
+
+    private static readonly CssProperty ScrollMarginTop = CssProperties.Find("scroll-margin-top")!;
 
     private readonly Dictionary<string, StorageArea> _storage = new(StringComparer.Ordinal);
     private TimeSpan? _activatedAt;
@@ -70,11 +73,12 @@ public sealed partial class WebPage
     }
 
     // Leaving the page at a script's request needs activation, and uses it up; moving to a fragment of it does not.
-    private void NavigateFromScript(Load page, string href)
+    private void NavigateFromScript(Load page, string href, HtmlElement? link = null)
     {
-        if (!LeavesPage(page, href))
+        if (WebReference.ScriptOf(href) is not null || !LeavesPage(page, href))
         {
-            Navigate(href, newWindow: false);
+            Navigate(href, newWindow: false, link);
+            ScrollNow(page);
             return;
         }
         if (!HasActivation)
@@ -102,6 +106,15 @@ public sealed partial class WebPage
         Navigate(leaving.Href, newWindow: false);
     }
 
+    // What a script scrolled to is there when its call returns, so that a scroll it asks for next goes from there.
+    private void ScrollNow(Load page)
+    {
+        if (!IsLive(page) || _scrollTarget is null)
+            return;
+        LayOut(page);
+        ApplyPendingScroll();
+    }
+
     private static bool LeavesPage(Load page, string href)
     {
         string trimmed = href.Trim();
@@ -126,11 +139,26 @@ public sealed partial class WebPage
             return;
         bool moved = element != _focused;
         Focus(element, visible: !_usedPointer, byKey: false);
-        if (moved && scroll)
-        {
-            _scrollTarget = element;
-            _scrollTargetIsFragment = false;
-        }
+        if (!moved || !scroll || !IsLive(page) || _focused != element)
+            return;
+        // The caret is where the value put it, but for the markup's text, whose caret browsers have at the start.
+        if (FieldOf(element) is { IsText: true, IsDirty: true } field)
+            RevealCaret(field);
+        _scrollTarget = element;
+        _scrollTargetIsFragment = false;
+        ScrollNow(page);
+    }
+
+    // Once the page is laid out, unless something has the focus or a fragment names where the page starts (HTML §6.6.7).
+    private void Autofocus(Load page)
+    {
+        if (_focused is not null || page.Styles.Context.Target is not null)
+            return;
+        HtmlElement? element = page
+            .Document.DescendantElements()
+            .FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e));
+        if (element is not null)
+            FocusFromScript(page, element, scroll: true);
     }
 
     // A script changed an attribute, or (attribute null) the children or the text of an element: what layout and the
@@ -139,6 +167,8 @@ public sealed partial class WebPage
     {
         if (attribute is null || !IsInert(attribute))
             _layoutDirty = true;
+        if (attribute is "checked" or "name" or "type" or "form")
+            RadioCame(element);
         if (attribute == "src" && element.LocalName is "img" or "input")
             page.Images.Ask(element, again: true);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOf(element) : element;
@@ -236,9 +266,14 @@ public sealed partial class WebPage
         field.IsCheckedDirty = true;
     }
 
-    // Scrolls the containers of an element, the innermost first, and then the page, until it stands where asked.
+    // Scrolls the containers of an element, the innermost first, and then the page, until it stands where asked, its
+    // scroll-margin-top over it.
     private void ScrollIntoView(DocumentLayout layout, HtmlElement element, string block, string inline)
     {
+        float margin =
+            _current?.Styles.StyleOf(element) is { } style && style.Get(ScrollMarginTop) is CssNumeric numeric
+                ? (float)numeric.Resolve(style.Lengths, 0)
+                : 0;
         for (HtmlElement? e = element.ParentElement; e is not null; e = e.ParentElement)
         {
             if (
@@ -254,7 +289,7 @@ public sealed partial class WebPage
                 layout,
                 e,
                 box.ScrollX + Aligned(inline, target.X - left, target.Right - left, box.ClientWidth),
-                box.ScrollY + Aligned(block, target.Y - top, target.Bottom - top, box.ClientHeight)
+                box.ScrollY + Aligned(block, target.Y - margin - top, target.Bottom - top, box.ClientHeight)
             );
         }
         if (layout.BorderBox(element) is not { } final)
@@ -262,7 +297,7 @@ public sealed partial class WebPage
         ScrollPage(
             layout,
             _scrollX + Aligned(inline, final.X, final.Right, layout.ViewportWidth),
-            _scrollY + Aligned(block, final.Y, final.Bottom, layout.ViewportHeight)
+            _scrollY + Aligned(block, final.Y - margin, final.Bottom, layout.ViewportHeight)
         );
     }
 
@@ -280,10 +315,20 @@ public sealed partial class WebPage
     {
         if (layout.ScrollerOf(element) is not { } box)
             return false;
+        (float X, float Y) before = (box.ScrollX, box.ScrollY);
         layout.ScrollTo(element, x, y);
-        _scrolled[element] = (box.ScrollX, box.ScrollY);
-        _paintDirty = true;
+        (float X, float Y) now = (box.ScrollX, box.ScrollY);
+        _scrolled[element] = now;
+        _paintDirty |= now != before;
         return true;
+    }
+
+    // A text area whose text became shorter is scrolled to its new end.
+    private void SettleAreas(DocumentLayout layout)
+    {
+        foreach (HtmlElement element in _scrolled.Keys.ToList())
+            if (layout.ScrollerOf(element) is { Replaced: ReplacedKind.TextArea, ScrollY: > 0 } box)
+                ScrollElement(layout, element, 0, box.ScrollY);
     }
 
     private void ScrollPage(DocumentLayout layout, float x, float y)

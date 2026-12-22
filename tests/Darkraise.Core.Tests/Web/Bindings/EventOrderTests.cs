@@ -181,6 +181,21 @@ public sealed class EventOrderTests
     }
 
     [Fact]
+    public void Focus_events_name_the_element_at_the_other_end()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<input id=a><input id=b>",
+            """
+            const [a, b] = document.querySelectorAll('input'); const log = [];
+            for (const t of ['blur', 'focusout', 'focus', 'focusin'])
+              addEventListener(t, e => log.push([t, e.target.id, e.relatedTarget && e.relatedTarget.id].join(' ')), true);
+            a.focus(); b.focus();
+            """
+        );
+        Assert.Equal("focus a , focusin a , blur a b, focusout a b, focus b a, focusin b a", page.Eval("log.join(', ')"));
+    }
+
+    [Fact]
     public void Forms_submit_and_reset_as_their_controls_ask()
     {
         using Scripted.Page page = Scripted.Open(

@@ -33,8 +33,20 @@ public sealed partial class WebPage
     private bool IsModalNow(HtmlElement element) =>
         _dialogs.Count > 0 && _dialogs.Exists(dialog => dialog.IsModal && ReferenceEquals(dialog.Element, element));
 
-    // The element a hit test found, unless a modal dialog keeps it out of reach.
-    private HtmlElement? Reached(HtmlElement? hit) => hit is not null && Modal is { } modal && !Contains(modal, hit) ? null : hit;
+    // Whether the pointer passes through an element and the focus over it (HTML §6.3): it is in an inert part of the page, or
+    // outside the modal dialog on top, which the inert elements around it do not reach.
+    private bool IsOutOfReach(HtmlElement element)
+    {
+        HtmlElement? modal = Modal;
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+        {
+            if (e.HasAttribute("inert"))
+                return true;
+            if (ReferenceEquals(e, modal))
+                return false;
+        }
+        return modal is not null;
+    }
 
     private void ShowDialog(Load page, HtmlElement dialog, bool modal)
     {
@@ -77,7 +89,7 @@ public sealed partial class WebPage
         if (!Fire(page, dialog, EventInterface.Event, "cancel", bubbles: false, cancelable: !_cancelSpent))
             _cancelSpent = true;
         else if (IsLive(page) && ReferenceEquals(Modal, dialog))
-            CloseDialog(page, dialog, null);
+            CloseDialog(page, dialog, "");
         return true;
     }
 

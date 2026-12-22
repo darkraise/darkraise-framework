@@ -460,7 +460,10 @@ internal sealed partial class DomBindings
                     continue;
                 // Markup a script wrote brings images, which load from now on, and nodes it made bring scripts.
                 if (element.LocalName is "img" or "input")
+                {
                     dom.Page.Images.Ask(element, again: false);
+                    dom.Page.RadioCame(element);
+                }
                 else
                     MayRun(element);
                 if (attached && ids is not null)
@@ -507,7 +510,11 @@ internal sealed partial class DomBindings
             if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
                 dom.HandlerAttributeChanged(element, name);
             if (element.LocalName == "details" && name.Equals("open", StringComparison.OrdinalIgnoreCase))
+            {
                 dom.DetailsChanged(element, oldValue is not null);
+                if (oldValue is null && element.HasAttribute("open"))
+                    dom.Page.DetailsOpened(element);
+            }
             if (name.Equals("src", StringComparison.OrdinalIgnoreCase))
                 MayRun(element);
             bool attached = RootOf(element) is HtmlDocument;
@@ -690,6 +697,12 @@ internal interface IScriptPage
     void FieldSet(FormFieldState field);
 
     void SetChecked(FormFieldState field, bool value);
+
+    // An element that may be a radio button came to where a script put it: a checked one unchecks its group.
+    void RadioCame(HtmlElement element);
+
+    // A details element opened, which closes the others of its name.
+    void DetailsOpened(HtmlElement details);
 
     // A script changed an element's attribute or, with none named, its content.
     void MarkupChanged(HtmlElement element, string? attribute);

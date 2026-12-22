@@ -97,6 +97,10 @@ public sealed class FormFieldState
 
     internal bool IsSelect => Kind is FormFieldKind.Select or FormFieldKind.ListBox;
 
+    internal bool IsNumber =>
+        Kind == FormFieldKind.TextField
+        && Element.GetAttributeValue("type")?.Equals("number", StringComparison.OrdinalIgnoreCase) == true;
+
     internal bool IsCheckable => Kind is FormFieldKind.CheckBox or FormFieldKind.Radio;
 
     // A select's option elements, in the order of Options.
@@ -520,6 +524,78 @@ public sealed class FormFieldState
 
     internal static string Format(double value) => Math.Round(value, 10).ToString("R", CultureInfo.InvariantCulture);
 
+    // What the field takes of a text the user enters over some of its value (HTML §4.10.18.3): a number field the characters
+    // of numbers, another one what maxlength leaves room for.
+    internal string Accept(string text, int replaced)
+    {
+        if (IsNumber)
+            return string.Concat(text.Where(c => char.IsAsciiDigit(c) || c is '+' or '-' or '.' or 'e' or 'E'));
+        if (MaxLength is not { } most || text.Length <= most - (Value.Length - replaced))
+            return text;
+        int room = Math.Max(0, most - (Value.Length - replaced));
+        return text[..(room > 0 && char.IsSurrogatePair(text, room - 1) ? room - 1 : room)];
+    }
+
+    // The field's value after the user's edit made it another, with what the edit entered held to what the field takes; and
+    // where the caret goes when some of it was left out.
+    internal (string Value, int? Caret) AcceptEdit(string edited)
+    {
+        string value = Value;
+        int before = value.AsSpan().CommonPrefixLength(edited);
+        if (before > 0 && char.IsHighSurrogate(edited[before - 1]))
+            before--;
+        int after = 0;
+        while (after < Math.Min(value.Length, edited.Length) - before && value[^(after + 1)] == edited[^(after + 1)])
+            after++;
+        if (after > 0 && char.IsLowSurrogate(edited[^after]))
+            after--;
+        string entered = edited[before..^after];
+        string accepted = Accept(entered, value.Length - before - after);
+        return accepted.Length == entered.Length
+            ? (edited, null)
+            : (string.Concat(edited.AsSpan(0, before), accepted, edited.AsSpan(edited.Length - after)), before + accepted.Length);
+    }
+
+    private int? MaxLength =>
+        IsText
+        && int.TryParse(Element.GetAttributeValue("maxlength"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int most)
+        && most >= 0
+            ? most
+            : null;
+
+    // A number field's value one step up or down (HTML §4.10.5.4): the next one that is a whole number of steps from min, or
+    // else from the markup's value, and within min and max. Null when there is none.
+    internal string? Stepped(bool up)
+    {
+        decimal? least = Exact(Element.GetAttributeValue("min"));
+        decimal? most = Exact(Element.GetAttributeValue("max"));
+        decimal step = Exact(Element.GetAttributeValue("step")) is > 0 and var given ? given : 1;
+        decimal from = least ?? Exact(Element.GetAttributeValue("value")) ?? 0;
+        decimal value = Exact(Value) ?? 0;
+        if (least > most)
+            return null;
+        try
+        {
+            decimal steps = (value - from) / step;
+            decimal next = from + (up ? Math.Floor(steps) + 1 : Math.Ceiling(steps) - 1) * step;
+            if (next < least)
+                next = least.Value;
+            if (next > most)
+                next = from + Math.Floor((most.Value - from) / step) * step;
+            return Value.Length == 0 || (up ? next > value : next < value) ? Plain(next) : null;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    // Decimal, so that three steps of 0.1 are 0.3.
+    private static decimal? Exact(string? text) =>
+        decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal value) ? value : null;
+
+    private static string Plain(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
+
     private static double? Number(string? text) =>
         double.TryParse(text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
         && double.IsFinite(value)
@@ -538,7 +614,7 @@ public interface IFieldEditorHost
 {
     /// <summary>
     /// Lays an editor over a field, showing its value with the caret or selection the field holds. The page asks again for
-    /// the field whose editor is open when the field moved or looks different, or a script changed its value or selection:
+    /// the field whose editor is open when the field moved or looks different, or a script changed its value, selection or scroll offset:
     /// the editor takes them over and stays.
     /// </summary>
     /// <param name="field">The focused text field.</param>
@@ -549,7 +625,10 @@ public interface IFieldEditorHost
     /// <param name="field">The field.</param>
     void CloseEditor(FormFieldState field);
 
-    /// <summary>Scrolls the text of the open editor, for the wheel over its field.</summary>
+    /// <summary>
+    /// Scrolls the text of the open editor, for the wheel over its field. The editor tells the page of every scroll of its own
+    /// through <see cref="WebPage.SetFieldScroll"/>.
+    /// </summary>
     /// <param name="field">The field.</param>
     /// <param name="deltaX">How far to the right, in CSS pixels.</param>
     /// <param name="deltaY">How far down.</param>
@@ -573,6 +652,7 @@ public interface IFieldEditorHost
 /// <param name="IsMultiLine">Whether the field is a text area.</param>
 /// <param name="IsPassword">Whether the field hides what is typed.</param>
 /// <param name="LineHeight">The height of a line of the field's text.</param>
+/// <param name="ScrollY">How far a text area's text is scrolled.</param>
 public sealed record FieldEditorPlacement(
     DisplayRect Bounds,
     FontQuery Font,
@@ -580,5 +660,6 @@ public sealed record FieldEditorPlacement(
     DisplayColor Background,
     bool IsMultiLine,
     bool IsPassword = false,
-    float LineHeight = 0
+    float LineHeight = 0,
+    float ScrollY = 0
 );
