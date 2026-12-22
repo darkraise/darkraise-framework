@@ -1,5 +1,8 @@
 """Acceptance tests for the Remote gates of the remote test servers spec (§3.9), written from the spec's text.
 
+The spec calls "Remote review" gate 11; it is gate 19 since the module landed on a master that had taken 11 to 18, and
+it carries the fields every review gate there has.
+
 The clauses are compared with backticks removed: the manifest sets code and paths in backticks, the spec quotes each
 clause inside one code span and so cannot.
 """
@@ -25,12 +28,23 @@ TITLES = [
     "Documentation",
     "Data review",
     "NativeAOT matrix",
+    "Start gate",
+    "Ratchet held",
+    "Scene budgets",
+    "Last sweep green",
+    "Core suite",
+    "Tool tests",
+    "Asset sweep",
+    "Visual capture",
     "Remote review",
 ]
 
-GATE_11 = {
+GATE_19 = {
     "Command": "true",
-    "Evidence": "judgment",
+    "Evidence": "review",
+    "Tier": "branch",
+    "Budget": "1s",
+    "Paths": "src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/*",
     "Applies": "changes under src/Darkraise/Remote/ or src/Darkraise.Win32UI/Remote/",
     "Green": (
         "the reviewer names, for each kernel of Darkraise.Remote.Cryptography the change touches, every line where a"
@@ -108,10 +122,10 @@ WHY_ENDINGS = {
     5: (
         "For the Remote module the run, which is the push run of a branch whose name starts with feat/remote (no other"
         " branch starts the servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md (remote R1"
-        " to R4), the Category=RemoteServer tests under the JIT and as the NativeAOT binary against the same servers"
-        " with matching counts and the servers' offers equal to the committed record (remote R6 on linux-x64), and the"
-        " client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's client as a stand-in until"
-        " the transport epic puts the module's client in its place."
+        " to R4) and, in its remote job, the Category=RemoteServer tests under the JIT and as the NativeAOT binary"
+        " against the same servers with matching counts and the servers' offers equal to the committed record (remote"
+        " R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's"
+        " client as a stand-in until the transport epic puts the module's client in its place."
     ),
 }
 
@@ -127,15 +141,14 @@ def read():
 
 
 class GatesTests(unittest.TestCase):
-    def test_gate_11_is_the_remote_review(self):
+    def test_gate_19_is_the_remote_review(self):
         text, gates = read()
-        self.assertEqual(list(range(1, 12)), sorted(gates))
+        self.assertEqual(list(range(1, 20)), sorted(gates))
         self.assertEqual(TITLES, [gates[number][0] for number in sorted(gates)])
-        self.assertLess(text.index("## 10. "), text.index("## 11. "))
-        _, fields = gates[11]
-        self.assertNotIn("Tier", fields)
-        self.assertEqual(set(GATE_11), set(fields))
-        for field, expected in GATE_11.items():
+        self.assertLess(text.index("## 18. "), text.index("## 19. "))
+        _, fields = gates[19]
+        self.assertEqual(set(GATE_19), set(fields))
+        for field, expected in GATE_19.items():
             with self.subTest(field=field):
                 self.assertEqual(expected, plain(fields[field]))
 
@@ -152,6 +165,12 @@ class GatesTests(unittest.TestCase):
             with self.subTest(gate=number, field="Why"):
                 self.assertTrue(plain(gates[number][1]["Why"]).endswith(" " + ending))
         self.assertIn("stand-in", WHY_ENDINGS[5])
+
+    def test_the_preamble_names_every_review_gate(self):
+        text, gates = read()
+        head = " ".join(plain(text.split("\n## ", 1)[0]).split())
+        self.assertIn("Evidence: review gates (7, 8, 9 and 19) are judged by the final reviewer", head)
+        self.assertEqual([7, 8, 9, 19], [n for n in sorted(gates) if gates[n][1]["Evidence"] == "review"])
 
     def test_the_requirement_line_names_the_remote_prefix(self):
         text, _ = read()

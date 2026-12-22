@@ -104,7 +104,7 @@ Delivers: asked 1, 2 · Changes: the merge, `CheckRegistry.cs`, `tests/Darkraise
   `git diff --diff-filter=A --name-only 5e166392d auto/remote-test-servers | while read -r f; do [ -e "$f" ] || echo "$f"; done`
   names the moved acceptance file alone.
 
-### Phase 3: The gates
+### Phase 3: The gates (done)
 Delivers: asked 2 · Changes: `docs/dforge/gates.md`, `test_gates_manifest.py`, `test_data_gates_acceptance.py`, `test_remote_gates_acceptance.py` · about 60 KB to read
 - First run this phase's check and phase 4's at the merge commit, where the files they read are `master`'s, and write
   the failures in the Log: that is the host's baseline for both.
@@ -204,3 +204,9 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   here, and its folder cannot be set. So this run starts the three test executables itself, with the filters the script
   builds and the journal elsewhere. The check: `Darkraise.Tests` 53, `Darkraise.Acceptance.Tests` 35 and
   `darkraise-core-tests` 94 passed, none failed, the two server rows skipped.
+- 2026-12-22, phase 3: the host's baseline for phases 3 and 4, taken at the merge commit `13ae56d14`, is
+  `evidence/tool-test-baseline.txt`, one line per failure. Its causes are the host's: Python finds WSL's `bash`, there
+  is no `yaml` module and no `SIGKILL`, a Linux binary does not start, and git refuses the folder's owner under the
+  tests' clean environment. Only `test_remote_gates_acceptance.py` and `test_remote_client_swap.py` were red by D3.
+- 2026-12-22, phase 3: the check shows no failure outside the baseline, and the Remote gates tests pass. A test was
+  added that the preamble's list of review gates equals the gates with `Evidence: review`.

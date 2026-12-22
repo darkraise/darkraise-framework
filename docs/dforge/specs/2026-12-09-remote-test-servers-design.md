@@ -557,6 +557,10 @@ half of register row 25, which it closes as "kept to review" (decision 18).
 Its check that the media stack's unprefixed requirements are named excludes only the `data ` prefix today, so
 `remote R1` in a new Why clause would satisfy it by itself; the check also refuses the `remote ` prefix.
 
+Note (2026-12-22): "Remote review" landed as gate 19, because `master` had taken gates 11 to 18; read gate 11 as gate 19
+throughout this spec, and A18's eleven gates as nineteen. As every review gate of `master`, it has `Evidence: review`,
+`Tier: branch`, `Budget: 1s` and a `Paths` line with the two folders. Gate 5's clause names the `remote` job.
+
 ### 3.10 Documentation, registers and delivery
 
 `CLAUDE.md`: the commands of §3.2 and §3.6 under Build Commands; the CI section's sentences on the Remote steps,

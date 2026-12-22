@@ -320,7 +320,7 @@ The gates of `docs/dforge/gates.md` hold the module to its rules: gate 5's push 
 behaviour tests under the JIT and natively with matching counts, the comparison with the record, and the client audit
 and the Terrapin scan (of OpenSSH's client as a stand-in until the transport epic swaps in the module's); gate 4 is the
 fuzz floor of each parsing namespace's target; gates 7 and 8 name what a Remote parser and a new entry point must
-show; gate 11, "Remote review", is what no guard reads (constant time, secrets, escaping, host key decisions, named
+show; gate 19, "Remote review", is what no guard reads (constant time, secrets, escaping, host key decisions, named
 algorithms, the Windows half's rules).
 
 ## Design

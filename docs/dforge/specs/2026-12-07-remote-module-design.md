@@ -182,6 +182,9 @@ is gate 4; the amendments are gates 7 (a Remote parser's caps, loops, deadlines 
 (`src/Darkraise/Remote/README.md`); and the judgment gate "Remote review" is gate 11, whose fifth clause (no MD5, and
 no SHA-1 or CBC in anything a connection negotiates, named by value or by mode) also closes register row 25.
 
+Note (2026-12-22): "Remote review" is gate 19, because `master` had taken gates 11 to 18 when this landed; read gate 11
+as gate 19 here and in §4.14.
+
 ### 3.2 Why these and not more
 
 The research (report §"What this means for darkminal and the Remote module") finds that R10 to R18 are what every

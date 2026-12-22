@@ -1,0 +1,146 @@
+Tool tests that fail on the Windows dev host at the merge commit 13ae56d14, one line per failure.
+The workflow, gates and framework test files are master's there; the Remote gates and client swap tests are red by D3.
+
+== test_data_gates_acceptance.py: Ran 5 tests FAILED (failures=3)
+ERROR: test_a18_src_projects_lists_every_tracked_src_csproj_sorted
+ERROR: test_a6_met_when_every_target_has_a_clean_hour
+ERROR: test_a7_below_floor_exits_1_naming_the_target [changed_after]
+ERROR: test_a7_below_floor_exits_1_naming_the_target [findings]
+ERROR: test_a7_below_floor_exits_1_naming_the_target [no_source_paths]
+ERROR: test_a7_below_floor_exits_1_naming_the_target [short]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [ledger_not_json]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [ledger_unreadable]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [no_fuzz_asset]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [register_missing]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [register_not_json]
+ERROR: test_a8_conflicting_run_ids_and_uncommitted_paths_exit_2 [conflicting_findings]
+ERROR: test_a8_conflicting_run_ids_and_uncommitted_paths_exit_2 [conflicting_seconds]
+ERROR: test_a8_conflicting_run_ids_and_uncommitted_paths_exit_2 [uncommitted]
+ERROR: test_a8_each_run_id_counts_once
+ERROR: test_captures_step_checks_the_manifest
+ERROR: test_combinations
+ERROR: test_corpus_generation_step
+ERROR: test_inputs_and_job
+ERROR: test_portable_and_concurrency
+ERROR: test_validation_step_runs
+ERROR: test_values_only_through_env
+FAIL: test_a11_event_push_reads_the_push_run_and_a_red_run_prints_its_log
+FAIL: test_a12_dispatch_waits_for_the_run_it_started [--expect-step, step success]
+FAIL: test_a12_dispatch_waits_for_the_run_it_started [failure]
+FAIL: test_a12_dispatch_waits_for_the_run_it_started [success]
+FAIL: test_a13_dispatch_refuses_a_detached_head_or_a_head_that_is_not_the_remote_tip
+FAIL: test_a1_gates_md_is_tracked_and_declares_valid_gates
+FAIL: test_a1_manifest_declares_nine_gates_with_the_prefix_line_and_its_tool_tests_pass
+FAIL: test_a8_test_workflows_asserts_both_workflows
+FAIL: test_a8_test_workflows_passes
+FAIL: test_a9_every_new_ledger_line_carries_the_targets_source_paths [png-decode]
+FAIL: test_a9_every_new_ledger_line_carries_the_targets_source_paths [riff]
+FAIL: test_bench_rows_input []
+FAIL: test_bench_rows_input [data.*]
+FAIL: test_bench_rows_input [png.decode,data.postgres.*]
+FAIL: test_corpus_generation_step
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=False, inputs='')
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=False, inputs='a/b.png,c/d.pam')
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=True, inputs='')
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=True, inputs='a/b.png,c/d.pam')
+FAIL: test_references_uploads_before_it_verifies (mode='png', committed=False, strict=False)
+FAIL: test_references_uploads_before_it_verifies (mode='png', committed=True, strict=True)
+FAIL: test_references_uploads_before_it_verifies (mode='png:verify', committed=False, strict=False)
+FAIL: test_references_uploads_before_it_verifies (mode='png:verify', committed=True, strict=False)
+FAIL: test_references_validation_step_runs (value='../png')
+FAIL: test_references_validation_step_runs (value='PNG')
+FAIL: test_references_validation_step_runs (value='jpeg')
+FAIL: test_references_validation_step_runs (value='png')
+FAIL: test_references_validation_step_runs (value='png:verify')
+FAIL: test_references_validation_step_runs (value='png:verify:verify')
+FAIL: test_references_validation_step_runs (value='png;x')
+FAIL: test_the_aot_leg_rebuild_treats_a_report_with_no_result_as_missing
+FAIL: test_the_comparison_fails_on_any_leg_whose_runs_differ_or_are_missing (broken='missing')
+FAIL: test_the_comparison_fails_on_any_leg_whose_runs_differ_or_are_missing (broken='shorter')
+FAIL: test_the_comparison_fails_on_any_leg_whose_runs_differ_or_are_missing (broken=None)
+FAIL: test_the_macos_rebuild_treats_a_report_with_no_result_as_missing
+FAIL: test_the_rebuild_treats_a_report_with_no_result_as_missing
+
+== test_gates_declared_acceptance.py: Ran 17 tests FAILED (failures=8, errors=15, skipped=1)
+ERROR: test_a18_src_projects_lists_every_tracked_src_csproj_sorted
+ERROR: test_a6_met_when_every_target_has_a_clean_hour
+ERROR: test_a7_below_floor_exits_1_naming_the_target [changed_after]
+ERROR: test_a7_below_floor_exits_1_naming_the_target [findings]
+ERROR: test_a7_below_floor_exits_1_naming_the_target [no_source_paths]
+ERROR: test_a7_below_floor_exits_1_naming_the_target [short]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [ledger_not_json]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [ledger_unreadable]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [no_fuzz_asset]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [register_missing]
+ERROR: test_a8_an_unreadable_register_or_ledger_exits_2 [register_not_json]
+ERROR: test_a8_conflicting_run_ids_and_uncommitted_paths_exit_2 [conflicting_findings]
+ERROR: test_a8_conflicting_run_ids_and_uncommitted_paths_exit_2 [conflicting_seconds]
+ERROR: test_a8_conflicting_run_ids_and_uncommitted_paths_exit_2 [uncommitted]
+ERROR: test_a8_each_run_id_counts_once
+FAIL: test_a11_event_push_reads_the_push_run_and_a_red_run_prints_its_log
+FAIL: test_a12_dispatch_waits_for_the_run_it_started [--expect-step, step success]
+FAIL: test_a12_dispatch_waits_for_the_run_it_started [failure]
+FAIL: test_a12_dispatch_waits_for_the_run_it_started [success]
+FAIL: test_a13_dispatch_refuses_a_detached_head_or_a_head_that_is_not_the_remote_tip
+FAIL: test_a1_gates_md_is_tracked_and_declares_valid_gates
+FAIL: test_a9_every_new_ledger_line_carries_the_targets_source_paths [png-decode]
+FAIL: test_a9_every_new_ledger_line_carries_the_targets_source_paths [riff]
+
+== test_gates_manifest.py: Ran 11 tests OK
+
+== test_nightly_sweep.py: Ran 4 tests OK
+
+== test_programme_gates_acceptance.py: Ran 50 tests OK
+
+== test_push_run_split.py: Ran 4 tests OK
+
+== test_remote_client_swap.py: Ran 1 test FAILED (failures=1)
+FAIL: test_the_stand_in_goes_when_the_transport_lands
+
+== test_remote_gates_acceptance.py: Ran 3 tests FAILED (failures=10)
+FAIL: test_gate_11_is_the_remote_review
+FAIL: test_the_amended_gates_keep_their_text (gate=2, field='Why')
+FAIL: test_the_amended_gates_keep_their_text (gate=4, field='Why')
+FAIL: test_the_amended_gates_keep_their_text (gate=5, field='Why')
+FAIL: test_the_amended_gates_keep_their_text (gate=7, field='Applies')
+FAIL: test_the_amended_gates_keep_their_text (gate=7, field='Green')
+FAIL: test_the_amended_gates_keep_their_text (gate=7, field='Why')
+FAIL: test_the_amended_gates_keep_their_text (gate=8, field='Green')
+FAIL: test_the_amended_gates_keep_their_text (gate=8, field='Why')
+FAIL: test_the_requirement_line_names_the_remote_prefix
+
+== test_testing_framework_acceptance.py: Ran 8 tests FAILED (failures=1)
+FAIL: test_a41_test_sh_parses
+
+== test_workflows.py: Ran 65 tests FAILED (failures=25, errors=6)
+ERROR: test_captures_step_checks_the_manifest
+ERROR: test_combinations
+ERROR: test_inputs_and_job
+ERROR: test_portable_and_concurrency
+ERROR: test_validation_step_runs
+ERROR: test_values_only_through_env
+FAIL: test_bench_rows_input []
+FAIL: test_bench_rows_input [data.*]
+FAIL: test_bench_rows_input [png.decode,data.postgres.*]
+FAIL: test_corpus_generation_step
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=False, inputs='')
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=False, inputs='a/b.png,c/d.pam')
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=True, inputs='')
+FAIL: test_references_job_fetches_what_the_generator_reads (committed=True, inputs='a/b.png,c/d.pam')
+FAIL: test_references_uploads_before_it_verifies (mode='png', committed=False, strict=False)
+FAIL: test_references_uploads_before_it_verifies (mode='png', committed=True, strict=True)
+FAIL: test_references_uploads_before_it_verifies (mode='png:verify', committed=False, strict=False)
+FAIL: test_references_uploads_before_it_verifies (mode='png:verify', committed=True, strict=False)
+FAIL: test_references_validation_step_runs (value='../png')
+FAIL: test_references_validation_step_runs (value='PNG')
+FAIL: test_references_validation_step_runs (value='jpeg')
+FAIL: test_references_validation_step_runs (value='png')
+FAIL: test_references_validation_step_runs (value='png:verify')
+FAIL: test_references_validation_step_runs (value='png:verify:verify')
+FAIL: test_references_validation_step_runs (value='png;x')
+FAIL: test_the_aot_leg_rebuild_treats_a_report_with_no_result_as_missing
+FAIL: test_the_comparison_fails_on_any_leg_whose_runs_differ_or_are_missing (broken='missing')
+FAIL: test_the_comparison_fails_on_any_leg_whose_runs_differ_or_are_missing (broken='shorter')
+FAIL: test_the_comparison_fails_on_any_leg_whose_runs_differ_or_are_missing (broken=None)
+FAIL: test_the_macos_rebuild_treats_a_report_with_no_result_as_missing
+FAIL: test_the_rebuild_treats_a_report_with_no_result_as_missing

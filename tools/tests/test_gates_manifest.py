@@ -25,6 +25,7 @@ TITLES = [
     "Tool tests",
     "Asset sweep",
     "Visual capture",
+    "Remote review",
 ]
 FRAMEWORK_PREFIX = (
     "`framework R<n>` are the framework improvement spec's "
@@ -84,6 +85,11 @@ def parse(text):
     return gates
 
 
+def names_unprefixed(requirement, whys):
+    """Whether a Why names the media stack's requirement, which carries no programme's prefix."""
+    return any(re.search(rf"(?<!data )(?<!framework )(?<!remote )\b{requirement}\b", why) for why in whys)
+
+
 def git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=60)
 
@@ -107,7 +113,10 @@ class GatesManifestTests(unittest.TestCase):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, path)), path)
                 whys.append(fields.get("Why", ""))
         for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
-            self.assertTrue(any(re.search(rf"(?<!data )(?<!framework )\b{requirement}\b", why) for why in whys), requirement)
+            self.assertTrue(names_unprefixed(requirement, whys), requirement)
+        for prefixed in ("data R1", "framework R1", "remote R1"):
+            self.assertFalse(names_unprefixed("R1", [prefixed]), prefixed)
+        self.assertTrue(names_unprefixed("R1", ["R1"]))
 
     def test_each_data_requirement_is_named_with_its_prefix(self):
         with open(MANIFEST, encoding="utf-8") as handle:
