@@ -179,4 +179,11 @@ public sealed class FormFieldLayoutTests
         Assert.Equal(width, box.Width, 0.05f);
         Assert.Equal(height, box.Height, 0.05f);
     }
+
+    [Theory]
+    [InlineData("auto", 288)]
+    [InlineData("hidden", 273)]
+    [InlineData("clip", 273)]
+    public void A_text_area_keeps_room_for_a_scrollbar_it_can_show(string overflow, float width) =>
+        Assert.Equal(width, Box($"<textarea id=f style='overflow:{overflow}'></textarea>", "f").Width, 0.05f);
 }

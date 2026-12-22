@@ -48,7 +48,7 @@ internal readonly record struct ImageSize(float Width, float Height);
 /// </summary>
 internal static class ReplacedLayout
 {
-    // Chrome's overlay-free scrollbar, which a text area reserves in its width.
+    // Chrome's overlay-free scrollbar, which a text area that can show one reserves in its width.
     private const float ScrollbarWidth = 15;
 
     // Chrome's drop-down arrow area, and the padding at an option's sides in a list box.
@@ -167,7 +167,8 @@ internal static class ReplacedLayout
                 return (WholePixels(SizeAttribute(element, "size", 20) * charWidth), font.LineHeight, null);
             case ReplacedKind.TextArea:
                 float columns = WholePixels(SizeAttribute(element, "cols", 20) * charWidth);
-                return (columns + ScrollbarWidth, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
+                float scrollbar = box.Style.Keyword(BoxStyles.OverflowY) is "hidden" or "clip" ? 0 : ScrollbarWidth;
+                return (columns + scrollbar, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
             case ReplacedKind.Select:
                 float widest = WholePixels(WidestOption(element, font, context, isList: false) ?? 0);
                 return DrawsArrow(box)
