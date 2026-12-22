@@ -129,7 +129,7 @@ Carried here from the Log and the 2026-12-22 review; phase 9 closes or rules eve
 - HEIC phone files for the HEIC conformance set wait on the owner (HEIC plan decision 4).
 - Deferred from wave A with no epic yet: HEIC range extensions (HEIC plan), AAT shaping (shaping plan).
 - Waiting on the owner's rulings: the licensing ruling for H.264, HEVC video and AAC (M11, M12; phase 8); the CMS ruling for PDF editing, forms and signatures (M5; phase 6).
-- Outside this plan, seen in the review: `publish.yml` failed in its "Core tests" step on the `master` pushes `ca252e5ef` (2026-12-20) and `db408f9eb` (2026-12-21, local time); `gh run view --log-failed` returned no log, so the cause is not known.
+- Outside this plan, seen in the review: `publish.yml` failed in its "Core tests" step on the `master` pushes `ca252e5ef` (2026-12-20) and `db408f9eb` (2026-12-21, local time). On `db408f9eb` (run 50663878018) the failures were `AvifCorpusLicenceTests` (`av1-streams`, `avif-decode`), the Don't Starve `AnimCorpusIndexTests` locked-folder test and acceptance A29: the three fixes of `feat/imaging-windows-test-fixes` (`116f59861`), on local `master` and not yet pushed. Closed when a publish run after the owner's next push is green.
 
 ## Log
 
