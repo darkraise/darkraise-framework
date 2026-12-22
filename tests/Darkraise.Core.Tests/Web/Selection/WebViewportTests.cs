@@ -276,6 +276,54 @@ public sealed class WebViewportTests
         }
     }
 
+    // A dialog in CSS alone closes this way.
+    [Fact]
+    public void A_fragment_that_names_nothing_ends_the_target_and_leaves_the_scroll_offset()
+    {
+        (WebPage page, _) = Open(
+            "<style>#m { display: none; margin-top: 900px } #m:target { display: block; height: 900px }</style>"
+                + "<a id=go href='#m'>go</a><p id=m><a id=x href='#/close'>x</a>"
+        );
+        using (page)
+        {
+            Click(page, "#go");
+            float at = Assert.IsType<DisplayList>(page.Update()).ScrollY;
+            Assert.True(at > 0);
+            Assert.Equal("block", Computed(page, "#m", "display"));
+            Assert.False(page.ScrollToFragment("/close"));
+            page.Update();
+            Assert.Equal("none", Computed(page, "#m", "display"));
+            Click(page, "#go");
+            page.Update();
+            page.ScrollBy(0, -20);
+            page.Update();
+            Click(page, "#x");
+            page.Update();
+            Assert.Equal("none", Computed(page, "#m", "display"));
+        }
+    }
+
+    // What a skip link leads to; the target may be hidden until it is the target.
+    [Theory]
+    [InlineData("<p id=t tabindex=-1>t", "t", true)]
+    [InlineData("<style>#t { display: none } #t:target { display: block }</style><p id=t tabindex=0>t", "t", true)]
+    [InlineData("<p id=t>t", null, true)]
+    [InlineData("<p>t", "go", false)]
+    public void A_fragment_moves_the_focus_to_its_target_or_clears_it(string target, string? focused, bool found)
+    {
+        (WebPage page, _) = Open($"<a id=go href='#t'>go</a>{target}");
+        using (page)
+        {
+            Assert.True(page.FocusElement("#go"));
+            Key(page, "Enter");
+            Assert.Equal(focused, page.FocusedElement?.Id);
+            Assert.Equal(found, page.ScrollToFragment("t"));
+            Assert.True(page.FocusElement("#go"));
+            Assert.True(page.ScrollToFragment("top"));
+            Assert.Equal("go", page.FocusedElement?.Id);
+        }
+    }
+
     [Fact]
     public void Other_links_ask_the_host_to_navigate()
     {

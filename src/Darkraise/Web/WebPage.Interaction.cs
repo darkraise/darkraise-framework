@@ -331,8 +331,9 @@ public sealed partial class WebPage
     /// <summary>
     /// Scrolls to a fragment's target as following a <c>#fragment</c> link does: the element with that id, else the
     /// first <c>a</c> with that name, its top less its <c>scroll-margin-top</c> at the top of the viewport and of each scroll
-    /// container it is in, and makes it the <c>:target</c>. An empty fragment, or <c>top</c> naming no element, scrolls the
-    /// page to the top.
+    /// container it is in, and makes it the <c>:target</c>. It takes the focus when it can, and otherwise the focused element
+    /// loses it. An empty fragment, or <c>top</c> naming no element, scrolls the page to the top. With any other name nothing
+    /// is the <c>:target</c> any more.
     /// </summary>
     /// <param name="fragment">The fragment, without the <c>#</c>; percent-escapes are decoded.</param>
     /// <returns>Whether the page scrolls: false when nothing has that name.</returns>
@@ -344,16 +345,28 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(fragment);
         if (_current is not { } page)
             return false;
+        if (!Hold(() => MoveToFragment(page, fragment)))
+            return MoveToFragment(page, fragment);
+        string name = Uri.UnescapeDataString(fragment);
+        return FragmentTarget(page, name) is not null || NamesTop(name);
+    }
+
+    private static HtmlElement? FragmentTarget(Load page, string name) =>
+        name.Length == 0
+            ? null
+            : page.Document.GetElementById(name)
+                ?? page.Document.QuerySelectorAll("a[name]").FirstOrDefault(a => a.GetAttributeValue("name") == name);
+
+    private static bool NamesTop(string name) => name.Length == 0 || name.Equals("top", StringComparison.OrdinalIgnoreCase);
+
+    private bool MoveToFragment(Load page, string fragment)
+    {
         page.Scripting?.Dom.MoveTo(fragment.Length == 0 ? "" : "#" + fragment);
         string name = Uri.UnescapeDataString(fragment);
-        HtmlElement? target =
-            name.Length == 0
-                ? null
-                : page.Document.GetElementById(name)
-                    ?? page.Document.QuerySelectorAll("a[name]").FirstOrDefault(a => a.GetAttributeValue("name") == name);
-        if (target is null && name.Length > 0 && !name.Equals("top", StringComparison.OrdinalIgnoreCase))
-            return false;
+        HtmlElement? target = FragmentTarget(page, name);
         page.Styles.SetTarget(target);
+        if (target is null && !NamesTop(name))
+            return false;
         _start = target is null ? null : new FocusStart(target);
         if (target is null)
         {
@@ -367,6 +380,9 @@ public sealed partial class WebPage
         _scrollTarget = target;
         _scrollTargetIsFragment = true;
         _paintDirty = true;
+        // :target may be what shows it.
+        LayOut(page);
+        Focus(IsFocusable(target) ? target : null, visible: true, byKey: false);
         return true;
     }
 
@@ -1489,7 +1505,7 @@ public sealed partial class WebPage
         string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
         if (hash == 0 && !newWindow)
         {
-            ScrollToFragment(fragment);
+            MoveToFragment(page, fragment);
             return;
         }
         WebReference resolved = ResolveLink(page, trimmed);
@@ -1499,7 +1515,7 @@ public sealed partial class WebPage
             : trimmed;
         if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == page.FilePath)
         {
-            ScrollToFragment(fragment);
+            MoveToFragment(page, fragment);
             return;
         }
         if (!newWindow)

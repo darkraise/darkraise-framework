@@ -119,7 +119,8 @@ layout is hovered with that frame, a button down or not; until then what held co
   rendered white space and a line break between blocks. The display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
-  top of each scroll container around it and of the viewport, and sets `:target`; a `javascript:` link runs its code
+  top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,
+  and otherwise the focused element loses it; a fragment that names nothing ends the `:target`. A `javascript:` link runs its code
   in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its
   own in a later `Update`, so a link that clicks itself leaves the page its time); any other link raises
   `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
