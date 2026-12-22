@@ -88,7 +88,7 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   combinators, `&`, `:is() :where() :not() :has()`, `:nth-child() :nth-last-child()` (with `of`),
   `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
   :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
-  :disabled :enabled`; pseudo-elements `::before ::after ::marker ::placeholder ::selection ::backdrop`, the legacy
+  :disabled :enabled`, `:modal` (a dialog the page runtime shows as modal); pseudo-elements `::before ::after ::marker ::placeholder ::selection ::backdrop`, the legacy
   `:before` and `:after`. `::first-line`, `::first-letter` and `::-webkit-` names keep a rule valid and never match,
   as in Chrome; any other unknown name makes the selector invalid.
 - Chrome 150 gives the same verdict and the same matches for every case of

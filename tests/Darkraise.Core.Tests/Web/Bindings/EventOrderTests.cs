@@ -1,0 +1,361 @@
+using Darkraise.Tests.Web.Page;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Bindings;
+
+// The events input fires, in the order Chrome 150 fires them for the same input (its log of the same page, less the events
+// outside the DOM surface). Two differ on purpose: contextmenu follows the button's release, as on Windows, and Space clicks
+// when it goes down.
+[Trait("Category", "Webview")]
+public sealed class EventOrderTests
+{
+    private const string Body = """
+        <style>body { margin: 0; height: 2000px } .p { position: absolute } button, input, textarea { margin: 0 }</style>
+        <div id=outer class=p style="left:0;top:0;width:200px;height:100px">
+         <div id=a class=p style="left:10px;top:10px;width:50px;height:50px"><div id=a1 class=p style="left:10px;top:10px;width:20px;height:20px"></div></div>
+         <div id=b class=p style="left:100px;top:10px;width:50px;height:50px"></div></div>
+        <button id=btn class=p style="left:10px;top:120px;width:100px;height:20px"><span id=lbl>button</span></button>
+        <input id=check type=checkbox class=p style="left:10px;top:150px;width:20px;height:20px">
+        <label id=lab for=check class=p style="left:40px;top:150px;width:60px;height:20px">label</label>
+        <label id=lab2 class=p style="left:110px;top:150px;width:100px;height:20px"><input id=inner type=checkbox><span id=lt>text</span></label>
+        <input id=text class=p style="left:10px;top:180px;width:100px;height:20px">
+        <textarea id=area class=p style="left:120px;top:180px;width:100px;height:40px"></textarea>
+        <input id=range type=range class=p style="left:10px;top:230px;width:100px;height:20px" value=50>
+        <details id=det class=p style="left:10px;top:290px;width:100px"><summary id=sum>S</summary><p>content</p></details>
+        <button id=dis disabled class=p style="left:120px;top:120px;width:100px;height:20px">x</button>
+        <label id=lab3 for=text class=p style="left:240px;top:150px;width:60px;height:20px">tl</label>
+        """;
+
+    // The elements under their ids, as a browser's window has them.
+    private const string Ids = "for (const e of document.querySelectorAll('[id]')) window[e.id] = e; var log = [];\n";
+
+    private const string Logger =
+        Ids
+        + """
+            ('click dblclick contextmenu mousedown mouseup mousemove mouseover mouseout pointerdown pointermove pointerup pointerover '
+                + 'pointerout keydown keyup input change focus blur focusin focusout toggle submit reset cancel close').split(' ')
+              .forEach(t => addEventListener(t, e => log.push(e.type + ' ' + (e.target.id || e.target.localName)), true));
+            function take() { var l = log.join(', '); log = []; return l; }
+            """;
+
+    private static readonly WebPointerButton Right = WebPointerButton.Secondary;
+
+    private static void Settle(Scripted.Page page)
+    {
+        page.View.Update();
+        page.View.Update();
+    }
+
+    private static void Press(Scripted.Page page, string key)
+    {
+        page.View.DispatchKey(new WebKeyEvent(key));
+        if (key.Length == 1)
+            page.View.DispatchTextInput(key);
+        page.View.DispatchKeyUp(new WebKeyEvent(key));
+    }
+
+    private static void Expect(Scripted.Page page, string what, string expected)
+    {
+        Settle(page);
+        Assert.Equal($"{what}: {expected}", $"{what}: {page.Eval("take()")}");
+    }
+
+    private static void Over(Scripted.Page page, string selector)
+    {
+        WebInteraction.Move(page.View, WebInteraction.Centre(page.View, selector));
+        Settle(page);
+        page.Eval("take()");
+    }
+
+    [Fact]
+    public void Pointer_and_key_events_come_in_Chromes_order()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Logger);
+        WebPage view = page.View;
+        (float, float) At(string selector) => WebInteraction.Centre(view, selector);
+
+        WebInteraction.Move(view, At("#a1"));
+        Expect(page, "in", "pointerover a1, mouseover a1, pointermove a1, mousemove a1");
+        WebInteraction.Move(view, (22, 24));
+        Expect(page, "within", "pointermove a1, mousemove a1");
+        WebInteraction.Move(view, At("#b"));
+        Expect(page, "across", "pointerout a1, pointerover b, mouseout a1, mouseover b, pointermove b, mousemove b");
+        WebInteraction.Click(view, "#b");
+        Expect(page, "click", "pointerdown b, mousedown b, pointerup b, mouseup b, click b");
+        WebInteraction.Click(view, At("#b"));
+        WebInteraction.Click(view, At("#b"), clicks: 2);
+        Expect(
+            page,
+            "double click",
+            "pointerdown b, mousedown b, pointerup b, mouseup b, click b, pointerdown b, mousedown b, pointerup b, mouseup b, click b, dblclick b"
+        );
+        WebInteraction.Click(view, At("#b"), button: Right);
+        Expect(page, "right click", "pointerdown b, mousedown b, pointerup b, mouseup b, contextmenu b");
+        Over(page, "#lbl");
+        WebInteraction.Click(view, "#lbl");
+        Expect(page, "button", "pointerdown lbl, mousedown lbl, focus btn, focusin btn, pointerup lbl, mouseup lbl, click lbl");
+        Over(page, "#check");
+        WebInteraction.Click(view, "#check");
+        Expect(
+            page,
+            "checkbox",
+            "pointerdown check, mousedown check, blur btn, focusout btn, focus check, focusin check, pointerup check, mouseup check, click check, input check, change check"
+        );
+        Over(page, "#lab");
+        WebInteraction.Click(view, "#lab");
+        Expect(
+            page,
+            "label",
+            "pointerdown lab, mousedown lab, blur check, focusout check, pointerup lab, mouseup lab, click lab, focus check, focusin check, click check, input check, change check"
+        );
+        Over(page, "#lt");
+        WebInteraction.Click(view, "#lt");
+        Expect(
+            page,
+            "label around its control",
+            "pointerdown lt, mousedown lt, blur check, focusout check, pointerup lt, mouseup lt, click lt, focus inner, focusin inner, click inner, input inner, change inner"
+        );
+        Over(page, "#lab3");
+        WebInteraction.Click(view, "#lab3");
+        Expect(
+            page,
+            "label of a text field",
+            "pointerdown lab3, mousedown lab3, blur inner, focusout inner, pointerup lab3, mouseup lab3, click lab3, focus text, focusin text, click text"
+        );
+        Press(page, "x");
+        Expect(page, "type", "keydown text, input text, keyup text");
+        Over(page, "#area");
+        WebInteraction.Click(view, "#area");
+        Expect(
+            page,
+            "leave a changed field",
+            "pointerdown area, mousedown area, change text, blur text, focusout text, focus area, focusin area, pointerup area, mouseup area, click area"
+        );
+        Press(page, "Enter");
+        Expect(page, "enter in a text area", "keydown area, input area, keyup area");
+        Over(page, "#range");
+        WebInteraction.Down(view, (30, 240));
+        Expect(
+            page,
+            "press a slider",
+            "pointerdown range, mousedown range, input range, change area, blur area, focusout area, focus range, focusin range"
+        );
+        WebInteraction.Move(view, (80, 240), WebPointerButton.Primary);
+        Expect(page, "drag", "pointermove range, mousemove range, input range");
+        WebInteraction.Up(view, (80, 240));
+        Expect(page, "let go", "pointerup range, mouseup range, change range, click range");
+        Press(page, "ArrowRight");
+        Expect(page, "slider key", "keydown range, input range, change range, keyup range");
+        Over(page, "#sum");
+        WebInteraction.Click(view, "#sum");
+        Expect(
+            page,
+            "summary",
+            "pointerdown sum, mousedown sum, blur range, focusout range, focus sum, focusin sum, pointerup sum, mouseup sum, click sum, toggle det"
+        );
+        Press(page, "Enter");
+        Expect(page, "enter on a summary", "keydown sum, click sum, keyup sum, toggle det");
+    }
+
+    [Fact]
+    public void Enter_and_leave_go_through_the_tree()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Ids
+                + """
+                for (const id of ['outer', 'a', 'a1', 'b'])
+                  for (const t of ['pointerenter', 'pointerleave', 'mouseenter', 'mouseleave'])
+                    document.getElementById(id).addEventListener(t, e => log.push([e.type, id, e.target.id, e.relatedTarget && (e.relatedTarget.id || e.relatedTarget.localName), e.bubbles, e.cancelable].join(' ')));
+                function take() { var l = log.join(', '); log = []; return l; }
+                """
+        );
+        WebInteraction.Move(page.View, (500, 500));
+        page.Eval("take()");
+        WebInteraction.Move(page.View, (30, 30));
+        string Each(params string[] lines) =>
+            string.Join(", ", new[] { "pointer", "mouse" }.SelectMany(d => lines.Select(l => d + l + " false false")));
+        Assert.Equal(Each("enter outer outer body", "enter a a body", "enter a1 a1 body"), page.Eval("take()"));
+        WebInteraction.Move(page.View, (120, 30));
+        Assert.Equal(Each("leave a1 a1 b", "leave a a b", "enter b b a1"), page.Eval("take()"));
+    }
+
+    [Fact]
+    public void Forms_submit_and_reset_as_their_controls_ask()
+    {
+        using Scripted.Page page = Scripted.Open(
+            """
+            <form id=f><input id=t value=a><input id=u><button id=s>go</button><button id=rs type=reset>reset</button></form>
+            <form id=g><input id=only></form><form id=h><input id=h1><input id=h2></form>
+            <dialog id=d><form method=dialog><button id=ok value=yes>OK</button></form></dialog>
+            """,
+            Logger
+                + "addEventListener('submit', e => { log.push('by ' + (e.submitter && e.submitter.id)); if (!window.goes) e.preventDefault(); });"
+        );
+        WebPage view = page.View;
+        WebInteraction.Click(view, "#t");
+        Press(page, "x");
+        page.Eval("take()");
+        Press(page, "Enter");
+        Expect(page, "enter clicks the button", "keydown t, change t, click s, submit f, by s, keyup t");
+        view.FocusElement("#rs");
+        page.Eval("take()");
+        Press(page, "Enter");
+        Expect(page, "reset", "keydown rs, click rs, reset f, keyup rs");
+        Assert.Equal("a", page.Eval("t.value"));
+        view.FocusElement("#only");
+        page.Eval("take()");
+        Press(page, "Enter");
+        Expect(page, "a single field", "keydown only, submit g, by null, keyup only");
+        view.FocusElement("#h1");
+        page.Eval("take()");
+        Press(page, "Enter");
+        Expect(page, "two fields and no button", "keydown h1, keyup h1");
+        page.Eval("[f.requestSubmit(), s.click(), f.reset()]");
+        Expect(page, "by script", "submit f, by null, click s, submit f, by s, reset f");
+        Assert.Empty(view.Report.Items);
+
+        page.Eval("[goes = true, d.showModal(), take()]");
+        view.Update();
+        WebInteraction.Click(view, "#ok");
+        Settle(page);
+        Assert.Equal("false yes", page.Eval("d.open + ' ' + d.returnValue"));
+        page.Eval("s.click()");
+        Assert.Equal("Html", Assert.Single(view.Report.Items).Kind.ToString());
+    }
+
+    [Theory]
+    // A cancelled pointerdown keeps the mouse's events back, the focus and the slider where they are; the click still comes.
+    [InlineData("pointerdown", "#btn", "pointerdown lbl, pointerup lbl, click lbl", "body")]
+    [InlineData("mousedown", "#btn", "pointerdown lbl, mousedown lbl, pointerup lbl, mouseup lbl, click lbl", "body")]
+    [InlineData("mousedown", "#range", "pointerdown range, mousedown range, pointerup range, mouseup range, click range", "body")]
+    [InlineData(
+        "mousedown",
+        "#check",
+        "pointerdown check, mousedown check, pointerup check, mouseup check, click check, input check, change check",
+        "body"
+    )]
+    [InlineData(
+        "click",
+        "#check",
+        "pointerdown check, mousedown check, focus check, focusin check, pointerup check, mouseup check, click check",
+        "check"
+    )]
+    public void A_cancelled_event_keeps_its_default_action_back(string type, string target, string expected, string focused)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Logger + $"document.addEventListener('{type}', e => e.preventDefault());");
+        Over(page, target);
+        if (target == "#range")
+            WebInteraction.Click(page.View, (30, 240));
+        else
+            WebInteraction.Click(page.View, target);
+        Expect(page, type, expected);
+        Assert.Equal(
+            $"{focused} 50 {(type != "click" && target == "#check" ? "true" : "false")}",
+            page.Eval("[document.activeElement.id || document.activeElement.localName, range.value, check.checked].join(' ')")
+        );
+    }
+
+    [Fact]
+    public void A_cancelled_key_does_nothing()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Logger + "document.addEventListener('keydown', e => e.preventDefault());");
+        page.View.FocusElement("#text");
+        Settle(page);
+        page.Eval("take()");
+        foreach (string key in new[] { "x", "Tab", "PageDown" })
+            Press(page, key);
+        Expect(page, "keys", "keydown text, keyup text, keydown text, keyup text, keydown text, keyup text");
+        Assert.Equal(" 0", page.Eval("text.value + ' ' + scrollY"));
+        Assert.True(page.View.DispatchTextInput("pasted"));
+        Assert.Equal("pasted", page.Eval("text.value"));
+        page.View.FocusElement("#check");
+        Press(page, " ");
+        Assert.Equal("false", page.Eval("check.checked"));
+    }
+
+    [Fact]
+    public void A_click_shows_the_new_state_and_cancelling_it_puts_the_old_one_back()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<input id=c type=checkbox><input id=r1 type=radio name=g checked><input id=r2 type=radio name=g>",
+            Ids
+                + """
+                var stops = false;
+                for (const e of [c, r1, r2]) for (const t of ['click', 'input', 'change'])
+                  e.addEventListener(t, v => { log.push([t, e.id, c.checked, r1.checked, r2.checked].join(' ')); if (stops && t === 'click') v.preventDefault(); });
+                function take() { var l = log.join(', '); log = []; return l; }
+                """
+        );
+        WebInteraction.Click(page.View, "#c");
+        Assert.Equal("click c true true false, input c true true false, change c true true false", page.Eval("take()"));
+        page.Eval("stops = true");
+        WebInteraction.Click(page.View, "#c");
+        WebInteraction.Click(page.View, "#r2");
+        Assert.Equal("click c false true false, click r2 true false true", page.Eval("take()"));
+        Assert.Equal("true true false", page.Eval("[c.checked, r1.checked, r2.checked].join(' ')"));
+        page.Eval("[stops = false, r1.focus()]");
+        page.View.DispatchKey(new WebKeyEvent("ArrowRight"));
+        page.View.DispatchKey(new WebKeyEvent(" "));
+        Assert.Equal("click r2 true false true, input r2 true false true, change r2 true false true", page.Eval("take()"));
+        WebInteraction.Click(page.View, "#r2");
+        Assert.Equal("click r2 true false true", page.Eval("take()"));
+    }
+
+    // sprite-compare's drag: the element that captured the pointer hears it wherever it goes, until the button is up.
+    [Fact]
+    public void A_captured_pointer_stays_with_its_element()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Ids
+                + """
+                b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); log.push(b.hasPointerCapture(1)); });
+                for (const t of ['pointermove', 'pointerup', 'click']) addEventListener(t, e => log.push([t, e.target.id, e.clientX, e.buttons, e.movementX].join(' ')));
+                """
+        );
+        WebInteraction.Drag(page.View, (120, 30), (500, 400));
+        WebInteraction.Move(page.View, (30, 30));
+        Assert.Equal(
+            "true,pointermove b 500 1 380,pointerup b 500 0 0,click b 500 0 0,pointermove a1 30 0 -470",
+            page.Eval("log")
+        );
+        Assert.Equal(
+            "NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.",
+            page.Throws("b.setPointerCapture(7)")
+        );
+    }
+
+    [Fact]
+    public void The_wheel_scrolls_unless_a_listener_that_may_cancels_it()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Ids
+                + "b.addEventListener('wheel', e => { log.push(e.deltaY + ' ' + e.cancelable); e.preventDefault(); }); addEventListener('wheel', e => e.preventDefault());"
+        );
+        Assert.True(WebInteraction.Wheel(page.View, (120, 30), 48));
+        Assert.Equal("48 true 0", page.Eval("log + ' ' + scrollY"));
+        Assert.True(WebInteraction.Wheel(page.View, (400, 400), 48));
+        Assert.Equal("48", page.Eval("scrollY"));
+    }
+
+    // Chrome follows a layout or a scroll with a move of its own.
+    [Fact]
+    public void What_comes_under_a_still_pointer_is_hovered()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>body{margin:0;height:3000px} #x{position:absolute;top:100px;width:100px;height:50px} #x:hover{width:200px}</style><div id=x></div>",
+            Ids
+                + "x.addEventListener('mouseenter', () => log.push('in')); x.addEventListener('mouseleave', () => log.push('out'));"
+        );
+        WebInteraction.Move(page.View, (50, 50));
+        page.View.Update();
+        page.Eval("x.style.top = '30px'");
+        page.View.Update();
+        Assert.Equal("in 200", page.Eval("log + ' ' + x.offsetWidth"));
+        page.View.ScrollBy(0, 500);
+        page.View.Update();
+        Assert.Equal("in,out 100", page.Eval("log + ' ' + x.offsetWidth"));
+    }
+}

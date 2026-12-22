@@ -78,7 +78,7 @@ public readonly record struct WebPointerEvent(
     public float DeltaY { get; init; }
 }
 
-/// <summary>A key press.</summary>
+/// <summary>A key press, or its release.</summary>
 /// <param name="Key">
 /// The key's DOM <c>key</c> value: <c>"Tab"</c>, <c>"Enter"</c>, <c>" "</c>, <c>"Escape"</c>, <c>"ArrowUp"</c>,
 /// <c>"ArrowDown"</c>, <c>"ArrowLeft"</c>, <c>"ArrowRight"</c>, <c>"PageUp"</c>, <c>"PageDown"</c>, <c>"Home"</c>,
@@ -86,7 +86,53 @@ public readonly record struct WebPointerEvent(
 /// arrives through <see cref="WebPage.DispatchTextInput"/>, not here.
 /// </param>
 /// <param name="Modifiers">The modifier keys held.</param>
-public readonly record struct WebKeyEvent(string Key, WebModifiers Modifiers = WebModifiers.None);
+public readonly record struct WebKeyEvent(string Key, WebModifiers Modifiers = WebModifiers.None)
+{
+    /// <summary>
+    /// The physical key's DOM <c>code</c> value, such as <c>"KeyA"</c>; null for the one a US keyboard has the key at.
+    /// </summary>
+    public string? Code { get; init; }
+
+    /// <summary>Whether the key is held down and this press repeats it.</summary>
+    public bool IsRepeat { get; init; }
+
+    internal static string CodeOf(string key) =>
+        key switch
+        {
+            " " => "Space",
+            "Shift" or "Control" or "Alt" or "Meta" => key + "Left",
+            [>= 'a' and <= 'z' or >= 'A' and <= 'Z'] => "Key" + char.ToUpperInvariant(key[0]),
+            [>= '0' and <= '9'] => "Digit" + key,
+            { Length: > 1 } => key,
+            _ => "",
+        };
+
+    // KeyboardEvent.keyCode: deprecated, and still what older code compares.
+    internal static int LegacyCodeOf(string key) =>
+        key switch
+        {
+            "Backspace" => 8,
+            "Tab" => 9,
+            "Enter" => 13,
+            "Shift" => 16,
+            "Control" => 17,
+            "Alt" => 18,
+            "Escape" => 27,
+            " " => 32,
+            "PageUp" => 33,
+            "PageDown" => 34,
+            "End" => 35,
+            "Home" => 36,
+            "ArrowLeft" => 37,
+            "ArrowUp" => 38,
+            "ArrowRight" => 39,
+            "ArrowDown" => 40,
+            "Delete" => 46,
+            [>= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'] => char.ToUpperInvariant(key[0]),
+            ['F', >= '1' and <= '9'] => 111 + (key[1] - '0'),
+            _ => 0,
+        };
+}
 
 /// <summary>A link the user activated that leaves the page: the host decides whether and where to open it.</summary>
 public sealed class WebNavigationEventArgs : EventArgs

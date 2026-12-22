@@ -16,6 +16,15 @@ internal static class Positioning
         Walk(root, 0, 0, new Frame(viewport, null, viewport, null), context);
     }
 
+    // Places a box of the top layer: in the viewport, whatever its element is inside.
+    internal static void RunTop(LayoutBox box, LayoutContext context)
+    {
+        var viewport = new LayoutRect(0, 0, context.ViewportWidth, context.ViewportHeight);
+        var frame = new Frame(viewport, null, viewport, null);
+        Place(box, 0, 0, frame, context);
+        Walk(box, 0, 0, frame, context);
+    }
+
     // The containing blocks of the out-of-flow boxes inside a box, from the viewport's top left, and their boxes (null
     // for the initial containing block and the viewport): the nearest positioned or transformed box's padding box for
     // absolute boxes, the nearest transformed one's for fixed boxes.

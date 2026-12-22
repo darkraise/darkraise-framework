@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Layout;
 
-// Every static variant of the corpus and blind pages against Chrome 150's boxes (A1).
+// Every variant of the corpus and blind pages against Chrome 150's boxes: the static ones (A1), and those whose scripts run
+// and answer clicks, keys and typing (B1).
 [Trait("Category", "Webview")]
 public sealed class WebCorpusLayoutTests
 {
@@ -40,6 +41,32 @@ public sealed class WebCorpusLayoutTests
     public void Static_variant_matches_Chrome(string page, string variant)
     {
         List<string> differences = WebUnitLayout.Compare(page, variant);
+        Assert.True(differences.Count == 0, WebUnitLayout.Report(differences));
+    }
+
+    [Theory]
+    [InlineData("blind/contact-sheet", "scripted-1280")]
+    [InlineData("blind/contact-sheet", "scripted-scrolled")]
+    [InlineData("blind/sprite-compare", "scripted-1280")]
+    [InlineData("blind/sprite-compare", "range-25")]
+    [InlineData("blind/turntable-strip", "scripted-1280")]
+    [InlineData("blind/turntable-strip", "open-frame-3")]
+    [InlineData("blind/variant-picker", "scripted-1280")]
+    [InlineData("blind/variant-picker", "picked")]
+    [InlineData("pages/ab-toggle", "show-b")]
+    [InlineData("pages/ab-toggle", "key-b-then-a")]
+    [InlineData("pages/before-after-slider", "slider-30")]
+    [InlineData("pages/cards-from-data", "scripted-1280")]
+    [InlineData("pages/lightbox", "open-3")]
+    [InlineData("pages/lightbox", "open-3-escape")]
+    [InlineData("pages/review-notes", "details-open")]
+    [InlineData("pages/review-notes", "typed-note")]
+    [InlineData("pages/review-notes", "range-70")]
+    [InlineData("pages/tabs", "tab-fbx")]
+    [InlineData("pages/tabs", "tab-hover")]
+    public void Scripted_variant_matches_Chrome(string page, string variant)
+    {
+        List<string> differences = WebUnitLayout.CompareScripted(page, variant);
         Assert.True(differences.Count == 0, WebUnitLayout.Report(differences));
     }
 }

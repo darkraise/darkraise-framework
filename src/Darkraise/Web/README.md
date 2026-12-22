@@ -4,7 +4,7 @@
 D12 and D13): it loads a local page and the files it refers to, styles it with `Darkraise.Css`, lays it out and paints it with
 `Darkraise.Layout`, and reports what it could not show. It references only the BCL, the renderer's modules,
 `Darkraise.Text.Html`, the image modules, `Darkraise.Scripting` and `Darkraise.IO`. Classic scripts run, with the DOM of
-[Scripts](#scripts); event handlers do not run yet.
+[Scripts](#scripts) and the events of [Events](#events).
 
 ## Pages
 
@@ -84,9 +84,10 @@ reported.
 ## Interaction
 
 The host dispatches input in CSS pixels from the viewport's top left (it divides its own coordinates by the zoom):
-`DispatchPointer` (down, move, up, leave and the wheel), `DispatchKey` (DOM `key` names) and `DispatchTextInput`. The
-page keeps hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each form field's state, and
-asks for a new frame through `Update`.
+`DispatchPointer` (down, move, up, leave and the wheel), `DispatchKey` and `DispatchKeyUp` (DOM `key` names) and
+`DispatchTextInput`. The page keeps hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
+form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
+layout is hovered with that frame.
 
 - **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
   `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
@@ -99,13 +100,18 @@ asks for a new frame through `Update`.
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
   viewport's top and sets `:target`; any other link raises `NavigationRequested` with the resolved location and
-  whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click). Submitting a form is reported, not done.
+  whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click). Submitting a form is reported, not done,
+  unless a script takes its `submit` event; `method=dialog` closes the dialog around the form.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
   `input` at each edit and `change` when a text field loses focus or Enter commits it. The display list paints each
   field's value, placeholder (`::placeholder`) or chosen option. Tab and Shift+Tab follow the sequential focus order
   (positive `tabindex` first, one stop per radio group); `DispatchKey` returns false when the focus leaves the page.
+- **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
+  the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
+  and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
+  refuse that once until the user acts on it again.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
   field once it is painted and on top (`OpenEditor` with its content box, font and colours), and to remove it when the
   field loses focus, moves or is covered; it opens again on the next click or focus.
@@ -123,13 +129,13 @@ time a script reaches a node and kept on it, and Chrome's exceptions (`DOMExcept
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `textContent`, clones, live `childNodes`, `children` and
 `getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location`,
-timers, animation frames and `queueMicrotask`. `addEventListener` keeps its listeners; none is dispatched yet.
+timers, animation frames and `queueMicrotask`.
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
 `template`, `details` and `dialog`. A field's value and checkedness are `FormFieldState`'s, the ones the user sees; a
-script that sets them fires no event. Reading geometry lays the page out when it changed. `style` holds the
+script that sets them fires no event. An image loads from the moment a script makes it or sets its `src`. Reading geometry lays the page out when it changed. `style` holds the
 declarations of the `style` attribute under their CSS and camel case names; a property or value outside the subset is
 reported, and the colour of a longhand set through a shorthand reads as `rgb()`.
 
@@ -140,27 +146,60 @@ in scope; an error stands at its element. An attribute of an event outside the D
 UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and
 `navigator.clipboard.writeText` or `execCommand('copy')` need user activation: a button pressed or released or a key
 other than Escape and the modifiers in the last five seconds. A refused navigation is reported; a fragment of the page
-needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. Messages of
-`alert` are shown one after another from a post, after the script's task, and at most ten until the user acts on the page.
+needs none. `IWebHost.SetClipboardText` and `ShowAlert` are the host's part. A script waits in `alert` until the host's
+message box closes, and at most ten are shown until the user acts on the page.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
 heap wherever a script holds one of them. A member that walks nodes counts each as a step of its task, selector queries
 through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a
 script forces is followed by the deadline check. A new member keeps to this: `Walk` and `Elements` for a subtree,
 `Heap.Step` in a loop over siblings, ancestors or a list, `ChargeCss` before CSS text is parsed.
 
-Timers and animation frames run in `Update()`, against `IWebHost.Now`: the timers due by then in order of due time and
-of scheduling, then the animation frames asked for so far, each a task with its microtask checkpoint. What they schedule
-waits for the next update, so a callback that reschedules itself with no delay cannot hold the page; nested timers and
-intervals are held to 4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now
-while an animation frame waits), or null.
+Timers and animation frames run in `Update()`, against `IWebHost.Now`: the events queued and the timers due by then, in
+order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the
+animation frames asked for so far. Each is a task with its microtask checkpoint. What they schedule waits for the next
+update, so a callback that reschedules itself with no delay cannot hold the page, and once an update's tasks have taken
+8 ms the rest wait too, so that the host paints and passes on input in between; nested timers and intervals are held to
+4 ms after five levels, as browsers do. `NextWake` says when the host should update next (now while an event or an
+animation frame waits), or null.
+
+No script holds the page (D10):
+
+- A task ends after `ScriptLimits.TaskTimeout`; one dispatch is one task, whatever the number of its listeners.
+- Scripts that ran for more than half of the last ten seconds have their timers and frames held to one task a second. Past
+  four fifths of it, or after three tasks ended by the deadline in ten seconds, they are stopped for good: links, fields,
+  scrolling and selection go on without them. Both are reported.
+- While a script runs, input the host dispatches and a load that finishes wait for its end, and `Update()` gives null: a
+  host whose message box runs a message loop, or that calls the page from `NavigationRequested`, cannot get into a running
+  script. The time in the message box is not the script's. A page unloaded or disposed meanwhile is gone at once for its
+  script, and closed when the script ends.
+- An exception that is no script's, a fault of this library or of a host's callback, stops the page's scripts and is
+  reported as `InternalError: …`, with the exception's full text on the scripts' console, instead of reaching the host.
+
+### Events
+
+A trusted event goes from the window down to its target and back up, with `preventDefault`, `stopPropagation`, `once`,
+`passive` and handlers that return false; `dispatchEvent` and the constructors of the event interfaces (`Event`,
+`CustomEvent`, `MouseEvent`, `KeyboardEvent` and their kin) let a script make its own. The page fires, in Chrome's order:
+
+- for the pointer: `pointerover`, `pointerenter`, `pointermove`, `pointerdown`, `pointerup`, `pointerleave`, `pointerout`
+  and the mouse events after each, `click`, `dblclick`, `contextmenu` (after the button is up, as on Windows), `wheel`;
+  `setPointerCapture` keeps them at one element while a button is down;
+- for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
+- for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
+  cancelling it toggles it back; Enter in a text field clicks its form's submit button;
+- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
+  `hashchange`; `load` and `error` of an image, `DOMContentLoaded`, the window's `load` once the images its scripts asked
+  for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
+
+Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`, `pagehide`, and `toggle` of a dialog.
 
 ## Report
 
 `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
-blocked network references, missing or refused files, scripts and event handler attributes not run, script errors
-(`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
+blocked network references, missing or refused files, scripts and handler attributes of other events not run, script
+errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500

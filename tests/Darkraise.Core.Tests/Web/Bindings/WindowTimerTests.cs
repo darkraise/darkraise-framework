@@ -88,6 +88,17 @@ public sealed class WindowTimerTests
     }
 
     [Fact]
+    public void A_frame_cancelled_by_one_before_it_does_not_run()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            "var log = []; requestAnimationFrame(() => { log.push('first'); cancelAnimationFrame(second); }); const second = requestAnimationFrame(() => log.push('second'));"
+        );
+        Assert.Equal("first", page.Eval("log"));
+        Assert.Null(page.View.NextWake);
+    }
+
+    [Fact]
     public void Microtasks_run_after_each_script_and_before_timers()
     {
         using Scripted.Page page = Scripted.Open(

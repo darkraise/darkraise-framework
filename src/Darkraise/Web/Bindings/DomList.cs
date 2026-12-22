@@ -96,17 +96,55 @@ internal sealed class DomList : JsObject
 }
 
 /// <summary>
-/// The listeners added to an event target, its on&lt;event&gt; handlers among them, in the order added (dispatch reads
-/// them).
+/// The listeners added to an event target, its on&lt;event&gt; handlers among them, by event type and in the order added.
 /// </summary>
 internal sealed class EventListeners
 {
-    public List<EventListener> Items { get; } = [];
+    private readonly Dictionary<string, List<EventListener>> _byType = new(StringComparer.Ordinal);
 
-    public EventListener? Handler(string type)
+    // The listeners of a type, or null for none.
+    public List<EventListener>? Of(string type) => _byType.GetValueOrDefault(type);
+
+    public EventListener? Find(string type, JsObject callback, bool capture) =>
+        Search(
+            type,
+            listener => !listener.IsHandler && listener.Capture == capture && ReferenceEquals(listener.Callback, callback)
+        );
+
+    public EventListener? Handler(string type) => Search(type, static listener => listener.IsHandler);
+
+    private EventListener? Search(string type, Predicate<EventListener> match)
     {
-        Heap.Step(Items.Count);
-        return Items.Find(listener => listener.IsHandler && listener.Type == type);
+        if (Of(type) is not { } listeners)
+            return null;
+        Heap.Step(listeners.Count);
+        return listeners.Find(match);
+    }
+
+    public void Add(EventListener listener, bool first = false)
+    {
+        Heap.Allocate(EventListener.Bytes);
+        if (!_byType.TryGetValue(listener.Type, out List<EventListener>? listeners))
+        {
+            Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(listener.Type.Length));
+            _byType[listener.Type] = listeners = [];
+        }
+        if (first)
+            listeners.Insert(0, listener);
+        else
+            listeners.Add(listener);
+    }
+
+    // A dispatch that already listed the listener skips it.
+    public void Remove(EventListener listener)
+    {
+        listener.IsRemoved = true;
+        if (Of(listener.Type) is not { } listeners)
+            return;
+        Heap.Step(listeners.Count);
+        listeners.Remove(listener);
+        if (listeners.Count == 0)
+            _byType.Remove(listener.Type);
     }
 
     // Sets a handler to a callback or to an attribute's text, in its place when the target has one; neither removes it.
@@ -121,31 +159,31 @@ internal sealed class EventListeners
             return;
         }
         if (handler is null)
-        {
-            Heap.Allocate(EventListener.Bytes);
-            Items.Add(handler = new EventListener(type, null, false, false, false) { IsHandler = true });
-        }
+            Add(handler = new EventListener(type, null, false, false, false) { IsHandler = true });
         (handler.Callback, handler.Source, handler.Element) = (callback, source, element);
     }
 
     public EventListener AddFirst(string type, string source, HtmlElement element)
     {
-        Heap.Allocate(EventListener.Bytes);
         var handler = new EventListener(type, null, false, false, false)
         {
             IsHandler = true,
             Source = source,
             Element = element,
         };
-        Items.Insert(0, handler);
+        Add(handler, first: true);
         return handler;
     }
 
     public void Trace(HeapTracer tracer)
     {
-        tracer.Add((long)Items.Count * EventListener.Bytes);
-        foreach (EventListener listener in Items)
-            tracer.Visit(listener.Callback);
+        foreach ((string type, List<EventListener> listeners) in _byType)
+        {
+            tracer.Add(Heap.ObjectBytes + (long)listeners.Count * EventListener.Bytes);
+            tracer.VisitReference(type);
+            foreach (EventListener listener in listeners)
+                tracer.Visit(listener.Callback);
+        }
     }
 }
 
@@ -164,6 +202,8 @@ internal sealed class EventListener(string type, JsObject? callback, bool captur
     public bool Once { get; } = once;
 
     public bool Passive { get; } = passive;
+
+    public bool IsRemoved { get; set; }
 
     // An on<event> handler, of which a target has one for each event.
     public bool IsHandler { get; init; }

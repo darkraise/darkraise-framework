@@ -101,10 +101,76 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, _) =>
             {
-                Of(realm).Page.Click(ElementThis(self));
+                Of(realm).ClickBy(ElementWrapper(self));
                 return JsValue.Undefined;
             }
         );
+        Method(
+            ElementPrototype,
+            "setPointerCapture",
+            1,
+            static (realm, self, arguments) =>
+            {
+                Of(realm).Page.CapturePointer(Of(realm).PointerArgument(self, arguments, "setPointerCapture"));
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            ElementPrototype,
+            "releasePointerCapture",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DomBindings dom = Of(realm);
+                if (ReferenceEquals(dom.Page.PointerCapture, dom.PointerArgument(self, arguments, "releasePointerCapture")))
+                    dom.Page.CapturePointer(null);
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            ElementPrototype,
+            "hasPointerCapture",
+            1,
+            static (realm, self, arguments) =>
+                Operations.ToNumber(realm, Argument(arguments, 0)) == PointerId
+                && ReferenceEquals(Of(realm).Page.PointerCapture, ElementThis(self))
+        );
+    }
+
+    // The one pointer there is: the mouse.
+    internal const int PointerId = 1;
+
+    private HtmlElement PointerArgument(JsValue self, ReadOnlySpan<JsValue> arguments, string method)
+    {
+        HtmlElement element = ElementThis(self);
+        RequireArguments(arguments, 1, method, "Element");
+        if (Operations.ToNumber(Realm, arguments[0]) != PointerId)
+            throw Error("NotFoundError", method, "Element", "No active pointer with the given id is found.");
+        return element;
+    }
+
+    // HTMLElement.click (HTML §6.6): not at a disabled control, nor again at an element whose click() is running.
+    private void ClickBy(DomNode wrapper)
+    {
+        var element = (HtmlElement)wrapper.Node;
+        if (wrapper.IsClicking || Css.Selectors.FormStates.CanBeDisabled(element) && Css.Selectors.FormStates.IsDisabled(element))
+            return;
+        wrapper.IsClicking = true;
+        try
+        {
+            Page.Click(
+                element,
+                () =>
+                    Dispatch(
+                        Make(EventInterface.Pointer, "click", bubbles: true, cancelable: true, trusted: false, ("pointerId", -1)),
+                        element
+                    )
+            );
+        }
+        finally
+        {
+            wrapper.IsClicking = false;
+        }
     }
 
     private static int DefaultTabIndex(HtmlElement element) =>

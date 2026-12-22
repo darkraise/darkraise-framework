@@ -1,0 +1,553 @@
+using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Web.Bindings;
+
+// Events (D11): the event interfaces with their constructors, dispatchEvent, the dispatch itself (DOM §2.9: capture,
+// target, bubble) and the events the page queues for its next update. One dispatch is one task: its listeners share the
+// task's time, each followed by the microtask checkpoint unless a script is running around it.
+internal sealed partial class DomBindings
+{
+    private readonly Dictionary<EventInterface, JsObject> _eventPrototypes = new(ReferenceEqualityComparer.Instance);
+    private readonly Queue<QueuedEvent> _events = new();
+    private bool _reportingError;
+
+    // An event waiting for its task: dispatched at a node, or at the window (null), when the page next updates.
+    private readonly record struct QueuedEvent(HtmlNode? Target, DomEvent Event);
+
+    private void AddEvents()
+    {
+        var constructors = new Dictionary<EventInterface, JsObject>(ReferenceEqualityComparer.Instance);
+        foreach (EventInterface kind in EventInterface.All)
+        {
+            var prototype = new JsObject(kind.Parent is { } parent ? _eventPrototypes[parent] : Realm.ObjectPrototype);
+            _eventPrototypes[kind] = prototype;
+            constructors[kind] = Interface(
+                kind.Name,
+                prototype,
+                kind.Parent is { } extended ? constructors[extended] : null,
+                (realm, arguments, newTarget) => Of(realm).NewEvent(kind, arguments, newTarget)
+            );
+            for (int i = 0; i < kind.Members.Length; i++)
+            {
+                int at = kind.Start + i;
+                Getter(prototype, kind.Members[i].Name, (_, self, _) => EventThis(self, kind).Values[at]);
+            }
+        }
+        AddEventMembers(_eventPrototypes[EventInterface.Event]);
+        AddMouseMembers(_eventPrototypes[EventInterface.Mouse]);
+        ModifierState(_eventPrototypes[EventInterface.Keyboard], EventInterface.Keyboard);
+        Getter(_eventPrototypes[EventInterface.Ui], "which", static (_, self, _) => Which(EventThis(self, EventInterface.Ui)));
+        Method(
+            EventTargetPrototype,
+            "dispatchEvent",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DomBindings dom = Of(realm);
+                dom.ListenersOf(self, create: false);
+                RequireArguments(arguments, 1, "dispatchEvent", "EventTarget");
+                if (arguments[0].ObjectOrNull is not DomEvent e)
+                    throw JsException.Type(
+                        "Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'."
+                    );
+                if (e.IsDispatched)
+                    throw dom.Error(
+                        "InvalidStateError",
+                        "dispatchEvent",
+                        "EventTarget",
+                        "The event is already being dispatched."
+                    );
+                HtmlNode? node = (self.ObjectOrNull as DomNode)?.Node;
+                // A script's own click activates what the user's does (DOM §2.9 step 5).
+                return e.Type == "click" && e.Kind.Is(EventInterface.Mouse) && node is HtmlElement element
+                    ? dom.Page.Click(element, () => dom.Dispatch(e, node))
+                    : dom.Dispatch(e, node, self.ObjectOrNull as MediaList);
+            }
+        );
+    }
+
+    private static DomEvent EventThis(JsValue self, EventInterface kind) =>
+        self.ObjectOrNull is DomEvent e && e.Kind.Is(kind) ? e : throw JsException.Type("Illegal invocation");
+
+    private JsValue NewEvent(EventInterface kind, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        if (arguments.Length == 0)
+            throw JsException.Type($"Failed to construct '{kind.Name}': 1 argument required, but only 0 present.");
+        var e = new DomEvent(Realm.PrototypeFor(newTarget, _eventPrototypes[kind]), kind, Text(Realm, arguments[0]))
+        {
+            TimeStamp = Milliseconds(Page.Now),
+            Scroll = Page.Scroll,
+        };
+        if (Argument(arguments, 1).ObjectOrNull is not { } init)
+            return e.AsValue();
+        e.Bubbles = Operations.ToBoolean(init.Get("bubbles"));
+        e.Cancelable = Operations.ToBoolean(init.Get("cancelable"));
+        for (EventInterface? part = kind; part is not null; part = part.Parent)
+        for (int i = 0; i < part.Members.Length; i++)
+        {
+            (string name, JsValue initial) = part.Members[i];
+            JsValue value = init.Get(name);
+            if (!value.IsUndefined)
+                e.Values[part.Start + i] =
+                    initial.IsNumber ? Operations.ToNumber(Realm, value)
+                    : initial.IsBoolean ? Operations.ToBoolean(value)
+                    : initial.IsString ? Text(Realm, value)
+                    : value;
+        }
+        return e.AsValue();
+    }
+
+    private void AddEventMembers(JsObject p)
+    {
+        EventMember(p, "type", static e => e.Type);
+        EventMember(p, "target", static e => e.Target);
+        EventMember(p, "srcElement", static e => e.Target);
+        EventMember(p, "currentTarget", static e => e.CurrentTarget);
+        EventMember(p, "eventPhase", static e => e.Phase);
+        EventMember(p, "bubbles", static e => e.Bubbles);
+        EventMember(p, "cancelable", static e => e.Cancelable);
+        EventMember(p, "composed", static e => e.IsTrusted);
+        EventMember(p, "defaultPrevented", static e => e.IsCanceled);
+        EventMember(p, "isTrusted", static e => e.IsTrusted);
+        EventMember(p, "timeStamp", static e => e.TimeStamp);
+        Getter(
+            p,
+            "returnValue",
+            static (_, self, _) => !EventThis(self, EventInterface.Event).IsCanceled,
+            static (_, self, arguments) =>
+            {
+                if (!Operations.ToBoolean(Argument(arguments, 0)))
+                    EventThis(self, EventInterface.Event).Cancel();
+                return JsValue.Undefined;
+            }
+        );
+        Getter(
+            p,
+            "cancelBubble",
+            static (_, self, _) => EventThis(self, EventInterface.Event).PropagationStopped,
+            static (_, self, arguments) =>
+            {
+                if (Operations.ToBoolean(Argument(arguments, 0)))
+                    EventThis(self, EventInterface.Event).PropagationStopped = true;
+                return JsValue.Undefined;
+            }
+        );
+        EventAction(p, "preventDefault", static e => e.Cancel());
+        EventAction(p, "stopPropagation", static e => e.PropagationStopped = true);
+        EventAction(p, "stopImmediatePropagation", static e => e.PropagationStopped = e.ListenersStopped = true);
+        Method(
+            p,
+            "composedPath",
+            0,
+            static (realm, self, _) =>
+            {
+                DomEvent e = EventThis(self, EventInterface.Event);
+                Heap.Step(e.Path.Count);
+                var path = new JsArray(realm.ArrayPrototype);
+                foreach (HtmlNode node in e.Path)
+                    path.Append(Of(realm).Wrap(node));
+                if (e.ReachesWindow)
+                    path.Append(realm.GlobalObject.AsValue());
+                return path.AsValue();
+            }
+        );
+    }
+
+    private void EventMember(JsObject p, string name, Func<DomEvent, JsValue> read) =>
+        Getter(p, name, (_, self, _) => read(EventThis(self, EventInterface.Event)));
+
+    private void EventAction(JsObject p, string name, Action<DomEvent> act) =>
+        Method(
+            p,
+            name,
+            0,
+            (_, self, _) =>
+            {
+                act(EventThis(self, EventInterface.Event));
+                return JsValue.Undefined;
+            }
+        );
+
+    private void AddMouseMembers(JsObject p)
+    {
+        int x = EventInterface.Mouse.IndexOf("clientX");
+        int y = EventInterface.Mouse.IndexOf("clientY");
+        void Position(string name, Func<DomBindings, DomEvent, double> read) =>
+            Getter(p, name, (realm, self, _) => read(Of(realm), EventThis(self, EventInterface.Mouse)));
+        Position("x", (_, e) => e.Values[x].AsNumber());
+        Position("y", (_, e) => e.Values[y].AsNumber());
+        Position("pageX", (_, e) => e.Values[x].AsNumber() + e.Scroll.X);
+        Position("pageY", (_, e) => e.Values[y].AsNumber() + e.Scroll.Y);
+        // From the target's padding edge, of the layout as it is when read, as Chrome computes them.
+        Position("offsetX", (dom, e) => e.Values[x].AsNumber() - dom.PaddingEdge(e).X);
+        Position("offsetY", (dom, e) => e.Values[y].AsNumber() - dom.PaddingEdge(e).Y);
+        ModifierState(p, EventInterface.Mouse);
+    }
+
+    private (float X, float Y) PaddingEdge(DomEvent e)
+    {
+        if (
+            (e.Target.ObjectOrNull as DomNode)?.Node is not HtmlElement target
+            || Page.Layout() is not { } layout
+            || layout.BorderBox(target) is not { } box
+        )
+            return default;
+        Layout.BoxEdges border = layout.BoxOf(target)?.Border ?? default;
+        return (box.X + border.Left, box.Y + border.Top);
+    }
+
+    private void ModifierState(JsObject p, EventInterface kind) =>
+        Method(
+            p,
+            "getModifierState",
+            1,
+            (realm, self, arguments) =>
+            {
+                DomEvent e = EventThis(self, kind);
+                string member = Text(realm, Argument(arguments, 0)) switch
+                {
+                    "Control" => "ctrlKey",
+                    "Shift" => "shiftKey",
+                    "Alt" => "altKey",
+                    "Meta" => "metaKey",
+                    _ => "",
+                };
+                return member.Length > 0 && Operations.ToBoolean(e.Values[kind.IndexOf(member)]);
+            }
+        );
+
+    // The legacy key code or button number, from 1.
+    private static JsValue Which(DomEvent e)
+    {
+        if (e.Kind.Is(EventInterface.Keyboard))
+            return e.Values[EventInterface.Keyboard.IndexOf("keyCode")];
+        if (!e.Kind.Is(EventInterface.Mouse))
+            return 0;
+        bool pressed = e.Values[EventInterface.Mouse.IndexOf("buttons")].AsNumber() != 0;
+        return pressed || !e.Type.EndsWith("move", StringComparison.Ordinal)
+            ? e.Values[EventInterface.Mouse.IndexOf("button")].AsNumber() + 1
+            : 0;
+    }
+
+    // An event of the page itself.
+    internal DomEvent Make(
+        EventInterface kind,
+        string type,
+        bool bubbles,
+        bool cancelable,
+        bool trusted = true,
+        params ReadOnlySpan<(string Name, JsValue Value)> values
+    )
+    {
+        var e = new DomEvent(_eventPrototypes[kind], kind, type)
+        {
+            Bubbles = bubbles,
+            Cancelable = cancelable,
+            IsTrusted = trusted,
+            TimeStamp = Milliseconds(Page.Now),
+            Scroll = Page.Scroll,
+        };
+        if (kind.Is(EventInterface.Ui))
+            e.Set("view", Realm.GlobalObject.AsValue());
+        foreach ((string name, JsValue value) in values)
+            e.Set(name, value);
+        return e;
+    }
+
+    // Whether a listener or a handler on a node, one of its ancestors or, unless the event stays below it, the window
+    // would hear an event: what nobody hears is not made.
+    internal bool Hears(HtmlNode? target, string type)
+    {
+        if (Engine.StoppedBy is not null)
+            return false;
+        for (HtmlNode? node = target; node is not null; node = node.ParentNode)
+        {
+            if ((node.RuntimeData as DomNode)?.Listeners?.Of(type) is not null)
+                return true;
+            if (node is HtmlElement element && element.HasAttribute("on" + type) && !IsWindows(element, type))
+                return true;
+        }
+        if (target is not null && type == "load")
+            return false;
+        return _windowListeners.Of(type) is not null
+            || BodyWindowEvents.Contains(type) && BodyOf(Document)?.HasAttribute("on" + type) == true;
+    }
+
+    // Fires an event at a node, or at the window; false when a listener canceled it.
+    internal bool Fire(
+        HtmlNode? target,
+        EventInterface kind,
+        string type,
+        bool bubbles,
+        bool cancelable,
+        params ReadOnlySpan<(string Name, JsValue Value)> values
+    ) => !Hears(target, type) || Dispatch(Make(kind, type, bubbles, cancelable, trusted: true, values), target);
+
+    // Leaves an event for a task of its own at the page's next update.
+    internal void Queue(
+        HtmlNode? target,
+        EventInterface kind,
+        string type,
+        bool bubbles = false,
+        params ReadOnlySpan<(string Name, JsValue Value)> values
+    )
+    {
+        if (Engine.StoppedBy is null)
+            _events.Enqueue(new QueuedEvent(target, Make(kind, type, bubbles, cancelable: false, trusted: true, values)));
+    }
+
+    // A details element opened or closed: one toggle event tells of all the changes made before it is dispatched.
+    private void DetailsChanged(HtmlElement details, bool wasOpen)
+    {
+        bool isOpen = details.HasAttribute("open");
+        if (isOpen == wasOpen || Engine.StoppedBy is not null)
+            return;
+        static string State(bool open) => open ? "open" : "closed";
+        var node = (DomNode)Wrap(details).AsObject;
+        if (node.Toggle is { } waiting)
+        {
+            waiting.Set("newState", State(isOpen));
+            return;
+        }
+        node.Toggle = Make(
+            EventInterface.Toggle,
+            "toggle",
+            bubbles: false,
+            cancelable: false,
+            trusted: true,
+            ("oldState", State(wasOpen)),
+            ("newState", State(isOpen))
+        );
+        _events.Enqueue(new QueuedEvent(details, node.Toggle));
+    }
+
+    // The page moved to a fragment of its address, "" for none.
+    public void MoveTo(string hash)
+    {
+        if (hash == Hash)
+            return;
+        string old = Href();
+        Hash = hash;
+        Queue(null, EventInterface.HashChange, "hashchange", bubbles: false, ("oldURL", old), ("newURL", Href()));
+    }
+
+    // The document's scripts have run: it is told so, then its images one by one, and the window once those the scripts
+    // asked for are read too.
+    public void Loaded()
+    {
+        if (!IsRunnable)
+            return;
+        Fire(Document, EventInterface.Event, "DOMContentLoaded", bubbles: true, cancelable: false);
+        if (!IsRunnable)
+            return;
+        Page.Images.SettleNamed();
+        _awaitsLoad = true;
+    }
+
+    // Dispatches an event at a node, a media query list or the window; false when a listener canceled it.
+    internal bool Dispatch(DomEvent e, HtmlNode? target, MediaList? list = null)
+    {
+        if (Engine.StoppedBy is not null)
+            return true;
+        e.IsDispatched = true;
+        ScriptResult result;
+        try
+        {
+            result = Engine.RunTask(() =>
+            {
+                Deliver(e, target, list);
+                return JsValue.Undefined;
+            });
+        }
+        finally
+        {
+            e.IsDispatched = false;
+            e.PropagationStopped = e.ListenersStopped = e.InPassiveListener = false;
+            e.Phase = 0;
+            e.CurrentTarget = JsValue.Null;
+            e.Path = [];
+            e.ReachesWindow = false;
+        }
+        if (result.Error is { } error)
+            Failed(error);
+        return !e.IsCanceled;
+    }
+
+    private void Deliver(DomEvent e, HtmlNode? target, MediaList? list)
+    {
+        JsValue window = Realm.GlobalObject.AsValue();
+        if (list is not null)
+        {
+            e.Target = list.AsValue();
+            e.Phase = 2;
+            Invoke(e, list.Listeners, null, list.AsValue(), capturing: true);
+            Invoke(e, list.Listeners, null, list.AsValue(), capturing: false);
+            return;
+        }
+        var path = new List<HtmlNode>();
+        for (HtmlNode? node = target; node is not null; node = node.ParentNode)
+        {
+            Heap.Step();
+            Heap.Allocate(IntPtr.Size);
+            path.Add(node);
+        }
+        // The window's load event has the document for its target and does not pass through it.
+        bool isLoad = e.Type == "load";
+        e.Target = target is null ? (isLoad && e.IsTrusted ? DocumentValue : window) : Wrap(target);
+        e.Path = path;
+        e.ReachesWindow = target is null || path[^1] is HtmlDocument && !isLoad;
+        if (e.ReachesWindow)
+        {
+            e.Phase = target is null ? 2 : 1;
+            Invoke(e, _windowListeners, BodyOf(Document), window, capturing: true);
+        }
+        for (int i = path.Count - 1; i >= 0; i--)
+        {
+            e.Phase = i == 0 ? 2 : 1;
+            Invoke(e, path[i], capturing: true);
+        }
+        for (int i = 0; i < path.Count; i++)
+        {
+            if (i > 0 && !e.Bubbles)
+                break;
+            e.Phase = i == 0 ? 2 : 3;
+            Invoke(e, path[i], capturing: false);
+        }
+        if (e.ReachesWindow && (target is null || e.Bubbles))
+        {
+            e.Phase = target is null ? 2 : 3;
+            Invoke(e, _windowListeners, BodyOf(Document), window, capturing: false);
+        }
+    }
+
+    private void Invoke(DomEvent e, HtmlNode node, bool capturing)
+    {
+        var element = node as HtmlElement;
+        // A body's handlers of the window's events are the window's.
+        if (element is not null && (IsWindows(element, e.Type) || !element.HasAttribute("on" + e.Type)))
+            element = null;
+        EventListeners? listeners = (node.RuntimeData as DomNode)?.Listeners;
+        if (listeners is null && element is not null)
+            listeners = ListenersOf(Wrap(node), create: true);
+        if (listeners is not null)
+            Invoke(e, listeners, element, Wrap(node), capturing);
+    }
+
+    // Calls a target's listeners of the event's type and phase, those there when it reaches the target.
+    private void Invoke(DomEvent e, EventListeners listeners, HtmlElement? owner, JsValue current, bool capturing)
+    {
+        if (e.PropagationStopped)
+            return;
+        // The markup's own handler takes its place among the listeners.
+        if (!capturing && owner is not null)
+            HandlerOf(listeners, owner, e.Type);
+        if (listeners.Of(e.Type) is not { } heard)
+            return;
+        Heap.Allocate((long)heard.Count * IntPtr.Size);
+        e.CurrentTarget = current;
+        foreach (EventListener listener in heard.ToArray())
+        {
+            Heap.Step();
+            if (listener.IsRemoved || listener.Capture != capturing)
+                continue;
+            if (listener.Once)
+                listeners.Remove(listener);
+            JsObject? callback = listener.IsHandler ? HandlerOf(listeners, owner, e.Type) : listener.Callback;
+            if (callback is null)
+                continue;
+            e.InPassiveListener = listener.Passive;
+            Call(callback, e, current, listener.IsHandler);
+            e.InPassiveListener = false;
+            if (e.ListenersStopped)
+                return;
+        }
+    }
+
+    // One callback: an exception of it is reported and the others still run (Web IDL's "report" exception behaviour).
+    private void Call(JsObject callback, DomEvent e, JsValue current, bool isHandler)
+    {
+        try
+        {
+            if (isHandler)
+                CallHandler(callback, e, current);
+            else if (callback is JsFunction function)
+                function.Call(current, [e.AsValue()]);
+            else if (callback.Get("handleEvent").ObjectOrNull is JsFunction method)
+                method.Call(callback.AsValue(), [e.AsValue()]);
+            else
+                throw JsException.Type("The provided callback is not callable.");
+        }
+        catch (JsException exception)
+        {
+            Failed(Engine.ErrorOf(exception));
+        }
+        Checkpoint();
+    }
+
+    // A handler cancels its event by returning false; the window's error handler takes the error's parts and cancels by
+    // returning true (HTML §8.1.8.1).
+    private void CallHandler(JsObject callback, DomEvent e, JsValue current)
+    {
+        if (callback is not JsFunction function)
+            return;
+        bool isError = e.Kind == EventInterface.Error && ReferenceEquals(current.ObjectOrNull, Realm.GlobalObject);
+        JsValue result = function.Call(current, isError ? e.Values : [e.AsValue()]);
+        if (isError ? result.IsBoolean && Operations.ToBoolean(result) : result.IsBoolean && !Operations.ToBoolean(result))
+            e.Cancel();
+    }
+
+    // The microtask checkpoint after a callback, unless a script is still running around it.
+    private void Checkpoint()
+    {
+        if (!Realm.Interpreter.IsRunning && Engine.RunMicrotasks() is { } late)
+            Failed(late);
+    }
+
+    // An error no script caught: the window's error event first, whose cancelling keeps it out of the report.
+    internal void Failed(ScriptError error)
+    {
+        if (error.Kind is ScriptErrorKind.Exception or ScriptErrorKind.Syntax && !_reportingError && Hears(null, "error"))
+        {
+            _reportingError = true;
+            try
+            {
+                string name = error.Name.Length > 0 ? error.Name + ": " : "";
+                (string file, int line, int column) = Page.PlaceOf(error);
+                if (
+                    !Fire(
+                        null,
+                        EventInterface.Error,
+                        "error",
+                        bubbles: false,
+                        cancelable: true,
+                        ("message", $"Uncaught {name}{error.Message}"),
+                        ("filename", file),
+                        ("lineno", line),
+                        ("colno", column),
+                        ("error", error.Thrown)
+                    )
+                )
+                    return;
+            }
+            finally
+            {
+                _reportingError = false;
+            }
+        }
+        Page.Failed(error);
+    }
+
+    private void TraceEvents(HeapTracer tracer)
+    {
+        foreach ((HtmlNode? target, DomEvent e) in _events)
+        {
+            tracer.Visit(e);
+            if (target is not null)
+                TraceTree(tracer, target);
+        }
+        foreach (HtmlElement image in Page.Images.Waiting)
+            TraceTree(tracer, image);
+    }
+}

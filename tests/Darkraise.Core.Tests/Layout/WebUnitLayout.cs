@@ -9,6 +9,7 @@ using Darkraise.Layout;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web;
 
 namespace Darkraise.Tests.Layout;
 
@@ -135,7 +136,144 @@ internal static class WebUnitLayout
                 throw new InvalidOperationException($"{page} {variant}: no element matches {selector}");
             layout.ScrollTo(target, scroll.GetProperty("x").GetSingle(), scroll.GetProperty("y").GetSingle());
         }
-        if (reference.RootElement.TryGetProperty("scroll", out JsonElement pageScroll))
+        differences.AddRange(Differences(reference.RootElement, document, layout));
+        return differences;
+    }
+
+    // Runs a page's scripts as the page runtime does, replays the variant's steps as reference.mjs has Chrome do, and
+    // compares as Compare does. An error of a script is a difference too.
+    internal static List<string> CompareScripted(string page, string variant)
+    {
+        string file = RepositoryFiles.Path($"tests/assets/verification/webview/{page}.html");
+        using JsonDocument reference = JsonDocument.Parse(
+            File.ReadAllText(RepositoryFiles.Path($"tests/assets/verification/webview/{page}.{variant}.boxes.json"))
+        );
+        JsonElement viewport = reference.RootElement.GetProperty("viewport");
+        var host = new ManualWebHost();
+        using WebPage view = WebPage.Create(
+            new WebPageOptions
+            {
+                TextMeasurer = Measurer(),
+                Media = new CssMedia
+                {
+                    ViewportWidth = viewport[0].GetSingle(),
+                    ViewportHeight = viewport[1].GetSingle(),
+                    CanHover = false,
+                },
+                // Boxes need the images' sizes, not their pixels, which a debug build decodes slowly.
+                Limits = new WebLimits { MaxImagePixels = 1 },
+            },
+            host
+        );
+        string html = File.ReadAllText(file);
+        int head = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+        view.LoadHtml(html.Insert(head, $"<style>{FontSheet}</style>"), Path.GetDirectoryName(file)!);
+        Settle(view, host);
+        foreach (JsonElement step in Steps(file, variant))
+        {
+            Replay(view, host, step);
+            Settle(view, host);
+        }
+        List<string> differences =
+        [
+            .. view
+                .Report.Items.Where(item =>
+                    item.Kind == PageIssueKind.Script
+                    || item.Kind == PageIssueKind.Limit && !item.Message.StartsWith("Image ", StringComparison.Ordinal)
+                )
+                .Select(item => $"{item.Location}: {item.Message}"),
+            .. Differences(reference.RootElement, view.Document!, view.Layout!),
+        ];
+        return differences;
+    }
+
+    // Lets everything the page waits for come: reads, events, frames.
+    private static void Settle(WebPage view, ManualWebHost host)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            host.RunUntilIdle();
+            view.Update();
+        }
+    }
+
+    private static void Replay(WebPage view, ManualWebHost host, JsonElement step)
+    {
+        JsonProperty property = step.EnumerateObject().Single();
+        JsonElement value = property.Value;
+        switch (property.Name)
+        {
+            case "hover":
+                Move(view, value.GetString()!);
+                break;
+            case "click":
+                (float x, float y) = Move(view, value.GetString()!);
+                view.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, x, y, WebPointerButton.Primary));
+                view.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, x, y, WebPointerButton.Primary));
+                break;
+            case "key":
+                Press(view, value.GetString()!);
+                break;
+            case "type":
+                Run(view, value, "el.focus(); el.setSelectionRange(el.value.length, el.value.length);");
+                foreach (char c in value.GetProperty("text").GetString()!)
+                    Press(view, c.ToString());
+                break;
+            case "range":
+                Run(
+                    view,
+                    value,
+                    $"el.value = '{value.GetProperty("value").GetRawText()}'; "
+                        + "el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));"
+                );
+                break;
+            case "scroll":
+                string selector = value.GetProperty("selector").GetString()!;
+                view.ScrollTo(
+                    selector == "page" ? null : selector,
+                    value.GetProperty("x").GetSingle(),
+                    value.GetProperty("y").GetSingle()
+                );
+                break;
+            case "advance":
+                host.Advance(TimeSpan.FromMilliseconds(value.GetDouble()));
+                break;
+            default:
+                throw new NotSupportedException($"no step {property.Name}");
+        }
+    }
+
+    private static (float X, float Y) Move(WebPage view, string selector)
+    {
+        Darkraise.Layout.Painting.DisplayRect box =
+            view.BoxOf(selector) ?? throw new InvalidOperationException($"{selector} has no box");
+        (float x, float y) = (box.X + box.Width / 2, box.Y + box.Height / 2);
+        view.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, x, y));
+        return (x, y);
+    }
+
+    // A key that types sends its text unless the page took the key.
+    private static void Press(WebPage view, string key)
+    {
+        view.DispatchKey(new WebKeyEvent(key));
+        if (key.Length == 1)
+            view.DispatchTextInput(key);
+        view.DispatchKeyUp(new WebKeyEvent(key));
+    }
+
+    private static void Run(WebPage view, JsonElement step, string script)
+    {
+        string selector = step.GetProperty("selector").GetString()!.Replace("'", "\\'", StringComparison.Ordinal);
+        Darkraise.Scripting.ScriptResult result = view.Dom!.Engine.Evaluate(
+            $"{{ const el = document.querySelector('{selector}'); {script} }}"
+        );
+        Assert.Null(result.Error);
+    }
+
+    private static List<string> Differences(JsonElement reference, HtmlDocument document, DocumentLayout layout)
+    {
+        var differences = new List<string>();
+        if (reference.TryGetProperty("scroll", out JsonElement pageScroll))
         {
             float sx = pageScroll[0].GetSingle(),
                 sy = pageScroll[1].GetSingle();
@@ -147,7 +285,7 @@ internal static class WebUnitLayout
                     )
                 );
         }
-        foreach (JsonElement expected in reference.RootElement.GetProperty("elements").EnumerateArray())
+        foreach (JsonElement expected in reference.GetProperty("elements").EnumerateArray())
         {
             string path = expected.GetProperty("path").GetString()!;
             HtmlElement? element = Find(document, path);

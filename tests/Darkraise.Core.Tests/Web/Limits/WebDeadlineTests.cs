@@ -1,0 +1,268 @@
+using System.Globalization;
+using Darkraise.Scripting;
+using Darkraise.Tests.Web.Bindings;
+using Darkraise.Tests.Web.Page;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Limits;
+
+// D10: no script holds the page. A task ends at its deadline, a page whose scripts take most of the time is slowed and then
+// stopped, and nothing reaches a script that waits in a message box. The clock moves by a fixed step at each reading, so
+// every deadline falls at the same place on any machine.
+[Trait("Category", "Webview")]
+public sealed class WebDeadlineTests
+{
+    private const string Busy = "function busy(steps) { for (let i = 0; i < steps * 1024; i++) {} }\n";
+
+    private static List<string> Limits(Scripted.Page page) =>
+        [.. page.View.Report.Items.Where(item => item.Kind == PageIssueKind.Limit).Select(item => item.Message)];
+
+    [Theory]
+    [InlineData("for (;;) { a.style.width = ++n % 100 + 'px'; a.offsetWidth; }")]
+    [InlineData("for (;;) { n++; a.dispatchEvent(new Event('x')); }")]
+    [InlineData("for (;;) { n++; a.focus(); b.focus(); }")]
+    [InlineData("for (;;) { n++; b.click(); }")]
+    [InlineData("for (;;) { n++; d.showModal(); d.close(); }")]
+    public void A_loop_over_the_page_ends_at_the_deadline(string script)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=a tabindex=0>a</div><button id=b>b</button><dialog id=d>d</dialog>",
+            "var n = 0; for (const e of document.querySelectorAll('[id]')) window[e.id] = e; a.addEventListener('x', () => {});"
+        );
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(20);
+        ScriptEngine engine = page.View.Dom!.Engine;
+        Assert.Equal(ScriptErrorKind.Timeout, engine.Evaluate(script).Error?.Kind);
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.InRange(double.Parse(page.Eval("n"), CultureInfo.InvariantCulture), 1, 200_000);
+        page.View.Update();
+        Assert.Equal("2", page.Eval("1 + 1"));
+    }
+
+    [Fact]
+    public void A_pattern_that_backtracks_without_end_ends_at_the_deadline()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            "setTimeout(() => /(a+)+$/.test('a'.repeat(40) + 'b'), 5);",
+            limits: new WebLimits { Scripts = new ScriptLimits { TaskTimeout = TimeSpan.FromMilliseconds(100) } }
+        );
+        page.Advance(5);
+        Assert.Contains(Limits(page), message => message.StartsWith("The script ran longer than", StringComparison.Ordinal));
+    }
+
+    // One dispatch is one task, however many listeners it has.
+    [Fact]
+    public void The_listeners_of_an_event_share_its_deadline()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<a id=a href='#z'>a</a><p id=z>z</p>",
+            Busy + "var ran = 0; for (let i = 0; i < 50; i++) addEventListener('click', () => { ran++; busy(10); });"
+        );
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(10);
+        WebInteraction.Click(page.View, "#a");
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.InRange(int.Parse(page.Eval("ran"), CultureInfo.InvariantCulture), 2, 10);
+        // The link still does what it is for.
+        Assert.Equal("#z", page.Eval("location.hash"));
+    }
+
+    // An interval whose every run takes 0.9 s: one run an update, then one a second, then none.
+    [Fact]
+    public void An_interval_that_takes_all_the_time_is_slowed_and_stopped()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            Busy + "var ran = 0, frames = 0; setInterval(() => { ran++; busy(36); }, 0);"
+        );
+        ScriptEngine engine = page.View.Dom!.Engine;
+        // How often the clock is read in one run gives the step that makes it 0.9 s.
+        page.Host.AdvancePerCheck = TimeSpan.FromTicks(1);
+        TimeSpan before = page.Host.Now;
+        engine.Evaluate("busy(36)");
+        page.Host.AdvancePerCheck = TimeSpan.FromSeconds(0.9) / (page.Host.Now - before).Ticks;
+        int Ran() => (int)engine.Realm.GlobalObject.Get("ran").AsNumber();
+        TimeSpan start = page.Host.Now;
+        int runs = Ran();
+        TimeSpan? held = null;
+        while (engine.StoppedBy is null && page.Host.Now - start < TimeSpan.FromSeconds(30))
+        {
+            page.Host.Advance(TimeSpan.FromMilliseconds(16));
+            page.View.Update();
+            Assert.InRange(Ran() - runs, 0, 1);
+            runs = Ran();
+            if (held is null && page.View.Dom!.Page.AreTimersHeld)
+                held = page.Host.Now;
+        }
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.InRange(held!.Value - start, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8));
+        Assert.InRange(page.Host.Now - start, TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(16));
+        Assert.Null(page.View.NextWake);
+        Assert.Equal("The scripts take more than half of the time: their timers run once a second.", Limits(page)[0]);
+        Assert.StartsWith("The scripts ran for 8.", Limits(page)[1], StringComparison.Ordinal);
+        Assert.Equal(2, Limits(page).Count);
+    }
+
+    [Fact]
+    public void A_page_that_needs_little_time_runs_all_that_is_due_at_once()
+    {
+        using Scripted.Page page = Scripted.Open("", "var ran = 0; for (let i = 0; i < 100; i++) setTimeout(() => ran++, 5);");
+        page.Advance(5);
+        Assert.Equal("100", page.Eval("ran"));
+        Assert.Empty(page.View.Report.Items);
+    }
+
+    // The input after the third is not lost on the page: its own defaults go on without the scripts.
+    [Fact]
+    public void Three_tasks_past_their_deadline_stop_the_scripts()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<input id=c type=checkbox><div style='height:3000px'></div>",
+            "var ran = 0; addEventListener('keydown', () => { ran++; for (;;); }); addEventListener('click', () => ran++);"
+        );
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(100);
+        for (int i = 0; i < 5; i++)
+            Assert.True(page.View.DispatchKey(new WebKeyEvent("ArrowDown")));
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        page.View.Update();
+        Assert.Equal(200, page.View.Frame!.ScrollY);
+        page.View.ScrollTo(null, 0, 0);
+        page.View.Update();
+        WebInteraction.Click(page.View, "#c");
+        Assert.True(page.View.FieldOf(WebInteraction.Element(page.View, "#c"))!.IsChecked);
+        Assert.Equal(3, (int)page.View.Dom!.Engine.Realm.GlobalObject.Get("ran").AsNumber());
+        Assert.Contains("The scripts ran past their time 3 times in 10 seconds: they were stopped.", Limits(page));
+    }
+
+    // A host whose message box runs a message loop: input, updates and a new page arrive while the script waits.
+    [Fact]
+    public void Nothing_reaches_a_script_that_waits_in_a_message_box()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<button id=b>b</button><input id=t>",
+            """
+            var log = [];
+            for (const t of ['pointermove', 'click', 'keydown', 'input']) addEventListener(t, e => log.push(t + ' ' + (e.key || e.clientX || '')));
+            setTimeout(() => log.push('timer'), 10);
+            document.getElementById('b').onclick = () => { log.push('before'); alert('wait'); log.push('after'); document.getElementById('t').focus(); };
+            """
+        );
+        WebPage view = page.View;
+        Task<WebLoadResult>? next = null;
+        string during = "";
+        page.Host.AlertShown = _ =>
+        {
+            page.Host.Advance(TimeSpan.FromSeconds(30));
+            Assert.Null(view.Update());
+            for (int i = 0; i < 100; i++)
+                Assert.True(view.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, 700 + i, 500)));
+            Assert.True(view.DispatchKey(new WebKeyEvent("a")));
+            Assert.True(view.DispatchTextInput("a"));
+            next = view.LoadHtml("<title>Next</title><script>var log = ['next'];</script>", AppContext.BaseDirectory);
+            page.Host.RunUntilIdle();
+            Assert.False(next.IsCompleted);
+            during = page.View.Dom!.Engine.Realm.GlobalObject.Get("log").AsObject.Get("length").ToString();
+        };
+        WebInteraction.Click(view, "#b");
+        Assert.Equal("1", during);
+        var old = view.Dom!.Engine;
+        // The half minute in the box is not the script's.
+        Assert.Empty(view.Report.Items);
+        page.Host.RunUntilIdle();
+        Assert.True(next!.IsCompletedSuccessfully);
+        Assert.Equal("Next", view.Title);
+        Assert.Equal(
+            "before,after,click 20,pointermove 799,keydown a,input ",
+            old.Evaluate("log.map(l => l.startsWith('click') ? 'click 20' : l).join()").Value.ToString()
+        );
+        Assert.Equal("next", page.Eval("log"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_taken_away_in_a_message_box_goes_once_its_script_ends(bool disposes)
+    {
+        Scripted.Page page = Scripted.Open("<p id=p>p</p>", "var said = [];");
+        WebPage view = page.View;
+        ScriptEngine engine = view.Dom!.Engine;
+        page.Host.AlertShown = _ =>
+        {
+            if (disposes)
+                view.Dispose();
+            else
+                view.Unload();
+        };
+        ScriptResult result = engine.Evaluate(
+            "alert('gone'); said.push(document.getElementById('p').offsetWidth, getComputedStyle(document.body).color); document.body.innerHTML = '<b>x</b>'; said.join('|')"
+        );
+        Assert.Null(result.Error);
+        Assert.Equal("0|", result.Value.ToString());
+        if (disposes)
+            Assert.Throws<ObjectDisposedException>(() => view.Update());
+        else
+            Assert.Null(view.Update());
+        page.Host.RunUntilIdle();
+    }
+
+    // An exception that is no script's: a clipboard of the host that fails, here.
+    [Fact]
+    public void A_fault_of_the_program_stops_the_scripts_and_is_reported()
+    {
+        var host = new FaultyHost();
+        var log = new List<string>();
+        using WebPage view = WebPage.Create(
+            new WebPageOptions
+            {
+                TextMeasurer = Layout.WebUnitLayout.Measurer(),
+                ContainsScriptFaults = true,
+                ScriptConsole = (_, line) => log.Add(line),
+            },
+            host
+        );
+        view.LoadHtml(
+            "<button>b</button>\n<script>var ran = 0;\naddEventListener('click', () => { ran++; try { alert('x'); } catch { ran += 10; } finally { ran += 100; } });</script>",
+            AppContext.BaseDirectory
+        );
+        host.Inner.RunUntilIdle();
+        view.Update();
+        WebInteraction.Click(view, "button");
+        WebInteraction.Click(view, "button");
+        PageReportItem item = Assert.Single(view.Report.Items);
+        Assert.Equal(
+            (PageIssueKind.Script, "InternalError: InvalidOperationException: The message box failed.", 1),
+            (item.Kind, item.Message, item.Count)
+        );
+        Assert.StartsWith("3:", item.Location, StringComparison.Ordinal);
+        Assert.Contains(nameof(FaultyHost), Assert.Single(log), StringComparison.Ordinal);
+        Assert.Equal(1, (int)view.Dom!.Engine.Realm.GlobalObject.Get("ran").AsNumber());
+        Assert.Null(view.NextWake);
+    }
+
+    // Left alone, as in this process, it reaches whoever gave the page its input.
+    [Fact]
+    public void A_fault_surfaces_where_tests_run()
+    {
+        var host = new FaultyHost();
+        using WebPage view = WebPage.Create(new WebPageOptions { TextMeasurer = Layout.WebUnitLayout.Measurer() }, host);
+        view.LoadHtml("<script>addEventListener('keydown', () => alert('x'));</script>", AppContext.BaseDirectory);
+        host.Inner.RunUntilIdle();
+        view.Update();
+        Assert.Throws<InvalidOperationException>(() => view.DispatchKey(new WebKeyEvent("a")));
+        Assert.NotNull(view.Dom!.Engine.Evaluate("1").Value.ToString());
+    }
+
+    private sealed class FaultyHost : IWebHost
+    {
+        internal ManualWebHost Inner { get; } = new();
+
+        public TimeSpan Now => Inner.Now;
+
+        public void Post(Action callback) => Inner.Post(callback);
+
+        public void RunBackground(Action work) => Inner.RunBackground(work);
+
+        public bool SetClipboardText(string text) => Inner.SetClipboardText(text);
+
+        public void ShowAlert(string message) => throw new InvalidOperationException("The message box failed.");
+    }
+}

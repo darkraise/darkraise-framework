@@ -6,7 +6,7 @@ using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
-// What the page does for its scripts: user activation (HTML §6.4), navigation and clicks they ask for, the state of the
+// What the page does for its scripts: user activation (HTML §6.4), messages and navigation they ask for, the state of the
 // fields whose markup they change, scrolling elements, and the storage of each page file.
 public sealed partial class WebPage
 {
@@ -17,19 +17,14 @@ public sealed partial class WebPage
     private TimeSpan? _activatedAt;
     private bool _usedPointer;
 
-    // A script's click() is running: what it activates is the script's doing, not the user's.
-    private bool _scriptedClick;
-
     // How many messages a page shows before the user acts on it again: closing one is not acting on the page.
     private const int MaxAlerts = 10;
 
-    private readonly Queue<(Load Page, string Message)> _alerts = new();
     private int _alertsShown;
-    private bool _alerting;
 
-    // Shown one after another once the script's task has ended: the host's message box may run a message loop, which
-    // must not reach the page while its script is running.
-    private void QueueAlert(Load page, string message)
+    // The script waits until the user closes the message. The host's message box may run a message loop: what reaches the
+    // page from there waits for the script to end (Hold), and the time counts against nobody.
+    private void ShowAlert(Load page, string message)
     {
         if (_alertsShown >= MaxAlerts)
         {
@@ -41,32 +36,9 @@ public sealed partial class WebPage
             return;
         }
         _alertsShown++;
-        _alerts.Enqueue((page, message));
-        if (_alerts.Count == 1 && !_alerting)
-            _host.Post(ShowNextAlert);
-    }
-
-    private void ShowNextAlert()
-    {
-        if (
-            _disposed
-            || _alerting
-            || Environment.CurrentManagedThreadId != _ownerThread
-            || !_alerts.TryDequeue(out (Load Page, string Message) alert)
-        )
-            return;
-        _alerting = true;
-        try
-        {
-            if (ReferenceEquals(_current, alert.Page))
-                _host.ShowAlert(alert.Message);
-        }
-        finally
-        {
-            _alerting = false;
-        }
-        if (_alerts.Count > 0)
-            _host.Post(ShowNextAlert);
+        TimeSpan start = _host.Now;
+        _host.ShowAlert(message);
+        _engine?.Exclude(_host.Now - start);
     }
 
     private bool HasActivation => _activatedAt is { } at && _host.Now - at <= ActivationLifetime;
@@ -91,6 +63,7 @@ public sealed partial class WebPage
     {
         _activatedAt = _host.Now;
         _alertsShown = 0;
+        _cancelSpent = false;
     }
 
     // Leaving the page at a script's request needs activation; moving to a fragment of it does not.
@@ -120,21 +93,6 @@ public sealed partial class WebPage
             || resolved.Location != Path.Combine(page.BaseDirectory, page.FileName);
     }
 
-    private void ClickFromScript(HtmlElement element)
-    {
-        if (_scriptedClick)
-            return;
-        _scriptedClick = true;
-        try
-        {
-            Activate(element, null, newWindow: false);
-        }
-        finally
-        {
-            _scriptedClick = false;
-        }
-    }
-
     private void FocusFromScript(Load page, HtmlElement? element, bool scroll)
     {
         LayOut(page);
@@ -161,7 +119,7 @@ public sealed partial class WebPage
         if (attribute is null || !IsInert(attribute))
             _layoutDirty = true;
         if (attribute == "src" && element.LocalName is "img" or "input")
-            page.Images.Request(element);
+            page.Images.Ask(element, again: true);
         HtmlElement? owner = element.LocalName is "option" or "optgroup" ? SelectOf(element) : element;
         if (owner is null || !_fields.TryGetValue(owner, out FormFieldState? field))
             return;
@@ -187,9 +145,16 @@ public sealed partial class WebPage
         _paintDirty = true;
     }
 
-    // The focus, a press or a drag of an element that is no longer in the document ends without an event.
-    private void DropRemoved()
+    // The focus, a press or a drag of an element that is no longer in the document ends without an event, and the pointer
+    // is over what held it.
+    private void DropRemoved(HtmlElement? parent)
     {
+        if (IsGone(_over))
+            _over = parent;
+        if (IsGone(_capture))
+            _capture = null;
+        if (_dialogs.Count > 0)
+            _dialogs.RemoveAll(dialog => IsGone(dialog.Element));
         static bool IsGone(HtmlElement? element) => element is not null && DomBindings.RootOf(element) is not HtmlDocument;
         if (IsGone(_focused))
         {

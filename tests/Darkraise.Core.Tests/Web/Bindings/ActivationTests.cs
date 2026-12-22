@@ -196,9 +196,9 @@ public sealed class ActivationTests
     public void Alerts_of_a_page_that_is_gone_are_not_shown()
     {
         using Scripted.Page page = Scripted.Open("");
-        page.Eval("[alert(1), alert(2)]");
-        page.View.Unload();
-        page.Host.RunUntilIdle();
-        Assert.Empty(page.Host.Alerts);
+        page.Host.AlertShown = _ => page.View.Unload();
+        var engine = page.View.Dom!.Engine;
+        Assert.Equal("done", engine.Evaluate("alert(1); alert(2); 'done'").Value.ToString());
+        Assert.Equal(["1"], page.Host.Alerts);
     }
 }

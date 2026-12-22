@@ -73,6 +73,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // The element the box is for; null for an anonymous box, a text box and generated content.
     internal HtmlElement? Element { get; } = element;
 
+    // The element the pointer hits on a box that is none of its element's own (a dialog's backdrop).
+    internal HtmlElement? HitElement { get; init; }
+
     // A text box's DOM node; null for generated text.
     internal HtmlNode? Node { get; init; }
 
@@ -90,7 +93,7 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal ReplacedKind Replaced { get; init; }
 
     // position: absolute or fixed: out of flow, placed once the flow is laid out (Positioning).
-    internal bool IsOutOfFlow { get; init; }
+    internal bool IsOutOfFlow { get; set; }
 
     // Where an out-of-flow box's margin box would start in the flow: relative to the border box of the block
     // container whose layout met it, as X and Y are.

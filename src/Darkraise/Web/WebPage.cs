@@ -14,8 +14,9 @@ namespace Darkraise.Web;
 /// A page: it loads a local HTML file or markup with its local style sheets, styles and lays it out, and gives the
 /// display list to paint. It belongs to the thread that created it (the owner thread): every member must be called
 /// there, and parsing, style and layout run there whatever context a caller awaits on; file reads run as the host's
-/// background work and come back through <see cref="IWebHost.Post"/>. Classic scripts run when the load completes, and
-/// the timers and animation frames they leave run in <see cref="Update"/>; event handlers do not run yet.
+/// background work and come back through <see cref="IWebHost.Post"/>. Classic scripts run when the load completes, their
+/// event listeners when input is dispatched, and the timers and animation frames they leave in <see cref="Update"/>.
+/// While a script waits in the host's message box, input and a finished load wait too, and an update gives null.
 /// </summary>
 /// <example>
 /// <code>
@@ -32,6 +33,7 @@ public sealed partial class WebPage : IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private Load? _loading;
     private Load? _current;
+    private Load? _closing;
     private DocumentLayout? _layout;
     private DisplayList? _frame;
     private bool _layoutDirty;
@@ -149,12 +151,18 @@ public sealed partial class WebPage : IDisposable
     /// <summary>
     /// Restyles, lays out and paints what changed since the last call.
     /// </summary>
-    /// <returns>The new display list, or null when nothing changed, nothing is loaded, or the page stopped updating.</returns>
+    /// <returns>
+    /// The new display list, or null when nothing changed, nothing is loaded, a script is running, or the page stopped
+    /// updating.
+    /// </returns>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
     public DisplayList? Update()
     {
         CheckAccess();
+        if (IsBusy)
+            return null;
+        RunHeld();
         if (_current is not { } page)
             return null;
         if (_layoutStopped is null)
@@ -176,12 +184,21 @@ public sealed partial class WebPage : IDisposable
             SyncEditor();
             return null;
         }
-        _paintDirty = false;
-        DisplayList frame = _layout.Paint();
-        page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
-        _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
+        _frame = PaintFrame(page, _layout);
+        if (FollowPointer(page, _frame) && LayOut(page))
+            _frame = PaintFrame(page, _layout);
+        if (!IsLive(page))
+            return null;
         SyncEditor();
         return _frame;
+    }
+
+    private DisplayList PaintFrame(Load page, DocumentLayout layout)
+    {
+        _paintDirty = false;
+        DisplayList frame = layout.Paint();
+        page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
+        return _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
     }
 
     /// <summary>
@@ -277,8 +294,15 @@ public sealed partial class WebPage : IDisposable
         CloseEditor();
         _loading?.Cancel();
         _loading = null;
-        _current?.Close();
-        _current = null;
+        if (_current is { } page)
+        {
+            _current = null;
+            // A script that is running finds the page gone; what it still holds of it is closed once it ends.
+            if (IsBusy)
+                _closing = page;
+            else
+                page.Close();
+        }
         _layout = null;
         _frame = null;
         _layoutStopped = null;
@@ -388,11 +412,16 @@ public sealed partial class WebPage : IDisposable
         && !load.Token.IsCancellationRequested
         && Environment.CurrentManagedThreadId == _ownerThread;
 
-    // A load completes once its sheets are read and its images' headers.
+    // A load completes once its sheets are read and its images' headers, and no script of the page before is running.
     private void TryComplete(Load load)
     {
-        if (load.SheetsRead && load.HeadersRead && load.ScriptsRead && ReferenceEquals(_loading, load))
-            Complete(load);
+        void Now()
+        {
+            if (ReferenceEquals(_loading, load))
+                Complete(load);
+        }
+        if (load.SheetsRead && load.HeadersRead && load.ScriptsRead && !Hold(Now))
+            Now();
     }
 
     // Builds the rules; the sheets they missed are read in the background, then the rules are built again, until a

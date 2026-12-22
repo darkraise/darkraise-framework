@@ -60,7 +60,7 @@ internal sealed partial class DomBindings
     }
 
     // A form control's form: the one its form attribute names, else the one around it.
-    private static HtmlElement? FormOf(HtmlElement element)
+    internal static HtmlElement? FormOf(HtmlElement element)
     {
         if (
             element.LocalName
@@ -104,7 +104,7 @@ internal sealed partial class DomBindings
             }
         );
 
-    private static string InputType(HtmlElement element)
+    internal static string InputType(HtmlElement element)
     {
         string type = (element.GetAttributeValue("type") ?? "").ToLowerInvariant();
         return
@@ -134,7 +134,7 @@ internal sealed partial class DomBindings
             : "text";
     }
 
-    private static string ButtonType(HtmlElement element) =>
+    internal static string ButtonType(HtmlElement element) =>
         (element.GetAttributeValue("type") ?? "").ToLowerInvariant() switch
         {
             "button" => "button",
@@ -507,7 +507,7 @@ internal sealed partial class DomBindings
         return index < 0 ? (null, -1) : (field, index);
     }
 
-    // Forms are not sent (D11): submitting one is reported.
+    // Forms are not sent (D11): submitting one is reported, unless a script takes its submit event.
     private void AddForm(JsObject p)
     {
         Reflect(p, "name");
@@ -531,31 +531,33 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, _) =>
             {
-                DomBindings dom = Of(realm);
-                foreach (HtmlNode node in Controls(ElementThis(self)))
-                    if (dom.FieldOf(dom.Wrap(node)) is { } field)
-                    {
-                        field.Reset();
-                        dom.Page.Styles.CheckedStateChanged(field.Element);
-                        dom.Page.FieldSet(field);
-                    }
+                Of(realm).Page.Reset(ElementThis(self));
                 return JsValue.Undefined;
             }
         );
-        foreach (string name in new[] { "submit", "requestSubmit" })
-            Method(
-                p,
-                name,
-                0,
-                static (realm, self, _) =>
-                {
-                    Of(realm).Page.Report(PageIssueKind.Html, ReportClassification.FormNotSent);
-                    return JsValue.Undefined;
-                }
-            );
+        Method(
+            p,
+            "submit",
+            0,
+            static (realm, self, _) =>
+            {
+                Of(realm).Page.Report(PageIssueKind.Html, ReportClassification.FormNotSent);
+                return JsValue.Undefined;
+            }
+        );
+        Method(
+            p,
+            "requestSubmit",
+            0,
+            static (realm, self, arguments) =>
+            {
+                Of(realm).Page.Submit(ElementThis(self), (Argument(arguments, 0).ObjectOrNull as DomNode)?.Node as HtmlElement);
+                return JsValue.Undefined;
+            }
+        );
     }
 
-    private static List<HtmlNode> Controls(HtmlElement form) =>
+    internal static List<HtmlNode> Controls(HtmlElement form) =>
         [
             .. Elements(RootOf(form))
                 .Where(e =>
@@ -691,14 +693,8 @@ internal sealed partial class DomBindings
             0,
             static (realm, self, arguments) =>
             {
-                HtmlElement dialog = ElementThis(self);
-                if (!dialog.HasAttribute("open"))
-                    return JsValue.Undefined;
-                DomNode node = ElementWrapper(self);
-                if (!Argument(arguments, 0).IsUndefined)
-                    node.ReturnValue = Text(realm, arguments[0]);
-                node.IsModal = false;
-                dialog.RemoveAttribute("open");
+                JsValue value = Argument(arguments, 0);
+                Of(realm).Page.CloseDialog(ElementThis(self), value.IsUndefined ? null : Text(realm, value));
                 return JsValue.Undefined;
             }
         );
@@ -707,10 +703,9 @@ internal sealed partial class DomBindings
     private JsValue ShowDialog(JsValue self, bool modal)
     {
         HtmlElement dialog = ElementThis(self);
-        DomNode node = ElementWrapper(self);
         string method = modal ? "showModal" : "show";
         if (dialog.HasAttribute("open"))
-            return node.IsModal == modal
+            return Page.IsModal(dialog) == modal
                 ? JsValue.Undefined
                 : throw Error(
                     "InvalidStateError",
@@ -722,8 +717,7 @@ internal sealed partial class DomBindings
                 );
         if (modal && RootOf(dialog) is not HtmlDocument)
             throw Error("InvalidStateError", method, "HTMLDialogElement", "The element is not in a Document.");
-        node.IsModal = modal;
-        SetAttribute(dialog, "open", "");
+        Page.ShowDialog(dialog, modal);
         return JsValue.Undefined;
     }
 }

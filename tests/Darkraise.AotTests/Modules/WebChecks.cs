@@ -60,6 +60,13 @@ internal static class WebChecks
                 Elements_answer_a_script
             )
         );
+        checks.Add(
+            new(
+                "Web/Bindings",
+                "Clicks and keys reach a page's listeners, a modal dialog opens over the page and closes on Escape, and a script waits in alert",
+                Input_reaches_the_listeners
+            )
+        );
     }
 
     private static void Scripts_change_the_page(CheckContext context)
@@ -115,6 +122,50 @@ internal static class WebChecks
         page.Update();
         context.Require(host.ClipboardText == "copied", $"the clipboard holds '{host.ClipboardText}'");
     }
+
+    // Dispatch, activation and the top layer, natively: what the listeners heard, in order.
+    private static void Input_reaches_the_listeners(CheckContext context)
+    {
+        var host = new ManualWebHost();
+        var options = new WebPageOptions
+        {
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+        };
+        using WebPage page = WebPage.Create(options, host);
+        page.LoadHtml(EventPage, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        page.Update();
+        DisplayRect box = page.BoxOf("#c") ?? default;
+        // While the message is open the page takes a key for later.
+        host.AlertShown = _ => context.Require(page.DispatchKey(new WebKeyEvent("Escape")), "the key was not taken");
+        foreach (WebPointerAction action in new[] { WebPointerAction.Move, WebPointerAction.Down, WebPointerAction.Up })
+            page.DispatchPointer(
+                new WebPointerEvent(action, box.X + box.Width / 2, box.Y + box.Height / 2, WebPointerButton.Primary)
+            );
+        DisplayRect? open = page.BoxOf("#d");
+        host.RunUntilIdle();
+        page.Update();
+        string[] items = [.. page.Report.Items.Select(item => item.Message)];
+        context.Require(items.Length == 0, $"report [{string.Join("; ", items)}]");
+        const string Expected = "over c|down c|click true|change true|open d|keydown d|cancel|close false c";
+        context.Require(page.Title == Expected, $"the listeners heard [{page.Title}]");
+        context.Require(open is not null && page.BoxOf("#d") is null, $"the dialog stood at {open} and then {page.BoxOf("#d")}");
+    }
+
+    private const string EventPage = """
+        <!doctype html><html><head><title></title></head><body><input id="c" type="checkbox" onclick="note('click ' + this.checked)">
+        <dialog id="d">text</dialog>
+        <script>
+        const log = [], note = text => { log.push(text); document.title = log.join('|'); };
+        const c = document.getElementById('c'), d = document.getElementById('d');
+        c.addEventListener('pointerover', e => note('over ' + e.target.id));
+        document.addEventListener('pointerdown', e => note('down ' + e.target.id), true);
+        c.addEventListener('change', () => { note('change ' + c.checked); d.showModal(); note('open ' + document.activeElement.id); alert('wait'); });
+        addEventListener('keydown', e => note('keydown ' + e.target.id));
+        d.addEventListener('cancel', () => note('cancel'));
+        d.addEventListener('close', () => note('close ' + d.open + ' ' + document.activeElement.id));
+        </script></body></html>
+        """;
 
     private const string ElementPage = """
         <!doctype html><html><body><div id="d" class="card" style="color: red" onclick="return id"></div><input id="i"><select id="s"><option>a</select>

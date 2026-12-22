@@ -61,6 +61,8 @@ internal sealed class DisplayListBuilder
             builder.CollectLayers(root, top, null, []);
             builder.PaintCanvas(root);
             builder.PaintLayer(top);
+            foreach (LayoutBox box in layout.TopLayer)
+                builder.PaintTop(box);
             items = [.. builder._items];
             hits = [.. builder._hits];
         }
@@ -72,6 +74,15 @@ internal sealed class DisplayListBuilder
             ScrollHeight = layout.ScrollHeight,
             UsesDarkScheme = layout.Root?.Style.UsesDarkScheme ?? false,
         };
+    }
+
+    // A box of the top layer: a stacking context over everything painted before it.
+    private void PaintTop(LayoutBox box)
+    {
+        var layer = new Layer(box, null, stackingContext: true, z: 0, _layers.Count);
+        _layers[box] = layer;
+        CollectLayers(box, layer, null, []);
+        PaintLayer(layer);
     }
 
     // A positioned box or one making a stacking context. Clips are the ancestors whose overflow clip applies to it,
@@ -490,7 +501,7 @@ internal sealed class DisplayListBuilder
     {
         var rect = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
         ComputedStyle style = box.Style;
-        if (box.Element is { } element && style.TakesPointer())
+        if ((box.Element ?? box.HitElement) is { } element && style.TakesPointer())
             _hits.Add(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
         if (!style.IsVisible() || box.IsAnonymous || box.Replaced == ReplacedKind.MarkerSymbol)
             return;

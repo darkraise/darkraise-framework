@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
@@ -160,7 +161,10 @@ public sealed class WebImageStore
         if (document.DocumentElement is { } root)
             foreach (HtmlElement element in root.DescendantElements().Prepend(root))
                 if (IsImage(element) && element.GetAttributeValue("src") is { Length: > 0 } source)
-                    Lookup(source, element);
+                {
+                    _requested.Add(element, new Request(source, Lookup(source, element)));
+                    _named.Add(element);
+                }
         if (_headersPending == 0)
             Finish();
     }
@@ -170,11 +174,56 @@ public sealed class WebImageStore
     private const long MaxSourceText = 256L * 1024 * 1024;
     private long _sourceText;
 
-    // A script set an image's source: its header is read now, for complete and naturalWidth, whether it is drawn or not.
-    internal void Request(HtmlElement element)
+    // The source each image was last asked for with, the images the document came with, and what is told of each image
+    // once its source has loaded or failed.
+    private readonly ConditionalWeakTable<HtmlElement, Request> _requested = [];
+    private readonly List<HtmlElement> _named = [];
+
+    private sealed record Request(string Source, Entry Entry)
     {
-        if (!_closed && IsImage(element) && element.GetAttributeValue("src") is { Length: > 0 } source)
-            Lookup(source, element);
+        public bool IsSettled { get; set; }
+    }
+
+    internal Action<HtmlElement, bool>? Settled { get; set; }
+
+    // Whether a header is still being read, and the images a script made that are kept for it.
+    internal bool IsReadingRequested => _headersPending > 0;
+
+    internal IEnumerable<HtmlElement> Waiting =>
+        _headersPending == 0 ? [] : _entries.Where(entry => entry.Status == Status.Reading).SelectMany(entry => entry.Waiting);
+
+    // An image came into being or, again, its source was set: its header is read now, for complete, naturalWidth and its
+    // load event, whether it is drawn or not. One that only moves in the document is not asked for again.
+    internal void Ask(HtmlElement element, bool again)
+    {
+        if (_closed || !IsImage(element) || element.GetAttributeValue("src") is not { Length: > 0 } source)
+            return;
+        if (_requested.TryGetValue(element, out Request? known) && known.Source == source && !(again && known.IsSettled))
+            return;
+        Entry entry = Lookup(source, element);
+        var request = new Request(source, entry);
+        _requested.AddOrUpdate(element, request);
+        if (entry.Status == Status.Reading)
+            entry.Waiting.Add(element);
+        else
+            Settle(element, request);
+    }
+
+    // Tells of the images the document came with, whose headers were read before its scripts ran.
+    internal void SettleNamed()
+    {
+        foreach (HtmlElement element in _named)
+            if (_requested.TryGetValue(element, out Request? request) && request.Entry.Status != Status.Reading)
+                Settle(element, request);
+        _named.Clear();
+    }
+
+    private void Settle(HtmlElement element, Request request)
+    {
+        if (request.IsSettled)
+            return;
+        request.IsSettled = true;
+        Settled?.Invoke(element, request.Entry.Status != Status.Broken);
     }
 
     // Whether an image has no source, or its header was read or failed.
@@ -350,6 +399,10 @@ public sealed class WebImageStore
                 if (!Alive())
                     return;
                 Accept(entry, header);
+                foreach (HtmlElement element in entry.Waiting)
+                    if (_requested.TryGetValue(element, out Request? request) && ReferenceEquals(request.Entry, entry))
+                        Settle(element, request);
+                entry.Waiting.Clear();
                 if (--_headersPending == 0)
                     Finish();
                 else
@@ -1013,6 +1066,9 @@ public sealed class WebImageStore
         internal string Location { get; } = location;
 
         internal string Shown => WebReference.Shown(Source);
+
+        // The images a script asked for that wait for this source.
+        internal HashSet<HtmlElement> Waiting { get; } = new(ReferenceEqualityComparer.Instance);
 
         internal Status Status { get; set; }
 

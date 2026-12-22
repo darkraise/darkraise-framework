@@ -14,13 +14,16 @@ namespace Darkraise.Scripting;
 /// <see cref="ScriptLimits.TaskTimeout"/> by the clock of <see cref="ScriptEngineOptions.Clock"/> and to
 /// <see cref="ScriptLimits.MaxTaskAllocation"/>. A script that throws, runs or allocates too much or is refused comes
 /// back as a <see cref="ScriptError"/>, and the engine stays usable, but for one that holds more than
-/// <see cref="ScriptLimits.MaxLiveBytes"/>: it stops the engine (<see cref="StoppedBy"/>).
+/// <see cref="ScriptLimits.MaxLiveBytes"/>: it stops the engine (<see cref="StoppedBy"/>), as does an exception that is
+/// no script's (<see cref="ScriptErrorKind.Internal"/>).
 /// </remarks>
 public sealed class ScriptEngine
 {
     private readonly Realm _realm;
     private readonly Action<ScriptError>? _unhandledRejection;
+    private readonly bool _containsFaults;
     private int _tasks;
+    private TimeSpan _taskStart;
 
     /// <summary>Creates an engine with a fresh global environment.</summary>
     public ScriptEngine(ScriptEngineOptions? options = null)
@@ -30,6 +33,7 @@ public sealed class ScriptEngine
         Func<TimeSpan> clock = options.Clock ?? StopwatchClock();
         _realm = new Realm(Limits, clock, options.Console);
         _unhandledRejection = options.UnhandledRejection;
+        _containsFaults = options.ContainsFaults ?? ContainsFaultsByDefault;
         _realm.TimeZone = options.TimeZone ?? TimeZoneInfo.Local;
         if (options.WallClock is { } wallClock)
             _realm.WallClock = wallClock;
@@ -40,11 +44,34 @@ public sealed class ScriptEngine
 
     /// <summary>
     /// Gets the error that stopped the engine for good, because its scripts held more than
-    /// <see cref="ScriptLimits.MaxLiveBytes"/>, or null while it runs scripts. Every later task gives this error.
+    /// <see cref="ScriptLimits.MaxLiveBytes"/> or a fault that is no script's ended one, or null while it runs scripts.
+    /// Every later task gives this error.
     /// </summary>
     public ScriptError? StoppedBy { get; private set; }
 
     internal Realm Realm => _realm;
+
+    // Whether an exception that is no script's ends the task and the engine. The tests' processes turn it off, so that
+    // such an exception, a fault of ours, reaches the test that met it.
+    internal static bool ContainsFaultsByDefault { get; set; } = true;
+
+    // Told, once an outermost task has ended, when it did, how long it ran (the time in a dialog left out) and what ended it.
+    internal Action<TimeSpan, TimeSpan, ScriptError?>? TaskEnded { get; set; }
+
+    // Whether a task is running, whatever called us from it.
+    internal bool IsBusy => _tasks > 0;
+
+    // Runs nothing more.
+    internal void Stop(ScriptError error) => StoppedBy ??= error;
+
+    // The running task waited this long in a dialog of the host: it counts neither for its deadline nor for its time.
+    internal void Exclude(TimeSpan time)
+    {
+        if (_tasks == 0)
+            return;
+        _taskStart += time;
+        _realm.Interpreter.Deadline += time;
+    }
 
     /// <summary>
     /// Runs a classic script and returns the value of the last expression statement it ran, or the error that stopped
@@ -132,22 +159,32 @@ public sealed class ScriptEngine
             return new ScriptResult(JsValue.Undefined, StoppedBy);
         bool outermost = _tasks++ == 0;
         Heap? outer = null;
+        ScriptError? error = null;
+        SourcePosition at = default;
         if (outermost)
         {
-            _realm.Interpreter.Deadline = _realm.Clock() + Limits.TaskTimeout;
+            _taskStart = _realm.Clock();
+            _realm.Interpreter.Deadline = _taskStart + Limits.TaskTimeout;
             outer = _realm.Heap.Enter();
         }
         try
         {
-            return RunBody(body);
+            ScriptResult result = RunBody(body);
+            error = result.Error;
+            return result;
         }
         catch (ScriptStoppedException e) when (outermost)
         {
-            (int line, int column) = Locate(e.Position);
             string name = e.Kind == ScriptErrorKind.Timeout ? "TimeoutError" : "RangeError";
-            var error = new ScriptError(e.Kind, name, e.Message, line, column) { Origin = e.Position.Source?.Origin };
+            error = Stopped(e.Kind, name, e.Message, e.Position);
             if (e.StopsEngine)
                 StoppedBy = error;
+            return new ScriptResult(JsValue.Undefined, error);
+        }
+        catch (Exception e) when (outermost && _containsFaults && IsFault(e, out at))
+        {
+            error = StoppedBy = Stopped(ScriptErrorKind.Internal, "InternalError", $"{e.GetType().Name}: {e.Message}", at);
+            _realm.Console?.Invoke(ScriptConsoleLevel.Error, e.ToString());
             return new ScriptResult(JsValue.Undefined, error);
         }
         finally
@@ -157,8 +194,23 @@ public sealed class ScriptEngine
             {
                 _realm.Interpreter.Deadline = TimeSpan.MaxValue;
                 Heap.Leave(outer);
+                if (TaskEnded is { } ended && _realm.Clock() is var now)
+                    ended(now, now - _taskStart, error);
             }
         }
+    }
+
+    // Read by an exception filter, so before the stack unwinds: where the script was.
+    private bool IsFault(Exception exception, out SourcePosition at)
+    {
+        at = _realm.Interpreter.CurrentPosition;
+        return exception is not ScriptStoppedException;
+    }
+
+    private static ScriptError Stopped(ScriptErrorKind kind, string name, string message, SourcePosition position)
+    {
+        (int line, int column) = Locate(position);
+        return new ScriptError(kind, name, message, line, column) { Origin = position.Source?.Origin };
     }
 
     // Apart from RunTask's own handler, because making the error's object can itself pass the memory cap.
@@ -191,7 +243,11 @@ public sealed class ScriptEngine
         }
         else
             message = value.ToString();
-        return new ScriptError(ScriptErrorKind.Exception, name, message, line, column) { Origin = position.Source?.Origin };
+        return new ScriptError(ScriptErrorKind.Exception, name, message, line, column)
+        {
+            Origin = position.Source?.Origin,
+            Thrown = value,
+        };
     }
 
     // A string data property, read without running any getter.
@@ -241,6 +297,9 @@ public sealed class ScriptEngineOptions
 
     /// <summary>Gets the wall clock <c>Date.now</c> and <c>new Date()</c> read, or null for the system's.</summary>
     public Func<DateTimeOffset>? WallClock { get; init; }
+
+    // Null for the process's default.
+    internal bool? ContainsFaults { get; init; }
 }
 
 /// <summary>What a script gave: its completion value, or the error that stopped it.</summary>

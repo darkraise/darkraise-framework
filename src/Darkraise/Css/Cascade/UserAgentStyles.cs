@@ -116,6 +116,10 @@ internal static class UserAgentStyles
           position: absolute; inset-inline: 0; width: fit-content; height: fit-content; margin: auto; border: solid;
           padding: 1em; background-color: canvas; color: canvastext
         }
+        dialog:modal {
+          position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em);
+          max-height: calc(100% - 6px - 2em)
+        }
         dialog::backdrop { position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.1) }
         :focus-visible { outline: auto 2px rgb(16, 16, 16) }
         ::placeholder { color: rgb(117, 117, 117) }

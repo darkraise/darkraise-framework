@@ -476,6 +476,7 @@ internal sealed class SelectorParser
             "focus-visible" => PseudoClass.FocusVisible,
             "focus-within" => PseudoClass.FocusWithin,
             "checked" => PseudoClass.Checked,
+            "modal" => PseudoClass.Modal,
             "disabled" => PseudoClass.Disabled,
             "enabled" => PseudoClass.Enabled,
             "link" => PseudoClass.Link,

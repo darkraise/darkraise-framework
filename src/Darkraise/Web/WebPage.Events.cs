@@ -1,0 +1,492 @@
+using Darkraise.Css.Selectors;
+using Darkraise.Layout;
+using Darkraise.Layout.Painting;
+using Darkraise.Scripting;
+using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
+
+namespace Darkraise.Web;
+
+// What the page tells its scripts (D11): pointer and key events, clicks with what they activate, forms, and the offsets
+// scroll events come from. And what waits while a script runs (D10): input, and a load that would replace the page.
+public sealed partial class WebPage
+{
+    // The engine of the document loaded last: a load completes between tasks, so no other can be running.
+    private ScriptEngine? _engine;
+
+    private readonly LinkedList<(Action Run, bool IsMove)> _held = new();
+
+    // The pointer's last place in the view, the element told of it, the buttons down, and the element that captured it.
+    private (float X, float Y)? _pointer;
+    private HtmlElement? _over;
+    private int _buttons;
+    private int _pressCount;
+    private bool _mouseBlocked;
+    private HtmlElement? _capture;
+
+    // A key whose keydown a script cancelled types no text.
+    private bool _textBlocked;
+
+    private readonly HashSet<HtmlElement> _labels = new(ReferenceEqualityComparer.Instance);
+    private HtmlElement? _submitting;
+
+    // The offsets the last scroll events told of.
+    private (float X, float Y) _toldScroll;
+    private readonly Dictionary<HtmlElement, (float X, float Y)> _toldScrolls = new(ReferenceEqualityComparer.Instance);
+
+    // A script is running: it waits in the host's message box, or it called the host, which now calls the page.
+    private bool IsBusy => _engine is { IsBusy: true };
+
+    // Whether an input has to wait for the running script to end. What waited comes first.
+    private bool Hold(Action action, bool isMove = false)
+    {
+        if (!IsBusy)
+        {
+            RunHeld();
+            return false;
+        }
+        if (isMove && _held.Last is { Value.IsMove: true } last)
+            last.Value = (action, true);
+        else
+            _held.AddLast((action, isMove));
+        return true;
+    }
+
+    private void RunHeld()
+    {
+        while (!_disposed && !IsBusy && Environment.CurrentManagedThreadId == _ownerThread && _held.First is { } next)
+        {
+            _held.RemoveFirst();
+            next.Value.Run();
+        }
+    }
+
+    private bool IsLive(Load page) => ReferenceEquals(_current, page);
+
+    private static bool Fire(
+        Load page,
+        HtmlNode? target,
+        EventInterface kind,
+        string type,
+        bool bubbles = true,
+        bool cancelable = false
+    ) => page.Scripting?.Dom.Fire(target, kind, type, bubbles, cancelable) ?? true;
+
+    private bool FirePointer(
+        Load page,
+        HtmlElement? target,
+        string type,
+        in WebPointerEvent pointer,
+        HtmlElement? related = null,
+        bool bubbles = true,
+        int detail = 0
+    )
+    {
+        if (target is null || page.Scripting is not { Dom: { } dom } || !dom.Hears(target, type))
+            return true;
+        bool isPointer = type is "click" or "contextmenu" || type.StartsWith("pointer", StringComparison.Ordinal);
+        EventInterface kind =
+            isPointer ? EventInterface.Pointer
+            : type == "wheel" ? EventInterface.Wheel
+            : EventInterface.Mouse;
+        DomEvent e = dom.Make(kind, type, bubbles, cancelable: bubbles);
+        SetModifiers(e, pointer.Modifiers);
+        bool isMove = pointer.Action is WebPointerAction.Move or WebPointerAction.Leave;
+        (string, JsValue)[] values =
+        [
+            ("clientX", pointer.X),
+            ("clientY", pointer.Y),
+            ("screenX", pointer.X),
+            ("screenY", pointer.Y),
+            ("button", isMove ? (type == "pointermove" ? -1 : 0) : ButtonNumber(pointer.Button)),
+            ("buttons", _buttons),
+            ("detail", detail),
+            ("relatedTarget", dom.Wrap(related)),
+        ];
+        foreach ((string name, JsValue value) in values)
+            e.Set(name, value);
+        if (isMove && _pointer is { } from)
+        {
+            e.Set("movementX", pointer.X - from.X);
+            e.Set("movementY", pointer.Y - from.Y);
+        }
+        if (isPointer)
+        {
+            e.Set("pointerId", DomBindings.PointerId);
+            e.Set("pointerType", "mouse");
+            e.Set("isPrimary", type != "click");
+            e.Set("pressure", _buttons != 0 ? 0.5 : 0);
+        }
+        else if (type == "wheel")
+        {
+            e.Set("deltaX", pointer.DeltaX);
+            e.Set("deltaY", pointer.DeltaY);
+        }
+        return dom.Dispatch(e, target);
+    }
+
+    private static int ButtonNumber(WebPointerButton button) =>
+        button switch
+        {
+            WebPointerButton.Middle => 1,
+            WebPointerButton.Secondary => 2,
+            _ => 0,
+        };
+
+    private static int ButtonMask(WebPointerButton button) =>
+        button switch
+        {
+            WebPointerButton.Primary => 1,
+            WebPointerButton.Secondary => 2,
+            WebPointerButton.Middle => 4,
+            _ => 0,
+        };
+
+    private static void SetModifiers(DomEvent e, WebModifiers modifiers)
+    {
+        e.Set("ctrlKey", (modifiers & WebModifiers.Control) != 0);
+        e.Set("shiftKey", (modifiers & WebModifiers.Shift) != 0);
+        e.Set("altKey", (modifiers & WebModifiers.Alt) != 0);
+        e.Set("metaKey", (modifiers & WebModifiers.Meta) != 0);
+    }
+
+    // Moves :hover and tells the elements the pointer left and reached, as Chrome orders it: the pointer events before the
+    // mouse's, each leaving from the inside out and entering from the outside in.
+    private void PointAt(Load page, HtmlElement? now, in WebPointerEvent pointer)
+    {
+        page.Styles.SetHovered(now);
+        HtmlElement? old = _over;
+        if (ReferenceEquals(old, now))
+            return;
+        _over = now;
+        if (page.Scripting is not { Dom: { } dom })
+            return;
+        foreach (string device in (ReadOnlySpan<string>)["pointer", "mouse"])
+        {
+            if (old is not null)
+            {
+                FirePointer(page, old, device + "out", pointer, now);
+                if (dom.Hears(old, device + "leave"))
+                    foreach (HtmlElement left in Outside(old, now))
+                        FirePointer(page, left, device + "leave", pointer, now, bubbles: false);
+            }
+            if (now is not null)
+            {
+                FirePointer(page, now, device + "over", pointer, old);
+                if (dom.Hears(now, device + "enter"))
+                    foreach (HtmlElement entered in Enumerable.Reverse(Outside(now, old)))
+                        FirePointer(page, entered, device + "enter", pointer, old, bubbles: false);
+            }
+        }
+    }
+
+    // An element and its ancestors, the innermost first, up to the first that also holds the other one.
+    private static List<HtmlElement> Outside(HtmlElement element, HtmlElement? other)
+    {
+        var holders = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        for (HtmlElement? e = other; e is not null; e = e.ParentElement)
+            holders.Add(e);
+        var outside = new List<HtmlElement>();
+        for (HtmlElement? e = element; e is not null && !holders.Contains(e); e = e.ParentElement)
+            outside.Add(e);
+        return outside;
+    }
+
+    // The page moved or changed under a pointer that stands still: what is there now is hovered, before the frame is shown.
+    // Whether the styles changed by it.
+    private bool FollowPointer(Load page, DisplayList frame)
+    {
+        if (_pointer is not { } at || _buttons != 0)
+            return false;
+        HtmlElement? hit = Reached(frame.HitTest(at.X, at.Y));
+        if (ReferenceEquals(hit, _over))
+            return false;
+        _cursor = CursorAt(hit, at.X, at.Y);
+        PointAt(page, hit, new WebPointerEvent(WebPointerAction.Move, at.X, at.Y));
+        return IsLive(page) && page.Styles.IsDirty;
+    }
+
+    private bool FireKey(Load page, string type, in WebKeyEvent key)
+    {
+        HtmlElement? target = _focused ?? page.Document.Body ?? page.Document.DocumentElement;
+        if (page.Scripting is not { Dom: { } dom } || !dom.Hears(target, type))
+            return true;
+        DomEvent e = dom.Make(EventInterface.Keyboard, type, bubbles: true, cancelable: true);
+        SetModifiers(e, key.Modifiers);
+        e.Set("key", key.Key);
+        e.Set("code", key.Code ?? WebKeyEvent.CodeOf(key.Key));
+        e.Set("keyCode", WebKeyEvent.LegacyCodeOf(key.Key));
+        e.Set("repeat", key.IsRepeat);
+        return dom.Dispatch(e, target);
+    }
+
+    // Clicks.
+
+    // Where a click comes from: the pointer event it follows (none for a key or a script), whether a script made it, and
+    // whether a link opens in a new window.
+    private readonly record struct ClickSource(WebPointerEvent? Pointer, bool ByScript = false, bool NewWindow = false);
+
+    // What a click is about to activate, with the checkedness it changed beforehand.
+    private sealed class ClickActivation(HtmlElement element)
+    {
+        public HtmlElement Element { get; } = element;
+
+        public FormFieldState? Field { get; init; }
+
+        public bool Changed { get; set; }
+
+        public bool WasChecked { get; set; }
+
+        public FormFieldState? Unchecked { get; set; }
+    }
+
+    // The user's click, or one that stands for it (a key, a label's).
+    private bool Click(Load page, HtmlElement target, ClickSource source, int detail = 0, bool activates = true) =>
+        Click(page, target, () => FireClick(page, target, source, detail), source, activates);
+
+    private bool FireClick(Load page, HtmlElement target, ClickSource source, int detail)
+    {
+        if (source.Pointer is { } pointer)
+            return FirePointer(page, target, "click", pointer, detail: detail);
+        if (page.Scripting is not { Dom: { } dom } || !dom.Hears(target, "click"))
+            return true;
+        DomEvent e = dom.Make(EventInterface.Pointer, "click", bubbles: true, cancelable: true);
+        e.Set("pointerId", -1);
+        return dom.Dispatch(e, target);
+    }
+
+    // A click: a checkbox or radio button changes first, so that the event's listeners see it, and changes back when one
+    // cancels the event; whatever else the nearest element that can be activated does follows the event (DOM §2.9).
+    private bool Click(Load page, HtmlElement target, Func<bool> dispatch, ClickSource source, bool activates = true)
+    {
+        ClickActivation? activation = activates ? BeforeClick(target) : null;
+        bool goes = dispatch();
+        if (activation is null || !IsLive(page))
+            return goes;
+        if (goes)
+            Activate(page, activation, source);
+        else
+            Undo(activation);
+        return goes;
+    }
+
+    private ClickActivation? BeforeClick(HtmlElement target)
+    {
+        for (HtmlElement? e = target; e is not null; e = e.ParentElement)
+        {
+            if (e.LocalName is "a" or "area" && e.HasAttribute("href"))
+                return new ClickActivation(e);
+            if (IsDisabledControl(e))
+                return null;
+            if (FieldOf(e) is { } field)
+            {
+                var activation = new ClickActivation(e) { Field = field, WasChecked = field.IsChecked };
+                if (field.Kind == FormFieldKind.CheckBox || field.Kind == FormFieldKind.Radio && !field.IsChecked)
+                {
+                    if (field.Kind == FormFieldKind.Radio)
+                        foreach (FormFieldState other in Group(field))
+                            if (other != field && other.IsChecked)
+                            {
+                                activation.Unchecked = other;
+                                SetChecked(other, false);
+                            }
+                    SetChecked(field, !field.IsChecked);
+                    activation.Changed = true;
+                }
+                return activation;
+            }
+            if (IsSummary(e) || e.LocalName == "label" || IsButton(e))
+                return new ClickActivation(e);
+        }
+        return null;
+    }
+
+    private void Undo(ClickActivation activation)
+    {
+        if (!activation.Changed)
+            return;
+        SetChecked(activation.Field!, activation.WasChecked);
+        if (activation.Unchecked is { } other)
+            SetChecked(other, true);
+    }
+
+    private static bool IsButton(HtmlElement e) =>
+        e.LocalName == "button" || e.LocalName == "input" && ReplacedLayout.ButtonLabel(e) is not null;
+
+    private static bool IsDisabledControl(HtmlElement e) => FormStates.CanBeDisabled(e) && FormStates.IsDisabled(e);
+
+    // An element's activation behaviour: a link navigates, a checkbox or radio button tells of its change, a summary toggles
+    // its details, a label clicks its control, a button submits or resets its form.
+    private void Activate(Load page, ClickActivation activation, ClickSource source)
+    {
+        HtmlElement e = activation.Element;
+        if (activation.Field is { } field)
+        {
+            if (activation.Changed)
+                Changed(field, change: true);
+        }
+        else if (e.LocalName is "a" or "area")
+        {
+            string href = e.GetAttributeValue("href") ?? "";
+            if (source.ByScript)
+                NavigateFromScript(page, href);
+            else
+                Navigate(href, source.NewWindow);
+        }
+        else if (IsSummary(e))
+        {
+            if (e.ParentElement!.HasAttribute("open"))
+                e.ParentElement.RemoveAttribute("open");
+            else
+                e.ParentElement.SetAttribute("open", "");
+        }
+        else if (e.LocalName == "label")
+            ActivateLabel(page, e, source);
+        else if (IsButton(e) && DomBindings.FormOf(e) is { } form)
+        {
+            string type = e.LocalName == "button" ? DomBindings.ButtonType(e) : DomBindings.InputType(e);
+            if (type is "submit" or "image")
+                Submit(page, form, e, source.ByScript);
+            else if (type == "reset")
+                Reset(page, form);
+        }
+    }
+
+    private void ActivateLabel(Load page, HtmlElement label, ClickSource source)
+    {
+        HtmlElement? control = label.GetAttributeValue("for") is { } id
+            ? page.Document.GetElementById(id)
+            : label.DescendantElements().FirstOrDefault(IsLabelable);
+        // A control inside another label, whose control is inside this one, would click without end.
+        if (control is null || !IsLabelable(control) || !_labels.Add(label))
+            return;
+        try
+        {
+            if (IsFocusable(control))
+                Focus(control, visible: false, byKey: false);
+            if (IsLive(page) && !IsDisabledControl(control))
+                Click(page, control, source);
+        }
+        finally
+        {
+            _labels.Remove(label);
+        }
+    }
+
+    // Forms.
+
+    // Submits a form to its scripts: it is not sent (D11), which is reported unless one of them took the event.
+    private void Submit(Load page, HtmlElement form, HtmlElement? submitter, bool byScript)
+    {
+        if (ReferenceEquals(_submitting, form))
+            return;
+        HtmlElement? outer = _submitting;
+        _submitting = form;
+        try
+        {
+            if (page.Scripting is { Dom: { } dom })
+            {
+                JsValue by = dom.Wrap(submitter);
+                if (!dom.Fire(form, EventInterface.Submit, "submit", bubbles: true, cancelable: true, ("submitter", by)))
+                    return;
+            }
+        }
+        finally
+        {
+            _submitting = outer;
+        }
+        if (!IsLive(page))
+            return;
+        string method = submitter?.GetAttributeValue("formmethod") ?? form.GetAttributeValue("method") ?? "";
+        if (method.Equals("dialog", StringComparison.OrdinalIgnoreCase) && DialogAround(form) is { } dialog)
+        {
+            CloseDialog(page, dialog, submitter?.GetAttributeValue("value"));
+            return;
+        }
+        HtmlSourcePosition at = (submitter ?? form).SourcePosition;
+        if (byScript)
+            page.Runtime.Add(PageIssueKind.Html, ReportClassification.FormNotSent, page.LocationOf(at));
+        else
+            page.Add(at, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.FormNotSent);
+    }
+
+    // Enter in a text field clicks the form's first submit button, or submits a form that has none and no other text field.
+    private void SubmitFrom(Load page, HtmlElement field)
+    {
+        if (DomBindings.FormOf(field) is not { } form)
+            return;
+        int fields = 0;
+        foreach (HtmlElement control in DomBindings.Controls(form).Cast<HtmlElement>())
+        {
+            string type =
+                control.LocalName == "button" ? DomBindings.ButtonType(control)
+                : control.LocalName == "input" ? DomBindings.InputType(control)
+                : "";
+            if (type == "submit")
+            {
+                if (!IsDisabledControl(control))
+                    Click(page, control, new ClickSource(null));
+                return;
+            }
+            if (control.LocalName == "input" && FieldOf(control) is { IsText: true })
+                fields++;
+        }
+        if (fields <= 1)
+            Submit(page, form, null, byScript: false);
+    }
+
+    private void Reset(Load page, HtmlElement form)
+    {
+        if (!Fire(page, form, EventInterface.Event, "reset", cancelable: true) || !IsLive(page))
+            return;
+        foreach (HtmlElement control in DomBindings.Controls(form).Cast<HtmlElement>())
+            if (FieldOf(control) is { } field)
+            {
+                field.Reset();
+                page.Styles.CheckedStateChanged(control);
+                FieldSetByScript(field);
+            }
+    }
+
+    // Scroll events.
+
+    private bool HasScrolled =>
+        _layout is not null
+        && (_toldScroll != (_scrollX, _scrollY) || _scrolled.Any(s => _toldScrolls.GetValueOrDefault(s.Key) != s.Value));
+
+    private List<HtmlElement?> TakeScrolled()
+    {
+        var scrolled = new List<HtmlElement?>();
+        if (_layout is null)
+            return scrolled;
+        if (_toldScroll != (_scrollX, _scrollY))
+        {
+            _toldScroll = (_scrollX, _scrollY);
+            scrolled.Add(null);
+        }
+        foreach ((HtmlElement element, (float X, float Y) offset) in _scrolled)
+            if (_toldScrolls.GetValueOrDefault(element) != offset)
+            {
+                _toldScrolls[element] = offset;
+                scrolled.Add(element);
+            }
+        if (_toldScrolls.Count > _scrolled.Count)
+            foreach (HtmlElement gone in _toldScrolls.Keys.Where(element => !_scrolled.ContainsKey(element)).ToList())
+                _toldScrolls.Remove(gone);
+        return scrolled;
+    }
+
+    private void ClearEvents()
+    {
+        _pointer = null;
+        _over = null;
+        _buttons = 0;
+        _mouseBlocked = false;
+        _capture = null;
+        _textBlocked = false;
+        _toldScroll = default;
+        _toldScrolls.Clear();
+        _dialogs.Clear();
+        _cancelSpent = false;
+    }
+}

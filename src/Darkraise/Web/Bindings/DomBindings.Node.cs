@@ -10,7 +10,7 @@ namespace Darkraise.Web.Bindings;
 // and the NodeList and HTMLCollection prototypes.
 internal sealed partial class DomBindings
 {
-    // EventTarget: listeners are kept for dispatch (phase 32); none is called yet.
+    // EventTarget: DomBindings.Events.cs dispatches to its listeners.
 
     private void AddEventTarget()
     {
@@ -36,29 +36,32 @@ internal sealed partial class DomBindings
         if (listeners is null || arguments[1].ObjectOrNull is not { } callback)
             return JsValue.Undefined;
         string type = Text(realm, arguments[0]);
-        bool capture = false,
-            once = false,
-            passive = false;
+        DomBindings dom = Of(realm);
+        // The wheel scrolls without waiting for the root targets' listeners, unless they ask for it (as Chrome has it).
+        var node = (self.ObjectOrNull as DomNode)?.Node;
+        bool passive = type == "wheel" && node is null or HtmlDocument or HtmlElement { LocalName: "html" or "body" };
+        bool capture;
+        bool once = false;
         JsValue options = Argument(arguments, 2);
         if (options.ObjectOrNull is { } bag)
         {
             capture = Operations.ToBoolean(bag.Get("capture"));
             once = Operations.ToBoolean(bag.Get("once"));
-            passive = Operations.ToBoolean(bag.Get("passive"));
+            JsValue given = bag.Get("passive");
+            if (!given.IsUndefined)
+                passive = Operations.ToBoolean(given);
         }
         else
             capture = Operations.ToBoolean(options);
-        Heap.Step(listeners.Items.Count);
-        int at = listeners.Items.FindIndex(l =>
-            !l.IsHandler && l.Type == type && ReferenceEquals(l.Callback, callback) && l.Capture == capture
-        );
-        if (add && at < 0)
+        EventListener? known = listeners.Find(type, callback, capture);
+        if (add && known is null)
         {
-            Heap.Allocate(EventListener.Bytes);
-            listeners.Items.Add(new EventListener(type, callback, capture, once, passive));
+            listeners.Add(new EventListener(type, callback, capture, once, passive));
+            if (self.ObjectOrNull is MediaList list)
+                dom.Watch(list);
         }
-        else if (!add && at >= 0)
-            listeners.Items.RemoveAt(at);
+        else if (!add && known is not null)
+            listeners.Remove(known);
         return JsValue.Undefined;
     }
 
@@ -598,6 +601,7 @@ internal sealed partial class DomBindings
             FocusVisible = page.FocusVisible,
             Target = page.Target,
             IsChecked = page.IsChecked,
+            IsModal = page.IsModal,
             Meter = TaskMeter.Instance,
         };
     }

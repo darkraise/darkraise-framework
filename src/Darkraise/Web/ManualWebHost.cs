@@ -38,6 +38,12 @@ public sealed class ManualWebHost : IWebHost
     /// <summary>Gets the messages a page's script showed with <c>alert</c>, in order.</summary>
     public IReadOnlyList<string> Alerts => _alerts;
 
+    /// <summary>
+    /// Gets or sets what runs while a page's message box is open, with the message: a test does there what a host's message
+    /// loop may do, such as dispatching input, before the script goes on.
+    /// </summary>
+    public Action<string>? AlertShown { get; set; }
+
     /// <summary>Moves the clock forward.</summary>
     /// <param name="time">The time to add; not negative.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="time"/> is negative.</exception>
@@ -63,7 +69,11 @@ public sealed class ManualWebHost : IWebHost
     }
 
     /// <inheritdoc/>
-    public void ShowAlert(string message) => _alerts.Add(message);
+    public void ShowAlert(string message)
+    {
+        _alerts.Add(message);
+        AlertShown?.Invoke(message);
+    }
 
     /// <summary>
     /// Runs queued posts and background work, and what they queue in turn, until none remain.

@@ -173,7 +173,9 @@ with a z-index, a fixed or sticky box, `opacity` below 1, a `transform` (or `tra
 `clip-path`, or a z-index on a flex or grid item. Groups (`PushClipItem`, `PushScrollItem`, `PushOpacityItem`,
 `PushTransformItem`) open around what they apply to and close with a `PopItem`; a layer painted out of tree order gets
 the overflow clips of the ancestors its containing block chain passes through, so an absolutely positioned box escapes
-a clipping box that does not contain it, and a fixed box held by the viewport escapes all.
+a clipping box that does not contain it, and a fixed box held by the viewport escapes all. The top layer (the modal dialogs
+`DocumentLayout.Run` is given, each on its `::backdrop`) is laid out in the viewport and painted after the root's stacking
+context, whatever the dialog's element is inside; the backdrop hits as its dialog.
 
 The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
 `FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),

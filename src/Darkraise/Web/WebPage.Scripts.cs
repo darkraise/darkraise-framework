@@ -7,12 +7,12 @@ using Darkraise.Web.Bindings;
 namespace Darkraise.Web;
 
 // The page's scripts (D11): classic scripts found in the document, local files read with the sheets, run in document
-// order once the load completes (deferred and async ones after the others), and the timers and animation frames they
-// leave, run by Update.
+// order once the load completes (deferred and async ones after the others), and the timers, events and animation frames
+// they leave, run by Update, in the share of the time they may take (D10).
 public sealed partial class WebPage
 {
     /// <summary>
-    /// Gets when the page's scripts next have timers or animation frames due, on the host's clock
+    /// Gets when the page's scripts next have timers, events or animation frames due, on the host's clock
     /// (<see cref="IWebHost.Now"/>): the host calls <see cref="Update"/> then, which runs them. Null when none waits.
     /// </summary>
     /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
@@ -127,7 +127,7 @@ public sealed partial class WebPage
         scripting.Dom.ReadyState = "interactive";
         foreach (PageScript script in load.Scripts.Where(script => script.Deferred))
             scripting.Run(script);
-        scripting.Dom.ReadyState = "complete";
+        scripting.Dom.Loaded();
     }
 
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
@@ -147,7 +147,8 @@ public sealed partial class WebPage
             (float)media.ViewportHeight,
             page.Images.SizeOf,
             _options.Limits.MaxBoxLayouts,
-            PaintOf
+            PaintOf,
+            [.. TopLayer]
         );
         TimeSpan spent = _host.Now - start;
         RestoreScrolling();
@@ -181,6 +182,8 @@ public sealed partial class WebPage
     {
         private readonly WebPage _page;
         private readonly Load _load;
+        private readonly ScriptPace _pace = new();
+        private bool _toldHeld;
 
         public PageScripting(WebPage page, Load load)
         {
@@ -193,10 +196,44 @@ public sealed partial class WebPage
                     Clock = () => page._host.Now,
                     Console = page._options.ScriptConsole,
                     UnhandledRejection = error => Report(error, rejected: true),
+                    ContainsFaults = page._options.ContainsScriptFaults,
                 }
-            );
+            )
+            {
+                TaskEnded = TaskEnded,
+            };
+            page._engine = Engine;
             Dom = new DomBindings(Engine, load.Document, this);
+            load.Images.Settled = (image, loaded) => Dom.Queue(image, EventInterface.Event, loaded ? "load" : "error");
         }
+
+        // Stops scripts that take too much of the time, then lets go of a page taken away meanwhile and passes on the input
+        // that waited.
+        private void TaskEnded(TimeSpan now, TimeSpan length, ScriptError? error)
+        {
+            _pace.Add(now, length, error?.Kind == ScriptErrorKind.Timeout);
+            if (Engine.StoppedBy is null && _pace.Excess(now) is { } excess)
+            {
+                Engine.Stop(new ScriptError(ScriptErrorKind.Limit, "RangeError", excess, 1, 1));
+                Report(PageIssueKind.Limit, excess);
+            }
+            else if (!_toldHeld && _pace.IsHeld(now))
+            {
+                _toldHeld = true;
+                Report(PageIssueKind.Limit, "The scripts take more than half of the time: their timers run once a second.");
+            }
+            if (Engine.StoppedBy is not null)
+                Dom.ClearTasks();
+            if (_page._closing is { } gone)
+            {
+                _page._closing = null;
+                gone.Close();
+            }
+            if (_page._held.Count > 0)
+                _page._host.Post(_page.RunHeld);
+        }
+
+        public bool AreTimersHeld => _pace.IsHeld(_page._host.Now);
 
         public ScriptEngine Engine { get; }
 
@@ -205,15 +242,15 @@ public sealed partial class WebPage
         public void Run(PageScript script)
         {
             string? text = script.File is null ? script.Element.InnerText : script.Text;
-            if (text is null)
+            if (text is null || !IsShown || Engine.StoppedBy is not null)
                 return;
             Dom.CurrentScript = script.Element;
             ScriptResult result = Engine.EvaluateScript(text, WebPage.OriginOf(_load, script));
             Dom.CurrentScript = null;
             if (result.Error is { } error)
-                Failed(error);
+                Dom.Failed(error);
             if (Engine.RunMicrotasks() is { } late)
-                Failed(late);
+                Dom.Failed(late);
         }
 
         public TimeSpan Now => _page._host.Now;
@@ -271,12 +308,56 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
-        public void Click(HtmlElement element)
+        public bool Click(HtmlElement element, Func<bool> dispatch)
+        {
+            bool goes = IsShown ? _page.Click(_load, element, dispatch, new ClickSource(null, ByScript: true)) : dispatch();
+            Engine.Realm.Interpreter.RequestCheck();
+            return goes;
+        }
+
+        public HtmlElement? PointerCapture => IsShown ? _page._capture : null;
+
+        public bool CapturePointer(HtmlElement? element)
+        {
+            if (!IsShown || element is not null && _page._buttons == 0)
+                return false;
+            _page._capture = element;
+            return true;
+        }
+
+        public void Submit(HtmlElement form, HtmlElement? submitter)
         {
             if (IsShown)
-                _page.ClickFromScript(element);
+                _page.Submit(_load, form, submitter, byScript: true);
             Engine.Realm.Interpreter.RequestCheck();
         }
+
+        public void Reset(HtmlElement form)
+        {
+            if (IsShown)
+                _page.Reset(_load, form);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void ShowDialog(HtmlElement dialog, bool modal)
+        {
+            if (IsShown)
+                _page.ShowDialog(_load, dialog, modal);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public void CloseDialog(HtmlElement dialog, string? returnValue)
+        {
+            if (IsShown)
+                _page.CloseDialog(_load, dialog, returnValue);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
+        public bool IsModal(HtmlElement dialog) => IsShown && _page.IsModalNow(dialog);
+
+        public IReadOnlyList<HtmlElement?> TakeScrolled() => IsShown ? _page.TakeScrolled() : [];
+
+        public bool HasScrolled => IsShown && _page.HasScrolled;
 
         public string SelectedText
         {
@@ -317,10 +398,10 @@ public sealed partial class WebPage
                 _page.MarkupChanged(_load, element, attribute);
         }
 
-        public void ElementRemoved()
+        public void ElementRemoved(HtmlNode parent)
         {
             if (IsShown)
-                _page.DropRemoved();
+                _page.DropRemoved(parent as HtmlElement);
         }
 
         public bool HasActivation => IsShown && _page.HasActivation;
@@ -337,7 +418,7 @@ public sealed partial class WebPage
         public void Alert(string message)
         {
             if (IsShown)
-                _page.QueueAlert(_load, message.Length <= MaxAlert ? message : string.Concat(message.AsSpan(0, MaxAlert), "…"));
+                _page.ShowAlert(_load, message.Length <= MaxAlert ? message : string.Concat(message.AsSpan(0, MaxAlert), "…"));
         }
 
         public object OriginOf(HtmlElement element)
@@ -356,18 +437,20 @@ public sealed partial class WebPage
 
         public void Failed(ScriptError error) => Report(error, rejected: false);
 
+        public (string File, int Line, int Column) PlaceOf(ScriptError error) =>
+            error.Origin is not ScriptOrigin origin ? (_load.FileName ?? "", error.Line, error.Column)
+            : origin.IsAttribute ? (origin.File ?? "", origin.Line, origin.Column)
+            : (
+                origin.File ?? "",
+                origin.Line + error.Line - 1,
+                error.Line == 1 ? origin.Column + error.Column - 1 : error.Column
+            );
+
         private void Report(ScriptError error, bool rejected)
         {
             string? location = _load.FileName;
-            if (error.Origin is ScriptOrigin origin)
-            {
-                int line = origin.IsAttribute ? origin.Line : origin.Line + error.Line - 1;
-                int column =
-                    origin.IsAttribute ? origin.Column
-                    : error.Line == 1 ? origin.Column + error.Column - 1
-                    : error.Column;
-                location = origin.File is null ? $"{line}:{column}" : $"{origin.File}:{line}:{column}";
-            }
+            if (error.Origin is ScriptOrigin && PlaceOf(error) is var (file, line, column))
+                location = file.Length == 0 ? $"{line}:{column}" : $"{file}:{line}:{column}";
             bool limit = error.Kind is ScriptErrorKind.Limit or ScriptErrorKind.Timeout;
             string message = RuntimeIssues.Cut(error.Message);
             if (!limit && error.Name.Length > 0)

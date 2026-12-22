@@ -47,6 +47,9 @@ public sealed class WebPageOptions
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
 
+    // Whether an exception that is no script's stops the scripts instead of reaching the host; null for the process's default.
+    internal bool? ContainsScriptFaults { get; init; }
+
     // What receives the scripts' console messages, for tests; null drops them.
     internal Action<Darkraise.Scripting.ScriptConsoleLevel, string>? ScriptConsole { get; init; }
 }

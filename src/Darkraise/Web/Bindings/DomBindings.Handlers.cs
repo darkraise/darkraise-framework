@@ -9,7 +9,7 @@ namespace Darkraise.Web.Bindings;
 // in scope.
 internal sealed partial class DomBindings
 {
-    // The events of the DOM surface that have a handler, and those of a form, which never fire: forms are not sent.
+    // The events of the DOM surface that have a handler, and those of a form.
     private static readonly string[] HandlerEvents =
     [
         "blur",
@@ -46,7 +46,7 @@ internal sealed partial class DomBindings
         "wheel",
     ];
 
-    // Accepted on the window and never fired.
+    // The window's own; of these only hashchange fires.
     private static readonly string[] WindowEvents = ["beforeunload", "hashchange", "pagehide", "pageshow", "unload"];
 
     // The handlers of a body element that are the window's (HTML §8.1.8.2.1).
@@ -101,6 +101,8 @@ internal sealed partial class DomBindings
                 if (listeners!.Handler(type) is null && element?.GetAttributeValue("on" + type) is { } text)
                     listeners.AddFirst(type, text, element);
                 listeners.SetHandler(type, Argument(arguments, 0).ObjectOrNull, source: null, element: null);
+                if (self.ObjectOrNull is MediaList list)
+                    Of(realm).Watch(list);
                 return JsValue.Undefined;
             }
         );
@@ -164,7 +166,7 @@ internal sealed partial class DomBindings
             Page.OriginOf(element)
         );
         if (error is not null)
-            Page.Failed(error);
+            Failed(error);
         return function;
     }
 }

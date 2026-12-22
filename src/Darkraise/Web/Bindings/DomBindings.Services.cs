@@ -7,7 +7,7 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web.Bindings;
 
 // The window's services: getComputedStyle, storage, the clipboard, alert, and location's setters. Leaving the page and
-// writing the clipboard need user activation (the page keeps it).
+// writing the clipboard need user activation (the page keeps it), and a script waits in alert until the user closes it.
 internal sealed partial class DomBindings
 {
     private JsObject _stylePrototype = null!;

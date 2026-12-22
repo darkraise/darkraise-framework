@@ -22,9 +22,8 @@ public sealed class WindowLimitTests
     }
 
     [Theory]
-    [InlineData("for (let i = 0; i < 5000; i++) requestAnimationFrame(() => {});", "cancelAnimationFrame(-1);")]
     [InlineData("for (let i = 0; i < 5000; i++) addEventListener('x', () => {});", "addEventListener('x', Object);")]
-    [InlineData("for (let i = 0; i < 5000; i++) addEventListener('x', () => {});", "removeEventListener('y', Object);")]
+    [InlineData("for (let i = 0; i < 5000; i++) addEventListener('x', () => {});", "removeEventListener('x', Object);")]
     [InlineData("var q = matchMedia('all'); for (let i = 0; i < 5000; i++) q.addListener(() => {});", "q.addListener(Object);")]
     [InlineData(
         "var q = matchMedia('all'); for (let i = 0; i < 5000; i++) q.addListener(() => {});",

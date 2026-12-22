@@ -92,6 +92,7 @@ internal sealed partial class DomBindings
         AddWindow();
         AddServices();
         AddHandlers();
+        AddEvents();
     }
 
     public ScriptEngine Engine { get; }
@@ -370,8 +371,8 @@ internal sealed partial class DomBindings
         Realm.DomException(name, $"Failed to execute '{method}' on '{type}': {message}");
 
     // Counts the document's mutations for the live collections, and passes each on, then counts the steps of what the
-    // style engine did: it walks up to the root, and through a child put in or taken out. The page learns which
-    // element's markup changed.
+    // style engine did, by walking as it does: up to the root, and through a child put in or taken out. The page learns
+    // which element's markup changed.
     private sealed class Mutations(DomBindings dom, IHtmlMutationObserver? next) : IHtmlMutationObserver
     {
         public long Version;
@@ -381,16 +382,22 @@ internal sealed partial class DomBindings
             Version++;
             next?.ChildInserted(parent, child);
             Changed(parent, null);
-            Charge(parent, child);
+            RootOf(parent);
+            // Markup a script wrote brings images, which load from now on.
+            foreach (HtmlNode node in Walk(child).Prepend(child))
+                if (node is HtmlElement { LocalName: "img" or "input" } image)
+                    dom.Page.Images.Ask(image, again: false);
         }
 
         public void ChildRemoved(HtmlNode parent, HtmlNode child)
         {
             Version++;
             next?.ChildRemoved(parent, child);
-            dom.Page.ElementRemoved();
+            dom.Page.ElementRemoved(parent);
             Changed(parent, null);
-            Charge(parent, child);
+            RootOf(parent);
+            if (child.FirstChild is not null)
+                _ = Walk(child).Count();
         }
 
         public void AttributeChanged(HtmlElement element, string name, string? oldValue)
@@ -400,7 +407,9 @@ internal sealed partial class DomBindings
             Changed(element, name);
             if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
                 dom.HandlerAttributeChanged(element, name);
-            Charge(element, null);
+            if (element.LocalName == "details" && name.Equals("open", StringComparison.OrdinalIgnoreCase))
+                dom.DetailsChanged(element, oldValue is not null);
+            RootOf(element);
         }
 
         public void CharacterDataChanged(HtmlNode node)
@@ -408,20 +417,13 @@ internal sealed partial class DomBindings
             Version++;
             next?.CharacterDataChanged(node);
             Changed(node.ParentNode, null);
-            Charge(node, null);
+            RootOf(node);
         }
 
         private void Changed(HtmlNode? node, string? attribute)
         {
             if (node is HtmlElement element)
                 dom.Page.MarkupChanged(element, attribute);
-        }
-
-        private static void Charge(HtmlNode from, HtmlNode? child)
-        {
-            RootOf(from);
-            if (child?.FirstChild is not null)
-                _ = Walk(child).Count();
         }
     }
 }
@@ -452,10 +454,14 @@ internal sealed class DomNode(JsObject prototype, HtmlNode node, DomBindings dom
     // The state of the form field this element is, once a script asked for it.
     public FormFieldState? Field { get; set; }
 
-    // A dialog's: what it was closed with, and whether showModal opened it.
+    // What a dialog was closed with.
     public string ReturnValue { get; set; } = "";
 
-    public bool IsModal { get; set; }
+    // Its click() is running (HTML's click in progress flag).
+    public bool IsClicking { get; set; }
+
+    // A details element's toggle event while it waits.
+    public DomEvent? Toggle { get; set; }
 
     internal override void Trace(HeapTracer tracer)
     {
@@ -509,8 +515,36 @@ internal interface IScriptPage
     // The selected text of the focused field, else of the page.
     string SelectedText { get; }
 
-    // What a click on the element does, without the user's activation.
-    void Click(HtmlElement element);
+    // A script's click at an element: dispatch fires the event, and what the element activates follows unless that gave
+    // false. Gives what dispatch gave.
+    bool Click(HtmlElement element, Func<bool> dispatch);
+
+    // The element that takes the pointer's events while a button is down, whatever is under it.
+    HtmlElement? PointerCapture { get; }
+
+    // False when no button is down.
+    bool CapturePointer(HtmlElement? element);
+
+    // Fires submit at a form, which is not sent.
+    void Submit(HtmlElement form, HtmlElement? submitter);
+
+    // Fires reset at a form, and puts its fields back.
+    void Reset(HtmlElement form);
+
+    void ShowDialog(HtmlElement dialog, bool modal);
+
+    // Closes an open dialog, with a return value unless null.
+    void CloseDialog(HtmlElement dialog, string? returnValue);
+
+    bool IsModal(HtmlElement dialog);
+
+    // Whether the scripts take more than their share of the time, so that their timers run one task a second.
+    bool AreTimersHeld { get; }
+
+    // The containers scrolled since they were last taken, null for the page.
+    IReadOnlyList<HtmlElement?> TakeScrolled();
+
+    bool HasScrolled { get; }
 
     // A form field's state, or null for any other element.
     FormFieldState? FieldOf(HtmlElement element);
@@ -524,7 +558,7 @@ internal interface IScriptPage
     void MarkupChanged(HtmlElement element, string? attribute);
 
     // An element left the document, and what the user was doing with it ends.
-    void ElementRemoved();
+    void ElementRemoved(HtmlNode parent);
 
     WebImageStore Images { get; }
 
@@ -545,6 +579,9 @@ internal interface IScriptPage
 
     // Where errors of the element's handler attributes stand.
     object OriginOf(HtmlElement element);
+
+    // The file and the place in it where an error stands.
+    (string File, int Line, int Column) PlaceOf(ScriptError error);
 
     void Report(PageIssueKind kind, string message);
 

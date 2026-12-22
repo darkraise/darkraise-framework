@@ -1,7 +1,7 @@
 # Darkraise.Scripting
 
 The JavaScript engine of the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`, D9 and D10). It references
-only the BCL. The language is ECMAScript 2020 for classic scripts, without generators, modules, `with`, `eval`, tagged
+only the BCL and `Darkraise.Text.Unicode`, itself BCL only. The language is ECMAScript 2020 for classic scripts, without generators, modules, `with`, `eval`, tagged
 templates, class fields or the syntax after ES2020; such syntax is a `SyntaxError` naming what is not supported.
 
 ## Parsing a script
@@ -123,6 +123,9 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 
 - A task past its time or a memory cap is ended with no `catch` or `finally` of the script running, and the engine
   stays usable; past `MaxLiveBytes` it is stopped for good: `StoppedBy` holds the error and every later task gives it.
+- An exception that is no script's (a fault of the engine, or of a host function a script called) ends the task and stops
+  the engine the same way, with a `ScriptError` of kind `Internal` at the place the script was, and its full text goes to
+  `Console`. The test processes turn that off (`ScriptEngine.ContainsFaultsByDefault`), so that a fault fails its test.
 - A script sees the other caps as a `RangeError` it can catch: `MaxCallDepth` and 64 levels of a built-in calling back
   into script (`Maximum call stack size exceeded`), strings of 2^26 code units (`Invalid string length`) and dense
   arrays of 2^24 elements (`Invalid array length`).

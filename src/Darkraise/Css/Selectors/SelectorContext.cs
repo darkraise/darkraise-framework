@@ -28,6 +28,9 @@ internal sealed class SelectorContext
     // A field's checkedness once a script or a click changed it; null reads the markup's checked and selected.
     internal Func<HtmlElement, bool>? IsChecked { get; set; }
 
+    // :modal, which the page alone knows; null matches nothing.
+    internal Func<HtmlElement, bool>? IsModal { get; set; }
+
     // Kept while the document and the states above stay as they are; whoever changes them clears it.
     internal SiblingIndexes? Siblings { get; private init; } = new();
 
@@ -44,6 +47,7 @@ internal sealed class SelectorContext
             FocusVisible = FocusVisible,
             Target = Target,
             IsChecked = IsChecked,
+            IsModal = IsModal,
             Meter = Meter,
         };
 

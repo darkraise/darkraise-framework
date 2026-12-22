@@ -14,6 +14,12 @@ public enum ScriptErrorKind
 
     /// <summary>The task ran past its <see cref="ScriptLimits.TaskTimeout"/> and was ended.</summary>
     Timeout,
+
+    /// <summary>
+    /// The engine, or the program the script called into, failed with an exception that is no script's: a fault to
+    /// report to its authors. The engine runs nothing more (<see cref="ScriptEngine.StoppedBy"/>).
+    /// </summary>
+    Internal,
 }
 
 /// <summary>An error that stopped a script, with the place in its source where it was found.</summary>
@@ -44,7 +50,7 @@ public sealed class ScriptError
     /// <summary>
     /// Gets the JavaScript error name: <c>SyntaxError</c> for a syntax error, <c>RangeError</c> for a limit, the thrown
     /// error's <c>name</c> for an exception (empty when the script threw something else), <c>TimeoutError</c> for a
-    /// timeout.
+    /// timeout, <c>InternalError</c> for a fault that is no script's.
     /// </summary>
     public string Name { get; }
 
@@ -60,7 +66,11 @@ public sealed class ScriptError
     // Where the host found the script the error is placed in (ScriptSource.Origin), or null.
     internal object? Origin { get; init; }
 
-    internal ScriptError WithOrigin(object? origin) => new(Kind, Name, Message, Line, Column) { Origin = origin };
+    // The value the script threw, for the window's error event; undefined for any other error.
+    internal JsValue Thrown { get; init; }
+
+    internal ScriptError WithOrigin(object? origin) =>
+        new(Kind, Name, Message, Line, Column) { Origin = origin, Thrown = Thrown };
 
     /// <summary>Returns <c>Name: Message (line:column)</c>.</summary>
     public override string ToString() => $"{Name}: {Message} ({Line}:{Column})";

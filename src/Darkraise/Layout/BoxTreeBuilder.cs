@@ -9,8 +9,10 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Layout;
 
 /// <summary>Builds the box tree of a styled document (CSS Display 3 §2, CSS 2.1 §9.2).</summary>
-internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
+internal sealed class BoxTreeBuilder(StyleEngine styles, IReadOnlyList<HtmlElement>? topLayer = null, bool scripting = false)
 {
+    private readonly List<LayoutBox> _top = [];
+
     private readonly List<LayoutIssue> _issues = [];
 
     // The list-item counters in scope, innermost last; the first is the document's own.
@@ -20,6 +22,10 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
     private long _spanArea;
 
     internal IReadOnlyList<LayoutIssue> Issues => _issues;
+
+    // The boxes of the top layer (the modal dialogs), the lowest first, each after its backdrop: outside the root's tree,
+    // whose clips, transforms and stacking do not reach them.
+    internal IReadOnlyList<LayoutBox> TopLayer => _top;
 
     internal LayoutBox? Build(HtmlDocument document)
     {
@@ -31,6 +37,8 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         var box = new LayoutBox(BoxKind.Block, style, root);
         AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
         Fix(box);
+        if (_top.Count > 0)
+            OrderTopLayer();
         return box;
     }
 
@@ -112,6 +120,11 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
         // Chrome's user agent sheet hides an audio element without controls, !important.
         if (display == "none" || (name == "audio" && !element.HasAttribute("controls")))
             return;
+        if (topLayer is not null && topLayer.Contains(element))
+        {
+            AddTopLayer(element, style, depth);
+            return;
+        }
         bool list = name is "ol" or "ul" or "menu" or "dir";
         if (list)
             _counters.Add(ListCounter.For(element));
@@ -121,6 +134,27 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
             AddBox(element, style, display, into, decorations, depth);
         if (list)
             _counters.RemoveAt(_counters.Count - 1);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AddTopLayer(HtmlElement element, ComputedStyle style, int depth)
+    {
+        ComputedStyle backdrop = styles.GetComputedStyle(element, "::backdrop");
+        if (backdrop.Keyword(BoxStyles.Display) != "none")
+            _top.Add(new LayoutBox(BoxKind.Block, backdrop, null) { IsOutOfFlow = true, HitElement = element });
+        var holder = new LayoutBox(BoxKind.Block, style, null);
+        string display = style.Keyword(BoxStyles.Display);
+        AddBox(element, style, display == "contents" ? "block" : display, holder, [], depth);
+        LayoutBox box = holder.Children[0];
+        box.IsOutOfFlow = true;
+        _top.Add(box);
+    }
+
+    private void OrderTopLayer()
+    {
+        LayoutBox[] sorted = [.. _top.OrderBy(box => topLayer!.ToList().IndexOf(box.Element ?? box.HitElement!))];
+        _top.Clear();
+        _top.AddRange(sorted);
     }
 
     private void AddBox(

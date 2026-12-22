@@ -32,6 +32,9 @@ internal sealed class DocumentLayout
 
     internal LayoutBox? Root { get; }
 
+    // The modal dialogs' boxes, the lowest first, each after its backdrop's.
+    internal IReadOnlyList<LayoutBox> TopLayer { get; private init; } = [];
+
     internal IReadOnlyList<LayoutIssue> Issues { get; private set; } = [];
 
     // What the pass resolved fonts and image sizes with; painting reads the same.
@@ -59,7 +62,8 @@ internal sealed class DocumentLayout
         float viewportHeight,
         Func<HtmlElement, ImageSize?>? imageSizes = null,
         int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
-        Func<HtmlElement, FieldPaint?>? fields = null
+        Func<HtmlElement, FieldPaint?>? fields = null,
+        IReadOnlyList<HtmlElement>? topLayer = null
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -73,9 +77,14 @@ internal sealed class DocumentLayout
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
         };
-        var builder = new BoxTreeBuilder(styles);
+        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null);
         LayoutBox? root = builder.Build(document);
-        var layout = new DocumentLayout(root, viewportWidth, viewportHeight) { Issues = builder.Issues, Context = context };
+        var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
+        {
+            Issues = builder.Issues,
+            Context = context,
+            TopLayer = builder.TopLayer,
+        };
         layout.ScrollWidth = viewportWidth;
         layout.ScrollHeight = viewportHeight;
         if (root is not null)
@@ -84,6 +93,8 @@ internal sealed class DocumentLayout
             root.X = root.Margin.Left;
             root.Y = root.Margin.Top;
             Positioning.Run(root, context);
+            foreach (LayoutBox box in layout.TopLayer)
+                Positioning.RunTop(box, context);
             LayoutRect area = ScrollableOverflow.Measure(root, viewportWidth, viewportHeight);
             layout.ScrollWidth = Math.Max(viewportWidth, area.Right);
             layout.ScrollHeight = Math.Max(viewportHeight, area.Bottom);
@@ -115,7 +126,7 @@ internal sealed class DocumentLayout
         var found = new Dictionary<HtmlElement, ComputedStyle>(ReferenceEqualityComparer.Instance);
         if (Root is null)
             return found;
-        var pending = new Stack<LayoutBox>();
+        var pending = new Stack<LayoutBox>(TopLayer);
         pending.Push(Root);
         while (pending.TryPop(out LayoutBox? box))
         {
@@ -140,19 +151,29 @@ internal sealed class DocumentLayout
         ];
         for (HtmlNode? node = element; node is not null; node = node.ParentNode)
         {
-            if (
-                node is not HtmlElement ancestor
-                || !_transformed!.TryGetValue(ancestor, out ComputedStyle? style)
-                || !_boxes.TryGetValue(ancestor, out LayoutRect box)
-            )
+            if (node is not HtmlElement ancestor)
                 continue;
-            Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
-            for (int i = 0; i < corners.Length; i++)
-                corners[i] = Vector2.Transform(corners[i], matrix);
+            if (_transformed!.TryGetValue(ancestor, out ComputedStyle? style) && _boxes.TryGetValue(ancestor, out LayoutRect box))
+            {
+                Matrix3x2 matrix = style.TransformOf(box.X, box.Y, box.Width, box.Height);
+                for (int i = 0; i < corners.Length; i++)
+                    corners[i] = Vector2.Transform(corners[i], matrix);
+            }
+            // The transforms around a modal dialog's element do not reach it.
+            if (InTopLayer(ancestor))
+                break;
         }
         float left = corners.Min(c => c.X),
             top = corners.Min(c => c.Y);
         return new LayoutRect(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
+    }
+
+    private bool InTopLayer(HtmlElement element)
+    {
+        foreach (LayoutBox box in TopLayer)
+            if (ReferenceEquals(box.Element, element))
+                return true;
+        return false;
     }
 
     // The element's border box before any transform, which offsetWidth and offsetLeft read.
@@ -166,7 +187,7 @@ internal sealed class DocumentLayout
         if (_principal is null)
         {
             _principal = new(ReferenceEqualityComparer.Instance);
-            var pending = new Stack<LayoutBox>();
+            var pending = new Stack<LayoutBox>(TopLayer);
             if (Root is not null)
                 pending.Push(Root);
             while (pending.TryPop(out LayoutBox? box))
@@ -270,6 +291,8 @@ internal sealed class DocumentLayout
         LayoutBox root = Root!;
         LayoutRect initial = port.Area;
         Collect(root, 0, 0, ScrollX, ScrollY, initial, in port);
+        foreach (LayoutBox box in TopLayer)
+            CollectChild(box, 0, 0, 0, 0, initial, in port);
     }
 
     // The box at (originX + X - shiftX, originY + Y - shiftY): origin is where the coordinates of its X and Y start

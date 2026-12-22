@@ -1,18 +1,37 @@
+using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web.Bindings;
 
-// The window's members of the DOM surface on the global object, its timers and animation frames. Timers and frames
-// run when the page updates (WebPage.Update), against the host's clock; NextWake says when they are due.
+// The window's members of the DOM surface on the global object, its timers and animation frames. Timers, frames and queued
+// events run when the page updates (WebPage.Update), against the host's clock; NextWake says when they are due.
 internal sealed partial class DomBindings
 {
     private readonly Dictionary<int, Timer> _timers = [];
     private readonly PriorityQueue<Timer, (TimeSpan Due, long Sequence)> _queue = new();
     private readonly EventListeners _windowListeners = new();
-    private List<(int Id, JsObject Callback)> _frames = [];
+
+    // How long one update runs what is due before it returns to the host, which paints and passes on input in between, and
+    // how far apart the tasks of held timers start.
+    private static readonly TimeSpan TurnTime = TimeSpan.FromMilliseconds(8);
+    private static readonly TimeSpan HeldInterval = TimeSpan.FromSeconds(1);
+
+    // The animation frames asked for, by id and in order; a cancelled one's id waits in the order for its turn.
+    private readonly Dictionary<int, JsObject> _frames = [];
+    private readonly Queue<int> _frameOrder = new();
+
+    // The media query lists something listens to.
+    private readonly List<MediaList> _watched = [];
+    private (double Width, double Height) _viewport;
+    private (double Width, double Height, CssColorScheme Scheme) _mediaSeen;
+    private TimeSpan _nextTurn;
+
+    // The window's load event waits for the images the scripts asked for.
+    private bool _awaitsLoad;
     private JsObject _mediaListPrototype = null!;
     private TimeSpan _origin;
     private int _nextTimer = 1;
@@ -23,22 +42,26 @@ internal sealed partial class DomBindings
     private int _nesting;
 
     // The fragment of the page's address, with its '#', or "".
-    public string Hash { get; set; } = "";
+    public string Hash { get; private set; } = "";
 
-    // When a timer or an animation frame is due on the host's clock, or null when none waits.
+    // When an event, a timer or an animation frame is due on the host's clock, or null when none waits.
     public TimeSpan? NextWake
     {
         get
         {
-            if (_frames.Count > 0)
+            if (!IsRunnable)
+                return null;
+            if (_events.Count > 0 || _awaitsLoad && !Page.Images.IsReadingRequested || Page.HasScrolled)
                 return Page.Now;
-            while (_queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
+            TimeSpan? due = _frames.Count > 0 ? Page.Now : null;
+            while (due is null && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key))
             {
                 if (IsLive(timer, key.Sequence))
-                    return key.Due;
-                _queue.Dequeue();
+                    due = key.Due;
+                else
+                    _queue.Dequeue();
             }
-            return null;
+            return due < _nextTurn && Page.AreTimersHeld ? _nextTurn : due;
         }
     }
 
@@ -52,6 +75,9 @@ internal sealed partial class DomBindings
         Interface("Window", windowPrototype, (JsObject)EventTargetPrototype.Get("constructor").ObjectOrNull!, null);
         global.SetPrototype(windowPrototype);
         _origin = Page.Now;
+        CssMedia media = Page.Media;
+        _viewport = (media.ViewportWidth, media.ViewportHeight);
+        _mediaSeen = (media.ViewportWidth, media.ViewportHeight, media.ColorScheme);
 
         global.Add("window", global.AsValue(), PropertyFlags.Enumerable);
         global.Add("document", DocumentValue, PropertyFlags.Enumerable);
@@ -92,7 +118,8 @@ internal sealed partial class DomBindings
                 DomBindings dom = Of(realm);
                 Heap.Allocate(Heap.ValueBytes + 8);
                 int id = dom._nextFrame++;
-                dom._frames.Add((id, callback));
+                dom._frames.Add(id, callback);
+                dom._frameOrder.Enqueue(id);
                 return id;
             }
         );
@@ -103,9 +130,8 @@ internal sealed partial class DomBindings
             static (realm, _, arguments) =>
             {
                 double id = Operations.ToNumber(realm, Argument(arguments, 0));
-                List<(int Id, JsObject Callback)> frames = Of(realm)._frames;
-                Heap.Step(frames.Count);
-                frames.RemoveAll(frame => frame.Id == id);
+                if (id is >= 1 and <= int.MaxValue && id == Math.Floor(id))
+                    Of(realm)._frames.Remove((int)id);
                 return JsValue.Undefined;
             }
         );
@@ -241,55 +267,180 @@ internal sealed partial class DomBindings
         _queue.EnqueueRange(live);
     }
 
-    // Runs the timers due by now, in order of due time and then of scheduling, then the animation frames asked for so
-    // far. A timer or frame these callbacks add waits for the next update, so a callback that schedules itself with no
-    // delay cannot hold the page. Returns whether anything ran.
-    public bool RunDue()
+    // Clears the timers and frames and forgets the queued events: the scripts are stopped.
+    public void ClearTasks()
+    {
+        _timers.Clear();
+        _queue.Clear();
+        _frames.Clear();
+        _frameOrder.Clear();
+        _events.Clear();
+        _awaitsLoad = false;
+    }
+
+    // One turn of the event loop before a frame is painted: the events queued and the timers due by now, each a task, until
+    // they have taken the turn's time, and then what the frame brings. What these add waits for the next update, so a
+    // callback that schedules itself with no delay cannot hold the page. While the page's scripts take more than their
+    // share of the time, their timers and frames get one task a second.
+    public void RunDue()
     {
         TimeSpan now = Page.Now;
+        TimeSpan until = now + TurnTime;
         long last = _sequence;
-        bool ran = false;
-        while (_queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key) && key.Due <= now && key.Sequence <= last)
+        bool worked = false;
+        for (int events = _events.Count; events > 0 && IsRunnable && !(worked && Page.Now >= until); events--)
         {
-            _queue.Dequeue();
-            if (!IsLive(timer, key.Sequence))
-                continue;
-            if (timer.Repeat)
+            (HtmlNode? target, DomEvent e) = _events.Dequeue();
+            if (target?.RuntimeData is DomNode { Toggle: { } toggle } node && ReferenceEquals(toggle, e))
+                node.Toggle = null;
+            Dispatch(e, target);
+            worked = true;
+        }
+        if (_awaitsLoad && _events.Count == 0 && IsRunnable && !Page.Images.IsReadingRequested)
+        {
+            _awaitsLoad = false;
+            ReadyState = "complete";
+            Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
+        }
+        bool isHeld = Page.AreTimersHeld;
+        if (!isHeld || now >= _nextTurn)
+        {
+            bool ran = false;
+            while (
+                IsRunnable
+                && !(ran && isHeld)
+                && !(worked && Page.Now >= until)
+                && _queue.TryPeek(out Timer? timer, out (TimeSpan Due, long Sequence) key)
+                && key.Due <= now
+                && key.Sequence <= last
+            )
             {
-                timer.Nesting++;
-                if (timer.Nesting > 5 && timer.Delay < TimeSpan.FromMilliseconds(4))
-                    timer.Delay = TimeSpan.FromMilliseconds(4);
-                Schedule(timer, now + timer.Delay);
+                _queue.Dequeue();
+                if (!IsLive(timer, key.Sequence))
+                    continue;
+                Run(timer, now);
+                ran = worked = true;
             }
-            else
-                _timers.Remove(timer.Id);
-            _nesting = timer.Nesting;
-            Call(timer.Callback, JsValue.Undefined, timer.Arguments);
-            _nesting = 0;
-            ran = true;
+            RunFrame(now, frames: !(ran && isHeld));
+            if (isHeld)
+                _nextTurn = now + HeldInterval;
         }
-        if (_frames.Count > 0)
+        else
+            RunFrame(now, frames: false);
+    }
+
+    // The page still shows this document and its scripts were not stopped.
+    private bool IsRunnable => Engine.StoppedBy is null && Page.IsShown;
+
+    private void Run(Timer timer, TimeSpan now)
+    {
+        if (timer.Repeat)
         {
-            List<(int Id, JsObject Callback)> frames = _frames;
-            _frames = [];
-            JsValue time = Milliseconds(now);
-            foreach ((_, JsObject callback) in frames)
-                Call(callback, JsValue.Undefined, [time]);
-            ran = true;
+            timer.Nesting++;
+            if (timer.Nesting > 5 && timer.Delay < TimeSpan.FromMilliseconds(4))
+                timer.Delay = TimeSpan.FromMilliseconds(4);
+            Schedule(timer, now + timer.Delay);
         }
-        return ran;
+        else
+            _timers.Remove(timer.Id);
+        _nesting = timer.Nesting;
+        Call(timer.Callback, timer.Arguments);
+        _nesting = 0;
+    }
+
+    // What comes with a frame, in HTML's order (§8.1.7.3, update the rendering): resize, scroll, media queries that turned,
+    // and the animation frames asked for before it.
+    private void RunFrame(TimeSpan now, bool frames)
+    {
+        CssMedia media = Page.Media;
+        if ((media.ViewportWidth, media.ViewportHeight) is var size && size != _viewport)
+        {
+            _viewport = size;
+            Fire(null, EventInterface.Ui, "resize", bubbles: false, cancelable: false);
+        }
+        foreach (HtmlElement? scrolled in Page.TakeScrolled())
+            Fire(
+                scrolled is null ? Document : scrolled,
+                EventInterface.Event,
+                "scroll",
+                bubbles: scrolled is null,
+                cancelable: false
+            );
+        foreach (MediaList list in Turned(media))
+            Dispatch(
+                Make(
+                    EventInterface.MediaChange,
+                    "change",
+                    bubbles: false,
+                    cancelable: false,
+                    trusted: true,
+                    ("media", list.Text),
+                    ("matches", list.Matched)
+                ),
+                null,
+                list
+            );
+        if (!frames)
+            return;
+        int limit = _nextFrame;
+        TimeSpan until = Page.Now + TurnTime;
+        while (IsRunnable && _frameOrder.TryPeek(out int id) && id < limit)
+        {
+            _frameOrder.Dequeue();
+            if (!_frames.Remove(id, out JsObject? callback))
+                continue;
+            Call(callback, [Milliseconds(now)]);
+            if (Page.Now >= until)
+                break;
+        }
+    }
+
+    // The watched media query lists that answer otherwise than before, looked for as a task when the media changed.
+    private List<MediaList> Turned(CssMedia media)
+    {
+        var turned = new List<MediaList>();
+        (double, double, CssColorScheme) state = (media.ViewportWidth, media.ViewportHeight, media.ColorScheme);
+        if (state == _mediaSeen)
+            return turned;
+        _mediaSeen = state;
+        ScriptResult result = Engine.RunTask(() =>
+        {
+            foreach (MediaList list in _watched)
+            {
+                Heap.Step(1 + list.Text.Length / 16);
+                bool matches = list.Query.Matches(media);
+                if (matches == list.Matched)
+                    continue;
+                list.Matched = matches;
+                turned.Add(list);
+            }
+            return JsValue.Undefined;
+        });
+        if (result.Error is { } error)
+            Failed(error);
+        return turned;
     }
 
     // One task of the page: a callback, then the microtask checkpoint; each error goes to the report.
-    public void Call(JsObject callback, JsValue thisValue, JsValue[] arguments)
+    private void Call(JsObject callback, JsValue[] arguments)
     {
         if (callback is not JsFunction function)
             return;
-        ScriptResult result = Engine.RunTask(() => function.Call(thisValue, arguments));
+        ScriptResult result = Engine.RunTask(() => function.Call(JsValue.Undefined, arguments));
         if (result.Error is { } error)
-            Page.Failed(error);
-        if (Engine.RunMicrotasks() is { } late)
-            Page.Failed(late);
+            Failed(error);
+        Checkpoint();
+    }
+
+    // Keeps a media query list, for its change events, once something listens to it.
+    private void Watch(MediaList list)
+    {
+        if (list.IsWatched)
+            return;
+        Heap.Allocate(IntPtr.Size);
+        list.IsWatched = true;
+        list.Matched = list.Query.Matches(Page.Media);
+        _watched.Add(list);
     }
 
     private double Milliseconds(TimeSpan now) => Math.Floor((now - _origin).TotalMilliseconds * 10) / 10;
@@ -297,15 +448,18 @@ internal sealed partial class DomBindings
     private void TraceWindow(HeapTracer tracer)
     {
         _windowListeners.Trace(tracer);
-        tracer.Add((long)(_queue.Count + _frames.Count) * Heap.ObjectBytes);
+        tracer.Add((long)(_queue.Count + _frameOrder.Count) * Heap.ObjectBytes);
         foreach (Timer timer in _timers.Values)
         {
             tracer.Visit(timer.Callback);
             foreach (JsValue argument in timer.Arguments)
                 tracer.Visit(argument);
         }
-        foreach ((_, JsObject callback) in _frames)
+        foreach (JsObject callback in _frames.Values)
             tracer.Visit(callback);
+        foreach (MediaList list in _watched)
+            tracer.Visit(list);
+        TraceEvents(tracer);
     }
 
     // queueMicrotask's job: an exception in it is reported, and the jobs after it still run.
@@ -319,7 +473,7 @@ internal sealed partial class DomBindings
             }
             catch (JsException e)
             {
-                dom.Page.Failed(dom.Engine.ErrorOf(e));
+                dom.Failed(dom.Engine.ErrorOf(e));
             }
         }
 
@@ -348,45 +502,32 @@ internal sealed partial class DomBindings
         }
     }
 
-    // matchMedia: a MediaQueryList whose matches is evaluated against the page's media when read. Its change events
-    // are dispatched from phase 32; addListener keeps the callback until then.
+    // matchMedia: a MediaQueryList whose matches is evaluated against the page's media when read, and whose change event
+    // comes with the first frame after it turned.
     private void AddMatchMedia(JsObject global)
     {
         _mediaListPrototype = new JsObject(EventTargetPrototype);
         Interface("MediaQueryList", _mediaListPrototype, (JsObject)EventTargetPrototype.Get("constructor").ObjectOrNull!, null);
         Getter(_mediaListPrototype, "matches", static (realm, self, _) => MediaThis(self).Query.Matches(Of(realm).Page.Media));
         Getter(_mediaListPrototype, "media", static (_, self, _) => MediaThis(self).Text);
+        AddHandler(_mediaListPrototype, "change");
         Method(
             _mediaListPrototype,
             "addListener",
             1,
-            static (_, self, arguments) =>
-            {
-                MediaList list = MediaThis(self);
-                Heap.Step(list.Listeners.Items.Count);
-                if (
-                    Argument(arguments, 0).ObjectOrNull is { } callback
-                    && !list.Listeners.Items.Exists(l => ReferenceEquals(l.Callback, callback))
-                )
-                {
-                    Heap.Allocate(EventListener.Bytes);
-                    list.Listeners.Items.Add(new EventListener("change", callback, false, false, false));
-                }
-                return JsValue.Undefined;
-            }
+            static (realm, self, arguments) =>
+                Argument(arguments, 0).ObjectOrNull is null
+                    ? JsValue.Undefined
+                    : Listen(realm, MediaThis(self).AsValue(), ["change", arguments[0]], add: true)
         );
         Method(
             _mediaListPrototype,
             "removeListener",
             1,
-            static (_, self, arguments) =>
-            {
-                MediaList list = MediaThis(self);
-                JsObject? callback = Argument(arguments, 0).ObjectOrNull;
-                Heap.Step(list.Listeners.Items.Count);
-                list.Listeners.Items.RemoveAll(l => l.Type == "change" && ReferenceEquals(l.Callback, callback));
-                return JsValue.Undefined;
-            }
+            static (realm, self, arguments) =>
+                Argument(arguments, 0).ObjectOrNull is null
+                    ? JsValue.Undefined
+                    : Listen(realm, MediaThis(self).AsValue(), ["change", arguments[0]], add: false)
         );
         Method(
             global,
@@ -398,9 +539,7 @@ internal sealed partial class DomBindings
                 string text = Text(realm, arguments[0]).Trim();
                 ChargeCss(text);
                 MediaQueryList query = MediaQueryList.Parse(CssDeclarationParser.Components(text));
-                var list = new MediaList(Of(realm)._mediaListPrototype, query, text);
-                list.Add("onchange", JsValue.Null, PropertyFlags.Default);
-                return list.AsValue();
+                return new MediaList(Of(realm)._mediaListPrototype, query, text).AsValue();
             }
         );
     }
@@ -408,8 +547,13 @@ internal sealed partial class DomBindings
     private static MediaList MediaThis(JsValue self) =>
         self.ObjectOrNull as MediaList ?? throw JsException.Type("Illegal invocation");
 
-    private sealed class MediaList(JsObject prototype, MediaQueryList query, string text) : JsObject(prototype)
+    internal sealed class MediaList(JsObject prototype, MediaQueryList query, string text) : JsObject(prototype)
     {
+        // Whether it is among those a change is looked for, and what it answered last.
+        public bool IsWatched { get; set; }
+
+        public bool Matched { get; set; }
+
         public MediaQueryList Query { get; } = query;
 
         public string Text { get; } = text;
@@ -420,6 +564,8 @@ internal sealed partial class DomBindings
         {
             base.Trace(tracer);
             tracer.VisitReference(Text);
+            // The parsed query, about.
+            tracer.Add(32L * Text.Length);
             Listeners.Trace(tracer);
         }
     }
