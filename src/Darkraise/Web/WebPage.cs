@@ -203,13 +203,17 @@ public sealed partial class WebPage : IDisposable
         SettleAreas(_layout);
         if (!PaintFrame(page, _layout))
             return null;
-        if (FollowPointer(page, _frame!) && LayOut(page) && !PaintFrame(page, _layout))
-            return null;
+        // What the pointer hovers can move what is under it, and so on; a page that never settles waits for the next frame.
+        for (int pass = 0; pass < MaxHoverPasses && FollowPointer(page, _frame!) && LayOut(page); pass++)
+            if (!PaintFrame(page, _layout))
+                return null;
         if (!IsLive(page))
             return null;
         SyncEditor();
         return _frame;
     }
+
+    private const int MaxHoverPasses = 4;
 
     private bool PaintFrame(Load page, DocumentLayout layout) =>
         Bounded(

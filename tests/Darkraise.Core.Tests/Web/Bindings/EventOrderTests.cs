@@ -487,4 +487,29 @@ public sealed class EventOrderTests
         page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Cancel, 0, 0));
         Assert.Equal("lostpointercapture #document 0 false", page.Eval("log.splice(0)"));
     }
+
+    // What holds replaced content stays hovered, and the new content is once it is laid out, with a button down too.
+    [Theory]
+    [InlineData("onclick")]
+    [InlineData("onmousedown")]
+    public void Content_replaced_under_the_pointer_leaves_its_holders_hovered(string handler)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>#card { width: 200px; height: 60px } #act { display: none; width: 100px; height: 40px } #card:hover #act { display: block } #act span { display: block; height: 30px }</style>"
+                + "<div id=card><div id=act><span id=old>copy</span></div></div>",
+            "const hovered = () => [...document.querySelectorAll(':hover')].map(e => e.id).filter(id => id).join(' ');"
+                + $"var seen; act.{handler} = () => {{ act.innerHTML = '<span id=new>done</span>'; seen = hovered(); }};"
+        );
+        (float X, float Y) at = WebInteraction.Centre(page.View, "#card");
+        at = (at.X - 60, at.Y - 15);
+        WebInteraction.Move(page.View, at);
+        page.View.Update();
+        Assert.Equal("card act old", page.Eval("hovered()"));
+        WebInteraction.Down(page.View, at);
+        page.View.Update();
+        if (handler == "onclick")
+            WebInteraction.Up(page.View, at);
+        page.View.Update();
+        Assert.Equal("card act|card act new", page.Eval("seen + '|' + hovered()"));
+    }
 }

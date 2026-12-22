@@ -261,7 +261,7 @@ public sealed partial class WebPage
     // Whether the layout is out of date by it.
     private bool FollowPointer(Load page, DisplayList frame)
     {
-        if (_pointer is not { } at || _buttons != 0)
+        if (_pointer is not { } at || _capture is not null)
             return false;
         HtmlElement? hit = frame.HitTest(at.X, at.Y, IsOutOfReach);
         if (ReferenceEquals(hit, _over))

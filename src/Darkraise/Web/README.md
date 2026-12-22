@@ -103,7 +103,7 @@ returns true for a key the page used or a script refused: the host does nothing 
 would type. A character key in a text field gives false, because its text comes through `DispatchTextInput`. The page keeps
 hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
 form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
-layout is hovered with that frame.
+layout is hovered with that frame, a button down or not; until then what held content that a script replaced stays hovered.
 
 - **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
   `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
