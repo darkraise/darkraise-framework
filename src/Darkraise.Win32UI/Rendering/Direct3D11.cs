@@ -9,13 +9,14 @@ namespace Darkraise.Win32UI.Rendering;
 // ID3D11Device slots after IUnknown (0-2), in SDK declaration order:
 //   3 CreateBuffer, 5 CreateTexture2D, 7 CreateShaderResourceView, 9 CreateRenderTargetView,
 //   10 CreateDepthStencilView, 12 CreateVertexShader, 13 CreateGeometryShader, 15 CreatePixelShader,
-//   20 CreateBlendState, 21 CreateDepthStencilState, 22 CreateRasterizerState
+//   20 CreateBlendState, 21 CreateDepthStencilState, 22 CreateRasterizerState, 39 GetDeviceRemovedReason
 // ID3D11DeviceContext slots after IUnknown (0-2) and ID3D11DeviceChild (3-6):
 //   7 VSSetConstantBuffers, 8 PSSetShaderResources, 9 PSSetShader, 11 VSSetShader,
 //   12 DrawIndexed, 13 Draw, 14 Map, 15 Unmap, 16 PSSetConstantBuffers, 19 IASetIndexBuffer, 23 GSSetShader,
 //   24 IASetPrimitiveTopology, 25 VSSetShaderResources, 33 OMSetRenderTargets, 35 OMSetBlendState,
-//   36 OMSetDepthStencilState, 43 RSSetState, 44 RSSetViewports, 47 CopyResource, 48 UpdateSubresource,
-//   50 ClearRenderTargetView, 53 ClearDepthStencilView, 110 ClearState, 111 Flush
+//   36 OMSetDepthStencilState, 43 RSSetState, 44 RSSetViewports, 46 CopySubresourceRegion, 47 CopyResource,
+//   48 UpdateSubresource, 50 ClearRenderTargetView, 53 ClearDepthStencilView, 110 ClearState, 111 Flush
+// ID3D11Multithread: 5 SetMultithreadProtected
 // ID3DBlob: 3 GetBufferPointer, 4 GetBufferSize
 // ────────────────────────────────────────────────────────────────
 
@@ -46,6 +47,8 @@ internal static unsafe class D3D11
     public const uint MapRead = 1;
     public const uint ClearDepth = 1;
     public const uint TopologyTriangleList = 4;
+
+    private static readonly Guid IidMultithread = new("9b7e4e00-342c-4106-a19f-4f2704f689f0");
 
     public static void Check(int result)
     {
@@ -163,7 +166,18 @@ internal static unsafe class D3D11
         return state;
     }
 
+    /// <summary>Whether the driver took the device away: nothing made with it works any more.</summary>
+    public static bool IsRemoved(IntPtr device) => ((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(device, 39))(device) < 0;
+
     // ── ID3D11DeviceContext ──
+
+    /// <summary>Lets several threads call an immediate context, one after the other.</summary>
+    public static void ProtectFromThreads(IntPtr context)
+    {
+        Check(Marshal.QueryInterface(context, in IidMultithread, out IntPtr multithread));
+        ((delegate* unmanaged[Stdcall]<IntPtr, int, int>)Slot(multithread, 5))(multithread, 1);
+        Marshal.Release(multithread);
+    }
 
     public static void VSSetConstantBuffers(IntPtr context, uint start, ReadOnlySpan<IntPtr> buffers) =>
         SetArray(context, 7, start, buffers);
@@ -265,6 +279,20 @@ internal static unsafe class D3D11
     public static bool GetData(IntPtr context, IntPtr query, void* data, uint size) =>
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void*, uint, uint, int>)Slot(context, 29))(context, query, data, size, 0)
         == 0;
+
+    /// <summary>Copies <paramref name="box"/> of a texture to the top left corner of another.</summary>
+    public static void CopySubresourceRegion(IntPtr context, IntPtr destination, IntPtr source, D3D11_BOX box) =>
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, uint, IntPtr, uint, D3D11_BOX*, void>)Slot(context, 46))(
+            context,
+            destination,
+            0,
+            0,
+            0,
+            0,
+            source,
+            0,
+            &box
+        );
 
     public static void CopyResource(IntPtr context, IntPtr destination, IntPtr source) =>
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Slot(context, 47))(context, destination, source);
@@ -435,6 +463,17 @@ internal struct D3D11_VIEWPORT
     public float Height;
     public float MinDepth;
     public float MaxDepth;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D11_BOX
+{
+    public uint Left;
+    public uint Top;
+    public uint Front;
+    public uint Right;
+    public uint Bottom;
+    public uint Back;
 }
 
 [StructLayout(LayoutKind.Sequential)]
