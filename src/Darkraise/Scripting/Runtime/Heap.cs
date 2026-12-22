@@ -94,6 +94,15 @@ internal sealed class Heap(Realm realm)
             Interpreter.RequestCheck();
     }
 
+    // Counts bytes the host keeps for the scripts and that LiveBytes finds: they bring the next measurement nearer, in a
+    // task or between two, but are not the task's own allocation.
+    public void Grow(long bytes)
+    {
+        _unmeasuredBytes += bytes;
+        if (MeasureDue)
+            Interpreter.RequestCheck();
+    }
+
     // Walks what the scripts reach from their globals and running frames, and stops the engine past the live cap. It
     // ends as soon as the cap is passed, so it takes no longer than walking the cap, and it is not cut short by the
     // task's deadline: a script whose every task timed out in here would never be measured.

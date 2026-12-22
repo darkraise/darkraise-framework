@@ -65,7 +65,6 @@ public sealed class StyleEngine : IDisposable
     private const int MaxAttributeBlocks = 4096;
     private const long MaxAttributeBytes = 16 * 1024 * 1024;
 
-
     // The style elements a script disabled, and what became of each link's sheet.
     private readonly HashSet<HtmlElement> _disabledStyles = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, LinkState> _links = new(ReferenceEqualityComparer.Instance);
@@ -133,9 +132,9 @@ public sealed class StyleEngine : IDisposable
             _sheetsDirty = true;
         }
     }
+
     // Grows with every restyle: a layout made at an earlier one is out of date, whoever asked for the restyle.
     internal int Version { get; private set; }
-
 
     // Whether the next Update restyles anything: the environment, the sheets, a state or the document changed.
     internal bool IsDirty => !_halted && (_sheetsDirty || _allDirty || _dirty.Count > 0);
@@ -357,8 +356,8 @@ public sealed class StyleEngine : IDisposable
             StyleTree(root, styles);
         _styles = styles;
         _dirty.Clear();
-        Version++;
         _allDirty = false;
+        Version++;
     }
 
     private void StyleTree(HtmlElement root, Dictionary<HtmlElement, ElementStyle> styles)
@@ -595,7 +594,9 @@ public sealed class StyleEngine : IDisposable
                 _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
         }
         var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio);
-        return StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
+        ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
+        Kept?.Invoke(style.Bytes + resolver.LargeBytes);
+        return style;
     }
 
     private VarResolver Variables(CascadedValues cascaded, ComputedStyle? parent) =>
@@ -751,6 +752,9 @@ public sealed class StyleEngine : IDisposable
         _attributeIssues.Clear();
         _attributeBytes = 0;
     }
+
+    // Hears about how many bytes each new style takes, so that a caller that reads HeldBytes knows when to.
+    internal Action<long>? Kept { get; set; }
 
     // The memory of what the document's style attributes and elements make the engine keep, or some size past the cap
     // once it is passed: a page's scripts are held to it with their own. The sheets' rules are not in it.

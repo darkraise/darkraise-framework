@@ -155,8 +155,26 @@ internal static class StyleComputer
         )
         {
             CustomBytes = variables.TableBytes,
+            ValueBytes = OwnBytes(values, cascaded, parent),
             LargeCustomValues = variables.LargeValues,
         };
+    }
+
+    // What the values take that this style has to itself: neither its parent's, nor a rule's, nor a property's initial one.
+    private static long OwnBytes(CssValue[] values, CascadedValues cascaded, ComputedStyle? parent)
+    {
+        long bytes = 0;
+        for (int id = 0; id < values.Length; id++)
+        {
+            CssValue value = values[id];
+            if (
+                !ReferenceEquals(value, InitialValues[id])
+                && !ReferenceEquals(value, cascaded.Slots[id].Value)
+                && !ReferenceEquals(value, parent?.Get(CssProperties.Longhands[id]))
+            )
+                bytes += CssMemory.Of(value);
+        }
+        return bytes;
     }
 
     // The specified value: the cascaded value with var() substituted, or the defaulting keyword (CSS Cascade 5 §7).

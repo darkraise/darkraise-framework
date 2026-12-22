@@ -207,19 +207,29 @@ public sealed class DocumentLimitTests
         Assert.Equal(expected, result.Value.ToString());
     }
 
-    // The style engine keeps the declarations and the custom properties of what a script writes into style attributes.
-    [Fact]
-    public void Styles_scripts_write_count_as_memory_they_hold()
+    // The style engine keeps the declarations and the custom properties of what a script writes into style attributes,
+    // and what each element's style parsed for itself from a custom property.
+    [Theory]
+    [InlineData("for (let i = 0; i < 1000; i++) part += '--v' + i + ':1;';", "part + '--n:' + n++")]
+    [InlineData(
+        "part = '--x:' + 'abcdef, '.repeat(4000) + 'serif'; document.body.setAttribute('style', part);",
+        "'font-family:var(--x);--n:' + n++"
+    )]
+    [InlineData(
+        "part = '--x:' + '1px 1px, '.repeat(4000) + '1px'; document.body.setAttribute('style', part);",
+        "'background-size:var(--x);--n:' + n++"
+    )]
+    public void Styles_scripts_write_count_as_memory_they_hold(string prepare, string style)
     {
         using Scripted.Page page = Scripted.Open(
             "",
-            """
-            var part = 0, n = 0;
-            for (let i = 0; i < 1000; i++) part += '--v' + i + ':1;';
+            $$"""
+            var part = '', n = 0;
+            {{prepare}}
             function fill() {
                 for (let i = 0; i < 40; i++) {
                     const e = document.createElement('p');
-                    e.setAttribute('style', part + '--n:' + n++);
+                    e.setAttribute('style', {{style}});
                     document.body.append(e);
                     getComputedStyle(e).color;
                 }

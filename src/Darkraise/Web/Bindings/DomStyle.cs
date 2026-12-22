@@ -63,6 +63,20 @@ internal abstract class DomStyleObject(JsObject prototype, DomBindings dom) : Js
         return text.ToString();
     }
 
+    // Counts the characters of one text as it grows, and refuses one longer than a string may be.
+    protected static Action<int> TextMeter()
+    {
+        long length = 0;
+        return count =>
+        {
+            length += count;
+            if (length > Realm.MaxStringLength)
+                throw JsException.Range("Invalid string length");
+            Heap.Allocate(2L * count);
+            Heap.StepText(count);
+        };
+    }
+
     // The CSS name a script's property name stands for: fontSize and font-size are font-size.
     private static string Dashed(string name)
     {
@@ -251,7 +265,12 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
                 && Array.TrueForAll(longhands, entry => entry.Shared == shared)
                 ? shared.Text
                 : "";
-        return CssShorthandWriter.Write(shorthand, longhand => Array.Find(longhands, e => e.Property == longhand)!.Value!, null);
+        return CssShorthandWriter.Write(
+            shorthand,
+            longhand => Array.Find(longhands, e => e.Property == longhand)!.Value!,
+            null,
+            TextMeter()
+        );
     }
 
     public override void Set(string name, string text, bool important)
@@ -482,7 +501,8 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
         return CssShorthandWriter.Write(
             property,
             longhand => template && style.Get(longhand) != CssKeyword.None ? style.Get(longhand) : Used(style, longhand),
-            style
+            style,
+            TextMeter()
         );
     }
 
@@ -570,6 +590,7 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
         Heap.Step(used.Sizes.Length);
         if (used.Sizes.Length == 0)
             return template;
+        Action<int> meter = TextMeter();
         var names = new Dictionary<int, List<string>>();
         int line = used.First;
         foreach (CssValue item in (template as CssValueList)?.Items ?? [])
@@ -601,7 +622,11 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
                 line++;
                 return;
             }
-            Heap.Allocate(2L * Heap.ObjectBytes);
+            // Repeated tracks repeat their names, in the list and in the text written from it.
+            Heap.Step(written.Count);
+            Heap.Allocate((2L * Heap.ObjectBytes) + ((long)IntPtr.Size * written.Count));
+            foreach (string name in written)
+                meter(name.Length + 1);
             if (!names.TryGetValue(line, out List<string>? here))
                 names[line] = here = [];
             here.AddRange(written);

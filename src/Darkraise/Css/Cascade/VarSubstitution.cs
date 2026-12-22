@@ -4,7 +4,13 @@ using Darkraise.Css.Values;
 namespace Darkraise.Css.Cascade;
 
 /// <summary>A custom property's computed value: its tokens with every <c>var()</c> substituted.</summary>
-internal sealed class CustomValue(IReadOnlyList<CssComponentValue> values, int length, int depth, int nesting)
+internal sealed class CustomValue(
+    IReadOnlyList<CssComponentValue> values,
+    int length,
+    int depth,
+    int nesting,
+    CustomValue? shared = null
+)
 {
     // The longest chain of var() references the value was built through: 0 for a value without var().
     internal int Depth { get; } = depth;
@@ -14,11 +20,14 @@ internal sealed class CustomValue(IReadOnlyList<CssComponentValue> values, int l
 
     internal IReadOnlyList<CssComponentValue> Values { get; } = values;
 
+    // The value whose tokens these are, when a property is just another one's.
+    internal CustomValue? Shared => shared;
+
     // The length of its text, which the substitution caps count.
     internal int Length { get; } = length;
 
-    // The estimated memory of its tokens.
-    internal long Bytes => _bytes ??= CssMemory.Of(Values);
+    // The estimated memory of its tokens, measured once for the values that share them.
+    internal long Bytes => _bytes ??= shared?.Bytes ?? CssMemory.Of(Values);
 
     private long? _bytes;
 }
@@ -41,6 +50,37 @@ internal static class CssMemory
                 CssSimpleBlock block => Object + Of(block.Contents),
                 _ => Object,
             };
+        return bytes;
+    }
+
+    // A value as parsed. Numbers and keywords are Object each, which is near enough: what matters is what grows with the
+    // text it was written as.
+    internal static long Of(CssValue value) =>
+        value switch
+        {
+            CssKeyword => 0,
+            CssValueList list => Object + Of(list.Items),
+            CssFunctionValue function => Object + Of(function.Name) + Of(function.Arguments),
+            CssNumericSum sum => Object + Of(sum.Terms),
+            CssNumericMinMax choice => Object + Of(choice.Arguments),
+            CssNumericProduct product => Object + Of(product.Term),
+            CssNumericClamp clamp => Object + Of(clamp.Minimum) + Of(clamp.Value) + Of(clamp.Maximum),
+            CssGradient gradient => (2 * Object) + (3L * Object * gradient.Stops.Count),
+            CssColorMix mix => (2 * Object) + Of(mix.First) + Of(mix.Second),
+            CssString text => Object + Of(text.Text),
+            CssUrl url => Object + Of(url.Address),
+            CssCustomIdent ident => Object + Of(ident.Name),
+            CssLineNames names => Object + names.Names.Sum(name => 8 + Of(name)),
+            CssGridAreas areas => Object + areas.Rows.Sum(row => Object + row.Sum(name => 8 + Of(name ?? ""))),
+            CssShadow => 5 * Object,
+            _ => Object,
+        };
+
+    private static long Of(IReadOnlyList<CssValue> values)
+    {
+        long bytes = Object + (8L * values.Count);
+        foreach (CssValue value in values)
+            bytes += Of(value);
         return bytes;
     }
 
@@ -135,6 +175,9 @@ internal sealed class VarResolver(
         // What its new blocks and lists weigh beside its text.
         internal int Objects;
 
+        // The last property a var() named, whose tokens the value may be.
+        internal CustomValue? Shared;
+
         // It has tokens of its own: they are not just a declaration's or another property's.
         internal bool Built;
     }
@@ -170,7 +213,10 @@ internal sealed class VarResolver(
         TableBytes = (long)result.Count * CssMemory.Entry;
         foreach (CustomValue value in _resolved.Values)
             if (value.Bytes > SharedBytes)
+            {
                 (_large ??= []).Add(value.Values);
+                LargeBytes += value.Shared is null ? value.Bytes : 0;
+            }
             else
                 TableBytes += CssMemory.Object + value.Bytes;
         return result;
@@ -181,6 +227,8 @@ internal sealed class VarResolver(
     internal long TableBytes { get; private set; }
 
     internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeValues => _large ?? [];
+
+    internal long LargeBytes { get; private set; }
 
     private const int SharedBytes = 1024;
     private List<IReadOnlyList<CssComponentValue>>? _large;
@@ -234,7 +282,11 @@ internal sealed class VarResolver(
         IReadOnlyList<CssComponentValue>? values = Substitute(raw, depth, 0, ref extent);
         if (extent.Built)
             Spend(extent.Length + extent.Objects);
-        return values is null ? null : new CustomValue(values, extent.Length, extent.Depth, extent.Nesting);
+        if (values is null)
+            return null;
+        CustomValue? shared = ReferenceEquals(extent.Shared?.Values, values) ? extent.Shared : null;
+        // The first of the values that share, so that no chain of them forms.
+        return new CustomValue(values, extent.Length, extent.Depth, extent.Nesting, shared?.Shared ?? shared);
     }
 
     private static string? Keyword(IReadOnlyList<CssComponentValue> raw) =>
@@ -388,6 +440,7 @@ internal sealed class VarResolver(
             extent.Depth = Math.Max(extent.Depth, value.Depth + 1);
             extent.Nesting = Math.Max(extent.Nesting, level + value.Nesting);
             extent.Length += value.Length;
+            extent.Shared = value;
             return Fits(extent) ? value.Values : null;
         }
         if (!hasFallback)

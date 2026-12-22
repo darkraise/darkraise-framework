@@ -1,3 +1,6 @@
+using Darkraise.Scripting;
+using Darkraise.Web;
+
 namespace Darkraise.Tests.Web.Bindings;
 
 // What style and getComputedStyle write: shorthands put together again, values as Chrome serializes them, the used
@@ -145,5 +148,28 @@ public sealed class ElementStyleValueTests
             "var c = getComputedStyle, s = d.style;"
         );
         Assert.Equal(expected, ElementPages.Answer(page, source));
+    }
+
+    // One long value is written again for every layer or repeated track, which a task pays for before it is made.
+    [Theory]
+    [InlineData(
+        "d.style.backgroundImage = 'none' + ',none'.repeat(9000); d.style.backgroundPositionX = 'min(' + '1px,1%,'.repeat(6000) + '1px)'; getComputedStyle(d).background"
+    )]
+    [InlineData(
+        "d.style.display = 'grid'; d.style.gridTemplateColumns = 'repeat(900, [' + 'abcdefg '.repeat(7000) + '] 1px)'; getComputedStyle(d).gridTemplateColumns"
+    )]
+    public void Repeated_parts_of_a_value_count_before_they_are_written(string script)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=d></div>",
+            "",
+            limits: new WebLimits
+            {
+                Scripts = new ScriptLimits { MaxTaskAllocation = 64 * 1024 * 1024, TaskTimeout = TimeSpan.FromHours(1) },
+            }
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(ScriptErrorKind.Limit, page.View.Dom!.Engine.Evaluate(script).Error?.Kind);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 256L * 1024 * 1024);
     }
 }

@@ -249,6 +249,7 @@ public sealed partial class WebPage
             _links = [.. load.Styles.SettledLinks];
             load.Images.Settled = Settled;
             load.Styles.LinkSettled = Settled;
+            load.Styles.Kept = Engine.Realm.Heap.Grow;
         }
 
         private void Settled(HtmlElement element, bool loaded) =>

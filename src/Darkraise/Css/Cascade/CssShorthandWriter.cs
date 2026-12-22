@@ -11,20 +11,29 @@ internal sealed class CssShorthandWriter
     private readonly CssProperty _shorthand;
     private readonly CssValue[] _values;
     private readonly ComputedStyle? _style;
+    private readonly Action<int>? _meter;
 
-    private CssShorthandWriter(CssProperty shorthand, CssValue[] values, ComputedStyle? style)
+    private CssShorthandWriter(CssProperty shorthand, CssValue[] values, ComputedStyle? style, Action<int>? meter)
     {
+        _meter = meter;
         _shorthand = shorthand;
         _values = values;
         _style = style;
     }
 
-    internal static string Write(CssProperty shorthand, Func<CssProperty, CssValue> valueOf, ComputedStyle? style)
+    // The meter hears how many characters each layer of a list adds, before the next one is written, and may throw: one
+    // long value repeats for every layer.
+    internal static string Write(
+        CssProperty shorthand,
+        Func<CssProperty, CssValue> valueOf,
+        ComputedStyle? style,
+        Action<int>? meter = null
+    )
     {
         CssValue[] values = [.. shorthand.Longhands.Select(valueOf)];
         if (style is null && Array.Exists(values, IsCssWide))
             return Array.TrueForAll(values, v => v == values[0]) ? ((CssKeyword)values[0]).Name : "";
-        return new CssShorthandWriter(shorthand, values, style).Write();
+        return new CssShorthandWriter(shorthand, values, style, meter).Write();
     }
 
     private static bool IsCssWide(CssValue value) => value is CssKeyword { IsCssWide: true };
@@ -131,13 +140,21 @@ internal sealed class CssShorthandWriter
         if (_style is null && lists.Skip(first).Any(list => list.Count != count))
             return "";
         var layers = new string[count];
+        // The text of each list's items, which a shorter list repeats.
+        var texts = new string?[lists.Length][];
+        for (int i = first; i < lists.Length; i++)
+            texts[i] = new string?[Math.Min(lists[i].Count, count)];
         for (int i = 0; i < count; i++)
         {
             int layer = i;
-            layers[i] = write(
-                index => CssValueWriter.Write(_shorthand.Longhands[index], lists[index][layer % lists[index].Count], _style),
-                layer
-            );
+            layers[i] = write(Item, layer);
+            _meter?.Invoke(layers[i].Length + 2);
+
+            string Item(int index)
+            {
+                int item = layer % lists[index].Count;
+                return texts[index][item] ??= CssValueWriter.Write(_shorthand.Longhands[index], lists[index][item], _style);
+            }
         }
         return string.Join(", ", layers);
     }
