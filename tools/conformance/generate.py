@@ -153,6 +153,14 @@ FORMATS = {
         "kind": "encode",
         "host": "simple-encode-host",
     },
+    # TiffCodec's encoder, read back by tiff_reference: libtiff must read every output without a message.
+    "tiff-encode": {
+        "source": "tiff_reference.c",
+        "build": "libtiff",
+        "tolerance": "conformance/tiff",
+        "kind": "encode",
+        "host": "simple-encode-host",
+    },
     "icc": {"kind": "values", "generator": "icc_generate.py"},
     "resample": {"kind": "values", "generator": "resample_generate.py"},
     "metadata": {"kind": "values", "generator": "metadata_generate.py"},
@@ -247,12 +255,19 @@ SIMPLE_REGISTER = "docs/dforge/registers/2026-12-07-simple-formats.md"
 # The public suites generate_simple_suite writes, each with the register row its pending marks name.
 SIMPLE_SUITES = {"bmp-suite": 1, "qoi-suite": 5}
 SIMPLE_LISTS = os.path.join(HERE, "simple_lists.json")
-# The encode corpora generate_simple_encode writes, each with the register row a pending mark names.
-SIMPLE_ENCODE = {"bmp-encode": 1, "ico-encode": 2, "tga-encode": 3, "pnm-encode": 4, "qoi-encode": 5}
+# The encode corpora generate_simple_encode writes, each with the register row a pending mark names (tiff-encode's in
+# the TIFF corpus's register, docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md).
+SIMPLE_ENCODE = {"bmp-encode": 1, "ico-encode": 2, "tga-encode": 3, "pnm-encode": 4, "qoi-encode": 5, "tiff-encode": 3}
 SIMPLE_ENCODE_HOST = os.path.join(HERE, "simple-encode-host")
 SIMPLE_ENCODE_PHOTO = (64, 48)
 SIMPLE_ENCODE_ICC = "sources/profile.icc"
-SIMPLE_ENCODE_ALPHA_FORMATS = ("Rgba8", "Bgra8", "Rgba16", "GrayAlpha8", "GrayAlpha16")
+SIMPLE_ENCODE_ALPHA_FORMATS = ("Rgba8", "Bgra8", "Rgba16", "Bgra16", "GrayAlpha8", "GrayAlpha16")
+# tiff-encode's frame formats, each with the source it encodes: gray formats take the red channel, and every 16-bit
+# one the 16-bit source.
+TIFF_ENCODE_FRAMES = (("Gray8", "gray"), ("Gray16", "wide"), ("GrayAlpha8", "gray-alpha"), ("GrayAlpha16", "wide"),
+                      ("Rgb8", "photo"), ("Rgb16", "wide"), ("Rgba8", "alpha"), ("Rgba16", "wide"), ("Bgra8", "alpha"),
+                      ("Bgra16", "wide"))
+TIFF_ENCODE_COMPRESSIONS = ("None", "Lzw", "Zip", "PackBits")
 # libnetpbm's objects as lib/Makefile lists them (LIBOBJECTS with libsystem, then LIBOBJECTS_X).
 NETPBM_LIB_SOURCES = (
     "libpm.c", "pmfileio.c", "fileio.c", "colorname.c", "libpamd.c", "libpbm1.c", "libpbm2.c", "libpbm3.c",
@@ -312,7 +327,7 @@ ENCODE_METADATA_CASE = ("17x9", 75, "4:2:0", "baseline")
 ENCODE_METADATA_KINDS = ("exif", "xmp", "icc", "iptc")
 ENCODE_ICC_SIZE = 70_000
 ENCODE_CASE_CAPS = {"png-encode": 600, "gif-encode": 400, "webp-encode": 600, "bmp-encode": 300, "ico-encode": 300,
-                    "tga-encode": 300, "pnm-encode": 300, "qoi-encode": 300}
+                    "tga-encode": 300, "pnm-encode": 300, "qoi-encode": 300, "tiff-encode": 300}
 PNG_ENCODE_FORMATS = ("Gray8", "Gray16", "GrayAlpha8", "GrayAlpha16", "Rgb8", "Rgb16", "Rgba8", "Rgba16", "Bgra8", "Bgra16")
 # The legal (colour type, depths) of spec section 5, in its tie order.
 PNG_LEGAL = (("Gray", (1, 2, 4, 8, 16)), ("Palette", (1, 2, 4, 8)), ("Rgb", (8, 16)), ("GrayAlpha", (8, 16)),
@@ -2257,6 +2272,8 @@ def simple_encode_sources(photo):
                                             (0, 64, 128, 255)[(x // 4 + y // 8) % 4])),
         "gray": grid(16, 16, lambda x, y: ((x * 16 + y) & 255,) * 3 + (255,)),
         "gray-alpha": grid(16, 16, lambda x, y: ((x * 16 + y) & 255,) * 3 + ((y * 16 + x * 3) & 255,)),
+        # 257 rows of 1,024 bytes as Rgba8: TiffEncoder's 256 KiB strips hold 256 of them.
+        "strips": grid(256, 257, lambda x, y: (x, y & 255, (x * 3 + y * 5) & 255, (x ^ y) & 255)),
         "bits": grid(13, 9, lambda x, y: (255, 255, 255, 255) if (x * y + x) % 3 == 0 else (0, 0, 0, 255)),
         "bits-555": grid(16, 16, lambda x, y: (five((x * 2 + (y & 1)) & 31), five((y * 2) & 31), five((x + y) & 31), 255)),
         "bits-565": grid(16, 16, lambda x, y: (five((x * 2 + (y & 1)) & 31), six((x * 4 + y) & 63), five((x + y) & 31),
@@ -2439,6 +2456,23 @@ def simple_encode_cases(fmt, sources):
             qoi(name, "Bgra8")
             for frame in ("Rgb8", "Rgba8", "Bgra8"):
                 qoi(name, frame, linear=True)
+    elif fmt == "tiff":
+        # Deflate's bytes depend on the runtime's zlib, so its cases hash the strips inflated.
+        def tiff(name, frame, compression, icc=False):
+            cases.append({"id": f"{name}-{frame.lower()}-{compression.lower()}{'-icc' if icc else ''}", "sources": [name],
+                          "frameFormat": frame, "options": {"compression": compression},
+                          "icc": SIMPLE_ENCODE_ICC if icc else None, "exact": True,
+                          "hashMode": "inflated" if compression == "Zip" else "file"})
+
+        for compression in TIFF_ENCODE_COMPRESSIONS:
+            for frame, name in TIFF_ENCODE_FRAMES:
+                tiff(name, frame, compression)
+            for name in sizes:
+                tiff(name, "Rgb8", compression)
+            for frame in ("Rgba8", "Rgba16"):
+                tiff("strips", frame, compression)
+        for compression in ("Lzw", "Zip"):
+            tiff("photo", "Rgb8", compression, icc=True)
     else:
         raise GenerateError(f"no encode cases for {fmt}")
     return sorted(cases, key=lambda case: case["id"])
@@ -2468,6 +2502,8 @@ def simple_encode_reference(fmt, case, tool, output, scratch):
     frames as read_pam16 tuples, an icon's in directory order). ico_reference reads a cursor's entries itself, each
     handed to libnsbmp as a one-entry icon, and a PNG entry with libpng."""
     case_id = case["id"]
+    if fmt == "tiff":
+        return tiff_encode_reference(case_id, tool, output, scratch)
     target = os.path.join(scratch, f"{case_id}-reference" + ("" if fmt == "ico" else ".pam"))
     try:
         result = subprocess.run([tool, output, target], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
@@ -2481,6 +2517,50 @@ def simple_encode_reference(fmt, case, tool, output, scratch):
     if fmt != "ico":
         return "decodes", "", [read_pam16(target)]
     return "decodes", "", [read_pam16(f"{target}-{line.split()[0]}.pam") for line in result.stdout.splitlines()]
+
+
+def tiff_encode_reference(case_id, tool, output, scratch):
+    """simple_encode_reference for TIFF: tiff_reference's decode of page 0, which must be the file's only page, read
+    with no libtiff message ("warns" with them otherwise); exit 2 is a refusal."""
+    prefix = os.path.join(scratch, f"{case_id}-reference")
+    try:
+        result = subprocess.run([tool, output, prefix], capture_output=True, text=True, timeout=CASE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise GenerateError(f"::error::{case_id}: the reference tool timed out after {CASE_TIMEOUT_SECONDS} s") from None
+    message = " | ".join(result.stderr.split("\n")).strip(" |")
+    if result.returncode == 2:
+        return "refuses", message, []
+    if result.returncode != 0:
+        raise GenerateError(f"::error::{case_id}: the reference tool failed: exit {result.returncode}: {message}")
+    lines = result.stdout.splitlines()
+    notes = [line.split("\t", 3)[-1] for line in lines if line.startswith("diag\t")]
+    pages = [line for line in lines if line.startswith("page\t")]
+    ends = [line for line in lines if line.startswith("end\t")]
+    if notes or len(pages) != 1 or ends != ["end\tchain\t"]:
+        return "warns", " | ".join(notes or pages + ends), []
+    return "decodes", "", [read_pam16(f"{prefix}-0.pam")]
+
+
+def tiff_inflated_sha256(path):
+    """The SHA-256 of a TIFF's strips inflated, in order: page 0's StripOffsets and StripByteCounts read from the
+    classic little-endian file TiffEncoder writes, each strip a zlib stream (SimpleEncodeCorpus.Hash's "inflated")."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:4] != b"II*\0":
+        raise GenerateError(f"::error::{path}: not a classic little-endian TIFF")
+    ifd = int.from_bytes(data[4:8], "little")
+    arrays = {}
+    for i in range(int.from_bytes(data[ifd : ifd + 2], "little")):
+        tag, kind, count, field = struct.unpack_from("<HHII", data, ifd + 2 + 12 * i)
+        if tag in (273, 279):
+            if kind != 4:
+                raise GenerateError(f"::error::{path}: tag {tag} has type {kind}, not LONG")
+            at = ifd + 2 + 12 * i + 8 if count == 1 else field
+            arrays[tag] = struct.unpack_from(f"<{count}I", data, at)
+    digest = hashlib.sha256()
+    for offset, count in zip(arrays[273], arrays[279], strict=True):
+        digest.update(zlib.decompress(data[offset : offset + count]))
+    return digest.hexdigest()
 
 
 def simple_encode_same(case, decoded, managed):
@@ -2513,7 +2593,7 @@ def simple_encode_check(name, document, case, directory, output, managed_prefix,
     os.makedirs(scratch, exist_ok=True)
     by_name = {source["name"]: source for source in document["sources"]}
     entries = [by_name[source] for source in case["sources"]]
-    tool_name = SIMPLE_RECIPES[FORMATS[name]["build"]][1][0]
+    tool_name = simple_encode_tool_names(FORMATS[name]["build"])[0]
     failures = []
     if case["frameFormat"].endswith("Float32"):
         entry, managed = entries[0], f"{managed_prefix}.f32"
@@ -2539,6 +2619,8 @@ def simple_encode_check(name, document, case, directory, output, managed_prefix,
                             f"it, and it is not exact")
     elif state == "refuses":
         failures.append(f"{case_id}: {tool_name} refuses it ({message})")
+    elif state == "warns":
+        failures.append(f"{case_id}: {tool_name} reads it with libtiff's messages, or as other than one page ({message})")
     elif not reads:
         failures.append(f"{case_id}: {tool_name} decodes other pixels than the managed decoder")
     if case["exact"] and managed != frames:
@@ -2561,12 +2643,19 @@ def simple_encode_check(name, document, case, directory, output, managed_prefix,
     return failures
 
 
+def simple_encode_tool_names(build):
+    """The reference tools of an encode corpus's recipe, the reader first."""
+    return ("tiff_reference",) if build == "libtiff" else SIMPLE_RECIPES[build][1]
+
+
 def simple_encode_tools(spec, source, root, reference_tool):
     """{tool: path} of an encode corpus's reference tools: beside reference_tool when one is given, else built from
     the decode corpus's pins."""
     if reference_tool:
         return {tool: os.path.join(os.path.dirname(os.path.abspath(reference_tool)), tool)
-                for tool in SIMPLE_RECIPES[spec["build"]][1]}
+                for tool in simple_encode_tool_names(spec["build"])}
+    if spec["build"] == "libtiff":
+        return {"tiff_reference": build_libtiff(reference_pin(source, root))}
     return build_simple_reference(spec["build"], reference_pin(source, root))
 
 
@@ -2581,7 +2670,7 @@ def simple_encode_run(name, document, directory, cases_file, host, tools, work, 
     for case in document["cases"]:
         case_id = case["id"]
         output = os.path.join(out, f"{case_id}.{case.get('codec', fmt)}")
-        digest = file_sha256(output)
+        digest = tiff_inflated_sha256(output) if case.get("hashMode") == "inflated" else file_sha256(output)
         if not recorded:
             case["sha256"] = digest
         elif digest != case["sha256"]:
@@ -2625,7 +2714,7 @@ def generate_simple_encode(name, spec, source, tree, work, root, reference_tool,
 
     tools = simple_encode_tools(spec, source, root, reference_tool)
     host = [encoder_tool] if encoder_tool else encode_host(work, "simple-encode-host", SIMPLE_ENCODE_HOST)
-    reference = tools[SIMPLE_RECIPES[spec["build"]][1][0]]
+    reference = tools[simple_encode_tool_names(spec["build"])[0]]
     document = {"schemaVersion": 1,
                 "format": name,
                 "reference": {"library": spec["build"], "version": run([reference, "--version"]).stdout.strip(),
@@ -2641,7 +2730,7 @@ def generate_simple_encode(name, spec, source, tree, work, root, reference_tool,
     failures = simple_encode_run(name, document, tree, cases_file, host, tools, work, oracle, recorded=False)
     if failures:
         raise GenerateError("::error::" + "\n::error::".join(f"conformance/{name}: {line}" for line in failures))
-    order = ("id", "codec", "sources", "frameFormat", "options", "icc", "sha256", "exact", "pending")
+    order = ("id", "codec", "sources", "frameFormat", "options", "icc", "sha256", "hashMode", "exact", "pending")
     document["cases"] = [{key: case[key] for key in order if key in case} for case in cases]
     write_json(cases_file, document)
 

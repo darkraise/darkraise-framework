@@ -122,8 +122,17 @@ of 8 bits, YCbCr in seven subsamplings) is compared with that reader, within 1 o
 `TiffCorpusFloorTests` holds `tiff` to a case for every group the plan names. Three libtiff behaviours shape the
 matrix: it writes a damaged second segment for 12-bit JPEG with JPEGTables, so the 12-bit cases hold complete
 streams; it takes a single uncompressed strip's byte count that is zero, too small or past the file as bogus and
-derives it, as for a missing one; it reads SampleFormat 4 as unsigned. Until the codec is built, every `decode` row is
-`pending` on the frozen register's TIFF row (`docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3`).
+derives it, as for a missing one; it reads SampleFormat 4 as unsigned. No `decode` row is `pending`; a row was marked
+on the frozen register's TIFF row (`docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3`) until the codec read it.
+
+**TIFF encode.** `tiff-encode` (gate `commit`, LFS) is laid out as the simple formats' encode corpora are (below):
+`source.json` (the photograph's pin, and `referencePin` `tiff`, whose `libtiff` recipe builds the reader), `encode.json`
+and `sources/`, with no output stored. Its cases encode each of `TiffCodec`'s ten formats in each `TiffCompression`, the
+three gradient sizes as `Rgb8`, a 256x257 source that fills two 256 KiB strips as `Rgba8` and three as `Rgba16`, and the
+photograph with an ICC profile in LZW and Deflate. `tiff_reference` must read every output as one page with no libtiff
+message (no `diag` line) and give the managed decoder's pixels, and every case is exact. A Deflate case's `hashMode` is
+`inflated`: its hash is the SHA-256 of its strips inflated, in order, because zlib's output depends on the runtime; every
+other case hashes the file. `generate.py tiff-encode` writes the directory in place, through `simple-encode-host`.
 
 **glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
 reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds

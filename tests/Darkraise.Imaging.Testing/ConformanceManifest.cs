@@ -49,6 +49,7 @@ public static class ConformancePixelFormats
         (nameof(PixelFormat.Rgb16), PixelFormat.Rgb16),
         (nameof(PixelFormat.Rgba8), PixelFormat.Rgba8),
         (nameof(PixelFormat.Rgba16), PixelFormat.Rgba16),
+        (nameof(PixelFormat.Bgra16), PixelFormat.Bgra16),
         (nameof(PixelFormat.Cmyk8), PixelFormat.Cmyk8),
         (nameof(PixelFormat.Cmyk16), PixelFormat.Cmyk16),
         ("Lab8", new PixelFormat(ColorModel.Lab, SampleType.UInt8)),

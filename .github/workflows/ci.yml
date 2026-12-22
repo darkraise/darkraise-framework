@@ -450,8 +450,8 @@ jobs:
       - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode' || steps.value.outputs.format == 'avif-encode'
         uses: ./.github/actions/setup-dotnet
 
-      # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
-      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
+      # The five simple encode corpora and tiff-encode write their outputs through tools/conformance/simple-encode-host.
+      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode", "tiff-encode"]'), steps.value.outputs.format)
         uses: ./.github/actions/setup-dotnet
 
       # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.

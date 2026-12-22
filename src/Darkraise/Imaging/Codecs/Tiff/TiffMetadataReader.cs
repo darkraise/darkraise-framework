@@ -56,7 +56,7 @@ internal static class TiffMetadataReader
     ];
 
     // The metadata module defers these in every directory, so its EXIF block leaves them out.
-    private static readonly HashSet<ushort> StructureTags =
+    internal static readonly HashSet<ushort> StructureTags =
     [
         TiffTags.StripOffsets,
         TiffTags.StripByteCounts,

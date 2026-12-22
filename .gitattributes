@@ -26,6 +26,7 @@ tests/assets/verification/conformance/ico-encode/sources/** filter=lfs diff=lfs 
 tests/assets/verification/conformance/tga-encode/sources/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/pnm-encode/sources/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/qoi-encode/sources/** filter=lfs diff=lfs merge=lfs -text
+tests/assets/verification/conformance/tiff-encode/sources/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/metadata-rewrite/sources/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/conformance/serving/sources/** filter=lfs diff=lfs merge=lfs -text
 tests/assets/verification/serving/heic-probe/*.heic filter=lfs diff=lfs merge=lfs -text

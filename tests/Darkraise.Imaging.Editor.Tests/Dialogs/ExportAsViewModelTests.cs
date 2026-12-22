@@ -504,12 +504,12 @@ public sealed class ExportAsViewModelTests
     }
 
     // The default registry without its WebP codec: the host with no WebP encoder these rows describe.
-    private static global::Darkraise.Imaging.Codecs.CodecRegistryBuilder DefaultWithoutWebP()
+    private static global::Darkraise.Imaging.Codecs.CodecRegistryBuilder DefaultWithoutWebP(bool tiff = true)
     {
         var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
         foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
         {
-            if (codec.Format.Id != "webp")
+            if (codec.Format.Id != "webp" && (tiff || codec.Format.Id != "tiff"))
                 builder.Add(codec);
         }
         return builder;
@@ -529,17 +529,21 @@ public sealed class ExportAsViewModelTests
         return builder.Build();
     }
 
+    // The default registry's TiffCodec encodes; a registry without it names what TIFF export needs.
     [Fact]
     public void Formats_FollowTheRegistry()
     {
-        var registry = DefaultWithoutWebP().Add(new FakeEncodeCodec("jpeg")).Build();
-
-        var rows = ExportFormats.For(registry);
+        var rows = ExportFormats.For(DefaultWithoutWebP().Add(new FakeEncodeCodec("jpeg")).Build());
 
         Assert.Equal(["jpeg", "png", "tiff", "gif", "webp"], rows.Select(r => r.FormatId).ToArray());
-        Assert.Equal([true, true, false, true, false], rows.Select(r => r.IsSupported).ToArray());
-        Assert.Equal("TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).", rows[2].UnsupportedNote);
+        Assert.Equal([true, true, true, true, false], rows.Select(r => r.IsSupported).ToArray());
+        Assert.Null(rows[2].UnsupportedNote);
         Assert.Equal(ExportService.NoWebPEncoderNote, rows[4].UnsupportedNote);
+
+        var withoutTiff = ExportFormats.For(DefaultWithoutWebP(tiff: false).Add(new FakeEncodeCodec("jpeg")).Build());
+
+        Assert.Equal([true, true, false, true, false], withoutTiff.Select(r => r.IsSupported).ToArray());
+        Assert.Equal("TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).", withoutTiff[2].UnsupportedNote);
     }
 
     [Fact]
@@ -557,9 +561,9 @@ public sealed class ExportAsViewModelTests
         );
     }
 
-    // A27: a host with no system codecs and no WebP encoder.
+    // A27: a host with no system codecs and no WebP encoder; the portable TIFF codec encodes.
     [Fact]
-    public void For_WithNoBackendAndNoEncoder_KeepsPngGifAndJpegLive_AndNamesWhatTheOthersNeed()
+    public void For_WithNoBackendAndNoEncoder_KeepsPngGifJpegAndTiffLive_AndNamesWhatWebPNeeds()
     {
         var rows = ExportFormats.For(Registry(backend: false)).ToDictionary(r => r.FormatId);
 
@@ -567,8 +571,8 @@ public sealed class ExportAsViewModelTests
         Assert.True(rows["gif"].IsSupported);
         Assert.True(rows["jpeg"].IsSupported);
         Assert.Null(rows["jpeg"].UnsupportedNote);
-        Assert.False(rows["tiff"].IsSupported);
-        Assert.Equal("TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).", rows["tiff"].UnsupportedNote);
+        Assert.True(rows["tiff"].IsSupported);
+        Assert.Null(rows["tiff"].UnsupportedNote);
         Assert.False(rows["webp"].IsSupported);
         Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", rows["webp"].UnsupportedNote);
     }

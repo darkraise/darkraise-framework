@@ -6,9 +6,10 @@ using Darkraise.IO.Containers;
 namespace Darkraise.Imaging.Codecs.Tiff;
 
 /// <summary>
-/// The TIFF codec: reads classic TIFF and BigTIFF in either byte order. The pages of a file are its frames: the
-/// directories of the main chain, in order, as libtiff counts them; SubIFDs are not pages. A loop ends the chain where it
-/// closes, and a later directory that cannot be read ends it after the pages before it.
+/// The TIFF codec: reads classic TIFF and BigTIFF in either byte order, and writes one page of classic TIFF. The pages
+/// of a file are its frames: the directories of the main chain, in order, as libtiff counts them; SubIFDs are not
+/// pages. A loop ends the chain where it closes, and a later directory that cannot be read ends it after the pages
+/// before it.
 /// </summary>
 /// <remarks>
 /// <see cref="Identify"/> describes page 0. A file whose page 0 uses a feature the codec does not read (old-style JPEG,
@@ -37,10 +38,11 @@ public sealed class TiffCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode;
+    public CodecCapabilities Capabilities =>
+        CodecCapabilities.Decode | CodecCapabilities.Encode | CodecCapabilities.MultiFrameDecode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => TiffEncoder.Formats;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport =>
@@ -165,18 +167,46 @@ public sealed class TiffCodec : IImageCodec
         return Deliver(source, request, sink, all: true, cancellationToken);
     }
 
-    /// <summary>Not supported: the codec does not encode.</summary>
-    /// <param name="frames">Not read.</param>
-    /// <param name="output">Not written to.</param>
-    /// <param name="options">Not read.</param>
-    /// <param name="cancellationToken">Not used.</param>
-    /// <exception cref="NotSupportedException">Always.</exception>
+    /// <summary>
+    /// Encodes one frame as a page of classic little-endian TIFF in chunky strips of about 256 KiB before compression:
+    /// gray or RGB, 8 or 16 bits a sample, with straight alpha as an unassociated extra sample (2), BGR stored as RGB.
+    /// LZW and Deflate are written with the horizontal predictor (2). The frame's orientation goes to the Orientation tag
+    /// when it is not 1. The ICC profile, XMP and IPTC are stored as given, IPTC padded to its LONG array. Of the EXIF
+    /// block, the image's directory takes only the entries that describe the photograph (document name, description,
+    /// make, model, resolution, page name, software, date and time, artist, host computer, white point, primaries,
+    /// YCbCr coefficients and positioning, reference black and white, rating, copyright and the Windows XP tags), and
+    /// the Exif, GPS and Interop directories everything but their pointers and the maker note; an EXIF block or entry
+    /// that cannot be read is left out. Without the EXIF block's resolution the file says 96 dpi.
+    /// </summary>
+    /// <remarks>
+    /// Options that are not <see cref="TiffEncoderOptions"/> encode with its defaults and their own metadata. The frame
+    /// is read before a second one is asked for, and nothing is written when the encode is refused.
+    /// </remarks>
+    /// <param name="frames">One frame, in one of <see cref="EncodeFormats"/>.</param>
+    /// <param name="output">Receives the file.</param>
+    /// <param name="options">The compression and metadata.</param>
+    /// <param name="cancellationToken">Checked before each strip.</param>
+    /// <exception cref="ArgumentException">
+    /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/>, the compression is not a
+    /// <see cref="TiffCompression"/> member, or the file would pass the 4 GiB a TIFF file can hold.
+    /// </exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The TIFF codec does not encode.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        TiffEncoder.Encode(
+            frames,
+            output,
+            options as TiffEncoderOptions ?? new TiffEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
+    }
 
     private static (ImageInfo Info, TiffPage First, string? Ignored) Describe(
         TiffChain chain,
