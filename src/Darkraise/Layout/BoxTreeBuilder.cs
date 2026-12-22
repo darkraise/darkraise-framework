@@ -199,9 +199,11 @@ internal sealed class BoxTreeBuilder(
             into.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = "\u200B" });
             return;
         }
-        // Columns and column groups only carry widths and backgrounds, which this layout leaves out.
         if (display is "table-column" or "table-column-group")
+        {
+            AddColumn(element, style, PartOf(display), into, decorations, depth);
             return;
+        }
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
         // One the page draws itself is an ordinary box.
         if (replaced is ReplacedKind.CheckBox or ReplacedKind.Radio && style.Keyword(BoxStyles.Appearance) == "none")
@@ -210,7 +212,9 @@ internal sealed class BoxTreeBuilder(
         bool button = name == "button" || label is not null;
         // A legend is a block and a fieldset at least an inline block, whatever their display (HTML §15.3.13).
         BoxKind kind =
-            name == "legend" ? BoxKind.Block : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
+            name == "legend"
+                ? BoxKind.Block
+                : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
         var box = new LayoutBox(kind, style, element)
         {
             // A button's content is laid out in a box of its own, so a table display gives it no grid.
@@ -244,6 +248,27 @@ internal sealed class BoxTreeBuilder(
             Fix(box);
         if (name == "details" && !element.HasAttribute("open"))
             HideContent(element, box);
+    }
+
+    // A column or a column group counts in a table, a column in a column group too, and nothing else does in a group (CSS 2.1
+    // §17.2.1). They carry their widths to the table's grid, which takes their boxes out of the tree.
+    private void AddColumn(
+        HtmlElement element,
+        ComputedStyle style,
+        TablePart part,
+        LayoutBox into,
+        IReadOnlyList<ComputedStyle> decorations,
+        int depth
+    )
+    {
+        if (into.Part != TablePart.Table && (into.Part, part) != (TablePart.ColumnGroup, TablePart.Column))
+            return;
+        var box = new LayoutBox(BoxKind.Block, style, element) { Part = part };
+        into.Children.Add(box);
+        if (part != TablePart.ColumnGroup)
+            return;
+        AddChildren(element, style, box, decorations, depth);
+        box.Children.RemoveAll(child => child.Part != TablePart.Column);
     }
 
     // A fieldset's rendered legend is none of its content: what is around it makes one run of inline content, or its items.
@@ -320,6 +345,8 @@ internal sealed class BoxTreeBuilder(
             "table-row-group" or "table-header-group" or "table-footer-group" => TablePart.RowGroup,
             "table-row" => TablePart.Row,
             "table-cell" => TablePart.Cell,
+            "table-column" => TablePart.Column,
+            "table-column-group" => TablePart.ColumnGroup,
             _ => TablePart.None,
         };
 
@@ -327,9 +354,14 @@ internal sealed class BoxTreeBuilder(
     // group, and its grid is built.
     private void FixTable(LayoutBox table)
     {
+        List<LayoutBox> columns = table.Children.FindAll(IsColumn);
+        if (columns.Count > 0)
+            table.Children.RemoveAll(IsColumn);
         FixParts(table, TablePart.RowGroup);
-        table.Table = TableLayout.Build(table, Report, ref _spanArea, _budget);
+        table.Table = TableLayout.Build(table, Report, ref _spanArea, _budget, columns);
     }
+
+    private static bool IsColumn(LayoutBox box) => box.Part is TablePart.Column or TablePart.ColumnGroup;
 
     // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
     // children goes into an anonymous part of that kind, unless it is white space alone.

@@ -245,10 +245,9 @@ internal static class Positioning
             left = staticX;
         float room = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
         if (keywordWidth)
-            width ??=
-                BlockLayout.ContentWidth(box, BoxStyles.Width, cbWidth, room, bpWidth, borderBox, context) is { } keyword
-                    ? Math.Max(least, Math.Min(keyword, most))
-                    : null;
+            width ??= BlockLayout.ContentWidth(box, BoxStyles.Width, cbWidth, room, bpWidth, borderBox, context) is { } keyword
+                ? Math.Max(least, Math.Min(keyword, most))
+                : null;
         float usedWidth;
         bool fills = false;
         if (width is null)

@@ -333,9 +333,7 @@ internal static class FlexLayout
             float? cross = Adjust(child.Style.LengthOrNull(BoxStyles.Height, definiteHeight), item.BorderBox, item.CrossBp);
             if (cross is null && item.Stretch && !_wrap)
                 cross = definiteHeight - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp;
-            return cross is { } height
-                ? child.Style.Transfer(CrossLimit(item, height), ratio, item.MainBp, item.CrossBp)
-                : null;
+            return cross is { } height ? child.Style.Transfer(CrossLimit(item, height), ratio, item.MainBp, item.CrossBp) : null;
         }
 
         // A content main size within what an aspect ratio makes of the min and max cross sizes. A column's width holds them
@@ -351,8 +349,9 @@ internal static class FlexLayout
                 return Clamp(main, least, most);
             }
             float available = width - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp;
-            return BlockLayout.ContentWidth(child, BoxStyles.MaxWidth, width, available, item.CrossBp, item.BorderBox, context)
-                is { } widest
+            return
+                BlockLayout.ContentWidth(child, BoxStyles.MaxWidth, width, available, item.CrossBp, item.BorderBox, context)
+                    is { } widest
                 ? Math.Min(main, child.Style.Transfer(widest, 1 / ratio, item.MainBp, item.CrossBp))
                 : main;
         }

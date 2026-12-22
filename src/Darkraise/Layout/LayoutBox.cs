@@ -31,6 +31,8 @@ internal enum TablePart : byte
     RowGroup,
     Row,
     Cell,
+    Column,
+    ColumnGroup,
 }
 
 /// <summary>Edges of a box in CSS pixels: margins, borders or padding.</summary>

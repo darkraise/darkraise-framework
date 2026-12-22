@@ -64,7 +64,8 @@ internal static class BlockLayout
         // lays them out in an anonymous box inside it.
         internal bool KeepsHeights;
 
-        internal readonly (float Min, float Max) ItemHeights => KeepsHeights ? (0, float.PositiveInfinity) : (MinHeight, MaxHeight);
+        internal readonly (float Min, float Max) ItemHeights =>
+            KeepsHeights ? (0, float.PositiveInfinity) : (MinHeight, MaxHeight);
     }
 
     // Lays out a block-level box whose containing block is cbWidth wide (and cbHeight high, when definite). Its
@@ -252,10 +253,7 @@ internal static class BlockLayout
             specifiedHeight = Math.Max(0, h - bpHeight);
         indefiniteHeight &= specifiedHeight is null && ratio is null;
         specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
-        float? ratioHeight =
-            specifiedHeight is null && ratio is { } r
-                ? style.Transfer(used, 1 / r, bpHeight, bpWidth)
-                : null;
+        float? ratioHeight = specifiedHeight is null && ratio is { } r ? style.Transfer(used, 1 / r, bpHeight, bpWidth) : null;
         float minHeight = anonymous
             ? 0
             : Math.Max(0, Adjust(style.LengthOrNull(BoxStyles.MinHeight, cbHeight), borderBox, bpHeight) ?? 0);
@@ -391,7 +389,13 @@ internal static class BlockLayout
         through &= box.Replaced == ReplacedKind.None;
         box.ContentExtent = sizing.CanCollapseBottom ? content : content + pending.Value;
         float? specifiedHeight = sizing.SpecifiedHeight;
-        float height = specifiedHeight ?? (sizing.RatioHeight is not { } ratioH ? content : HoldsContent(box) ? Math.Max(ratioH, content) : ratioH);
+        float height =
+            specifiedHeight
+            ?? (
+                sizing.RatioHeight is not { } ratioH ? content
+                : HoldsContent(box) ? Math.Max(ratioH, content)
+                : ratioH
+            );
         float clamped = Math.Max(sizing.MinHeight, Math.Min(height, sizing.MaxHeight));
         box.Height = clamped + sizing.BpHeight;
 
@@ -706,7 +710,8 @@ internal static class BlockLayout
             // A table is never narrower than its min-content width.
             : fixedWidth is { } tw && box.Part == TablePart.Table ? Same(Math.Max(tw, ContentIntrinsic(box, context).Min))
             : fixedWidth is { } fw ? (fw, fw)
-            : !anonymous && box.Part == TablePart.None && style.Ratio() is not null ? RatioIntrinsic(box, keywordWidths, bp, context)
+            : !anonymous && box.Part == TablePart.None && style.Ratio() is not null
+                ? RatioIntrinsic(box, keywordWidths, bp, context)
             : keywordWidths ?? ContentIntrinsic(box, context);
         if (!anonymous)
             (min, max) = ClampIntrinsic(box, min, max, bp, borderBox, context);

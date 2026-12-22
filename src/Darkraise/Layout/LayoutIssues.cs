@@ -75,6 +75,7 @@ internal static class LayoutLimits
     internal const int BytesPerCharacter = 32;
     internal const int BytesPerLine = 256;
     internal const int BytesPerFragment = 96;
+    internal const int BytesPerColumn = 96;
     internal const int BytesPerDisplayItem = 192;
     internal const int BytesPerHit = 64;
 
