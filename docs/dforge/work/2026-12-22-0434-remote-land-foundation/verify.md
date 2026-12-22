@@ -1,10 +1,10 @@
 # Verification: Remote part 1: land the finished foundation
 
-**Plan:** docs/dforge/work/2026-12-22-0434-remote-land-foundation/plan.md · **Branch:** feat/remote-rm0 · **Head:** f59aa570a · **Date:** 2026-12-22
+**Plan:** docs/dforge/work/2026-12-22-0434-remote-land-foundation/plan.md · **Branch:** feat/remote-rm0 · **Head:** 60828a24f, pushed · **Date:** 2026-12-22
 
-The work is built and reviewed, and everything this machine can check is green. It is not proved yet: the SSH servers, the
-new `remote` job and the other operating systems run only on GitHub, and the auto run was not allowed to push. No row
-below failed; both wait for the first push.
+Both asked items are proved, here and on GitHub: the push run is green in every job, the three SSH servers start and answer
+there, and the Remote tests pass on Linux, Windows and macOS, on x64 and arm64. One gate is red and keeps the plan open:
+gate 10's macOS job failed in one WebP test that this branch does not touch.
 
 ## Choices made for the owner
 
@@ -14,17 +14,14 @@ None: the plan's Log has no `Owner choice` line, and the reviewers found no depa
 
 | # | Asked | Result | Evidence or what is missing |
 |---|---|---|---|
-| 1 | The module's architecture, shared contracts and guard rules, as built, on today's `master` | not verified | Shown here (Windows, JIT, Debug, on the merged tree): the guards and README sample, 53 tests, and the AOT check registry with 228 checks, in a run of 306 passed; `RemoteModuleAcceptanceTests` 35 passed; `darkraise-core-tests --filter Darkraise.Tests.Remote` 94 passed, 2 server rows skipped as designed. A5 holds: `git merge-base --is-ancestor 5e166392d HEAD` exits 1, the replay has 55 commits of 55 with no difference between the trees, and phase 2's file check names the moved acceptance file alone. Missing: A1's CI half (jobs `test (1/4)` to `(4/4)`, `aot-framework`, `aot-app`, then gate 10's dispatch); owner: push the branch, step 1 of "Next" |
-| 2 | The SSH test servers in CI, the shape of the behaviour suite and the Remote gates, as built, on today's `master` | not verified | Shown here: A4, `gates.md` holds 19 gates with "Remote review" as 19 (`test_gates_manifest.py` 11 passed, `test_remote_gates_acceptance.py` 4 passed); the servers' and audit tools' own tests (`test_remote_servers.py` 17, `test_remote_audit.py` 14, `test_remote_offers_record.py` 7 passed); the job runs on Remote branches only and `publish.yml` passes no `remote` (A6, first half). Missing: A2 and A3, since the `remote` job has never run, and A6's two times; owner: push the branch, step 1 of "Next" |
+| 1 | The module's architecture, shared contracts and guard rules, as built, on today's `master` | done and checked | Push run 50968870593 at the head: `test (1/4)` to `(4/4)` green; `core-tests` and `core-tests-aot` 6,851 tests each, none failed, `6851 test outcomes agree`; `aot` and `aot-v3` 228 of 228 checks. Dispatch 50972132903: `darkraise-core-tests` natively on win-x64, linux-arm64 and osx-arm64, none failed, and 228 checks on each; the macOS job ran the guards and the README sample too, with no Remote test failed or skipped. On this Windows host the guards, the sample and `RemoteModuleAcceptanceTests` pass (53 and 35). A5: `git merge-base --is-ancestor 5e166392d HEAD` exits 1, 55 commits of 55 with equal trees, and phase 2's file check names the moved file alone |
+| 2 | The SSH test servers in CI, the shape of the behaviour suite and the Remote gates, as built, on today's `master` | done and checked | Job `remote` of the push run, green in 567 s of 900 with no image cache, and again in the dispatch, 400 s with it: the three servers start; `every server offers what … offers.json records`; `the client offers nothing forbidden and is not vulnerable to Terrapin`; `remote` and `remote-aot` 4 passed each, none skipped, `same counts`. A4: `gates.md` holds 19 gates (`test_gates_manifest.py` 11 passed, `test_remote_gates_acceptance.py` 4 passed), on CI too |
 
-What the push has to show, line by line:
-
-| Line | Read from | Note |
-|---|---|---|
-| A1 | jobs `test (1/4)` to `(4/4)`, `aot-framework`, `aot-app` (228 checks); gate 10's dispatch | The dispatch runs the guards on macOS only; on win-x64 and linux-arm64 it runs `darkraise-core-tests` and the AOT app. For Windows the guards' evidence is the run above. Adding `windows=true` to the dispatch would run them there on CI too |
-| A2 | job `remote`: `Start remote servers`, `Remote offers`, `Remote client audit` | The first run has no image cache. A reviewer reckons about 700 of its 900 s from the sibling jobs' times |
-| A3 | job `remote`: `Remote tests (JIT)`, `Remote tests (linux-x64)`, `Remote runs agree` | 4 or more each, none skipped |
-| A6 | `core-tests.trx` and `core-tests-aot.trx`, the sum of `Darkraise.Tests.Remote` | Limit 10 s in each. On this host four Debug runs gave 9.40 to 10.59 s, 5.0 s of it one wait; about 1.5 s is a refused connection, which only Windows is slow at. Over the limit, the plan shortens the wait |
+**A6, that other branches do not pay for it:** `publish.yml` passes no `remote`, `test_remote_runs_only_on_remote_refs` passes,
+and `aot-framework` is green at 714 s of its 900 (other green push runs took 678 to 882). The two summed times cannot be read
+from CI, which uploads neither `core-tests.trx` nor `core-tests-aot.trx`. Measured here in Release under the JIT, the 94
+server-less Remote tests sum to 8.95, 8.83 and 8.82 s against the limit of 10 s, 1.5 s of it refused connections, which only
+Windows is slow at. CI's own log shows the largest, the 5 s wait, at 5.00 s on both hosts. No NativeAOT sum was measured.
 
 ## Gates
 
@@ -38,9 +35,15 @@ What the push has to show, line by line:
 | 12 Ratchet held | `GATES_BASE=origin/master python tools/gates/ratchet_held.py` | pass | 1.9 s |
 | 14 Last sweep green | `python tools/gates/sweep_green.py` | pass: run 50765832250, the nightly of `db408f9eb`. It counts for 36 hours, so it is read again at the landing | 1.9 s |
 | 19 Remote review | the reviewer | pass, every clause with nothing to name: no `Cryptography` kernel, no public member with a password, passphrase or key, no log call, no path that completes a key exchange, no hash or cipher named by value, no `src/Darkraise.Win32UI/Remote` | - |
-| 5, 15, 16 Push run, core suite, tool tests | the push run of `feat/remote-rm0`: `tools/ci-wait.sh --event push` | on CI, not pushed | - |
-| 13 Scene budgets | `python tools/gates/scene_budgets.py` | on CI, not pushed | - |
-| 10 The legs a push does not run | the plan's `tools/ci-dispatch.sh … aot=true macos=true` | on CI, not pushed | - |
+| 5, 15, 16 Push run, core suite, tool tests | `tools/ci-wait.sh --event push` | pass: run 50968870593, every job; 1,705 tool tests in 107 files, 0 failed | 1188 s, the longest job (`serving-memory`) |
+| 13 Scene budgets | `python tools/gates/scene_budgets.py` | pass: run 50972137312, steps `Fixed scenes` and `Scene budgets` green, `budget: within`. Read from the run: the script itself exited 2, because this session had started gate 10's dispatch in the same moment and it refuses two new runs | 190 s on the push run |
+| 10 The legs a push does not run | the plan's `tools/ci-dispatch.sh … aot=true macos=true` | **fail** (at base: no, `master`'s macOS job of run 50663878018 passed): run 50972132903. The three native legs pass; `portable / macos` failed, see below | 2052 s |
+
+**Gate 10's failure.** One test of 91,687 failed on macOS: `WebPCodecAcceptanceTests.A24_FuzzTargetRuns`, whose limit is a
+decode in under 2 s of wall clock; it took 2,212 ms. The branch changes no imaging file, so a slow runner is the likely
+cause, but a single run does not prove it. In the same run `portable / tools` was cancelled at its limit of 12 minutes: its
+LFS download took 109 s where the push run's took 50 s. The push run holds gate 16. The plan allows one dispatch, so
+nothing was run again.
 
 Tool tests here, not a gate on this host: 12 files. Nine pass; `test_testing_framework_acceptance.py` and
 `test_workflows.py` fail in the baseline's tests and no other (`evidence/tool-test-baseline.txt`), and
@@ -89,7 +92,8 @@ what the spike measured, and that part 2 reads the rest. `f59aa570a`, confirmed 
   - R2.5 `tests/Darkraise.Tests/Remote/Guards/ScannerSeamTests.cs:28`: pins the number of the data module's fixtures, so a
     data branch that adds one has to change it.
 - Times and the plan
-  - R1.1 `tests/Darkraise.Core.Tests/Remote/remote-test-servers.acceptance.cs:249`: A6's sum is at its limit on this host.
+  - R1.1 `tests/Darkraise.Core.Tests/Remote/remote-test-servers.acceptance.cs:249`: A6's sum is at its limit in Debug on this
+    host; in Release it is under.
   - R2.6, R5.2 `plan.md:150`: A1 promises the guards on Windows and arm64 from a dispatch that runs them on macOS only.
   - R5.1 `plan.md:181`: gate 11 is listed as not called for, though its `Paths` match.
 - Documents
@@ -110,12 +114,15 @@ what the spike measured, and that part 2 reads the rest. `f59aa570a`, confirmed 
 
 - The local `master` in `../darkraise-framework` is at `11182f972`, 568 commits behind `origin/master` and an ancestor of it.
   It has to be fast-forwarded before this branch is merged into it.
+- The `tools` job is close to its 720 s on every branch: 654 s in this push run, 687 to 713 s in three others since 2026-12-19.
+- `WebPDecodeTargetTests.Worst_seed_runs_under_two_seconds` holds a wall-clock limit without `Category=Timing`, so hosted
+  runners are held to it.
 - `feat/remote-spike` has five commits that are on this machine only, and part 2 reads them.
 
 ## Next
 
 Part 2 waits for the landing, by decision 1.
 
-1. **Recommended:** Push the branch — both asked items wait for its run, and only you may push after an auto run · `git push -u origin feat/remote-rm0`
-2. Have the run read, the other systems dispatched and the open rows closed — your decision 2 allows both; the plan gives each at most 45 minutes · `Continue docs/dforge/work/2026-12-22-0434-remote-land-foundation/plan.md`
-3. Fix three Lows before the landing (the server steps' time limits, `CLAUDE.md`'s refresh rule, the README's job name) — if you want them, take this step first, since each correction after the push costs one more run · `Fix R3.1, R3.3 and R1.2 of docs/dforge/work/2026-12-22-0434-remote-land-foundation/verify.md on feat/remote-rm0`
+1. **Recommended:** Run the dispatch's lost jobs again on the same commit — green settles gate 10, and a second failure of the same test means it needs a fix of its own · `gh run rerun 50972132903 --failed`
+2. Land the branch once gate 10 is green or you accept it as it is — your decision 1; the local `master` is fast-forwarded first · `git -C ../darkraise-framework pull --ff-only && git -C ../darkraise-framework merge --no-ff feat/remote-rm0`
+3. Plan the cryptography kernels after the landing — the design's part 2 · `Plan docs/dforge/work/2026-12-22-0433-remote-module/design.md part 2 with dforge:planning.`

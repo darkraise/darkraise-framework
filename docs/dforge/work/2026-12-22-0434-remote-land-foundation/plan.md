@@ -244,3 +244,10 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   `evidence/review-findings.md`.
 - 2026-12-22, Verify: the report is `verify.md`. Every gate that runs here passes; gates 5, 10, 13, 15 and 16 and the CI half
   of A1 to A3 and A6 wait for the first push of `feat/remote-rm0`, so the plan stays open.
+- 2026-12-22, Verify: the owner had the branch pushed (`60828a24f`). The push run 50968870593 is green in every job: A1's Linux
+  half, A2 and A3 hold, and gates 5, 15 and 16. Gate 10's dispatch 50972132903 and gate 13's 50972137312 were started in the
+  same moment, so both scripts refused to choose a run; each run was then followed by its number. Gate 13 is within its
+  budgets. Gate 10 is red: its three native legs pass, but `portable / macos` failed in one WebP test over its 2 s wall clock
+  (2,212 ms), in code this branch does not change. The dispatch was not repeated, because decision 2 allows one.
+- 2026-12-22, Verify: A6's two times cannot be read from CI, which uploads neither report; measured here in Release under the
+  JIT they are 8.8 to 9.0 s.
