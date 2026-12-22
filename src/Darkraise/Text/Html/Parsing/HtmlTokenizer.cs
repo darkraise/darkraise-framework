@@ -51,6 +51,7 @@ internal sealed class HtmlTokenizer
         Comment,
         CommentEndDash,
         CommentEnd,
+        CommentEndBang,
         Doctype,
         BeforeDocTypeName,
         DocTypeName,
@@ -292,6 +293,7 @@ internal sealed class HtmlTokenizer
                 TokenizerState.Comment => HandleComment(c),
                 TokenizerState.CommentEndDash => HandleCommentEndDash(c),
                 TokenizerState.CommentEnd => HandleCommentEnd(c),
+                TokenizerState.CommentEndBang => HandleCommentEndBang(c),
                 TokenizerState.Doctype => HandleDoctype(c),
                 TokenizerState.BeforeDocTypeName => HandleBeforeDocTypeName(c),
                 TokenizerState.DocTypeName => HandleDocTypeName(c),
@@ -498,7 +500,6 @@ internal sealed class HtmlTokenizer
         if (IsAsciiWhitespace(c))
         {
             Advance();
-            FinalizeCurrentAttribute();
             _state = TokenizerState.AfterAttributeName;
             return null;
         }
@@ -842,10 +843,8 @@ internal sealed class HtmlTokenizer
 
         if (c == '!')
         {
-            // Parse error: "--!" inside comment body.
             Advance();
-            _buffer.Append("--!");
-            _state = TokenizerState.Comment;
+            _state = TokenizerState.CommentEndBang;
             return null;
         }
 
@@ -859,6 +858,24 @@ internal sealed class HtmlTokenizer
 
         // Not a comment-end sequence — append accumulated dashes and reconsume.
         _buffer.Append("--");
+        _state = TokenizerState.Comment;
+        return null;
+    }
+
+    // --- CommentEndBang ---
+
+    private CommentToken? HandleCommentEndBang(char c)
+    {
+        if (c == '>')
+        {
+            // Parse error: the comment ends with "--!>".
+            Advance();
+            _state = TokenizerState.Data;
+            return EmitComment();
+        }
+
+        // Not an end; reconsume in Comment.
+        _buffer.Append("--!");
         _state = TokenizerState.Comment;
         return null;
     }
@@ -1217,7 +1234,9 @@ internal sealed class HtmlTokenizer
             case TokenizerState.CommentStartDash:
             case TokenizerState.CommentEndDash:
             case TokenizerState.CommentEnd:
+            case TokenizerState.CommentEndBang:
             case TokenizerState.BogusComment:
+            case TokenizerState.MarkupDeclarationOpen:
             {
                 var data = _buffer.ToString();
                 _buffer.Clear();
@@ -1279,6 +1298,10 @@ internal sealed class HtmlTokenizer
             case TokenizerState.TagOpen:
                 _state = TokenizerState.Data;
                 return new TextToken("<") { Line = _tokenLine, Column = _tokenColumn };
+
+            case TokenizerState.EndTagOpen:
+                _state = TokenizerState.Data;
+                return new TextToken("</") { Line = _tokenLine, Column = _tokenColumn };
 
             default:
                 return null;
