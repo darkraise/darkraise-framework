@@ -53,6 +53,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-sqlserver-connstring",
         "data-sqlserver-tokens",
         "data-sqlserver-values",
+        "data-sqlite-file",
+        "data-sqlite-journal",
         "games-ktex-decode",
         "games-ktex-file",
         "games-zl-unpack",
