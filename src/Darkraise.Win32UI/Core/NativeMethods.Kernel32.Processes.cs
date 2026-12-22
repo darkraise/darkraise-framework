@@ -60,20 +60,9 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool CreateProcessW(
-        string? lpApplicationName,
-        char[] lpCommandLine,
-        nint lpProcessAttributes,
-        nint lpThreadAttributes,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
-        uint dwCreationFlags,
-        nint lpEnvironment,
-        string? lpCurrentDirectory,
-        ref STARTUPINFOW lpStartupInfo,
-        out PROCESS_INFORMATION lpProcessInformation
-    );
+    internal static extern bool TerminateProcess(nint hProcess, uint uExitCode);
 
     internal const uint CREATE_SUSPENDED = 0x00000004;
     internal const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;

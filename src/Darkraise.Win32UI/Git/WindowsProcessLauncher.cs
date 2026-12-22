@@ -261,12 +261,15 @@ internal static unsafe class WindowsProcessLauncher
 
     private static bool IsValid(nint handle) => handle != 0 && handle != NativeMethods.INVALID_HANDLE_VALUE;
 
-    private static nint AttributeList(nint* values, nint standardInput, nint standardOutput, nint standardError, nint job)
+    // The handles a process inherits and, unless it is 0, the job it starts in. values has room for all four and must
+    // live until the process is created.
+    internal static nint AttributeList(nint* values, nint standardInput, nint standardOutput, nint standardError, nint job)
     {
+        var count = job == 0 ? 1 : 2;
         nuint size = 0;
-        _ = NativeMethods.InitializeProcThreadAttributeList(0, 2, 0, ref size);
+        _ = NativeMethods.InitializeProcThreadAttributeList(0, count, 0, ref size);
         var list = Marshal.AllocHGlobal((nint)size);
-        if (!NativeMethods.InitializeProcThreadAttributeList(list, 2, 0, ref size))
+        if (!NativeMethods.InitializeProcThreadAttributeList(list, count, 0, ref size))
         {
             var error = Marshal.GetLastPInvokeError();
             Marshal.FreeHGlobal(list);
@@ -287,14 +290,17 @@ internal static unsafe class WindowsProcessLauncher
                 0,
                 0
             )
-            || !NativeMethods.UpdateProcThreadAttribute(
-                list,
-                0,
-                NativeMethods.PROC_THREAD_ATTRIBUTE_JOB_LIST,
-                (nint)(values + 3),
-                (nuint)sizeof(nint),
-                0,
-                0
+            || (
+                job != 0
+                && !NativeMethods.UpdateProcThreadAttribute(
+                    list,
+                    0,
+                    NativeMethods.PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                    (nint)(values + 3),
+                    (nuint)sizeof(nint),
+                    0,
+                    0
+                )
             )
         )
         {

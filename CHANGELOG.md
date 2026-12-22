@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ConsoleProgram.RunAsync` (`Darkraise.Win32UI.Automation.Process`): runs a console program without a window and
+  outside the caller's job, and returns a `ConsoleOutput` with its exit code and what it wrote to both outputs, as
+  bytes. The program inherits no handle but its standard ones. A time limit or a cancellation ends that program and
+  nothing it started, and a program left running with the output open delays the result by half a second at most.
 - `PickedRegion.Window`: the top-level window under the middle of the region, or a null handle over the bare desktop.
   It has a default, so code that builds a `PickedRegion` from a rectangle and an image keeps compiling.
 - `Clipboard.TryGetText(out text)`: reads the clipboard text and says whether it could be read. Null is a clipboard
