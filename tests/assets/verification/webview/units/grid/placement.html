@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grid placement: lines, spans, names, areas, auto-placement</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .g { display: grid; width: 600px; margin-bottom: 10px; background: #eee; border: 2px solid #333; padding: 4px; gap: 4px; grid-template-columns: repeat(4, 1fr); }
+  .g > * { background: #ccd; }
+  .areas { grid-template-columns: 120px 1fr 1fr; grid-template-areas: "head head head" "side main main" "side foot foot"; }
+  .named { grid-template-columns: [full-start] 50px [content-start] 1fr [content-end] 50px [full-end]; }
+</style>
+</head>
+<body>
+  <div class="g"><div style="grid-column: 2 / 4">2 to 4</div><div style="grid-row: 2; grid-column: 1">r2 c1</div><div style="grid-column: 3 / span 2; grid-row: 3">span 2 at 3</div><div>auto</div></div>
+  <div class="g"><div style="grid-column: 1 / -1">full width</div><div style="grid-column: -2 / -1">last</div><div style="grid-column: span 3 / -1">three to the end</div></div>
+  <div class="g"><div style="grid-column: 4 / 2">reversed lines</div><div style="grid-column: 3 / 3">same line</div><div style="grid-column: 6">implicit column</div></div>
+  <div class="g"><div style="grid-column: -6 / span 1">before the explicit grid</div><div>a</div><div>b</div></div>
+  <div class="g"><div style="grid-row: 1 / span 3">tall</div><div>a</div><div style="grid-column: span 2">wide</div><div>b</div><div>c</div><div>d</div><div style="grid-column: span 3">three</div><div>e</div></div>
+  <div class="g" style="grid-auto-flow: row dense"><div style="grid-row: 1 / span 3">tall</div><div>a</div><div style="grid-column: span 2">wide</div><div>b</div><div>c</div><div>d</div><div style="grid-column: span 3">three</div><div>e</div></div>
+  <div class="g"><div>a</div><div style="grid-column: span 3">three</div><div style="grid-column: span 2">two</div><div style="grid-column: span 3">three again</div><div>b</div></div>
+  <div class="g"><div style="grid-row: 2">row two</div><div style="grid-row: 2">row two again</div><div>a</div><div style="grid-column: 2">column two</div><div style="grid-column: 1">column one</div></div>
+  <div class="g" style="grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-template-columns: none"><div>c1</div><div>c2</div><div>c3</div><div style="grid-row: span 2">span rows</div><div>c5</div></div>
+  <div class="g areas"><header style="grid-area: head">Header</header><nav style="grid-area: side">Side navigation</nav><main style="grid-area: main">Main content</main><footer style="grid-area: foot">Footer</footer></div>
+  <div class="g areas"><div style="grid-column: main-start / main-end; grid-row: head">main columns, head row</div><div style="grid-area: side-start / side-start / foot-end / side-end">side to foot</div><div>auto</div></div>
+  <div class="g named"><div style="grid-column: content">content</div><div style="grid-column: full">full</div><div style="grid-column: full-start / content-end">full start to content end</div><div style="grid-column: content-start / span full-end">span to a name</div></div>
+  <div class="g" style="grid-template-columns: [a] 80px [b] 80px [a] 80px [b] 80px"><div style="grid-column: a 2 / b 2">second a to second b</div><div style="grid-column: b -1">last b</div><div style="grid-column: span a / 4">span back to an a</div></div>
+  <div class="g"><div style="order: 2">order 2</div><div>first</div><div style="order: -1">order -1</div><div>second</div></div>
+  <div class="g">Loose text <span>span item</span> and more <em>em</em></div>
+</body>
+</html>

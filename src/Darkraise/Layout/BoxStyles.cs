@@ -1,0 +1,178 @@
+using Darkraise.Css;
+using Darkraise.Css.Values;
+
+namespace Darkraise.Layout;
+
+/// <summary>The properties layout reads, and their used values in CSS pixels.</summary>
+internal static class BoxStyles
+{
+    internal static readonly CssProperty Display = P("display");
+    internal static readonly CssProperty Position = P("position");
+    internal static readonly CssProperty Width = P("width");
+    internal static readonly CssProperty Height = P("height");
+    internal static readonly CssProperty MinWidth = P("min-width");
+    internal static readonly CssProperty MaxWidth = P("max-width");
+    internal static readonly CssProperty MinHeight = P("min-height");
+    internal static readonly CssProperty MaxHeight = P("max-height");
+    internal static readonly CssProperty BoxSizing = P("box-sizing");
+    internal static readonly CssProperty AspectRatio = P("aspect-ratio");
+    internal static readonly CssProperty OverflowX = P("overflow-x");
+    internal static readonly CssProperty OverflowY = P("overflow-y");
+    internal static readonly CssProperty Content = P("content");
+    internal static readonly CssProperty FontFamily = P("font-family");
+    internal static readonly CssProperty FontWeight = P("font-weight");
+    internal static readonly CssProperty FontStyle = P("font-style");
+    internal static readonly CssProperty LineHeight = P("line-height");
+    internal static readonly CssProperty WhiteSpace = P("white-space");
+    internal static readonly CssProperty TextAlign = P("text-align");
+    internal static readonly CssProperty TextIndent = P("text-indent");
+    internal static readonly CssProperty TextTransform = P("text-transform");
+    internal static readonly CssProperty LetterSpacing = P("letter-spacing");
+    internal static readonly CssProperty WordSpacing = P("word-spacing");
+    internal static readonly CssProperty TabSize = P("tab-size");
+    internal static readonly CssProperty OverflowWrap = P("overflow-wrap");
+    internal static readonly CssProperty WordBreak = P("word-break");
+    internal static readonly CssProperty Hyphens = P("hyphens");
+    internal static readonly CssProperty VerticalAlign = P("vertical-align");
+    internal static readonly CssProperty TextOverflow = P("text-overflow");
+    internal static readonly CssProperty LineClamp = P("-webkit-line-clamp");
+    internal static readonly CssProperty BoxOrient = P("-webkit-box-orient");
+    internal static readonly CssProperty TextDecorationLine = P("text-decoration-line");
+    internal static readonly CssProperty ListStyleType = P("list-style-type");
+    internal static readonly CssProperty ListStylePosition = P("list-style-position");
+    internal static readonly CssProperty FlexDirection = P("flex-direction");
+    internal static readonly CssProperty FlexWrap = P("flex-wrap");
+    internal static readonly CssProperty FlexGrow = P("flex-grow");
+    internal static readonly CssProperty FlexShrink = P("flex-shrink");
+    internal static readonly CssProperty FlexBasis = P("flex-basis");
+    internal static readonly CssProperty Order = P("order");
+    internal static readonly CssProperty JustifyContent = P("justify-content");
+    internal static readonly CssProperty AlignContent = P("align-content");
+    internal static readonly CssProperty AlignItems = P("align-items");
+    internal static readonly CssProperty AlignSelf = P("align-self");
+    internal static readonly CssProperty RowGap = P("row-gap");
+    internal static readonly CssProperty ColumnGap = P("column-gap");
+    internal static readonly CssProperty JustifyItems = P("justify-items");
+    internal static readonly CssProperty JustifySelf = P("justify-self");
+    internal static readonly CssProperty GridTemplateColumns = P("grid-template-columns");
+    internal static readonly CssProperty GridTemplateRows = P("grid-template-rows");
+    internal static readonly CssProperty GridTemplateAreas = P("grid-template-areas");
+    internal static readonly CssProperty GridAutoColumns = P("grid-auto-columns");
+    internal static readonly CssProperty GridAutoRows = P("grid-auto-rows");
+    internal static readonly CssProperty GridAutoFlow = P("grid-auto-flow");
+    internal static readonly CssProperty GridColumnStart = P("grid-column-start");
+    internal static readonly CssProperty GridColumnEnd = P("grid-column-end");
+    internal static readonly CssProperty GridRowStart = P("grid-row-start");
+    internal static readonly CssProperty GridRowEnd = P("grid-row-end");
+    internal static readonly CssProperty BorderCollapse = P("border-collapse");
+    internal static readonly CssProperty BorderSpacing = P("border-spacing");
+    internal static readonly CssProperty CaptionSide = P("caption-side");
+
+    private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
+    private static readonly CssProperty[] Margins = Sides("margin-{0}");
+    private static readonly CssProperty[] Paddings = Sides("padding-{0}");
+    private static readonly CssProperty[] Borders = Sides("border-{0}-width");
+    private static readonly CssProperty[] BorderStyles = Sides("border-{0}-style");
+    private static readonly CssProperty[] Insets = [.. SideNames.Select(P)];
+
+    private static CssProperty P(string name) => CssProperties.Find(name) ?? throw new InvalidOperationException(name);
+
+    private static CssProperty[] Sides(string pattern) => [.. SideNames.Select(side => P(string.Format(null, pattern, side)))];
+
+    // Lengths become layout units of 1/64 px, truncated and clamped to their 32-bit range, as Chrome stores them.
+    internal static float Snap(double value) =>
+        (float)(Math.Truncate(Math.Clamp(value * 64, -MaxLayoutUnit, MaxLayoutUnit)) / 64);
+
+    private const double MaxLayoutUnit = int.MaxValue;
+
+    internal static string Keyword(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssKeyword keyword ? keyword.Name : "";
+
+    // A length or percentage, a percentage of the basis (0 without one); a keyword is 0.
+    internal static float Length(this ComputedStyle style, CssProperty property, float? basis) =>
+        style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
+            ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))
+            : 0;
+
+    // Null for auto, none, a keyword or a percentage without a basis.
+    internal static float? LengthOrNull(this ComputedStyle style, CssProperty property, float? basis) =>
+        style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
+            ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))
+            : null;
+
+    // A size that asks for the box's content size (CSS Sizing 3 §3.1), which LengthOrNull leaves out.
+    internal static bool IsSizingKeyword(this ComputedStyle style, CssProperty property) =>
+        style.Keyword(property) is "min-content" or "max-content" or "fit-content";
+
+    internal static bool HasPercent(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssNumeric { HasPercent: true };
+
+    internal static bool HasPercentHeight(this ComputedStyle style) =>
+        style.HasPercent(Height) || style.HasPercent(MinHeight) || style.HasPercent(MaxHeight);
+
+    internal static bool IsAuto(this ComputedStyle style, CssProperty property) => style.Get(property) is CssKeyword;
+
+    internal static BoxEdges BorderWidths(this ComputedStyle style) =>
+        new(style.Length(Borders[0], 0), style.Length(Borders[1], 0), style.Length(Borders[2], 0), style.Length(Borders[3], 0));
+
+    internal static string BorderStyle(this ComputedStyle style, int side) => style.Keyword(BorderStyles[side]);
+
+    internal static BoxEdges PaddingEdges(this ComputedStyle style, float? basis) =>
+        new(
+            Math.Max(0, style.Length(Paddings[0], basis)),
+            Math.Max(0, style.Length(Paddings[1], basis)),
+            Math.Max(0, style.Length(Paddings[2], basis)),
+            Math.Max(0, style.Length(Paddings[3], basis))
+        );
+
+    // A margin's used value; null for auto.
+    internal static float? Margin(this ComputedStyle style, int side, float? basis) =>
+        style.Get(Margins[side]) is CssKeyword ? null : style.Length(Margins[side], basis);
+
+    // An inset (top, right, bottom, left); null for auto or a percentage without a basis.
+    internal static float? Inset(this ComputedStyle style, int side, float? basis) => style.LengthOrNull(Insets[side], basis);
+
+    internal static string PositionScheme(this ComputedStyle style) => style.Keyword(Position);
+
+    internal static bool IsBorderBox(this ComputedStyle style) => style.Keyword(BoxSizing) == "border-box";
+
+    // overflow other than visible and clip makes a scroll container, which establishes a formatting context.
+    internal static bool IsScrollContainer(this ComputedStyle style) =>
+        style.Keyword(OverflowX) is not ("visible" or "clip") || style.Keyword(OverflowY) is not ("visible" or "clip");
+
+    // A ratio width / height, or null for auto.
+    internal static double? Ratio(this ComputedStyle style)
+    {
+        CssValue value = style.Get(AspectRatio);
+        if (value is CssValueList { Separator: CssSeparator.Space, Items: [_, var ratio] })
+            value = ratio;
+        if (value is CssValueList { Separator: CssSeparator.Slash, Items: [CssNumeric w, CssNumeric h] })
+        {
+            double width = w.Resolve(style.Lengths, 0);
+            double height = h.Resolve(style.Lengths, 0);
+            return width > 0 && height > 0 ? width / height : null;
+        }
+        return null;
+    }
+
+    internal static bool IsLineClamped(this ComputedStyle style, out int lines)
+    {
+        lines = style.Get(LineClamp) is CssNumericLiteral { Value: var n } ? (int)n : 0;
+        return lines > 0
+            && style.Keyword(Display) is "-webkit-box" or "-webkit-inline-box"
+            && style.Keyword(BoxOrient) is "vertical" or "block-axis";
+    }
+
+    internal static bool IsFlexContainer(this ComputedStyle style) => style.Keyword(Display) is "flex" or "inline-flex";
+
+    internal static bool IsGridContainer(this ComputedStyle style) => style.Keyword(Display) is "grid" or "inline-grid";
+
+    internal static float Number(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssNumericLiteral number ? (float)number.Value : 0;
+
+    // A gap's used value: normal is 0 in flex layout, and a percentage without a basis resolves against 0.
+    internal static float Gap(this ComputedStyle style, CssProperty property, float? basis) =>
+        style.Get(property) is CssNumeric numeric ? Snap(numeric.Resolve(style.Lengths, basis ?? 0)) : 0;
+
+    internal static bool HasTextDecoration(this ComputedStyle style) => style.Keyword(TextDecorationLine) != "none";
+}

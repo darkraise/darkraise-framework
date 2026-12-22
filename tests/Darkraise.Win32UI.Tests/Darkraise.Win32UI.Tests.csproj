@@ -28,6 +28,8 @@
   <ItemGroup>
     <Compile Include="..\Darkraise.Core.Tests\Git\ReferenceLaneLayout.cs" Link="Git\ReferenceLaneLayout.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Git\LaneFixtures.cs" Link="Git\LaneFixtures.cs" />
+    <Compile Include="..\..\samples\Shared\WebViewer\WebViewerArguments.cs" Link="WebViewer\WebViewerArguments.cs" />
+    <Compile Include="..\..\samples\Shared\WebViewer\WebViewerView.cs" Link="WebViewer\WebViewerView.cs" />
   </ItemGroup>
 
   <ItemGroup>

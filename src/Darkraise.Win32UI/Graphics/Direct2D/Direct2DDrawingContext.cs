@@ -2183,6 +2183,21 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         _rt.SetTransform(in _currentTransform);
     }
 
+    public void MultiplyTransform(System.Numerics.Matrix3x2 transform)
+    {
+        var local = new D2D1_MATRIX_3X2_F
+        {
+            M11 = transform.M11,
+            M12 = transform.M12,
+            M21 = transform.M21,
+            M22 = transform.M22,
+            M31 = transform.M31,
+            M32 = transform.M32,
+        };
+        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(local, _currentTransform);
+        _rt.SetTransform(in _currentTransform);
+    }
+
     public float PixelScale
     {
         get

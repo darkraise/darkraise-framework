@@ -539,7 +539,12 @@ internal sealed class JxlContainer : IMetadataContainer
         JxlHeaderInfo info;
         try
         {
-            info = JxlHeader.Read(cap, (at, destination) => Fetch(collector, parts, at, destination), limits.ToJxl());
+            info = JxlHeader.Read(
+                cap,
+                (at, destination) => Fetch(collector, parts, at, destination),
+                limits.ToJxl(),
+                collector.CancellationToken
+            );
         }
         catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
         {

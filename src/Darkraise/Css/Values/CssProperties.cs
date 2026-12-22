@@ -1,0 +1,528 @@
+using G = Darkraise.Css.Values.CssPropertyGrammars;
+using S = Darkraise.Css.Values.CssShorthands;
+
+namespace Darkraise.Css.Values;
+
+/// <summary>
+/// A property of D3's subset. A longhand has an id (dense, for computed-style arrays), its inheritance, its initial
+/// value and its grammar; a shorthand names the longhands it sets.
+/// </summary>
+internal sealed class CssProperty
+{
+    private readonly string? _initialText;
+    private CssValue? _initial;
+
+    internal CssProperty(string name, int id, bool inherited, string initial, Func<CssValueReader, CssValue?> grammar)
+    {
+        Name = name;
+        Id = id;
+        Inherited = inherited;
+        _initialText = initial;
+        Grammar = grammar;
+        Longhands = [this];
+    }
+
+    internal CssProperty(string name, IReadOnlyList<CssProperty> longhands, Func<CssValueReader, CssValue?[]?> expand)
+    {
+        Name = name;
+        Id = -1;
+        Longhands = longhands;
+        Expand = expand;
+    }
+
+    internal string Name { get; }
+
+    internal int Id { get; }
+
+    internal bool Inherited { get; }
+
+    internal Func<CssValueReader, CssValue?>? Grammar { get; }
+
+    internal Func<CssValueReader, CssValue?[]?>? Expand { get; }
+
+    internal IReadOnlyList<CssProperty> Longhands { get; }
+
+    internal bool IsShorthand => Expand is not null;
+
+    /// <summary>The initial value, read by the property's own grammar.</summary>
+    internal CssValue Initial =>
+        _initial ??=
+            CssDeclarationParser.ParseLonghand(this, CssDeclarationParser.Components(_initialText!))
+            ?? throw new InvalidOperationException($"the initial value of {Name} does not parse");
+
+    public override string ToString() => Name;
+}
+
+/// <summary>
+/// The properties of D3's subset and the blind pages' additions. Logical properties are aliases of the physical ones,
+/// since every page is horizontal and left to right; a later declaration of either wins, as the cascade orders them.
+/// </summary>
+internal static class CssProperties
+{
+    private static readonly Dictionary<string, CssProperty> ByName = new(StringComparer.Ordinal);
+    private static readonly List<CssProperty> LonghandList = [];
+
+    /// <summary>
+    /// Properties that are read and have no effect (D4's <c>Ignored</c>): any value is accepted.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> Ignored = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "transition",
+        "transition-property",
+        "transition-duration",
+        "transition-timing-function",
+        "transition-delay",
+        "transition-behavior",
+        "will-change",
+        "contain",
+        "-webkit-font-smoothing",
+        "-moz-osx-font-smoothing",
+        "-ms-interpolation-mode",
+        "-webkit-user-drag",
+        "touch-action",
+    };
+
+    /// <summary>Whether a property is read and has no effect, as itself or as one of Chrome's aliases of it.</summary>
+    internal static bool IsIgnored(string name) =>
+        Ignored.Contains(name)
+        || (name.StartsWith("-webkit-transition", StringComparison.Ordinal) && Ignored.Contains(name["-webkit-".Length..]));
+
+    internal static IReadOnlyList<CssProperty> Longhands => LonghandList;
+
+    internal static IEnumerable<string> Names => ByName.Keys;
+
+    /// <summary>A property or alias by its lowercased name.</summary>
+    internal static CssProperty? Find(string name) => ByName.GetValueOrDefault(name);
+
+    static CssProperties()
+    {
+        // Display, boxes and positioning.
+        L("display", false, "inline", G.Display);
+        L("color", true, "canvastext", G.Color);
+        L("content", false, "normal", G.Content);
+        L("opacity", false, "1", G.Opacity);
+        L("visibility", true, "visible", G.Keywords("visible hidden collapse"));
+        L("cursor", true, "auto", G.Cursor);
+        L("z-index", false, "auto", G.ZIndex);
+        L("box-sizing", false, "content-box", G.Keywords("content-box border-box"));
+        L("aspect-ratio", false, "auto", G.AspectRatio);
+        L("width", false, "auto", G.Size);
+        L("height", false, "auto", G.Size);
+        L("min-width", false, "auto", G.Size);
+        L("min-height", false, "auto", G.Size);
+        L("max-width", false, "none", G.MaxSize);
+        L("max-height", false, "none", G.MaxSize);
+        A("inline-size", "width");
+        A("block-size", "height");
+        A("min-inline-size", "min-width");
+        A("min-block-size", "min-height");
+        A("max-inline-size", "max-width");
+        A("max-block-size", "max-height");
+
+        Sides("margin-{0}", false, "0", G.Margin);
+        S4("margin", "margin-{0}", G.Margin);
+        Logical("margin-{0}", G.Margin);
+        Sides("padding-{0}", false, "0", G.NonNegativeLengthPercentage);
+        S4("padding", "padding-{0}", G.NonNegativeLengthPercentage);
+        Logical("padding-{0}", G.NonNegativeLengthPercentage);
+
+        Sides("border-{0}-width", false, "medium", G.LineWidth);
+        Sides("border-{0}-style", false, "none", G.LineStyle);
+        Sides("border-{0}-color", false, "currentcolor", G.Color);
+        S4("border-width", "border-{0}-width", G.LineWidth);
+        S4("border-style", "border-{0}-style", G.LineStyle);
+        S4("border-color", "border-{0}-color", G.Color);
+        Logical("border-{0}-width", G.LineWidth);
+        Logical("border-{0}-style", G.LineStyle);
+        Logical("border-{0}-color", G.Color);
+        foreach (string side in PhysicalSides)
+            Shorthand($"border-{side}", [$"border-{side}-width", $"border-{side}-style", $"border-{side}-color"], S.Border(1));
+        Shorthand(
+            "border",
+            [.. Parts("border-{0}-width"), .. Parts("border-{0}-style"), .. Parts("border-{0}-color")],
+            S.Border(4)
+        );
+        Shorthand(
+            "border-block",
+            [
+                "border-top-width",
+                "border-bottom-width",
+                "border-top-style",
+                "border-bottom-style",
+                "border-top-color",
+                "border-bottom-color",
+            ],
+            S.Border(2)
+        );
+        Shorthand(
+            "border-inline",
+            [
+                "border-left-width",
+                "border-right-width",
+                "border-left-style",
+                "border-right-style",
+                "border-left-color",
+                "border-right-color",
+            ],
+            S.Border(2)
+        );
+        A("border-block-start", "border-top");
+        A("-webkit-border-before", "border-top");
+        A("border-block-end", "border-bottom");
+        A("-webkit-border-after", "border-bottom");
+        A("border-inline-start", "border-left");
+        A("-webkit-border-start", "border-left");
+        A("border-inline-end", "border-right");
+        A("-webkit-border-end", "border-right");
+
+        foreach (string corner in Corners)
+            L($"border-{corner}-radius", false, "0", G.Radius);
+        Shorthand("border-radius", [.. Corners.Select(c => $"border-{c}-radius")], S.BorderRadius);
+        A("border-start-start-radius", "border-top-left-radius");
+        A("border-start-end-radius", "border-top-right-radius");
+        A("border-end-start-radius", "border-bottom-left-radius");
+        A("border-end-end-radius", "border-bottom-right-radius");
+
+        L("position", false, "static", G.Keywords("static relative absolute fixed sticky"));
+        Sides("{0}", false, "auto", G.Inset);
+        S4("inset", "{0}", G.Inset);
+        Shorthand("inset-block", ["top", "bottom"], S.Pair(G.Inset));
+        Shorthand("inset-inline", ["left", "right"], S.Pair(G.Inset));
+        A("inset-block-start", "top");
+        A("inset-block-end", "bottom");
+        A("inset-inline-start", "left");
+        A("inset-inline-end", "right");
+
+        L("overflow-x", false, "visible", G.Overflow);
+        L("overflow-y", false, "visible", G.Overflow);
+        Shorthand("overflow", ["overflow-x", "overflow-y"], S.Overflow);
+
+        // Flexbox, alignment and grid.
+        L("flex-direction", false, "row", G.FlexDirection);
+        L("flex-wrap", false, "nowrap", G.FlexWrap);
+        L("flex-grow", false, "0", G.NonNegativeNumber);
+        L("flex-shrink", false, "1", G.NonNegativeNumber);
+        L("flex-basis", false, "auto", G.FlexBasis);
+        L("order", false, "0", G.IntegerValue);
+        Shorthand("flex", ["flex-grow", "flex-shrink", "flex-basis"], S.Flex);
+        Shorthand("flex-flow", ["flex-direction", "flex-wrap"], S.FlexFlow);
+        L("justify-content", false, "normal", G.JustifyContent);
+        L("justify-items", false, "legacy", G.JustifyItems);
+        L("justify-self", false, "auto", G.JustifySelf);
+        L("align-content", false, "normal", G.AlignContent);
+        L("align-items", false, "normal", G.AlignItems);
+        L("align-self", false, "auto", G.AlignSelf);
+        Shorthand(
+            "place-content",
+            ["align-content", "justify-content"],
+            S.Place(G.AlignContent, G.JustifyContent, content: true)
+        );
+        Shorthand("place-items", ["align-items", "justify-items"], S.Place(G.AlignItems, G.JustifyItems, content: false));
+        Shorthand("place-self", ["align-self", "justify-self"], S.Place(G.AlignSelf, G.JustifySelf, content: false));
+        L("row-gap", false, "normal", G.Gap);
+        L("column-gap", false, "normal", G.Gap);
+        Shorthand("gap", ["row-gap", "column-gap"], S.Gap);
+        A("grid-gap", "gap");
+        A("grid-row-gap", "row-gap");
+        A("grid-column-gap", "column-gap");
+
+        L("grid-template-rows", false, "none", CssGridGrammars.TrackList);
+        L("grid-template-columns", false, "none", CssGridGrammars.TrackList);
+        L("grid-template-areas", false, "none", CssGridGrammars.Areas);
+        L("grid-auto-rows", false, "auto", CssGridGrammars.AutoTracks);
+        L("grid-auto-columns", false, "auto", CssGridGrammars.AutoTracks);
+        L("grid-auto-flow", false, "row", CssGridGrammars.AutoFlow);
+        Shorthand(
+            "grid-template",
+            ["grid-template-rows", "grid-template-columns", "grid-template-areas"],
+            CssGridGrammars.Template
+        );
+        Shorthand(
+            "grid",
+            [
+                "grid-template-rows",
+                "grid-template-columns",
+                "grid-template-areas",
+                "grid-auto-rows",
+                "grid-auto-columns",
+                "grid-auto-flow",
+            ],
+            CssGridGrammars.Grid
+        );
+        L("grid-row-start", false, "auto", CssGridGrammars.Line);
+        L("grid-row-end", false, "auto", CssGridGrammars.Line);
+        L("grid-column-start", false, "auto", CssGridGrammars.Line);
+        L("grid-column-end", false, "auto", CssGridGrammars.Line);
+        Shorthand("grid-row", ["grid-row-start", "grid-row-end"], CssGridGrammars.LinePair);
+        Shorthand("grid-column", ["grid-column-start", "grid-column-end"], CssGridGrammars.LinePair);
+        Shorthand("grid-area", ["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"], CssGridGrammars.Area);
+
+        // Tables and lists.
+        L("border-collapse", true, "separate", G.Keywords("separate collapse"));
+        L("border-spacing", true, "0", G.BorderSpacing);
+        L("caption-side", true, "top", G.Keywords("top bottom"));
+        L("vertical-align", false, "baseline", G.VerticalAlign);
+        L("list-style-type", true, "disc", G.ListStyleType);
+        L("list-style-position", true, "outside", G.Keywords("inside outside"));
+        L("list-style-image", true, "none", G.ImageOrNone);
+        Shorthand("list-style", ["list-style-type", "list-style-position", "list-style-image"], S.ListStyle);
+
+        // Backgrounds and effects.
+        L("background-color", false, "transparent", G.Color);
+        L("background-image", false, "none", G.CommaList(G.ImageOrNone));
+        L("background-position-x", false, "0%", G.CommaList(G.PositionAxis(horizontal: true)));
+        L("background-position-y", false, "0%", G.CommaList(G.PositionAxis(horizontal: false)));
+        L("background-size", false, "auto", G.CommaList(G.BackgroundSize));
+        L("background-repeat", false, "repeat", G.CommaList(G.BackgroundRepeat));
+        L("background-attachment", false, "scroll", G.CommaList(G.Attachment));
+        L("background-origin", false, "padding-box", G.CommaList(G.VisualBox));
+        L("background-clip", false, "border-box", G.CommaList(G.BackgroundClip));
+        Shorthand("background-position", ["background-position-x", "background-position-y"], S.BackgroundPosition);
+        Shorthand(
+            "background",
+            [
+                "background-color",
+                "background-image",
+                "background-position-x",
+                "background-position-y",
+                "background-size",
+                "background-repeat",
+                "background-attachment",
+                "background-origin",
+                "background-clip",
+            ],
+            S.Background
+        );
+        L("box-shadow", false, "none", G.BoxShadow);
+        L("text-shadow", true, "none", G.TextShadow);
+        L("outline-color", false, "currentcolor", G.Color);
+        L("outline-style", false, "none", G.OutlineStyle);
+        L("outline-width", false, "medium", G.LineWidth);
+        L("outline-offset", false, "0", G.Length);
+        Shorthand("outline", ["outline-color", "outline-style", "outline-width"], S.Outline);
+        L("transform", false, "none", G.Transform);
+        L("transform-origin", false, "50% 50%", G.TransformOrigin);
+        L("translate", false, "none", G.Translate);
+        L("scale", false, "none", G.Scale);
+        L("rotate", false, "none", G.Rotate);
+        L("clip-path", false, "none", G.ClipPath);
+        L("clip", false, "auto", G.Clip);
+
+        // Fonts and text.
+        L("font-style", true, "normal", G.FontStyle);
+        L("font-variant-caps", true, "normal", G.FontVariantCaps);
+        L("font-weight", true, "normal", G.FontWeight);
+        L("font-stretch", true, "normal", G.FontStretch);
+        L("font-size", true, "medium", G.FontSize);
+        L("line-height", true, "normal", G.LineHeight);
+        L("font-family", true, "serif", G.FontFamilyList);
+        L("font-variant-numeric", true, "normal", G.FontVariantNumeric);
+        L("font-variant-ligatures", true, "normal", G.FontVariantLigatures);
+        L("font-feature-settings", true, "normal", G.FontFeatureSettings);
+        Shorthand(
+            "font",
+            [
+                "font-style",
+                "font-variant-caps",
+                "font-weight",
+                "font-stretch",
+                "font-size",
+                "line-height",
+                "font-family",
+                "font-variant-numeric",
+                "font-variant-ligatures",
+                "font-feature-settings",
+            ],
+            S.Font
+        );
+        Shorthand("font-variant", ["font-variant-caps", "font-variant-numeric", "font-variant-ligatures"], S.FontVariant);
+        L("letter-spacing", true, "normal", G.Spacing);
+        L("word-spacing", true, "normal", G.Spacing);
+        L("text-align", true, "start", G.TextAlign);
+        L("text-indent", true, "0", G.TextIndent);
+        L("text-transform", true, "none", G.Keywords("none capitalize uppercase lowercase full-width"));
+        L("text-decoration-line", false, "none", G.TextDecorationLine);
+        L("text-decoration-style", false, "solid", G.TextDecorationStyle);
+        L("text-decoration-color", false, "currentcolor", G.Color);
+        L("text-decoration-thickness", false, "auto", G.TextDecorationThickness);
+        Shorthand(
+            "text-decoration",
+            ["text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"],
+            S.TextDecoration
+        );
+        L("text-underline-offset", true, "auto", G.Or(G.Keywords("auto"), G.LengthPercentage));
+        L("white-space", true, "normal", G.Keywords("normal pre nowrap pre-wrap pre-line break-spaces"));
+        L("tab-size", true, "8", G.TabSize);
+        L("text-overflow", false, "clip", G.Keywords("clip ellipsis"));
+        L("-webkit-line-clamp", false, "none", G.LineClamp);
+        L("-webkit-box-orient", false, "horizontal", G.Keywords("horizontal vertical inline-axis block-axis"));
+        L("overflow-wrap", true, "normal", G.Keywords("normal break-word anywhere"));
+        A("word-wrap", "overflow-wrap");
+        L("word-break", true, "normal", G.Keywords("normal break-all keep-all break-word"));
+        L("hyphens", true, "manual", G.Keywords("none manual auto"));
+
+        // Replaced elements, interaction and the rest.
+        L("object-fit", false, "fill", G.Keywords("fill contain cover none scale-down"));
+        L("object-position", false, "50% 50%", r => CssGrammar.Position(r));
+        L(
+            "image-rendering",
+            true,
+            "auto",
+            G.Keywords("auto smooth high-quality pixelated crisp-edges -webkit-optimize-contrast")
+        );
+        L("image-orientation", true, "from-image", G.Keywords("from-image none"));
+        L("user-select", false, "auto", G.Keywords("auto text none contain all"));
+        L(
+            "pointer-events",
+            true,
+            "auto",
+            G.Keywords("auto none visiblepainted visiblefill visiblestroke visible painted fill stroke all bounding-box")
+        );
+        L("accent-color", true, "auto", G.Or(G.Keywords("auto"), G.Color));
+        // SVG paint, read when inline svg is serialized for the host's rasterizer (D13).
+        L("fill", true, "black", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
+        L("stroke", true, "none", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
+        L("stroke-width", true, "1px", G.StrokeWidth);
+        L(
+            "appearance",
+            false,
+            "none",
+            G.Keywords(
+                "none auto menulist-button textfield button checkbox radio listbox menulist meter progress-bar "
+                    + "push-button searchfield slider-horizontal square-button textarea"
+            )
+        );
+        L("scroll-behavior", false, "auto", G.Keywords("auto smooth"));
+        L("scroll-margin-top", false, "0", G.Length);
+        L("color-scheme", true, "normal", G.ColorScheme);
+        L("resize", false, "none", G.Keywords("none both horizontal vertical block inline"));
+
+        // Animations: only their end state is shown (D3).
+        L("animation-name", false, "none", G.CommaList(G.AnimationName));
+        L("animation-duration", false, "0s", G.CommaList(G.AnimationDuration));
+        L("animation-timing-function", false, "ease", G.CommaList(G.Easing));
+        L("animation-delay", false, "0s", G.CommaList(G.AnimationDelay));
+        L("animation-iteration-count", false, "1", G.CommaList(G.IterationCount));
+        L("animation-direction", false, "normal", G.CommaList(G.AnimationDirection));
+        L("animation-fill-mode", false, "none", G.CommaList(G.FillMode));
+        L("animation-play-state", false, "running", G.CommaList(G.PlayState));
+        Shorthand(
+            "animation",
+            [
+                "animation-name",
+                "animation-duration",
+                "animation-timing-function",
+                "animation-delay",
+                "animation-iteration-count",
+                "animation-direction",
+                "animation-fill-mode",
+                "animation-play-state",
+            ],
+            S.Animation
+        );
+
+        foreach (string name in WebkitAliases)
+            A("-webkit-" + name, name);
+    }
+
+    // The subset's properties Chrome 150 also takes with a -webkit- prefix; Logical adds the old logical names. Chrome
+    // ignores every other prefixed name of them, as it does all of -moz-, -ms- and -o-.
+    private static readonly string[] WebkitAliases =
+    [
+        "align-content",
+        "align-items",
+        "align-self",
+        "animation",
+        "animation-delay",
+        "animation-direction",
+        "animation-duration",
+        "animation-fill-mode",
+        "animation-iteration-count",
+        "animation-name",
+        "animation-play-state",
+        "animation-timing-function",
+        "appearance",
+        "background-clip",
+        "background-origin",
+        "background-size",
+        "border-bottom-left-radius",
+        "border-bottom-right-radius",
+        "border-radius",
+        "border-top-left-radius",
+        "border-top-right-radius",
+        "box-shadow",
+        "box-sizing",
+        "clip-path",
+        "column-gap",
+        "flex",
+        "flex-basis",
+        "flex-direction",
+        "flex-flow",
+        "flex-grow",
+        "flex-shrink",
+        "flex-wrap",
+        "font-feature-settings",
+        "justify-content",
+        "opacity",
+        "order",
+        "transform",
+        "transform-origin",
+        "user-select",
+    ];
+
+    private static readonly string[] PhysicalSides = ["top", "right", "bottom", "left"];
+    private static readonly string[] Corners = ["top-left", "top-right", "bottom-right", "bottom-left"];
+
+    private static void L(string name, bool inherited, string initial, Func<CssValueReader, CssValue?> grammar)
+    {
+        var property = new CssProperty(name, LonghandList.Count, inherited, initial, grammar);
+        LonghandList.Add(property);
+        ByName.Add(name, property);
+    }
+
+    private static void Shorthand(string name, string[] longhands, Func<CssValueReader, CssValue?[]?> expand) =>
+        ByName.Add(name, new CssProperty(name, [.. longhands.Select(l => ByName[l])], expand));
+
+    private static void A(string alias, string target) => ByName.Add(alias, ByName[target]);
+
+    private static string[] Parts(string pattern) =>
+        [.. PhysicalSides.Select(side => pattern.Replace("{0}", side, StringComparison.Ordinal))];
+
+    private static void Sides(string pattern, bool inherited, string initial, Func<CssValueReader, CssValue?> grammar)
+    {
+        foreach (string side in PhysicalSides)
+            L(pattern.Replace("{0}", side, StringComparison.Ordinal), inherited, initial, grammar);
+    }
+
+    private static void S4(string name, string pattern, Func<CssValueReader, CssValue?> grammar) =>
+        Shorthand(name, Parts(pattern), S.Box4(grammar));
+
+    // The logical forms of a side pattern: -block and -inline shorthands and the start and end aliases.
+    private static void Logical(string pattern, Func<CssValueReader, CssValue?> grammar)
+    {
+        Shorthand(
+            pattern.Replace("{0}", "block", StringComparison.Ordinal),
+            [pattern.Replace("{0}", "top", StringComparison.Ordinal), pattern.Replace("{0}", "bottom", StringComparison.Ordinal)],
+            S.Pair(grammar)
+        );
+        Shorthand(
+            pattern.Replace("{0}", "inline", StringComparison.Ordinal),
+            [pattern.Replace("{0}", "left", StringComparison.Ordinal), pattern.Replace("{0}", "right", StringComparison.Ordinal)],
+            S.Pair(grammar)
+        );
+        foreach (
+            (string logical, string webkit, string physical) in (ReadOnlySpan<(string, string, string)>)
+                [
+                    ("block-start", "before", "top"),
+                    ("block-end", "after", "bottom"),
+                    ("inline-start", "start", "left"),
+                    ("inline-end", "end", "right"),
+                ]
+        )
+        {
+            string target = pattern.Replace("{0}", physical, StringComparison.Ordinal);
+            A(pattern.Replace("{0}", logical, StringComparison.Ordinal), target);
+            A("-webkit-" + pattern.Replace("{0}", webkit, StringComparison.Ordinal), target);
+        }
+    }
+}

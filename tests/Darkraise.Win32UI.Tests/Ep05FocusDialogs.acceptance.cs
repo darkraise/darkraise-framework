@@ -3,6 +3,7 @@ using Darkraise.Git.Graph;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -1195,6 +1196,7 @@ internal static class SweepContent
         typeof(CascadeSelect),
         typeof(Chart),
         typeof(CheckBox),
+        typeof(ClipTimeline),
         typeof(CodeDisplay),
         typeof(Collapsible),
         typeof(ColorPicker),
@@ -1253,5 +1255,6 @@ internal static class SweepContent
         typeof(ToolBar),
         typeof(TreeView),
         typeof(WaveformView),
+        typeof(WebView),
     ];
 }

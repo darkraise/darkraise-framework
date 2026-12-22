@@ -65,3 +65,53 @@ internal partial interface IDWriteGlyphRunAnalysis
     [PreserveSig]
     unsafe int CreateAlphaTexture(int textureType, in RECT textureBounds, byte* alphaValues, uint bufferSize); // slot 4
 }
+
+// IDWriteFont — a family's face; the web measurer reads its design metrics. Slots 3-13 in dwrite.h order; only
+// GetMetrics is called, the others keep its slot.
+[GeneratedComInterface]
+[Guid("acd16696-8c14-4f5d-877e-fe3fc1d32737")]
+internal partial interface IDWriteFont
+{
+    [PreserveSig]
+    int GetFontFamily(out nint fontFamily); // slot 3
+
+    [PreserveSig]
+    int GetWeight(); // slot 4
+
+    [PreserveSig]
+    int GetStretch(); // slot 5
+
+    [PreserveSig]
+    int GetStyle(); // slot 6
+
+    [PreserveSig]
+    int IsSymbolFont(); // slot 7
+
+    [PreserveSig]
+    int GetFaceNames(out nint names); // slot 8
+
+    [PreserveSig]
+    int GetInformationalStrings(int informationalStringId, out nint informationalStrings, out int exists); // slot 9
+
+    [PreserveSig]
+    int GetSimulations(); // slot 10
+
+    [PreserveSig]
+    void GetMetrics(out DWRITE_FONT_METRICS fontMetrics); // slot 11
+}
+
+// DWRITE_FONT_METRICS in design units; positions are relative to the baseline, positive up.
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_FONT_METRICS
+{
+    public ushort DesignUnitsPerEm;
+    public ushort Ascent;
+    public ushort Descent;
+    public short LineGap;
+    public ushort CapHeight;
+    public ushort XHeight;
+    public short UnderlinePosition;
+    public ushort UnderlineThickness;
+    public short StrikethroughPosition;
+    public ushort StrikethroughThickness;
+}

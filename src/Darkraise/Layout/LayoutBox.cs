@@ -1,0 +1,298 @@
+using Darkraise.Css;
+using Darkraise.Layout.Painting;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Layout;
+
+internal enum BoxKind : byte
+{
+    // A block-level block container (block, list-item, flow-root, flex, grid; table until its layout exists).
+    Block,
+
+    // A non-atomic inline box (span), whose children are inline-level, or block-level for a block inside an inline.
+    Inline,
+
+    // An atomic inline: an inline-block, or a replaced element.
+    Atomic,
+
+    // A text node's text, or generated content; styled by its parent.
+    Text,
+
+    // A forced line break (br).
+    LineBreak,
+}
+
+// The part of a table a box is (CSS 2.1 §17.2): its display for an element, its role for an anonymous box.
+internal enum TablePart : byte
+{
+    None,
+    Table,
+    Caption,
+    RowGroup,
+    Row,
+    Cell,
+}
+
+/// <summary>Edges of a box in CSS pixels: margins, borders or padding.</summary>
+internal readonly record struct BoxEdges(float Top, float Right, float Bottom, float Left)
+{
+    internal float Horizontal => Left + Right;
+
+    internal float Vertical => Top + Bottom;
+}
+
+/// <summary>A rectangle in CSS pixels.</summary>
+internal readonly record struct LayoutRect(float X, float Y, float Width, float Height)
+{
+    internal float Right => X + Width;
+
+    internal float Bottom => Y + Height;
+
+    internal LayoutRect Offset(float dx, float dy) => new(X + dx, Y + dy, Width, Height);
+
+    internal LayoutRect Union(LayoutRect other)
+    {
+        float left = Math.Min(X, other.X);
+        float top = Math.Min(Y, other.Y);
+        return new(left, top, Math.Max(Right, other.Right) - left, Math.Max(Bottom, other.Bottom) - top);
+    }
+}
+
+/// <summary>
+/// A box of the box tree: what an element, a text node or a pseudo-element generates, with its layout results. Block
+/// and atomic boxes are placed relative to the border box of the box they are laid out in (the block container that
+/// holds them, or the block container whose lines hold them); fragments of inline and text boxes are relative to the
+/// border box of the block container whose lines hold them.
+/// </summary>
+internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? element)
+{
+    internal BoxKind Kind { get; } = kind;
+
+    internal ComputedStyle Style { get; } = style;
+
+    // The element the box is for; null for an anonymous box, a text box and generated content.
+    internal HtmlElement? Element { get; } = element;
+
+    // A text box's DOM node; null for generated text.
+    internal HtmlNode? Node { get; init; }
+
+    // An anonymous block: its non-inherited properties take their initial values.
+    internal bool IsAnonymous { get; init; }
+
+    internal string Text { get; init; } = "";
+
+    internal List<LayoutBox> Children { get; } = [];
+
+    // A block or atomic box whose children are all inline-level: it lays them out in lines.
+    internal bool ChildrenInline { get; set; }
+
+    // A replaced element or form field: sized by its natural size and CSS, with no children.
+    internal ReplacedKind Replaced { get; init; }
+
+    // position: absolute or fixed: out of flow, placed once the flow is laid out (Positioning).
+    internal bool IsOutOfFlow { get; init; }
+
+    // Where an out-of-flow box's margin box would start in the flow: relative to the border box of the block
+    // container whose layout met it, as X and Y are.
+    internal float StaticX { get; set; }
+
+    internal float StaticY { get; set; }
+
+    // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
+    // viewport.
+    internal LayoutBox? ContainingBlock { get; set; }
+
+    // overflow other than visible and clip, on a box that is not the root's or the body's whose overflow the viewport
+    // takes (CSS Overflow 3 §3.3), and not replaced.
+    internal bool IsScrollContainer { get; init; }
+
+    // A scroll container's scroll offset, and the size of its scrollable overflow area from its padding box's top
+    // left (at least the padding box's).
+    internal float ScrollX { get; set; }
+
+    internal float ScrollY { get; set; }
+
+    internal float ScrollWidth { get; set; }
+
+    internal float ScrollHeight { get; set; }
+
+    // A sticky box's offset at the current scroll offsets, set as the boxes are collected.
+    internal float StickyX { get; set; }
+
+    internal float StickyY { get; set; }
+
+    internal TablePart Part { get; set; }
+
+    // A table's rows, cells and columns (TableLayout), built with the box tree; null for any other box.
+    internal TableGrid? Table { get; set; }
+
+    // A table's or a cell's border widths in the collapsing border model: half of each collapsed edge (TableLayout).
+    internal BoxEdges? CollapsedBorder { get; set; }
+
+    // The border each side of a collapsing table or cell paints: the style that won the edge, and its side.
+    internal (ComputedStyle Style, int Side)[]? CollapsedEdges { get; set; }
+
+    // A table's grid, its border box without the captions, relative to the table's border box.
+    internal LayoutRect GridArea { get; set; }
+
+    // A fieldset's rendered legend (HTML §15.3.13): laid out in the block-start border, outside its children's flow.
+    internal LayoutBox? Legend { get; set; }
+
+    // The part of a fieldset's top padding its legend adds: the space the legend takes past the block-start border.
+    internal float LegendSpace { get; set; }
+
+    // What the legend leaves of a content height that counts its space.
+    internal float? LessLegend(float? height) => height is { } given ? Math.Max(0, given - LegendSpace) : null;
+
+    // How far below its border box's top a fieldset paints its background and border: to the middle of a taller legend.
+    internal float DecorationShift { get; set; }
+
+    // The anonymous box holding a closed details element's content (Chrome's content slot under content-visibility:
+    // hidden): a formatting context of no height and no intrinsic size, laid out but never painted or hit.
+    internal bool HidesContent { get; init; }
+
+    // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
+    internal LayoutBox? Marker { get; set; }
+
+    // A marker box: a list item's outside marker, or its inside marker among the item's inline content.
+    internal bool IsMarker { get; init; }
+
+    // The boxes whose text-decoration lines reach this text box, outermost first.
+    internal IReadOnlyList<ComputedStyle> Decorations { get; init; } = [];
+
+    // Geometry.
+    internal float X { get; set; }
+
+    internal float Y { get; set; }
+
+    internal float Width { get; set; }
+
+    internal float Height { get; set; }
+
+    internal BoxEdges Margin { get; set; }
+
+    internal BoxEdges Border { get; set; }
+
+    internal BoxEdges Padding { get; set; }
+
+    // An atomic inline's baseline from its border-box top; null when it is its bottom margin edge.
+    internal float? Baseline { get; set; }
+
+    // A flex or grid container's first baseline from its border-box top (FlexLayout, GridLayout); null without items.
+    internal float? ContainerBaseline { get; set; }
+
+    // The content height the box's last layout found, which an auto height would have used: what a column flex item's
+    // automatic minimum size and content-based flex basis read.
+    internal float ContentExtent { get; set; }
+
+    // The content height percentages of the box's content resolve against: null while it depends on the content. An
+    // anonymous block passes on its parent's.
+    internal float? DefiniteHeight { get; set; }
+
+    // A flex or grid item's remembered layouts.
+    internal ItemLayout.Memory? Item { get; set; }
+
+    internal bool IsStale => Item is { IsStale: true };
+
+    // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
+    internal List<LayoutRect>? Fragments { get; set; }
+
+    internal List<LineBox>? Lines { get; set; }
+
+    // Each character's advance in the lines as placed, by the index of the inline content's text.
+    internal float[]? PlacedAdvances { get; set; }
+
+    // Where the box is on screen at the current scroll offsets, set as the boxes are collected: a block or atomic box's
+    // border-box top left, or the origin its fragments are relative to (its line container's border box, moved by
+    // sticky inline ancestors) for an inline, text or line-break box.
+    internal float PaintX { get; set; }
+
+    internal float PaintY { get; set; }
+
+    // The flattened contents of the lines, rebuilt once per pass.
+    internal InlineContent? Inline { get; set; }
+
+    internal int InlinePass { get; set; } = -1;
+
+    internal int IntrinsicPass { get; set; } = -1;
+
+    internal (float Min, float Max) Intrinsic { get; set; }
+
+    internal float ContentLeft => Border.Left + Padding.Left;
+
+    internal float ContentTop => Border.Top + Padding.Top;
+
+    internal float ClientWidth => Math.Max(0, Width - Border.Horizontal);
+
+    internal float ClientHeight => Math.Max(0, Height - Border.Vertical);
+
+    internal float ContentWidth => Math.Max(0, Width - Border.Horizontal - Padding.Horizontal);
+
+    internal float ContentHeight => Math.Max(0, Height - Border.Vertical - Padding.Vertical);
+
+    // A flex container that lays its children out as flex items (a button input's label is inline content instead).
+    internal bool IsFlexContainer => !ChildrenInline && !IsAnonymous && Replaced == ReplacedKind.None && Style.IsFlexContainer();
+
+    // A grid container that lays its children out as grid items.
+    internal bool IsGridContainer => !ChildrenInline && !IsAnonymous && Replaced == ReplacedKind.None && Style.IsGridContainer();
+
+    // A flex or grid container, whose baseline is its items' (ContainerBaseline).
+    internal bool HasItems => IsFlexContainer || IsGridContainer;
+
+    // A box whose first and last baselines are ContainerBaseline: a flex or grid container, or a table (its first row's).
+    internal bool HasContainerBaseline => HasItems || Part == TablePart.Table;
+
+    // The positioning scheme: an anonymous box shares its parent's style object but is never positioned itself.
+    internal string Position => IsAnonymous ? "static" : Style.PositionScheme();
+
+    // A transformed box is the containing block of its absolute and fixed descendants (CSS Transforms 1 §3); an inline
+    // box takes no transform.
+    internal bool IsTransformed => Kind is BoxKind.Block or BoxKind.Atomic && !IsAnonymous && Style.HasTransform();
+
+    internal bool IsBlockLevel => Kind == BoxKind.Block && !IsOutOfFlow;
+
+    internal bool IsInlineLevel => Kind != BoxKind.Block && !IsOutOfFlow;
+
+    public override string ToString() =>
+        $"{Kind} {(Element is not null ? Element.LocalName : IsAnonymous ? "(anonymous)" : Kind == BoxKind.Text ? $"\"{Text}\"" : "(generated)")}";
+}
+
+internal enum LineFragmentKind : byte
+{
+    Text,
+    Atomic,
+    Hyphen,
+}
+
+/// <summary>A piece of a line: a text box's characters, an atomic inline, or the hyphen a soft hyphen shows.</summary>
+internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect);
+
+/// <summary>One line of a block container, relative to the container's border box.</summary>
+internal sealed class LineBox
+{
+    internal float Top { get; set; }
+
+    internal float Height { get; set; }
+
+    internal float Baseline { get; set; }
+
+    // Where the line's content starts and how wide it is (hanging white space left out).
+    internal float Left { get; set; }
+
+    internal float ContentWidth { get; set; }
+
+    // The extra advance each justification opportunity takes.
+    internal float Expansion { get; set; }
+
+    // The ranges of the container's inline content the line holds.
+    internal int StartEvent { get; set; }
+
+    internal int EndEvent { get; set; }
+
+    internal List<LineFragment> Fragments { get; } = [];
+
+    // Where text-overflow or a line clamp puts an ellipsis: the character it replaces from and its x; -1 for none.
+    internal int EllipsisAt { get; set; } = -1;
+
+    internal float EllipsisX { get; set; }
+}

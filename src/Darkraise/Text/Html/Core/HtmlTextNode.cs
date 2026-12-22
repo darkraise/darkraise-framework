@@ -15,7 +15,17 @@ public sealed class HtmlTextNode : HtmlNode
     public override string NodeName => "#text";
 
     /// <summary>Gets or sets the characters of this node. They are held as given and escaped on output.</summary>
-    public string Text { get; set; }
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            _text = value;
+            Observer?.CharacterDataChanged(this);
+        }
+    }
+
+    private string _text = string.Empty;
 
     /// <inheritdoc/>
     /// <remarks>Maps to <see cref="Text"/>.</remarks>

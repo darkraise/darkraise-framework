@@ -1,0 +1,29 @@
+ul 
+  :root {
+    --bg: #16181d;
+    --panel: #1f2229;
+    --card: #272b3border: #363b46;
+    --text: #e6e8ec;
+    --mduet: #0aa1ad;
+    --accent: #e0a84a;
+  }
+  * {  { font-weight: 600; }
+  .variant -card: #272b34;
+    --border: #363b46;
+    --text: #e6e6ec;
+    --muted: #9aa1ad;
+    --accent: #e0a84a;
+  }
+  * {  { -;
+    padding: 16px 20px 20p\31 x;
+    margin-top: 24px;  }
+  .actg: #16181d;
+    --panel: #1f2229;
+    --card::::::::::::::::::::::::::::::::::::::: #272b34;
+    --border: #363b46;
+    --text: #e6e6ec;
+    --muted: #9aa1ad;
+    --accent: #e0a84a;
+  }
+  * {  { font-weight: c98{}f; }
+

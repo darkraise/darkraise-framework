@@ -1,0 +1,108 @@
+using Darkraise.Web;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Win32UI.Tests;
+
+// The live editor over a focused text field (plan D14) in a window's focus order, without a window handle.
+[Collection("ThemeManager")]
+public sealed class WebViewFieldEditorTests : IDisposable
+{
+    private readonly WebViewHarness _web = new();
+    private readonly Button _before = new() { Text = "Before" };
+    private readonly Button _after = new() { Text = "After" };
+    private readonly InputRouter _router;
+
+    public WebViewFieldEditorTests()
+    {
+        ThemeManager.Initialize();
+        var window = new Window();
+        window.Add(_before);
+        window.Add(_web.View);
+        window.Add(_after);
+        _before.ArrangeOverride(new Rectangle(0, 300, 80, 20));
+        _after.ArrangeOverride(new Rectangle(100, 300, 80, 20));
+        // As in a window that is shown: the focus order passes over anything else.
+        foreach (Control control in new Control[] { _before, _web.View, _after })
+            control.IsVisualNode = true;
+        _router = new InputRouter(window);
+        window.SetInputRouterForTest(_router);
+        _web.View.MoveFocusOut = reverse => _router.MoveFocusInTabOrder(reverse);
+    }
+
+    public void Dispose() => _web.Dispose();
+
+    // Not a click: a press in a window captures the mouse through user32.
+    private void Focus(string selector)
+    {
+        Assert.True(_web.View.FocusElement(selector));
+        _web.Settle();
+    }
+
+    private TextBox? Editor => _web.View.Children.OfType<TextBox>().SingleOrDefault();
+
+    [Fact]
+    public void Typing_in_the_editor_edits_the_field()
+    {
+        _web.Load("<input id=t value=ab>");
+        Focus("#t");
+
+        Assert.Same(Editor, _router.FocusedControl);
+        Assert.Equal("ab", Editor!.Text);
+        Assert.False(Editor.IsPassword);
+        Editor.SimulateTypedTextForTest("abc");
+        Assert.Equal("abc", _web.Page.FocusedField!.Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tab_past_the_page_s_only_field_leaves_the_control(bool reverse)
+    {
+        _web.Load("<input id=t>");
+        Focus("#t");
+        Assert.Same(Editor, _router.FocusedControl);
+
+        _web.View.EditorTab(reverse);
+
+        Assert.Same(reverse ? _before : _after, _router.FocusedControl);
+        Assert.Null(Editor);
+    }
+
+    [Fact]
+    public void Tab_to_an_element_that_is_not_text_gives_the_view_the_focus()
+    {
+        _web.Load("<input id=t><button id=b>b</button>");
+        Focus("#t");
+
+        _web.View.EditorTab(reverse: false);
+
+        Assert.Equal("b", _web.Page.FocusedElement!.Id);
+        Assert.Same(_web.View, _router.FocusedControl);
+    }
+
+    [Fact]
+    public void An_editor_closed_by_a_scroll_leaves_the_focus_on_the_view()
+    {
+        _web.Load("<input id=t><div style='height: 3000px'></div>");
+        Focus("#t");
+
+        _web.Wheel((10, 200), -120);
+
+        Assert.Null(Editor);
+        Assert.Same(_web.View, _router.FocusedControl);
+        _web.View.OnChar('x');
+        Assert.Equal("x", _web.Page.FocusedField!.Value);
+    }
+
+    [Fact]
+    public void A_password_is_hidden_while_it_is_typed()
+    {
+        _web.Load("<input id=p type=password value=secret>");
+        Focus("#p");
+
+        Assert.True(Editor!.IsPassword);
+    }
+}

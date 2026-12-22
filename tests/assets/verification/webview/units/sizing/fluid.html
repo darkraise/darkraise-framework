@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fluid images and fields in shrinking places</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 300px; margin-bottom: 10px; background: #eee; }
+  .fluid { max-width: 100%; }
+  .full { width: 100%; }
+  .grid { display: grid; }
+  .two { grid-template-columns: 1fr 1fr; }
+  .flex { display: flex; }
+  .tight { display: grid; grid-template-columns: min-content 1fr; }
+  img, input, textarea, select, progress { vertical-align: top; }
+  input, textarea, select { margin: 0; padding: 0; border: 0; }
+</style>
+</head>
+<body>
+  <section class="grid two"><div><img class="fluid" src="../../assets/compare/before.png" alt="a"></div><div>b</div></section>
+  <section class="grid two"><img class="fluid" src="../../assets/compare/before.png" alt="a"><div>b</div></section>
+  <section class="grid two"><div><textarea class="full"></textarea></div><div>b</div></section>
+  <section class="grid two"><div><input class="full"></div><div>b</div></section>
+  <section class="flex"><div><img class="fluid" src="../../assets/compare/before.png" alt="a"></div><div style="flex: none">text</div></section>
+  <section class="flex"><label><input class="full"></label><div style="flex: none">text</div></section>
+  <section><span style="display: inline-block"><img class="fluid" src="../../assets/compare/before.png" alt="a"></span></section>
+  <section class="tight"><div><input class="fluid"></div><div>b</div></section>
+  <section class="tight"><div><input type="checkbox" class="full"></div><div>b</div></section>
+  <section class="tight"><div><img class="fluid" width="100" src="../../assets/compare/before.png" alt="a"></div><div>b</div></section>
+  <section class="tight"><div><img class="full" style="min-width: 40px" src="../../assets/compare/before.png" alt="a"></div><div>b</div></section>
+</body>
+</html>

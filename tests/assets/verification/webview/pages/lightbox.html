@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prop shots with a lightbox</title>
+<style>
+  body { margin: 0; padding: 24px 28px; font: 14px/1.45 system-ui, sans-serif; color: #e5e7eb; background: #15171c; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  p.hint { margin: 0 0 18px; color: #9ca3af; }
+  .thumbs { display: grid; grid-template-columns: repeat(4, 200px); gap: 12px; }
+  .thumb {
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background: #23262e;
+    cursor: zoom-in;
+    overflow: hidden;
+  }
+  .thumb:hover { border-color: #60a5fa; }
+  .thumb:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+  .thumb img { display: block; width: 196px; height: 147px; object-fit: cover; }
+  .thumb span { display: block; padding: 4px 8px 6px; text-align: left; color: #cbd5e1; font-size: 12px; }
+  dialog {
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: #0f1115;
+    color: #e5e7eb;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  }
+  dialog::backdrop { background: rgba(5, 6, 8, 0.8); }
+  dialog img { display: block; width: 800px; height: 600px; }
+  dialog footer { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; }
+  dialog button {
+    font: inherit;
+    padding: 4px 12px;
+    border-radius: 6px;
+    border: 1px solid #374151;
+    background: #1f2937;
+    color: inherit;
+  }
+</style>
+</head>
+<body>
+  <h1>Prop shots</h1>
+  <p class="hint">Click a shot to open it. Escape or Close returns to the grid.</p>
+  <div class="thumbs" id="thumbs">
+    <button class="thumb" data-full="../assets/shots/shot-01.jpg"><img src="../assets/shots/shot-01.jpg" alt=""><span>Shot 01</span></button>
+    <button class="thumb" data-full="../assets/shots/shot-02.jpg"><img src="../assets/shots/shot-02.jpg" alt=""><span>Shot 02</span></button>
+    <button class="thumb" id="thumb-3" data-full="../assets/shots/shot-03.jpg"><img src="../assets/shots/shot-03.jpg" alt=""><span>Shot 03</span></button>
+    <button class="thumb" data-full="../assets/shots/shot-04.jpg"><img src="../assets/shots/shot-04.jpg" alt=""><span>Shot 04</span></button>
+    <button class="thumb" data-full="../assets/shots/shot-05.jpg"><img src="../assets/shots/shot-05.jpg" alt=""><span>Shot 05</span></button>
+    <button class="thumb" data-full="../assets/shots/shot-06.jpg"><img src="../assets/shots/shot-06.jpg" alt=""><span>Shot 06</span></button>
+    <button class="thumb" data-full="../assets/shots/shot-07.jpg"><img src="../assets/shots/shot-07.jpg" alt=""><span>Shot 07</span></button>
+    <button class="thumb" data-full="../assets/shots/shot-08.jpg"><img src="../assets/shots/shot-08.jpg" alt=""><span>Shot 08</span></button>
+  </div>
+  <dialog id="lightbox">
+    <img id="lightbox-img" src="../assets/shots/shot-01.jpg" alt="">
+    <footer>
+      <span id="lightbox-caption">Shot 01</span>
+      <button id="lightbox-close">Close</button>
+    </footer>
+  </dialog>
+<script>
+  const dialog = document.getElementById('lightbox');
+  const full = document.getElementById('lightbox-img');
+  const caption = document.getElementById('lightbox-caption');
+  document.querySelectorAll('.thumb').forEach((thumb) => {
+    thumb.addEventListener('click', () => {
+      full.src = thumb.dataset.full;
+      caption.textContent = thumb.querySelector('span').textContent;
+      dialog.showModal();
+    });
+  });
+  document.getElementById('lightbox-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+</script>
+</body>
+</html>

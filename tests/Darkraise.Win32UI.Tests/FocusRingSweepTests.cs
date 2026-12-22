@@ -2,6 +2,7 @@ using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -160,6 +161,7 @@ public class FocusRingSweepTests
         [typeof(CascadeSelect)] = One(() => new CascadeSelect()),
         [typeof(Chart)] = One(PopulatedChart),
         [typeof(CheckBox)] = One(() => new CheckBox { Text = "Check" }),
+        [typeof(ClipTimeline)] = One(() => new ClipTimeline()),
         [typeof(CodeDisplay)] = One(() => new CodeDisplay()),
         [typeof(Collapsible)] =
         [
@@ -260,6 +262,7 @@ public class FocusRingSweepTests
         [typeof(ToolBar)] = One(PopulatedToolBar),
         [typeof(TreeView)] = Items(PopulatedTree, () => new TreeView()),
         [typeof(WaveformView)] = One(() => new WaveformView()),
+        [typeof(WebView)] = One(() => new WebView()),
     };
 
     private const string NoTabStop = "no Tab stop";
@@ -326,6 +329,7 @@ public class FocusRingSweepTests
         [typeof(SidebarSection)] = "a layout container; its items are SidebarItem, swept through it",
         [typeof(Skeleton)] = NoTabStop,
         [typeof(SpacerControl)] = NoTabStop,
+        [typeof(SpectrogramView)] = NoTabStop,
         [typeof(Spinner)] = NoTabStop,
         [typeof(Stat)] = NoTabStop,
         [typeof(StatusBar)] = NoTabStop,

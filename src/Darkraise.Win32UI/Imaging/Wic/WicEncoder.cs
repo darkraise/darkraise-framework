@@ -33,7 +33,9 @@ internal sealed class WicEncoder(WicFactory factory)
             Wic.ContainerFormatJpeg,
             // Carried blocks hold the SOURCE's orientation; the surface is upright, so stamp 1 over it.
             // Without carried blocks no orientation tag exists at all, which already means upright.
-            storedBlocks.IsEmpty ? 0 : 1,
+            storedBlocks.IsEmpty
+                ? 0
+                : 1,
             new EncoderProps(
                 Math.Clamp(quality / 100f, 0.01f, 1.0f),
                 subsampling switch
@@ -76,8 +78,9 @@ internal sealed class WicEncoder(WicFactory factory)
         );
 
     // The codec path: pixels plus the caller's raw blocks. The EXIF block arrives starting at its byte-order mark and
-    // gets a JPEG's App1 "Exif\0\0" framing back here; the orientation tag is written after the blocks whenever an
-    // EXIF block is written or the orientation is not 1, so it always replaces what the block carried.
+    // gets a JPEG's App1 "Exif\0\0" framing back here; the orientation tag is written after the blocks when the caller asks
+    // for it or the orientation is not 1, so it always replaces what the block carried. A caller that writes the EXIF
+    // itself afterwards passes stampOrientation without a block.
     internal byte[] EncodeWithBlocks(
         ReadOnlySpan<byte> pixels,
         SizeI size,
@@ -87,6 +90,7 @@ internal sealed class WicEncoder(WicFactory factory)
         float? jpegQuality,
         ChromaSubsampling? jpegSubsampling,
         TiffCompression? tiffCompression,
+        bool stampOrientation,
         byte[]? exif,
         byte[]? xmp,
         byte[]? iptc
@@ -115,7 +119,7 @@ internal sealed class WicEncoder(WicFactory factory)
             size,
             fmt,
             container,
-            exif is not null || orientation != 1 ? orientation : 0,
+            stampOrientation || orientation != 1 ? orientation : 0,
             props,
             default,
             new MetadataBlocks(framedExif, xmp),

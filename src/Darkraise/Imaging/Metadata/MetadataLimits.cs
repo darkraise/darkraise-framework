@@ -12,7 +12,12 @@ public sealed record MetadataLimits
     /// <summary>The limits a read or rewrite uses when given none.</summary>
     public static MetadataLimits Default { get; } = new();
 
-    /// <summary>The largest single metadata block (one EXIF, XMP, IPTC or ICC block), in bytes.</summary>
+    /// <summary>
+    /// The largest single metadata block (one EXIF, XMP, IPTC or ICC block), in bytes. A JPEG XL ICC profile is
+    /// entropy-coded: its encoded size and its code's tables must each fit under this limit too, and the tables of a
+    /// profile of a few kilobytes take up to about five times its size, so a limit of a few kilobytes can refuse a profile
+    /// smaller than the limit.
+    /// </summary>
     public long MaxBlockBytes { get; init; } = 16_777_216;
 
     /// <summary>The most metadata bytes read from one file, every block together.</summary>

@@ -1,0 +1,5 @@
+ul > li:nth-child(2n+1 of .a), *|p ~ [lang|=en i], ain:has(> ul li.a, + p):not(:where(#m) div) .c:foc)us-within:hovre::before { color: red:npe}
+:is(:is(:is(:is(* *) *) *) *) :empty:defined:tais(h1, :begus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m:) div)$ithin:hover::before { color: red }
+.a, #m { & > li { &:checked + {} > p:nth-last-of-type(-n+3) {} }
+:is(:is(:is(:is(* *) *) *) *) :empty:defi:target:scope… {}

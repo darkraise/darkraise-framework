@@ -1,0 +1,129 @@
+using Darkraise.Css.Values;
+
+namespace Darkraise.Tests.Css.Values;
+
+// Expected values are headless Chrome 150's: getComputedStyle for the colours it keeps as 8-bit sRGB, and a canvas
+// pixel for the opaque ones it keeps in another space (one level of rounding apart).
+[Trait("Category", "Webview")]
+public sealed class CssColorTests
+{
+    [Theory]
+    [InlineData("#f80", 255, 136, 0, 255)]
+    [InlineData("#f808", 255, 136, 0, 136)]
+    [InlineData("#FF8800", 255, 136, 0, 255)]
+    [InlineData("#ff880080", 255, 136, 0, 128)]
+    [InlineData("rebeccapurple", 102, 51, 153, 255)]
+    [InlineData("Transparent", 0, 0, 0, 0)]
+    [InlineData("rgb(255 128 0)", 255, 128, 0, 255)]
+    [InlineData("rgb(100%, 50%, 0%)", 255, 128, 0, 255)]
+    [InlineData("rgba(10, 20, 30, 0.5)", 10, 20, 30, 128)]
+    [InlineData("rgb(10 20 30 / 25%)", 10, 20, 30, 64)]
+    [InlineData("rgb(300 -5 none)", 255, 0, 0, 255)]
+    [InlineData("rgb(calc(255 * 0.5) 0 0)", 128, 0, 0, 255)]
+    [InlineData("rgb(10.4 10.6 0)", 10, 11, 0, 255)]
+    [InlineData("hsl(120, 100%, 25%)", 0, 128, 0, 255)]
+    [InlineData("hsl(120deg 100% 25% / .5)", 0, 128, 0, 128)]
+    [InlineData("hsl(0.5turn 50 50)", 64, 191, 191, 255)]
+    [InlineData("hsl(-120 100% 50%)", 0, 0, 255, 255)]
+    [InlineData("hsla(240, 100%, 50%, 0.3)", 0, 0, 255, 77)]
+    [InlineData("hwb(194 0% 0%)", 0, 195, 255, 255)]
+    [InlineData("hwb(194 30% 40%)", 77, 135, 153, 255)]
+    [InlineData("hwb(0 60% 60%)", 128, 128, 128, 255)]
+    public void Legacy_syntaxes_are_8_bit_as_Chrome_keeps_them(string css, int r, int g, int b, int a) =>
+        Assert.Equal(((byte)r, (byte)g, (byte)b, (byte)a), Parse(css).ToBytes());
+
+    [Theory]
+    [InlineData("lab(50% 40 59.5)", 191, 87, 0)]
+    [InlineData("lab(29.69 56.12 -36.29)", 128, 0, 128)]
+    [InlineData("lab(100 0 0)", 255, 255, 255)]
+    [InlineData("lab(80 -100 100)", 0, 238, 0)]
+    [InlineData("lch(52.2345% 72.2 56.2)", 198, 93, 6)]
+    [InlineData("lch(70 45 300)", 184, 159, 242)]
+    [InlineData("oklab(59.69% 0.1007 0.1191)", 198, 93, 7)]
+    [InlineData("oklch(60% 0.15 50)", 196, 96, 22)]
+    [InlineData("oklch(0.7 0.4 140)", 0, 205, 0)]
+    [InlineData("oklch(40% 30% 270deg)", 47, 64, 135)]
+    [InlineData("color-mix(in srgb, red, blue)", 128, 0, 128)]
+    [InlineData("color-mix(in srgb, red 30%, blue)", 77, 0, 179)]
+    [InlineData("color-mix(in oklab, red, blue)", 140, 83, 162)]
+    [InlineData("color-mix(red, blue)", 140, 83, 162)]
+    [InlineData("color-mix(in oklab, #fff 20%, black)", 22, 22, 22)]
+    [InlineData("color-mix(in srgb-linear, red, lime)", 188, 188, 0)]
+    [InlineData("color-mix(in lab, red, blue)", 193, 0, 136)]
+    [InlineData("color-mix(in xyz, red, blue)", 188, 0, 188)]
+    public void Other_spaces_convert_to_srgb_within_a_level_and_clip(string css, int r, int g, int b)
+    {
+        (byte R, byte G, byte B, byte A) bytes = Parse(css).ToBytes();
+        Assert.True(
+            Math.Abs(bytes.R - r) <= 1 && Math.Abs(bytes.G - g) <= 1 && Math.Abs(bytes.B - b) <= 1 && bytes.A == 255,
+            $"{css}: {bytes} against Chrome's ({r}, {g}, {b})"
+        );
+    }
+
+    [Theory]
+    // color(srgb 0.5 0 0.5 / 0.4): the percentages sum to 40%, which scales the alpha.
+    [InlineData("color-mix(in srgb, red 20%, blue 20%)", 0.5, 0, 0.5, 0.4)]
+    // color(srgb 0.334204 0 0.665796 / 0.75098): the half-transparent red is premultiplied, its alpha 128/255.
+    [InlineData("color-mix(in srgb, rgb(255 0 0 / .5), blue)", 0.334204, 0, 0.665796, 0.75098)]
+    // oklab(0.627966 0.22488 0.125859 / 0.6): transparent adds no colour.
+    [InlineData("color-mix(in oklab, red 60%, transparent)", 1, 0, 0, 0.6)]
+    public void Mixes_premultiply_and_scale_alpha_as_Chrome_does(string css, double r, double g, double b, double a)
+    {
+        CssColor color = Parse(css);
+        Assert.Equal(r, color.R, 0.0001);
+        Assert.Equal(g, color.G, 0.0001);
+        Assert.Equal(b, color.B, 0.0001);
+        Assert.Equal(a, color.A, 0.0001);
+    }
+
+    [Theory]
+    [InlineData("#12")]
+    [InlineData("#12345")]
+    [InlineData("rgb(1,2,3%)")]
+    [InlineData("rgb(1 2, 3)")]
+    [InlineData("rgb(none, 0, 0)")]
+    [InlineData("hsl(1, 2, 3)")]
+    [InlineData("hwb(0, 10%, 10%)")]
+    [InlineData("lab(1, 2, 3)")]
+    [InlineData("color-mix(in srgb, red 0%, blue 0%)")]
+    [InlineData("color-mix(in srgb, red 120%, blue)")]
+    [InlineData("color-mix(in hsl, red, blue)")]
+    [InlineData("rgb(1 2 3 / 4 / 5)")]
+    [InlineData("notacolor")]
+    [InlineData("rgb(calc(1px) 0 0)")]
+    [InlineData("rgba()")]
+    [InlineData("oklch(1 2)")]
+    public void Malformed_colours_do_not_parse(string css) => Assert.Null(CssColorParser.Parse(Reader(css)));
+
+    [Fact]
+    public void CurrentColor_and_system_colours_resolve_where_the_element_is_known()
+    {
+        var red = new CssColor(1, 0, 0, 1);
+        Assert.Equal(red, CssColorParser.Parse(Reader("currentColor"))!.Resolve(red, dark: false));
+        CssColorValue canvas = CssColorParser.Parse(Reader("Canvas"))!;
+        Assert.Equal(((byte)255, (byte)255, (byte)255, (byte)255), canvas.Resolve(red, dark: false).ToBytes());
+        Assert.Equal(((byte)18, (byte)18, (byte)18, (byte)255), canvas.Resolve(red, dark: true).ToBytes());
+
+        CssColorValue mix = CssColorParser.Parse(Reader("color-mix(in srgb, currentcolor 25%, white)"))!;
+        Assert.IsType<CssColorMix>(mix);
+        Assert.Equal(((byte)255, (byte)191, (byte)191, (byte)255), mix.Resolve(red, dark: false).ToBytes());
+    }
+
+    [Fact]
+    public void The_named_colours_are_the_148_of_CSS_Color_4()
+    {
+        Assert.Equal(148, CssNamedColors.Names.Count());
+        Assert.True(CssNamedColors.TryGet("LightGoldenRodYellow", out CssColor color));
+        Assert.Equal(((byte)250, (byte)250, (byte)210, (byte)255), color.ToBytes());
+    }
+
+    private static CssValueReader Reader(string css) => new(CssDeclarationParser.Components(css));
+
+    private static CssColor Parse(string css)
+    {
+        CssValueReader reader = Reader(css);
+        CssColorValue? value = CssColorParser.Parse(reader);
+        Assert.True(value is CssAbsoluteColor && reader.AtEnd, $"{css} did not parse to an absolute colour");
+        return ((CssAbsoluteColor)value!).Color;
+    }
+}

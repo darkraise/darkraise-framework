@@ -262,9 +262,17 @@
     "Controls/TreeView.cs": {
       "constant": 6
     },
+    "Controls/Web/DirectWriteRunMeasurer.cs": {
+      "direct2d": 45
+    },
+    "Controls/Web/WebView.Input.cs": {
+      "pinvoke": 1,
+      "type": 1
+    },
     "Controls/Window.Driven.cs": {
       "constant": 3,
-      "pinvoke": 9
+      "pinvoke": 16,
+      "type": 1
     },
     "Controls/Window.NativeInput.cs": {
       "pinvoke": 3,
@@ -408,7 +416,7 @@
       "direct2d": 2
     },
     "Graphics/ShapedText.cs": {
-      "direct2d": 8
+      "direct2d": 13
     },
     "Graphics/ThemeRenderer.cs": {
       "direct2d": 6

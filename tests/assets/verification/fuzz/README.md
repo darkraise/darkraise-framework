@@ -131,6 +131,38 @@ undamaged conformance cases of at most 4,096 bytes in ordinal order of their ids
 other seeds are the corpus's `small`, `malformed` and, for the two that read them, `synthetic` folders, and the W3C's WOFF
 and WOFF2 files.
 
+## The HTML target
+
+`html-parse` reads a selector byte, then the rest of the input as UTF-8: `selector % 4` parses it as a document, or as
+a fragment in a `div`, a table row or a `template`, and the result is written back as markup. Tree construction runs
+with `RethrowInternalErrors`, so an exception the parser would otherwise skip with its token is a finding, as is any
+exception at all: the parser refuses nothing. The run parses under a `MaxNodes` of 300,000 (`HtmlParseTarget.MaxNodes`),
+because the formatting elements the parser reopens make far more nodes than input bytes and the default cap of 1,000,000
+would pass the heap ceiling. `seeds/` holds a review page and one input per mode, plus nesting past the depth cap and
+misnested formatting; `HtmlParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/` holds a copy of `seeds/`,
+so the replay theory has rows for the target.
+
+## The CSS target
+
+`css-parse` reads the input as UTF-8 and parses it as a style sheet under the default `CssLimits`, then visits every
+rule, declaration and component value, and parses every style rule's selector (a nested rule's under its parent's) and
+matches it against each element of a small page. The parser recovers from any malformed CSS and refuses nothing, and an
+invalid selector only drops its rule, so any exception is a finding. `seeds/` holds a review page's sheet, nesting,
+malformed input, escapes and URLs, blocks nested past the cap, and selectors of every kind; `CssParseTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
+holds a copy of `seeds/`, so the replay theory has rows for the target.
+
+## The layout target
+
+`web-layout` reads the input as UTF-8 and parses it as a page under a `MaxNodes` of 3,000 (`WebLayoutTarget.MaxNodes`),
+styles it for an 800x600 viewport with its own sheets, lays it out with a measurer of fixed advances (half an em, so no
+font file is read) and 40x30 images, paints it, hits the viewport's centre, scrolls to the end and paints again.
+Styling, layout and painting refuse nothing, so any exception is a finding; layout's own caps (tree depth, box layouts,
+grid tracks, table columns and spans) bound the work. The node cap is low because the heap ceiling counts every byte a
+run allocates, 33 to 60 KB a node on dense pages. `seeds/` holds a review page, tables with spans and collapsed
+borders, flex and grid, positioned, sticky and scrolled content, form fields with a fieldset and details, and nesting
+past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
+holds a copy of `seeds/`, so the replay theory has rows for the target.
+
 ## The text targets
 
 `text-shaping` takes the whole input as a font, with no selector byte, as HarfBuzz's `hb-shape-fuzzer.cc` does, and

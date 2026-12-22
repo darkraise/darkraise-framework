@@ -69,6 +69,10 @@ internal sealed class HtmlTokenizer
 
     private readonly string _source;
     private readonly HtmlParserOptions _options;
+    private readonly CancellationToken _cancellationToken;
+
+    // State-machine steps since the last cancellation check.
+    private int _stepsSinceCheck;
 
     // Current read position in _source.
     private int _position;
@@ -131,16 +135,27 @@ internal sealed class HtmlTokenizer
     /// <param name="options">
     /// Parser configuration. When <see langword="null"/>, default options are used.
     /// </param>
-    internal HtmlTokenizer(string source, HtmlParserOptions? options = null)
+    /// <param name="cancellationToken">Checked in the parse loops.</param>
+    internal HtmlTokenizer(string source, HtmlParserOptions? options = null, CancellationToken cancellationToken = default)
     {
-        _source = source;
         _options = options ?? new HtmlParserOptions();
+        _cancellationToken = cancellationToken;
+        if (source.Length > _options.MaxInputLength)
+        {
+            source = source[.._options.MaxInputLength];
+            LimitsHit |= HtmlParseLimits.InputLength;
+        }
+
+        _source = source;
         _state = TokenizerState.Data;
         _line = 1;
         _column = 1;
         _tokenLine = 1;
         _tokenColumn = 1;
     }
+
+    /// <summary>The caps of the options the tokenizer reached so far: the input length and attributes per element.</summary>
+    internal HtmlParseLimits LimitsHit { get; private set; }
 
     // -------------------------------------------------------------------------
     // Public interface
@@ -219,6 +234,12 @@ internal sealed class HtmlTokenizer
 
         while (true)
         {
+            if (++_stepsSinceCheck == 4096)
+            {
+                _stepsSinceCheck = 0;
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (_position >= _source.Length)
             {
                 return FlushAtEof();
@@ -1319,6 +1340,14 @@ internal sealed class HtmlTokenizer
         var name = _attrNameBuffer.ToString();
         if (name.Length == 0)
         {
+            _attrValueBuffer.Clear();
+            return;
+        }
+
+        if (_attributes.Count >= _options.MaxAttributesPerElement)
+        {
+            LimitsHit |= HtmlParseLimits.Attributes;
+            _attrNameBuffer.Clear();
             _attrValueBuffer.Clear();
             return;
         }

@@ -1,0 +1,216 @@
+using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Page;
+using Darkraise.Web;
+using static Darkraise.Tests.Web.Page.WebInteraction;
+
+namespace Darkraise.Tests.Web.Forms;
+
+// UX-3: Tab order, :focus-visible and scrolling into view; D14: the host's editor over the focused text field only.
+[Trait("Category", "Webview")]
+public sealed class WebFocusTests
+{
+    private const string Base = "<style>body { margin: 0; font: 16px/20px sans-serif }</style>";
+
+    [Fact]
+    public void Tab_moves_through_focusable_elements_in_order_and_past_the_last_leaves_the_page()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<a id=link href='#x'>l</a><button id=button>b</button><input id=text><input type=checkbox id=check>"
+                + "<input type=radio name=g id=r1><input type=radio name=g id=r2 checked><select id=select><option>a</select>"
+                + "<textarea id=area></textarea><details><summary id=summary>s</summary><input id=inside></details>"
+                + "<div id=zero tabindex=0>d</div><span id=minus tabindex=-1>n</span><input id=off disabled>"
+                + "<input type=hidden id=hidden><input id=none style='display: none'><div id=first tabindex=2>f</div>"
+                + "<a id=plain>no href</a>"
+        );
+        using (page)
+        {
+            var order = new List<string>();
+            while (Key(page, "Tab"))
+                order.Add(page.FocusedElement!.Id);
+            Assert.Equal(["first", "link", "button", "text", "check", "r2", "select", "area", "summary", "zero"], order);
+            Assert.Null(page.FocusedElement);
+
+            Assert.True(Key(page, "Tab", WebModifiers.Shift));
+            Assert.Equal("zero", page.FocusedElement!.Id);
+            Key(page, "Tab", WebModifiers.Shift);
+            Assert.Equal("summary", page.FocusedElement!.Id);
+        }
+    }
+
+    [Theory]
+    [InlineData("#middle", WebModifiers.None, "c")]
+    [InlineData("#middle", WebModifiers.Shift, "b")]
+    [InlineData("#panel", WebModifiers.None, "inside")]
+    [InlineData("#last", WebModifiers.None, null)]
+    [InlineData("#first", WebModifiers.Shift, null)]
+    public void Tab_continues_from_a_clicked_element_that_is_no_stop_itself(string clicked, WebModifiers shift, string? expected)
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<p id=first tabindex=-1>first</p><button id=a>a</button><button id=b>b</button><p id=middle tabindex=-1>middle</p>"
+                + "<button id=c>c</button><div id=panel tabindex=-1>panel<p><button id=inside>i</button></div><p id=last tabindex=-1>last</p>"
+        );
+        using (page)
+        {
+            Click(page, At(page, clicked[1..], 1));
+            Assert.Equal(clicked[1..], page.FocusedElement!.Id);
+
+            Assert.Equal(expected is not null, Key(page, "Tab", shift));
+
+            Assert.Equal(expected, page.FocusedElement?.Id);
+        }
+    }
+
+    [Fact]
+    public void Keyboard_focus_is_visible_and_a_click_on_a_button_is_not()
+    {
+        (WebPage page, _) = Open(Base + "<button id=b>Button</button><input id=t>");
+        using (page)
+        {
+            Key(page, "Tab");
+            page.Update();
+            Assert.NotEqual("none", Computed(page, "#b", "outline-style"));
+
+            Click(page, "#b");
+            page.Update();
+            Assert.Equal("none", Computed(page, "#b", "outline-style"));
+
+            // A text field shows its ring whatever focused it, as Chrome does.
+            Click(page, "#t");
+            page.Update();
+            Assert.NotEqual("none", Computed(page, "#t", "outline-style"));
+        }
+    }
+
+    [Fact]
+    public void A_click_outside_anything_focusable_blurs()
+    {
+        (WebPage page, _) = Open(Base + "<button id=b>Button</button><p id=p>text</p>");
+        using (page)
+        {
+            Click(page, "#b");
+            Assert.Equal("b", page.FocusedElement!.Id);
+            Click(page, At(page, "text", 1));
+            Assert.Null(page.FocusedElement);
+        }
+    }
+
+    [Fact]
+    public void Focus_scrolls_the_element_into_view()
+    {
+        (WebPage page, _) = Open(Base + "<div style='height: 3000px'></div><input id=t><div style='height: 3000px'></div>");
+        using (page)
+        {
+            Key(page, "Tab");
+            page.Update();
+            float top = Box(page, "#t").Y;
+            Assert.InRange(top, 0, 600 - Box(page, "#t").Height);
+            Assert.True(page.Frame!.ScrollY > 0);
+        }
+    }
+
+    [Fact]
+    public void Tab_onto_a_text_field_opens_the_editor_with_the_caret_at_the_end_and_tab_away_closes_it()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base + "<input id=t value=hello style='font-size: 20px'><button id=b>b</button><textarea id=a></textarea>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Key(page, "Tab");
+            Assert.Empty(editor.Calls);
+            page.Update();
+            Assert.Equal(["open t"], editor.Calls);
+            FieldEditorPlacement placement = editor.Placement!;
+            FormFieldItem item = page.Frame!.Items.OfType<FormFieldItem>().First(i => i.Element!.Id == "t");
+            Assert.Equal(item.Bounds, placement.Bounds);
+            Assert.Equal(20, placement.Font.Size);
+            Assert.False(placement.IsMultiLine);
+            Assert.Equal((5, 5), (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd));
+
+            Key(page, "Tab");
+            page.Update();
+            Assert.Equal(["open t", "close t"], editor.Calls);
+
+            Click(page, "#a");
+            page.Update();
+            Assert.Equal(["open t", "close t", "open a"], editor.Calls);
+            Assert.True(editor.Placement!.IsMultiLine);
+        }
+    }
+
+    [Fact]
+    public void The_editor_closes_when_a_scroll_moves_its_field_and_does_not_reopen_by_itself()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input id=t><div style='height: 3000px'></div>", Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            page.ScrollBy(0, 10);
+            page.Update();
+            page.Update();
+            Assert.Equal(["open t", "close t"], editor.Calls);
+
+            // A click on the field opens it again.
+            Click(page, "#t");
+            page.Update();
+            Assert.Equal(["open t", "close t", "open t"], editor.Calls);
+        }
+    }
+
+    [Fact]
+    public void The_editor_closes_when_something_covers_its_field()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + "<style>#cover { position: fixed; top: 0; left: 0; width: 800px; height: 100px; display: none }"
+                + " .covered #cover { display: block }</style><div id=cover></div><input id=t>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            page.Document!.Body!.SetAttribute("class", "covered");
+            page.Update();
+            Assert.Equal(["open t", "close t"], editor.Calls);
+        }
+    }
+
+    [Fact]
+    public void The_editor_is_told_that_a_field_is_a_password()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input id=t><input id=p type=password>", Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            Assert.False(editor.Placement!.IsPassword);
+            Click(page, "#p");
+            page.Update();
+            Assert.True(editor.Placement!.IsPassword);
+        }
+    }
+
+    [Fact]
+    public void No_editor_opens_for_a_field_that_is_not_text()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input type=checkbox id=c><select id=s><option>a</select>", Options(editor));
+        using (page)
+        {
+            Key(page, "Tab");
+            page.Update();
+            Key(page, "Tab");
+            page.Update();
+            Assert.Empty(editor.Calls);
+        }
+    }
+}
