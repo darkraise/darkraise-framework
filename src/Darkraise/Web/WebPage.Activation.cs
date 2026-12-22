@@ -128,6 +128,18 @@ public sealed partial class WebPage
         ScrollNow(page);
     }
 
+    // Once the page is laid out, unless something has the focus or a fragment names where the page starts (HTML §6.6.7).
+    private void Autofocus(Load page)
+    {
+        if (_focused is not null || page.Styles.Context.Target is not null)
+            return;
+        HtmlElement? element = page
+            .Document.DescendantElements()
+            .FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e));
+        if (element is not null)
+            FocusFromScript(page, element, scroll: true);
+    }
+
     // A script changed an attribute, or (attribute null) the children or the text of an element: what layout and the
     // fields read of the markup is read again.
     private void MarkupChanged(Load page, HtmlElement element, string? attribute)

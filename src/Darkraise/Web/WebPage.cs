@@ -171,6 +171,14 @@ public sealed partial class WebPage : IDisposable
             if (!ReferenceEquals(_current, page))
                 return null;
             LayOut(page);
+            if (!page.IsAutofocused)
+            {
+                page.IsAutofocused = true;
+                Autofocus(page);
+                if (!IsLive(page))
+                    return null;
+                LayOut(page);
+            }
         }
         else if (!_stoppedUnpainted)
             return null;
@@ -708,6 +716,9 @@ public sealed partial class WebPage : IDisposable
 
         // The storage of markup loaded without a file.
         internal StorageArea? Storage { get; set; }
+
+        // The first layout gave the focus to the element that asks for it.
+        internal bool IsAutofocused { get; set; }
 
         // An element has a handler attribute or a javascript: link, so the page needs its engine even without a script element.
         internal bool HasHandlers { get; set; }

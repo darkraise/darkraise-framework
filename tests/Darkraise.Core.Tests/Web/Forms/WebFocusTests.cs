@@ -353,4 +353,28 @@ public sealed class WebFocusTests
             Assert.Equal(0, page.Frame!.ScrollY);
         }
     }
+
+    // Chrome leaves the focus alone when the page starts at a fragment or a script gave the focus away.
+    [Theory]
+    [InlineData("", "", "second")]
+    [InlineData("", "p", null)]
+    [InlineData("<script>document.getElementById('b').focus()</script>", "", "b")]
+    public void Autofocus_takes_the_focus_once_the_page_is_laid_out(string script, string fragment, string? expected)
+    {
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(Options(), host);
+        page.LoadHtml(
+            Base + "<input autofocus disabled><input id=second autofocus><button id=b>b</button><p id=p>text</p>" + script,
+            AppContext.BaseDirectory
+        );
+        host.RunUntilIdle();
+        if (fragment.Length > 0)
+            page.ScrollToFragment(fragment);
+        page.Update();
+        Assert.Equal(expected, page.FocusedElement?.Id);
+        Key(page, "Escape");
+        Click(page, "#p");
+        page.Update();
+        Assert.Null(page.FocusedElement);
+    }
 }
