@@ -100,6 +100,14 @@ public sealed class FieldValueTests
         "[null, undefined].map(v => { const seen = [], see = (node, name, read) => { node[name] = v; seen.push(node[read ?? name]); }; see(make('p', 'z'), 'textContent'); see(document.createTextNode('z'), 'nodeValue'); see(make('p', 'z'), 'innerText', 'textContent'); see(document.createTextNode('z'), 'data'); see(make('option'), 'text'); see(make('textarea'), 'defaultValue'); return seen })",
         """[["","","","","null","null"],["","","undefined","undefined","undefined","undefined"]]"""
     )]
+    [InlineData(
+        "['value=15 step=10', 'max=1 step=0.1 value=0.55', 'min=-5', 'value=50 max=10 step=100'].map(a => { const d = make('div', '<input type=range ' + a + '>'), i = d.firstChild, v = [i.value]; for (const x of [22, 8, 0.35, -1]) { i.value = x; v.push(i.value) } return v.join() })",
+        """["15,25,5,5,5","0.55,0.95,0.95,0.35,0.05","48,22,8,0,-1","10,10,8,0.35,0"]"""
+    )]
+    [InlineData(
+        "(() => { const i = input('range'); i.min = -5; i.max = 5; const a = i.value; i.max = 50; i.setAttribute('value', '7'); return [a, i.value] })()",
+        """["5","7"]"""
+    )]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, FieldPages.Script);

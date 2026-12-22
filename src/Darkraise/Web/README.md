@@ -134,7 +134,8 @@ layout is hovered with that frame.
   `DispatchKey` returns false when the focus leaves the page. An element that takes the focus is scrolled into view in every
   scroll container around it. The first `autofocus` element has the focus once the page is laid out, unless the page starts
   at a fragment or a script gave the focus away. An `inert` part of the page is passed through by the pointer and over by
-  the focus. Of the `details` of one `name`, opening one closes the others.
+  the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,
+  where another is open is closed.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
   the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
@@ -183,23 +184,33 @@ outside the subset is reported. Logical properties are written as the physical o
 shorthands too, and the used value of `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's
 tracks, `transform` (a matrix) and `transform-origin` where the element has a box; an automatic `min-width` or
 `min-height` is `0px` but on a flex or grid item. An element of an inline `svg` keeps
-SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup.
+SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and markup. `createElementNS` makes elements
+of the HTML and SVG namespaces, so a script can build an `svg` node by node, and it is drawn again after each change; an
+element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
+with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
 
 Members for fields and lists:
 
 - A form's controls are found by index, `id` and `name` in `form.elements` and on the form itself, where a name hides the
-  form's own member as in browsers; several of one name are a `RadioNodeList`. Any `HTMLCollection` takes an `id` or `name`.
+  form's own member as in browsers, and where a control asked for by a name is still found once it is renamed; several of one name are a `RadioNodeList`. Any `HTMLCollection` takes an `id` or `name`.
 - A select has `options` (an assigned index, `length`, `add` and `remove` change it), `selectedOptions` and the `Option`
-  constructor; one with `multiple` holds any number of chosen options, and each is painted.
+  constructor; one with `multiple` holds any number of chosen options, and each is painted. Each option keeps its own
+  selectedness and whether a script or the user chose it (`OptionState`), wherever it is moved; the select's state
+  (`FormFieldState`) follows the standard's steps as options come, go and are marked, and shows its first enabled option
+  when a drop-down is left without one.
 - `value` is sanitized by the input's type (HTML §4.10.5.1) when it is read from the markup, set by a script or the type
   changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`). `select()` focuses the field.
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
   classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
 
-Left out, so undefined for a script: `confirm`, `history`, `getSelection` and `URLSearchParams`.
+Left out, so undefined for a script: `confirm`, `history`, `getSelection`, `URLSearchParams`, `FormData`,
+`MutationObserver`, `ResizeObserver`, `IntersectionObserver`, `DOMParser`, `XMLSerializer`, `customElements`,
+`document.elementFromPoint`, `scripts`, `images` and `links`, `attributes`, `getClientRects`, `attachShadow`, `getElementsByTagNameNS`,
+`checkValidity`, `reportValidity`, `setCustomValidity`, and the interfaces of SVG elements (`getBBox`,
+`createSVGPoint`), which are `HTMLElement`s here.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
-in scope; an error stands at its element. An attribute of an event outside the DOM surface is reported.
+in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
 
 `localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
 UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and

@@ -70,7 +70,9 @@ internal sealed partial class DomBindings
                 return dom.Wrap(content);
             }
         );
-        ReflectBoolean(ElementType("HTMLDetailsElement", "details"), "open");
+        JsObject details = ElementType("HTMLDetailsElement", "details");
+        ReflectBoolean(details, "open");
+        Reflect(details, "name");
         AddDialog(ElementType("HTMLDialogElement", "dialog"));
         JsObject progress = ElementType("HTMLProgressElement", "progress");
         Number(progress, "value", static e => Gauge.Progress(e).Value, static value => Math.Max(0, value));
@@ -138,7 +140,20 @@ internal sealed partial class DomBindings
     private void AddOutput(JsObject p)
     {
         Reflect(p, "name");
-        Reflect(p, "htmlFor", "for");
+        Getter(
+            p,
+            "htmlFor",
+            static (realm, self, _) =>
+            {
+                DomNode node = ElementWrapper(self);
+                return (node.HtmlFor ??= new DomTokens(Of(realm)._tokenListPrototype, (HtmlElement)node.Node, "for")).AsValue();
+            },
+            static (realm, self, arguments) =>
+            {
+                SetAttribute(ElementThis(self), "for", Text(realm, Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
         AddLabels(p);
         Getter(p, "form", static (realm, self, _) => Of(realm).Wrap(FormOf(ElementThis(self))));
         Getter(p, "type", static (_, _, _) => "output");
@@ -543,7 +558,13 @@ internal sealed partial class DomBindings
         AddFormMember(p);
         ReflectBoolean(p, "multiple");
         ReflectBoolean(p, "required");
-        ReflectNumber(p, "size", "size", static _ => 0);
+        Getter(
+            p,
+            "size",
+            static (_, self, _) => ReplacedLayout.SizeAttribute(ElementThis(self), "size", 0),
+            static (realm, self, arguments) => SetUnsigned(realm, ElementThis(self), "size", arguments, 0)
+        );
+        p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         FieldType(p, static (_, e) => e.HasAttribute("multiple") ? "select-multiple" : "select-one");
         Getter(
             p,
@@ -556,7 +577,10 @@ internal sealed partial class DomBindings
                 if (dom.FieldOf(self) is not { } field)
                     return JsValue.Undefined;
                 Heap.Step(field.OptionElements.Count);
-                dom.Choose(field, field.OptionElements.ToList().FindIndex(o => FormFieldState.OptionValue(o) == value));
+                dom.Choose(
+                    field,
+                    ((List<HtmlElement>)field.OptionElements).FindIndex(o => FormFieldState.OptionValue(o) == value)
+                );
                 return JsValue.Undefined;
             }
         );
@@ -651,7 +675,7 @@ internal sealed partial class DomBindings
         );
 
     private List<HtmlNode> SelectedOptions(HtmlElement select) =>
-        Page.FieldOf(select) is { } field ? [.. field.OptionElements.Where(field.IsSelected)] : [];
+        Page.FieldOf(select) is { } field ? [.. field.OptionElements.Where(OptionState.IsSelected)] : [];
 
     // add() and remove(), which a select and its options collection share.
     private void AddOptionEditing(JsObject p, Func<JsValue, HtmlElement> selectOf, string type)
@@ -757,10 +781,10 @@ internal sealed partial class DomBindings
         List<HtmlNode> options = OptionList(select);
         if (count > options.Count && count <= MaxOptions)
             AddOptions(select, (int)count - options.Count);
-        for (int i = options.Count - 1; i >= count; i--)
+        for (int i = (int)Math.Min(count, options.Count); i < options.Count; i++)
         {
             Heap.Step();
-            options[i].ParentNode!.RemoveChild(options[i]);
+            options[i].ParentNode?.RemoveChild(options[i]);
         }
         return JsValue.Undefined;
     }
@@ -800,10 +824,8 @@ internal sealed partial class DomBindings
 
     private void Chosen(FormFieldState field, bool changed)
     {
-        field.IsDirty = true;
         if (!changed)
             return;
-        field.CommittedValue = field.Value;
         Page.Styles.CheckedStateChanged(field.Element);
         Page.FieldSet(field);
     }
@@ -842,17 +864,22 @@ internal sealed partial class DomBindings
             p,
             "selected",
             static (realm, self, _) =>
-                Of(realm).OptionAt(self) is ({ } field, _)
-                    ? field.IsSelected(ElementThis(self))
-                    : ElementWrapper(self).IsChosen ?? ElementThis(self).HasAttribute("selected"),
+            {
+                Of(realm).SelectFieldOf(ElementThis(self));
+                return OptionState.IsSelected(ElementThis(self));
+            },
             static (realm, self, arguments) =>
             {
+                HtmlElement option = ElementThis(self);
                 bool selected = Operations.ToBoolean(Argument(arguments, 0));
                 DomBindings dom = Of(realm);
-                if (dom.OptionAt(self) is ({ } field, var index))
-                    dom.Chosen(field, field.Choose(index, selected));
+                if (dom.SelectFieldOf(option) is not { } field)
+                    OptionState.Set(option, selected);
+                else if (field.SetSelected(option, selected))
+                    dom.Chosen(field, true);
                 else
-                    ElementWrapper(self).IsChosen = selected;
+                    return JsValue.Undefined;
+                OptionState.MarkDirty(option);
                 return JsValue.Undefined;
             }
         );
@@ -869,8 +896,7 @@ internal sealed partial class DomBindings
                     SetAttribute(element, "value", Text(realm, value));
                 if (Operations.ToBoolean(Argument(arguments, 2)))
                     SetAttribute(element, "selected", "");
-                dom.Wrap(element);
-                dom.WrapperOf(element)!.IsChosen = Operations.ToBoolean(Argument(arguments, 3));
+                OptionState.Set(element, Operations.ToBoolean(Argument(arguments, 3)));
             }
         );
     }
@@ -904,10 +930,7 @@ internal sealed partial class DomBindings
     private (FormFieldState? Field, int Index) OptionAt(JsValue self)
     {
         HtmlElement option = ElementThis(self);
-        HtmlElement? select = option.ParentElement is { LocalName: "optgroup" } group
-            ? group.ParentElement
-            : option.ParentElement;
-        if (select is not { LocalName: "select" } || FieldOf(Wrap(select)) is not { } field)
+        if (OptionState.SelectOf(option) is not { } select || FieldOf(Wrap(select)) is not { } field)
             return (null, -1);
         Heap.Step(field.OptionElements.Count);
         int index = ((List<HtmlElement>)field.OptionElements).IndexOf(option);
@@ -921,6 +944,7 @@ internal sealed partial class DomBindings
         Reflect(p, "action");
         Reflect(p, "method");
         AddControlLists();
+        p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         Getter(p, "elements", static (realm, self, _) => ControlsOf(ElementWrapper(self)).AsValue());
         Getter(p, "length", static (realm, self, _) => ControlsOf(ElementWrapper(self)).Items.Count);
         Method(
@@ -1037,17 +1061,39 @@ internal sealed partial class DomBindings
     {
         if (!MayHideMember(key.Name) && form.Prototype?.HasProperty(key) == true)
             return null;
-        return ControlsOf(form).Named(key.Name)
-            ?? form.List(
-                    "images",
-                    static node =>
-                        node.Dom.Collection(
-                            node.Dom.Document,
-                            root => Collect(root, e => e.LocalName == "img" && ReferenceEquals(FormOf(e), node.Node)),
-                            () => node.Dom.NameVersion
-                        )
+        string name = key.Name;
+        if ((ControlsOf(form).Named(name) ?? ImagesOf(form).Named(name)) is not { } named)
+            return PastNamed(form, name);
+        if ((named.ObjectOrNull as DomNode)?.Node is HtmlElement one)
+        {
+            form.PastNames ??= new Dictionary<string, HtmlElement>(StringComparer.Ordinal);
+            if (!form.PastNames.ContainsKey(name))
+                Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(name.Length));
+            form.PastNames[name] = one;
+        }
+        return named;
+    }
+
+    private static DomList ImagesOf(DomNode form) =>
+        form.List(
+            "images",
+            static node =>
+                node.Dom.Collection(
+                    node.Dom.Document,
+                    root => Collect(root, e => e.LocalName == "img" && ReferenceEquals(FormOf(e), node.Node)),
+                    () => node.Dom.NameVersion
                 )
-                .Named(key.Name);
+        );
+
+    // An element that had the name when the form was last asked for it, until it leaves the form.
+    private JsValue? PastNamed(DomNode form, string name)
+    {
+        if (form.PastNames?.TryGetValue(name, out HtmlElement? element) != true)
+            return null;
+        if (ReferenceEquals(FormOf(element!), form.Node))
+            return Wrap(element);
+        form.PastNames.Remove(name);
+        return null;
     }
 
     internal static List<HtmlNode> Controls(HtmlElement form) =>

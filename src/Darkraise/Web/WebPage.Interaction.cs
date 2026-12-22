@@ -26,6 +26,8 @@ public sealed partial class WebPage
     // Radio buttons that the markup or their place made checked, and not a click or a script: before anything reads what is
     // checked, the last one of a group unchecks the others.
     private readonly List<HtmlElement> _checkedRadios = [];
+    private RadioGroups? _radios;
+    private long _radiosVersion;
     private TextSelection? _selection;
     private HtmlElement? _focused;
     private HtmlElement? _pressed;
@@ -430,10 +432,27 @@ public sealed partial class WebPage
             other.RemoveAttribute("open");
     }
 
+    // Of the details that came to a tree open, or took another name there, those whose name an open one has are closed.
+    private static void DetailsCame(IReadOnlyList<HtmlElement> came)
+    {
+        List<HtmlElement> named = [.. came.Where(details => NameOfOpen(details) is not null)];
+        if (named.Count == 0)
+            return;
+        var newcomers = new HashSet<HtmlElement>(named, ReferenceEqualityComparer.Instance);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (HtmlElement element in DomBindings.Elements(DomBindings.RootOf(named[0])))
+            if (NameOfOpen(element) is { } name && !newcomers.Contains(element))
+                names.Add(name);
+        foreach (HtmlElement details in named)
+            if (!names.Add(NameOfOpen(details)!))
+                details.RemoveAttribute("open");
+    }
+
     private void ClearInteraction()
     {
         _fields = [];
         _checkedRadios.Clear();
+        _radios = null;
         _activatedAt = null;
         _alertsShown = 0;
         ClearEvents();
@@ -454,15 +473,9 @@ public sealed partial class WebPage
     {
         if (element.LocalName == "option")
         {
-            HtmlElement? select = element.ParentElement switch
-            {
-                { LocalName: "select" } parent => parent,
-                { LocalName: "optgroup", ParentElement: { LocalName: "select" } parent } => parent,
-                _ => null,
-            };
-            if (select is not null && FieldOf(select) is { } field)
-                return field.IsSelected(element);
-            return FormStates.IsChecked(element, SelectorContext.None);
+            if (OptionState.SelectOf(element) is { } select)
+                FieldOf(select);
+            return OptionState.IsSelected(element);
         }
         return FieldOf(element)?.IsChecked ?? false;
     }
@@ -742,8 +755,18 @@ public sealed partial class WebPage
     {
         if (_current is null || !RadioGroups.IsGrouped(radio.Element))
             return [radio];
-        IReadOnlyList<HtmlElement> group = new RadioGroups(DomBindings.RootOf(radio.Element)).Of(radio.Element);
+        IReadOnlyList<HtmlElement> group = RadiosOf(DomBindings.RootOf(radio.Element)).Of(radio.Element);
         return group.Count == 0 ? [radio] : [.. group.Select(e => FieldOf(e)!)];
+    }
+
+    // The radio buttons of a tree, found again once its elements, or what groups them, changed: the scripts' document tells.
+    private RadioGroups RadiosOf(HtmlNode root)
+    {
+        if (_current?.Scripting?.Dom is not { NameVersion: var version })
+            return new RadioGroups(root);
+        if (_radios is not { } radios || !ReferenceEquals(radios.Root, root) || _radiosVersion != version)
+            (_radios, _radiosVersion) = (radios = new RadioGroups(root), version);
+        return radios;
     }
 
     private const int MaxWaitingRadios = 1024;
@@ -771,7 +794,7 @@ public sealed partial class WebPage
                 continue;
             HtmlNode root = DomBindings.RootOf(radio);
             if (!trees.TryGetValue(root, out RadioGroups? groups))
-                trees[root] = groups = new RadioGroups(root);
+                trees[root] = groups = RadiosOf(root);
             if (groups.Of(radio) is { Count: > 1 } group)
                 last[group] = radio;
         }
@@ -978,7 +1001,7 @@ public sealed partial class WebPage
     {
         if (_current?.Document is not { } document)
             return false;
-        var radios = new RadioGroups(document);
+        RadioGroups radios = RadiosOf(document);
         List<HtmlElement> order = TabOrder(document, radios);
         int at = _focused is null ? -1 : order.IndexOf(_focused);
         if (at < 0 && _focused is not null && radios.Of(_focused) is { Count: > 0 } group)

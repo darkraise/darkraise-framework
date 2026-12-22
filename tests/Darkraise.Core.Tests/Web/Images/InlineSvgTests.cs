@@ -103,6 +103,55 @@ public sealed class InlineSvgTests
         }
     }
 
+    [Fact]
+    public void An_svg_a_script_builds_is_laid_out_and_drawn_and_drawn_again_when_the_script_changes_it()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(
+            """
+            <div id=d></div>
+            <script>
+              const make = (name, attributes, parent) => {
+                const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+                for (const key in attributes) e.setAttribute(key, attributes[key]);
+                parent.appendChild(e);
+                return e;
+              };
+              const svg = make("svg", { viewBox: "0 0 10 10", width: 30, height: 20 }, document.getElementById("d"));
+              const rect = make("rect", { width: 5, height: 5, fill: "red" }, svg);
+            </script>
+            """,
+            rasterizer
+        );
+        using (page)
+        {
+            Assert.Contains("viewBox=\"0 0 10 10\"", Draw(), StringComparison.Ordinal);
+            Assert.Equal((30, 20), (rasterizer.Calls.Last().Request.Width, rasterizer.Calls.Last().Request.Height));
+
+            page.Dom!.Engine.Evaluate("rect.setAttribute('fill', 'blue')");
+            Assert.Contains("fill=\"rgb(0, 0, 255)\"", Draw(), StringComparison.Ordinal);
+
+            page.Dom.Engine.Evaluate("make('circle', { r: 3 }, svg)");
+            Assert.Contains("<circle r=\"3\"", Draw(), StringComparison.Ordinal);
+
+            page.Dom.Engine.Evaluate("rect.append('changed')");
+            Assert.Contains(">changed</rect>", Draw(), StringComparison.Ordinal);
+
+            page.Dom.Engine.Evaluate("svg.setAttribute('width', 60)");
+            Draw();
+            Assert.Equal((60, 20), (rasterizer.Calls.Last().Request.Width, rasterizer.Calls.Last().Request.Height));
+            Assert.Equal(5, rasterizer.Calls.Count);
+        }
+
+        string Draw()
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            return rasterizer.Calls.Last().Document;
+        }
+    }
+
     // A rasterizer disposed with a job queued, or a drawing API that fails, as Direct2D does.
     [Fact]
     public void A_rasterizer_that_throws_leaves_a_broken_image_and_a_report_row()

@@ -332,6 +332,7 @@ internal sealed partial class DomBindings
                 return value;
             }
         );
+        AddNamespacedAttributes(p);
     }
 
     internal static readonly SearchValues<char> NotInAttributeNames = SearchValues.Create(" \t\n\f\r\0/=>");
@@ -358,7 +359,7 @@ internal sealed partial class DomBindings
                 string markup = value.IsNull ? "" : Text(realm, value);
                 DomBindings dom = Of(realm);
                 HtmlDocumentFragment parsed = dom.Parse(markup, element);
-                ReplaceAll(element.TemplateContent ?? (HtmlNode)element, parsed.FirstChild is null ? null : parsed);
+                dom.ReplaceAll(element.TemplateContent ?? (HtmlNode)element, parsed.FirstChild is null ? null : parsed);
                 return JsValue.Undefined;
             }
         );
@@ -458,7 +459,7 @@ internal sealed partial class DomBindings
         return fragment;
     }
 
-    // DOMTokenList: classList.
+    // DOMTokenList: classList, and an output's htmlFor.
 
     private void AddTokenList()
     {
@@ -468,10 +469,11 @@ internal sealed partial class DomBindings
         Getter(
             p,
             "value",
-            static (_, self, _) => TokensThis(self).Element.GetAttributeValue("class") ?? "",
+            static (_, self, _) => TokensThis(self).Value,
             static (realm, self, arguments) =>
             {
-                SetAttribute(TokensThis(self).Element, "class", Text(realm, Argument(arguments, 0)));
+                DomTokens list = TokensThis(self);
+                SetAttribute(list.Element, list.Attribute, Text(realm, Argument(arguments, 0)));
                 return JsValue.Undefined;
             }
         );
@@ -538,14 +540,14 @@ internal sealed partial class DomBindings
                 return true;
             }
         );
-        Method(p, "toString", 0, static (_, self, _) => TokensThis(self).Element.GetAttributeValue("class") ?? "");
+        Method(p, "toString", 0, static (_, self, _) => TokensThis(self).Value);
         p.Add(Realm.SymbolIterator, Realm.ArrayValues, PropertyFlags.Hidden);
         foreach (string name in new[] { "forEach", "entries", "keys", "values" })
             p.Add(name, Realm.ArrayPrototype.Get(name), Operation);
     }
 
     private DomTokens TokensOf(DomNode wrapper) =>
-        wrapper.ClassList ??= new DomTokens(_tokenListPrototype, (HtmlElement)wrapper.Node);
+        wrapper.ClassList ??= new DomTokens(_tokenListPrototype, (HtmlElement)wrapper.Node, "class");
 
     private static DomTokens TokensThis(JsValue self) =>
         self.ObjectOrNull as DomTokens ?? throw JsException.Type("Illegal invocation");
@@ -815,20 +817,24 @@ internal sealed partial class DomBindings
     }
 }
 
-/// <summary>An element's class list: its tokens read from the attribute, which every change writes back.</summary>
-internal sealed class DomTokens(JsObject prototype, HtmlElement element) : JsObject(prototype)
+/// <summary>The words of an attribute, an element's classes for one: read from the attribute, which every change writes back.</summary>
+internal sealed class DomTokens(JsObject prototype, HtmlElement element, string attribute) : JsObject(prototype)
 {
     private string? _text;
     private List<string> _tokens = [];
 
     public HtmlElement Element => element;
 
+    public string Attribute => attribute;
+
+    public string Value => element.GetAttributeValue(attribute) ?? "";
+
     // The attribute's distinct words, in order.
     public List<string> Tokens
     {
         get
         {
-            string text = element.GetAttributeValue("class") ?? "";
+            string text = Value;
             if (ReferenceEquals(text, _text))
                 return _tokens;
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -851,9 +857,9 @@ internal sealed class DomTokens(JsObject prototype, HtmlElement element) : JsObj
         List<string> tokens = [.. Tokens];
         Heap.Allocate((long)tokens.Count * IntPtr.Size);
         change(tokens);
-        if (tokens.Count == 0 && !element.HasAttribute("class"))
+        if (tokens.Count == 0 && !element.HasAttribute(attribute))
             return;
-        DomBindings.SetAttribute(element, "class", string.Join(' ', tokens));
+        DomBindings.SetAttribute(element, attribute, string.Join(' ', tokens));
     }
 
     public override bool MayHaveIndices => true;

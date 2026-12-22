@@ -170,6 +170,7 @@ public abstract class HtmlNode
 
         newChild._parentNode?.RemoveChild(newChild);
         AdoptNode(newChild);
+        Observer?.Changing(this);
 
         if (_lastChild is null)
         {
@@ -222,6 +223,7 @@ public abstract class HtmlNode
 
         newChild._parentNode?.RemoveChild(newChild);
         AdoptNode(newChild);
+        Observer?.Changing(this);
 
         var prev = referenceChild._previousSibling;
         newChild._nextSibling = referenceChild;
@@ -258,6 +260,7 @@ public abstract class HtmlNode
             throw new HtmlDomException("The node to remove is not a child of this node.");
         }
 
+        Observer?.Changing(this);
         var prev = child._previousSibling;
         var next = child._nextSibling;
 

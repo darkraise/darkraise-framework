@@ -2,11 +2,14 @@ namespace Darkraise.Text.Html.Core;
 
 /// <summary>
 /// Told of every change to the nodes of the document it is set on (<see cref="HtmlDocument.MutationObserver"/>), after
-/// the change is made: a node's document is its <see cref="HtmlNode.OwnerDocument"/>, so detached nodes the document
+/// the change is made (<see cref="Changing"/> before it): a node's document is its <see cref="HtmlNode.OwnerDocument"/>, so detached nodes the document
 /// created and the content of its <c>template</c> elements report too.
 /// </summary>
 internal interface IHtmlMutationObserver
 {
+    /// <summary>The children or an attribute of <paramref name="node"/> are about to change.</summary>
+    void Changing(HtmlNode node) { }
+
     void ChildInserted(HtmlNode parent, HtmlNode child);
 
     void ChildRemoved(HtmlNode parent, HtmlNode child);

@@ -231,10 +231,41 @@ internal sealed partial class DomBindings
             );
     }
 
-    // A caption, head or foot, of which a table has one: made where it belongs unless there is one, and removed.
+    // A caption, head or foot, of which a table has one: made where it belongs unless there is one, replaced and removed.
     private void AddPart(JsObject p, string member, string name, string tag)
     {
-        Getter(p, member, (realm, self, _) => Of(realm).Wrap(FirstNamed(ElementThis(self), tag)));
+        Getter(
+            p,
+            member,
+            (realm, self, _) => Of(realm).Wrap(FirstNamed(ElementThis(self), tag)),
+            (realm, self, arguments) =>
+            {
+                HtmlElement table = ElementThis(self);
+                JsValue value = Argument(arguments, 0);
+                HtmlElement? part = null;
+                if (!value.IsNull && !value.IsUndefined)
+                {
+                    part = (value.ObjectOrNull as DomNode)?.Node as HtmlElement;
+                    if (tag == "caption" ? part?.LocalName != tag : !IsSection(part))
+                        throw JsException.Type(
+                            $"Failed to set the '{member}' property on 'HTMLTableElement': Failed to convert value to '{(tag == "caption" ? "HTMLTableCaptionElement" : "HTMLTableSectionElement")}'."
+                        );
+                    if (part!.LocalName != tag)
+                        throw realm.DomException(
+                            "HierarchyRequestError",
+                            $"Failed to set the '{member}' property on 'HTMLTableElement': Not a {tag} element."
+                        );
+                }
+                if (FirstNamed(table, tag) is { } known)
+                    table.RemoveChild(known);
+                if (part is not null)
+                {
+                    Of(realm).CheckInsertion(table, part, null, "insertBefore", "Node");
+                    InsertPart(table, part);
+                }
+                return JsValue.Undefined;
+            }
+        );
         Method(
             p,
             "create" + name,
@@ -246,15 +277,7 @@ internal sealed partial class DomBindings
                 if (FirstNamed(table, tag) is { } known)
                     return dom.Wrap(known);
                 HtmlElement part = dom.NewElement(tag);
-                table.InsertBefore(
-                    part,
-                    tag switch
-                    {
-                        "caption" => table.FirstChild,
-                        "thead" => ChildList(table).Find(c => c is HtmlElement { LocalName: not ("caption" or "colgroup") }),
-                        _ => null,
-                    }
-                );
+                InsertPart(table, part);
                 return dom.Wrap(part);
             }
         );
@@ -268,6 +291,21 @@ internal sealed partial class DomBindings
                 if (FirstNamed(table, tag) is { } known)
                     table.RemoveChild(known);
                 return JsValue.Undefined;
+            }
+        );
+    }
+
+    private static void InsertPart(HtmlElement table, HtmlElement part)
+    {
+        // A part of this table that moves is not what it goes before.
+        part.ParentNode?.RemoveChild(part);
+        table.InsertBefore(
+            part,
+            part.LocalName switch
+            {
+                "caption" => table.FirstChild,
+                "thead" => ChildList(table).Find(c => c is HtmlElement { LocalName: not ("caption" or "colgroup") }),
+                _ => null,
             }
         );
     }
@@ -334,7 +372,7 @@ internal sealed partial class DomBindings
                 DomBindings dom = Of(realm);
                 int index = Operations.ToInt32(Operations.ToNumber(realm, arguments[0]));
                 List<HtmlNode> items = itemsOf(dom, parent).Items;
-                if (index == -1 && (items.Count > 0 || isSection))
+                if (index == -1)
                     index = items.Count - 1;
                 else if (index < 0 || index >= items.Count)
                     throw OutOfRange(dom, "delete" + name, index, isSection ? $"[-1, {items.Count}]" : $"[0, {items.Count})");

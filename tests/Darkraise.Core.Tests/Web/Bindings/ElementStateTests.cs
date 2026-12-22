@@ -54,6 +54,26 @@ public sealed class ElementStateTests
         Assert.InRange(run.LineTop, 50, 90);
     }
 
+    // Which of the details of a page are open after each way a script brings one, as Chrome 150 has them.
+    [Theory]
+    [InlineData("d.innerHTML = one('k') + one('k') + one('j') + one('')", "1,0,1,1")]
+    [InlineData("d.innerHTML = one('k'), d.insertAdjacentHTML('afterbegin', one('k'))", "0,1")]
+    [InlineData("d.innerHTML = one('k') + one('j') + one('j'), d.children[1].name = 'k'", "1,0,0")]
+    [InlineData("d.innerHTML = one('k'), d.append(d.firstChild)", "1")]
+    [InlineData("d.innerHTML = one('k') + one('j'), d.append(tree(one('j') + one('m')))", "1,1,0,1")]
+    public void Of_the_details_of_one_name_the_newcomer_closes(string script, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<div id=d></div>",
+            """
+            const d = document.getElementById('d'), one = name => `<details name="${name}" open></details>`;
+            const tree = markup => { const e = document.createElement('div'); e.innerHTML = markup; return e; };
+            """
+        );
+        page.View.Dom!.Engine.Evaluate(script);
+        Assert.Equal(expected, page.Eval("[...document.querySelectorAll('details')].map(e => +e.open).join()"));
+    }
+
     [Fact]
     public void An_unsupported_style_is_reported_once_whatever_sets_it()
     {

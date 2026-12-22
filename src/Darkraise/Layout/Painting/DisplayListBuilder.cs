@@ -1405,8 +1405,8 @@ internal sealed class DisplayListBuilder
         );
         var side = new BorderSide(2, BorderLineStyle.Outset, Paint("buttonborder"));
         _items.Add(new PushClipItem(element, content, default));
-        _items.Add(new FillItem(element, button, default, Paint("buttonface")));
-        _items.Add(new BorderItem(element, button, default, side, side, side, side));
+        Add(new FillItem(element, button, default, Paint("buttonface")));
+        Add(new BorderItem(element, button, default, side, side, side, side));
         Add(
             FieldRun(element, font, TypedFields.FileButton, button.X + TypedFields.FileButtonSide, baseline, Paint("buttontext"))
         );
