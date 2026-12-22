@@ -502,7 +502,8 @@ public sealed partial class WebPage
 
     /// <summary>
     /// Sets a field's value as the user's edit (the host's field editor reports through it): the value is sanitized for
-    /// its kind, a text field's caret goes to the end, and <c>input</c> fires when it changed; <c>change</c> fires with it
+    /// its kind, what it adds past <c>maxlength</c> or that a number field does not take is left out (the editor is then given
+    /// the field's value again), a text field's caret goes to the end, and <c>input</c> fires when it changed; <c>change</c> fires with it
     /// for a range or a select, and for a text field when it loses focus or Enter commits it. A field of a page no longer
     /// loaded is left alone.
     /// </summary>
@@ -557,9 +558,12 @@ public sealed partial class WebPage
             field.Kind == FormFieldKind.TextArea ? value.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(value);
         if (sanitized == field.Value)
             return;
-        field.Value = sanitized;
-        field.SelectionStart = field.SelectionEnd = Math.Clamp(caret ?? sanitized.Length, 0, sanitized.Length);
-        _editorStale |= caret is null && _editorOpen == field;
+        (string accepted, int? cut) = field.AcceptEdit(sanitized);
+        _editorStale |= (caret is null || cut is not null) && _editorOpen == field;
+        if (accepted == field.Value)
+            return;
+        field.Value = accepted;
+        field.SelectionStart = field.SelectionEnd = Math.Clamp(cut ?? caret ?? accepted.Length, 0, accepted.Length);
         Changed(field, change: false, "insertText");
     }
 
@@ -638,7 +642,10 @@ public sealed partial class WebPage
         Changed(field, change: true);
     }
 
-    /// <summary>Types text into the focused text field, replacing its selection; <c>input</c> fires.</summary>
+    /// <summary>
+    /// Types text into the focused text field, replacing its selection; <c>input</c> fires. What passes the field's
+    /// <c>maxlength</c>, and what a number field does not take, is left out.
+    /// </summary>
     /// <param name="text">The text typed.</param>
     /// <returns>Whether a text field took it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
@@ -656,8 +663,17 @@ public sealed partial class WebPage
     {
         if (_textBlocked || text.Length == 0 || FocusedField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field)
             return false;
-        Replace(field, field.Kind == FormFieldKind.TextArea ? text.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(text));
+        Insert(field, field.Kind == FormFieldKind.TextArea ? text.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(text));
         return true;
+    }
+
+    // Puts what the field takes of a text the user enters in the place of the selection.
+    private void Insert(FormFieldState field, string text, string inputType = "insertText")
+    {
+        int length = field.Value.Length;
+        string accepted = field.Accept(text, Math.Min(field.SelectionEnd, length) - Math.Min(field.SelectionStart, length));
+        if (accepted.Length > 0)
+            Replace(field, accepted, inputType);
     }
 
     private void Replace(FormFieldState field, string text, string inputType = "insertText")
@@ -1107,9 +1123,22 @@ public sealed partial class WebPage
                 return true;
             case "Escape":
                 return CancelDialog(page);
+            case "ArrowUp" or "ArrowDown" when field.IsNumber:
+                StepNumber(field, up: key == "ArrowUp");
+                return true;
             default:
                 return false;
         }
+    }
+
+    private void StepNumber(FormFieldState field, bool up)
+    {
+        if (field.IsReadOnly || field.Stepped(up) is not { } value || value == field.Value)
+            return;
+        field.Value = value;
+        field.SelectionStart = field.SelectionEnd = value.Length;
+        _editorStale |= _editorOpen == field;
+        Changed(field, change: true);
     }
 
     // Enter clicks a focused link, Enter and Space a button or a summary (browsers wait for Space to come up).
@@ -1128,6 +1157,9 @@ public sealed partial class WebPage
         string key = press.Key;
         switch (field.Kind)
         {
+            case FormFieldKind.TextField when key is "ArrowUp" or "ArrowDown" && field.IsNumber:
+                StepNumber(field, up: key == "ArrowUp");
+                return true;
             case FormFieldKind.TextField or FormFieldKind.TextArea:
                 TextKey(field, key);
                 if (key == "Enter" && field.Kind == FormFieldKind.TextField && IsLive(page))
@@ -1237,7 +1269,7 @@ public sealed partial class WebPage
                 MoveCaret(field, length);
                 break;
             case "Enter" when field.Kind == FormFieldKind.TextArea:
-                Replace(field, "\n", "insertLineBreak");
+                Insert(field, "\n", "insertLineBreak");
                 break;
             case "Enter":
                 Commit(field);

@@ -485,6 +485,82 @@ public sealed class WebFormFieldTests
         [.. selectors.Select(selector => Field(page, selector).IsChecked)];
 
     [Theory]
+    [InlineData("<input id=t maxlength=4>", "abcdefg", "abcd")]
+    [InlineData("<input id=t maxlength=4 value=abcdef>", "x", "abcdef")]
+    [InlineData("<input id=t maxlength=2>", "a\U0001F600", "a")]
+    [InlineData("<textarea id=t maxlength=3></textarea>", "ab\ncd", "ab\n")]
+    [InlineData("<input id=t type=number maxlength=1>", "a1b2.5e-3x", "12.5e-3")]
+    [InlineData("<input id=t maxlength=-1>", "abc", "abc")]
+    public void A_user_s_text_is_held_to_what_the_field_takes(string field, string text, string expected)
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + field, Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            Assert.True(page.DispatchTextInput(text));
+            Assert.Equal(expected, Field(page, "#t").Value);
+        }
+        (page, _) = Open(Base + field, Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            editor.Calls.Clear();
+            FormFieldState state = Field(page, "#t");
+            string before = state.Value;
+            page.SetFieldValue(state, before + text, caret: before.Length + text.Length);
+            page.Update();
+            Assert.Equal((expected, expected.Length), (state.Value, state.SelectionStart));
+            // The editor shows what was left out until it is given the value.
+            Assert.Equal(expected == before + text ? 0 : 1, editor.Calls.Count);
+        }
+    }
+
+    [Fact]
+    public void Text_left_out_in_the_middle_leaves_the_caret_before_what_follows()
+    {
+        (WebPage page, _) = Open(Base + "<input id=t maxlength=5 value=abcd>");
+        using (page)
+        {
+            FormFieldState field = Field(page, "#t");
+            page.SetFieldValue(field, "abXYZcd", caret: 5);
+            Assert.Equal(("abXcd", 3), (field.Value, field.SelectionStart));
+            // Text already too long can still be made shorter.
+            field.SetText("abcdefgh");
+            page.SetFieldValue(field, "abcdegh", caret: 5);
+            Assert.Equal("abcdegh", field.Value);
+        }
+    }
+
+    // As Chrome 150 steps them, with one input and one change for each.
+    [Theory]
+    [InlineData("value=5 min=1 max=6", "ArrowUp ArrowUp", "6")]
+    [InlineData("", "ArrowDown", "-1")]
+    [InlineData("step=0.1 value=0.1", "ArrowUp ArrowUp", "0.3")]
+    [InlineData("step=2 value=3.4", "ArrowUp", "5.4")]
+    [InlineData("min=0 step=4 value=5", "ArrowDown", "4")]
+    [InlineData("max=-3", "ArrowUp", "-3")]
+    [InlineData("min=3 max=1", "ArrowUp", "")]
+    [InlineData("value=1 step=1e-28 max=79228162514264337593543950335", "ArrowUp", "1.0000000000000000000000000001")]
+    [InlineData("value=79228162514264337593543950335", "ArrowUp", "79228162514264337593543950335")]
+    [InlineData("value=5 readonly", "ArrowUp", "5")]
+    public void Arrows_step_a_number_field(string attributes, string keys, string expected)
+    {
+        (WebPage page, _) = Open(Base + $"<input id=t type=number {attributes}>");
+        using (page)
+        {
+            string before = Field(page, "#t").Value;
+            List<string> events = RecordEvents(page);
+            Click(page, "#t");
+            foreach (string key in keys.Split(' '))
+                Assert.True(Key(page, key));
+            Assert.Equal(expected, Field(page, "#t").Value);
+            Assert.Equal(expected != before, events is ["input t", "change t", ..]);
+        }
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("<script></script>")]
     public void Details_of_one_name_open_one_at_a_time(string script)
