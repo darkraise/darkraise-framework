@@ -13,6 +13,9 @@ internal sealed partial class DomBindings
     private readonly Queue<QueuedEvent> _events = new();
     private bool _reportingError;
 
+    // The event whose listener runs, which window.event gives; undefined between events.
+    private JsValue _currentEvent;
+
     // An event waiting for its task: dispatched at a node, or at the window (null), when the page next updates.
     private readonly record struct QueuedEvent(HtmlNode? Target, DomEvent Event);
 
@@ -35,6 +38,17 @@ internal sealed partial class DomBindings
                 Getter(prototype, kind.Members[i].Name, (_, self, _) => EventThis(self, kind).Values[at]);
             }
         }
+        // Replaceable: a script that assigns to it, or declares a variable of the name, has its own value from then on.
+        Getter(
+            Realm.GlobalObject,
+            "event",
+            static (realm, _, _) => Of(realm)._currentEvent,
+            static (realm, _, arguments) =>
+            {
+                realm.GlobalObject.DefineOwnProperty("event", PropertyDescriptor.Data(Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
         AddEventMembers(_eventPrototypes[EventInterface.Event]);
         AddMouseMembers(_eventPrototypes[EventInterface.Mouse]);
         ModifierState(_eventPrototypes[EventInterface.Keyboard], EventInterface.Keyboard);
@@ -398,10 +412,12 @@ internal sealed partial class DomBindings
         e.Target = target is null ? (isLoad && e.IsTrusted ? DocumentValue : window) : Wrap(target);
         e.Path = path;
         e.ReachesWindow = target is null || path[^1] is HtmlDocument && !isLoad;
+        // The window's handlers that the body's attributes set; its other handlers are its own.
+        HtmlElement? owner = BodyWindowEvents.Contains(e.Type) ? BodyOf(Document) : null;
         if (e.ReachesWindow)
         {
             e.Phase = target is null ? 2 : 1;
-            Invoke(e, _windowListeners, BodyOf(Document), window, capturing: true);
+            Invoke(e, _windowListeners, owner, window, capturing: true);
         }
         for (int i = path.Count - 1; i >= 0; i--)
         {
@@ -418,7 +434,7 @@ internal sealed partial class DomBindings
         if (e.ReachesWindow && (target is null || e.Bubbles))
         {
             e.Phase = target is null ? 2 : 3;
-            Invoke(e, _windowListeners, BodyOf(Document), window, capturing: false);
+            Invoke(e, _windowListeners, owner, window, capturing: false);
         }
     }
 
@@ -458,7 +474,16 @@ internal sealed partial class DomBindings
             if (callback is null)
                 continue;
             e.InPassiveListener = listener.Passive;
-            Call(callback, e, current, listener.IsHandler);
+            JsValue outer = _currentEvent;
+            _currentEvent = e.AsValue();
+            try
+            {
+                Call(callback, e, current, listener.IsHandler);
+            }
+            finally
+            {
+                _currentEvent = outer;
+            }
             e.InPassiveListener = false;
             if (e.ListenersStopped)
                 return;
@@ -541,6 +566,7 @@ internal sealed partial class DomBindings
 
     private void TraceEvents(HeapTracer tracer)
     {
+        tracer.Visit(_currentEvent);
         foreach ((HtmlNode? target, DomEvent e) in _events)
         {
             tracer.Visit(e);

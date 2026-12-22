@@ -254,4 +254,43 @@ public sealed class EventDispatchTests
         page.View.Update();
         Assert.Equal("sync,closed open false,open closed false,about:blank about:blank#end", page.Eval("log"));
     }
+
+    [Fact]
+    public void An_attribute_of_the_body_is_a_listener_of_the_body_or_the_window_and_runs_once()
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            """
+            <!doctype html><body onclick="add('click', this)" onkeydown="add('keydown', this)" onscroll="add('scroll', this)">
+            <p id=p>x</p><script>var log = []; const add = (type, on) => log.push(type + ' ' + (on === window ? 'window' : on.localName));</script>
+            """
+        );
+        page.Eval("document.getElementById('p').click()");
+        page.Eval("dispatchEvent(new Event('scroll'))");
+        page.Eval("document.getElementById('p').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }))");
+        Assert.Equal("click body,scroll window,keydown body", page.Eval("log"));
+    }
+
+    // A function an onclick attribute calls reads the event without being given it.
+    [Fact]
+    public void The_window_has_the_event_that_is_being_dispatched()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<button id=b onclick='show()'>b</button><p id=p></p>",
+            """
+            var log = [typeof event, 'event' in window];
+            function show() {
+                log.push(event.target.id, window.event === event);
+                document.getElementById('p').dispatchEvent(new Event('inner'));
+                log.push(event.type);
+            }
+            document.getElementById('p').addEventListener('inner', () => log.push(event.type));
+            document.getElementById('b').click();
+            log.push(typeof event);
+            window.event = 5;
+            log.push(event);
+            """
+        );
+        Assert.Empty(page.ScriptIssues);
+        Assert.Equal("undefined,true,b,true,inner,click,undefined,5", page.Eval("log"));
+    }
 }
