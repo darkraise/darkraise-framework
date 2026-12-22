@@ -358,8 +358,9 @@ in their own epic.
 | M13 | Hardening | every R3 campaign complete; R4 budget met or each miss ruled by the owner; notices audited; documentation complete |
 | M14 | Release | final tagged release; darkcloud on it with every listed dependency removed and its suites green; changelog and handover |
 
-Epics of different milestones may run in parallel tracks; a milestone closes only in order, through
-dforge:closing-a-milestone.
+Epics of different milestones may run in parallel tracks. A milestone closes when its own epics are merged, in the
+order the programme plan `docs/dforge/plans/2026-12-16-portable-media-stack.md` sets (its D3 and D5), with one
+`dforge:verifying` pass and one review; its darkcloud rows are deferred by the 2026-12-14 rescope.
 
 ## 10. Risks
 
