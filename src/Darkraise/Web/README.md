@@ -280,7 +280,8 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   `setPointerCapture` keeps them at one element while a button is down, which hears `gotpointercapture` before the next
   of them and `lostpointercapture` when it ends;
 - for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
-- for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
+- for fields and forms: `input`, `change`, `submit`, `reset`, `select` after a script selected another part of a field's
+  text or the user a part that is not empty; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a text field clicks its form's submit button;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
   `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's

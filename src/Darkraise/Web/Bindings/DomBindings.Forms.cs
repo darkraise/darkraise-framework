@@ -565,8 +565,12 @@ internal sealed partial class DomBindings
     private void SetSelection(FormFieldState field, int start, int end)
     {
         end = Math.Min(end, field.Value.Length);
-        (field.SelectionStart, field.SelectionEnd) = (Math.Min(start, end), end);
+        start = Math.Min(start, end);
+        if ((start, end) == (field.SelectionStart, field.SelectionEnd))
+            return;
+        (field.SelectionStart, field.SelectionEnd) = (start, end);
         Page.FieldSet(field);
+        Queue(field.Element, EventInterface.Event, "select", bubbles: true);
     }
 
     private void SelectionEdge(

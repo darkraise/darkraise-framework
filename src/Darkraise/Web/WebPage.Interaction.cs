@@ -615,8 +615,12 @@ public sealed partial class WebPage
         int length = field.Value.Length;
         start = Math.Clamp(start, 0, length);
         end = Math.Clamp(end, 0, length);
-        (field.SelectionStart, field.SelectionEnd) = start <= end ? (start, end) : (end, start);
+        (start, end) = start <= end ? (start, end) : (end, start);
+        bool selects = start < end && (start, end) != (field.SelectionStart, field.SelectionEnd) && IsCurrent(field);
+        (field.SelectionStart, field.SelectionEnd) = (start, end);
         _paintDirty = true;
+        if (selects)
+            _current?.Scripting?.Dom.Queue(field.Element, EventInterface.Event, "select", bubbles: true);
     }
 
     /// <summary>

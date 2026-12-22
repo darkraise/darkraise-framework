@@ -290,6 +290,26 @@ public sealed class EventDispatchTests
     }
 
     [Fact]
+    public void A_field_tells_of_its_selection_later()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<input id=i value=hello>",
+            "var log = []; addEventListener('select', e => log.push([e.target.id, i.selectionStart, i.selectionEnd, e.isTrusted, e.cancelable].join(' ')));"
+        );
+        page.Eval(
+            "(i.setSelectionRange(0, 3), i.setSelectionRange(0, 3), i.selectionEnd = 2, i.value = 'hallo', log.push('sync'))"
+        );
+        page.Settle();
+        Assert.Equal("sync,i 5 5 true false,i 5 5 true false", page.Eval("log"));
+        page.View.FocusElement("#i");
+        page.Eval("log = []");
+        page.View.DispatchKey(new WebKeyEvent("ArrowLeft"));
+        page.View.DispatchKey(new WebKeyEvent("a", WebModifiers.Control));
+        page.Settle();
+        Assert.Equal("i 0 5 true false", page.Eval("log"));
+    }
+
+    [Fact]
     public void An_attribute_of_the_body_is_a_listener_of_the_body_or_the_window_and_runs_once()
     {
         using Scripted.Page page = Scripted.OpenHtml(
