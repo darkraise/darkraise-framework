@@ -38,6 +38,9 @@ internal static class CssMemory
     internal const int Entry = 48;
     internal const int Object = 64;
 
+    // Past it, a value several elements may share is counted once for all of them, by reference.
+    internal const int Shared = 1024;
+
     // Component values nest no deeper than CssLimits.MaxNesting, which bounds the recursion.
     internal static long Of(IReadOnlyList<CssComponentValue> values)
     {
@@ -53,27 +56,46 @@ internal static class CssMemory
         return bytes;
     }
 
-    // A value as parsed. Numbers and keywords are Object each, which is near enough: what matters is what grows with the
-    // text it was written as.
-    internal static long Of(CssValue value) =>
+    // A value as parsed. Keywords are shared; whatever a value holds is counted with it.
+    internal static long Of(CssValue? value) =>
         value switch
         {
-            CssKeyword => 0,
+            null or CssKeyword => 0,
+            CssNumeric numeric => Object + Of(numeric.Written ?? "") + Parts(numeric),
+            CssAbsoluteColor or CssCurrentColor or CssSystemColor => Object,
+            CssColorMix mix => (2 * Object) + Of(mix.First) + Of(mix.Second),
             CssValueList list => Object + Of(list.Items),
             CssFunctionValue function => Object + Of(function.Name) + Of(function.Arguments),
-            CssNumericSum sum => Object + Of(sum.Terms),
-            CssNumericMinMax choice => Object + Of(choice.Arguments),
-            CssNumericProduct product => Object + Of(product.Term),
-            CssNumericClamp clamp => Object + Of(clamp.Minimum) + Of(clamp.Value) + Of(clamp.Maximum),
-            CssGradient gradient => (2 * Object) + (3L * Object * gradient.Stops.Count),
-            CssColorMix mix => (2 * Object) + Of(mix.First) + Of(mix.Second),
             CssString text => Object + Of(text.Text),
             CssUrl url => Object + Of(url.Address),
             CssCustomIdent ident => Object + Of(ident.Name),
             CssLineNames names => Object + names.Names.Sum(name => 8 + Of(name)),
             CssGridAreas areas => Object + areas.Rows.Sum(row => Object + row.Sum(name => 8 + Of(name ?? ""))),
-            CssShadow => 5 * Object,
-            _ => Object,
+            CssPosition position => Object + Of(position.X) + Of(position.Y),
+            CssShadow shadow => Object
+                + Of(shadow.OffsetX)
+                + Of(shadow.OffsetY)
+                + Of(shadow.Blur)
+                + Of(shadow.Spread)
+                + Of(shadow.Color),
+            CssGradient gradient => (2 * Object)
+                + gradient.Stops.Sum(stop => Object + Of(stop.Color) + Of(stop.Position))
+                + Of(gradient.Angle)
+                + Of(gradient.RadiusX)
+                + Of(gradient.RadiusY)
+                + Of(gradient.Position),
+            _ => throw new InvalidOperationException($"No size for a {value.GetType().Name}."),
+        };
+
+    private static long Parts(CssNumeric value) =>
+        value switch
+        {
+            CssNumericSum sum => Of(sum.Terms),
+            CssNumericMinMax choice => Of(choice.Arguments),
+            CssNumericProduct product => Of(product.Term),
+            CssNumericClamp clamp => Of(clamp.Minimum) + Of(clamp.Value) + Of(clamp.Maximum),
+            CssNumericLiteral => 0,
+            _ => throw new InvalidOperationException($"No size for a {value.GetType().Name}."),
         };
 
     private static long Of(IReadOnlyList<CssValue> values)
@@ -212,7 +234,7 @@ internal sealed class VarResolver(
         budget.Spend(((long)result.Count * EntryLength) + ((long)_resolved.Count * ValueLength));
         TableBytes = (long)result.Count * CssMemory.Entry;
         foreach (CustomValue value in _resolved.Values)
-            if (value.Bytes > SharedBytes)
+            if (value.Bytes > CssMemory.Shared)
             {
                 (_large ??= []).Add(value.Values);
                 LargeBytes += value.Shared is null ? value.Bytes : 0;
@@ -230,7 +252,6 @@ internal sealed class VarResolver(
 
     internal long LargeBytes { get; private set; }
 
-    private const int SharedBytes = 1024;
     private List<IReadOnlyList<CssComponentValue>>? _large;
 
     /// <summary>The value with every <c>var()</c> substituted, or null when the value is invalid at computed-value time.</summary>

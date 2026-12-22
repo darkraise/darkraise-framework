@@ -8,6 +8,9 @@ internal struct CascadeSlot
     internal CssValue? Value;
     internal CascadeDeclaration? Pending;
 
+    // The value comes from the element's own style or presentational attributes, not from a sheet.
+    internal bool IsAttribute;
+
     internal readonly bool IsSet => Value is not null || Pending is not null;
 }
 
@@ -155,24 +158,34 @@ internal static class StyleComputer
         )
         {
             CustomBytes = variables.TableBytes,
-            ValueBytes = OwnBytes(values, cascaded, parent),
+            ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
+            LargeValues = large ?? [],
             LargeCustomValues = variables.LargeValues,
         };
     }
 
-    // What the values take that this style has to itself: neither its parent's, nor a rule's, nor a property's initial one.
-    private static long OwnBytes(CssValue[] values, CascadedValues cascaded, ComputedStyle? parent)
+    // What the values take that neither the parent, nor a sheet's rule, nor a property's initial value holds. The large
+    // ones of an attribute, whose declarations other elements may share, are listed instead.
+    private static long OwnBytes(CssValue[] values, CascadedValues cascaded, ComputedStyle? parent, out List<CssValue>? large)
     {
+        large = null;
         long bytes = 0;
         for (int id = 0; id < values.Length; id++)
         {
             CssValue value = values[id];
+            CascadeSlot slot = cascaded.Slots[id];
+            bool declared = ReferenceEquals(value, slot.Value);
             if (
-                !ReferenceEquals(value, InitialValues[id])
-                && !ReferenceEquals(value, cascaded.Slots[id].Value)
-                && !ReferenceEquals(value, parent?.Get(CssProperties.Longhands[id]))
+                ReferenceEquals(value, InitialValues[id])
+                || ReferenceEquals(value, parent?.Get(CssProperties.Longhands[id]))
+                || (declared && !slot.IsAttribute)
             )
-                bytes += CssMemory.Of(value);
+                continue;
+            long size = CssMemory.Of(value);
+            if (declared && size > CssMemory.Shared)
+                (large ??= []).Add(value);
+            else
+                bytes += size;
         }
         return bytes;
     }

@@ -43,8 +43,10 @@ public sealed class ComputedStyle
 
     internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeCustomValues { get; init; } = [];
 
-    // The values this style has to itself.
+    // The values this style has to itself, apart from the large ones that elements of one style attribute share.
     internal long ValueBytes { get; init; }
+
+    internal IReadOnlyList<CssValue> LargeValues { get; init; } = [];
 
     internal long Bytes => CssMemory.Object + (8L * _values.Length) + CustomBytes + ValueBytes;
 

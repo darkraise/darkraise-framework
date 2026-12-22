@@ -71,7 +71,7 @@ public sealed class WebDeadlineTests
     // Measuring text takes 0.9 s of the host's clock here, and nothing else takes any.
     private sealed class SlowMeasurer(ManualWebHost host) : ITextMeasurer
     {
-        private readonly ITextMeasurer _inner = WebUnitLayout.Measurer();
+        private readonly FontFileTextMeasurer _inner = WebUnitLayout.Measurer();
 
         public bool IsSlow { get; set; }
 

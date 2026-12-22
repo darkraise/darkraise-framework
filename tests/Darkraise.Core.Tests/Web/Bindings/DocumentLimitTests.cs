@@ -219,6 +219,11 @@ public sealed class DocumentLimitTests
         "part = '--x:' + '1px 1px, '.repeat(4000) + '1px'; document.body.setAttribute('style', part);",
         "'background-size:var(--x);--n:' + n++"
     )]
+    [InlineData(
+        "part = '--x:min(' + '1px,1%,'.repeat(4000) + '1px)'; document.body.setAttribute('style', part);",
+        "'background:linear-gradient(red var(--x),blue);--n:' + n++"
+    )]
+    [InlineData("part = 'background-size:' + '1px 1px, '.repeat(4000);", "part + n++ + 'px'")]
     public void Styles_scripts_write_count_as_memory_they_hold(string prepare, string style)
     {
         using Scripted.Page page = Scripted.Open(

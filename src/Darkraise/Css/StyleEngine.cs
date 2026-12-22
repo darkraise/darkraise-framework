@@ -462,25 +462,25 @@ public sealed class StyleEngine : IDisposable
                 Apply(cascaded, rule.Block, important: false);
         cascaded.UserAgent = (CascadeSlot[])cascaded.Slots.Clone();
         if (hints is not null)
-            Apply(cascaded, hints, important: false);
+            Apply(cascaded, hints, important: false, isAttribute: true);
         foreach (CascadeRule rule in matched)
             if (rule.Origin == CssOrigin.Author)
                 Apply(cascaded, rule.Block, important: false);
         if (inline is not null)
-            Apply(cascaded, inline, important: false);
+            Apply(cascaded, inline, important: false, isAttribute: true);
         ApplyAnimations(cascaded, parent);
         foreach (CascadeRule rule in matched)
             if (rule.Origin == CssOrigin.Author)
                 Apply(cascaded, rule.Block, important: true);
         if (inline is not null)
-            Apply(cascaded, inline, important: true);
+            Apply(cascaded, inline, important: true, isAttribute: true);
         foreach (CascadeRule rule in matched)
             if (rule.Origin == CssOrigin.UserAgent)
                 Apply(cascaded, rule.Block, important: true);
         return cascaded;
     }
 
-    private static void Apply(CascadedValues cascaded, DeclarationBlock block, bool important)
+    private static void Apply(CascadedValues cascaded, DeclarationBlock block, bool important, bool isAttribute = false)
     {
         if (important ? !block.HasImportant : !block.HasNormal)
             return;
@@ -496,7 +496,7 @@ public sealed class StyleEngine : IDisposable
                     break;
                 case CssDeclarationStatus.Valid:
                     foreach (CssPropertyValue value in parsed.Values)
-                        cascaded.Slots[value.Property.Id] = new CascadeSlot { Value = value.Value };
+                        cascaded.Slots[value.Property.Id] = new CascadeSlot { Value = value.Value, IsAttribute = isAttribute };
                     break;
                 case CssDeclarationStatus.NeedsSubstitution:
                     foreach (CssProperty longhand in parsed.Property!.Longhands)
@@ -595,7 +595,8 @@ public sealed class StyleEngine : IDisposable
         }
         var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio);
         ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
-        Kept?.Invoke(style.Bytes + resolver.LargeBytes);
+        if (Kept is { } kept)
+            kept(style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value)));
         return style;
     }
 
@@ -768,6 +769,9 @@ public sealed class StyleEngine : IDisposable
                 return;
             bytes += style.Bytes;
             foreach (IReadOnlyList<CssComponentValue> value in style.LargeCustomValues)
+                if (seen.Add(value))
+                    bytes += CssMemory.Of(value);
+            foreach (CssValue value in style.LargeValues)
                 if (seen.Add(value))
                     bytes += CssMemory.Of(value);
         }
