@@ -55,18 +55,25 @@ internal sealed class RecordingInputSink : InputSink, IDisposable
     /// <summary>The keys and mouse buttons the recorder reports as held, by virtual-key code.</summary>
     public HashSet<KeyCode> Down { get; } = [];
 
+    /// <summary>What Windows answers each call, by its index among all calls; null, the default, takes every event.</summary>
+    public Func<int, InputAnswer?> Answers { get; set; } = _ => null;
+
+    int _calls;
+
     public override bool IsKeyDown(int virtualKey) => Down.Contains((KeyCode)virtualKey);
 
-    protected override void SendInputCore(INPUT[] inputs)
+    protected override InputAnswer SendInputCore(INPUT[] inputs)
     {
         foreach (var input in inputs)
             Record(Describe(input));
+        return Answers(_calls++) ?? new InputAnswer(inputs.Length, 0);
     }
 
-    protected override void SetCursorPosCore(int x, int y)
+    protected override InputAnswer SetCursorPosCore(int x, int y)
     {
         Cursor = new AutoPoint(x, y);
         Record($"cursor {x},{y}");
+        return Answers(_calls++) ?? new InputAnswer(1, 0);
     }
 
     public override AutoPoint GetCursorPos() => Cursor;

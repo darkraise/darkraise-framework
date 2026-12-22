@@ -242,6 +242,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `KeyCombination` (`Darkraise.Win32UI.Automation.Input`): `TryParse` reads `Ctrl+Alt+S` into `ModifierKeys` and a
   `KeyCode` (each modifier at most once, exactly one key that is not itself a modifier), and `ToString` writes the
   modifiers in the order Ctrl, Shift, Alt, Win, then the key (`Ctrl+Alt+S`, `Win+F13`, `Shift+NumPad1`, `Ctrl+7`).
+- `AutomationSettings.ThrowOnBlockedInput` (default false, process-wide): a call of `Mouse`, `Keyboard`,
+  `Clipboard.Copy` or `Clipboard.Paste` whose input Windows does not take, as on a locked desktop, throws the new
+  `InputBlockedException` instead of losing it silently. `EventCount` and `EventsTaken` say how many events Windows took,
+  `NativeErrorCode` its error. The keys and buttons the call pressed are still released, and `Copy` and `Paste` still put
+  the clipboard back. Autotext triggers do not throw: what they lose goes to `AutomationFaults`.
 - `DataGrid.VerticalOffset`: the vertical scroll offset in pixels. Setting it jumps there without animation, clamped
   to the scroll range, so a host can keep a grid's place across a reload; set before the grid has a layout, it applies
   on the first paint that has one.

@@ -46,6 +46,17 @@ public static class AutomationSettings
     /// <summary>The refusal message while real input is refused, else null. Process-wide, not per context.</summary>
     internal static string? RealInputRefusal { get; set; }
 
+    /// <summary>
+    /// Makes a call that sends real mouse or keyboard input throw <see cref="Input.InputBlockedException"/> when Windows
+    /// does not take all of it, as on a locked desktop; false, the default, loses that input silently. Autotext triggers
+    /// report it to <see cref="AutomationFaults"/> instead of throwing. Process-wide, not per context, so
+    /// <see cref="Reset"/> leaves it as it is.
+    /// </summary>
+    /// <remarks>
+    /// It goes by the count that Windows answers, so input counted as taken and dropped later is not noticed.
+    /// </remarks>
+    public static bool ThrowOnBlockedInput { get; set; }
+
     /// <summary>Reset all options to defaults for the current context.</summary>
     public static void Reset()
     {

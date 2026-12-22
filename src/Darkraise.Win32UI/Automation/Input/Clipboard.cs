@@ -102,15 +102,18 @@ public static class Clipboard
         var sequenceBefore = NativeMethods.GetClipboardSequenceNumber();
 
         Clear();
-        Keyboard.SendKeyCombo(ModifierKeys.Ctrl, cut ? KeyCode.X : KeyCode.C);
-        WaitForClipboardChange(sequenceBefore);
-
-        var result = GetText();
-
-        if (saved is not null && opts.RestoreClipboard)
-            DeferRestore(saved);
-
-        return result;
+        try
+        {
+            Keyboard.SendKeyCombo(ModifierKeys.Ctrl, cut ? KeyCode.X : KeyCode.C);
+            WaitForClipboardChange(sequenceBefore);
+            return GetText();
+        }
+        finally
+        {
+            // Also when Windows blocks the keys.
+            if (saved is not null && opts.RestoreClipboard)
+                DeferRestore(saved);
+        }
     }
 
     /// <summary>
@@ -127,14 +130,20 @@ public static class Clipboard
         if (!SetText(text))
             return;
 
-        Keyboard.SendKeyCombo(ModifierKeys.Ctrl, KeyCode.V);
+        try
+        {
+            Keyboard.SendKeyCombo(ModifierKeys.Ctrl, KeyCode.V);
 
-        // The paste itself does not change the clipboard, so there is no sequence number to
-        // watch here — give the target window a moment to consume the keystroke.
-        Thread.Sleep(ClipboardSettleMs);
-
-        if (saved is not null && opts.RestoreClipboard)
-            DeferRestore(saved);
+            // The paste itself does not change the clipboard, so there is no sequence number to
+            // watch here — give the target window a moment to consume the keystroke.
+            Thread.Sleep(ClipboardSettleMs);
+        }
+        finally
+        {
+            // Also when Windows blocks the keys.
+            if (saved is not null && opts.RestoreClipboard)
+                DeferRestore(saved);
+        }
     }
 
     private const int ClipboardSettleMs = 50;

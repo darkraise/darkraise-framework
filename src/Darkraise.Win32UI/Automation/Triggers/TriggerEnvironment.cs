@@ -46,10 +46,9 @@ internal sealed class TriggerEnvironment
     public Action<KeyboardHookData> Replay { get; init; } =
         data =>
         {
-            if (data.IsKeyUp)
-                Keyboard.KeyUp(data.Key);
-            else
-                Keyboard.KeyDown(data.Key);
+            // This can run on the hook's own thread, so a key that Windows does not take is reported and never thrown.
+            if (Keyboard.TrySendKey(data.Key, data.IsKeyUp) is { } blocked)
+                AutomationFaults.Report("Autotext hold replay", blocked);
         };
 
     internal static char? ResolveTypedChar(KeyboardHookData data, Func<KeyCode, bool> isDown, bool capsLock, nint layout) =>
